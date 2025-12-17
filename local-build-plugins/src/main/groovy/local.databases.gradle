@@ -172,7 +172,7 @@ ext {
                     'connection.init_sql' : ''
             ],
             tidb : [
-                    'db.dialect' : 'org.hibernate.dialect.TiDBDialect',
+                    'db.dialect' : 'org.hibernate.community.dialect.TiDBDialect',
                     'jdbc.driver': 'com.mysql.jdbc.Driver',
                     'jdbc.user'  : 'hibernate_orm_test',
                     'jdbc.pass'  : 'hibernate_orm_test',

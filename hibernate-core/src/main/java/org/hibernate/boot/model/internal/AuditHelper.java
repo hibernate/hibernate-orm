@@ -70,7 +70,7 @@ public final class AuditHelper {
 	private AuditHelper() {
 	}
 
-	static void bindAuditTable(
+	public static void bindAuditTable(
 			@Nullable Audited.Table auditTable,
 			@Nonnull RootClass rootClass,
 			@Nonnull ClassDetails classDetails,

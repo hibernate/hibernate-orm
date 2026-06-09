@@ -1,5 +1,7 @@
 package org.hibernate.orm.test.hql;
 
+import org.hibernate.testing.orm.junit.Setting;
+import org.hibernate.testing.orm.junit.ServiceRegistry;
 import jakarta.persistence.NamedNativeStatement;
 import junit.framework.AssertionFailedError;
 import org.hibernate.QueryException;
@@ -19,10 +21,8 @@ import org.hibernate.testing.orm.junit.FailureExpected;
 import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.RequiresDialectFeature;
-import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
-import org.hibernate.testing.orm.junit.Setting;
 import org.hibernate.testing.orm.junit.SkipForDialect;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
@@ -37,7 +37,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.TreeSet;
 
-import static org.hibernate.cfg.MappingSettings.DEFAULT_LIST_SEMANTICS;
 import static org.hibernate.dialect.sql.ast.spi.SubquerySupport.Feature.MUTATION_TARGET_REFERENCE;
 import static org.hibernate.testing.junit4.ExtraAssertions.assertTyping;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -49,10 +48,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * @author Steve Ebersole
  */
 @SuppressWarnings("JUnitMalformedDeclaration")
-@ServiceRegistry(settings = {
-		@Setting(name=DEFAULT_LIST_SEMANTICS, value = "bag"),
-		@Setting(name = MappingSettings.JAVA_SERIALIZATION, value = "allow")
-})
+@ServiceRegistry(settings = @Setting(name = MappingSettings.JAVA_SERIALIZATION, value = "allow"))
 @DomainModel(
 		annotatedClasses = { Farm.class, Crop.class, BulkManipulationTest.Queries.class },
 		xmlMappings = {

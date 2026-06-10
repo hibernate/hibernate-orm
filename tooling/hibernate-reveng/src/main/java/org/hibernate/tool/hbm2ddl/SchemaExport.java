@@ -540,7 +540,7 @@ public class SchemaExport {
 			StandardServiceRegistry serviceRegistry) {
 		final MetadataSources metadataSources = new MetadataSources( serviceRegistry );
 
-		for ( String filename : parsedArgs.hbmXmlFiles ) {
+		for ( String filename : parsedArgs.mappingFiles ) {
 			metadataSources.addFile( filename );
 		}
 
@@ -616,7 +616,7 @@ public class SchemaExport {
 		String implicitNamingStrategyImplName = null;
 		String physicalNamingStrategyImplName = null;
 
-		List<String> hbmXmlFiles = new ArrayList<>();
+		List<String> mappingFiles = new ArrayList<>();
 		List<String> jarFiles = new ArrayList<>();
 		List<String> annotatedClasses = new ArrayList<>();
 		String tenantIdentifier;
@@ -708,7 +708,7 @@ public class SchemaExport {
 						parsedArgs.jarFiles.add( arg );
 					}
 					else {
-						parsedArgs.hbmXmlFiles.add( arg );
+						parsedArgs.mappingFiles.add( arg );
 					}
 				}
 			}

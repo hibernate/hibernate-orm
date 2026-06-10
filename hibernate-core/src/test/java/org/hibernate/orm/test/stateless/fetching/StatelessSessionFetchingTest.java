@@ -24,12 +24,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 @DomainModel(
 		annotatedClasses = { Producer.class, Product.class, Vendor.class },
-		xmlMappings = "org/hibernate/orm/test/stateless/fetching/Mappings.orm.xml"
+		xmlMappings = "org/hibernate/orm/test/stateless/fetching/Mappings.hbm.xml"
 
 )
 @ServiceRegistry(
 		settings = {
-				@Setting(name = AvailableSettings.PHYSICAL_NAMING_STRATEGY, value = "org.hibernate.orm.test.stateless.fetching.TestingNamingStrategy"),
+				@Setting(name = AvailableSettings.PHYSICAL_NAMING_STRATEGY, value = "org.hibernate.orm.test.stateless.fetching.TestingNamingStrategy")
 		}
 )
 @SessionFactory

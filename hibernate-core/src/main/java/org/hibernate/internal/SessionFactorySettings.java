@@ -1,6 +1,5 @@
 package org.hibernate.internal;
 
-import org.hibernate.boot.cfgxml.spi.CfgXmlAccessService;
 import org.hibernate.boot.spi.SessionFactoryOptions;
 import org.hibernate.engine.config.spi.ConfigurationService;
 import org.hibernate.internal.util.config.ConfigurationHelper;
@@ -56,16 +55,6 @@ class SessionFactorySettings {
 		final String sessionFactoryName = options.getSessionFactoryName();
 		if ( sessionFactoryName != null ) {
 			return sessionFactoryName;
-		}
-
-		final var loadedConfig =
-				serviceRegistry.requireService( CfgXmlAccessService.class )
-						.getAggregatedConfig();
-		if ( loadedConfig != null ) {
-			final String nameFromAggregation = loadedConfig.getSessionFactoryName();
-			if ( nameFromAggregation != null ) {
-				return nameFromAggregation;
-			}
 		}
 
 		return serviceRegistry.requireService( ConfigurationService.class )

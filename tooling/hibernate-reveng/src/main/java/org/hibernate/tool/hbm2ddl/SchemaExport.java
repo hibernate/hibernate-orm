@@ -506,7 +506,9 @@ public class SchemaExport {
 
 		final var builder = new StandardServiceRegistryBuilder();
 		if ( args.cfgXmlFile != null ) {
-			builder.configure( args.cfgXmlFile );
+			throw new UnsupportedOperationException(
+					"Legacy hibernate.cfg.xml bootstrap is no longer supported; use --properties and mapping files"
+			);
 		}
 		try ( var registry = builder.applySettings( properties ).build() ) {
 			return work.apply( buildMetadata( args, registry ) );

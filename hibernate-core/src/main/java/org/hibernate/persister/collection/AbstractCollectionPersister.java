@@ -295,12 +295,11 @@ public abstract class AbstractCollectionPersister
 			@Nullable CollectionDataAccess cacheAccessStrategy,
 			@Nonnull RuntimeModelCreationContext creationContext)
 					throws MappingException, CacheException {
-		factory = creationContext.getSessionFactory();
+		factory = creationContext.getSessionFactoryAccess().getSessionFactory();
 		final var factoryOptions = creationContext.getSessionFactoryOptions();
 
 		collectionSemantics =
-				creationContext.getBootstrapContext().getMetadataBuildingOptions()
-						.getPersistentCollectionRepresentationResolver()
+				creationContext.getPersistentCollectionRepresentationResolver()
 						.resolveRepresentation( collectionBootDescriptor );
 
 		this.cacheAccessStrategy = cacheAccessStrategy;
@@ -579,7 +578,7 @@ public abstract class AbstractCollectionPersister
 				? null
 				: AbstractEntityPersister.getEntityNameByTableNameMap(
 						context.getBootModel().getEntityBinding( elementPersister.getEntityName() ),
-						context.getSessionFactory().getSqlStringGenerationContext()
+						context.getSqlStringGenerationContext()
 				);
 	}
 

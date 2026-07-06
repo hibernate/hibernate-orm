@@ -131,8 +131,7 @@ public class TemporalMappingImpl implements TemporalMapping, LegacyAuxiliaryMuta
 						.map( column -> column.getQuotedName( dialect ) )
 						.toList()
 				: List.of();
-		if ( creationContext.getSessionFactory()
-				.getChangesetCoordinator()
+		if ( creationContext.getChangesetCoordinator()
 				.useServerTimestamp( dialect ) ) {
 			currentTimestampFunctionName = dialect.getCurrentTemporalSupport().currentTimestamp();
 			currentTimestampExpression =

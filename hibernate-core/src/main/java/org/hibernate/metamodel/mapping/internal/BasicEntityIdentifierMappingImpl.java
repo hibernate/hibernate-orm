@@ -13,11 +13,11 @@ import org.hibernate.engine.FetchStyle;
 import org.hibernate.engine.FetchTiming;
 import org.hibernate.engine.internal.UnsavedValueFactory;
 import org.hibernate.engine.spi.IdentifierValue;
-import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.metamodel.mapping.transform.internal.SqlColumnTransformer;
 import org.hibernate.metamodel.mapping.transform.spi.ColumnValueTransformer;
 import org.hibernate.spi.IndexedConsumer;
+import org.hibernate.metamodel.spi.SessionFactoryAccess;
 import org.hibernate.metamodel.mapping.BasicEntityIdentifierMapping;
 import org.hibernate.metamodel.mapping.EntityIdentifierMapping;
 import org.hibernate.metamodel.mapping.EntityMappingType;
@@ -72,7 +72,7 @@ public class BasicEntityIdentifierMappingImpl implements BasicEntityIdentifierMa
 
 	private final BasicType<Object> idType;
 
-	private final SessionFactoryImplementor sessionFactory;
+	private final SessionFactoryAccess sessionFactoryAccess;
 
 	public BasicEntityIdentifierMappingImpl(
 			EntityPersister entityPersister,
@@ -110,9 +110,9 @@ public class BasicEntityIdentifierMappingImpl implements BasicEntityIdentifierMa
 				.resolvePropertyAccess( bootEntityDescriptor.getIdentifierProperty() );
 
 		idRole = entityPersister.getNavigableRole().append( EntityIdentifierMapping.ID_ROLE_NAME );
-		sessionFactory = creationProcess.getCreationContext().getSessionFactory();
+		sessionFactoryAccess = creationProcess.getCreationContext().getSessionFactoryAccess();
 		final var transformer = bootEntityDescriptor.getIdentifier().getSelectables().get( 0 )
-				.getValueTransformer( sessionFactory );
+				.getValueTransformer( sessionFactoryAccess.getSessionFactory() );
 		valueTransformer = transformer == null ? null : SqlColumnTransformer.forIdentifier( transformer );
 		if ( valueTransformer != null && entityPersister.isIdentifierAssignedByInsert() ) {
 			throw new MappingException( "Identifier '" + entityPersister.getEntityName() + "." + attributeName
@@ -275,7 +275,7 @@ public class BasicEntityIdentifierMappingImpl implements BasicEntityIdentifierMa
 				expressionResolver.resolveSqlExpression( rootTableReference, this ),
 				idType.getJdbcJavaType(),
 				fetchParent,
-				sessionFactory.getTypeConfiguration()
+				sessionFactoryAccess.getSessionFactory().getTypeConfiguration()
 		);
 	}
 

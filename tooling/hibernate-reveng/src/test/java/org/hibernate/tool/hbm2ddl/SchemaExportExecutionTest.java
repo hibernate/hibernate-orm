@@ -11,7 +11,8 @@ import jakarta.persistence.Id;
 
 import org.hibernate.annotations.Encrypted;
 import org.hibernate.boot.Metadata;
-import org.hibernate.boot.MetadataSources;
+import org.hibernate.boot.pipeline.internal.source.MappingSources;
+import org.hibernate.boot.pipeline.internal.MetadataBuildingHelper;
 import org.hibernate.boot.registry.StandardServiceRegistry;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.hibernate.boot.spi.MetadataImplementor;
@@ -59,9 +60,10 @@ public class SchemaExportExecutionTest {
 				.applySetting("hibernate.default_schema", "")
 				.applySetting("hibernate.default_catalog", "")
 				.build();
-		metadata = new MetadataSources(serviceRegistry)
-				.addAnnotatedClass(HelloWorld.class)
-				.buildMetadata();
+		metadata = MetadataBuildingHelper.buildMetadata(
+				serviceRegistry,
+				new MappingSources().addManagedClass(HelloWorld.class)
+		);
 	}
 
 	@AfterEach

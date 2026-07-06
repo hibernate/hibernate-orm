@@ -167,8 +167,7 @@ public class TemporalMappingImpl implements TemporalMapping, LegacyAuxiliaryMuta
 					: Map.of();
 			joinedTableEndings = Map.of();
 		}
-		if ( creationContext.getSessionFactory()
-				.getChangesetCoordinator()
+		if ( creationContext.getChangesetCoordinator()
 				.useServerTimestamp( dialect ) ) {
 			final var currentTimestampFunctionName = currentInstantExpression(
 					dialect,

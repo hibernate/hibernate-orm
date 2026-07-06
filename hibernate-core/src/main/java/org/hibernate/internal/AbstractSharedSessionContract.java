@@ -363,7 +363,7 @@ abstract class AbstractSharedSessionContract extends AbstractExtensible
 			// This must happen *after* the JdbcSessionContext was initialized,
 			// because some calls retrieve this context indirectly via Session getters.
 			jdbcCoordinator = createJdbcCoordinator( options );
-			transactionCoordinator = factory.transactionCoordinatorBuilder
+			transactionCoordinator = factory.getTransactionCoordinatorBuilder()
 					.buildTransactionCoordinator( jdbcCoordinator, this );
 		}
 
@@ -844,7 +844,7 @@ abstract class AbstractSharedSessionContract extends AbstractExtensible
 				statementInspector,
 				connectionHandlingMode,
 				getJdbcServices(),
-				factory.batchBuilder,
+				factory.getBatchBuilder(),
 				// TODO: this object is deprecated and should be removed
 				new JdbcEventHandler(
 						factory.getStatistics(),
@@ -1353,7 +1353,7 @@ abstract class AbstractSharedSessionContract extends AbstractExtensible
 		// This is overridden when SessionFactoryOptions isJtaTransactionAccessEnabled() is true.
 		return factoryOptions.isJtaTransactionAccessEnabled() // defaults to false in JPA bootstrap
 			|| !factoryOptions.getJpaCompliance().isJpaTransactionComplianceEnabled()
-			|| !factory.transactionCoordinatorBuilder.isJta();
+			|| !factory.getTransactionCoordinatorBuilder().isJta();
 	}
 
 	@Override
@@ -1483,7 +1483,7 @@ abstract class AbstractSharedSessionContract extends AbstractExtensible
 				jdbcConnectionAccess = new NonContextualJdbcConnectionAccess(
 						readOnly,
 						sessionEventsManager,
-						factory.connectionProvider,
+						factory.getConnectionProvider(),
 						this
 				);
 			}
@@ -1493,7 +1493,7 @@ abstract class AbstractSharedSessionContract extends AbstractExtensible
 						tenantIdentifier,
 						readOnly,
 						sessionEventsManager,
-						factory.multiTenantConnectionProvider,
+						factory.getMultiTenantConnectionProvider(),
 						this
 				);
 			}
@@ -2620,7 +2620,7 @@ abstract class AbstractSharedSessionContract extends AbstractExtensible
 	@Override
 	@Nonnull
 	public EventMonitor getEventMonitor() {
-		return factory.eventMonitor;
+		return factory.getEventMonitor();
 	}
 
 	@Override
@@ -2757,7 +2757,7 @@ abstract class AbstractSharedSessionContract extends AbstractExtensible
 				factory.getCache().getRegionFactory()
 						.createTransactionContext( this );
 		transactionCoordinator =
-				factory.transactionCoordinatorBuilder.buildTransactionCoordinator( jdbcCoordinator, this );
+				factory.getTransactionCoordinatorBuilder().buildTransactionCoordinator( jdbcCoordinator, this );
 
 		entityNameResolver = new CoordinatingEntityNameResolver( factory, interceptor, this );
 

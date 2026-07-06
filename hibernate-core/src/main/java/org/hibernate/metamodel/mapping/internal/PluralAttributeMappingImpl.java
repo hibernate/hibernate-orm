@@ -261,8 +261,7 @@ public class PluralAttributeMappingImpl
 	private static ClassDetails declaringClassDetails(
 			ManagedMappingType declaringType,
 			MappingModelCreationProcess creationProcess) {
-		return creationProcess.getCreationContext().getBootstrapContext()
-				.getModelsContext().getClassDetailsRegistry()
+		return creationProcess.getCreationContext().getModelsContext().getClassDetailsRegistry()
 				.resolveClassDetails( declaringType.getJavaType().getTypeName() );
 	}
 
@@ -1570,9 +1569,7 @@ public class PluralAttributeMappingImpl
 						sqlAliasBase,
 						creationState
 				),
-				creationState.getCreationContext()
-						// TODO: FIX ME
-						.getSessionFactory()
+				creationState.getLoadQueryInfluencers().getSessionFactory()
 		);
 		if ( indexDescriptor instanceof TableGroupJoinProducer tableGroupJoinProducer ) {
 			final var influencers = creationState.getLoadQueryInfluencers();
@@ -1671,9 +1668,7 @@ public class PluralAttributeMappingImpl
 				sqlAliasBase,
 				s -> false,
 				null,
-				creationState.getCreationContext()
-						// TODO: FIX ME
-						.getSessionFactory()
+				creationState.getLoadQueryInfluencers().getSessionFactory()
 		);
 
 		// a join which preserves the elements has the element table joined to the collection table by the outer join

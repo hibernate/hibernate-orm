@@ -15,13 +15,16 @@ import org.hibernate.persister.collection.CollectionPersister;
 import org.hibernate.persister.entity.EntityPersister;
 import org.hibernate.persister.state.spi.AuxiliaryMappingCreationContext;
 import org.hibernate.query.sqm.function.SqmFunctionRegistry;
+import org.hibernate.type.CollectionType;
+import org.hibernate.type.EntityType;
 
 import static org.hibernate.metamodel.mapping.internal.MappingModelCreationLogging.MAPPING_MODEL_CREATION_MESSAGE_LOGGER;
 
 /**
  * @author Steve Ebersole
  */
-public class MappingModelCreationProcess implements AuxiliaryMappingCreationContext {
+public class MappingModelCreationProcess implements AuxiliaryMappingCreationContext, FetchOptionsHelper.AssociationPersisterResolver {
+	private final String EOL = System.lineSeparator();
 
 	/**
 	 * Triggers creation of the mapping model
@@ -64,6 +67,20 @@ public class MappingModelCreationProcess implements AuxiliaryMappingCreationCont
 	@Nullable
 	public EntityPersister getEntityPersister(@Nonnull String name) {
 		return entityPersisterMap.get( name );
+	}
+
+	public CollectionPersister getCollectionPersister(String role) {
+		return collectionPersisterMap.get( role );
+	}
+
+	@Override
+	public EntityPersister resolveEntityPersister(EntityType entityType) {
+		return getEntityPersister( entityType.getAssociatedEntityName() );
+	}
+
+	@Override
+	public CollectionPersister resolveCollectionPersister(CollectionType collectionType) {
+		return getCollectionPersister( collectionType.getRole() );
 	}
 
 	public SqmFunctionRegistry getSqmFunctionRegistry() {

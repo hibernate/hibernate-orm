@@ -61,9 +61,10 @@ public class GlobalTemporaryTableStrategy {
 
 		prepared = true;
 
-		final var configService = mappingModelCreationProcess.getCreationContext()
-				.getBootstrapContext().getServiceRegistry()
-				.requireService( ConfigurationService.class );
+		final ConfigurationService configService =
+				mappingModelCreationProcess.getCreationContext()
+						.getConfigurationService();
+
 		if ( configService.getSetting( CREATE_ID_TABLES, StandardConverters.BOOLEAN, true ) ) {
 			QUERY_MESSAGE_LOGGER.creatingGlobalTemporaryIdTable( getTemporaryTable().getTableExpression() );
 			final var work = new TemporaryTableHelper.TemporaryTableCreationWork( getTemporaryTable(), sessionFactory );

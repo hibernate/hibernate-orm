@@ -70,7 +70,7 @@ public class OneToOneAttributeProcessing {
 		if ( jaxbOneToOne.getPropertyRef() != null ) {
 			final PropertyRefAnnotation propertyRefUsage = (PropertyRefAnnotation) memberDetails.applyAnnotationUsage(
 					HibernateAnnotations.PROPERTY_REF,
-					xmlDocumentContext.getModelBuildingContext()
+					xmlDocumentContext.getModelsContext()
 			);
 			propertyRefUsage.value( jaxbOneToOne.getPropertyRef().getName() );
 		}
@@ -78,7 +78,7 @@ public class OneToOneAttributeProcessing {
 		if ( jaxbOneToOne.isId() == Boolean.TRUE ) {
 			memberDetails.applyAnnotationUsage(
 					JpaAnnotations.ID,
-					xmlDocumentContext.getModelBuildingContext()
+					xmlDocumentContext.getModelsContext()
 			);
 		}
 
@@ -94,7 +94,7 @@ public class OneToOneAttributeProcessing {
 			XmlDocumentContext xmlDocumentContext) {
 		OneToOneJpaAnnotation annotation = (OneToOneJpaAnnotation) memberDetails.applyAnnotationUsage(
 				JpaAnnotations.ONE_TO_ONE,
-				xmlDocumentContext.getModelBuildingContext()
+				xmlDocumentContext.getModelsContext()
 		);
 
 		if ( Integer.parseInt( xmlDocumentContext.getXmlDocument().getSourceVersion().split( "\\." )[0] ) < 8 ) {
@@ -138,7 +138,7 @@ public class OneToOneAttributeProcessing {
 
 		final TargetXmlAnnotation annotation = (TargetXmlAnnotation) memberDetails.applyAnnotationUsage(
 				XmlAnnotations.TARGET,
-				xmlDocumentContext.getModelBuildingContext()
+				xmlDocumentContext.getModelsContext()
 		);
 		annotation.value( xmlDocumentContext.resolveTargetEntityName( targetEntityName ) );
 	}

@@ -21,6 +21,8 @@ import org.hibernate.metamodel.mapping.EntityValuedModelPart;
 import org.hibernate.metamodel.mapping.JdbcMapping;
 import org.hibernate.metamodel.mapping.PluralAttributeMapping;
 import org.hibernate.metamodel.mapping.SelectableMapping;
+import org.hibernate.metamodel.spi.SessionFactoryAccess;
+import org.hibernate.metamodel.spi.RuntimeModelCreationContext;
 import org.hibernate.query.sqm.function.AbstractSqmSelfRenderingFunctionDescriptor;
 import org.hibernate.query.sqm.function.FunctionRenderer;
 import org.hibernate.query.sqm.function.SelfRenderingAggregateFunctionSqlAstExpression;
@@ -133,21 +135,24 @@ public class AuditMappingImpl implements AuditMapping {
 		this.collectionMapping = collectionMapping;
 
 		final var creationContext = creationProcess.getCreationContext();
-		this.sessionFactory = creationContext.getSessionFactory();
-		this.auditStrategy = sessionFactory.getSessionFactoryOptions().getAuditStrategy();
+		final var typeConfiguration = creationContext.getTypeConfiguration();
+		final var changesetCoordinator = creationContext.getChangesetCoordinator();
+		this.sessionFactoryAccess = creationContext.getSessionFactoryAccess();
+		this.auditStrategy = creationContext.getSessionFactoryOptions().getAuditStrategy();
+		final var changesetIdJavaType = changesetCoordinator.getIdentifierType();
 
 		// Historical predicates must use the same mapping as the audit columns,
 		// rather than resolving an application-wide default again from the Java type.
 		jdbcMapping = tableAuditInfoMap.values().iterator().next().changesetIdMapping().getJdbcMapping();
 		changesetIdBasicType = (BasicType<?>) jdbcMapping;
 
-		final var dialect = sessionFactory.getJdbcServices().getDialect();
+		final var dialect = creationContext.getDialect();
 		currentTimestampFunctionName =
-				sessionFactory.getChangesetCoordinator().useServerTimestamp( dialect )
+				changesetCoordinator.useServerTimestamp( dialect )
 						? dialect.getCurrentTemporalSupport().currentTimestamp()
 						: null;
 
-		maxFunctionDescriptor = resolveMaxFunction( sessionFactory );
+		maxFunctionDescriptor = resolveMaxFunction( creationContext );
 	}
 
 	@Nullable
@@ -179,7 +184,7 @@ public class AuditMappingImpl implements AuditMapping {
 			if ( entityMappingType == null ) {
 				throw new IllegalStateException( "getEntityLoader() is not available for collection audit mappings" );
 			}
-			entityLoader = new AuditEntityLoaderImpl( entityMappingType, sessionFactory );
+			entityLoader = new AuditEntityLoaderImpl( entityMappingType, sessionFactoryAccess.getSessionFactory() );
 		}
 		return entityLoader;
 	}
@@ -380,10 +385,8 @@ public class AuditMappingImpl implements AuditMapping {
 		);
 	}
 
-	private static FunctionRenderer resolveMaxFunction(SessionFactoryImplementor sessionFactory) {
-		final var functionDescriptor =
-				sessionFactory.getQueryEngine().getSqmFunctionRegistry()
-						.findFunctionDescriptor( MAX );
+	private static FunctionRenderer resolveMaxFunction(RuntimeModelCreationContext creationContext) {
+		final var functionDescriptor = creationContext.getFunctionRegistry().findFunctionDescriptor( MAX );
 		if ( functionDescriptor instanceof AbstractSqmSelfRenderingFunctionDescriptor selfRendering ) {
 			return selfRendering;
 		}

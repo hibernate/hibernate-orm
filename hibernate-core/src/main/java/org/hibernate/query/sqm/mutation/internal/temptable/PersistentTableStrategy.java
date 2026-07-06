@@ -64,8 +64,7 @@ public abstract class PersistentTableStrategy {
 		prepared = true;
 
 		final var configService = mappingModelCreationProcess.getCreationContext()
-				.getBootstrapContext().getServiceRegistry()
-				.requireService( ConfigurationService.class );
+				.getConfigurationService();
 		if ( configService.getSetting( CREATE_ID_TABLES, StandardConverters.BOOLEAN, true ) ) {
 			QUERY_MESSAGE_LOGGER.creatingPersistentIdTable( getTemporaryTable().getTableExpression() );
 			final var work = new TemporaryTableHelper.TemporaryTableCreationWork( getTemporaryTable(), sessionFactory );

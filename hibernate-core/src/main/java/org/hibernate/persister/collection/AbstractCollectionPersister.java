@@ -19,6 +19,7 @@ import org.hibernate.action.queue.spi.meta.ColumnDescriptor;
 import org.hibernate.action.queue.spi.meta.TableKeyDescriptor;
 import org.hibernate.action.queue.internal.support.GraphBasedActionQueueFactory;
 import org.hibernate.annotations.CacheLayout;
+import org.hibernate.boot.model.internal.GeneratorBinder;
 import org.hibernate.boot.spi.MetadataImplementor;
 import org.hibernate.boot.spi.SessionFactoryOptions;
 import org.hibernate.cache.CacheException;
@@ -86,6 +87,7 @@ import org.hibernate.persister.filter.FilterAliasGenerator;
 import org.hibernate.persister.filter.internal.FilterHelper;
 import org.hibernate.sql.RestrictionRendering;
 import org.hibernate.sql.ast.spi.query.predicate.SqlFragmentPredicate;
+import org.hibernate.property.access.spi.PropertyAccessStrategyResolver;
 import org.hibernate.query.named.spi.NamedQueryMemento;
 import org.hibernate.query.spi.QueryOptions;
 import org.hibernate.spi.NavigablePath;
@@ -532,7 +534,7 @@ public abstract class AbstractCollectionPersister
 		// "mapping model"
 
 		if ( hasNamedQueryLoader() ) {
-			getNamedQueryMemento( collectionBootDescriptor.getMetadata() );
+			getNamedQueryMemento( creationContext.getMetadata() );
 		}
 
 		tableMapping = buildCollectionTableMapping( collectionBootDescriptor, getTableName(), getCollectionSpaces() );
@@ -754,8 +756,16 @@ public abstract class AbstractCollectionPersister
 	@Nonnull
 	private BeforeExecutionGenerator createGenerator(@Nonnull RuntimeModelCreationContext context, @Nonnull IdentifierCollection collection) {
 		final Generator generator =
-				collection.getIdentifier()
-						.createGenerator( context.getDialect(), null, null, context.getGeneratorSettings() );
+				GeneratorBinder.createIdentifierGenerator(
+						collection.getIdentifier(),
+						context.getDialect(),
+						null,
+						null,
+						context.getGeneratorSettings(),
+						context.getBootModel().getDatabase(),
+						context.getServiceRegistry(),
+						context.getServiceRegistry().requireService( PropertyAccessStrategyResolver.class )
+				);
 		if ( generator.generatedOnExecution() ) {
 			throw new MappingException("must be an BeforeExecutionGenerator"); //TODO fix message
 		}

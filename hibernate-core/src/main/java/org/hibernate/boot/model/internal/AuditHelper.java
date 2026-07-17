@@ -18,7 +18,9 @@ import org.hibernate.audit.ChangesetListener;
 import org.hibernate.audit.spi.ChangelogSupplier;
 import org.hibernate.boot.mapping.internal.binders.StateManagementBindingPhase;
 import org.hibernate.boot.mapping.internal.context.BindingState;
+import org.hibernate.boot.mapping.internal.context.MappingResolutionState;
 import org.hibernate.boot.mapping.internal.materialize.BasicValueResolutionBuilder;
+import org.hibernate.boot.mapping.internal.materialize.BasicValueResolutionDetails;
 import org.hibernate.boot.mapping.internal.sources.BasicValueSource;
 import org.hibernate.boot.model.naming.Identifier;
 import org.hibernate.boot.model.naming.PhysicalNamingStrategy;
@@ -763,14 +765,19 @@ public final class AuditHelper {
 				context.getBuildingPlan().getPhysicalNamingStrategy() );
 		setTemporalColumnType( column, database, javaType );
 
-		final var resolutionInput = BasicValueResolutionBuilder.Input.create(
+		final var resolutionInput = BasicValueResolutionDetails.create(
 				basicValue,
 				BasicValueSource.stateManagement( javaType )
 		);
 		if ( Instant.class.equals( javaType ) ) {
 			resolutionInput.setExplicitJdbcType( auditInstantJdbcType( context ) );
 		}
-		BasicValueResolutionBuilder.applyResolution( resolutionInput );
+		BasicValueResolutionBuilder.applyResolution(
+				resolutionInput,
+				context.getServiceComponents(),
+				MappingResolutionState.from( context ),
+				context
+		);
 
 		return column;
 	}
@@ -849,6 +856,7 @@ public final class AuditHelper {
 					List.of( revColumn ),
 					changelogName,
 					null,
+					null,
 					null
 			);
 		}
@@ -867,6 +875,7 @@ public final class AuditHelper {
 				null,
 				new ArrayList<>( sourceAuditTable.getPrimaryKey().getColumns() ),
 				rootEntityName,
+				null,
 				null,
 				null
 		);

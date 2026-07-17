@@ -218,8 +218,7 @@ public class CurrentTimestampGeneration implements BeforeExecutionGenerator, OnE
 				: (BasicValue) value;
 		final Size size =
 				basicValue.getColumns().get( 0 )
-						.getColumnSize( context.getDatabase().getDialect(),
-								basicValue.getMetadata() );
+						.getColumnSizeForType( context.getDatabase().getDialect(), basicValue.getType() );
 		return size.getPrecision() == null ? 0 : size.getPrecision();
 	}
 

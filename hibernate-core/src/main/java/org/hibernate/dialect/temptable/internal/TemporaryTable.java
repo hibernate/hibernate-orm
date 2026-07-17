@@ -215,17 +215,17 @@ public class TemporaryTable implements TemporaryTableDescriptor, Exportable, Con
 					final List<TemporaryTableColumn> columns = new ArrayList<>();
 
 					for ( Column column : persistentClass.getKey().getColumns() ) {
-						columns.add(
-								new TemporaryTableColumn(
-										temporaryTable,
-										column.getText( dialect ),
-										column.getType(),
-										column.getSqlType( metadata ),
-										column.getColumnSize( dialect, metadata ),
-										column.isNullable(),
-										true
-								)
-						);
+							columns.add(
+									new TemporaryTableColumn(
+											temporaryTable,
+											column.getText( dialect ),
+											column.getType( metadata ),
+											column.getSqlType( metadata ),
+											column.getColumnSize( dialect, metadata ),
+											column.isNullable(),
+											true
+									)
+							);
 					}
 					updateColumns.forEach( (name, column) -> columns.add( temporaryTable.stagingColumn(
 							name,
@@ -387,7 +387,7 @@ public class TemporaryTable implements TemporaryTableDescriptor, Exportable, Con
 								new TemporaryTableColumn(
 										temporaryTable,
 										columnName,
-										column.getType(),
+										column.getType( metadata ),
 										sqlTypeName,
 										column.getColumnSize( dialect, metadata ),
 										// Always report as nullable as the identity column string usually includes the not null constraint
@@ -586,11 +586,11 @@ public class TemporaryTable implements TemporaryTableDescriptor, Exportable, Con
 	) {
 		final var metadata = creationContext.getMetadata();
 		final var dialect = metadata.getDatabase().getDialect();
-		SqmMutationStrategyHelper.forEachSelectableMapping( "", value, (attributePath, selectable) -> {
+		SqmMutationStrategyHelper.forEachSelectableMapping( "", value, metadata, (attributePath, selectable) -> {
 			final var transformer = selectable.getValueTransformer( creationContext.getSessionFactory() );
 			// A transformed column stores values of its own SQL type.
 			final int sqlTypeCode = transformer == null
-					? selectable.getType().getJdbcType().getDdlTypeCode()
+					? selectable.getType( metadata ).getJdbcType().getDdlTypeCode()
 					: selectable.getSqlTypeCode( metadata );
 			consumer.accept(
 					selectable.getValue().getTable(),
@@ -662,7 +662,7 @@ public class TemporaryTable implements TemporaryTableDescriptor, Exportable, Con
 		return new TemporaryTableColumn(
 				this,
 				name,
-				column.getType(),
+				column.getType( metadata ),
 				column.getSqlType( metadata ),
 				column.getColumnSize( dialect, metadata ),
 				true,

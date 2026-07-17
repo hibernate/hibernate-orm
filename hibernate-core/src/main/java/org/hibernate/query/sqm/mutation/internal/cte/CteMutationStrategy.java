@@ -73,8 +73,11 @@ public class CteMutationStrategy implements StandardMutationStrategy {
 			);
 		}
 
-		this.idCteTable = CteTable.createIdTable( ID_TABLE_NAME,
-				runtimeModelCreationContext.getMetadata().getEntityBinding( rootDescriptor.getEntityName() ) );
+		this.idCteTable = CteTable.createIdTable(
+				ID_TABLE_NAME,
+				runtimeModelCreationContext.getMetadata().getEntityBinding( rootDescriptor.getEntityName() ),
+				runtimeModelCreationContext.getMetadata()
+		);
 	}
 
 	@Override

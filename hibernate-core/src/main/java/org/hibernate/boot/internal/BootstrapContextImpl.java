@@ -12,7 +12,6 @@ import org.hibernate.boot.spi.ClassLoaderAccess;
 import org.hibernate.boot.pipeline.internal.MappingResolutionOptions;
 import org.hibernate.engine.config.spi.ConfigurationService;
 import org.hibernate.engine.extension.internal.AbstractExtensible;
-import org.hibernate.engine.jdbc.spi.JdbcServices;
 import org.hibernate.jpa.internal.MutableJpaComplianceImpl;
 import org.hibernate.jpa.spi.MutableJpaCompliance;
 import org.hibernate.metamodel.internal.ManagedTypeRepresentationResolverStandard;
@@ -67,6 +66,14 @@ public class BootstrapContextImpl extends AbstractExtensible implements Bootstra
 			StandardServiceRegistry serviceRegistry,
 			MappingResolutionOptions metadataBuildingOptions,
 			TypeConfiguration typeConfiguration) {
+		this( serviceRegistry, metadataBuildingOptions, typeConfiguration, null );
+	}
+
+	public BootstrapContextImpl(
+			StandardServiceRegistry serviceRegistry,
+			MappingResolutionOptions metadataBuildingOptions,
+			TypeConfiguration typeConfiguration,
+			ModelsContext restoredModelsContext) {
 		this.serviceRegistry = serviceRegistry;
 		this.metadataBuildingOptions = metadataBuildingOptions;
 
@@ -93,7 +100,9 @@ public class BootstrapContextImpl extends AbstractExtensible implements Bootstra
 		managedBeanRegistry = serviceRegistry.requireService( ManagedBeanRegistry.class );
 		configurationService = serviceRegistry.requireService( ConfigurationService.class );
 
-		modelsContext = createModelBuildingContext( classLoaderService, configService );
+		modelsContext = restoredModelsContext == null
+				? createModelBuildingContext( classLoaderService, configService )
+				: restoredModelsContext;
 	}
 
 	@Override

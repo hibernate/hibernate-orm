@@ -217,7 +217,7 @@ public class EmbeddableMappingTypeImpl extends AbstractEmbeddableMapping impleme
 			final boolean updatable = aggregateValue.isColumnUpdateable( 0 )
 					&& ( componentProperty == null || componentProperty.isUpdatable() );
 			this.aggregateMapping = SelectableMappingImpl.from(
-					bootDescriptor.getOwner().getTable()
+					aggregateColumn.getValue().getTable()
 							.getQualifiedName( creationContext.getSqlStringGenerationContext() ),
 					aggregateColumn,
 					null,

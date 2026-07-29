@@ -57,7 +57,6 @@ import org.hibernate.engine.extension.internal.AbstractExtensible;
 import org.hibernate.engine.extension.spi.Extension;
 import org.hibernate.engine.extension.spi.ExtensionIntegration;
 import org.hibernate.engine.extension.spi.ExtensionIntegrationContext;
-import org.hibernate.engine.extension.spi.ExtensionIntegrationService;
 import org.hibernate.engine.internal.SessionEventListenerManagerImpl;
 import org.hibernate.engine.jdbc.LobCreator;
 import org.hibernate.engine.jdbc.connections.spi.JdbcConnectionAccess;
@@ -2659,9 +2658,7 @@ abstract class AbstractSharedSessionContract extends AbstractExtensible
 	}
 
 	private void initializeExtensions() {
-		for ( var integration : factory.getServiceRegistry()
-				.requireService( ExtensionIntegrationService.class )
-				.extensionIntegrations() ) {
+		for ( var integration : factory.getExtensionIntegrationService().extensionIntegrations() ) {
 			initializeExtension( integration );
 		}
 	}

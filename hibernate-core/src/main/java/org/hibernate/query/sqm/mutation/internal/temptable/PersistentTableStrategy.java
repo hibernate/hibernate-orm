@@ -6,6 +6,7 @@ import org.hibernate.dialect.temptable.spi.TemporaryTableStrategy;
 import org.hibernate.engine.config.spi.ConfigurationService;
 import org.hibernate.engine.config.spi.StandardConverters;
 import org.hibernate.engine.jdbc.connections.spi.JdbcConnectionAccess;
+import org.hibernate.engine.jdbc.spi.JdbcServices;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.metamodel.mapping.internal.MappingModelCreationProcess;
 
@@ -33,7 +34,8 @@ public abstract class PersistentTableStrategy {
 	public static final String CATALOG = "hibernate.query.mutation_strategy.persistent.catalog";
 
 	private final TemporaryTable temporaryTable;
-	private final SessionFactoryImplementor sessionFactory;
+	private final TemporaryTableStrategy temporaryTableStrategy;
+	private final JdbcServices jdbcServices;
 
 	private boolean prepared;
 
@@ -42,16 +44,28 @@ public abstract class PersistentTableStrategy {
 	public PersistentTableStrategy(
 			TemporaryTable temporaryTable,
 			SessionFactoryImplementor sessionFactory) {
-		this.temporaryTable = temporaryTable;
-		this.sessionFactory = sessionFactory;
+		this(
+				temporaryTable,
+				sessionFactory.getJdbcServices().getDialect().getPersistentTemporaryTableStrategy(),
+				sessionFactory.getJdbcServices()
+		);
+	}
 
-		if ( sessionFactory.getJdbcServices().getDialect().getPersistentTemporaryTableStrategy().getTemporaryTableAfterUseAction() == AfterUseAction.DROP ) {
+	public PersistentTableStrategy(
+			TemporaryTable temporaryTable,
+			TemporaryTableStrategy temporaryTableStrategy,
+			JdbcServices jdbcServices) {
+		this.temporaryTable = temporaryTable;
+		this.temporaryTableStrategy = temporaryTableStrategy;
+		this.jdbcServices = jdbcServices;
+
+		if ( temporaryTableStrategy.getTemporaryTableAfterUseAction() == AfterUseAction.DROP ) {
 			throw new IllegalArgumentException( "Persistent ID tables cannot use AfterUseAction.DROP : " + temporaryTable.getTableExpression() );
 		}
 	}
 
 	public TemporaryTableStrategy getTemporaryTableStrategy() {
-		return castNonNull( sessionFactory.getJdbcServices().getDialect().getPersistentTemporaryTableStrategy() );
+		return temporaryTableStrategy;
 	}
 
 	public void prepare(
@@ -63,18 +77,53 @@ public abstract class PersistentTableStrategy {
 
 		prepared = true;
 
-		final var configService = mappingModelCreationProcess.getCreationContext()
-				.getConfigurationService();
-		if ( configService.getSetting( CREATE_ID_TABLES, StandardConverters.BOOLEAN, true ) ) {
-			QUERY_MESSAGE_LOGGER.creatingPersistentIdTable( getTemporaryTable().getTableExpression() );
-			final var work = new TemporaryTableHelper.TemporaryTableCreationWork( getTemporaryTable(), sessionFactory );
-			if ( TemporaryTableHelper.executeDdl(
-					sessionFactory,
-					connectionAccess,
-					work::execute,
-					QUERY_MESSAGE_LOGGER::idTableConnectionUnavailable
-			) ) {
-				dropIdTables = configService.getSetting( DROP_ID_TABLES, StandardConverters.BOOLEAN, false );
+		final ConfigurationService configService =
+				mappingModelCreationProcess.getCreationContext()
+						.getConfigurationService();
+		boolean createIdTables = configService.getSetting(
+				CREATE_ID_TABLES,
+				StandardConverters.BOOLEAN,
+				true
+		);
+
+		if (!createIdTables ) {
+			return;
+		}
+
+		QUERY_MESSAGE_LOGGER.creatingPersistentIdTable( getTemporaryTable().getTableExpression() );
+
+		final TemporaryTableHelper.TemporaryTableCreationWork temporaryTableCreationWork = new TemporaryTableHelper.TemporaryTableCreationWork(
+				getTemporaryTable(),
+				jdbcServices
+		);
+		Connection connection;
+		try {
+			connection = connectionAccess.obtainConnection();
+		}
+		catch (UnsupportedOperationException e) {
+			// assume this comes from org.hibernate.engine.jdbc.connections.internal.UserSuppliedConnectionProviderImpl
+			QUERY_MESSAGE_LOGGER.idTableConnectionUnavailable();
+			return;
+		}
+		catch (SQLException e) {
+			QUERY_MESSAGE_LOGGER.unableToObtainIdTableConnection( e );
+			return;
+		}
+
+		try {
+			temporaryTableCreationWork.execute( connection );
+			this.dropIdTables = configService.getSetting(
+					DROP_ID_TABLES,
+					StandardConverters.BOOLEAN,
+					false
+			);
+		}
+		finally {
+			try {
+				connectionAccess.releaseConnection( connection );
+			}
+			catch (SQLException exception) {
+				JDBC_LOGGER.unableToReleaseConnection( exception );
 			}
 		}
 	}
@@ -87,22 +136,41 @@ public abstract class PersistentTableStrategy {
 		}
 
 		dropIdTables = false;
-		final var table = getTemporaryTable();
-		QUERY_MESSAGE_LOGGER.droppingPersistentIdTable( table.getTableExpression() );
-		final var work = new TemporaryTableHelper.TemporaryTableDropWork( table, sessionFactory );
-		TemporaryTableHelper.executeDdl(
-				sessionFactory,
-				connectionAccess,
-				work::execute,
-				() -> QUERY_MESSAGE_LOGGER.unableToDropPersistentIdTable( table.getTableExpression() )
-		);
+
+		final TemporaryTable temporaryTable = getTemporaryTable();
+		QUERY_MESSAGE_LOGGER.droppingPersistentIdTable( temporaryTable.getTableExpression() );
+
+		final TemporaryTableHelper.TemporaryTableDropWork temporaryTableDropWork =
+				new TemporaryTableHelper.TemporaryTableDropWork( temporaryTable, jdbcServices );
+		Connection connection;
+		try {
+			connection = connectionAccess.obtainConnection();
+		}
+		catch (UnsupportedOperationException e) {
+			// assume this comes from org.hibernate.engine.jdbc.connections.internal.UserSuppliedConnectionProviderImpl
+			QUERY_MESSAGE_LOGGER.unableToDropPersistentIdTable( temporaryTable.getTableExpression() );
+			return;
+		}
+		catch (SQLException e) {
+			QUERY_MESSAGE_LOGGER.unableToObtainIdTableConnection( e );
+			return;
+		}
+
+		try {
+			temporaryTableDropWork.execute( connection );
+		}
+		finally {
+			try {
+				connectionAccess.releaseConnection( connection );
+			}
+			catch (SQLException exception) {
+				JDBC_LOGGER.unableToReleaseConnection( exception );
+			}
+		}
 	}
 
 	public TemporaryTable getTemporaryTable() {
 		return temporaryTable;
 	}
 
-	public SessionFactoryImplementor getSessionFactory() {
-		return sessionFactory;
-	}
 }

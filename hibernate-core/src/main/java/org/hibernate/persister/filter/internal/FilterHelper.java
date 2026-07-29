@@ -9,13 +9,22 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.regex.Pattern;
 
 import org.hibernate.Filter;
 import org.hibernate.MappingException;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
+import org.hibernate.engine.spi.FilterDefinition;
 import org.hibernate.mapping.FilterConfiguration;
 import org.hibernate.metamodel.mapping.JdbcMapping;
+
+import org.hibernate.boot.model.relational.SqlStringGenerationContext;
+import org.hibernate.dialect.Dialect;
+import org.hibernate.engine.spi.LoadQueryInfluencers;
+import org.hibernate.metamodel.mapping.Restrictable;
+import org.hibernate.metamodel.spi.MappingMetamodelImplementor;
+import org.hibernate.metamodel.spi.RuntimeModelCreationContext;
 import org.hibernate.persister.entity.EntityNameUse;
 import org.hibernate.persister.filter.FilterAliasGenerator;
 import org.hibernate.sql.Template;
@@ -23,6 +32,7 @@ import org.hibernate.sql.ast.spi.creation.SqlAstCreationState;
 import org.hibernate.sql.ast.spi.query.from.TableGroup;
 import org.hibernate.sql.ast.spi.query.predicate.FilterPredicate;
 import org.hibernate.sql.ast.spi.query.predicate.Predicate;
+import org.hibernate.type.spi.TypeConfiguration;
 
 import static java.util.regex.Matcher.quoteReplacement;
 import static org.hibernate.internal.FilterImpl.MARKER;
@@ -57,6 +67,10 @@ public class FilterHelper {
 		this( filters, null, factory );
 	}
 
+	public FilterHelper(List<FilterConfiguration> filters, RuntimeModelCreationContext creationContext) {
+		this( filters, null, creationContext );
+	}
+
 	/**
 	 * The map of defined filters.  This is expected to be in format
 	 * where the filter names are the map keys, and the defined
@@ -65,7 +79,42 @@ public class FilterHelper {
 	 * @param filters The map of defined filters.
 	 * @param factory The session factory
 	 */
-	public FilterHelper(@Nonnull List<FilterConfiguration> filters, @Nullable Map<String, String> tableToEntityName, @Nonnull SessionFactoryImplementor factory) {
+	public FilterHelper(List<FilterConfiguration> filters, Map<String, String> tableToEntityName, SessionFactoryImplementor factory) {
+		this(
+				filters,
+				tableToEntityName,
+				factory.getMappingMetamodel(),
+				factory.getSqlStringGenerationContext(),
+				factory.getJdbcServices().getDialect(),
+				factory.getTypeConfiguration(),
+				factory::getFilterDefinition
+		);
+	}
+
+	public FilterHelper(
+			List<FilterConfiguration> filters,
+			Map<String, String> tableToEntityName,
+			RuntimeModelCreationContext creationContext) {
+		this(
+				filters,
+				tableToEntityName,
+				creationContext.getDomainModel(),
+				creationContext.getSqlStringGenerationContext(),
+				creationContext.getDialect(),
+				creationContext.getTypeConfiguration(),
+				creationContext.getBootModel().getFilterDefinitions()::get
+		);
+	}
+
+	private FilterHelper(
+			List<FilterConfiguration> filters,
+			Map<String, String> tableToEntityName,
+			MappingMetamodelImplementor mappingMetamodel,
+			SqlStringGenerationContext sqlStringGenerationContext,
+			Dialect dialect,
+			TypeConfiguration typeConfiguration,
+			Function<String, FilterDefinition> filterDefinitions
+	) {
 		final int filterCount = filters.size();
 
 		filterNames = new String[filterCount];
@@ -81,23 +130,28 @@ public class FilterHelper {
 			filterNames[i] = filterName;
 			filterConditions[i] = safeInterning( filter.getCondition() );
 
-			filterAliasTableMaps[i] = filter.getAliasTableMap( factory );
+			filterAliasTableMaps[i] =
+					filter.getAliasTableMap( mappingMetamodel, sqlStringGenerationContext );
 			filterAutoAliasFlags[i] = false;
 
-			injectAliases( factory, filter, i );
-			qualifyParameterNames( i, factory.getFilterDefinition( filterName ).getParameterNames() );
+			injectAliases( dialect, typeConfiguration, filter, i );
+			qualifyParameterNames( i, filterDefinitions.apply( filterName ).getParameterNames() );
 		}
 	}
 
-	private void injectAliases(@Nonnull SessionFactoryImplementor factory, @Nonnull FilterConfiguration filter, int filterCount) {
+	private void injectAliases(
+			Dialect dialect,
+			TypeConfiguration typeConfiguration,
+			FilterConfiguration filter,
+			int filterCount) {
 		if ( ( filterAliasTableMaps[filterCount].isEmpty()
 				|| isTableFromPersistentClass( filterAliasTableMaps[filterCount] ) )
 				&& filter.useAutoAliasInjection() ) {
 			final String autoAliasedCondition = Template.renderWhereStringTemplate(
 					filter.getCondition(),
 					MARKER,
-					factory.getJdbcServices().getDialect(),
-					factory.getTypeConfiguration()
+					dialect,
+					typeConfiguration
 			);
 			filterConditions[filterCount] = safeInterning( autoAliasedCondition );
 			filterAutoAliasFlags[filterCount] = true;

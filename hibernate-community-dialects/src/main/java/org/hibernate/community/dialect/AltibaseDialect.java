@@ -72,6 +72,7 @@ import org.hibernate.dialect.identifier.spi.IdentifierHelperBuildRequest;
 import org.hibernate.engine.jdbc.env.spi.NameQualifierSupport;
 import org.hibernate.exception.ConstraintViolationException;
 import org.hibernate.exception.ConstraintViolationException.ConstraintKind;
+import org.hibernate.exception.LockAcquisitionException;
 import org.hibernate.exception.LockTimeoutException;
 import org.hibernate.exception.spi.SQLExceptionConversionDelegate;
 import org.hibernate.jdbc.spi.JdbcExceptionHelper;
@@ -808,6 +809,8 @@ public class AltibaseDialect extends Dialect implements CurrentTemporalSupport, 
 		return (sqlException, message, sql) -> {
 			final String constraintName;
 			switch ( JdbcExceptionHelper.extractErrorCode( sqlException ) ) {
+				case 69697:        // deadlock
+					return new LockAcquisitionException( message, sqlException, sql );
 				case 334393:       // response timeout
 				case 4164:         // query timeout
 				case 69749:        // lock timeout

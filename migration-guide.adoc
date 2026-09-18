@@ -1203,3 +1203,17 @@ On Db2 for Linux, UNIX and Windows, with `hibernate.type.java_time_use_direct_jd
 instead of being converted to a `java.sql.Time`.
 It is therefore no longer affected by the time zone of the JVM, nor by `hibernate.jdbc.time_zone`.
 Review existing rows if they were written with `hibernate.jdbc.time_zone` set to a zone other than that of the JVM, since Hibernate does not convert them.
+
+[[default-orm-xml-discovery]]
+== Default XML mapping discovery
+
+Persistence-unit bootstrap discovers `META-INF/orm.xml` in the persistence-unit
+root and archives referenced by its `jar-file` declarations. A same-named resource
+in another archive is no longer included merely because the application classloader
+can see it. List such a mapping explicitly using `mapping-file` to include it.
+Explicit mapping resources may still be located anywhere on the application classpath.
+
+`exclude-unlisted-classes` does not disable default XML mapping discovery.
+Container-provided class/package/module inventories remain authoritative; Hibernate
+loads XML mappings without repeating program-element scanning. If no root or
+referenced archives are supplied, no ambient classpath search is performed.

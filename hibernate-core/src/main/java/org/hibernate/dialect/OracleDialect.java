@@ -4,6 +4,9 @@ import org.hibernate.dialect.encryption.spi.EncryptionSupport;
 import org.hibernate.dialect.encryption.internal.OracleEncryptionSupport;
 import org.hibernate.dialect.schema.spi.IndexDdlRequest;
 import org.hibernate.dialect.sql.ast.spi.ArithmeticSupport;
+
+import org.hibernate.mapping.NamedTable;
+
 import org.hibernate.dialect.temporaltype.spi.CurrentTimestampSelection;
 
 import org.hibernate.dialect.temporaltype.spi.TemporalOperationSupport;
@@ -120,7 +123,6 @@ import org.hibernate.exception.spi.TemplatedViolatedConstraintNameExtractor;
 import org.hibernate.exception.spi.ViolatedConstraintNameExtractor;
 import org.hibernate.internal.util.config.ConfigurationHelper;
 import org.hibernate.mapping.AggregateColumn;
-import org.hibernate.mapping.Table;
 import org.hibernate.mapping.UserDefinedType;
 import org.hibernate.procedure.spi.CallableStatementSupport;
 import org.hibernate.procedure.spi.CallableStatementSupports;
@@ -1358,7 +1360,7 @@ public class OracleDialect extends Dialect implements CurrentTemporalSupport, Te
 	}
 
 	@Override
-	public Exporter<Table> getTableExporter() {
+	public Exporter<NamedTable> getTableExporter() {
 		return oracleTableExporter;
 	}
 

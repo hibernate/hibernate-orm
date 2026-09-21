@@ -298,4 +298,11 @@ public interface DeprecationLogger extends BasicLogger {
 					+ "declared or inherited, and Hibernate 9.0 will reject this mapping."
 	)
 	void duplicatePersistentAttribute(String attributeName, String retainedMember, String ignoredMember);
+
+	@LogMessage(level = WARN)
+	@Message(id = 90000048,
+			value = "Implicit naming strategy '%s' is deprecated for removal. Use StandardImplicitNamingStrategy, "
+					+ "ImplicitNamingStrategyJpaCompliantImpl, or a custom ImplicitNamingStrategy; "
+					+ "verify mapping names before switching strategies.")
+	void deprecatedImplicitNamingStrategy(String strategyClass);
 }

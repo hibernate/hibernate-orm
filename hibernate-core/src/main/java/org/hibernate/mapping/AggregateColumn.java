@@ -27,10 +27,10 @@ public final class AggregateColumn extends Column {
 	private final Component component;
 
 	public AggregateColumn(Column column, Component component) {
+		super( column.getPhysicalName() );
 		copy( column );
 		setValue( column.getValue() );
 		setTypeIndex( column.getTypeIndex() );
-		setName( column.getQuotedName() );
 		setUnique( column.isUnique() );
 		setUniqueKeyName( column.getUniqueKeyName() );
 		uniqueInteger = column.uniqueInteger; //usually useless

@@ -75,7 +75,7 @@ public class TenantIdBinder {
 		}
 		persistentClass.addFilter(
 				FILTER_NAME,
-				columnNameOrFormula( property )
+				columnNameOrFormula( property, collector.getDatabase().getDialect() )
 						+ " = :"
 						+ PARAMETER_NAME,
 				true,
@@ -112,9 +112,12 @@ public class TenantIdBinder {
 			@Nonnull PersistentClass persistentClass,
 			Property property) {
 		if ( rowLevelSecurity.supportsRowLevelSecurity() ) {
-			final var table = property.getValue().getTable();
-			if ( property.getSelectables().get( 0 ) instanceof Column column ) {
-				final var tenantIdentifierSource =
+			final var container = property.getValue().getColumnContainer();
+			if ( property.getSelectables().get( 0 ) instanceof Column column
+					&& container instanceof org.hibernate.mapping.PhysicalTable table
+					&& table.isPhysicalTable() ) {
+				RowLevelSecurityDdlMaterializer.materialize(
+						rowLevelSecurity,
 						hasTenantCredentialsMapper( buildingContext )
 								&& rowLevelSecurity.supportsTenantIdentifierSource( TenantIdentifierSource.DATABASE_USER )
 							? TenantIdentifierSource.DATABASE_USER
@@ -179,7 +182,7 @@ public class TenantIdBinder {
 			|| getTenantCredentialsMapper( settings, buildingContext.getStandardServiceRegistry() ) != null;
 	}
 
-	private String columnNameOrFormula(Property property) {
+	private String columnNameOrFormula(Property property, org.hibernate.dialect.Dialect dialect) {
 		if ( property.getColumnSpan() != 1 ) {
 			throw new MappingException( "@TenantId attribute must be mapped to a single column or formula" );
 		}
@@ -188,7 +191,7 @@ public class TenantIdBinder {
 			return formula.getFormula();
 		}
 		else if ( selectable instanceof Column column ) {
-			return column.getName();
+			return column.getQuotedName( dialect );
 		}
 		else {
 			throw new AssertionFailure( "@TenantId attribute must be mapped to a column or formula" );

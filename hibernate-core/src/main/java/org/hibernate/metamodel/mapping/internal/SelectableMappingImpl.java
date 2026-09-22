@@ -204,7 +204,7 @@ public class SelectableMappingImpl extends SqlTypedMappingImpl implements Select
 			valueTransformer = selectable.getValueTransformer();
 			selectablePath = parentPath == null
 					? null
-					: parentPath.append( column.getQuotedName( dialect ) );
+					: parentPath.append( column.getName() );
 		}
 		return new SelectableMappingImpl(
 				containingTableExpression,

@@ -53,7 +53,7 @@ class MixedTypeEmbeddableGeneratorsTest2 {
 			session.persist( event );
 		} );
 
-		assertEquals( "insert into Event (history_created,history_updated,name,id) values (?,%s,?,?)"
+		assertEquals( "insert into Event (created,updated,name,id) values (?,%s,?,?)"
 						.formatted( getDialect( scope ).getCurrentTemporalSupport().currentTimestamp() ),
 				statementInspector.getSqlQueries().get( 0 ) );
 
@@ -78,7 +78,7 @@ class MixedTypeEmbeddableGeneratorsTest2 {
 					statementInspector.getSqlQueries().get( 1 ) );
 		}
 		else {
-			assertEquals( "update Event set history_updated=%s,name=? where id=?"
+			assertEquals( "update Event set updated=%s,name=? where id=?"
 							.formatted( getDialect( scope ).getCurrentTemporalSupport().currentTimestamp() ),
 					statementInspector.getSqlQueries().get( 1 ) );
 		}

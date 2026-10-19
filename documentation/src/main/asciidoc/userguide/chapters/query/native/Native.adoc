@@ -10,6 +10,20 @@ Many window functions and common table expressions are also available in the lin
 It also provides a clean migration path from a direct SQL/JDBC based application to Hibernate/Jakarta Persistence.
 For calls, see <<stored-procedures>>. For SQL replacing mapped entity operations, see <<sql-crud>>.
 
+[WARNING]
+====
+Native SQL query text must come from trusted application logic.
+Bind untrusted data as parameter values instead of concatenating it into SQL.
+If a database routine evaluates a bound value as executable code, parameter binding does not make that evaluation safe.
+
+For example, SQL Server's `EXEC sys.sp_executesql @stmt = :statement` executes the supplied `statement` as SQL, even when it is passed as a bound parameter.
+See <<security-model-queries>>.
+
+Native SQL is not automatically rewritten to enforce tenant isolation.
+For discriminator-based tenancy, supply tenant restrictions or deploy effective database row-level security policies.
+See <<security-model-multitenancy>>.
+====
+
 [[sql-jpa-query]]
 === Creating a native query using Jakarta Persistence
 

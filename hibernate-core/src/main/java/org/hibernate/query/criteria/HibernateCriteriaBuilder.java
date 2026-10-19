@@ -2261,7 +2261,20 @@ public interface HibernateCriteriaBuilder extends CriteriaBuilder {
 	 * Occurrences of {@code ?} in the pattern are replaced with the remaining {@code arguments}
 	 * of the function.
 	 *
-	 * @param pattern The native SQL pattern
+	 * <p>
+	 * The pattern must come from a trusted source. Hibernate does not sanitize it.
+	 * Parameter expressions used as data values retain their protection against
+	 * query injection, but binding does not make an argument safe if the SQL evaluates
+	 * that argument as executable code.
+	 * <p>
+	 * For example, the pattern {@code eval_sql(?)} requires a trusted argument if
+	 * the application-defined {@code eval_sql()} function executes its argument as SQL.
+	 * <p>
+	 * Native SQL fragments do not automatically receive tenant predicates.
+	 * See the <a href="https://docs.hibernate.org/orm/current/userguide/html_single/#security-model-sql-fragments">security model</a>
+	 * for application responsibilities when embedding SQL.
+	 *
+	 * @param pattern The trusted native SQL pattern
 	 * @param type The type of this expression
 	 * @param arguments The optional arguments to the SQL pattern
 	 * @param <T> The type of this expression

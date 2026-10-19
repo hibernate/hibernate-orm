@@ -1,0 +1,364 @@
+[[security-model]]
+== Security model
+
+This chapter describes the trust boundaries of Hibernate ORM, the threats it is designed to address,
+and the responsibilities of application developers and operators.
+The protected assets include the confidentiality and integrity of database contents and the security of the application process.
+
+[[security-model-authorization]]
+=== Authorization and permissions
+
+Hibernate operates within the permissions of the application and its database connection.
+Apart from the <<security-model-multitenancy,tenant-isolation guarantees>>, Hibernate does not provide an authorization model restricting which data a caller may read or modify through that connection.
+The application must enforce caller permissions, with database privileges and policies providing additional restrictions where appropriate.
+Hibernate is not a sandbox for untrusted application code or queries.
+
+.Permissions within a tenant
+====
+If a database connection can read and update salaries, Hibernate does not distinguish an employee from a payroll administrator using that connection.
+Within the selected tenant, Hibernate permits access to every record that the database connection allows.
+The application must enforce any finer-grained restrictions on salary reads and updates.
+====
+
+[[security-model-inputs]]
+=== Trust boundaries
+
+Application developers and operators are trusted to supply code, configuration, and database infrastructure.
+An attacker may supply application input or influence values stored in database rows without controlling these trusted resources.
+The trust assigned to an input depends on how it is used, not on whether it originated in a file, a request, or a database.
+
+[cols="2,3",options="header"]
+|===
+|Input |Trust assumption
+
+|Application code, configuration, and extensions
+|Trusted, including XML configuration files (such as `persistence.xml` and `hibernate.cfg.xml`), custom types, converters, function implementations, and serialization configuration.
+
+|Tenant selection and routing
+|Trusted application decisions. The application must authorize the selected tenant and correctly configure tenant resolvers, connection providers, schema mappers, and credentials.
+
+|JDBC drivers
+|Trusted dependencies. The application must use a supported, appropriately configured driver and apply its security updates.
+
+|Mapping metadata
+|Trusted, whether supplied through annotations, XML, or programmatic configuration.
+
+|Database schema
+|Trusted, including tables, views, triggers, stored routines, and other schema objects.
+
+|Query structure and native SQL fragments
+|Trusted application instructions. Untrusted input must not be used to construct executable query syntax.
+
+|Query parameters used as data values
+|Potentially untrusted data. Parameter binding preserves the separation between data and query syntax. If a database routine interprets a parameter value as executable code (for example, SQL Server's `sys.sp_executesql` executes its `@stmt` argument as SQL), the application must ensure safe handling by that routine; see <<security-model-sql-fragments>>.
+
+|Entity attribute values
+|Potentially untrusted data, including values assigned by the application before persisting or updating an entity. Hibernate must prevent these values from changing the structure of the SQL it generates. Serialized attributes are subject to <<security-model-deserialization>>.
+
+|Database row values
+|Potentially untrusted application values. Serialized representations are expected to be produced by trusted application infrastructure; see <<security-model-deserialization>>.
+|===
+
+[[security-model-queries]]
+=== Data values and injection
+
+Hibernate ORM treats query parameter values and entity attribute values as potentially untrusted data.
+Processing these values must not enable arbitrary code execution, denial of service, or unauthorized information disclosure in the application JVM.
+Values must remain data: they must not inject query syntax or cause Hibernate-generated SQL to interpret them as executable instructions.
+
+For example, Hibernate must not wrap a data value in a call to a function that executes it as SQL.
+
+[[security-model-query-parameters]]
+==== Query parameter values
+
+Query parameters used as data values must not change executable query structure in HQL/JPQL, Criteria, or native SQL queries.
+A violation is a security issue.
+
+Binding some parameters does not make other concatenated parts of a query safe.
+Query structure, including identifiers and ordering expressions, must come from trusted application logic,
+for example by selecting from a fixed set of supported alternatives.
+Accepting arbitrary HQL or SQL from an attacker is outside this model.
+
+.Binding an untrusted query value
+====
+For example, bind an untrusted title as a value:
+
+[source,java]
+----
+session.createQuery("from Book where title = :title", Book.class)
+        .setParameter("title", title)
+        .getResultList();
+----
+
+Do not concatenate it into the HQL:
+
+[source,java]
+----
+// Unsafe when title is untrusted
+session.createQuery("from Book where title = '" + title + "'", Book.class)
+        .getResultList();
+----
+====
+
+[[security-model-entity-values]]
+==== Entity attribute values
+
+The data-handling guarantees also apply when Hibernate generates SQL to persist or update entity attributes, without an explicit `setParameter()` call.
+The <<security-model-sql-fragments,requirements for SQL that interprets values as executable code>> and the <<security-model-deserialization,serialization trust boundary>> still apply.
+
+[[security-model-sql-fragments]]
+==== Native SQL and downstream interpretation
+
+APIs and functions that embed native SQL require trusted SQL fragments.
+For example, the HQL function `sql(pattern[, argN]*)` embeds its literal `pattern` directly into the generated SQL.
+The Criteria API method `HibernateCriteriaBuilder.sql()` likewise requires a trusted pattern.
+Hibernate does not sanitize these patterns or restrict what SQL they may execute.
+
+This requirement is distinct from binding values to parameters used by the pattern.
+
+Parameter binding protects surrounding query syntax.
+If application-supplied SQL, including formulas, custom statements, function calls, or stored routines, interprets a query parameter or entity attribute as executable code, the application must make that interpretation safe.
+
+.Binding a value in a native SQL expression
+====
+For example, `sql('?::inet', :address)` uses a trusted PostgreSQL cast pattern and a parameter for the address value.
+
+[source,java]
+----
+session.createQuery(
+        "select cast(sql('?::inet', :address) as String)",
+        String.class
+).setParameter("address", address)
+        .getSingleResult();
+----
+
+Using `sql()` does not by itself remove the protection of binding parameters as data values.
+====
+
+.SQL that executes a supplied value
+====
+SQL Server's `sys.sp_executesql` executes the SQL text supplied as its `@stmt` argument:
+
+[source,java]
+----
+// Unsafe when statement is untrusted; execute within an active transaction
+session.createNativeMutationQuery("EXEC sys.sp_executesql @stmt = :statement")
+        .setParameter("statement", statement)
+        .executeUpdate();
+----
+
+Binding `statement` protects the surrounding call syntax, but the procedure still executes its contents as SQL.
+This differs from binding data parameters _within_ a trusted statement passed to `sp_executesql`.
+See https://learn.microsoft.com/en-us/sql/relational-databases/system-stored-procedures/sp-executesql-transact-sql[the SQL Server documentation].
+
+For an expression example, suppose an application defines a PostgreSQL function `eval_sql(text)` that uses PL/pgSQL `EXECUTE` to execute its argument as SQL and returns a text result:
+
+[source,java]
+----
+// Unsafe when statement is untrusted
+session.createQuery(
+        "select sql('eval_sql(?)', :statement)",
+        String.class
+).setParameter("statement", statement)
+        .getSingleResult();
+----
+
+This still executes the supplied text, even though the parameter is correctly bound.
+Similarly, if an `Expression` entity has an attribute mapped with `@Formula("eval_sql(expression_text)")`,
+loading it with `session.find(Expression.class, id)` executes SQL taken from the `expression_text` column when the formula is read.
+Here `eval_sql()` is an application-defined wrapper, not a built-in SQL function.
+====
+
+[[security-model-database-execution]]
+==== JDBC drivers and database execution
+
+Hibernate relies on the JDBC driver to bind values, communicate with the database, and decode results safely.
+For example, a driver must not turn a bound string into executable SQL or execute code while decoding a database value.
+Vulnerabilities in these operations belong to the driver and require its security fixes; Hibernate does not provide a sandbox around it.
+Defects in Hibernate's own use of JDBC, such as concatenating an untrusted value into SQL instead of binding it, remain in scope.
+
+The database is responsible for safely executing the resulting SQL, including protection against database-engine vulnerabilities that could cause arbitrary code execution, denial of service, or unauthorized information disclosure.
+Hibernate remains responsible for preserving the data/code boundary and the <<security-model-multitenancy,tenant-isolation guarantees>> described here.
+
+Hibernate aims to generate efficient SQL, but does not guarantee efficient execution for every combination of parameter values, including combinations deliberately chosen to cause excessive database resource consumption.
+
+[[security-model-mappings-schema]]
+=== Mappings and database schema
+
+Mapping metadata is trusted application configuration, regardless of whether it is expressed as annotations, XML, or programmatic mappings.
+Mappings may specify SQL expressions, custom SQL statements, schema creation commands, and application classes to invoke.
+For example, `@Formula` supplies a SQL expression and `@SQLInsert` supplies a custom insert statement.
+Hibernate treats these mapping-supplied SQL instructions and selected classes as trusted application code and does not restrict their effects to make malicious mappings safe.
+This trust requirement does not weaken the <<security-model-queries,protection against injection through query parameters used as data values>>.
+The application developer or operator is responsible for ensuring that mappings and their sources cannot be modified by untrusted parties.
+
+Hibernate trusts the existing database schema, including views, triggers, stored routines, and other schema objects, to be non-malicious.
+The application developer or operator must ensure that schema objects come from trusted sources and cannot be modified by untrusted parties, including by controlling schema changes and database privileges.
+Attacks that require control of mappings or schema objects are outside these security guarantees.
+
+Trust in the schema does not imply trust in row values.
+For example, JSON stored by another application may contain attacker-controlled content even though the table and its mapping are trusted.
+
+[[security-model-multitenancy]]
+=== Tenant isolation
+
+With correctly configured <<multitenacy,multitenancy>>, a session opened for an ordinary tenant must not read or modify another tenant's partitioned data through Hibernate's tenant-aware ORM operations.
+This guarantee covers mapped queries, entity reads and writes through `Session` and `StatelessSession`, and HQL/Criteria bulk updates and deletes.
+Entity reads and writes include lookup by identifier (for example, `Session.find()`), loading associations, and inserting, updating, or deleting entities.
+It also requires Hibernate's tenant-aware caches to preserve tenant separation: a cache hit must not expose another tenant's data.
+A failure by Hibernate to enforce these boundaries is a security issue, even if the attacker knows another tenant's entity identifiers.
+
+The application must authenticate callers and authorize their selected tenant.
+A session retains its tenant even when application context changes; open a new session to serve another tenant.
+
+The integration must establish the intended isolation boundary:
+
+* For separate databases or schemas, tenant connection routing, schema selection, and credentials must identify the correct tenant resources.
+Custom providers must preserve tenant separation, including resetting connection state before reuse.
+* For shared tables, map partitioned entities with `@TenantId` and use suitable tenant-aware keys and association constraints.
+Data intentionally shared between tenants is not tenant-private data.
+* Custom cache keys and cache providers must preserve the tenant separation required by Hibernate's caching contracts.
+
+[[security-model-multitenancy-exceptions]]
+==== Privileged access and operations requiring application restrictions
+
+A <<multitenancy-root,root tenant>> explicitly identified by `CurrentTenantIdentifierResolver.isRoot()` may access other partitions of tenant-discriminated mappings.
+Selecting such a tenant is a privileged application operation, not an isolation bypass by an ordinary tenant.
+Database policies and privileges may impose additional restrictions on root sessions.
+
+Native queries, stored procedures, JDBC callbacks, and user-written SQL, including embedded SQL fragments, are not automatically rewritten to enforce tenant restrictions.
+For discriminator-based tenancy without effective database row-level security, the application must supply the necessary tenant predicates and write restrictions.
+For schema-based tenancy, selecting a default schema does not prevent handwritten SQL from explicitly referencing another schema if database privileges allow it.
+These facilities require trusted application code and SQL; they are not a sandbox for tenant-supplied queries.
+
+HQL `insert ... values` and `insert ... select` require particular care: they do not invoke the entity's tenant-value generator or its supplied-value validation.
+The application must supply an authorized tenant value for the target rows.
+Filtering source rows by tenant does not validate the target tenant value.
+See <<multitenancy-direct-sql>> for these operation-specific responsibilities.
+
+Deployed <<multitenancy-rls,database row-level security policies>> can enforce tenant restrictions on native SQL and other direct database operations as well.
+This requires a supported dialect, suitable mappings, installed policies, correct database-side tenant context, and a database role subject to those policies.
+Enabling the RLS setting alone does not install policies in an existing schema or constrain a role with bypass privileges.
+
+[[security-model-deserialization]]
+=== Database content and deserialization
+
+Application values may be untrusted, including values stored in database rows.
+For example, a user-supplied string remains untrusted data when the application stores and later retrieves it.
+The <<security-model-queries,query-injection guarantee>> applies when such values are bound to query parameters as data values.
+
+For serialized values, the serialized representation is expected to be produced by the application's trusted serialization solution.
+The choice of format (Java serialization, XML, JSON, or another format), serializer, and configuration is trusted application configuration.
+End users and attackers are not expected to construct or modify the serialized representation stored in the database themselves.
+
+Hibernate delegates serialization and deserialization to the selected solution, such as Jackson, JSON-B, Java serialization, or an application-provided format mapper or converter.
+It provides no additional deserialization sandbox or universal filter and does not guarantee safe handling of attacker-crafted payloads, including directly modified serialized database contents.
+Applications accepting these payloads must use that solution's security controls and updates, for example restrictions on polymorphic types and resource consumption.
+
+JSON and XML mappings likewise depend on the serialization solution's protections.
+Address vulnerabilities in that solution through its maintainers and security updates; Hibernate does not compensate for them.
+Defects in Hibernate's integration, such as disabling user-configured protections, remain in scope.
+
+.An object serialized as XML versus an attacker-crafted XML document
+====
+Suppose Hibernate is configured with `hibernate.type.xml_format_mapper=jaxb` and this entity mapping:
+
+[source,java]
+----
+@Entity(name = "Document")
+public class Document {
+    @Id
+    public Long id;
+
+    @JdbcTypeCode(SqlTypes.SQLXML)
+    public Details details;
+}
+
+@XmlRootElement(name = "details")
+public class Details {
+    public String description;
+}
+----
+
+An attacker supplies the following `userInput` string:
+
+[source,xml]
+----
+<!DOCTYPE description [<!ENTITY secret SYSTEM "file:///private/secret.txt">]>
+<description>&secret;</description>
+----
+
+The application assigns the string and persists the entity:
+
+[source,java]
+----
+var document = new Document();
+document.id = 1L;
+document.details = new Details();
+document.details.description = userInput;
+session.persist(document);
+session.flush();
+----
+
+The application performs no XML serialization here.
+During flush, Hibernate's XML format mapper invokes JAXB to serialize `document.details`.
+JAXB generates the enclosing elements and escapes the string property as text, producing XML equivalent to:
+
+[source,xml]
+----
+<details>
+  <description>&lt;!DOCTYPE description [&lt;!ENTITY secret SYSTEM "file:///private/secret.txt"&gt;]&gt;
+&lt;description&gt;&amp;secret;&lt;/description&gt;</description>
+</details>
+----
+
+The escaped property remains a string; it does not instruct the XML parser to read the `/private/secret.txt` file.
+This example serializes a Java object, not a string attribute containing a raw XML document.
+If the application instead accepts the first XML document directly for parsing, a parser that permits external entities may read the referenced file and substitute its contents.
+Preventing that XML external entity (XXE) attack requires the serialization solution's protections.
+====
+
+[[security-model-reporting]]
+=== Examples and reporting
+
+[cols="3,2",options="header"]
+|===
+|Scenario |Responsibility
+
+|A parameter bound as a data value changes the generated query's executable structure
+|A potential Hibernate ORM security issue.
+
+|Processing an untrusted query parameter or entity attribute value exploits a Hibernate defect to execute code, exhaust resources, or disclose unauthorized information in the application JVM
+|A potential Hibernate ORM security issue, subject to the documented serialization and application-code trust boundaries.
+
+|An ordinary tenant session reads or modifies another tenant's partitioned data through a tenant-aware ORM operation, including a cache hit
+|A potential Hibernate ORM security issue.
+
+|An application selects an unauthorized tenant, or omits required restrictions from direct SQL without effective database policies
+|The application must authorize tenant selection and enforce the documented restrictions on these operations.
+
+|An application concatenates attacker-controlled text into HQL, SQL, or a native SQL pattern
+|The application must keep query syntax trusted.
+
+|An attacker supplies a mapping with malicious SQL or modifies a trigger
+|The application or operator must protect mappings and schema objects.
+
+|An untrusted application value, serialized by trusted application infrastructure, exploits a defect in Hibernate's handling of that value
+|A potential Hibernate ORM security issue.
+
+|An application accepts an attacker-crafted serialized payload for deserialization
+|The application must rely on the serialization solution's protections and security updates; Hibernate does not guarantee safe deserialization of arbitrary payloads.
+|===
+
+Report suspected vulnerabilities privately according to the
+https://github.com/hibernate/.github/blob/main/SECURITY.md[Hibernate Security Policy],
+which also describes supported versions and coordinated disclosure.
+If it is unclear which component is responsible or whether a report crosses a trust boundary, explain the uncertainty in the private report.
+Include the affected versions, mapping and serialization configuration, attacker-controlled inputs, and a minimal reproducer when possible.
+
+[[security-model-maintenance]]
+=== Maintaining this model
+
+Changes to public input channels, native SQL facilities, serialization integration, or security-relevant defaults
+must be reviewed against this model and accompanied by corresponding documentation updates.
+Feature documentation should identify inputs that require trust and link to the relevant boundary here.

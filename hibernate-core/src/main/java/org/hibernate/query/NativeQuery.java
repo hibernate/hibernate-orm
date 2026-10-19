@@ -98,6 +98,20 @@ import java.util.Set;
  *     Hibernate determines that a flush is required.
  * </ul>
  *
+ * <p>
+ * <strong>Security:</strong> SQL text must come from trusted application code.
+ * Bind untrusted values to query parameters instead of concatenating them into SQL.
+ * If the SQL interprets a bound value as executable code, the application is responsible
+ * for making that interpretation safe.
+ * <p>
+ * For example, SQL Server's {@code EXEC sys.sp_executesql @stmt = :statement}
+ * executes the supplied {@code statement} as SQL, even when it is passed as
+ * a bound parameter.
+ * <p>
+ * Hibernate does not add tenant predicates to native SQL. For discriminator-based
+ * tenancy, use explicit tenant restrictions or effective database row-level security policies.
+ * See the <a href="https://docs.hibernate.org/orm/current/userguide/html_single/#security-model">security model</a>.
+ *
  * @author Gavin King
  * @author Steve Ebersole
  *

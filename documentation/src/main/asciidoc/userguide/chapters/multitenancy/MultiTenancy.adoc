@@ -7,6 +7,8 @@ Multitenancy lets an application serve multiple tenants while distinguishing the
 Hibernate supports tenant-specific connection routing, schema and credential selection, mapped tenant discrimination, and database row-level security where the dialect supports it.
 See <<bootstrap>> for factory creation and <<database>> for general connection and pool configuration.
 
+See <<security-model-multitenancy>> for the tenant-isolation guarantee, trusted integration responsibilities, and exceptions for privileged access and direct SQL.
+
 [[multitenacy-intro]]
 === Isolation approaches and choosing an integration
 

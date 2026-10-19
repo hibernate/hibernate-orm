@@ -40,6 +40,12 @@ to newly added or changed portions of code; avoid unrelated cleanup elsewhere.
 - Do not invent Jira keys. Commits without a Jira issue are a rare exception:
   ask for the appropriate key or an explicit exception before committing.
 
+## Security model
+
+- When changing security-relevant behavior, review the security model in
+  `documentation/src/main/asciidoc/userguide/chapters/security/Security.adoc`
+  and update it and related feature warnings as needed.
+
 ## Code style
 
 The authoritative formatting reference is the in-tree IntelliJ code style

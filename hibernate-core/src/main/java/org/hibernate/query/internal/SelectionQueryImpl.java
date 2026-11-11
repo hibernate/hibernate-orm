@@ -1513,6 +1513,9 @@ public class SelectionQueryImpl<R>
 		if ( BaseSqmToSqlAstConverter.ordersByPluralFetchBeforeOwner( spec ) ) {
 			return false;
 		}
+		if ( BaseSqmToSqlAstConverter.whereReferencesFetchedPluralJoin( spec ) ) {
+			return false;
+		}
 		// The transformer only rewrites when at least one root contributes a
 		// fetched plural join (directly, or through any chain of joins, as
 		// when the query selects a joined entity). Without that, the converter

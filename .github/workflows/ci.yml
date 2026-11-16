@@ -57,6 +57,12 @@ jobs:
       # Nightly JDK versions are included with the 'jdk' label (all) or
       # 'jdk-<version>' labels (specific versions).
       #
+      # --- Temporal preservation ---
+      # The "Temporal preservation" entries run the hibernate-core tests with
+      # hibernate.type.temporal_preservation enabled for every test, on each
+      # database for which that setting is supported (-PtemporalPreservation).
+      # Every other entry runs with the setting unset, which is its default.
+      #
       # --- JDKs ---
       # We generally build with JDK 25, but our baseline is Java 17,
       # so we test with JDK 17, to be sure everything works.
@@ -93,6 +99,14 @@ jobs:
           { "name": "JDK 17 build", "java-build-version": "17",
             "ci-task": "ciCompile", "gradle-args": "-PskipErrorProne=true",
             "runner-property": "RUNNER_JDK" },
+          { "name": "Temporal preservation - h2", "runner-property": "RUNNER_DB_H2",
+            "gradle-args": "-PtemporalPreservation" },
+          { "name": "Temporal preservation - postgresql", "rdbms": "postgresql",
+            "gradle-args": "-PtemporalPreservation",
+            "runner-property": "RUNNER_DB_POSTGRESQL" },
+          { "name": "Temporal preservation - oracle", "rdbms": "oracle", "timeout": 120,
+            "gradle-args": "-PtemporalPreservation",
+            "runner-property": "RUNNER_DB_ORACLE" },
           { "name": "Persistence TCK - postgresql", "rdbms": "postgresql",
             "build-script": "ci/build-tck-github.sh",
             "runner-property": "RUNNER_TCK" },

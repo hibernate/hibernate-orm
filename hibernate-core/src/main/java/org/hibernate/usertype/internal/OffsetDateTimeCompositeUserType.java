@@ -1,5 +1,8 @@
 package org.hibernate.usertype.internal;
 
+import jakarta.persistence.Access;
+import jakarta.persistence.AccessType;
+
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -40,6 +43,7 @@ public class OffsetDateTimeCompositeUserType extends AbstractTimeZoneStorageComp
 		return OffsetDateTime.class;
 	}
 
+	@Access(AccessType.FIELD)
 	public static class OffsetDateTimeEmbeddable {
 		private Instant instant;
 		@JdbcTypeCode( SqlTypes.INTEGER )

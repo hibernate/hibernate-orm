@@ -32,6 +32,7 @@ import org.hibernate.engine.jdbc.dialect.spi.DialectResolutionInfo;
 import org.hibernate.query.common.TemporalUnit;
 import org.hibernate.query.sqm.SetOperator;
 import org.hibernate.dialect.temporaltype.spi.IntervalType;
+import org.hibernate.dialect.type.spi.TemporalPreservation;
 import org.hibernate.sql.ast.spi.translation.SqlAstTranslator;
 import org.hibernate.dialect.sql.ast.spi.SqlAstTranslatorFactory;
 import org.hibernate.dialect.sql.ast.spi.StandardSqlAstTranslatorFactory;
@@ -41,6 +42,8 @@ import org.hibernate.sql.exec.spi.JdbcOperation;
 import org.hibernate.sql.spi.mutation.MutationOperation;
 import org.hibernate.dialect.sql.ast.spi.OptionalTableUpdateOperationRequest;
 import org.hibernate.tool.schema.extract.spi.SequenceInformationExtractor;
+import org.hibernate.type.descriptor.java.JavaType;
+import org.hibernate.type.descriptor.jdbc.JdbcType;
 
 import static org.hibernate.community.dialect.lock.internal.TiDBLockingSupport.TIDB_LOCKING_SUPPORT;
 
@@ -259,5 +262,13 @@ public class TiDBDialect extends MySQLDialect implements TemporalOperationSuppor
 	@SPI({ IMPLEMENT, SUPPLY })
 	public TemporalTableSupport getTemporalTableSupport() {
 		return new TiDBTemporalTableSupport( this );
+	}
+
+	/// Nothing has been assessed for TiDB, which is a different database than MySQL.
+	@Override
+	public TemporalPreservation getTemporalPreservation(
+			JavaType<?> javaType,
+			JdbcType jdbcType) {
+		return TemporalPreservation.unknown();
 	}
 }

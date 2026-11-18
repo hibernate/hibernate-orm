@@ -9,6 +9,7 @@ import org.hibernate.engine.jdbc.BinaryStream;
 import org.hibernate.engine.jdbc.BlobImplementer;
 import org.hibernate.engine.jdbc.proxy.WrappedBlob;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
+import org.hibernate.type.descriptor.ParameterContext;
 import org.hibernate.type.descriptor.ValueExtractor;
 import org.hibernate.type.descriptor.WrapperOptions;
 import org.hibernate.type.descriptor.java.JavaType;
@@ -24,8 +25,9 @@ import org.hibernate.type.descriptor.jdbc.BlobJdbcType;
  * is directly the value of a column in the {@code values} clause of an {@code insert}
  * or the {@code set} clause of an {@code update}. In every other position, like the
  * {@code using} clause of a {@code merge} statement, such a bind fails with {@code ORA-01461}.
- * Since a binder does not know the position of the parameter, a value exceeding the limit is
- * always bound as {@code BLOB}, whereas smaller values are still bound as bytes or stream,
+ * Unless the binder is told that the parameter is a
+ * {@linkplain org.hibernate.type.descriptor.ParameterContext#DIRECT_COLUMN_VALUE direct column value},
+ * a value exceeding the limit is therefore bound as {@code BLOB}, whereas smaller values are still bound as bytes or stream,
  * because that allows JDBC batching and avoids the additional round trips which are necessary
  * to create a temporary LOB.
  */
@@ -106,6 +108,29 @@ public class OracleBlobJdbcType extends BlobJdbcType {
 				}
 				else {
 					st.setBlob( index, javaType.unwrap( value, Blob.class, options ) );
+				}
+			}
+
+			@Override
+			protected void doBind(
+					PreparedStatement st,
+					X value,
+					int index,
+					WrapperOptions options,
+					ParameterContext context) throws SQLException {
+				if ( context != ParameterContext.DIRECT_COLUMN_VALUE ) {
+					doBind( st, value, index, options );
+				}
+				// Oracle accepts bytes or a stream of any size as direct column value
+				else if ( bindAsBytes( value ) ) {
+					st.setBytes( index, javaType.unwrap( value, byte[].class, options ) );
+				}
+				else if ( options.useStreamForLobBinding() && asLocator( value ) == null ) {
+					final BinaryStream stream = asBinaryStream( value, javaType, options );
+					st.setBinaryStream( index, stream.getInputStream(), stream.getLength() );
+				}
+				else {
+					doBind( st, value, index, options );
 				}
 			}
 

@@ -9,6 +9,7 @@ import org.hibernate.engine.jdbc.mutation.spi.BindingGroup;
 import org.hibernate.engine.jdbc.mutation.spi.JdbcValueDescriptorAccess;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.metamodel.mapping.SelectableMapping;
+import org.hibernate.type.descriptor.ParameterContext;
 import org.hibernate.type.descriptor.ValueBinder;
 import org.hibernate.sql.spi.mutation.jdbc.PreparableMutationOperation;
 
@@ -51,22 +52,22 @@ public class JdbcValueBindings {
 	public void beforeStatement(PreparedStatement statement, SharedSessionContractImplementor session) {
 		if ( bindTemplate == null ) {
 			bindingGroup.forEachBinding( binding -> bind( binding.getValueBinder(), binding.getValue(),
-					binding.getPosition(), statement, session ) );
+					binding.getPosition(), binding.getValueDescriptor().getParameterContext(), statement, session ) );
 		}
 		else {
 			for ( var slot : bindTemplate.slots() ) {
 				if ( boundSlots[slot.index()] ) {
 					bind( slot.jdbcMapping().getJdbcValueBinder(), valuesBySlot[slot.index()],
-							slot.jdbcPosition(), statement, session );
+							slot.jdbcPosition(), slot.valueDescriptor().getParameterContext(), statement, session );
 				}
 			}
 		}
 	}
 
-	private static void bind(ValueBinder<Object> binder, Object value, int position, PreparedStatement statement,
-			SharedSessionContractImplementor session) {
+	private static void bind(ValueBinder<Object> binder, Object value, int position, ParameterContext context,
+			PreparedStatement statement, SharedSessionContractImplementor session) {
 		try {
-			binder.bind( statement, resolveValue( value ), position, session );
+			binder.bind( statement, resolveValue( value ), position, session, context );
 		}
 		catch (SQLException e) {
 			throw session.getJdbcServices().getSqlExceptionHelper().convert( e,

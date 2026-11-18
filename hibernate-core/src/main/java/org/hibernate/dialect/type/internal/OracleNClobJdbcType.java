@@ -9,6 +9,7 @@ import org.hibernate.engine.jdbc.CharacterStream;
 import org.hibernate.engine.jdbc.NClobImplementer;
 import org.hibernate.engine.jdbc.proxy.WrappedNClob;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
+import org.hibernate.type.descriptor.ParameterContext;
 import org.hibernate.type.descriptor.ValueBinder;
 import org.hibernate.type.descriptor.ValueExtractor;
 import org.hibernate.type.descriptor.WrapperOptions;
@@ -66,6 +67,16 @@ public class OracleNClobJdbcType extends NClobJdbcType {
 				}
 
 				@Override
+				public void bind(
+						PreparedStatement st,
+						X value,
+						int index,
+						WrapperOptions options,
+						ParameterContext context) throws SQLException {
+					binder( value, options ).bind( st, value, index, options, context );
+				}
+
+				@Override
 				public void bind(CallableStatement st, X value, String name, WrapperOptions options)
 						throws SQLException {
 					binder( value, options ).bind( st, value, name, options );
@@ -111,6 +122,22 @@ public class OracleNClobJdbcType extends NClobJdbcType {
 			}
 
 			@Override
+			protected void doBind(
+					PreparedStatement st,
+					X value,
+					int index,
+					WrapperOptions options,
+					ParameterContext context) throws SQLException {
+				if ( context == ParameterContext.DIRECT_COLUMN_VALUE ) {
+					// Oracle accepts a string of any size as direct column value
+					st.setNString( index, javaType.unwrap( value, String.class, options ) );
+				}
+				else {
+					doBind( st, value, index, options );
+				}
+			}
+
+			@Override
 			protected void doBind(CallableStatement st, X value, String name, WrapperOptions options)
 					throws SQLException {
 				final String string = javaType.unwrap( value, String.class, options );
@@ -147,6 +174,23 @@ public class OracleNClobJdbcType extends NClobJdbcType {
 					else {
 						st.setNCharacterStream( index, stream.asReader(), length );
 					}
+				}
+			}
+
+			@Override
+			protected void doBind(
+					PreparedStatement st,
+					X value,
+					int index,
+					WrapperOptions options,
+					ParameterContext context) throws SQLException {
+				if ( context == ParameterContext.DIRECT_COLUMN_VALUE && asLocator( value ) == null ) {
+					// Oracle accepts a stream of any size as direct column value
+					final CharacterStream stream = asCharacterStream( value, javaType, options );
+					st.setNCharacterStream( index, stream.asReader(), stream.getLength() );
+				}
+				else {
+					doBind( st, value, index, options );
 				}
 			}
 

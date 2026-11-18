@@ -128,6 +128,19 @@ public class UpsertLongClobTest {
 		scope.inStatelessTransaction( s -> assertEquals( content, s.get( VariantsEntity.class, 1 ).nationalized ) );
 	}
 
+	/**
+	 * As direct column value, a string of any size can be bound through {@code setNString()}
+	 */
+	@Test
+	void insertAndUpdateLongNationalizedString(SessionFactoryScope scope) {
+		scope.inStatelessTransaction( s -> s.insert( new VariantsEntity( 1 ).nationalized( CONTENT_LONG ) ) );
+		scope.inStatelessTransaction(
+				s -> assertEquals( CONTENT_LONG, s.get( VariantsEntity.class, 1 ).nationalized ) );
+		final String content = CONTENT_LONG + CONTENT_LONG;
+		scope.inStatelessTransaction( s -> s.update( new VariantsEntity( 1 ).nationalized( content ) ) );
+		scope.inStatelessTransaction( s -> assertEquals( content, s.get( VariantsEntity.class, 1 ).nationalized ) );
+	}
+
 	@Test
 	void upsertLongNClobLocator(SessionFactoryScope scope) {
 		scope.inStatelessTransaction( s -> s.upsert( new VariantsEntity( 1 )

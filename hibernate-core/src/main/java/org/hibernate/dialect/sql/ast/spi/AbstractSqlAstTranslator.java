@@ -226,6 +226,7 @@ import org.hibernate.sql.results.internal.SqlSelectionImpl;
 import org.hibernate.type.BasicType;
 import org.hibernate.type.SqlTypes;
 import org.hibernate.type.StandardBasicTypes;
+import org.hibernate.type.descriptor.ParameterContext;
 import org.hibernate.type.descriptor.WrapperOptions;
 import org.hibernate.type.descriptor.converter.spi.BasicValueConverter;
 import org.hibernate.type.descriptor.java.JavaType;
@@ -392,6 +393,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	private CteStatement cteSelectHintPending;
 	private DerivedTableRenderingContext currentDerivedTableRenderingContext;
 	private boolean needsSelectAliases;
+	private boolean directColumnValue;
 	// Column aliases that need to be injected
 	private List<String> columnAliases;
 	private Predicate additionalWherePredicate;
@@ -10443,7 +10445,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 				if ( columnPosition > 0 ) {
 					sqlBuffer.append( ',' );
 				}
-				columnValueBinding.getValueExpression().accept( this );
+				renderDirectColumnValue( columnValueBinding.getValueExpression() );
 			} );
 		}
 		finally {
@@ -10768,7 +10770,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 				}
 				sqlBuffer.append( columnValueBinding.getColumnReference().getColumnExpression() );
 				sqlBuffer.append( '=' );
-				columnValueBinding.getValueExpression().accept( this );
+				renderDirectColumnValue( columnValueBinding.getValueExpression() );
 			} );
 		}
 		finally {
@@ -10930,6 +10932,33 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		tableDelete.forEachParameter( this::addParameterBinder );
 	}
 
+	/// Renders the value expression of a column value binding at a position where it is
+	/// directly the value of a column, i.e. as element of the `values` clause of an `insert`
+	/// statement or as right hand side of an assignment in the `set` clause of an `update` statement.
+	/// If the value expression is a plain parameter, the parameter is registered with
+	/// [ParameterContext#DIRECT_COLUMN_VALUE], which allows a
+	/// [org.hibernate.type.descriptor.ValueBinder] to choose a more efficient way to bind the value.
+	///
+	/// @since 8.0
+	@Incubating(since = "8.0")
+	protected final void renderDirectColumnValue(ColumnWriteFragment valueExpression) {
+		final boolean oldDirectColumnValue = directColumnValue;
+		// Only a plain parameter is a direct column value, but not e.g. a custom write expression
+		directColumnValue = "?".equals( valueExpression.getFragment() );
+		try {
+			valueExpression.accept( this );
+		}
+		finally {
+			directColumnValue = oldDirectColumnValue;
+		}
+	}
+
+	private ColumnValueParameter withParameterContext(ColumnValueParameter parameter) {
+		return directColumnValue
+				? parameter.withParameterContext( ParameterContext.DIRECT_COLUMN_VALUE )
+				: parameter;
+	}
+
 	@Override
 	public void visitColumnWriteFragment(ColumnWriteFragment columnWriteFragment) {
 		// if there are no parameters or if we are using the standard parameter renderer
@@ -10952,7 +10981,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			appendSql( sqlFragment.substring( lastEnd, markerStart ) );
 
 			// render the parameter marker and register the parameter handling
-			visitParameterAsParameter( parameter );
+			visitParameterAsParameter( withParameterContext( parameter ) );
 
 			lastEnd = markerStart + 1;
 		}
@@ -10964,6 +10993,8 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 
 	protected void simpleColumnWriteFragmentRendering(ColumnWriteFragment columnWriteFragment) {
 		appendSql( columnWriteFragment.getFragment() );
-		columnWriteFragment.getParameters().forEach( this::addParameterBinder );
+		for ( ColumnValueParameter parameter : columnWriteFragment.getParameters() ) {
+			addParameterBinder( withParameterContext( parameter ) );
+		}
 	}
 }

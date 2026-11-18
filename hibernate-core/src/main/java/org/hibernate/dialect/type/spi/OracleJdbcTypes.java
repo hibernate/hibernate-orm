@@ -2,6 +2,7 @@ package org.hibernate.dialect.type.spi;
 
 import org.hibernate.SPI;
 import org.hibernate.dialect.type.internal.OracleBooleanJdbcType;
+import org.hibernate.dialect.type.internal.OracleBlobJdbcType;
 import org.hibernate.dialect.type.internal.OracleClobJdbcType;
 import org.hibernate.dialect.type.internal.OracleEnumJdbcType;
 import org.hibernate.dialect.type.internal.OracleJdbcHelper;
@@ -85,6 +86,18 @@ public final class OracleJdbcTypes {
 	/// exceeding the maximum `NVARCHAR2` bind size as temporary LOB.
 	public static JdbcType materializedNClob() {
 		return OracleNClobJdbcType.MATERIALIZED;
+	}
+
+	/// Obtain Oracle's `BLOB` descriptor, which binds values exceeding the
+	/// maximum `RAW` bind size as `BLOB`.
+	public static JdbcType blob() {
+		return OracleBlobJdbcType.DEFAULT;
+	}
+
+	/// Obtain Oracle's materialized `BLOB` descriptor, which binds bytes
+	/// exceeding the maximum `RAW` bind size as temporary LOB.
+	public static JdbcType materializedBlob() {
+		return OracleBlobJdbcType.MATERIALIZED;
 	}
 
 	/// Obtain Oracle's XML descriptor.

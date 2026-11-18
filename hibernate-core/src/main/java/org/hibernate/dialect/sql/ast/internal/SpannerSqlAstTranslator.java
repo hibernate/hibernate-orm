@@ -259,7 +259,7 @@ public class SpannerSqlAstTranslator<T extends JdbcOperation> extends AbstractSq
 				appendSql( alias + "." );
 				appendSql( columnValueBinding.getColumnReference().getColumnExpression() );
 				appendSql( "=" );
-				columnValueBinding.getValueExpression().accept( this );
+				renderDirectColumnValue( columnValueBinding.getValueExpression() );
 			} );
 		} );
 

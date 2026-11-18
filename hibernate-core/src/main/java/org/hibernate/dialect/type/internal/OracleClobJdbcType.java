@@ -9,6 +9,7 @@ import org.hibernate.engine.jdbc.CharacterStream;
 import org.hibernate.engine.jdbc.ClobImplementer;
 import org.hibernate.engine.jdbc.proxy.WrappedClob;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
+import org.hibernate.type.descriptor.ParameterContext;
 import org.hibernate.type.descriptor.ValueBinder;
 import org.hibernate.type.descriptor.ValueExtractor;
 import org.hibernate.type.descriptor.WrapperOptions;
@@ -25,8 +26,9 @@ import org.hibernate.type.descriptor.jdbc.ClobJdbcType;
  * is directly the value of a column in the {@code values} clause of an {@code insert}
  * or the {@code set} clause of an {@code update}. In every other position, like the
  * {@code using} clause of a {@code merge} statement, such a bind fails with {@code ORA-01461}.
- * Since a binder does not know the position of the parameter, a value exceeding the limit is
- * always bound as {@code CLOB}, whereas smaller values are still bound as string or stream,
+ * Unless the binder is told that the parameter is a
+ * {@linkplain org.hibernate.type.descriptor.ParameterContext#DIRECT_COLUMN_VALUE direct column value},
+ * a value exceeding the limit is therefore bound as {@code CLOB}, whereas smaller values are still bound as string or stream,
  * because that allows JDBC batching and avoids the additional round trips which are necessary
  * to create a temporary LOB.
  */
@@ -77,6 +79,16 @@ public class OracleClobJdbcType extends ClobJdbcType {
 				}
 
 				@Override
+				public void bind(
+						PreparedStatement st,
+						X value,
+						int index,
+						WrapperOptions options,
+						ParameterContext context) throws SQLException {
+					binder( value, options ).bind( st, value, index, options, context );
+				}
+
+				@Override
 				public void bind(CallableStatement st, X value, String name, WrapperOptions options)
 						throws SQLException {
 					binder( value, options ).bind( st, value, name, options );
@@ -122,6 +134,22 @@ public class OracleClobJdbcType extends ClobJdbcType {
 			}
 
 			@Override
+			protected void doBind(
+					PreparedStatement st,
+					X value,
+					int index,
+					WrapperOptions options,
+					ParameterContext context) throws SQLException {
+				if ( context == ParameterContext.DIRECT_COLUMN_VALUE ) {
+					// Oracle accepts a string of any size as direct column value
+					st.setString( index, javaType.unwrap( value, String.class, options ) );
+				}
+				else {
+					doBind( st, value, index, options );
+				}
+			}
+
+			@Override
 			protected void doBind(CallableStatement st, X value, String name, WrapperOptions options)
 					throws SQLException {
 				final String string = javaType.unwrap( value, String.class, options );
@@ -158,6 +186,23 @@ public class OracleClobJdbcType extends ClobJdbcType {
 					else {
 						st.setCharacterStream( index, stream.asReader(), length );
 					}
+				}
+			}
+
+			@Override
+			protected void doBind(
+					PreparedStatement st,
+					X value,
+					int index,
+					WrapperOptions options,
+					ParameterContext context) throws SQLException {
+				if ( context == ParameterContext.DIRECT_COLUMN_VALUE && asLocator( value ) == null ) {
+					// Oracle accepts a stream of any size as direct column value
+					final CharacterStream stream = asCharacterStream( value, javaType, options );
+					st.setCharacterStream( index, stream.asReader(), stream.getLength() );
+				}
+				else {
+					doBind( st, value, index, options );
 				}
 			}
 

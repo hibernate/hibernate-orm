@@ -173,9 +173,16 @@ public class TemporalTypeSupportTests {
 			public String currentTimestamp() {
 				return "delegate_now";
 			}
+
+			@Override
+			public String currentUtcTimestamp() {
+				return "delegate_utc_now";
+			}
 		};
 		final var current = new DelegatingCurrentTemporalSupport( currentDelegate ) {};
 		assertEquals( "delegate_now", current.currentTimestamp() );
+		assertEquals( "delegate_utc_now", current.currentUtcTimestamp() );
+		assertNull( new DelegatingCurrentTemporalSupport( CurrentTemporalSupports.standard() ) {}.currentUtcTimestamp() );
 
 		final var format = new DelegatingTemporalFormatSupport( TemporalFormatSupports.standard() ) {};
 		final var appender = new StringBuilderSqlAppender();

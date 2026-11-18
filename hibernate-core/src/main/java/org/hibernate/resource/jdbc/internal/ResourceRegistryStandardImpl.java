@@ -381,8 +381,10 @@ public final class ResourceRegistryStandardImpl implements ResourceRegistry {
 		}
 
 		public void releaseResources() {
-			closeAll( unassociatedResultSets );
-			unassociatedResultSets.clear();
+			if ( unassociatedResultSets != null ) {
+				closeAll( unassociatedResultSets );
+				unassociatedResultSets.clear();
+			}
 
 			if ( blobs != null ) {
 				blobs.forEach( blob -> {

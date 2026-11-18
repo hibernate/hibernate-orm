@@ -8,8 +8,10 @@ import org.hibernate.community.dialect.GaussDBDialect;
 import org.hibernate.dialect.CockroachDialect;
 import org.hibernate.dialect.Dialect;
 import org.hibernate.dialect.HANADialect;
+import org.hibernate.dialect.OracleDialect;
 import org.hibernate.dialect.PostgreSQLDialect;
 import org.hibernate.dialect.SybaseDialect;
+import org.hibernate.dialect.type.internal.OracleBlobJdbcType;
 import org.hibernate.type.descriptor.jdbc.BlobJdbcType;
 import org.hibernate.type.descriptor.jdbc.IntegerJdbcType;
 import org.hibernate.type.descriptor.jdbc.spi.JdbcTypeRegistry;
@@ -75,6 +77,12 @@ public class TypeOverrideTest extends BaseSessionFactoryFunctionalTest {
 		else if ( SybaseDialect.class.isInstance( dialect ) ) {
 			assertSame(
 					BlobJdbcType.PRIMITIVE_ARRAY_BINDING,
+					jdbcTypeRegistry.getDescriptor( Types.BLOB )
+			);
+		}
+		else if ( OracleDialect.class.isInstance( dialect ) ) {
+			assertSame(
+					OracleBlobJdbcType.DEFAULT,
 					jdbcTypeRegistry.getDescriptor( Types.BLOB )
 			);
 		}

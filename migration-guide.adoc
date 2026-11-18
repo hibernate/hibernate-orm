@@ -1787,6 +1787,14 @@ XML mapping documents are now validated against their schema by default, as docu
 Previously, validation was disabled when this setting was absent, allowing invalid attributes to be silently ignored.
 Applications with invalid `orm.xml` or `hbm.xml` documents must correct their mappings or explicitly set `hibernate.validate_xml=false` to disable validation.
 
+[[timezone-storage-property-access]]
+=== Timezone column storage with property access
+
+`@TimeZoneStorage(COLUMN)` on property-access attributes now maps and persists both the temporal value and timezone.
+Previously, these columns could be omitted and values silently lost for `OffsetDateTime`, `OffsetTime`, and `ZonedDateTime`.
+Applications affected by this bug must ensure the required columns exist before upgrading.
+Values that were never stored by earlier versions cannot be recovered automatically.
+
 [[oracle-nested-xml-nulls]]
 === Oracle nested XML null extraction
 

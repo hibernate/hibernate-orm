@@ -193,6 +193,7 @@ import static org.hibernate.type.SqlTypes.FLOAT;
 import static org.hibernate.type.SqlTypes.GEOMETRY;
 import static org.hibernate.type.SqlTypes.INTEGER;
 import static org.hibernate.type.SqlTypes.JSON;
+import static org.hibernate.type.SqlTypes.MATERIALIZED_BLOB;
 import static org.hibernate.type.SqlTypes.MATERIALIZED_CLOB;
 import static org.hibernate.type.SqlTypes.MATERIALIZED_NCLOB;
 import static org.hibernate.type.SqlTypes.NUMERIC;
@@ -704,6 +705,9 @@ public class OracleDialect extends Dialect implements CurrentTemporalSupport, Te
 			case NCLOB:
 				// Oracle doesn't like casting to nclob
 				return "to_nclob(?1)";
+			case BLOB:
+				// Oracle doesn't like casting to blob
+				return "to_blob(?1)";
 			case DATE:
 				if ( from == CastType.STRING ) {
 					return "to_date(?1,'YYYY-MM-DD')";
@@ -1134,12 +1138,14 @@ public class OracleDialect extends Dialect implements CurrentTemporalSupport, Te
 		if ( ConfigurationHelper.getPreferredSqlTypeCodeForBoolean( serviceRegistry, this ) == BIT ) {
 			typeContributions.contributeJdbcType( OracleJdbcTypes.booleanType() );
 		}
-		// Strings exceeding the maximum VARCHAR2 bind size must be bound as CLOB
+		// Values exceeding the maximum VARCHAR2 or RAW bind size must be bound as LOB
 		typeContributions.contributeJdbcType( OracleJdbcTypes.clob() );
 		typeContributions.contributeJdbcType( OracleJdbcTypes.nclob() );
+		typeContributions.contributeJdbcType( OracleJdbcTypes.blob() );
 		final var lobJdbcTypeRegistry = typeContributions.getTypeConfiguration().getJdbcTypeRegistry();
 		lobJdbcTypeRegistry.addDescriptor( MATERIALIZED_CLOB, OracleJdbcTypes.materializedClob() );
 		lobJdbcTypeRegistry.addDescriptor( MATERIALIZED_NCLOB, OracleJdbcTypes.materializedNClob() );
+		lobJdbcTypeRegistry.addDescriptor( MATERIALIZED_BLOB, OracleJdbcTypes.materializedBlob() );
 		typeContributions.contributeJdbcType( OracleJdbcTypes.xml() );
 		typeContributions.contributeJdbcTypeConstructor( OracleJdbcTypes.xmlArrayConstructor() );
 		if ( OracleJdbcTypes.isDriverUsable( serviceRegistry ) ) {

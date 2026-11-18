@@ -102,7 +102,8 @@ public class JdbcValueBindingsImpl implements JdbcValueBindingsImplementor {
 							statementDetails.resolveStatement(),
 							valueToBindObject,
 							binding.getPosition(),
-							session
+							session,
+							binding.getValueDescriptor().getParameterContext()
 					);
 				}
 				catch (SQLException e) {

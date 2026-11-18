@@ -1,0 +1,193 @@
+package org.hibernate.dialect.type.internal;
+
+import java.sql.Blob;
+import java.sql.CallableStatement;
+import java.sql.PreparedStatement;
+import java.sql.SQLException;
+
+import org.hibernate.engine.jdbc.BinaryStream;
+import org.hibernate.engine.jdbc.BlobImplementer;
+import org.hibernate.engine.jdbc.proxy.WrappedBlob;
+import org.hibernate.engine.spi.SharedSessionContractImplementor;
+import org.hibernate.type.descriptor.ValueExtractor;
+import org.hibernate.type.descriptor.WrapperOptions;
+import org.hibernate.type.descriptor.java.JavaType;
+import org.hibernate.type.descriptor.jdbc.BasicBinder;
+import org.hibernate.type.descriptor.jdbc.BlobJdbcType;
+
+/**
+ * A {@link BlobJdbcType} for Oracle which chooses how to bind a value based on its size.
+ * <p>
+ * Oracle accepts bytes bound through {@link PreparedStatement#setBytes(int, byte[])}
+ * or {@link PreparedStatement#setBinaryStream(int, java.io.InputStream, long)}
+ * which exceed the maximum size of a {@code RAW} bind (32767 bytes) only if the parameter
+ * is directly the value of a column in the {@code values} clause of an {@code insert}
+ * or the {@code set} clause of an {@code update}. In every other position, like the
+ * {@code using} clause of a {@code merge} statement, such a bind fails with {@code ORA-01461}.
+ * Since a binder does not know the position of the parameter, a value exceeding the limit is
+ * always bound as {@code BLOB}, whereas smaller values are still bound as bytes or stream,
+ * because that allows JDBC batching and avoids the additional round trips which are necessary
+ * to create a temporary LOB.
+ */
+public class OracleBlobJdbcType extends BlobJdbcType {
+
+	/**
+	 * The maximum size in bytes of a {@code RAW} bind.
+	 */
+	public static final int MAX_BYTES_BIND_LENGTH = 32767;
+
+	/**
+	 * Variant of {@link BlobJdbcType#MATERIALIZED}
+	 */
+	public static final OracleBlobJdbcType MATERIALIZED = new OracleBlobJdbcType( BlobJdbcType.MATERIALIZED );
+
+	/**
+	 * Variant of {@link BlobJdbcType#DEFAULT}
+	 */
+	public static final OracleBlobJdbcType DEFAULT = new OracleBlobJdbcType( BlobJdbcType.DEFAULT );
+
+	private final BlobJdbcType delegate;
+
+	private OracleBlobJdbcType(BlobJdbcType delegate) {
+		this.delegate = delegate;
+	}
+
+	@Override
+	public String toString() {
+		return "OracleBlobJdbcType(" + delegate + ")";
+	}
+
+	@Override
+	public Class<?> getPreferredJavaTypeClass(WrapperOptions options) {
+		return delegate.getPreferredJavaTypeClass( options );
+	}
+
+	@Override
+	public <X> ValueExtractor<X> getExtractor(JavaType<X> javaType) {
+		return delegate.getExtractor( javaType );
+	}
+
+	private boolean bindAsBytes(Object value) {
+		return delegate == BlobJdbcType.MATERIALIZED || value instanceof byte[];
+	}
+
+	@Override
+	protected <X> BasicBinder<X> getBlobBinder(JavaType<X> javaType) {
+		return new BasicBinder<>( javaType, this ) {
+			@Override
+			protected void doBind(PreparedStatement st, X value, int index, WrapperOptions options)
+					throws SQLException {
+				if ( bindAsBytes( value ) ) {
+					final byte[] bytes = javaType.unwrap( value, byte[].class, options );
+					if ( bytes.length > MAX_BYTES_BIND_LENGTH ) {
+						st.setBlob( index, createTemporaryBlob( st, bytes, options ) );
+					}
+					else {
+						st.setBytes( index, bytes );
+					}
+				}
+				else if ( options.useStreamForLobBinding() ) {
+					final Blob locator = asLocator( value );
+					if ( locator != null ) {
+						st.setBlob( index, locator );
+					}
+					else {
+						// Decide based on the length only, because the stream must not be materialized,
+						// since it might be shared and is reset before it is used again
+						final BinaryStream stream = asBinaryStream( value, javaType, options );
+						final long length = stream.getLength();
+						if ( length > MAX_BYTES_BIND_LENGTH ) {
+							st.setBlob( index, stream.getInputStream(), length );
+						}
+						else {
+							st.setBinaryStream( index, stream.getInputStream(), length );
+						}
+					}
+				}
+				else {
+					st.setBlob( index, javaType.unwrap( value, Blob.class, options ) );
+				}
+			}
+
+			@Override
+			protected void doBind(CallableStatement st, X value, String name, WrapperOptions options)
+					throws SQLException {
+				if ( bindAsBytes( value ) ) {
+					final byte[] bytes = javaType.unwrap( value, byte[].class, options );
+					if ( bytes.length > MAX_BYTES_BIND_LENGTH ) {
+						st.setBlob( name, createTemporaryBlob( st, bytes, options ) );
+					}
+					else {
+						st.setBytes( name, bytes );
+					}
+				}
+				else if ( options.useStreamForLobBinding() ) {
+					final Blob locator = asLocator( value );
+					if ( locator != null ) {
+						st.setBlob( name, locator );
+					}
+					else {
+						// Decide based on the length only, because the stream must not be materialized,
+						// since it might be shared and is reset before it is used again
+						final BinaryStream stream = asBinaryStream( value, javaType, options );
+						final long length = stream.getLength();
+						if ( length > MAX_BYTES_BIND_LENGTH ) {
+							st.setBlob( name, stream.getInputStream(), length );
+						}
+						else {
+							st.setBinaryStream( name, stream.getInputStream(), length );
+						}
+					}
+				}
+				else {
+					st.setBlob( name, javaType.unwrap( value, Blob.class, options ) );
+				}
+			}
+		};
+	}
+
+	/**
+	 * Returns the LOB locator of the driver if the value is one, or {@code null}
+	 * if the value is something else, e.g. a {@link Blob} implementation of Hibernate ORM,
+	 * which just wraps bytes or a stream, or any other implementation.
+	 */
+	private static Blob asLocator(Object value) {
+		if ( value instanceof WrappedBlob wrappedBlob ) {
+			value = wrappedBlob.getWrappedBlob();
+		}
+		// The driver only accepts its own LOB implementations
+		return value instanceof Blob blob && value.getClass().getName().startsWith( "oracle." ) ? blob : null;
+	}
+
+	private static <X> BinaryStream asBinaryStream(X value, JavaType<X> javaType, WrapperOptions options)
+			throws SQLException {
+		return value instanceof BlobImplementer blobImplementer
+				? blobImplementer.getUnderlyingStream()
+				: javaType.unwrap( value, BinaryStream.class, options );
+	}
+
+	private static Blob createTemporaryBlob(PreparedStatement st, byte[] bytes, WrapperOptions options)
+			throws SQLException {
+		// Always create a real locator, regardless of the configured LobCreator,
+		// because binding a stream of known length fails just like setBytes()
+		final Blob blob = st.getConnection().createBlob();
+		try {
+			blob.setBytes( 1, bytes );
+		}
+		catch (SQLException | RuntimeException e) {
+			// The locator is not registered yet, so free it to avoid leaking the temporary LOB
+			try {
+				blob.free();
+			}
+			catch (SQLException | RuntimeException freeException) {
+				e.addSuppressed( freeException );
+			}
+			throw e;
+		}
+		if ( options instanceof SharedSessionContractImplementor session ) {
+			// A temporary LOB lives until the end of the database session unless it is freed
+			session.getJdbcCoordinator().getLogicalConnection().getResourceRegistry().register( blob );
+		}
+		return blob;
+	}
+}

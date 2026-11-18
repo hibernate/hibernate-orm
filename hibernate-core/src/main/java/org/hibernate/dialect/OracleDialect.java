@@ -193,6 +193,8 @@ import static org.hibernate.type.SqlTypes.FLOAT;
 import static org.hibernate.type.SqlTypes.GEOMETRY;
 import static org.hibernate.type.SqlTypes.INTEGER;
 import static org.hibernate.type.SqlTypes.JSON;
+import static org.hibernate.type.SqlTypes.MATERIALIZED_CLOB;
+import static org.hibernate.type.SqlTypes.MATERIALIZED_NCLOB;
 import static org.hibernate.type.SqlTypes.NUMERIC;
 import static org.hibernate.type.SqlTypes.NVARCHAR;
 import static org.hibernate.type.SqlTypes.REAL;
@@ -702,6 +704,9 @@ public class OracleDialect extends Dialect implements CurrentTemporalSupport, Te
 			case CLOB:
 				// Oracle doesn't like casting to clob
 				return "to_clob(?1)";
+			case NCLOB:
+				// Oracle doesn't like casting to nclob
+				return "to_nclob(?1)";
 			case DATE:
 				if ( from == CastType.STRING ) {
 					return "to_date(?1,'YYYY-MM-DD')";
@@ -1132,6 +1137,12 @@ public class OracleDialect extends Dialect implements CurrentTemporalSupport, Te
 		if ( ConfigurationHelper.getPreferredSqlTypeCodeForBoolean( serviceRegistry, this ) == BIT ) {
 			typeContributions.contributeJdbcType( OracleJdbcTypes.booleanType() );
 		}
+		// Strings exceeding the maximum VARCHAR2 bind size must be bound as CLOB
+		typeContributions.contributeJdbcType( OracleJdbcTypes.clob() );
+		typeContributions.contributeJdbcType( OracleJdbcTypes.nclob() );
+		final var lobJdbcTypeRegistry = typeContributions.getTypeConfiguration().getJdbcTypeRegistry();
+		lobJdbcTypeRegistry.addDescriptor( MATERIALIZED_CLOB, OracleJdbcTypes.materializedClob() );
+		lobJdbcTypeRegistry.addDescriptor( MATERIALIZED_NCLOB, OracleJdbcTypes.materializedNClob() );
 		typeContributions.contributeJdbcType( OracleJdbcTypes.xml() );
 		typeContributions.contributeJdbcTypeConstructor( OracleJdbcTypes.xmlArrayConstructor() );
 		if ( OracleJdbcTypes.isDriverUsable( serviceRegistry ) ) {

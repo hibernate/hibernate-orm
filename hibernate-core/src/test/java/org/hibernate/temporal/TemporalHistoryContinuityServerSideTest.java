@@ -21,6 +21,7 @@ import java.sql.Timestamp;
 import java.util.HashSet;
 import java.util.Set;
 
+import static org.hibernate.testing.orm.junit.DialectContext.awaitServerTimestampTick;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
@@ -46,6 +47,10 @@ class TemporalHistoryContinuityServerSideTest {
 				row.strings.add( "x" );
 				session.persist( row );
 			} );
+			// Separate revisions need distinct timestamps. A database clock can
+			// return the same value for consecutive transactions, even when its
+			// timestamp type supports fractional seconds.
+			awaitServerTimestampTick( scope );
 			scope.inTransaction( session -> {
 				final var row = session.find( ContinuityRow.class, 1L );
 				row.text = "second";

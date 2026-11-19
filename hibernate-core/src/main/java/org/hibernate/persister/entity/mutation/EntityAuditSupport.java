@@ -32,6 +32,7 @@ import org.hibernate.sql.model.MutationOperationGroup;
 import org.hibernate.sql.spi.mutation.MutationOperation;
 import org.hibernate.sql.spi.mutation.MutationType;
 import org.hibernate.sql.spi.mutation.TableMapping;
+import org.hibernate.type.descriptor.jdbc.internal.TemporalPreservationGuard;
 
 /// Writes the audit rows of an entity to its audit log tables.
 ///
@@ -106,10 +107,14 @@ public class EntityAuditSupport extends AbstractAuxiliaryRowWriter {
 			auditedPropertyMask[i] = !entityPersister.isPropertyAuditedExcluded( i );
 		}
 		final var dialect = factory.getJdbcServices().getDialect();
-		currentTimestampFunctionName =
-				factory.getChangesetCoordinator().useServerTimestamp( dialect )
-						? dialect.getCurrentTemporalSupport().currentTimestamp()
-						: null;
+		currentTimestampFunctionName = factory.getChangesetCoordinator().useServerTimestamp( dialect )
+				? TemporalPreservationGuard.currentInstantExpression(
+						dialect,
+						auditMapping.getJdbcMapping(),
+						factory.getSessionFactoryOptions().isTemporalPreservationEnabled(),
+						"the changeset of " + entityPersister.getEntityName()
+				)
+				: null;
 		final String entityName = entityPersister.getEntityName();
 		copyBatchKey = new BasicBatchKey( entityName + "#AUDIT_COPY" );
 		removalBatchKey = new BasicBatchKey( entityName + "#AUDIT_REMOVAL" );

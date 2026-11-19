@@ -13,6 +13,7 @@ import org.hibernate.sql.ast.spi.SqlAstWalker;
 import org.hibernate.sql.ast.spi.query.expression.Expression;
 import org.hibernate.sql.ast.spi.query.expression.SelfRenderingSqlFragmentExpression;
 import org.hibernate.sql.exec.internal.TemporalJdbcParameter;
+import org.hibernate.type.descriptor.jdbc.internal.TemporalPreservationGuard;
 
 import static org.hibernate.internal.util.StringHelper.isEmpty;
 
@@ -61,7 +62,12 @@ public class NamedTableReference extends AbstractTableReference {
 					&& ( !current || temporalTableSupport.useAsOfOperatorForCurrent( temporalTableStrategy ) ) ) {
 				asOfTransactionIdentifier = current && changesets.useServerTimestamp( dialect )
 						? new SelfRenderingSqlFragmentExpression(
-								dialect.getCurrentTemporalSupport().currentTimestamp(),
+								TemporalPreservationGuard.currentInstantExpression(
+										dialect,
+										temporalMapping.getJdbcMapping(),
+										factory.getSessionFactoryOptions().isTemporalPreservationEnabled(),
+										getTableExpression()
+								),
 								temporalMapping.getJdbcMapping()
 						)
 						: new TemporalJdbcParameter( temporalMapping.getEndingColumnMapping(), current );

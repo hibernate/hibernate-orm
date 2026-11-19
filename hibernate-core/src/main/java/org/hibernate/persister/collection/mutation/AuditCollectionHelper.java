@@ -22,6 +22,7 @@ import org.hibernate.sql.ast.spi.model.ColumnValueBinding;
 import org.hibernate.sql.ast.spi.model.ColumnWriteFragment;
 import org.hibernate.sql.ast.spi.model.builder.TableInsertBuilderStandard;
 import org.hibernate.sql.ast.spi.model.builder.TableUpdateBuilderStandard;
+import org.hibernate.type.descriptor.jdbc.internal.TemporalPreservationGuard;
 
 import static org.hibernate.audit.AuditStrategy.VALIDITY;
 import static org.hibernate.sql.model.internal.MutationOperationGroupFactory.singleOperation;
@@ -82,7 +83,12 @@ public final class AuditCollectionHelper {
 				sessionFactory.getChangesetCoordinator()
 						.useServerTimestamp( dialect );
 		this.currentTimestampFunctionName = useServerTransactionTimestamps
-				? dialect.getCurrentTemporalSupport().currentTimestamp()
+				? TemporalPreservationGuard.currentInstantExpression(
+						dialect,
+						changesetIdMapping.getJdbcMapping(),
+						sessionFactory.getSessionFactoryOptions().isTemporalPreservationEnabled(),
+						"the changeset of " + collectionTableName
+				)
 				: null;
 	}
 

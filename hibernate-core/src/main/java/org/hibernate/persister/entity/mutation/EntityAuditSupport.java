@@ -96,7 +96,12 @@ public class EntityAuditSupport extends AbstractAuxiliaryRowWriter {
 		}
 		final var dialect = factory.getJdbcServices().getDialect();
 		currentTimestampFunctionName = factory.getChangesetCoordinator().useServerTimestamp( dialect )
-				? dialect.getCurrentTemporalSupport().currentTimestamp()
+				? org.hibernate.type.descriptor.jdbc.internal.TemporalPreservationGuard.currentInstantExpression(
+						dialect,
+						auditMapping.getJdbcMapping(),
+						factory.getSessionFactoryOptions().isTemporalPreservationEnabled(),
+						"the changeset of " + entityPersister.getEntityName()
+				)
 				: null;
 		final String entityName = entityPersister.getEntityName();
 		copyBatchKey = new BasicBatchKey( entityName + "#AUDIT_COPY" );

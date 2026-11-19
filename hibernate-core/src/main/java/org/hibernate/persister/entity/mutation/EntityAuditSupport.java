@@ -106,10 +106,14 @@ public class EntityAuditSupport extends AbstractAuxiliaryRowWriter {
 			auditedPropertyMask[i] = !entityPersister.isPropertyAuditedExcluded( i );
 		}
 		final var dialect = factory.getJdbcServices().getDialect();
-		currentTimestampFunctionName =
-				factory.getChangesetCoordinator().useServerTimestamp( dialect )
-						? dialect.getCurrentTemporalSupport().currentTimestamp()
-						: null;
+		currentTimestampFunctionName = factory.getChangesetCoordinator().useServerTimestamp( dialect )
+				? org.hibernate.type.descriptor.jdbc.internal.TemporalPreservationGuard.currentInstantExpression(
+						dialect,
+						auditMapping.getJdbcMapping(),
+						factory.getSessionFactoryOptions().isTemporalPreservationEnabled(),
+						"the changeset of " + entityPersister.getEntityName()
+				)
+				: null;
 		final String entityName = entityPersister.getEntityName();
 		copyBatchKey = new BasicBatchKey( entityName + "#AUDIT_COPY" );
 		removalBatchKey = new BasicBatchKey( entityName + "#AUDIT_REMOVAL" );

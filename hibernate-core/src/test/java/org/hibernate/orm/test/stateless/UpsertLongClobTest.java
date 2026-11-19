@@ -259,6 +259,53 @@ public class UpsertLongClobTest {
 		scope.inTransaction( s -> assertEquals( CONTENT_LONG, s.find( SecondaryClobEntity.class, 1 ).content ) );
 	}
 
+	// ---- HQL: the parameter is a direct column value or part of a select ----
+
+	@Test
+	@JiraKey("HHH-21359")
+	void hqlUpdateLong(SessionFactoryScope scope) {
+		scope.inStatelessTransaction( s -> s.insert( new ClobEntity( 1, "x" ) ) );
+		scope.inTransaction( s -> assertEquals( 1,
+				s.createMutationQuery( "update ClobEntity set content = :content where id = 1" )
+						.setParameter( "content", CONTENT_LONG )
+						.executeUpdate() ) );
+		assertContent( scope, 1, CONTENT_LONG );
+	}
+
+	@Test
+	@JiraKey("HHH-21359")
+	void hqlUpdateLongNationalizedString(SessionFactoryScope scope) {
+		scope.inStatelessTransaction( s -> s.insert( new VariantsEntity( 1 ) ) );
+		scope.inTransaction( s -> assertEquals( 1,
+				s.createMutationQuery( "update VariantsEntity set nationalized = :content where id = 1" )
+						.setParameter( "content", CONTENT_LONG )
+						.executeUpdate() ) );
+		scope.inStatelessTransaction(
+				s -> assertEquals( CONTENT_LONG, s.get( VariantsEntity.class, 1 ).nationalized ) );
+	}
+
+	@Test
+	@JiraKey("HHH-21359")
+	void hqlInsertValuesLong(SessionFactoryScope scope) {
+		scope.inTransaction( s -> assertEquals( 1,
+				s.createMutationQuery( "insert into ClobEntity (id, content) values (1, :content)" )
+						.setParameter( "content", CONTENT_LONG )
+						.executeUpdate() ) );
+		assertContent( scope, 1, CONTENT_LONG );
+	}
+
+	@Test
+	@JiraKey("HHH-21359")
+	void hqlInsertSelectLong(SessionFactoryScope scope) {
+		scope.inStatelessTransaction( s -> s.insert( new ClobEntity( 1, "x" ) ) );
+		scope.inTransaction( s -> assertEquals( 1,
+				s.createMutationQuery(
+								"insert into ClobEntity (id, content) select e.id + 1, :content from ClobEntity e" )
+						.setParameter( "content", CONTENT_LONG )
+						.executeUpdate() ) );
+		assertContent( scope, 2, CONTENT_LONG );
+	}
+
 	private static void assertContent(SessionFactoryScope scope, int id, String expected) {
 		scope.inStatelessTransaction( s -> assertEquals( expected, s.get( ClobEntity.class, id ).content ) );
 	}

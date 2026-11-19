@@ -2,6 +2,8 @@ package org.hibernate.sql.exec.internal;
 
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
+import org.hibernate.sql.exec.spi.JdbcParameterBinder;
+import org.hibernate.type.descriptor.ParameterContext;
 import org.hibernate.metamodel.mapping.SqlTypedMapping;
 import org.hibernate.sql.ast.spi.query.expression.SqlTypedExpression;
 
@@ -25,5 +27,10 @@ public class SqlTypedMappingJdbcParameter extends AbstractJdbcParameter implemen
 	@Override
 	public SqlTypedMapping getSqlTypedMapping() {
 		return sqlTypedMapping;
+	}
+
+	@Override
+	public JdbcParameterBinder withParameterContext(ParameterContext context) {
+		return createContextualBinder( context );
 	}
 }

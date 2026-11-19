@@ -28,5 +28,6 @@ public abstract class DelegatingCurrentTemporalSupport implements CurrentTempora
 	@Override public String currentTimestampWithTimeZone() { return delegate.currentTimestampWithTimeZone(); }
 	@Override public @Nullable String currentUtcTimestamp() { return delegate.currentUtcTimestamp(); }
 	@Override public @Nullable CurrentTimestampSelection getCurrentTimestampSelection() { return delegate.getCurrentTimestampSelection(); }
+	@Override public boolean isLocalDateTimeReadInTimeZoneOfCurrentTimestamp() { return delegate.isLocalDateTimeReadInTimeZoneOfCurrentTimestamp(); }
 	@Override public boolean isCurrentTimestampStable() { return delegate.isCurrentTimestampStable(); }
 }

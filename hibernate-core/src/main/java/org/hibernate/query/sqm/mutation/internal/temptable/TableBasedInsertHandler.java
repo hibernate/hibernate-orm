@@ -63,6 +63,7 @@ import org.hibernate.sql.ast.spi.query.select.SelectStatement;
 import org.hibernate.sql.ast.spi.query.select.SortSpecification;
 import org.hibernate.sql.ast.spi.query.update.Assignment;
 import org.hibernate.sql.ast.spi.query.update.UpdateStatement;
+import org.hibernate.sql.exec.internal.AbstractJdbcParameter;
 import org.hibernate.sql.exec.internal.JdbcParameterBindingImpl;
 import org.hibernate.sql.exec.internal.JdbcParameterBindingsImpl;
 import org.hibernate.sql.exec.internal.SqlTypedMappingJdbcParameter;
@@ -1137,8 +1138,8 @@ public class TableBasedInsertHandler extends AbstractMutationHandler implements 
 				final var rowNumberStream = rowNumberStream( rows, rowNumberStartsAtOne, executionContext );
 				final var updateBindings = new JdbcParameterBindingsImpl( 2 );
 				final var parameterBinders = rootTableInserter.temporaryTableIdUpdate.getParameterBinders();
-				final var rootIdentity = (JdbcParameter) parameterBinders.get( 0 );
-				final var rowNumber = (JdbcParameter) parameterBinders.get( 1 );
+				final var rootIdentity = AbstractJdbcParameter.asJdbcParameter( parameterBinders.get( 0 ) );
+				final var rowNumber = AbstractJdbcParameter.asJdbcParameter( parameterBinders.get( 1 ) );
 				final var basicIdentifierMapping = (BasicEntityIdentifierMapping) identifierMapping;
 				rowNumberStream.forEach( rowNumberValue -> {
 					updateBindings.addBinding(
@@ -1204,8 +1205,8 @@ public class TableBasedInsertHandler extends AbstractMutationHandler implements 
 			}
 			final var updateBindings = new JdbcParameterBindingsImpl( 2 );
 			final var parameterBinders = rootTableInserter.temporaryTableIdentityUpdate.getParameterBinders();
-			final var rootIdentity = (JdbcParameter) parameterBinders.get( 0 );
-			final var entityIdentity = (JdbcParameter) parameterBinders.get( 1 );
+			final var rootIdentity = AbstractJdbcParameter.asJdbcParameter( parameterBinders.get( 0 ) );
+			final var entityIdentity = AbstractJdbcParameter.asJdbcParameter( parameterBinders.get( 1 ) );
 			for ( var entry : entityTableToRootIdentity.entrySet() ) {
 				final var jdbcMapping = basicIdentifierMapping.getJdbcMapping();
 				updateBindings.addBinding( entityIdentity,

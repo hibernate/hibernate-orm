@@ -41,6 +41,9 @@ import org.hibernate.mapping.Component;
 import org.hibernate.mapping.Value;
 import org.hibernate.usertype.internal.AbstractTimeZoneStorageCompositeUserType;
 import org.hibernate.usertype.internal.OffsetTimeCompositeUserType;
+import org.hibernate.type.BasicType;
+import org.hibernate.type.BasicTypeReference;
+import org.hibernate.type.StandardBasicTypes;
 import org.hibernate.type.Type;
 import org.hibernate.type.descriptor.java.ClockHelper;
 
@@ -94,6 +97,10 @@ public class CurrentTimestampGeneration implements BeforeExecutionGenerator, OnE
 	/// The expression which generates the value in the database, where it
 	/// is not the current timestamp of the Dialect.
 	private final @Nullable String databaseExpression;
+	/// With temporal preservation enabled, the type as which a version of a
+	/// Java Time class is read from the database, or `null` to read the
+	/// current timestamp of the Dialect as a `java.sql.Timestamp`.
+	private final @Nullable BasicTypeReference<?> versionType;
 
 	private static final ConcurrentHashMap<Key, GeneratorDelegate> GENERATOR_DELEGATES = new ConcurrentHashMap<>();
 
@@ -103,6 +110,7 @@ public class CurrentTimestampGeneration implements BeforeExecutionGenerator, OnE
 		propertyType = getPropertyType( context );
 		version = isVersion( context );
 		databaseExpression = delegate == null ? databaseExpression( context ) : null;
+		versionType = delegate == null && version ? versionType( context ) : null;
 		if ( eventTypes.contains( EventType.INSERT ) ) {
 			notNull( context );
 		}
@@ -114,6 +122,7 @@ public class CurrentTimestampGeneration implements BeforeExecutionGenerator, OnE
 		propertyType = getPropertyType( context );
 		version = isVersion( context );
 		databaseExpression = delegate == null ? databaseExpression( context ) : null;
+		versionType = delegate == null && version ? versionType( context ) : null;
 		notNull( context );
 	}
 
@@ -123,6 +132,7 @@ public class CurrentTimestampGeneration implements BeforeExecutionGenerator, OnE
 		propertyType = getPropertyType( context );
 		version = isVersion( context );
 		databaseExpression = delegate == null ? databaseExpression( context ) : null;
+		versionType = delegate == null && version ? versionType( context ) : null;
 		notNull( context );
 	}
 
@@ -239,6 +249,31 @@ public class CurrentTimestampGeneration implements BeforeExecutionGenerator, OnE
 		);
 	}
 
+	/// With temporal preservation enabled, the type as which to read a version
+	/// of a Java Time class which the database generates. The version is
+	/// selected before the row is written. Read as a `java.sql.Timestamp`, it
+	/// would pass through the default time zone of the JVM, and the current
+	/// timestamp of most Dialects is in the time zone of the session, which
+	/// is the current instant only where the two agree.
+	private static @Nullable BasicTypeReference<?> versionType(GeneratorCreationContext context) {
+		if ( !MetadataBuildingContext.isTemporalPreservationEnabled( context.getServiceRegistry() ) ) {
+			return null;
+		}
+		final var javaClass = context.getProperty().getType().getReturnedClass();
+		if ( javaClass == Instant.class ) {
+			return StandardBasicTypes.INSTANT;
+		}
+		else if ( javaClass == OffsetDateTime.class || javaClass == ZonedDateTime.class ) {
+			return StandardBasicTypes.OFFSET_DATE_TIME;
+		}
+		else if ( javaClass == LocalDateTime.class ) {
+			return StandardBasicTypes.LOCAL_DATE_TIME;
+		}
+		else {
+			return null;
+		}
+	}
+
 	private static Clock getBaseClock(GeneratorCreationContext context) {
 		return context.getServiceRegistry().requireService( ConfigurationService.class )
 				.getSetting( CLOCK_SETTING_NAME, value -> (Clock) value );
@@ -274,7 +309,12 @@ public class CurrentTimestampGeneration implements BeforeExecutionGenerator, OnE
 			if ( !version && eventType != EventType.FORCE_INCREMENT ) {
 				throw new UnsupportedOperationException( "CurrentTimestampGeneration.generate() should not have been called" );
 			}
-			return propertyType.wrap( getCurrentTimestamp( session ), session );
+			return propertyType.wrap(
+					versionType != null
+							? getCurrentVersion( session, versionType )
+							: getCurrentTimestamp( session ),
+					session
+			);
 		}
 		else {
 			return delegate.generate();
@@ -298,6 +338,43 @@ public class CurrentTimestampGeneration implements BeforeExecutionGenerator, OnE
 						? databaseExpression
 						: dialect.getCurrentTemporalSupport().currentTimestamp()
 		};
+	}
+
+	/// Ask the database for the current date and time, read as the given type.
+	/// This is called while flushing, when a Hibernate query is not allowed.
+	private static Object getCurrentVersion(
+			SharedSessionContractImplementor session,
+			BasicTypeReference<?> typeReference) {
+		final var dialect = session.getDialect();
+		final BasicType<?> type =
+				session.getTypeConfiguration().getBasicTypeRegistry().resolve( typeReference );
+		final String expression = type.getJavaType() == LocalDateTime.class
+				? dialect.getCurrentTemporalSupport().currentLocalTimestamp()
+				: TemporalPreservationGuard.currentInstantExpression( dialect, type, true, "a generated version" );
+		final String sql = "select " + expression
+				+ dialect.getSingleRowTableSupport().getSelectOnlyFromClause();
+		final var coordinator = session.getJdbcCoordinator();
+		PreparedStatement statement = null;
+		try {
+			// a query statement leaves any pending JDBC batch queued
+			statement = coordinator.getStatementPreparer().prepareQueryStatement( sql, false );
+			final var resultSet = coordinator.getResultSetReturn().extract( statement, sql );
+			resultSet.next();
+			return type.getJdbcValueExtractor().extract( resultSet, 1, session );
+		}
+		catch (SQLException e) {
+			throw session.getJdbcServices().getSqlExceptionHelper().convert(
+					e,
+					"could not obtain current timestamp from database",
+					sql
+			);
+		}
+		finally {
+			if ( statement != null ) {
+				coordinator.getLogicalConnection().getResourceRegistry().release( statement );
+				coordinator.afterStatementExecution();
+			}
+		}
 	}
 
 	static Timestamp getCurrentTimestamp(SharedSessionContractImplementor session) {

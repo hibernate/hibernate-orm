@@ -19,6 +19,7 @@ import org.hibernate.sql.ast.spi.query.expression.JdbcParameter;
 import org.hibernate.sql.exec.ExecutionException;
 import org.hibernate.sql.exec.spi.ExecutionContext;
 import org.hibernate.sql.exec.spi.JdbcParameterBinder;
+import org.hibernate.type.descriptor.ParameterContext;
 import org.hibernate.sql.exec.spi.JdbcParameterBinding;
 import org.hibernate.sql.exec.spi.JdbcParameterBindings;
 import org.hibernate.type.BasicType;
@@ -89,6 +90,52 @@ public abstract class AbstractJdbcParameter
 
 		final var jdbcMapping = jdbcMapping( executionContext, binding );
 		bindParameterValue( jdbcMapping, statement, binding.getBindValue(), startPosition, executionContext );
+	}
+
+	/// Creates a binder for this parameter which resolves the value like
+	/// [#bindParameterValue(PreparedStatement, int, JdbcParameterBindings, ExecutionContext)],
+	/// but passes the given context to the [org.hibernate.type.descriptor.ValueBinder].
+	/// A subclass which does not customize the binding may return this from
+	/// [#withParameterContext(ParameterContext)].
+	///
+	/// @since 8.0
+	protected final JdbcParameterBinder createContextualBinder(ParameterContext context) {
+		return context == ParameterContext.OTHER ? this : new ContextualBinder( this, context );
+	}
+
+	/// Returns the parameter for which the given binder binds the value, if the binder is a parameter itself
+	/// or was created by [#createContextualBinder(ParameterContext)].
+	///
+	/// @throws ClassCastException if the binder is something else
+	/// @since 8.0
+	public static JdbcParameter asJdbcParameter(JdbcParameterBinder binder) {
+		return binder instanceof ContextualBinder contextualBinder
+				? contextualBinder.parameter()
+				: (JdbcParameter) binder;
+	}
+
+	private record ContextualBinder(AbstractJdbcParameter parameter, ParameterContext context)
+			implements JdbcParameterBinder {
+		@Override
+		public void bindParameterValue(
+				PreparedStatement statement,
+				int startPosition,
+				JdbcParameterBindings jdbcParamBindings,
+				ExecutionContext executionContext) throws SQLException {
+			final var binding = jdbcParamBindings.getBinding( parameter );
+			if ( binding == null ) {
+				throw new ExecutionException( "JDBC parameter value not bound - " + parameter );
+			}
+
+			//noinspection unchecked
+			parameter.jdbcMapping( executionContext, binding ).getJdbcValueBinder()
+					.bind( statement, binding.getBindValue(), startPosition, executionContext.getSession(), context );
+		}
+
+		@Override
+		public JdbcParameterBinder withParameterContext(ParameterContext context) {
+			return context == this.context ? this : parameter.createContextualBinder( context );
+		}
 	}
 
 	private JdbcMapping jdbcMapping(ExecutionContext executionContext, JdbcParameterBinding binding) {

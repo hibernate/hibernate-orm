@@ -22,6 +22,7 @@ import java.sql.Blob;
 import java.sql.SQLException;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * Upserting a {@code byte[]} mapped to a BLOB which is longer than 32767 bytes fails
@@ -164,6 +165,41 @@ public class UpsertLongBlobTest {
 		scope.inTransaction( s -> s.find( SecondaryBlobEntity.class, 1 ).content = CONTENT_LONG );
 		scope.inTransaction(
 				s -> assertArrayEquals( CONTENT_LONG, s.find( SecondaryBlobEntity.class, 1 ).content ) );
+	}
+
+	// ---- HQL: the parameter is a direct column value or part of a select ----
+
+	@Test
+	@JiraKey("HHH-21359")
+	void hqlUpdateLong(SessionFactoryScope scope) {
+		scope.inStatelessTransaction( s -> s.insert( new BlobEntity( 1, new byte[] {1} ) ) );
+		scope.inTransaction( s -> assertEquals( 1,
+				s.createMutationQuery( "update BlobEntity set content = :content where id = 1" )
+						.setParameter( "content", CONTENT_LONG )
+						.executeUpdate() ) );
+		assertContent( scope, 1, CONTENT_LONG );
+	}
+
+	@Test
+	@JiraKey("HHH-21359")
+	void hqlInsertValuesLong(SessionFactoryScope scope) {
+		scope.inTransaction( s -> assertEquals( 1,
+				s.createMutationQuery( "insert into BlobEntity (id, content) values (1, :content)" )
+						.setParameter( "content", CONTENT_LONG )
+						.executeUpdate() ) );
+		assertContent( scope, 1, CONTENT_LONG );
+	}
+
+	@Test
+	@JiraKey("HHH-21359")
+	void hqlInsertSelectLong(SessionFactoryScope scope) {
+		scope.inStatelessTransaction( s -> s.insert( new BlobEntity( 1, new byte[] {1} ) ) );
+		scope.inTransaction( s -> assertEquals( 1,
+				s.createMutationQuery(
+								"insert into BlobEntity (id, content) select e.id + 1, :content from BlobEntity e" )
+						.setParameter( "content", CONTENT_LONG )
+						.executeUpdate() ) );
+		assertContent( scope, 2, CONTENT_LONG );
 	}
 
 	private static void assertContent(SessionFactoryScope scope, int id, byte[] expected) {

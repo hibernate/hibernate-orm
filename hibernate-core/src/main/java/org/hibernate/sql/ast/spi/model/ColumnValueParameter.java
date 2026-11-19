@@ -84,6 +84,7 @@ public class ColumnValueParameter extends AbstractJdbcParameter {
 	///
 	/// @since 8.0
 	@Incubating(since = "8.0")
+	@Override
 	public ColumnValueParameter withParameterContext(ParameterContext parameterContext) {
 		return this.parameterContext == parameterContext
 				? this

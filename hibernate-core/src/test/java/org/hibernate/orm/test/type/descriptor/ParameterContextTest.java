@@ -6,6 +6,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import org.hibernate.annotations.ColumnTransformer;
 import org.hibernate.annotations.JdbcType;
+import org.hibernate.dialect.sql.ast.spi.ValuesListSupport;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.SessionFactory;
@@ -87,6 +88,61 @@ public class ParameterContextTest {
 		assertEquals( List.of( "plain=OTHER" ), BINDINGS );
 	}
 
+	@Test
+	void hqlUpdate(SessionFactoryScope scope) {
+		scope.inTransaction( s -> s.persist( new ContextEntity( 1, "a", "b" ) ) );
+		BINDINGS.clear();
+		scope.inTransaction( s -> s.createMutationQuery( "update ContextEntity set plain = :p where id = 1" )
+				.setParameter( "p", "plain" )
+				.executeUpdate() );
+		assertEquals( List.of( "plain=DIRECT_COLUMN_VALUE" ), BINDINGS );
+	}
+
+	/**
+	 * Every occurrence of a parameter has its own context
+	 */
+	@Test
+	void hqlUpdateSameParameterInRestriction(SessionFactoryScope scope) {
+		scope.inTransaction( s -> s.createMutationQuery( "update ContextEntity set plain = :p where plain <> :p" )
+				.setParameter( "p", "plain" )
+				.executeUpdate() );
+		assertEquals( List.of( "plain=DIRECT_COLUMN_VALUE", "plain=OTHER" ), BINDINGS );
+	}
+
+	/**
+	 * A parameter which is part of an expression is not a direct column value
+	 */
+	@Test
+	void hqlUpdateExpression(SessionFactoryScope scope) {
+		scope.inTransaction( s -> s.createMutationQuery( "update ContextEntity set plain = coalesce(:p, plain)" )
+				.setParameter( "p", "plain" )
+				.executeUpdate() );
+		assertEquals( List.of( "plain=OTHER" ), BINDINGS );
+	}
+
+	@Test
+	void hqlInsertValues(SessionFactoryScope scope) {
+		scope.inTransaction( s -> s.createMutationQuery( "insert into ContextEntity (id, plain) values (1, :p)" )
+				.setParameter( "p", "plain" )
+				.executeUpdate() );
+		// Without support for a values list, the values are rendered as a select statement
+		final boolean valuesList = scope.getSessionFactory().getJdbcServices().getDialect()
+				.getValuesListSupport()
+				.supports( ValuesListSupport.Context.INSERT );
+		assertEquals( List.of( valuesList ? "plain=DIRECT_COLUMN_VALUE" : "plain=OTHER" ), BINDINGS );
+	}
+
+	@Test
+	void hqlInsertSelect(SessionFactoryScope scope) {
+		scope.inTransaction( s -> s.persist( new ContextEntity( 1, "a", "b" ) ) );
+		BINDINGS.clear();
+		scope.inTransaction( s -> s.createMutationQuery(
+						"insert into ContextEntity (id, plain) select e.id + 1, :p from ContextEntity e" )
+				.setParameter( "p", "plain" )
+				.executeUpdate() );
+		assertEquals( List.of( "plain=OTHER" ), BINDINGS );
+	}
+
 	@Entity(name = "ContextEntity")
 	@Table(name = "ParameterContextEntity")
 	static class ContextEntity {
@@ -98,6 +154,8 @@ public class ParameterContextTest {
 		@Column(name = "transformed_")
 		@ColumnTransformer(write = "lower(?)")
 		String transformed;
+		@JdbcType(RecordingJdbcType.class)
+		String other;
 
 		ContextEntity() {
 		}

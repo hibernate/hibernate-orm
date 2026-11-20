@@ -4,10 +4,12 @@ import org.hibernate.orm.test.type.temporal.preservation.TemporalPreservationBoo
 import org.hibernate.type.descriptor.jdbc.LocalTimeJdbcType;
 import org.hibernate.type.descriptor.jdbc.JdbcLiteralFormatter;
 import org.hibernate.sql.spi.StringBuilderSqlAppender;
+import org.hibernate.dialect.type.internal.OracleInstantAtUtcJdbcType;
 import org.hibernate.dialect.type.internal.OracleLocalTimeJdbcType;
 import java.time.LocalTime;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.TimeZone;
@@ -18,9 +20,15 @@ import jakarta.persistence.Id;
 
 import org.hibernate.MappingException;
 import org.hibernate.TemporalPreservationException;
+import org.hibernate.annotations.SoftDelete;
+import org.hibernate.annotations.SoftDeleteType;
+import org.hibernate.annotations.Temporal;
 import org.hibernate.boot.MetadataSources;
+import org.hibernate.boot.model.naming.Identifier;
+import org.hibernate.boot.spi.MetadataImplementor;
 import org.hibernate.cfg.JdbcSettings;
 import org.hibernate.cfg.MappingSettings;
+import org.hibernate.cfg.StateManagementSettings;
 import org.hibernate.dialect.DB2Dialect;
 import org.hibernate.dialect.H2Dialect;
 import org.hibernate.dialect.HSQLDialect;
@@ -134,6 +142,8 @@ class TemporalPreservationOfflineBootTests {
 	void timestampOfSoftDeleteNeedsAnExpressionForTheTimeAtUtc() {
 		assertThat( new DB2Dialect().getCurrentTemporalSupport().currentUtcTimestamp() )
 				.isEqualTo( "(current timestamp - current timezone)" );
+		assertThat( new OracleDialect().getCurrentTemporalSupport().currentUtcTimestamp() )
+				.isEqualTo( "sys_extract_utc(systimestamp)" );
 		for ( Class<? extends DB2Dialect> dialectClass : List.of( DB2Dialect.class, Db2WithoutTheTimeAtUtc.class ) ) {
 			final var registryBuilder = ServiceRegistryUtil.serviceRegistryBuilder();
 			registryBuilder.applySetting( MappingSettings.TEMPORAL_PRESERVATION, true );
@@ -192,6 +202,39 @@ class TemporalPreservationOfflineBootTests {
 					Integer.class
 			).getResultList() )
 					.hasStackTraceContaining( "the result would depend on that time zone" );
+		}
+	}
+
+	/// Oracle does not allow a column with a time zone in a primary key, which
+	/// the row start of a temporal table is part of. It is held there as its
+	/// date and time at UTC in a plain timestamp, by a descriptor of its own,
+	/// while an ordinary `Instant` keeps its column with a time zone.
+	@Test
+	void rowStartOfATemporalTableOnOracleIsHeldAtUtc() {
+		final var registryBuilder = ServiceRegistryUtil.serviceRegistryBuilder();
+		registryBuilder.applySetting( MappingSettings.TEMPORAL_PRESERVATION, true );
+		registryBuilder.applySetting( JdbcSettings.ALLOW_METADATA_ON_BOOT, false );
+		registryBuilder.applySetting( JdbcSettings.DIALECT, OracleDialect.class.getName() );
+		registryBuilder.applySetting( JdbcSettings.CONNECTION_PROVIDER, new NoConnections() );
+		registryBuilder.applySetting( StateManagementSettings.TEMPORAL_TABLE_STRATEGY, "SINGLE_TABLE" );
+		registryBuilder.applySetting( "hibernate.hbm2ddl.auto", "none" );
+		try ( var registry = registryBuilder.build() ) {
+			final var metadata = (MetadataImplementor) new MetadataSources( registry )
+					.addAnnotatedClass( WithHistory.class )
+					.buildMetadata();
+			try ( var factory = (SessionFactoryImplementor) metadata.buildSessionFactory() ) {
+				final var table = metadata.getEntityBinding( WithHistory.class.getName() ).getTable();
+				final var rowStart = table.getColumn( Identifier.toIdentifier( "effective_from" ) );
+				assertThat( rowStart ).isNotNull();
+				assertThat( rowStart.getSqlType( metadata ) ).startsWith( "timestamp" ).doesNotContain( "time zone" );
+				final var rowStartValue = (BasicValue) rowStart.getValue();
+				assertThat( rowStartValue.resolve().getJdbcType() ).isInstanceOf( OracleInstantAtUtcJdbcType.class );
+				final var ordinary = factory.getMappingMetamodel()
+						.getEntityDescriptor( WithHistory.class )
+						.findAttributeMapping( "recordedAt" )
+						.getSingleJdbcMapping();
+				assertThat( ordinary.getJdbcType() ).isNotInstanceOf( OracleInstantAtUtcJdbcType.class );
+			}
 		}
 	}
 
@@ -277,7 +320,15 @@ class TemporalPreservationOfflineBootTests {
 	static class WithInstant {
 		@Id
 		Integer id;
-		java.time.Instant theValue;
+		Instant theValue;
+	}
+
+	@Temporal(rowStart = "effective_from", rowEnd = "effective_to")
+	@Entity(name = "WithHistory")
+	static class WithHistory {
+		@Id
+		Integer id;
+		Instant recordedAt;
 	}
 
 	/// DB2Dialect as it was before it had an expression for the current date and time at UTC.
@@ -326,7 +377,7 @@ class TemporalPreservationOfflineBootTests {
 	}
 
 	@Entity(name = "SoftDeleted")
-	@org.hibernate.annotations.SoftDelete(strategy = org.hibernate.annotations.SoftDeleteType.TIMESTAMP)
+	@SoftDelete(strategy = SoftDeleteType.TIMESTAMP)
 	static class SoftDeleted {
 		@Id
 		Integer id;

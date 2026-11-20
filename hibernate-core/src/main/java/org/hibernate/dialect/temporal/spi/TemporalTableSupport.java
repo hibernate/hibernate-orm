@@ -2,6 +2,7 @@ package org.hibernate.dialect.temporal.spi;
 
 import java.util.List;
 
+import org.hibernate.Incubating;
 import org.hibernate.SPI;
 import org.hibernate.dialect.Dialect;
 import org.hibernate.temporal.TemporalTableStrategy;
@@ -54,8 +55,24 @@ public interface TemporalTableSupport {
 	/// preserve an `Instant`.
 	///
 	/// @since 8.1
+	@Incubating(since = "8.1")
 	default boolean supportsPreservedInstantAsTemporalColumn() {
 		return true;
+	}
+
+	/// The descriptor with which an `Instant` is held in a temporal effectivity
+	/// column where [#supportsPreservedInstantAsTemporalColumn()] answers no.
+	/// It is used with temporal preservation enabled, in a column of the type
+	/// of [#getTemporalColumnType()], and the Dialect must report it as
+	/// preserving an `Instant`, or the mapping is rejected.
+	///
+	/// @return the descriptor, or `null` to use the one registered for the
+	/// 		type of the column
+	///
+	/// @since 8.1
+	@Incubating(since = "8.1")
+	default @Nullable JdbcType getPreservedInstantJdbcTypeForTemporalColumn() {
+		return null;
 	}
 
 	/// Render the trailing table options for the supplied table. Use every name

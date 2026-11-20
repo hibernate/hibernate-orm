@@ -23,6 +23,7 @@ import org.hibernate.dialect.HSQLDialect;
 import org.hibernate.dialect.MySQLDialect;
 import org.hibernate.dialect.OracleDialect;
 import org.hibernate.dialect.PostgreSQLDialect;
+import org.hibernate.dialect.PostgresPlusDialect;
 import org.hibernate.dialect.SQLServerDialect;
 import org.hibernate.dialect.type.internal.StandardTemporalPreservations;
 import org.hibernate.orm.test.type.temporal.preservation.TemporalPreservationBootMatrix.WithInstant;
@@ -69,6 +70,7 @@ class TemporalPreservationStorageTests {
 	@RequiresDialect(H2Dialect.class)
 	@RequiresDialect(HSQLDialect.class)
 	@RequiresDialect(value = PostgreSQLDialect.class, matchSubTypes = false)
+	@RequiresDialect(PostgresPlusDialect.class)
 	@RequiresDialect(MySQLDialect.class)
 	@RequiresDialect(SQLServerDialect.class)
 	@RequiresDialect(OracleDialect.class)
@@ -219,6 +221,7 @@ class TemporalPreservationStorageTests {
 	@RequiresDialect(H2Dialect.class)
 	@RequiresDialect(HSQLDialect.class)
 	@RequiresDialect(value = PostgreSQLDialect.class, matchSubTypes = false)
+	@RequiresDialect(PostgresPlusDialect.class)
 	@RequiresDialect(MySQLDialect.class)
 	@RequiresDialect(SQLServerDialect.class)
 	@RequiresDialect(OracleDialect.class)
@@ -303,6 +306,7 @@ class TemporalPreservationStorageTests {
 	@RequiresDialect(H2Dialect.class)
 	@RequiresDialect(HSQLDialect.class)
 	@RequiresDialect(value = PostgreSQLDialect.class, matchSubTypes = false)
+	@RequiresDialect(PostgresPlusDialect.class)
 	@RequiresDialect(MySQLDialect.class)
 	@RequiresDialect(SQLServerDialect.class)
 	@RequiresDialect(value = DB2Dialect.class, matchSubTypes = false)

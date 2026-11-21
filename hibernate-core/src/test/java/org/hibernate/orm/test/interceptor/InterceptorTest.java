@@ -1,5 +1,6 @@
 package org.hibernate.orm.test.interceptor;
 
+
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 

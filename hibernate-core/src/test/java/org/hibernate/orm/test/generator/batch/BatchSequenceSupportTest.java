@@ -35,10 +35,17 @@ class BatchSequenceSupportTest {
 		final var inspector = scope.getCollectingStatementInspector();
 		inspector.clear();
 		scope.inStatelessTransaction( session -> session.insertMultiple( List.of( first, second ) ) );
-		// both ids are fetched with one query, i.e. through the batch generation path
+		// both ids are fetched with one query, i.e. through the batch generation path,
+		// unless the dialect has no way to fetch N values with one statement
+		final var sequenceSupport = scope.getSessionFactory().getJdbcServices().getDialect().getSequenceSupport();
+		final int expectedQueries =
+				sequenceSupport.supportsSelectNextValParameterized()
+					&& sequenceSupport.getSequenceNextValParameterizedString( "batch_seq" ) != null
+						? 1
+						: 2;
 		assertThat( inspector.getSqlQueries() )
 				.filteredOn( sql -> sql.toLowerCase( java.util.Locale.ROOT ).contains( "batch_seq" ) )
-				.hasSize( 1 );
+				.hasSize( expectedQueries );
 		assertThat( first.id ).isNotNull();
 		assertThat( second.id ).isNotNull().isNotEqualTo( first.id );
 	}

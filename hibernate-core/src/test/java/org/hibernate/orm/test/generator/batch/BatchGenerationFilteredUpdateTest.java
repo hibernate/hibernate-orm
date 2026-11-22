@@ -41,7 +41,7 @@ class BatchGenerationFilteredUpdateTest {
 			o.target = t;
 			session.persist( o );
 		} );
-		scope.inTransaction( session -> session.createNativeMutationQuery(
+		scope.inTransaction( session -> session.createMutationQuery(
 				"update FilteredUpdateTarget set active = false" ).executeUpdate() );
 		final Instant[] before = new Instant[1];
 		scope.inTransaction( session -> before[0] = session.find( Owner.class, 1L ).updated );

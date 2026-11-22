@@ -382,11 +382,24 @@ public class StatelessSessionImpl
 		final Integer batchSize = getJdbcBatchSize();
 		setJdbcBatchSize( entities.size() );
 		try {
-			final var batchGeneratedValues = batchGenerateValues( entities );
+			// Generators of dependent entities (e.g. for @MapsId) insert transient parents
+			// on their own, which must not happen a second time further below
+			final var insertedByGenerators = new IdentityHashMap<Object, Boolean>();
+			entitiesInsertedByGenerators = insertedByGenerators;
+			final BatchGeneratedValues batchGeneratedValues;
+			try {
+				batchGeneratedValues = batchGenerateValues( entities );
+			}
+			finally {
+				entitiesInsertedByGenerators = null;
+			}
 			if ( batchGeneratedValues.ids == null && batchGeneratedValues.states == null ) {
 				// When states are null, versions must be too
 				assert batchGeneratedValues.versions == null;
 				for ( int i = 0; i < entities.size(); i++ ) {
+					if ( insertedByGenerators.containsKey( entities.get( i ) ) ) {
+						continue;
+					}
 					doInsert(
 							batchGeneratedValues.persisters[i],
 							entities.get( i ),
@@ -398,6 +411,9 @@ public class StatelessSessionImpl
 			}
 			else {
 				for ( int i = 0; i < entities.size(); i++ ) {
+					if ( insertedByGenerators.containsKey( entities.get( i ) ) ) {
+						continue;
+					}
 					doInsert(
 							batchGeneratedValues.persisters[i],
 							entities.get( i ),
@@ -555,7 +571,12 @@ public class StatelessSessionImpl
 		}
 	}
 
+	private @Nullable IdentityHashMap<Object, Boolean> entitiesInsertedByGenerators;
+
 	private Object doInsert(String entityName, Object entity) {
+		if ( entitiesInsertedByGenerators != null ) {
+			entitiesInsertedByGenerators.put( entity, Boolean.TRUE );
+		}
 		final var persister = getEntityPersister( entityName, entity );
 		final Object[] state = persister.getValues( entity );
 		return doInsert( persister, entity, state, null, null );

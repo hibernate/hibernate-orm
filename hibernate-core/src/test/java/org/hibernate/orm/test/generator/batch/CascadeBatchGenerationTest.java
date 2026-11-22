@@ -127,6 +127,8 @@ class CascadeBatchGenerationTest {
 		@Id
 		private Long id;
 
+		private String name;
+
 		@OneToMany(mappedBy = "parent", cascade = CascadeType.ALL, orphanRemoval = true)
 		private List<Child> children = new ArrayList<>();
 
@@ -156,6 +158,8 @@ class CascadeBatchGenerationTest {
 		@Id
 		@BatchSequenceId
 		private Long id;
+
+		private String name;
 
 		@ManyToOne(fetch = FetchType.LAZY)
 		@JoinColumn(name = "parent_id")

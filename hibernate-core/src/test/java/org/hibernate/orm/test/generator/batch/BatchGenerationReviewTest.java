@@ -33,6 +33,7 @@ class BatchGenerationReviewTest {
 		scope.inTransaction( session -> {
 			final Assigned a = new Assigned();
 			a.id = 77L;
+			a.name = "assigned";
 			session.persist( a );
 			assertThat( session.getIdentifier( a ) ).isEqualTo( 77L );
 			assertThat( session.contains( a ) ).isTrue();
@@ -122,5 +123,6 @@ class BatchGenerationReviewTest {
 	static class Assigned {
 		@Id
 		Long id;
+		String name;
 	}
 }

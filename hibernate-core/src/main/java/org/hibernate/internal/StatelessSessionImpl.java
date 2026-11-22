@@ -438,7 +438,7 @@ public class StatelessSessionImpl
 	}
 
 	private BatchGeneratedValues batchGenerateValues(List<?> entities) {
-		final boolean batchGenerationEnabled = getFactory().getSessionFactoryOptions().isIdBatchGenerationEnabled();
+		final boolean idBatchGenerationEnabled = getFactory().getSessionFactoryOptions().isIdBatchGenerationEnabled();
 		final var persisters = new EntityPersister[entities.size()];
 		final var indexByIdGenerator = new IdentityHashMap<BeforeExecutionGenerator, List<Integer>>();
 		final var indexByVersionGenerator = new IdentityHashMap<BeforeExecutionGenerator, List<Integer>>();
@@ -456,7 +456,7 @@ public class StatelessSessionImpl
 				entitiesInsertedByGenerators = new IdentityHashMap<>();
 			}
 
-			if ( batchGenerationEnabled
+			if ( idBatchGenerationEnabled
 				&& idGenerator.generatedBeforeExecution( entity, this )
 				&& idGenerator.generatesOnInsert()
 				&& idGenerator instanceof BeforeExecutionGenerator beforeExecutionGenerator
@@ -465,8 +465,7 @@ public class StatelessSessionImpl
 						.add( i );
 			}
 			final var versionGenerator = persister.getVersionGenerator();
-			if ( batchGenerationEnabled
-				&& versionGenerator != null
+			if ( versionGenerator != null
 				&& versionGenerator.generatedBeforeExecution( entity, this )
 				&& versionGenerator.generatesOnInsert()
 				&& versionGenerator.supportsBatchGeneration() ) {

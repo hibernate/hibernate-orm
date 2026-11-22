@@ -72,6 +72,23 @@ public interface BeforeExecutionGenerator extends Generator {
 	}
 
 	/**
+	 * Whether generating a value may persist or insert other, transient entities as a side effect,
+	 * for example the entity referenced by a {@code @MapsId} association.
+	 * <p>
+	 * Operations that insert a list of entities use this to know whether an entity
+	 * of the list may already have been inserted when it is its turn.
+	 *
+	 * @return {@code true} if this generator may insert associated entities;
+	 *         {@code false} (default) otherwise.
+	 *
+	 * @since 8.0
+	 */
+	@Incubating(since = "8.0")
+	default boolean mayInsertAssociatedEntities() {
+		return false;
+	}
+
+	/**
 	 * Resolve the generation dependencies for this generator.
 	 * <p>
 	 * Returns the list of {@link BeforeExecutionGenerator} instances that must

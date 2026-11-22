@@ -1377,6 +1377,10 @@ public class PropertyBinder {
 						return true;
 					}
 					@Override
+					public boolean mayInsertAssociatedEntities() {
+						return true;
+					}
+					@Override
 					public List<BeforeExecutionGenerator> resolveGenerationDependencies(RuntimeModelCreationContext context) {
 						final EntityPersister persister = context.getDomainModel().getEntityDescriptor( entityName );
 						final var attributeMapping = persister.findAttributeMapping( propertyName );

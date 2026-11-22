@@ -382,22 +382,12 @@ public class StatelessSessionImpl
 		final Integer batchSize = getJdbcBatchSize();
 		setJdbcBatchSize( entities.size() );
 		try {
-			// Generators of dependent entities (e.g. for @MapsId) insert transient parents
-			// on their own, which must not happen a second time further below
-			final var insertedByGenerators = new IdentityHashMap<Object, Boolean>();
-			entitiesInsertedByGenerators = insertedByGenerators;
-			final BatchGeneratedValues batchGeneratedValues;
-			try {
-				batchGeneratedValues = batchGenerateValues( entities );
-			}
-			finally {
-				entitiesInsertedByGenerators = null;
-			}
+			final var batchGeneratedValues = batchGenerateValues( entities );
 			if ( batchGeneratedValues.ids == null && batchGeneratedValues.states == null ) {
 				// When states are null, versions must be too
 				assert batchGeneratedValues.versions == null;
 				for ( int i = 0; i < entities.size(); i++ ) {
-					if ( insertedByGenerators.containsKey( entities.get( i ) ) ) {
+					if ( insertedByGenerator( entities.get( i ) ) ) {
 						continue;
 					}
 					doInsert(
@@ -411,7 +401,7 @@ public class StatelessSessionImpl
 			}
 			else {
 				for ( int i = 0; i < entities.size(); i++ ) {
-					if ( insertedByGenerators.containsKey( entities.get( i ) ) ) {
+					if ( insertedByGenerator( entities.get( i ) ) ) {
 						continue;
 					}
 					doInsert(
@@ -438,8 +428,13 @@ public class StatelessSessionImpl
 			throw getExceptionConverter().convert( e );
 		}
 		finally {
+			entitiesInsertedByGenerators = null;
 			setJdbcBatchSize( batchSize );
 		}
+	}
+
+	private boolean insertedByGenerator(Object entity) {
+		return entitiesInsertedByGenerators != null && entitiesInsertedByGenerators.containsKey( entity );
 	}
 
 	private BatchGeneratedValues batchGenerateValues(List<?> entities) {
@@ -453,6 +448,13 @@ public class StatelessSessionImpl
 			final var persister = getEntityPersister( null, entity );
 			final var idGenerator = persister.getGenerator();
 			persisters[i] = persister;
+			if ( entitiesInsertedByGenerators == null
+				&& idGenerator instanceof BeforeExecutionGenerator beforeExecutionIdGenerator
+				&& beforeExecutionIdGenerator.mayInsertAssociatedEntities() ) {
+				// Generators of dependent entities (e.g. for @MapsId) insert transient parents
+				// on their own, which must not happen a second time by the insertMultiple loop
+				entitiesInsertedByGenerators = new IdentityHashMap<>();
+			}
 
 			if ( batchGenerationEnabled
 				&& idGenerator.generatedBeforeExecution( entity, this )

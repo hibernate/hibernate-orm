@@ -304,6 +304,16 @@ public class CompositeNestedGeneratedValueGenerator
 	}
 
 	@Override
+	public boolean mayInsertAssociatedEntities() {
+		for ( GenerationPlan generationPlan : generationPlans ) {
+			if ( generationPlan.getGenerator().mayInsertAssociatedEntities() ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	@Override
 	public List<BeforeExecutionGenerator> resolveGenerationDependencies(RuntimeModelCreationContext context) {
 		final List<BeforeExecutionGenerator> deps = new ArrayList<>();
 		for ( GenerationPlan generationPlan : generationPlans ) {

@@ -573,6 +573,16 @@ public class CompositeGeneratorBuilder {
 		}
 
 		@Override
+		public boolean mayInsertAssociatedEntities() {
+			for ( BeforeExecutionGenerationPlan generationPlan : generationPlans ) {
+				if ( generationPlan.generator().mayInsertAssociatedEntities() ) {
+					return true;
+				}
+			}
+			return false;
+		}
+
+		@Override
 		public List<BeforeExecutionGenerator> resolveGenerationDependencies(RuntimeModelCreationContext context) {
 			final List<BeforeExecutionGenerator> deps = new ArrayList<>();
 			for ( BeforeExecutionGenerationPlan generationPlan : generationPlans ) {
@@ -690,6 +700,11 @@ public class CompositeGeneratorBuilder {
 		@Override
 		public boolean allowMutation() {
 			return onExecutionGenerator.allowMutation();
+		}
+
+		@Override
+		public boolean mayInsertAssociatedEntities() {
+			return beforeExecutionGenerator.mayInsertAssociatedEntities();
 		}
 
 		@Override

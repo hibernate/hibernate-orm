@@ -21,7 +21,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * parent a second time, independent of the order of the entities in the list.
  * <p>
  * A child listed before a parent with a pre-generated identifier is not covered: no generator inserts the
- * parent early then, and the rows are inserted in the order of the list.
+ * parent early then, and the rows are inserted in the order of the list, which is the responsibility of the
+ * caller.
  */
 @SessionFactory
 @DomainModel(annotatedClasses = {

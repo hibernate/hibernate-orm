@@ -46,12 +46,20 @@ public interface SequenceSupport {
 		return supportsSequences();
 	}
 
-	/// Does this dialect support fetching N sequence values at once?/// @return True if fetching N sequence values at once is supported; false otherwise.
+	/// Does this dialect support fetching N sequence values at once with a
+	/// single statement whose text does not depend on N?
+	/// <p>
+	/// By default, this is only the case if the dialect supplies a row source
+	/// through {@link #getFromGenerateSeries()}. Dialects without one would
+	/// need a statement growing with the number of values, so they must opt in
+	/// explicitly.
+	///
+	/// @return True if fetching N sequence values at once is supported; false otherwise.
 	///
 	/// @see #getSequenceNextValParameterizedString(String)
 	/// @since 8.0
 	default boolean supportsSelectNextValParameterized() {
-		return supportsSequences();
+		return supportsSequences() && getFromGenerateSeries() != null;
 	}
 
 	/// The maximum number of values which can be fetched by one statement

@@ -531,6 +531,11 @@ public class TableGenerator implements PersistentIdentifierGenerator {
 	}
 
 	@Override
+	public boolean supportsBatchGeneration() {
+		return true;
+	}
+
+	@Override
 	public @Nonnull Object[] generateBatch(
 			@Nonnull SharedSessionContractImplementor session,
 			@Nonnull GenerationRequests requests,

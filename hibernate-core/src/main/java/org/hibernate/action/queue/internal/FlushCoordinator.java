@@ -500,18 +500,22 @@ public class FlushCoordinator {
 		// Set up batch generation context for insert and update phases
 		final var batchContext = new BatchGenerationContext();
 		decomposer.setBatchGenerationContext( batchContext );
+		try {
+			ordinalBase = decomposePhase( insertions, ordinalBase, operationCollector );
+			ordinalBase = decomposePhase( updates, ordinalBase, operationCollector );
+			ordinalBase = decomposeCollectionPhase( collectionQueuedOps, ordinalBase, operationCollector );
+			ordinalBase = decomposeCollectionPhase( collectionRemovals, ordinalBase, operationCollector );
+			ordinalBase = decomposeCollectionPhase( collectionUpdates, ordinalBase, operationCollector );
+			ordinalBase = decomposeCollectionPhase( collectionCreations, ordinalBase, operationCollector );
+			ordinalBase = decomposePhase( deletions, ordinalBase, operationCollector );
 
-		ordinalBase = decomposePhase( insertions, ordinalBase, operationCollector );
-		ordinalBase = decomposePhase( updates, ordinalBase, operationCollector );
-		ordinalBase = decomposeCollectionPhase( collectionQueuedOps, ordinalBase, operationCollector );
-		ordinalBase = decomposeCollectionPhase( collectionRemovals, ordinalBase, operationCollector );
-		ordinalBase = decomposeCollectionPhase( collectionUpdates, ordinalBase, operationCollector );
-		ordinalBase = decomposeCollectionPhase( collectionCreations, ordinalBase, operationCollector );
-		ordinalBase = decomposePhase( deletions, ordinalBase, operationCollector );
-
-		// Resolve batch generation — replaces placeholders with real values
-		batchContext.resolve( session );
-		decomposer.setBatchGenerationContext( null );
+			// Resolve batch generation - replaces placeholders with real values
+			batchContext.resolve( session );
+		}
+		finally {
+			// a failed decomposition must not leave a stale context behind
+			decomposer.setBatchGenerationContext( null );
+		}
 
 		decomposer.endFlush();
 

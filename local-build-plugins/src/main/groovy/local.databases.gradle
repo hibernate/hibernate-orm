@@ -133,7 +133,7 @@ ext {
                     'jdbc.pass'  : 'hibernate_orm_test',
                     // Connector/J 4.0.0 attempts unsupported bulk execution of INSERT ... SELECT.
                     // Keep JDBC batching, but disable the bulk protocol (https://jira.mariadb.org/browse/CONJ-548).
-                    'jdbc.url'   : 'jdbc:mariadb://' + dbHost + '/hibernate_orm_test_$worker?useBulkStmts=false&useBulkStmtsForInserts=false',
+                    'jdbc.url'   : 'jdbc:mariadb://' + dbHost + '/hibernate_orm_test_$worker?useBulkStmts=false&useBulkStmtsForInserts=false&sslMode=disable',
                     'jdbc.datasource' : 'org.mariadb.jdbc.Driver',
 //                        'jdbc.datasource' : 'org.mariadb.jdbc.MariaDbDataSource',
                     'connection.init_sql' : ''

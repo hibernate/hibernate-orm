@@ -10,6 +10,7 @@ import org.hibernate.exception.SnapshotIsolationException;
 import static org.hibernate.jdbc.spi.JdbcExceptionHelper.extractErrorCode;
 
 import java.time.LocalDate;
+import org.hibernate.dialect.sql.ast.spi.ArithmeticSupport;
 import org.hibernate.dialect.temporaltype.spi.TemporalValueSemantics;
 
 import org.hibernate.dialect.temporaltype.spi.CurrentTimestampSelection;
@@ -1451,6 +1452,13 @@ public class SpannerDialect extends Dialect implements CurrentTemporalSupport, T
 	@Override
 	public MutationSyntaxSupport getMutationSyntaxSupport() {
 		return mutationSyntaxSupport;
+	}
+
+	@Override
+	public ArithmeticSupport getArithmeticSupport() {
+		return ArithmeticSupport.builder( super.getArithmeticSupport() )
+				.integerDivisionForm( ArithmeticSupport.IntegerDivisionForm.DIV_FUNCTION )
+				.build();
 	}
 
 	@Override

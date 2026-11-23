@@ -44,6 +44,7 @@ import org.hibernate.type.descriptor.java.ClockHelper;
 
 import jakarta.annotation.Nullable;
 import org.hibernate.type.descriptor.java.JavaType;
+import org.hibernate.type.descriptor.java.MutabilityPlan;
 
 import static java.sql.Types.TIMESTAMP;
 import static org.hibernate.engine.jdbc.JdbcLogging.JDBC_LOGGER;
@@ -234,7 +235,19 @@ public class CurrentTimestampGeneration implements BeforeExecutionGenerator, OnE
 			@Nonnull GenerationRequests requests,
 			@Nonnull EventType eventType) {
 		final Object[] result = new Object[requests.size()];
-		Arrays.fill( result, generate( session, null, null, eventType ) );
+		final Object value = generate( session, null, null, eventType );
+		@SuppressWarnings("unchecked")
+		final var mutabilityPlan = (MutabilityPlan<Object>) propertyType.getMutabilityPlan();
+		if ( mutabilityPlan.isMutable() ) {
+			// every request needs its own instance, e.g. of Date or Calendar,
+			// otherwise entities and embeddables would share a mutable value
+			for ( int i = 0; i < result.length; i++ ) {
+				result[i] = i == 0 ? value : mutabilityPlan.deepCopy( value );
+			}
+		}
+		else {
+			Arrays.fill( result, value );
+		}
 		return result;
 	}
 

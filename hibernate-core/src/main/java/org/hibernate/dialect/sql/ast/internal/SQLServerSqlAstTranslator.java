@@ -230,7 +230,7 @@ public class SQLServerSqlAstTranslator<T extends JdbcOperation> extends SqlAstTr
 	}
 
 	@Override
-	protected void visitFromWhereGroupBy(QuerySpec querySpec, SelectItemReferenceStrategy referenceStrategy) {
+	protected void renderFromWhereGroupBy(QuerySpec querySpec, SelectItemReferenceStrategy referenceStrategy) {
 		if ( !querySpec.isRoot() && !querySpec.getGroupByClauseExpressions().isEmpty() ) {
 			final var from = querySpec.getFromClause();
 			final Set<String> localAliases = new HashSet<>();
@@ -269,7 +269,7 @@ public class SQLServerSqlAstTranslator<T extends JdbcOperation> extends SqlAstTr
 				return;
 			}
 		}
-		super.visitFromWhereGroupBy( querySpec, referenceStrategy );
+		super.renderFromWhereGroupBy( querySpec, referenceStrategy );
 	}
 
 	private static final String GROUPING_ALIAS = "grp_keys_";

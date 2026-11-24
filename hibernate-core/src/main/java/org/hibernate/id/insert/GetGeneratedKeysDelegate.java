@@ -131,6 +131,7 @@ public class GetGeneratedKeysDelegate extends AbstractReturningDelegate {
 			final int rowCount = session.getJdbcCoordinator().getResultSetReturn().executeUpdate( preparedStatement, sql );
 			if ( rowCount == 0 ) {
 				row.verifyReferencedRows( session );
+				checkEmptyResult( operation, preparedStatement, sql, session );
 			}
 			if ( getTiming() == EventType.UPDATE ) {
 				operation.checkResult( rowCount, preparedStatement, -1, sql, session.getFactory() );

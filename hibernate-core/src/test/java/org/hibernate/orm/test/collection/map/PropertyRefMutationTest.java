@@ -71,7 +71,7 @@ class PropertyRefMutationTest {
 	@Test
 	void updateWithReference(SessionFactoryScope scope) {
 		scope.inTransaction( session -> session.createNativeMutationQuery(
-				"update Catalog set featured_code='KEY1' where code=1" ).executeUpdate() );
+				"update ItemCatalog set featured_code='KEY1' where code=1" ).executeUpdate() );
 		final var sql = scope.getCollectingStatementInspector();
 		scope.inTransaction( session -> {
 			final var catalog = session.find( Catalog.class, 1 );
@@ -80,11 +80,11 @@ class PropertyRefMutationTest {
 			catalog.featuredItem = item;
 			session.flush();
 			sql.assertExecutedCount( 1 );
-			assertThat( sql.getLastQuery() ).containsIgnoringCase( "update Catalog" ).containsIgnoringCase( "exists" );
+			assertThat( sql.getLastQuery() ).containsIgnoringCase( "update ItemCatalog" ).containsIgnoringCase( "exists" );
 			assertThat( Hibernate.isInitialized( item ) ).isFalse();
 		} );
 		scope.inSession( session -> assertThat( session.createNativeQuery(
-				"select featured_code from Catalog where code=1", String.class ).getSingleResult() ).isEqualTo( "KEY2" ) );
+				"select featured_code from ItemCatalog where code=1", String.class ).getSingleResult() ).isEqualTo( "KEY2" ) );
 	}
 
 	@Test
@@ -124,7 +124,7 @@ class PropertyRefMutationTest {
 			}
 		} );
 		scope.inSession( session -> {
-			assertThat( session.createNativeQuery( "select featured_code from Catalog where code=2", String.class )
+			assertThat( session.createNativeQuery( "select featured_code from ItemCatalog where code=2", String.class )
 					.getSingleResult() ).isEqualTo( "KEY2" );
 			assertThat( session.createNativeQuery( "select key_code from catalog_labels order by labels", String.class )
 					.getResultList() ).containsExactly( "KEY1", "KEY3", "KEY2" );
@@ -156,7 +156,7 @@ class PropertyRefMutationTest {
 			}
 		} );
 		scope.inSession( session -> assertThat( session.createNativeQuery(
-				"select featured_code from Catalog where code>1 order by code", String.class ).getResultList() )
+				"select featured_code from ItemCatalog where code>1 order by code", String.class ).getResultList() )
 				.containsExactly( "KEY1", "KEY2", "KEY1", "KEY2" ) );
 	}
 
@@ -287,7 +287,7 @@ class PropertyRefMutationTest {
 			assertThat( Hibernate.isPropertyInitialized( item, "code" ) ).isEqualTo( codeLoaded );
 		} );
 		scope.inSession( session -> assertThat( session.createNativeQuery(
-				"select featured_code from Catalog where code=2", String.class ).getSingleResult() ).isEqualTo( "KEY2" ) );
+				"select featured_code from ItemCatalog where code=2", String.class ).getSingleResult() ).isEqualTo( "KEY2" ) );
 	}
 
 	@Test
@@ -342,7 +342,7 @@ class PropertyRefMutationTest {
 		assertThrows( OptimisticLockException.class, () -> scope.inTransaction( session -> {
 			session.setJdbcBatchSize( 8 );
 			final var catalog = session.find( Catalog.class, 1 );
-			session.createNativeMutationQuery( "delete from Catalog where code=1" ).executeUpdate();
+			session.createNativeMutationQuery( "delete from ItemCatalog where code=1" ).executeUpdate();
 			catalog.featuredItem = session.getReference( Item.class, 2 );
 			session.flush();
 		} ) );
@@ -568,7 +568,7 @@ class PropertyRefMutationTest {
 			assertThat( Hibernate.isPropertyInitialized( item, "code" ) ).isEqualTo( codeLoaded );
 		} );
 		scope.inSession( session -> assertThat( session.createNativeQuery(
-				"select key_code, key_region from Catalog_regionalLabels", Object[].class ).getSingleResult() )
+				"select key_code, key_region from ItemCatalog_regionalLabels", Object[].class ).getSingleResult() )
 				.containsExactly( "D42", "EU" ) );
 	}
 

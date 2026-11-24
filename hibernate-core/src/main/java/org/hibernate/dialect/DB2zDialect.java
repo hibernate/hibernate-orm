@@ -12,6 +12,9 @@ import static org.hibernate.SPI.Role.USE;
 import static org.hibernate.SPI.Role.IMPLEMENT;
 import static org.hibernate.SPI.Role.SUPPLY;
 
+import org.hibernate.dialect.type.spi.DirectJavaTimeJdbcSupport;
+import org.hibernate.dialect.type.spi.DirectJavaTimeJdbcSupports;
+import org.hibernate.dialect.type.spi.TemporalPreservation;
 import org.hibernate.dialect.type.spi.TimeZoneSupport;
 
 
@@ -38,6 +41,8 @@ import org.hibernate.sql.exec.spi.JdbcOperation;
 import org.hibernate.sql.spi.mutation.MutationOperation;
 import org.hibernate.tool.schema.extract.spi.SequenceInformationExtractor;
 import org.hibernate.tool.schema.extract.spi.SequenceInformationExtractors;
+import org.hibernate.type.descriptor.java.JavaType;
+import org.hibernate.type.descriptor.jdbc.JdbcType;
 
 import jakarta.persistence.TemporalType;
 
@@ -246,14 +251,19 @@ public class DB2zDialect extends DB2Dialect implements TemporalOperationSupport 
 	/// Nothing has been assessed for Db2 for z/OS, which is a different database than
 	/// Db2 for Linux, UNIX and Windows.
 	@Override
-	public org.hibernate.dialect.type.spi.TemporalPreservation getTemporalPreservation(
-			org.hibernate.type.descriptor.java.JavaType<?> javaType,
-			org.hibernate.type.descriptor.jdbc.JdbcType jdbcType) {
-		return org.hibernate.dialect.type.spi.TemporalPreservation.unknown();
+	public TemporalPreservation getTemporalPreservation(
+			JavaType<?> javaType,
+			JdbcType jdbcType) {
+		return TemporalPreservation.unknown();
 	}
 
 	@Override
-	public org.hibernate.dialect.type.spi.DirectJavaTimeJdbcSupport getDirectJavaTimeJdbcSupport() {
-		return org.hibernate.dialect.type.spi.DirectJavaTimeJdbcSupports.none();
+	public boolean usesJavaTimeJdbcTypeForTemporalPreservation(Class<?> javaTimeType) {
+		return false;
+	}
+
+	@Override
+	public DirectJavaTimeJdbcSupport getDirectJavaTimeJdbcSupport() {
+		return DirectJavaTimeJdbcSupports.none();
 	}
 }

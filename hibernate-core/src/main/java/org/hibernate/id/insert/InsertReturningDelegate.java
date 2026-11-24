@@ -5,7 +5,6 @@ import java.sql.SQLException;
 import java.util.List;
 
 import org.hibernate.engine.spi.SessionFactoryImplementor;
-import org.hibernate.action.queue.internal.exec.PropertyRefBindings;
 import org.hibernate.action.queue.spi.plan.FlushOperation;
 import org.hibernate.engine.jdbc.mutation.group.PreparedStatementDetails;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
@@ -84,28 +83,6 @@ public class InsertReturningDelegate extends AbstractReturningDelegate {
 	}
 
 	@Override
-	public GeneratedValues performGraphMutation(FlushOperation operation, Object entity, SharedSessionContractImplementor session) {
-		final var row = PropertyRefBindings.bindRow( operation, session );
-		final String sql = row.operation().getSqlString();
-		session.getJdbcServices().getSqlStatementLogger().logStatement( sql );
-		final var statement = prepareStatement( sql, session );
-		try {
-			row.beforeStatement( statement, session );
-			if ( !row.operation().requiresMatchedRow() ) {
-				return executeAndExtractReturning( sql, statement, session, operation );
-			}
-			return executeAndExtractReturning( sql, statement, session, () -> {
-				row.verifyReferencedRows( session );
-				checkEmptyResult( operation, statement, sql, session );
-			} );
-		}
-		finally {
-			session.getJdbcCoordinator().getLogicalConnection().getResourceRegistry().release( statement );
-			session.getJdbcCoordinator().afterStatementExecution();
-		}
-	}
-
-	@Override
 	protected GeneratedValues executeAndExtractReturning(
 			String sql,
 			PreparedStatement preparedStatement,
@@ -120,7 +97,7 @@ public class InsertReturningDelegate extends AbstractReturningDelegate {
 			SharedSessionContractImplementor session,
 			FlushOperation operation) {
 		return executeAndExtractReturning( sql, preparedStatement, session,
-				() -> checkEmptyResult( operation, preparedStatement, sql, session ) );
+				() -> checkUnmatchedRow( operation, preparedStatement, sql, session ) );
 	}
 
 	@Override

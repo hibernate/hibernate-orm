@@ -2,6 +2,7 @@ package org.hibernate.action.queue.internal.decompose.entity;
 
 import jakarta.annotation.Nullable;
 import org.hibernate.action.internal.EntityUpdateAction;
+import org.hibernate.action.queue.internal.decompose.KeyLookupStatements;
 import org.hibernate.action.queue.internal.decompose.collection.DecompositionSupport;
 import org.hibernate.action.queue.spi.MutationKind;
 import org.hibernate.action.queue.spi.StatementShapeKey;
@@ -89,6 +90,7 @@ public class UpdateDecomposer extends AbstractDecomposer<EntityUpdateAction>
 	private final EntityTableDescriptor versionTableDescriptor;
 	private final Map<String, StatementShapeKey> staticStatementShapeKeys;
 	private final FilteredUpdateCache<CachedUpdates> filteredUpdateCache = new FilteredUpdateCache<>();
+	private final EntityKeyLookups keyLookups;
 	private final String origin;
 
 	private record CachedUpdates(
@@ -110,6 +112,7 @@ public class UpdateDecomposer extends AbstractDecomposer<EntityUpdateAction>
 		this.mutationPlanContributor = mutationPlanContributor;
 		versionTableDescriptor = entityPersister.getVersionMapping() == null ? null
 				: findTableDescriptor( entityPersister.physicalTableNameForMutation( entityPersister.getVersionMapping() ) );
+		this.keyLookups = new EntityKeyLookups( MutationKind.UPDATE, sessionFactory );
 
 		this.staticUpdateOperations = entityPersister.isDynamicUpdate()
 				// entity specified dynamic-update - skip static operations
@@ -404,28 +407,30 @@ public class UpdateDecomposer extends AbstractDecomposer<EntityUpdateAction>
 					// This should be a rare enough occurrence that it is probably not worth even checking for.)
 					final boolean canBeSkipped = isBeingDeleted && tableDescriptor.isOptional();
 					if ( needsUpdate && !canBeSkipped ) {
+						final var bindPlan = createUpdateBindPlan(
+								tableDescriptor,
+								entity,
+								identifier,
+								rowId,
+								state,
+								previousState,
+								partitionKeys,
+								previousVersion,
+								updateability,
+								effectiveOptLockStyle,
+								valuesAnalysis,
+								needsDynamicUpdate,
+								generatedValuesCollector
+						);
+						final var keyLookupUpdate = resolveKeyLookupUpdate( tableDescriptor, tableUpdate, bindPlan, session );
 						final var op = new FlushOperation(
 								tableDescriptor,
 								MutationKind.UPDATE,
-								operation,
-								createUpdateBindPlan(
-										tableDescriptor,
-										entity,
-										identifier,
-										rowId,
-										state,
-										previousState,
-										partitionKeys,
-										previousVersion,
-										updateability,
-										effectiveOptLockStyle,
-										valuesAnalysis,
-										needsDynamicUpdate,
-										generatedValuesCollector
-								),
+								keyLookupUpdate != null ? keyLookupUpdate.operation() : operation,
+								bindPlan,
 								ordinalBase * 1_000 + (localOrd++),
 								origin,
-								shapeKey
+								keyLookupUpdate != null ? keyLookupUpdate.shapeKey() : shapeKey
 						);
 						if ( previousOperation != null ) {
 							operationConsumer.accept( previousOperation );
@@ -439,6 +444,30 @@ public class UpdateDecomposer extends AbstractDecomposer<EntityUpdateAction>
 		final List<FlushOperation> additionalOperations = new ArrayList<>();
 		mutationPlanContributor.contributeAdditionalUpdate( context, additionalOperations::add );
 		emitTailOperations( previousOperation, additionalOperations, postUpdateHandling, ordinalBase, operationConsumer );
+	}
+
+	/// Choose the statement which reads foreign keys from the rows they reference,
+	/// when the entity references rows whose keys are not in memory. The given bind
+	/// plan then binds for that statement.
+	///
+	/// @return `null` if the update should be performed as given
+	private KeyLookupStatements.Statement resolveKeyLookupUpdate(
+			EntityTableDescriptor tableDescriptor,
+			LogicalTableUpdate<?> tableUpdate,
+			EntityUpdateBindPlan bindPlan,
+			SharedSessionContractImplementor session) {
+		final var lookups = keyLookups.of( bindPlan.getTableDescriptor() );
+		return lookups.length == 0
+				? null
+				: keyLookups.resolve(
+						lookups,
+						bindPlan,
+						tableDescriptor,
+						tableUpdate,
+						staticUpdateOperations != null && tableUpdate == staticUpdateOperations.get( tableDescriptor.name() ),
+						null,
+						session
+				);
 	}
 
 	private FilteredUpdateCache.Key filteredUpdateKey(

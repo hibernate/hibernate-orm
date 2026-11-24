@@ -912,6 +912,14 @@ abstract public class DialectFeatureChecks {
 		}
 	}
 
+	public static class SupportsAtChangesetJoin implements DialectFeatureCheck {
+		public boolean apply(Dialect dialect) {
+			// with atChangeset(), the default audit strategy restricts
+			// a joined audit table with a subquery in the ON condition
+			return new SupportsSubqueryInOnClause().apply( dialect );
+		}
+	}
+
 	public static class SupportsCorrelatedAttributeJoin implements DialectFeatureCheck {
 		public boolean apply(Dialect dialect) {
 			// the ON condition of such a join can refer to the enclosing query,

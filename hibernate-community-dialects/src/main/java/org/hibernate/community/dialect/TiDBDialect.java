@@ -24,7 +24,6 @@ import org.hibernate.dialect.DatabaseVersion;
 import org.hibernate.dialect.Dialect;
 import org.hibernate.dialect.aggregate.spi.FunctionalDependencyAnalysisSupport;
 import org.hibernate.dialect.MySQLDialect;
-import org.hibernate.dialect.jdbc.spi.MySQLServerConfiguration;
 import org.hibernate.dialect.aggregate.spi.AggregateSupport;
 import org.hibernate.dialect.aggregate.internal.MySQLAggregateSupport;
 import org.hibernate.dialect.lock.spi.LockingSupport;
@@ -66,16 +65,35 @@ public class TiDBDialect extends MySQLDialect implements TemporalOperationSuppor
 	// v5.4 EOL date: 15 Feb 2026
 	private static final DatabaseVersion MINIMUM_VERSION = DatabaseVersion.make( 5, 4 );
 
+	/**
+	 * Specifies whether newly created foreign keys, including their referential actions,
+	 * are enforced, that is, whether {@code tidb_enable_foreign_key} is enabled.
+	 * <p>
+	 * Ignored if Hibernate is able to determine this by querying the server
+	 * {@code @@global.tidb_enable_foreign_key} at startup.
+	 *
+	 * @settingDefault {@code false}
+	 */
+	public static final String TIDB_FOREIGN_KEYS_ENFORCED = "hibernate.dialect.tidb.foreign_keys_enforced";
+
+	private final boolean foreignKeysEnforced;
+
 	public TiDBDialect() {
 		this( MINIMUM_VERSION );
 	}
 
 	public TiDBDialect(DatabaseVersion version) {
 		super( version );
+		this.foreignKeysEnforced = false;
+	}
+
+	public TiDBDialect(DatabaseVersion version, TiDBServerConfiguration serverConfiguration) {
+		super( version, serverConfiguration );
+		this.foreignKeysEnforced = serverConfiguration.isForeignKeysEnforced();
 	}
 
 	public TiDBDialect(DialectResolutionInfo info) {
-		super( createVersion( info, MINIMUM_VERSION ), MySQLServerConfiguration.fromDialectResolutionInfo( info ) );
+		this( createVersion( info, MINIMUM_VERSION ), TiDBServerConfiguration.fromDialectResolutionInfo( info ) );
 	}
 
 	@Override
@@ -119,7 +137,12 @@ public class TiDBDialect extends MySQLDialect implements TemporalOperationSuppor
 	@Override
 	@SPI({ USE, IMPLEMENT })
 	public boolean supportsOnDeleteAction(org.hibernate.annotations.OnDeleteAction action) {
-		return action == org.hibernate.annotations.OnDeleteAction.NO_ACTION;
+		return switch ( action ) {
+			case NO_ACTION -> true;
+			case CASCADE, SET_NULL, RESTRICT -> foreignKeysEnforced;
+			// Accepted, but behaves like RESTRICT
+			case SET_DEFAULT -> false;
+		};
 	}
 
 	@Override

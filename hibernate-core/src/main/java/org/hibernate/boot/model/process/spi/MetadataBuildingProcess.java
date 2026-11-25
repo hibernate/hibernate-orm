@@ -87,6 +87,7 @@ import org.jboss.logging.Logger;
 
 import jakarta.persistence.AttributeConverter;
 
+import static org.hibernate.cfg.MappingSettings.XML_ALLOW_DTD_AND_EXTERNAL_ENTITIES;
 import static org.hibernate.internal.util.config.ConfigurationHelper.getPreferredSqlTypeCodeForArray;
 import static org.hibernate.internal.util.config.ConfigurationHelper.getPreferredSqlTypeCodeForDuration;
 import static org.hibernate.internal.util.config.ConfigurationHelper.getPreferredSqlTypeCodeForInstant;
@@ -346,36 +347,33 @@ public class MetadataBuildingProcess {
 		return metadataCollector.buildMetadataInstance( rootMetadataBuildingContext );
 	}
 
+	/**
+	 * Binder for XML contributed via {@link AdditionalMappingContributions#contributeBinding(InputStream)}
+	 * or bound by an {@link AdditionalJaxbMappingProducer}.
+	 * Schema validation and {@code hbm.xml} transformation stay disabled for these documents; only
+	 * {@value org.hibernate.cfg.MappingSettings#XML_ALLOW_DTD_AND_EXTERNAL_ENTITIES} is honored, when enabled.
+	 */
+	private static MappingBinder additionalMappingBinder(
+			ClassLoaderService classLoaderService,
+			MetadataBuildingOptions options) {
+		final Map<String, Object> settings = options.getServiceRegistry().requireService( ConfigurationService.class ).getSettings();
+		return new MappingBinder(
+				classLoaderService,
+				settingName -> XML_ALLOW_DTD_AND_EXTERNAL_ENTITIES.equals( settingName )
+						? settings.get( XML_ALLOW_DTD_AND_EXTERNAL_ENTITIES )
+						: null
+		);
+	}
+
 	private static void processAdditionalMappingContributions(
 			InFlightMetadataCollectorImpl metadataCollector,
 			MetadataBuildingOptions options,
 			ClassLoaderService classLoaderService,
 			MetadataBuildingContextRootImpl rootMetadataBuildingContext) {
-		final MappingBinder mappingBinder;
-		if ( options.isXmlMappingEnabled() ) {
-			mappingBinder = new MappingBinder(
-					classLoaderService,
-					new MappingBinder.Options() {
-						@Override
-						public boolean validateMappings() {
-							return false;
-						}
-
-						@Override
-						public boolean transformHbmMappings() {
-							return false;
-						}
-					}
-			);
-		}
-		else {
-			mappingBinder = null;
-		}
-
 		final AdditionalMappingContributionsImpl contributions = new AdditionalMappingContributionsImpl(
 				metadataCollector,
 				options,
-				mappingBinder,
+				options.isXmlMappingEnabled() ? additionalMappingBinder( classLoaderService, options ) : null,
 				rootMetadataBuildingContext
 		);
 
@@ -530,20 +528,7 @@ public class MetadataBuildingProcess {
 			final Iterable<AdditionalJaxbMappingProducer> producers = classLoaderService.loadJavaServices( AdditionalJaxbMappingProducer.class );
 			if ( producers != null ) {
 				final EntityHierarchyBuilder hierarchyBuilder = new EntityHierarchyBuilder();
-				final MappingBinder mappingBinder = new MappingBinder(
-						classLoaderService,
-						new MappingBinder.Options() {
-							@Override
-							public boolean validateMappings() {
-								return false;
-							}
-
-							@Override
-							public boolean transformHbmMappings() {
-								return false;
-							}
-						}
-				);
+				final MappingBinder mappingBinder = additionalMappingBinder( classLoaderService, options );
 				//noinspection deprecation
 				for ( AdditionalJaxbMappingProducer producer : producers ) {
 					log.tracef( "Calling AdditionalJaxbMappingProducer : %s", producer );

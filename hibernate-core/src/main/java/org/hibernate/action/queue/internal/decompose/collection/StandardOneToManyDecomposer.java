@@ -74,7 +74,9 @@ DecompositionSupport.attachExecutionMonitor(
 					CollectionExecutionMonitor.Kind.REMOVE,
 					action.getKey(),
 					persister.getRole()
-			);		// and attach to the operation
+			);
+		recordRemovedElementRevisions( plannedOp, action.getKey() );
+		// and attach to the operation
 		plannedOp.setPostExecutionCallback( postRemoveHandling );
 
 		operationConsumer.accept( plannedOp );

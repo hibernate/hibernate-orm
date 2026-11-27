@@ -336,10 +336,10 @@ public class GaussDBSqlAstTranslator<T extends JdbcOperation> extends PostgreSQL
 			// M mode (MySQL-compatible): emulate DO NOTHING for optional (collection/secondary) tables via
 			// `ON DUPLICATE KEY UPDATE col=col` (MySQL-standard). `UPDATE NOTHING` is not valid GaussDB/MySQL
 			// syntax and raises "syntax error at end of input". The base renderStandardTableInsert rejects
-			// OptionalTableInsert, so M mode overrides here. A mode does not build OptionalTableInsert — see
-			// GaussDBDialect#createOptionalTableUpdateOperation (A mode falls back to the default
-			// OptionalTableUpdateOperation, which uses a plain insert + catch unique-violation) — and thus
-			// uses the base translator, which is correct because A mode does not support ON CONFLICT either.
+			// OptionalTableInsert, so M mode overrides here. A mode does not build OptionalTableInsert - see
+			// GaussDBDialect#createOptionalTableUpdateOperation (A mode renders a non-optional-table update
+			// as a MERGE and keeps the base update -> guarded delete -> insert operation for optional
+			// tables; neither builds OptionalTableInsert, because openGauss has no `on conflict`).
 			renderInsertInto( tableInsert );
 			appendSql( " on duplicate key update " );
 			final ColumnReference[] firstCol = new ColumnReference[1];

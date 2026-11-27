@@ -183,7 +183,9 @@ public class TablePerSubclassOneToManyDecomposer extends AbstractOneToManyDecomp
 						CollectionExecutionMonitor.Kind.REMOVE,
 						action.getKey(),
 						persister.getRole()
-				);// Attach post-execution callback to the last operation
+				);
+			recordRemovedElementRevisions( operations.get( 0 ), action.getKey() );
+			// Attach post-execution callback to the last operation
 			operations.get( operations.size() - 1 ).setPostExecutionCallback( postRemoveHandling );
 			operations.forEach( operationConsumer );
 		}

@@ -1821,8 +1821,16 @@ public class GaussDBDialect extends Dialect implements CurrentTemporalSupport, T
 			}
 			return new OptionalTableUpdateWithUpsertOperation( request.update(), request.versionedTarget() );
 		}
-		// A mode (openGauss Oracle-compatible): the merge-based path (PostgreSQLDialect#supportsMerge)
-		// is verified to work; keep it.
+		// A mode (openGauss): the base update -> guarded delete -> insert operation. Its fallback
+		// insert poisons the PostgreSQL-based transaction when it hits a duplicate key, which
+		// happens for a stateless upsert of a transient entity whose root row already exists
+		// (OptionalSecondaryRowTest, PartitionKeyMutationTest; PostgreSQL is unaffected because it
+		// renders `insert ... on conflict (id) do nothing`). Rendering those as MERGE instead is
+		// not viable: openGauss MERGE rejects `when matched and <condition>` (probe-verified), so
+		// version- and tenant-restricted upserts cannot be expressed (TenantIdMutationTest,
+		// UpsertVersionedTest), and joined-subclass upserts break foreign-key ordering
+		// (TenantIdMutationMappingTest#JoinedSub). The limitation matches the accepted
+		// ConcurrentStatelessSessionUpsertTest failures.
 		return super.createOptionalTableUpdateOperation( request );
 	}
 

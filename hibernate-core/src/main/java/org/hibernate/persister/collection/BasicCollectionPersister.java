@@ -22,6 +22,7 @@ import org.hibernate.engine.jdbc.mutation.internal.MutationQueryOptions;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.mapping.Collection;
 import org.hibernate.metamodel.spi.RuntimeModelCreationContext;
+import org.hibernate.persister.collection.mutation.CollectionHistoryWriter;
 import org.hibernate.persister.collection.mutation.DeleteRowsCoordinator;
 import org.hibernate.persister.collection.mutation.InsertRowsCoordinator;
 import org.hibernate.persister.collection.mutation.OperationProducer;
@@ -37,6 +38,7 @@ import org.hibernate.sql.ast.spi.model.ColumnValueBinding;
 import org.hibernate.sql.ast.spi.model.ColumnValueParameterList;
 import org.hibernate.sql.ast.spi.model.MutatingTableReference;
 import org.hibernate.sql.ast.spi.model.RestrictedTableMutation;
+import org.hibernate.sql.ast.spi.model.TableInsertSelect;
 import org.hibernate.sql.ast.spi.model.TableMutation;
 import org.hibernate.sql.ast.internal.model.builder.CollectionRowDeleteBuilder;
 import org.hibernate.sql.ast.spi.model.builder.TableInsertBuilderStandard;
@@ -68,6 +70,7 @@ import static org.hibernate.persister.collection.mutation.RowMutationOperations.
 public class BasicCollectionPersister extends AbstractCollectionPersister {
 	private final RowMutationOperations rowMutationOperations;
 	private final StateManagement stateManagement;
+	private CollectionHistoryWriter historyWriter;
 
 	@SuppressWarnings("NullAway.Init") // Initialized during mapping model creation.
 	private CollectionDecomposer decomposer;
@@ -114,6 +117,18 @@ public class BasicCollectionPersister extends AbstractCollectionPersister {
 	@Nonnull
 	public RowMutationOperations getRowMutationOperations() {
 		return rowMutationOperations;
+	}
+
+	@Nullable
+	@Override
+	public CollectionHistoryWriter getHistoryWriter() {
+		if ( historyWriter == null ) {
+			final var temporalMapping = getAttributeMapping().getTemporalMapping();
+			if ( temporalMapping != null && !temporalMapping.getCopiedColumns( getTableName() ).isEmpty() ) {
+				historyWriter = new CollectionHistoryWriter( this, getSqlWhereString( TableInsertSelect.SOURCE_ALIAS ) );
+			}
+		}
+		return historyWriter;
 	}
 
 	@Nonnull

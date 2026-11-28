@@ -10491,8 +10491,11 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	@Override
 	public void visitTableInsertSelect(TableInsertSelect tableInsert) {
 		final String rowOrderColumn = tableInsert.getRowOrderColumn();
+		final String openRowColumn = tableInsert.getOpenRowColumn();
 		final String sourceQualifier =
-				tableInsert.getAnchorTableName() == null && rowOrderColumn == null ? "" : "s.";
+				tableInsert.getAnchorTableName() == null && rowOrderColumn == null && openRowColumn == null
+						? ""
+						: "s.";
 		final var keyRestrictions = tableInsert.getKeyRestrictions();
 		final var copiedColumns = tableInsert.getCopiedColumns();
 		final var valueBindings = tableInsert.getValueBindings();
@@ -10583,6 +10586,18 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 					appendSql( rowOrderColumn );
 					appendSql( " is null" );
 				}
+				else if ( openRowColumn != null ) {
+					final String sourceRestriction = tableInsert.getSourceRestriction();
+					if ( sourceRestriction != null ) {
+						appendSql( " and (" );
+						appendSql( sourceRestriction );
+						appendSql( ')' );
+					}
+					// no open row with the key and identity
+					appendSql( " and n." );
+					appendSql( keyRestrictions.get( 0 ).getColumnReference().getColumnExpression() );
+					appendSql( " is null" );
+				}
 			}
 			finally {
 				getCurrentClauseStack().pop();
@@ -10594,7 +10609,9 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	}
 
 	/// The table holding the copied row, outer joined to its anchor table if it
-	/// has one, or to its own later rows if it holds several rows with the key.
+	/// has one, or to its own later rows if it holds several rows with the key,
+	/// or to the open rows of the mutating table if only the rows it lacks are
+	/// copied.
 	private void renderCopiedRowSource(TableInsertSelect tableInsert) {
 		final String sourceTableName = tableInsert.getSourceTableName();
 		final String anchorTableName = tableInsert.getAnchorTableName();
@@ -10632,6 +10649,29 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			appendSql( ">s." );
 			appendSql( rowOrderColumn );
 		}
+		else if ( tableInsert.getOpenRowColumn() != null ) {
+			appendSql( sourceTableName );
+			appendSql( " s left join " );
+			appendSql( tableInsert.getMutatingTable().getTableName() );
+			appendSql( " n on " );
+			for ( int i = 0; i < keyRestrictions.size(); i++ ) {
+				appendSql( "n." );
+				appendSql( keyRestrictions.get( i ).getColumnReference().getColumnExpression() );
+				appendSql( '=' );
+				appendSql( keyColumn( tableInsert, i ) );
+				appendSql( " and " );
+			}
+			for ( String column : tableInsert.getRowIdentityColumns() ) {
+				appendSql( "n." );
+				appendSql( column );
+				appendSql( "=s." );
+				appendSql( column );
+				appendSql( " and " );
+			}
+			appendSql( "n." );
+			appendSql( tableInsert.getOpenRowColumn() );
+			appendSql( " is null" );
+		}
 		else {
 			appendSql( sourceTableName );
 		}
@@ -10645,7 +10685,9 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		else {
 			final String keyColumn =
 					tableInsert.getKeyRestrictions().get( position ).getColumnReference().getColumnExpression();
-			return tableInsert.getRowOrderColumn() == null ? keyColumn : "s." + keyColumn;
+			return tableInsert.getRowOrderColumn() == null && tableInsert.getOpenRowColumn() == null
+					? keyColumn
+					: "s." + keyColumn;
 		}
 	}
 

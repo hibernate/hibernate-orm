@@ -100,24 +100,6 @@ final class CollectionMutationPlanSupport {
 		}
 	}
 
-	static void bindRemoveRestrictions(
-			CollectionPersister persister,
-			Object key,
-			SharedSessionContractImplementor session,
-			org.hibernate.action.queue.spi.bind.JdbcValueBindings valueBindings) {
-		persister.getAttributeMapping().getKeyDescriptor().getKeyPart().decompose(
-				key,
-				(valueIndex, value, jdbcValueMapping) -> {
-					valueBindings.bindValue(
-							value,
-							jdbcValueMapping.getSelectionExpression(),
-							ParameterUsage.RESTRICT
-					);
-				},
-				session
-		);
-	}
-
 	static void bindDeleteRestrictions(
 			CollectionPersister persister,
 			PersistentCollection<?> collection,
@@ -174,6 +156,21 @@ final class CollectionMutationPlanSupport {
 					},
 					session
 			);
+		}
+	}
+
+	/// The identity of the row to which a value following the delete-row binding
+	/// contract refers: its identifier, its index, or its element.
+	static Object rowIdentity(CollectionPersister persister, Object rowValue) {
+		if ( rowValue instanceof SnapshotIndexed<?> positioned ) {
+			final var attribute = persister.getAttributeMapping();
+			return attribute.getIdentifierDescriptor() != null
+				|| attribute.getIndexDescriptor() != null && hasPhysicalIndexColumn( persister )
+					? positioned.snapshotIndex()
+					: positioned.element();
+		}
+		else {
+			return rowValue;
 		}
 	}
 

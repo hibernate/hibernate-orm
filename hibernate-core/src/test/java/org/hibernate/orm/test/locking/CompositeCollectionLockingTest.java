@@ -192,20 +192,37 @@ class CompositeCollectionLockingTest {
 	@EnumSource(Route.class)
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsConcurrentTransactions.class)
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsSkipLocked.class)
-	void protectsCompleteKeysAndOnlyTheRequestedScope(Route route, SessionFactoryScope scope) {
+	void protectsRequestedCollectionsUntilCommit(Route route, SessionFactoryScope scope) {
 		FollowOnLockingTestSupport.requireAcquisition( scope );
 		requireRoute( route, scope );
 		scope.inTransaction( session -> {
+			connectionProvider( scope ).clear();
 			assertThat( query( session, route, PESSIMISTIC_WRITE ).getResultList() ).hasSize( 3 );
+			final int collectionStatements = route.scope == EXTENDED ? 2 : route.scope == FETCHED ? 1 : 0;
+			assertThat( connectionProvider( scope ).getPreparedSQLStatements().stream()
+					.filter( CompositeCollectionLockingTest::collectionSelect ) ).hasSize( collectionStatements );
+			if ( route.scope != NORMAL ) {
+				assertCollectionBindings( session, scope, false, SELECTED, collectionStatements );
+			}
+			if ( route.scope == EXTENDED ) {
+				assertCollectionBindings( session, scope, true, SELECTED, collectionStatements );
+			}
 			for ( var key : SELECTED ) {
 				assertProtection( scope, false, key, route.scope != NORMAL );
 				assertProtection( scope, true, key, route.scope == EXTENDED );
 			}
-			for ( var key : CONTROLS ) {
-				assertProtection( scope, false, key, false );
-				assertProtection( scope, true, key, false );
+			// HOLDLOCK may protect scanned rows or key ranges beyond the requested
+			// identifiers on SQL Server. The bindings above establish the requested
+			// scope; only an untouched collection table must remain writable there.
+			if ( !isSqlServer( scope ) || route.scope == NORMAL ) {
+				for ( var key : CONTROLS ) {
+					assertProtection( scope, false, key, false );
+					assertProtection( scope, true, key, false );
+				}
 			}
 		} );
+		assertReleasedCollections( scope, false );
+		assertReleasedCollections( scope, true );
 	}
 
 	@ParameterizedTest
@@ -243,10 +260,18 @@ class CompositeCollectionLockingTest {
 			for ( int i = 0; i < owners.size(); i++ ) {
 				assertThat( Hibernate.isInitialized( owners.get( i ).tags ) ).isFalse();
 				if ( checkProtection ) {
-					assertProtection( scope, propertyRef, owners.get( i ).id, i < Math.min( count, 2 ) );
+					final boolean selectedRow = i < Math.min( count, 2 );
+					// SQL Server may retain locks on unselected rows in the same table.
+					// An empty acquisition, however, must not protect any existing row.
+					if ( selectedRow || count == 0 || !isSqlServer( scope ) ) {
+						assertProtection( scope, propertyRef, owners.get( i ).id, selectedRow );
+					}
 				}
 			}
 		} );
+		if ( checkProtection ) {
+			assertReleasedCollections( scope, propertyRef );
+		}
 	}
 
 	@ParameterizedTest
@@ -446,12 +471,20 @@ class CompositeCollectionLockingTest {
 
 	private static void assertCollectionBindings(
 			SessionImplementor session, SessionFactoryScope scope, boolean propertyRef, List<Key> keys) {
+		assertCollectionBindings( session, scope, propertyRef, keys, 1 );
+	}
+
+	private static void assertCollectionBindings(
+			SessionImplementor session, SessionFactoryScope scope, boolean propertyRef, List<Key> keys, int statementCount) {
 		final var provider = connectionProvider( scope );
 		final var statements = provider.getPreparedStatementsAndSql().entrySet().stream()
 				.filter( entry -> collectionSelect( entry.getValue() ) ).toList();
-		assertThat( statements ).hasSize( 1 );
-		final var statement = statements.get( 0 );
-		assertThat( statement.getValue() ).contains( propertyRef ? " from cc_labels tbl" : " from cc_tags tbl" );
+		assertThat( statements ).hasSize( statementCount );
+		final var matching = statements.stream()
+				.filter( entry -> entry.getValue().contains( propertyRef ? " from cc_labels tbl" : " from cc_tags tbl" ) )
+				.toList();
+		assertThat( matching ).hasSize( 1 );
+		final var statement = matching.get( 0 );
 		final var columns = new ArrayList<String>();
 		attribute( session, propertyRef ).getKeyDescriptor()
 				.forEachSelectable( (i, selectable) -> columns.add( selectable.getSelectionExpression() ) );
@@ -513,14 +546,23 @@ class CompositeCollectionLockingTest {
 				.isEqualTo( locked ? 0 : 2 );
 	}
 
-	/// SQL Server's READPAST can skip a conflicting page or index lock even for an unrelated
-	/// collection. An actual UPDATE must instead succeed or report a native lock
-	/// timeout for each existing element while the acquiring transaction is open.
+	private static boolean isSqlServer(SessionFactoryScope scope) {
+		return scope.getSessionFactory().getJdbcServices().getDialect() instanceof SQLServerDialect;
+	}
+
+	private static void assertReleasedCollections(SessionFactoryScope scope, boolean propertyRef) {
+		Stream.concat( SELECTED.stream(), CONTROLS.stream() )
+				.forEach( key -> assertProtection( scope, propertyRef, key, false ) );
+	}
+
+	/// An actual UPDATE must report a native lock timeout for every requested
+	/// element while the acquiring transaction is open, and succeed after commit.
+	/// SQL Server may also block unselected rows in a scanned table or key range,
+	/// so their writability is checked after release, not while HOLDLOCK is active.
 	/// H2 also exercises this probe in the default test run.
 	private static void assertUpdateProtection(SessionFactoryScope scope, boolean propertyRef, Key id, boolean locked) {
 		final String table = propertyRef ? "cc_labels" : "cc_tags";
-		final String hint = scope.getSessionFactory().getJdbcServices().getDialect() instanceof SQLServerDialect
-				? " with (rowlock)" : "";
+		final String hint = isSqlServer( scope ) ? " with (rowlock)" : "";
 		final String column = propertyRef ? "labels" : "tags";
 		final String firstColumn = propertyRef ? "business_number_fk" : "local_fk";
 		final String secondColumn = propertyRef ? "business_region_fk" : "tenant_fk";
@@ -543,7 +585,8 @@ class CompositeCollectionLockingTest {
 											assertThrows( SQLException.class, update::executeUpdate ), session.getFactory() );
 								}
 								else {
-									assertThat( update.executeUpdate() ).isOne();
+									assertThat( update.executeUpdate() ).as( "%s collection for (%s,%s), element %s",
+											propertyRef ? "property-ref" : "identifier", id.tenant, id.local, element ).isOne();
 								}
 							}
 							finally {

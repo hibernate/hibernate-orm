@@ -29,8 +29,10 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/// Exercises both row-planning paths directly and checks dependencies independently of
-/// the graph scheduler's preferred ordering. No planned operation is executed here.
+/// Exercises both row-planning paths directly and checks that each of them records
+/// the rewritten rows for the history work queue, and plans no operation on the
+/// history table, which is written when the transaction completes. No planned
+/// operation is executed here.
 ///
 /// @author Steve Ebersole
 @RequiresDialect(H2Dialect.class)
@@ -41,7 +43,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class HistoryCollectionDecomposerTest {
 	@ParameterizedTest
 	@ValueSource(booleans = {true, false})
-	void valueChangesHaveHistoryDependencies(boolean fallback, EntityManagerFactoryScope scope) {
+	void valueChangesAreRecordedForHistory(boolean fallback, EntityManagerFactoryScope scope) {
 		scope.inTransaction( em -> {
 			var session = em.unwrap( SessionImplementor.class );
 			var factory = session.getFactory();
@@ -63,14 +65,12 @@ class HistoryCollectionDecomposerTest {
 			assertThat( collection.changeSetRequested ).isTrue();
 			assertThat( collection.snapshotFallbackUsed ).isEqualTo( fallback );
 			String history = persister.getAttributeMapping().getTemporalMapping().getTableName();
-			var ends = operations.stream().filter( op -> op.getTableExpression().equals( history )
-					&& op.getKind() == MutationKind.UPDATE ).toList();
-			var inserts = operations.stream().filter( op -> op.getTableExpression().equals( history )
-					&& op.getKind() == MutationKind.INSERT ).toList();
-			assertThat( ends ).hasSize( 2 ); assertThat( inserts ).hasSize( 2 );
-			assertThat( ends.get( 1 ).getExecutionPrerequisites() ).containsExactly( ends.get( 0 ) );
-			assertThat( inserts ).allSatisfy( op -> assertThat( op.getExecutionPrerequisites() ).containsExactly( ends.get( 1 ) ) );
-			assertThat( operations ).hasSize( 6 );
+			assertThat( operations ).noneMatch( op -> op.getTableExpression().equals( history ) );
+			var updates = operations.stream().filter( op -> op.getKind() == MutationKind.UPDATE ).toList();
+			// one for each rewritten row, and one for the collection
+			var recorded = operations.stream().filter( op -> op.getKind() == MutationKind.NO_OP ).toList();
+			assertThat( updates ).hasSize( 2 ); assertThat( recorded ).hasSize( 3 );
+			assertThat( operations ).hasSize( 5 );
 			session.clear();
 		} );
 	}

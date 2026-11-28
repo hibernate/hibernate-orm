@@ -29,6 +29,7 @@ import org.hibernate.metamodel.mapping.PluralAttributeMapping;
 import org.hibernate.metamodel.mapping.Restrictable;
 import org.hibernate.metamodel.model.domain.NavigableRole;
 import org.hibernate.metamodel.spi.RuntimeModelCreationContext;
+import org.hibernate.persister.collection.mutation.CollectionHistoryWriter;
 import org.hibernate.persister.collection.mutation.RowMutationOperations;
 import org.hibernate.persister.entity.EntityPersister;
 import org.hibernate.sql.ast.spi.creation.SqlAstCreationState;
@@ -144,6 +145,14 @@ public interface CollectionPersister extends Restrictable {
 	@Nonnull
 	@Internal
 	RowMutationOperations getRowMutationOperations();
+
+	/// The writer of the history table of the collection table, if the
+	/// collection has revisions which are held in a separate history table.
+	@Nullable
+	@Internal
+	default CollectionHistoryWriter getHistoryWriter() {
+		return null;
+	}
 
 	@Internal
 	boolean isRowInsertEnabled();

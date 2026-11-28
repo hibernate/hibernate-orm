@@ -588,6 +588,13 @@ public abstract class AbstractCollectionPersister
 		return sqlWhereString;
 	}
 
+	/// The restriction on the rows of the collection table which belong to
+	/// the collection, if any, with its columns qualified by the given alias.
+	@Nullable
+	protected String getSqlWhereString(@Nonnull String alias) {
+		return sqlWhereStringTemplate == null ? null : replace( sqlWhereStringTemplate, Template.TEMPLATE, alias );
+	}
+
 	private static int batchSize(@Nonnull Collection collection, @Nonnull SessionFactoryOptions options) {
 		final int batchSize = collection.getBatchSize();
 		return batchSize >= 0

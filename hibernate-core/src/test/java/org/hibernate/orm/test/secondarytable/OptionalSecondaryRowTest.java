@@ -10,7 +10,8 @@ import org.hibernate.testing.orm.junit.SessionFactory;
 @DomainModel(annotatedClasses = {
 		AbstractOptionalSecondaryRowTest.Shipment.class,
 		AbstractOptionalSecondaryRowTest.DynamicShipment.class,
-		AbstractOptionalSecondaryRowTest.Memo.class
+		AbstractOptionalSecondaryRowTest.Memo.class,
+		AbstractOptionalSecondaryRowTest.DynamicMemo.class
 })
 @SessionFactory(useCollectingStatementObserver = true)
 @JiraKey("HHH-21283")

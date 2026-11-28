@@ -237,10 +237,11 @@ public class OptionalTableUpdate
 		final TableMapping tableMapping = getMutatingTable().getTableMapping();
 		assert ! (valuesAnalysis instanceof InsertCoordinatorStandard.InsertValuesAnalysis );
 		if ( tableMapping.getInsertDetails().getCustomSql() != null
-				|| tableMapping.getInsertDetails().isDynamicMutation()
 				|| tableMapping.getDeleteDetails().getCustomSql() != null
 				|| tableMapping.getUpdateDetails().getCustomSql() != null
-				|| tableMapping.getUpdateDetails().isDynamicMutation()
+				// a merge which affects no row cannot tell a failed check of the
+				// old column values from an optional row which is rightly absent
+				|| getMutatingTable().isOptional() && getNumberOfOptimisticLockBindings() > 0
 				// such an expression may refer to the existing row, so an update statement evaluates it
 				|| valueBindings.stream().anyMatch( ColumnValueBinding::isUpdateExpression ) ) {
 			return new OptionalTableUpdateOperation( getMutationTarget(), this );

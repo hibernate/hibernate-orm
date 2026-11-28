@@ -1,5 +1,6 @@
 package org.hibernate.temporal.spi;
 
+import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -8,15 +9,18 @@ import java.util.Map;
 import jakarta.annotation.Nullable;
 
 import org.hibernate.Incubating;
+import org.hibernate.collection.spi.PersistentCollection;
+import org.hibernate.engine.spi.CollectionKey;
 import org.hibernate.engine.spi.EntityKey;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.engine.spi.TransactionCompletionCallbacks;
 import org.hibernate.metamodel.mapping.SelectableMapping;
+import org.hibernate.persister.collection.mutation.CollectionHistoryWriter;
 import org.hibernate.persister.entity.mutation.HistoryRevisionWriter;
 import org.hibernate.persister.entity.mutation.PartitionKeyValue;
 
-/// Transaction-scoped queue of the entities whose revisions must be written
-/// to a [history table][org.hibernate.temporal.TemporalTableStrategy#HISTORY_TABLE].
+/// Transaction-scoped queue of the entities and collections whose revisions
+/// must be written to a [history table][org.hibernate.temporal.TemporalTableStrategy#HISTORY_TABLE].
 ///
 /// An insert, update, or delete of an entity writes only the table holding
 /// current data, and records the affected entity here. Before the transaction
@@ -33,14 +37,21 @@ import org.hibernate.persister.entity.mutation.PartitionKeyValue;
 /// - a change which does not warrant a new revision is applied to the open
 ///   revision, unless some other change in the changeset does warrant one.
 ///
-/// Outside of a transaction there is no changeset to wait for, and the entity
-/// is reconciled as soon as its current row has been written.
+/// A collection which has a table of its own is reconciled in the same way.
+/// The rows which a flush removes from the collection table are recorded here,
+/// and before the transaction completes, those rows are ended in the history
+/// table, and the rows of the collection table which the history table lacks
+/// are copied to it. A row added and removed in one changeset has no revision.
+///
+/// Outside of a transaction there is no changeset to wait for, and an entity
+/// or collection is reconciled as soon as its current rows have been written.
 ///
 /// @author Gavin King
 /// @since 8.0
 @Incubating(since = "8.0")
 public class HistoryWorkQueue implements TransactionCompletionCallbacks.BeforeCompletionCallback {
 	private final Map<EntityKey, Change> changes = new LinkedHashMap<>();
+	private final Map<CollectionKey, CollectionChange> collectionChanges = new LinkedHashMap<>();
 	private boolean registered;
 
 	/// Record the insertion of the current row of an entity.
@@ -85,15 +96,60 @@ public class HistoryWorkQueue implements TransactionCompletionCallbacks.BeforeCo
 		add( id, Change.deleted( writer, partitionKeys ), session );
 	}
 
+	/// Record that rows of the collection table were inserted or rewritten
+	/// for the collection with the given key.
+	public void collectionRowsInserted(
+			CollectionHistoryWriter writer, Object key, SharedSessionContractImplementor session) {
+		collectionChange( writer, key, session ).rowsInserted();
+	}
+
+	/// Record the insertion of the row of the collection table which holds the
+	/// given entry of a collection whose rows have no
+	/// [identity][CollectionHistoryWriter#hasRowIdentity].
+	public void collectionRowInserted(
+			CollectionHistoryWriter writer, PersistentCollection<?> collection, Object key,
+			Object entry, int position,
+			SharedSessionContractImplementor session) {
+		collectionChange( writer, key, session ).rowInserted( collection, entry, position );
+	}
+
+	/// Record that the row of the collection table with the given
+	/// [identity][CollectionHistoryWriter#getRowIdentity] was deleted or rewritten.
+	public void collectionRowRemoved(
+			CollectionHistoryWriter writer, Object key, Object rowIdentity,
+			SharedSessionContractImplementor session) {
+		collectionChange( writer, key, session ).rowRemoved( rowIdentity );
+	}
+
+	/// Record the deletion of every row of the collection with the given key.
+	public void collectionRemoved(
+			CollectionHistoryWriter writer, Object key, SharedSessionContractImplementor session) {
+		collectionChange( writer, key, session ).removed();
+	}
+
 	/// Called when the statements which write current rows have been executed.
-	/// Outside of a transaction, the recorded entities are reconciled at once.
+	/// Outside of a transaction, the recorded entities and collections are
+	/// reconciled at once.
 	public void currentRowsWritten(SharedSessionContractImplementor session) {
-		if ( !registered && !changes.isEmpty() ) {
+		if ( !registered && ( !changes.isEmpty() || !collectionChanges.isEmpty() ) ) {
 			writeRevisions( session );
 		}
 	}
 
 	private void add(Object id, Change change, SharedSessionContractImplementor session) {
+		register( session );
+		changes.merge( session.generateEntityKey( id, change.writer.getEntityPersister() ), change, Change::followedBy );
+	}
+
+	private CollectionChange collectionChange(
+			CollectionHistoryWriter writer, Object key, SharedSessionContractImplementor session) {
+		register( session );
+		return collectionChanges.computeIfAbsent(
+				session.generateCollectionKey( writer.getCollectionPersister(), key ),
+				collectionKey -> new CollectionChange( writer, key ) );
+	}
+
+	private void register(SharedSessionContractImplementor session) {
 		if ( !registered && session.isTransactionInProgress() ) {
 			final var callbacks = session.getTransactionCompletionCallbacks();
 			callbacks.registerCallback( this );
@@ -101,7 +157,6 @@ public class HistoryWorkQueue implements TransactionCompletionCallbacks.BeforeCo
 			callbacks.registerCallback( (success, completingSession) -> clear() );
 			registered = true;
 		}
-		changes.merge( session.generateEntityKey( id, change.writer.getEntityPersister() ), change, Change::followedBy );
 	}
 
 	@Override
@@ -119,6 +174,9 @@ public class HistoryWorkQueue implements TransactionCompletionCallbacks.BeforeCo
 					change.initialWriter.endRevision( entry.getKey().getIdentifier(), change.partitionKeys, session );
 				}
 			}
+			for ( var change : collectionChanges.values() ) {
+				change.endRows( session );
+			}
 			for ( var entry : changes.entrySet() ) {
 				final var change = entry.getValue();
 				final Object id = entry.getKey().getIdentifier();
@@ -130,6 +188,9 @@ public class HistoryWorkQueue implements TransactionCompletionCallbacks.BeforeCo
 							change.refreshedColumns.values(), change.partitionKeys, session );
 				}
 			}
+			for ( var change : collectionChanges.values() ) {
+				change.openRows( session );
+			}
 			session.getJdbcCoordinator().executeBatch();
 		}
 		finally {
@@ -139,7 +200,87 @@ public class HistoryWorkQueue implements TransactionCompletionCallbacks.BeforeCo
 
 	private void clear() {
 		changes.clear();
+		collectionChanges.clear();
 		registered = false;
+	}
+
+	/// The rows of one collection which were written during the changeset.
+	private static final class CollectionChange {
+		private final CollectionHistoryWriter writer;
+		private final Object key;
+		/// Whether every row which was open when the changeset began, or
+		/// which cannot be told apart from such a row, is to be ended.
+		private boolean allRowsEnded;
+		/// Whether the collection table may hold a row which has no open row.
+		private boolean rowsInserted;
+		/// The identities of the rows which were deleted or rewritten.
+		private final List<Object> endedRows = new ArrayList<>();
+		/// The rows which were inserted, if they have no identity.
+		private final List<InsertedRow> insertedRows = new ArrayList<>();
+
+		private record InsertedRow(PersistentCollection<?> collection, Object entry, int position) {
+		}
+
+		CollectionChange(CollectionHistoryWriter writer, Object key) {
+			this.writer = writer;
+			this.key = key;
+		}
+
+		void rowsInserted() {
+			rowsInserted = true;
+		}
+
+		void rowInserted(PersistentCollection<?> collection, Object entry, int position) {
+			rowsInserted = true;
+			// once all rows are ended, every current row is copied
+			if ( !allRowsEnded && !writer.hasRowIdentity() ) {
+				insertedRows.add( new InsertedRow( collection, entry, position ) );
+			}
+		}
+
+		void rowRemoved(Object rowIdentity) {
+			if ( !writer.hasRowIdentity() ) {
+				// the row cannot be told apart from the rows which remain,
+				// so they are all ended, and those which remain are copied
+				removed();
+				rowsInserted = true;
+			}
+			else if ( !allRowsEnded ) {
+				endedRows.add( rowIdentity );
+			}
+		}
+
+		/// The rows inserted so far were deleted along with the others,
+		/// but rows may since have been inserted, in this flush or another.
+		void removed() {
+			allRowsEnded = true;
+			endedRows.clear();
+			insertedRows.clear();
+		}
+
+		void endRows(SharedSessionContractImplementor session) {
+			if ( allRowsEnded ) {
+				writer.endRows( key, session );
+			}
+			else {
+				for ( Object rowIdentity : endedRows ) {
+					writer.endRow( key, rowIdentity, session );
+				}
+			}
+		}
+
+		void openRows(SharedSessionContractImplementor session) {
+			if ( rowsInserted ) {
+				if ( allRowsEnded || writer.hasRowIdentity() ) {
+					writer.copyRows( key, session );
+				}
+				else {
+					for ( var row : insertedRows ) {
+						writer.insertRow( row.collection, key, row.entry, row.position, session );
+					}
+				}
+			}
+		}
 	}
 
 	/// The net effect of the changes made to one entity during the changeset.

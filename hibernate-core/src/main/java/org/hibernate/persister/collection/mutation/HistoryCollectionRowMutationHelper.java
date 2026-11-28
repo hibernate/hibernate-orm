@@ -135,11 +135,10 @@ final class HistoryCollectionRowMutationHelper {
 		}
 	}
 
+	/// @param rowValue the identifier, index, or element which identifies the row
 	void bindDeleteRowRestrictions(
-			@Nonnull PersistentCollection<?> collection,
 			@Nonnull Object keyValue,
 			@Nonnull Object rowValue,
-			int rowPosition,
 			@Nonnull SharedSessionContractImplementor session,
 			@Nonnull JdbcValueBindings jdbcValueBindings) {
 		if ( temporalMapping != null && TemporalMutationHelper.isUsingParameters( session ) ) {
@@ -207,7 +206,7 @@ final class HistoryCollectionRowMutationHelper {
 		}
 	}
 
-	void bindDeleteAllRestrictions(
+	void bindKeyRestrictions(
 			@Nonnull Object keyValue,
 			@Nonnull SharedSessionContractImplementor session,
 			@Nonnull JdbcValueBindings jdbcValueBindings) {
@@ -220,6 +219,26 @@ final class HistoryCollectionRowMutationHelper {
 						bindRestrictValue( valueIndex, castNonNull( bindings ), unused, jdbcValue, mapping ),
 				session
 		);
+	}
+
+	void bindStartingValue(
+			@Nonnull SharedSessionContractImplementor session,
+			@Nonnull JdbcValueBindings jdbcValueBindings) {
+		if ( TemporalMutationHelper.isUsingParameters( session ) ) {
+			jdbcValueBindings.bindValue(
+					session.getCurrentChangesetIdentifier(),
+					historyTableName,
+					temporalMapping.getStartingColumnMapping().getSelectionExpression(),
+					ParameterUsage.SET
+			);
+		}
+	}
+
+	void bindDeleteAllRestrictions(
+			@Nonnull Object keyValue,
+			@Nonnull SharedSessionContractImplementor session,
+			@Nonnull JdbcValueBindings jdbcValueBindings) {
+		bindKeyRestrictions( keyValue, session, jdbcValueBindings );
 		if ( temporalMapping != null && TemporalMutationHelper.isUsingParameters( session ) ) {
 			jdbcValueBindings.bindValue(
 					session.getCurrentChangesetIdentifier(),

@@ -1389,9 +1389,11 @@ public class PluralAttributeMappingImpl
 		final var nested = group.getNestedTableGroupJoins();
 		for ( int i = nested.size() - 1; i >= 0; i-- ) {
 			final var join = nested.get( i );
-			if ( join.getJoinType() == SqlAstJoinType.INNER && join.getJoinedGroup().isInitialized()
-					&& !join.getJoinedGroup().isVirtual() ) {
-				return join;
+			if ( join.getJoinedGroup().isInitialized() && !join.getJoinedGroup().isVirtual() ) {
+				if ( join.getJoinType() == SqlAstJoinType.INNER ) {
+					return join;
+				}
+				break;
 			}
 		}
 		// A basic collection (or an uninitialized element join) has no inner
@@ -1560,8 +1562,10 @@ public class PluralAttributeMappingImpl
 		if ( indexDescriptor instanceof TableGroupJoinProducer tableGroupJoinProducer ) {
 			final var influencers = creationState.getLoadQueryInfluencers();
 			final boolean nullableKey = nullableRestrictedMapKey( influencers ) != null;
-			final boolean nested = nullableKey || isNestedJoin( joinType, addsPredicate, creationState );
-			final var keyJoinType = nullableKey ? SqlAstJoinType.LEFT
+			final boolean preserveCollection = joinType == SqlAstJoinType.RIGHT || joinType == SqlAstJoinType.FULL;
+			final boolean nested = joinType == SqlAstJoinType.FULL
+					|| nullableKey || isNestedJoin( joinType, addsPredicate, creationState );
+			final var keyJoinType = preserveCollection || nullableKey ? SqlAstJoinType.LEFT
 					: nested && hasPartRestriction( indexDescriptor, influencers ) ? SqlAstJoinType.INNER : joinType;
 			final var tableGroupJoin = tableGroupJoinProducer.createTableGroupJoin(
 					navigablePath.append( CollectionPart.Nature.INDEX.getName() ),
@@ -1660,8 +1664,11 @@ public class PluralAttributeMappingImpl
 		);
 
 		// a join which preserves the elements has the element table joined to the collection table by the outer join
-		final boolean nestedJoin = !preservesElements( joinType, navigablePath, creationState )
-				&& isNestedJoin( joinType, addsPredicate, creationState );
+		final boolean preserveMapEntries = ( joinType == SqlAstJoinType.RIGHT || joinType == SqlAstJoinType.FULL )
+				&& indexDescriptor instanceof EntityCollectionPart;
+		final boolean nestedJoin = preserveMapEntries && joinType == SqlAstJoinType.FULL
+				|| !preservesElements( joinType, navigablePath, creationState )
+						&& isNestedJoin( joinType, addsPredicate, creationState );
 
 		if ( elementDescriptor instanceof TableGroupJoinProducer tableGroupJoinProducer ) {
 			final var tableGroupJoin = tableGroupJoinProducer.createTableGroupJoin(
@@ -1669,7 +1676,7 @@ public class PluralAttributeMappingImpl
 					tableGroup,
 					null,
 					sqlAliasBase,
-					nestedJoin ? SqlAstJoinType.INNER : joinType,
+					preserveMapEntries || nestedJoin ? SqlAstJoinType.INNER : joinType,
 					fetched,
 					false,
 					creationState
@@ -1690,7 +1697,7 @@ public class PluralAttributeMappingImpl
 					joinedFromElement ? elementTableGroup : tableGroup,
 					null,
 					sqlAliasBase,
-					nestedJoin ? SqlAstJoinType.INNER : joinType,
+					preserveMapEntries ? SqlAstJoinType.LEFT : nestedJoin ? SqlAstJoinType.INNER : joinType,
 					fetched,
 					false,
 					creationState

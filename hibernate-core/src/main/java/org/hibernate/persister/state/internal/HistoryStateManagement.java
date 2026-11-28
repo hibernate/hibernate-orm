@@ -139,15 +139,8 @@ public final class HistoryStateManagement implements StateManagement, StateManag
 			throw new UnsupportedOperationException();
 		}
 		else {
-			return new InsertRowsCoordinatorHistory(
-					mutationTarget,
-					persister.getRowMutationOperations(),
-					standardLegacyIntegration.createInsertRowsCoordinator( persister ),
-					persister.getIndexColumnIsSettable(),
-					persister.getElementColumnIsSettable(),
-					persister.getIndexIncrementer(),
-					persister.getFactory().getServiceRegistry()
-			);
+			return new InsertRowsCoordinatorHistory( mutationTarget,
+					standardLegacyIntegration.createInsertRowsCoordinator( persister ) );
 		}
 	}
 
@@ -162,14 +155,8 @@ public final class HistoryStateManagement implements StateManagement, StateManag
 			throw new UnsupportedOperationException();
 		}
 		else {
-			return new UpdateRowsCoordinatorHistory(
-					mutationTarget,
-					persister.getRowMutationOperations(),
-					persister.getFactory(),
-					persister.getIndexColumnIsSettable(),
-					persister.getElementColumnIsSettable(),
-					persister.getIndexIncrementer()
-			);
+			return new UpdateRowsCoordinatorHistory( mutationTarget,
+					standardLegacyIntegration.createUpdateRowsCoordinator( persister ) );
 		}
 	}
 
@@ -184,15 +171,8 @@ public final class HistoryStateManagement implements StateManagement, StateManag
 			throw new UnsupportedOperationException();
 		}
 		else {
-			return new DeleteRowsCoordinatorHistory(
-					mutationTarget,
-					persister.getRowMutationOperations(),
-					mutationTarget.hasPhysicalIndexColumn(),
-					persister.getIndexColumnIsSettable(),
-					persister.getElementColumnIsSettable(),
-					persister.getIndexIncrementer(),
-					persister.getFactory().getServiceRegistry()
-			);
+			return new DeleteRowsCoordinatorHistory( mutationTarget,
+					standardLegacyIntegration.createDeleteRowsCoordinator( persister ) );
 		}
 	}
 
@@ -207,14 +187,8 @@ public final class HistoryStateManagement implements StateManagement, StateManag
 			throw new UnsupportedOperationException();
 		}
 		else {
-			return new RemoveCoordinatorHistory(
-					mutationTarget,
-					persister.getRowMutationOperations(),
-					persister.getIndexColumnIsSettable(),
-					persister.getElementColumnIsSettable(),
-					persister.getIndexIncrementer(),
-					persister.getFactory().getServiceRegistry()
-			);
+			return new RemoveCoordinatorHistory( mutationTarget,
+					standardLegacyIntegration.createRemoveCoordinator( persister ) );
 		}
 	}
 

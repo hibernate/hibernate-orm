@@ -28,6 +28,12 @@ import org.hibernate.sql.spi.mutation.MutationTarget;
 /// a [row order column][#getRowOrderColumn]. The last of them is then copied. Such
 /// a source table may be the mutating table itself.
 ///
+/// Or the source table may hold any number of rows with the given key, each of
+/// them identified by its [row identity columns][#getRowIdentityColumns]. Every
+/// such row is then copied, except a row which the mutating table already holds:
+/// one for which it has a row with the same key and identity whose
+/// [open row column][#getOpenRowColumn] is null.
+///
 /// @author Gavin King
 /// @since 8.0
 public final class TableInsertSelect extends AbstractTableInsert {
@@ -37,6 +43,12 @@ public final class TableInsertSelect extends AbstractTableInsert {
 	private final @Nullable String anchorTableName;
 	private final List<String> anchorKeyColumns;
 	private final @Nullable String rowOrderColumn;
+	private final List<String> rowIdentityColumns;
+	private final @Nullable String openRowColumn;
+	private final @Nullable String sourceRestriction;
+
+	/// The alias of the source table in a [source restriction][#getSourceRestriction].
+	public static final String SOURCE_ALIAS = "s";
 
 	/// @param copiedColumns the copied columns, not including the key columns
 	/// @param keyRestrictions the restriction of each key column of the source table
@@ -48,7 +60,7 @@ public final class TableInsertSelect extends AbstractTableInsert {
 			List<ColumnValueBinding> valueBindings,
 			List<ColumnValueBinding> keyRestrictions) {
 		this( mutatingTable, mutationTarget, sourceTableName, copiedColumns, valueBindings, keyRestrictions,
-				null, List.of(), null );
+				null, List.of(), null, List.of(), null, null );
 	}
 
 	/// @param copiedColumns the copied columns, not including the key columns
@@ -65,7 +77,7 @@ public final class TableInsertSelect extends AbstractTableInsert {
 			String anchorTableName,
 			List<String> anchorKeyColumns) {
 		this( mutatingTable, mutationTarget, sourceTableName, copiedColumns, valueBindings, keyRestrictions,
-				anchorTableName, anchorKeyColumns, null );
+				anchorTableName, anchorKeyColumns, null, List.of(), null, null );
 		assert anchorKeyColumns.size() == keyRestrictions.size();
 	}
 
@@ -81,7 +93,27 @@ public final class TableInsertSelect extends AbstractTableInsert {
 			List<ColumnValueBinding> keyRestrictions,
 			String rowOrderColumn) {
 		this( mutatingTable, mutationTarget, sourceTableName, copiedColumns, valueBindings, keyRestrictions,
-				null, List.of(), rowOrderColumn );
+				null, List.of(), rowOrderColumn, List.of(), null, null );
+	}
+
+	/// @param copiedColumns the copied columns, not including the key columns
+	/// @param keyRestrictions the restriction of each key column of the source table
+	/// @param rowIdentityColumns the columns which, with the key, identify a row of the source table
+	/// @param openRowColumn the column of the mutating table which is null in a row it still holds
+	/// @param sourceRestriction a further restriction on the rows of the source table,
+	///                          its columns qualified by [#SOURCE_ALIAS], or `null`
+	public TableInsertSelect(
+			MutatingTableReference mutatingTable,
+			MutationTarget mutationTarget,
+			String sourceTableName,
+			List<String> copiedColumns,
+			List<ColumnValueBinding> valueBindings,
+			List<ColumnValueBinding> keyRestrictions,
+			List<String> rowIdentityColumns,
+			String openRowColumn,
+			@Nullable String sourceRestriction) {
+		this( mutatingTable, mutationTarget, sourceTableName, copiedColumns, valueBindings, keyRestrictions,
+				null, List.of(), null, rowIdentityColumns, openRowColumn, sourceRestriction );
 	}
 
 	private TableInsertSelect(
@@ -93,7 +125,10 @@ public final class TableInsertSelect extends AbstractTableInsert {
 			List<ColumnValueBinding> keyRestrictions,
 			@Nullable String anchorTableName,
 			List<String> anchorKeyColumns,
-			@Nullable String rowOrderColumn) {
+			@Nullable String rowOrderColumn,
+			List<String> rowIdentityColumns,
+			@Nullable String openRowColumn,
+			@Nullable String sourceRestriction) {
 		super( mutatingTable, mutationTarget, parameters( valueBindings, keyRestrictions ), valueBindings );
 		this.sourceTableName = sourceTableName;
 		this.copiedColumns = copiedColumns;
@@ -101,6 +136,9 @@ public final class TableInsertSelect extends AbstractTableInsert {
 		this.anchorTableName = anchorTableName;
 		this.anchorKeyColumns = anchorKeyColumns;
 		this.rowOrderColumn = rowOrderColumn;
+		this.rowIdentityColumns = rowIdentityColumns;
+		this.openRowColumn = openRowColumn;
+		this.sourceRestriction = sourceRestriction;
 	}
 
 	private static List<ColumnValueParameter> parameters(
@@ -144,6 +182,24 @@ public final class TableInsertSelect extends AbstractTableInsert {
 	/// if it may hold several of them. The row with the greatest value is copied.
 	public @Nullable String getRowOrderColumn() {
 		return rowOrderColumn;
+	}
+
+	/// The columns which, with the key, identify a row of the source table,
+	/// if every row with the given key which the mutating table lacks is copied.
+	public List<String> getRowIdentityColumns() {
+		return rowIdentityColumns;
+	}
+
+	/// The column of the mutating table which is null in a row it still holds,
+	/// if every row with the given key which the mutating table lacks is copied.
+	public @Nullable String getOpenRowColumn() {
+		return openRowColumn;
+	}
+
+	/// A further restriction on the rows of the source table, if any,
+	/// with its columns qualified by [#SOURCE_ALIAS].
+	public @Nullable String getSourceRestriction() {
+		return sourceRestriction;
 	}
 
 	/// The source row need not exist.

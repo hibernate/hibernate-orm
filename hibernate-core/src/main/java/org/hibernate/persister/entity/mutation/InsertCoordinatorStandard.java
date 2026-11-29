@@ -137,8 +137,11 @@ public class InsertCoordinatorStandard extends AbstractMutationCoordinator imple
 				if ( generator != null
 						&& generator.generatesOnInsert()
 						&& generator.generatedBeforeExecution( entity, session ) ) {
-					values[i] = ( (BeforeExecutionGenerator) generator ).generate( session, entity, values[i], INSERT );
-					persister.setValue( entity, i, values[i] );
+					final Object generatedValue =
+							( (BeforeExecutionGenerator) generator ).generate( session, entity, values[i], INSERT );
+					persister.setValue( entity, i, generatedValue );
+					// the snapshot must not share a mutable value (an embeddable) with the entity
+					values[i] = persister.getPropertyTypes()[i].deepCopy( generatedValue, session.getFactory() );
 					foundStateDependentGenerator = foundStateDependentGenerator || generator.generatedOnExecution();
 				}
 			}

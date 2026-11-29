@@ -536,14 +536,24 @@ public class ComponentType extends AbstractType
 					copyCache
 			);
 
-			if ( target == null || !isMutable() || embeddableTypeDescriptor().isPolymorphic() ) {
-				return instantiator( original ).instantiate( () -> replacedValues );
-			}
-			else {
+			if ( canReplaceInPlace( original, target ) ) {
 				setPropertyValues( target, replacedValues );
 				return target;
 			}
+			else {
+				return instantiator( original ).instantiate( () -> replacedValues );
+			}
 		}
+	}
+
+	/**
+	 * Can the values of the given original be copied into the given target,
+	 * or must {@link #replace replace()} instantiate a new instance?
+	 */
+	private boolean canReplaceInPlace(Object original, Object target) {
+		return target != null && isMutable()
+			// the values of a different subtype of a polymorphic embeddable don't fit the target
+			&& ( !embeddableTypeDescriptor().isPolymorphic() || target.getClass() == original.getClass() );
 	}
 
 	@Override
@@ -570,12 +580,12 @@ public class ComponentType extends AbstractType
 					foreignKeyDirection
 			);
 
-			if ( target == null || !isMutable() || embeddableTypeDescriptor().isPolymorphic() ) {
-				return instantiator( original ).instantiate( () -> replacedValues );
-			}
-			else {
+			if ( canReplaceInPlace( original, target ) ) {
 				setPropertyValues( target, replacedValues );
 				return target;
+			}
+			else {
+				return instantiator( original ).instantiate( () -> replacedValues );
 			}
 		}
 	}

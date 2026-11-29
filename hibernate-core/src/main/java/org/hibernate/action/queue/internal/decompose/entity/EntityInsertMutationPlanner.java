@@ -32,6 +32,7 @@ import org.hibernate.sql.ast.spi.model.builder.TableInsertBuilderStandard;
 
 import static org.hibernate.action.queue.internal.decompose.entity.DecompositionHelper.hasValueGenerationOnExecution;
 import static org.hibernate.generator.EventType.INSERT;
+import static org.hibernate.generator.values.internal.GeneratedValuesHelper.copyGeneratedValue;
 import static org.hibernate.temporal.TemporalTableStrategy.SINGLE_TABLE;
 
 /// Shared planner for graph entity insert mutation operations.
@@ -144,9 +145,14 @@ class EntityInsertMutationPlanner {
 						&& generator.generatedBeforeExecution( entity, session ) ) {
 					final Object generatedValue =
 							( (BeforeExecutionGenerator) generator ).generate( session, entity, values[i], INSERT );
-					entityPersister.setValue( entity, i, generatedValue );
+					final var type = entityPersister.getPropertyTypes()[i];
+					// keep the entity's own instance of a mutable value (an embeddable)
+					entityPersister.setValue( entity, i,
+							type.isMutable()
+									? copyGeneratedValue( type, generatedValue, entityPersister.getValue( entity, i ), entity, session )
+									: generatedValue );
 					// the snapshot must not share a mutable value (an embeddable) with the entity
-					values[i] = entityPersister.getPropertyTypes()[i].deepCopy( generatedValue, session.getFactory() );
+					values[i] = type.deepCopy( generatedValue, session.getFactory() );
 					foundStateDependentGenerator = foundStateDependentGenerator || generator.generatedOnExecution();
 				}
 			}

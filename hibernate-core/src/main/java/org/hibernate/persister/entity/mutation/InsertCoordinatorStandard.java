@@ -41,6 +41,7 @@ import java.util.IdentityHashMap;
 import java.util.List;
 
 import static org.hibernate.generator.EventType.INSERT;
+import static org.hibernate.generator.values.internal.GeneratedValuesHelper.copyGeneratedValue;
 
 /**
  * Coordinates the insertion of an entity.
@@ -139,9 +140,14 @@ public class InsertCoordinatorStandard extends AbstractMutationCoordinator imple
 						&& generator.generatedBeforeExecution( entity, session ) ) {
 					final Object generatedValue =
 							( (BeforeExecutionGenerator) generator ).generate( session, entity, values[i], INSERT );
-					persister.setValue( entity, i, generatedValue );
+					final var type = persister.getPropertyTypes()[i];
+					// keep the entity's own instance of a mutable value (an embeddable)
+					persister.setValue( entity, i,
+							type.isMutable()
+									? copyGeneratedValue( type, generatedValue, persister.getValue( entity, i ), entity, session )
+									: generatedValue );
 					// the snapshot must not share a mutable value (an embeddable) with the entity
-					values[i] = persister.getPropertyTypes()[i].deepCopy( generatedValue, session.getFactory() );
+					values[i] = type.deepCopy( generatedValue, session.getFactory() );
 					foundStateDependentGenerator = foundStateDependentGenerator || generator.generatedOnExecution();
 				}
 			}

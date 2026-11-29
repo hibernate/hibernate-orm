@@ -5,6 +5,8 @@ import javax.cache.Cache;
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 
+import java.util.function.Predicate;
+
 import org.hibernate.cache.spi.support.DomainDataStorageAccess;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 
@@ -28,6 +30,12 @@ public class JCacheAccessImpl implements DomainDataStorageAccess {
 	@Override
 	public boolean contains(@Nonnull Object key) {
 		return underlyingCache.containsKey( key );
+	}
+
+	@Override
+	public boolean contains(@Nonnull Object key, @Nonnull Predicate<Object> condition) {
+		final Object item = underlyingCache.get( key );
+		return item != null && condition.test( item );
 	}
 
 	@Override

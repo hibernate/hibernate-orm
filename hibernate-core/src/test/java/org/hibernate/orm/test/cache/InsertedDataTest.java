@@ -1,6 +1,7 @@
 package org.hibernate.orm.test.cache;
 
 import org.hibernate.Session;
+import org.hibernate.cache.spi.support.DomainDataRegionTemplate;
 import org.hibernate.cfg.Environment;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
@@ -102,7 +103,7 @@ public class InsertedDataTest {
 			return i;
 		} );
 
-		assertTrue( scope.getSessionFactory().getCache().containsEntity( CacheableItem.class, item.getId() ) );
+		assertTrue( hasCacheEntry( scope, item.getId() ) );
 	}
 
 	@Test
@@ -116,7 +117,9 @@ public class InsertedDataTest {
 			s.getTransaction().rollback();
 		}
 
-		assertTrue( scope.getSessionFactory().getCache().containsEntity( CacheableItem.class, item.getId() ) );
+		// the refresh leaves a soft lock, but no data
+		assertTrue( hasCacheEntry( scope, item.getId() ) );
+		assertFalse( scope.getSessionFactory().getCache().containsEntity( CacheableItem.class, item.getId() ) );
 
 		CacheableItem item1 = scope.fromTransaction( s -> s.find( CacheableItem.class, item.getId() ) );
 
@@ -153,5 +156,21 @@ public class InsertedDataTest {
 		Long id = item.getId();
 		item = scope.fromTransaction( s -> s.find( CacheableItem.class, id ) );
 		assertNull( item, "it should be null" );
+	}
+
+	/**
+	 * Whether the cache holds an entry for the item, which may be a soft lock
+	 * rather than data, unlike {@link org.hibernate.Cache#containsEntity}.
+	 */
+	private static boolean hasCacheEntry(SessionFactoryScope scope, Long id) {
+		final var factory = scope.getSessionFactory();
+		final var region = (DomainDataRegionTemplate) factory.getCache().getRegion( "item" );
+		final Object key = region.getEffectiveKeysFactory().createEntityKey(
+				id,
+				factory.getMappingMetamodel().getEntityDescriptor( CacheableItem.class ),
+				factory,
+				null
+		);
+		return region.getCacheStorageAccess().contains( key );
 	}
 }

@@ -3,6 +3,8 @@ package org.hibernate.cache.spi.support;
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 
+import java.util.function.Predicate;
+
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 
 /**
@@ -47,6 +49,21 @@ public interface StorageAccess {
 	 * Does the cache contain this key?
 	 */
 	boolean contains(@Nonnull Object key);
+
+	/**
+	 * Does the cache contain this key, mapped to an item which satisfies
+	 * the given condition?
+	 *
+	 * @implSpec The default implementation ignores the condition, and
+	 *           calls {@link #contains(Object)}. An implementation able
+	 *           to read an item outside the scope of a session should
+	 *           override this method.
+	 *
+	 * @since 8.1
+	 */
+	default boolean contains(@Nonnull Object key, @Nonnull Predicate<Object> condition) {
+		return contains( key );
+	}
 
 	/**
 	 * Clear all data regardless of transaction/locking

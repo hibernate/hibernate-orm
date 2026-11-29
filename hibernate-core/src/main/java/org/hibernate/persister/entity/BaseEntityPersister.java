@@ -701,11 +701,29 @@ abstract class BaseEntityPersister implements Serializable {
 			final var builder =
 					new CompositeGeneratorBuilder( entityName, mappingProperty, context.getDialect() );
 			for ( var property : component.getProperties() ) {
-				builder.add( buildGenerator( entityName, property, context ) );
+				final var generator = buildGenerator( entityName, property, context );
+				disallowMutation( property, generator );
+				builder.add( generator );
 			}
 			return builder.build();
 		}
 		return null;
+	}
+
+	/// Like a property of an entity, a property of an embeddable whose generator
+	/// does not [allow mutation][Generator#allowMutation] is not written by an
+	/// `insert` or `update` statement which does not generate its value. Since an
+	/// embedded attribute is written as a whole, the columns of the property are
+	/// made non-insertable or non-updatable instead.
+	private static void disallowMutation(@Nonnull Property property, @Nullable Generator generator) {
+		if ( generator != null && generator.generatesSometimes() && !generator.allowMutation() ) {
+			if ( !generator.generatesOnInsert() ) {
+				property.setInsertable( false );
+			}
+			if ( !generator.generatesOnUpdate() ) {
+				property.setUpdatable( false );
+			}
+		}
 	}
 
 	@Nonnull

@@ -15,7 +15,9 @@ import org.hibernate.Hibernate;
 import org.hibernate.annotations.BatchSize;
 import org.hibernate.cfg.AvailableSettings;
 import org.hibernate.graph.RootGraph;
+import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.RequiresDialectFeature;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
@@ -129,6 +131,8 @@ class NestedFetchReviewTest {
 	}
 
 	@Test
+	// a collection fetched by a secondary select instead doesn't apply the subgraph of its element
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsNestedCollectionFetch.class)
 	void batchedToOneSubgraph(SessionFactoryScope scope) {
 		scope.inTransaction(session -> {
 			var graph = graph(session);
@@ -143,6 +147,8 @@ class NestedFetchReviewTest {
 	}
 
 	@Test
+	// a collection fetched by a secondary select instead doesn't apply the subgraph of its element
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsNestedCollectionFetch.class)
 	void collectionInElementSubgraph(SessionFactoryScope scope) {
 		scope.inTransaction(session -> {
 			var graph = graph(session);

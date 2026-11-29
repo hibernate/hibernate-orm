@@ -87,7 +87,12 @@ public class CollectionAuditSupport {
 	private final MutationExecutorService mutationExecutorService;
 	private final BasicBatchKey auditBatchKey;
 	private final BasicBatchKey transactionEndBatchKey;
-	private final CollectionAuditWriter changeWriter = this::writeAuditRows;
+	private final CollectionAuditWriter changeWriter =
+			(collection, ownerId, originalSnapshot, session) ->
+					writeAuditRows( collection, ownerId, originalSnapshot, false, session );
+	private final CollectionAuditWriter removalWriter =
+			(collection, ownerId, originalSnapshot, session) ->
+					writeAuditRows( collection, ownerId, originalSnapshot, true, session );
 
 	public CollectionAuditSupport(
 			@Nonnull CollectionMutationTarget mutationTarget,
@@ -119,6 +124,13 @@ public class CollectionAuditSupport {
 	@Nonnull
 	public CollectionAuditWriter getChangeWriter() {
 		return changeWriter;
+	}
+
+	/// Writes the audit rows of a removed collection, comparing its first snapshot
+	/// with an empty final collection.
+	@Nonnull
+	public CollectionAuditWriter getRemovalWriter() {
+		return removalWriter;
 	}
 
 	/// Resolve the collection snapshot before flush replaces it.
@@ -165,6 +177,10 @@ public class CollectionAuditSupport {
 		if ( owner == null ) {
 			return null;
 		}
+		final var ownerEntry = context.getEntry( owner );
+		if ( ownerEntry != null && ownerEntry.getStatus().isDeletedOrGone() ) {
+			return null;
+		}
 		final var ownerKey = session.generateEntityKey( ownerPersister.getIdentifier( owner, session ), ownerPersister );
 		return new OwnerAuditChange( ownerKey, ownerMutationSupport );
 	}
@@ -186,12 +202,12 @@ public class CollectionAuditSupport {
 
 	/// Write the net collection changes through the mutation executor.
 	private void writeAuditRows(PersistentCollection<?> collection, Object ownerId, Object originalSnapshot,
-			SharedSessionContractImplementor session) {
+			boolean removed, SharedSessionContractImplementor session) {
 		final var operationGroup = getAuditInsertOperationGroup();
 		if ( operationGroup == null ) {
 			return;
 		}
-		final var changes = resolveChanges( collection, originalSnapshot );
+		final var changes = resolveChanges( collection, originalSnapshot, removed );
 		final var updateGroup = getTransactionEndUpdateGroup();
 		if ( updateGroup != null && !changes.isEmpty() ) {
 			final var executor = mutationExecutorService.createExecutor( () -> transactionEndBatchKey, updateGroup, session );
@@ -218,6 +234,47 @@ public class CollectionAuditSupport {
 				executor.release();
 			}
 		}
+	}
+
+	/// Resolve a removal from the original snapshot, so intermediate additions cancel
+	/// and elements removed by an earlier flush still receive a deletion audit row.
+	public List<AuditCollectionChange> resolveChanges(
+			PersistentCollection<?> collection, Object originalSnapshot, boolean removed) {
+		return removed ? removedChanges( originalSnapshot ) : resolveChanges( collection, originalSnapshot );
+	}
+
+	private static List<AuditCollectionChange> removedChanges(@Nullable Object snapshot) {
+		if ( snapshot == null ) {
+			return List.of();
+		}
+		final List<AuditCollectionChange> changes = new ArrayList<>();
+		if ( snapshot instanceof Map<?, ?> map ) {
+			int position = 0;
+			for ( var entry : map.entrySet() ) {
+				if ( entry.getValue() != null ) {
+					changes.add( new AuditCollectionChange( entry, position, ModificationType.DEL ) );
+				}
+				position++;
+			}
+		}
+		else if ( snapshot instanceof Collection<?> entries ) {
+			int position = 0;
+			for ( var entry : entries ) {
+				if ( entry != null ) {
+					changes.add( new AuditCollectionChange( entry, position, ModificationType.DEL ) );
+				}
+				position++;
+			}
+		}
+		else {
+			for ( int position = 0; position < Array.getLength( snapshot ); position++ ) {
+				final var entry = Array.get( snapshot, position );
+				if ( entry != null ) {
+					changes.add( new AuditCollectionChange( entry, position, ModificationType.DEL ) );
+				}
+			}
+		}
+		return changes;
 	}
 
 	@Nonnull

@@ -65,6 +65,29 @@ class AuditCollectionBatchingTest implements ServiceRegistryProducer {
 				session.persist( owner );
 			}
 		} );
+		assertCollectionBatches( scope, 12L );
+	}
+
+	@Test
+	void batchRemovalsAcrossCollectionOwners(SessionFactoryScope scope) throws Exception {
+		scope.inTransaction( session -> {
+			for ( long id = 1; id <= 12; id++ ) {
+				var owner = new Owner();
+				owner.id = id;
+				owner.tags.add( "tag" );
+				session.persist( owner );
+			}
+		} );
+		provider.clear();
+		scope.inTransaction( session -> {
+			for ( long id = 1; id <= 12; id++ ) {
+				session.remove( session.find( Owner.class, id ) );
+			}
+		} );
+		assertCollectionBatches( scope, 24L );
+	}
+
+	private void assertCollectionBatches(SessionFactoryScope scope, long expectedRows) throws Exception {
 		var statements = provider.getPreparedStatementsAndSql().entrySet().stream()
 				.filter( entry -> entry.getValue().toLowerCase(java.util.Locale.ROOT).startsWith( "insert into batchauditowner_tags_aud" ) )
 				.map( java.util.Map.Entry::getKey ).toList();
@@ -72,7 +95,7 @@ class AuditCollectionBatchingTest implements ServiceRegistryProducer {
 		var executeBatch = PreparedStatement.class.getMethod( "executeBatch" );
 		assertEquals( 12, statements.stream().mapToInt( s -> provider.spyContext.getCalls( addBatch, s ).size() ).sum() );
 		assertEquals( 3, statements.stream().mapToInt( s -> provider.spyContext.getCalls( executeBatch, s ).size() ).sum() );
-		scope.inTransaction( session -> assertEquals( 12L, session.createNativeQuery(
+		scope.inTransaction( session -> assertEquals( expectedRows, session.createNativeQuery(
 				"select count(*) from BatchAuditOwner_tags_AUD", Long.class ).getSingleResult() ) );
 	}
 }

@@ -48,4 +48,19 @@ public class AuditCollectionMutationPlanContributor implements CollectionMutatio
 				)
 		) );
 	}
+
+	@Override
+	public void contributeAdditionalRemove(RemoveContext context, Consumer<FlushOperation> operations) {
+		final var collection = context.collection();
+		if ( collection != null ) {
+			// Capture the snapshot while the current collection rows still exist.
+			collection.forceInitialization();
+			final var snapshot = collection.getStoredSnapshot();
+			operations.accept( DecompositionSupport.createNoOpCallbackCarrier(
+					context.tableDescriptor(), context.ordinalBase() * 1_000 + 900,
+					session -> session.getAuditWorkQueue().enqueueCollection(
+							persister, collection, context.key(), snapshot, auditSupport.getRemovalWriter(), session )
+			) );
+		}
+	}
 }

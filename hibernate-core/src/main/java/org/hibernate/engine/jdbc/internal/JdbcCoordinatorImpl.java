@@ -479,6 +479,11 @@ public class JdbcCoordinatorImpl implements JdbcCoordinator {
 			JDBC_LOGGER.transactionBeforeCompletion( hashCode() );
 		}
 		owner.beforeTransactionCompletion();
+	}
+
+	@Override
+	public void beforeTransactionCommit() {
+		owner.beforeTransactionCommit();
 		logicalConnection.beforeTransactionCompletion();
 	}
 

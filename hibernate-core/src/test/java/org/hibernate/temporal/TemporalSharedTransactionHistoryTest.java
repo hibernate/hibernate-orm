@@ -17,6 +17,8 @@ import org.hibernate.testing.orm.junit.Setting;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.hibernate.cfg.StateManagementSettings.CHANGESET_ID_SUPPLIER;
 import static org.hibernate.cfg.StateManagementSettings.TEMPORAL_TABLE_STRATEGY;
@@ -112,6 +114,53 @@ class TemporalSharedTransactionHistoryTest {
 			}
 		} );
 		assertEquals( List.of( "a", "b" ), revisions( scope ) );
+		assertEquals( 1L, openRevisions( scope ) );
+	}
+
+	@Test
+	void completionCallbackChangesReachHistory(SessionFactoryScope scope) {
+		scope.inSession( parent -> {
+			parent.setHibernateFlushMode( org.hibernate.FlushMode.MANUAL );
+			var tx = parent.beginTransaction();
+			try (var child = parent.sessionWithOptions().connection().openSession()) {
+				child.setHibernateFlushMode( org.hibernate.FlushMode.AUTO );
+				var thing = new Thing( "before" );
+				child.persist( thing );
+				tx.registerSynchronization( new jakarta.transaction.Synchronization() {
+					@Override
+					public void beforeCompletion() {
+						thing.name = "after";
+					}
+					@Override
+					public void afterCompletion(int status) {
+					}
+				} );
+				tx.commit();
+			}
+		} );
+		assertEquals( List.of( "after" ), revisions( scope ) );
+		assertEquals( 1L, openRevisions( scope ) );
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = { false, true })
+	void rolledBackDeletionDoesNotAffectLaterChanges(boolean statelessOwner, SessionFactoryScope scope) {
+		scope.inTransaction( session -> session.persist( new Thing( "original" ) ) );
+		try (var parent = statelessOwner
+				? scope.getSessionFactory().openStatelessSession()
+				: scope.getSessionFactory().openSession()) {
+			var tx = parent.beginTransaction();
+			try (var child = parent.sessionWithOptions().connection().openSession()) {
+				child.remove( child.find( Thing.class, 1 ) );
+				child.flush();
+				tx.rollback();
+				tx = parent.beginTransaction();
+				child.find( Thing.class, 1 ).name = "updated";
+				child.flush();
+				tx.commit();
+			}
+		}
+		assertEquals( List.of( "original", "updated" ), revisions( scope ) );
 		assertEquals( 1L, openRevisions( scope ) );
 	}
 

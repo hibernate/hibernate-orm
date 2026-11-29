@@ -2,8 +2,6 @@ package org.hibernate.action.queue.internal.decompose.entity;
 
 import java.util.function.Consumer;
 
-import org.hibernate.HibernateException;
-import org.hibernate.action.queue.internal.GraphBasedActionQueue;
 import org.hibernate.action.queue.spi.decompose.entity.EntityMutationPlanContributor;
 import org.hibernate.action.queue.spi.plan.FlushOperation;
 import org.hibernate.audit.ModificationType;
@@ -18,7 +16,7 @@ import static org.hibernate.action.queue.internal.decompose.entity.Decomposition
 /// Audit rows are copied from rows which the database holds, so this
 /// contributor adds no audit SQL to the entity mutation plan. Instead, it
 /// appends a no-op callback carrier after the current-table operations. The
-/// callback records the logical audited change in the graph audit collector,
+/// callback records the logical audited change in the transaction's audit queue,
 /// where repeated entity changes are merged before the audit rows are written
 /// at transaction completion.
 ///
@@ -66,18 +64,10 @@ public class AuditEntityMutationPlanContributor implements EntityMutationPlanCon
 	}
 
 	private void recordChange(Object identifier, ModificationType modificationType, SessionImplementor session) {
-		resolveCollector( session ).getAuditMutationCollector().entityChanged(
+		session.getAuditWorkQueue().enqueue(
 				session.generateEntityKey( identifier, entityPersister ),
 				modificationType,
 				entityAuditSupport
 		);
-	}
-
-	private GraphBasedActionQueue resolveCollector(SessionImplementor session) {
-		final var actionQueue = session.getActionQueue();
-		if ( actionQueue instanceof GraphBasedActionQueue graphBasedActionQueue ) {
-			return graphBasedActionQueue;
-		}
-		throw new HibernateException( "Audit graph mutation plan used with non-graph action queue" );
 	}
 }

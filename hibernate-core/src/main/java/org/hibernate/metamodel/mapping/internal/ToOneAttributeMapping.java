@@ -1424,7 +1424,7 @@ public class ToOneAttributeMapping
 		FetchParent realFetchParent = fetchParent;
 		// Traverse up the embeddable fetches
 		while ( realFetchParent.getNavigablePath() != parentNavigablePath ) {
-			realFetchParent = ( (Fetch) fetchParent ).getFetchParent();
+			realFetchParent = ( (Fetch) realFetchParent ).getFetchParent();
 		}
 		if ( parentNavigablePath.getParent() == null ) {
 			referencedNavigablePath = parentNavigablePath;

@@ -938,7 +938,10 @@ abstract class AbstractSharedSessionContract
 	}
 
 	protected void removeSharedSessionTransactionObserver(@Nonnull TransactionCoordinator transactionCoordinator) {
-		transactionCoordinator.invalidate();
+		// A child closing must not invalidate the transaction still owned by its parent.
+		if ( !isTransactionCoordinatorShared ) {
+			transactionCoordinator.invalidate();
+		}
 	}
 
 	protected void prepareForAutoClose() {

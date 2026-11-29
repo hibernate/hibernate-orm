@@ -348,22 +348,17 @@ class CodeTemplates {
 		}
 	}
 
-	static class CompositeDirtyCheckingHandler {
+	/**
+	 * Notifies the owners that the attribute with the given name changed,
+	 * or, if the name is empty, that the whole embeddable changed.
+	 */
+	static class CallOwners {
 		@Advice.OnMethodEnter
-		static void enter(@Advice.FieldValue(EnhancerConstants.TRACKER_COMPOSITE_FIELD_NAME) CompositeOwnerTracker $$_hibernate_compositeOwners) {
-			if ( $$_hibernate_compositeOwners != null ) {
-				$$_hibernate_compositeOwners.callOwner( "" );
-			}
-		}
-	}
-
-	static class CompositeOwnerDirtyCheckingHandler {
-		@Advice.OnMethodEnter
-		static void $$_hibernate_trackChange(
+		static void $$_hibernate_callOwners(
 				@Advice.Argument(0) String name,
 				@Advice.FieldValue(EnhancerConstants.TRACKER_COMPOSITE_FIELD_NAME) CompositeOwnerTracker $$_hibernate_compositeOwners) {
 			if ( $$_hibernate_compositeOwners != null ) {
-				$$_hibernate_compositeOwners.callOwner( "." + name );
+				$$_hibernate_compositeOwners.callOwner( name.isEmpty() ? "" : "." + name );
 			}
 		}
 	}

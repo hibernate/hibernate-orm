@@ -80,6 +80,7 @@ import static org.hibernate.bytecode.enhance.spi.EnhancerConstants.TRACKER_COLLE
 import static org.hibernate.bytecode.enhance.spi.EnhancerConstants.TRACKER_COLLECTION_CLEAR_NAME;
 import static org.hibernate.bytecode.enhance.spi.EnhancerConstants.TRACKER_COLLECTION_GET_NAME;
 import static org.hibernate.bytecode.enhance.spi.EnhancerConstants.TRACKER_COLLECTION_NAME;
+import static org.hibernate.bytecode.enhance.spi.EnhancerConstants.TRACKER_COMPOSITE_CALL_OWNERS;
 import static org.hibernate.bytecode.enhance.spi.EnhancerConstants.TRACKER_COMPOSITE_CLEAR_OWNER;
 import static org.hibernate.bytecode.enhance.spi.EnhancerConstants.TRACKER_COMPOSITE_FIELD_NAME;
 import static org.hibernate.bytecode.enhance.spi.EnhancerConstants.TRACKER_COMPOSITE_SET_OWNER;
@@ -359,7 +360,16 @@ public class EnhancerImpl implements Enhancer {
 							constants.modifierPUBLIC
 					)
 							.withParameter( constants.TypeString )
-							.intercept( constants.implementationClearOwner );
+							.intercept( constants.implementationClearOwner )
+					// overridden by an embeddable subclass, which has its own owner tracker field,
+					// and called virtually by every write which notifies the owners
+					.defineMethod(
+							TRACKER_COMPOSITE_CALL_OWNERS,
+							constants.TypeVoid,
+							constants.modifierPUBLIC
+					)
+							.withParameter( constants.TypeString )
+							.intercept( constants.implementationCallOwners );
 		}
 		else {
 			return builder;

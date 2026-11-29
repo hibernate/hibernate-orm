@@ -286,7 +286,7 @@ public class DomainResultCreationStateImpl
 
 	private int valuesArrayPosition(String selectableName) {
 		return nestingFetchParent != null
-				? nestingFetchParent.getNestedSelectableIndex( selectableName )
+				? nestingFetchParent.getReferencedMappingType().getSelectableIndex( selectableName )
 				: jdbcPositionToValuesArrayPosition( jdbcResultsMetadata.resolveColumnPosition( selectableName ) );
 	}
 

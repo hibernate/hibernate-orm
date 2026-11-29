@@ -108,8 +108,8 @@ public enum FetchMethod implements FetchOption {
 	 * for one-to-many associations without a join table, mapped as a set,
 	 * bag, or list, and only when the {@linkplain org.hibernate.dialect.Dialect#supportsNestedCollectionFetch
 	 * dialect supports it}. Where it is not available, the collection is
-	 * fetched using a secondary select. Associations of the elements of the
-	 * collection are never joined.
+	 * fetched using a secondary select. Collections belonging to the elements
+	 * of the collection are never joined.
 	 *
 	 * @since 8.1
 	 */

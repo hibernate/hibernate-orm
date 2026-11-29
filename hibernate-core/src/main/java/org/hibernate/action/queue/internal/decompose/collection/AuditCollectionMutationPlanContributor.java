@@ -5,15 +5,8 @@ import org.hibernate.action.queue.spi.decompose.collection.CollectionMutationTar
 
 import java.util.function.Consumer;
 
-import org.hibernate.HibernateException;
-import org.hibernate.action.queue.internal.GraphBasedActionQueue;
 import org.hibernate.action.queue.spi.plan.FlushOperation;
-import org.hibernate.audit.ModificationType;
-import org.hibernate.collection.spi.PersistentArrayHolder;
-import org.hibernate.collection.spi.PersistentCollection;
-import org.hibernate.engine.spi.CollectionKey;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
-import org.hibernate.engine.spi.SessionImplementor;
 import org.hibernate.persister.collection.CollectionPersister;
 import org.hibernate.persister.collection.mutation.CollectionAuditSupport;
 
@@ -22,13 +15,13 @@ import org.hibernate.persister.collection.mutation.CollectionAuditSupport;
 /// @author Steve Ebersole
 public class AuditCollectionMutationPlanContributor implements CollectionMutationPlanContributor {
 	private final CollectionPersister persister;
-	private final CollectionAuditSupport auditMutationSupport;
+	private final CollectionAuditSupport auditSupport;
 
 	public AuditCollectionMutationPlanContributor(
 			CollectionPersister persister,
 			SessionFactoryImplementor sessionFactory) {
 		this.persister = persister;
-		this.auditMutationSupport = new CollectionAuditSupport(
+		this.auditSupport = new CollectionAuditSupport(
 				(CollectionMutationTarget) persister,
 				sessionFactory,
 				persister.getIndexColumnIsSettable(),
@@ -45,53 +38,14 @@ public class AuditCollectionMutationPlanContributor implements CollectionMutatio
 		operationConsumer.accept( DecompositionSupport.createNoOpCallbackCarrier(
 				context.tableDescriptor(),
 				context.ordinalBase() * 1_000 + 900,
-				session -> {
-					final var collector = resolveCollector( session ).getAuditMutationCollector();
-					final var ownerChange = CollectionAuditSupport.resolveOwnerAuditChange(
-							persister,
-							context.key(),
-							context.collection(),
-							session
-					);
-					if ( ownerChange != null ) {
-						collector.entityChanged(
-								ownerChange.entityKey(),
-								ModificationType.MOD,
-								ownerChange.ownerMutationSupport()
-						);
-					}
-					collector.collectionChanged(
-							persister,
-							context.collection(),
-							context.key(),
-							resolveSnapshot( context.collection(), context.key(), session ),
-							auditMutationSupport
-					);
-				}
+				session -> session.getAuditWorkQueue().enqueueCollection(
+						persister,
+						context.collection(),
+						context.key(),
+						CollectionAuditSupport.resolveSnapshot( persister, context.collection(), context.key(), session ),
+						auditSupport.getChangeWriter(),
+						session
+				)
 		) );
-	}
-
-	private Object resolveSnapshot(
-			PersistentCollection<?> collection,
-			Object id,
-			SessionImplementor session) {
-		final var persistenceContext = session.getPersistenceContextInternal();
-		final var collectionEntry = persistenceContext.getCollectionEntry( collection );
-		if ( collectionEntry != null && collectionEntry.getLoadedPersister() != null ) {
-			return collection.getStoredSnapshot();
-		}
-		else if ( collection instanceof PersistentArrayHolder<?> ) {
-			final var oldCollection = persistenceContext.getCollection( new CollectionKey( persister, id ) );
-			return oldCollection != null ? oldCollection.getStoredSnapshot() : null;
-		}
-		return null;
-	}
-
-	private GraphBasedActionQueue resolveCollector(SessionImplementor session) {
-		final var actionQueue = session.getActionQueue();
-		if ( actionQueue instanceof GraphBasedActionQueue graphBasedActionQueue ) {
-			return graphBasedActionQueue;
-		}
-		throw new HibernateException( "Audit graph mutation plan used with non-graph action queue" );
 	}
 }

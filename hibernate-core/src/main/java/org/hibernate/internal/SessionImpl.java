@@ -2062,26 +2062,29 @@ public class SessionImpl
 			SESSION_LOGGER.afterTransactionCompletion( successful, delayed );
 		}
 
-		final boolean notClosed = isOpenOrWaitingForAutoClose();
+		try {
+			final boolean notClosed = isOpenOrWaitingForAutoClose();
 
-		if ( notClosed && (!successful || autoClear) ) {
-			internalClear();
+			if ( notClosed && (!successful || autoClear) ) {
+				internalClear();
+			}
+
+			if ( !successful ) {
+				actionQueue.getTransactionCompletionCallbacks().clearBeforeTransactionCallbacks();
+			}
+
+			persistenceContext.afterTransactionCompletion();
+			actionQueue.afterTransactionCompletion( successful );
+
+			afterTransactionCompletionEvents( successful );
+
+			if ( !delayed && notClosed && shouldAutoClose() ) {
+				managedClose();
+			}
 		}
-
-		if ( !successful ) {
-			actionQueue.getTransactionCompletionCallbacks().clearBeforeTransactionCallbacks();
+		finally {
+			super.afterTransactionCompletion( successful, delayed );
 		}
-
-		persistenceContext.afterTransactionCompletion();
-		actionQueue.afterTransactionCompletion( successful );
-
-		afterTransactionCompletionEvents( successful );
-
-		if ( !delayed && notClosed && shouldAutoClose() ) {
-			managedClose();
-		}
-
-		super.afterTransactionCompletion( successful, delayed );
 	}
 
 	@Override

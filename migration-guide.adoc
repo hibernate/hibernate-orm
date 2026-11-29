@@ -74,8 +74,15 @@ Custom implementations of `SharedSessionContractImplementor` must implement `get
 
 An audit row of an entity is no longer written from the state of an entity instance, so the contracts which carried that state have changed.
 `AuditWriter` has been removed.
-`AuditWorkQueue.enqueue()` and `ActionQueue.addAuditEntry()` no longer accept an entity instance, its state, or a writer, and an entity change in an `AuditChangeSet` no longer holds them.
+`AuditWorkQueue.enqueue()` no longer accepts an entity instance, its state, a writer, or a session, and an entity change in an `AuditChangeSet` no longer holds them.
+`AuditWorkQueue.indexedElementChanged()` no longer accepts an entity instance or a session.
 `AuditMapping.getCollectionIndexColumns()` has been removed, and `AuxiliaryMapping.getCopiedColumns()` lists the columns copied to an audit log or history table.
+
+[[shared-audit-context-spi]]
+=== Changelog context
+
+`SharedSessionContractImplementor.getCurrentChangesetContext()`, `ChangelogSupplier.ChangesetContext`, `ChangelogSupplier.generateContext()`, and `ChangelogSupplier.registerLegacyContext()` have been removed; use `getCurrentChangesetIdentifier()` to obtain the changeset identifier.
+`ChangelogSupplier.generateIdentifier()` registers the changelog with the transaction's `AuditWorkQueue`.
 
 // ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 // Changes in Behavior

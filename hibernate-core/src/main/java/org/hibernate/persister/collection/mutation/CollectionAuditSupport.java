@@ -12,27 +12,30 @@ import java.util.function.UnaryOperator;
 import jakarta.annotation.Nullable;
 
 import org.hibernate.action.queue.spi.decompose.collection.CollectionMutationTarget;
-import org.hibernate.action.queue.spi.meta.CollectionTableDescriptor;
 import org.hibernate.audit.ModificationType;
+import org.hibernate.audit.spi.CollectionAuditWriter;
+import org.hibernate.collection.spi.PersistentArrayHolder;
 import org.hibernate.collection.spi.PersistentCollection;
+import org.hibernate.engine.jdbc.batch.internal.BasicBatchKey;
+import org.hibernate.engine.jdbc.mutation.spi.MutationExecutorService;
 import org.hibernate.engine.jdbc.mutation.JdbcValueBindings;
 import org.hibernate.engine.jdbc.mutation.ParameterUsage;
+import org.hibernate.engine.spi.CollectionKey;
 import org.hibernate.engine.spi.EntityKey;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.metamodel.mapping.AuditMapping;
 import org.hibernate.persister.collection.CollectionPersister;
 import org.hibernate.persister.entity.mutation.EntityAuditSupport;
-import org.hibernate.sql.spi.mutation.MutationOperation;
 import org.hibernate.sql.model.MutationOperationGroup;
 import org.hibernate.type.Type;
 
-/// Shared diffing, operation planning, and binding support for audited collection row mutations.
+/// Shared diffing, execution, and binding support for audited collection row mutations.
 ///
 /// Like [EntityAuditSupport], this type keeps audit operation construction
-/// queue-neutral. Legacy collection audit coordinators consume operation groups
-/// through the normal mutation executor, while the graph queue materializes
-/// execution-agnostic plans as `FlushOperation`s during transaction completion.
+/// queue-neutral. Both queues enqueue its [CollectionAuditWriter]s, which write
+/// the rows at transaction completion through the normal mutation executor, so
+/// the JDBC batch of each collection role is shared across collection owners.
 /// This type also owns collection-row diffing and owner-entity audit-change
 /// resolution because those are audit semantics shared by both queues.
 ///
@@ -52,26 +55,6 @@ import org.hibernate.type.Type;
 /// @since 8.0
 @org.hibernate.Internal
 public class CollectionAuditSupport {
-
-	/// A resolved collection audit mutation operation.
-	///
-	/// The descriptor identifies the audit collection table as seen by the graph
-	/// queue, while the mutation operation is the SQL-model operation shared with
-	/// legacy mutation execution infrastructure.
-	public record AuditCollectionOperation(
-			CollectionTableDescriptor tableDescriptor,
-			MutationOperation operation) {
-	}
-
-	/// Execution-agnostic plan for inserting collection audit rows.
-	public record AuditInsertPlan(
-			AuditCollectionOperation operation) {
-	}
-
-	/// Execution-agnostic plan for closing previous validity audit rows.
-	public record TransactionEndPlan(
-			AuditCollectionOperation operation) {
-	}
 
 	/// One row-level collection audit change.
 	///
@@ -101,6 +84,10 @@ public class CollectionAuditSupport {
 
 	private final CollectionMutationTarget mutationTarget;
 	private final AuditCollectionHelper auditHelper;
+	private final MutationExecutorService mutationExecutorService;
+	private final BasicBatchKey auditBatchKey;
+	private final BasicBatchKey transactionEndBatchKey;
+	private final CollectionAuditWriter changeWriter = this::writeAuditRows;
 
 	public CollectionAuditSupport(
 			@Nonnull CollectionMutationTarget mutationTarget,
@@ -110,6 +97,9 @@ public class CollectionAuditSupport {
 			@Nonnull UnaryOperator<Object> indexIncrementer,
 			@Nonnull AuditMapping auditMapping) {
 		this.mutationTarget = mutationTarget;
+		mutationExecutorService = sessionFactory.getServiceRegistry().getService( MutationExecutorService.class );
+		auditBatchKey = new BasicBatchKey( mutationTarget.getRolePath() + "#AUDIT_INSERT" );
+		transactionEndBatchKey = new BasicBatchKey( mutationTarget.getRolePath() + "#AUDIT_TRANSACTION_END" );
 		this.auditHelper = new AuditCollectionHelper(
 				mutationTarget,
 				sessionFactory,
@@ -123,6 +113,32 @@ public class CollectionAuditSupport {
 	@Nonnull
 	public CollectionMutationTarget getMutationTarget() {
 		return mutationTarget;
+	}
+
+	/// Writes the audit rows of a collection which still exists at transaction completion.
+	@Nonnull
+	public CollectionAuditWriter getChangeWriter() {
+		return changeWriter;
+	}
+
+	/// Resolve the collection snapshot before flush replaces it.
+	@Nullable
+	public static Object resolveSnapshot(
+			@Nonnull CollectionPersister persister,
+			@Nonnull PersistentCollection<?> collection,
+			@Nonnull Object id,
+			@Nonnull SharedSessionContractImplementor session) {
+		final var persistenceContext = session.getPersistenceContextInternal();
+		final var collectionEntry = persistenceContext.getCollectionEntry( collection );
+		if ( collectionEntry != null && collectionEntry.getLoadedPersister() != null ) {
+			return collection.getStoredSnapshot();
+		}
+		else if ( collection instanceof PersistentArrayHolder<?> ) {
+			// Array holders are newly wrapped references; retrieve the previous wrapper's snapshot.
+			final var oldCollection = persistenceContext.getCollection( new CollectionKey( persister, id ) );
+			return oldCollection != null ? oldCollection.getStoredSnapshot() : null;
+		}
+		return null;
 	}
 
 	/// Resolve the owning entity change implied by an audited collection change.
@@ -168,72 +184,40 @@ public class CollectionAuditSupport {
 		return auditHelper.getTransactionEndUpdateGroup();
 	}
 
-	@Nullable
-	private AuditCollectionOperation resolveAuditInsertOperation() {
-		final var group = getAuditInsertOperationGroup();
-		return group == null ? null : createOperation( group.getSingleOperation() );
-	}
-
-	/// Resolve the audit insert plan for row-level collection audit changes.
-	///
-	/// The returned plan is execution-agnostic. It identifies the JDBC mutation
-	/// operation that inserts audit rows, while queue-specific code decides how
-	/// to materialize and execute that operation.
-	@Nullable
-	public AuditInsertPlan resolveAuditInsertPlan() {
-		final var operation = resolveAuditInsertOperation();
-		return operation == null ? null : new AuditInsertPlan( operation );
-	}
-
-	@Nullable
-	private AuditCollectionOperation resolveTransactionEndUpdateOperation() {
-		final var group = getTransactionEndUpdateGroup();
-		return group == null ? null : createOperation( group.getSingleOperation() );
-	}
-
-	/// Resolve the validity-strategy transaction-end plan for collection audit rows.
-	///
-	/// The returned plan describes the update operation used to close previous
-	/// audit rows for changed collection-row identities. A {@code null} result
-	/// means the active audit strategy does not require this update.
-	@Nullable
-	public TransactionEndPlan resolveTransactionEndUpdatePlan() {
-		final var operation = resolveTransactionEndUpdateOperation();
-		return operation == null ? null : new TransactionEndPlan( operation );
-	}
-
-	@Nonnull
-	private AuditCollectionOperation createOperation(@Nonnull MutationOperation operation) {
-		return new AuditCollectionOperation(
-				createAuditTableDescriptor( operation ),
-				operation
-		);
-	}
-
-	/// Create the graph queue's descriptor for the collection audit table.
-	///
-	/// Audit collection rows are executed after flush planning, so they do not
-	/// participate in graph dependency analysis. The descriptor therefore carries
-	/// only the stable table identity, mutation details, and collection key
-	/// metadata needed for batching and binding.
-	@Nonnull
-	private CollectionTableDescriptor createAuditTableDescriptor(@Nonnull MutationOperation operation) {
-		final var sourceDescriptor = mutationTarget.getCollectionTableDescriptor();
-		final var tableMapping = operation.getTableDetails();
-		return new CollectionTableDescriptor(
-				auditHelper.getAuditTableMapping().getTableName(),
-				sourceDescriptor.navigableRole(),
-				sourceDescriptor.isJoinTable(),
-				sourceDescriptor.isInverse(),
-				sourceDescriptor.isSelfReferential(),
-				sourceDescriptor.hasUniqueConstraints(),
-				sourceDescriptor.cascadeDeleteEnabled(),
-				tableMapping.getInsertDetails(),
-				tableMapping.getUpdateDetails(),
-				tableMapping.getDeleteDetails(),
-				sourceDescriptor.deleteAllDetails(),
-				sourceDescriptor.keyDescriptor()
-		);
+	/// Write the net collection changes through the mutation executor.
+	private void writeAuditRows(PersistentCollection<?> collection, Object ownerId, Object originalSnapshot,
+			SharedSessionContractImplementor session) {
+		final var operationGroup = getAuditInsertOperationGroup();
+		if ( operationGroup == null ) {
+			return;
+		}
+		final var changes = resolveChanges( collection, originalSnapshot );
+		final var updateGroup = getTransactionEndUpdateGroup();
+		if ( updateGroup != null && !changes.isEmpty() ) {
+			final var executor = mutationExecutorService.createExecutor( () -> transactionEndBatchKey, updateGroup, session );
+			try {
+				for ( var change : changes ) {
+					bindTransactionEndValues( collection, ownerId, change, session, executor.getJdbcValueBindings() );
+					// New elements have no previous audit row to close.
+					executor.execute( null, null, null, (statement, count, position) -> true, session );
+				}
+			}
+			finally {
+				executor.release();
+			}
+		}
+		if ( !changes.isEmpty() ) {
+			final var executor = mutationExecutorService.createExecutor( () -> auditBatchKey, operationGroup, session );
+			try {
+				for ( var change : changes ) {
+					bindAuditInsertValues( collection, ownerId, change, session, executor.getJdbcValueBindings() );
+					executor.execute( change.rawEntry(), null, null, null, session );
+				}
+			}
+			finally {
+				executor.release();
+			}
+		}
 	}
 
 	@Nonnull
@@ -275,30 +259,6 @@ public class CollectionAuditSupport {
 		);
 	}
 
-	/// Bind values for one graph-queue collection audit INSERT.
-	///
-	/// This mirrors the legacy binding variant while using graph queue bindings,
-	/// which are keyed by column name because the surrounding flush operation
-	/// already carries the mutating audit table descriptor.
-	public void bindAuditInsertValues(
-			@Nonnull PersistentCollection<?> collection,
-			@Nonnull Object ownerId,
-			@Nonnull AuditCollectionChange change,
-			@Nonnull Object changesetId,
-			@Nonnull SharedSessionContractImplementor session,
-			@Nonnull org.hibernate.action.queue.spi.bind.JdbcValueBindings jdbcValueBindings) {
-		getRowMutationHelper().bindInsertValues(
-				collection,
-				ownerId,
-				change.rawEntry(),
-				change.position(),
-				change.modificationType(),
-				changesetId,
-				session,
-				jdbcValueBindings
-		);
-	}
-
 	/// Bind values for one legacy validity-strategy transaction-end UPDATE.
 	///
 	/// The UPDATE closes the previous audit row for the same collection row
@@ -318,38 +278,6 @@ public class CollectionAuditSupport {
 
 		if ( !auditHelper.useServerTransactionTimestamps() ) {
 			jdbcValueBindings.bindValue( txId, tableName, revEndMapping.getSelectionExpression(), ParameterUsage.SET );
-		}
-
-		getRowMutationHelper().bindRestrictValues(
-				collection,
-				ownerId,
-				change.rawEntry(),
-				change.position(),
-				session,
-				jdbcValueBindings
-		);
-	}
-
-	/// Bind values for one graph-queue validity-strategy transaction-end UPDATE.
-	///
-	/// @see #bindTransactionEndValues(PersistentCollection, Object, AuditCollectionChange, SharedSessionContractImplementor, JdbcValueBindings)
-	public void bindTransactionEndValues(
-			@Nonnull PersistentCollection<?> collection,
-			@Nonnull Object ownerId,
-			@Nonnull AuditCollectionChange change,
-			@Nonnull Object changesetId,
-			@Nonnull SharedSessionContractImplementor session,
-			@Nonnull org.hibernate.action.queue.spi.bind.JdbcValueBindings jdbcValueBindings) {
-		final var auditMapping = mutationTarget.getTargetPart().getAuditMapping();
-		final var collectionTableName = mutationTarget.getCollectionTableMapping().getTableName();
-		final var revEndMapping = auditMapping.getInvalidatingChangesetIdMapping( collectionTableName );
-
-		if ( !auditHelper.useServerTransactionTimestamps() ) {
-			jdbcValueBindings.bindValue(
-					changesetId,
-					revEndMapping.getSelectionExpression(),
-					ParameterUsage.SET
-			);
 		}
 
 		getRowMutationHelper().bindRestrictValues(

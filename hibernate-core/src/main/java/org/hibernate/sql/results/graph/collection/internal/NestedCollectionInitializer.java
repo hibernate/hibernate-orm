@@ -1,20 +1,24 @@
 package org.hibernate.sql.results.graph.collection.internal;
 
+import java.sql.Date;
 import java.sql.SQLException;
 import java.sql.Time;
 import java.sql.Timestamp;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.TimeZone;
 
 import jakarta.annotation.Nullable;
 import org.hibernate.HibernateException;
+import org.hibernate.collection.spi.PersistentCollection;
+import org.hibernate.engine.spi.CollectionKey;
 import org.hibernate.engine.spi.FetchOptions;
 import org.hibernate.metamodel.CollectionClassification;
 import org.hibernate.metamodel.mapping.JdbcMapping;
 import org.hibernate.metamodel.mapping.PluralAttributeMapping;
-import org.hibernate.metamodel.mapping.SelectableMapping;
 import org.hibernate.spi.NavigablePath;
 import org.hibernate.sql.ast.spi.query.select.SqlSelection;
 import org.hibernate.sql.results.graph.AssemblerCreationState;
@@ -22,30 +26,30 @@ import org.hibernate.sql.results.graph.DomainResult;
 import org.hibernate.sql.results.graph.DomainResultAssembler;
 import org.hibernate.sql.results.graph.Fetch;
 import org.hibernate.sql.results.graph.Initializer;
-import org.hibernate.sql.results.graph.InitializerData;
 import org.hibernate.sql.results.graph.InitializerParent;
+import org.hibernate.sql.results.internal.InitializersList;
 import org.hibernate.sql.results.internal.LoadingCollectionEntryImpl;
+import org.hibernate.sql.results.internal.RowTransformerArrayImpl;
+import org.hibernate.sql.results.internal.StandardRowReader;
 import org.hibernate.sql.results.jdbc.spi.RowProcessingState;
+import org.hibernate.type.SqlTypes;
 import org.hibernate.type.descriptor.WrapperOptions;
-import org.hibernate.type.descriptor.java.JdbcTimeJavaType;
-import org.hibernate.type.descriptor.java.JdbcTimestampJavaType;
-import org.hibernate.type.descriptor.jdbc.JdbcType;
-import org.hibernate.type.descriptor.jdbc.TimeJdbcType;
-import org.hibernate.type.descriptor.jdbc.TimestampJdbcType;
 import org.hibernate.type.format.JsonDocumentItemType;
 import org.hibernate.type.format.JsonDocumentReader;
 import org.hibernate.type.format.JsonValueJDBCTypeAdapter;
 import org.hibernate.type.format.JsonValueJDBCTypeAdapterFactory;
 import org.hibernate.type.format.StringJsonDocumentReader;
+import org.hibernate.type.spi.TypeConfiguration;
 
 import static org.hibernate.internal.log.LoggingHelper.toLoggableString;
 
 /**
  * Initializes a collection fetched {@linkplain NestedCollectionFetch nested}
- * from the aggregated value in the row of the owner. For every row of the nested collection,
- * the element initializers are driven through a {@link NestedCollectionRowProcessingState},
- * just as the {@link org.hibernate.sql.results.spi.RowReader} drives the initializers
- * for every row of the result set, and the element is added to the loading collection.
+ * from the aggregated value in the row of the owner. The rows of the nested
+ * collection are read by a {@link StandardRowReader} of their own, driving the
+ * element initializers through a {@link NestedCollectionRowProcessingState}, just as
+ * the rows of the query of a collection loader are read, and every element is added to
+ * the loading collection.
  *
  * @author Khurelkhuyag
  *
@@ -56,21 +60,39 @@ public class NestedCollectionInitializer
 
 	private final SqlSelection aggregateSelection;
 	private final boolean counted;
-	private final JdbcMapping[] rowJdbcMappings;
-	private final DomainResultAssembler<?> elementAssembler;
-	private final @Nullable DomainResultAssembler<?> indexAssembler;
+	private final int rowLength;
+	/**
+	 * For every value of a nested row, in the order of the JSON array, the positions in
+	 * the values array it is read into: more than one for a virtual selection
+	 */
+	private final int[][] valuesArrayPositions;
+	private final JdbcMapping[] jdbcMappings;
+	private final DomainResultAssembler<?>[] elementAssemblers;
+	private final Initializer<?>[] elementRootInitializers;
+	private final InitializersList elementInitializers;
+	private final int elementInitializerCount;
 	private final CollectionClassification classification;
 	private final int listIndexBase;
-	private final Initializer<InitializerData>[] elementInitializers;
-	private final Initializer<InitializerData>[] elementRootInitializers;
-	private final Initializer<InitializerData>[] elementInitializersInResolveOrder;
 
 	public static class NestedCollectionInitializerData extends AbstractCollectionInitializer.CollectionInitializerData {
 		private final NestedCollectionRowProcessingState elementRowProcessingState;
+		private final StandardRowReader<Object[]> elementRowReader;
 
-		public NestedCollectionInitializerData(RowProcessingState rowProcessingState) {
+		public NestedCollectionInitializerData(
+				RowProcessingState rowProcessingState,
+				NestedCollectionInitializer initializer) {
 			super( rowProcessingState );
-			elementRowProcessingState = new NestedCollectionRowProcessingState( rowProcessingState );
+			elementRowProcessingState =
+					new NestedCollectionRowProcessingState( rowProcessingState, initializer.elementInitializerCount );
+			elementRowReader = new StandardRowReader<>(
+					initializer.elementAssemblers,
+					initializer.elementRootInitializers,
+					initializer.elementInitializers.getInitializers(),
+					initializer.elementInitializers.getSortedForResolveInstance(),
+					false,
+					RowTransformerArrayImpl.instance(),
+					Object[].class
+			);
 		}
 	}
 
@@ -81,7 +103,7 @@ public class NestedCollectionInitializer
 			@Nullable DomainResult<?> collectionKeyResult,
 			SqlSelection aggregateSelection,
 			boolean counted,
-			List<SelectableMapping> rowSelectables,
+			List<SqlSelection> rowSelections,
 			Fetch elementFetch,
 			@Nullable Fetch indexFetch,
 			FetchOptions fetchOptions,
@@ -89,57 +111,94 @@ public class NestedCollectionInitializer
 		super( fetchedPath, fetchedMapping, parent, collectionKeyResult, false, fetchOptions, creationState );
 		this.aggregateSelection = aggregateSelection;
 		this.counted = counted;
-		this.rowJdbcMappings = new JdbcMapping[rowSelectables.size()];
-		for ( int i = 0; i < rowJdbcMappings.length; i++ ) {
-			rowJdbcMappings[i] = rowSelectables.get( i ).getJdbcMapping();
+		this.rowLength = rowSelections.size();
+		this.jdbcMappings = new JdbcMapping[rowLength];
+		final List<List<Integer>> positions = new ArrayList<>();
+		for ( var selection : rowSelections ) {
+			final int valuesArrayPosition = selection.getValuesArrayPosition();
+			jdbcMappings[valuesArrayPosition] = selection.getExpressionType().getSingleJdbcMapping();
+			// the JDBC position is the position in the JSON array, and is shared by virtual selections
+			final int jsonPosition = selection.getJdbcResultSetIndex() - 1;
+			while ( positions.size() <= jsonPosition ) {
+				positions.add( new ArrayList<>( 1 ) );
+			}
+			positions.get( jsonPosition ).add( valuesArrayPosition );
+		}
+		this.valuesArrayPositions = new int[positions.size()][];
+		for ( int i = 0; i < valuesArrayPositions.length; i++ ) {
+			valuesArrayPositions[i] = positions.get( i ).stream().mapToInt( Integer::intValue ).toArray();
 		}
 		this.classification = fetchedMapping.getMappedType().getCollectionSemantics().getCollectionClassification();
 		final var indexMetadata = fetchedMapping.getIndexMetadata();
 		this.listIndexBase = indexMetadata == null ? 0 : indexMetadata.getListIndexBase();
 
 		final var elementCreationState = new NestedCollectionAssemblerCreationState( creationState );
-		this.elementAssembler = elementFetch.createAssembler( this, elementCreationState );
-		this.indexAssembler = indexFetch == null ? null : indexFetch.createAssembler( this, elementCreationState );
-
-		final var initializers = elementCreationState.getInitializers();
+		final var elementAssembler = elementFetch.createAssembler( this, elementCreationState );
+		this.elementAssemblers = indexFetch == null
+				? new DomainResultAssembler<?>[] { elementAssembler }
+				: new DomainResultAssembler<?>[] { elementAssembler, indexFetch.createAssembler( this, elementCreationState ) };
+		this.elementInitializers = elementCreationState.buildInitializersList();
+		this.elementInitializerCount = elementCreationState.getInitializerCount();
 		final List<Initializer<?>> roots = new ArrayList<>();
-		final List<Initializer<?>> resolveOrder = new ArrayList<>( initializers.size() );
-		for ( var initializer : initializers ) {
+		for ( var initializer : elementInitializers.getInitializers() ) {
 			if ( initializer.getParent() == this ) {
 				roots.add( initializer );
 			}
-			// same order as InitializersList: entity initializers are resolved first
-			if ( initializer.isEntityInitializer() ) {
-				resolveOrder.add( initializer );
-			}
 		}
-		for ( var initializer : initializers ) {
-			if ( !initializer.isEntityInitializer() ) {
-				resolveOrder.add( initializer );
-			}
-		}
-		this.elementInitializers = toArray( initializers );
-		this.elementRootInitializers = toArray( roots );
-		this.elementInitializersInResolveOrder = toArray( resolveOrder );
+		this.elementRootInitializers = roots.toArray( Initializer.EMPTY_ARRAY );
 	}
 
-	@SuppressWarnings("unchecked")
-	private static Initializer<InitializerData>[] toArray(List<Initializer<?>> initializers) {
-		return initializers.toArray( new Initializer[0] );
+	/**
+	 * Can every value read by the given selections be decoded from the JSON representation
+	 * of the column, and with the semantics of the JDBC extraction of its type?
+	 */
+	static boolean isDecodable(List<SqlSelection> selections, TypeConfiguration typeConfiguration) {
+		final var jdbcTypeRegistry = typeConfiguration.getJdbcTypeRegistry();
+		for ( var selection : selections ) {
+			final var expressionType = selection.getExpressionType();
+			if ( expressionType == null || expressionType.getJdbcTypeCount() != 1 ) {
+				return false;
+			}
+			final var jdbcMapping = expressionType.getSingleJdbcMapping();
+			final var jdbcType = jdbcMapping.getJdbcType();
+			final int sqlTypeCode = jdbcType.getDefaultSqlTypeCode();
+			if ( !isSupportedType( sqlTypeCode )
+					// a custom JdbcType, for example, of a UserType, has its own extraction
+					|| jdbcTypeRegistry.getDescriptor( sqlTypeCode ).getClass() != jdbcType.getClass()
+					// a value read as an Object, for example, a row id, has no type to decode to
+					|| jdbcMapping.getJdbcJavaType().getJavaTypeClass() == Object.class ) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * The types of which every dialect renders and reads a JSON representation.
+	 */
+	private static boolean isSupportedType(int sqlTypeCode) {
+		return switch ( sqlTypeCode ) {
+			case SqlTypes.BIT, SqlTypes.BOOLEAN,
+					SqlTypes.TINYINT, SqlTypes.SMALLINT, SqlTypes.INTEGER, SqlTypes.BIGINT,
+					SqlTypes.REAL, SqlTypes.FLOAT, SqlTypes.DOUBLE, SqlTypes.NUMERIC, SqlTypes.DECIMAL,
+					SqlTypes.CHAR, SqlTypes.NCHAR, SqlTypes.VARCHAR, SqlTypes.NVARCHAR, SqlTypes.ENUM,
+					SqlTypes.LONGVARCHAR, SqlTypes.LONGNVARCHAR, SqlTypes.LONG32VARCHAR, SqlTypes.LONG32NVARCHAR,
+					SqlTypes.DATE, SqlTypes.TIME, SqlTypes.TIMESTAMP,
+					SqlTypes.LOCAL_DATE, SqlTypes.LOCAL_TIME, SqlTypes.LOCAL_DATE_TIME -> true;
+			default -> false;
+		};
 	}
 
 	@Override
-	protected InitializerData createInitializerData(RowProcessingState rowProcessingState) {
-		return new NestedCollectionInitializerData( rowProcessingState );
+	protected NestedCollectionInitializerData createInitializerData(RowProcessingState rowProcessingState) {
+		return new NestedCollectionInitializerData( rowProcessingState, this );
 	}
 
 	@Override
 	public void startLoading(RowProcessingState rowProcessingState) {
 		super.startLoading( rowProcessingState );
-		final var elementRowProcessingState = getData( rowProcessingState ).elementRowProcessingState;
-		for ( var initializer : elementRootInitializers ) {
-			initializer.startLoading( elementRowProcessingState );
-		}
+		final var data = getData( rowProcessingState );
+		data.elementRowReader.startLoading( data.elementRowProcessingState );
 	}
 
 	@Override
@@ -147,34 +206,44 @@ public class NestedCollectionInitializer
 		resolveInstance( data, false );
 		final var collection = data.getCollectionInstance();
 		if ( collection != null && !collection.wasInitialized() ) {
-			final var rowProcessingState = data.getRowProcessingState();
 			final var collectionKey = data.collectionKey;
 			assert collectionKey != null;
-			final var loadContexts = rowProcessingState.getSession().getPersistenceContextInternal().getLoadContexts();
-			if ( loadContexts.findLoadingCollectionEntry( collectionKey ) == null ) {
-				final var loadingEntry = new LoadingCollectionEntryImpl(
-						getCollectionAttributeMapping().getCollectionDescriptor(),
-						this,
-						collectionKey.getKey(),
-						collection
-				);
-				rowProcessingState.getJdbcValuesSourceProcessingState()
-						.registerLoadingCollection( collectionKey, loadingEntry );
-				final Object json = rowProcessingState.getJdbcValue( aggregateSelection );
-				if ( json != null ) {
-					final var elementRowProcessingState = data.elementRowProcessingState;
-					for ( var row : readRows( (String) json, rowProcessingState.getSession() ) ) {
-						readElement( row, elementRowProcessingState, loadingEntry );
-					}
-					elementRowProcessingState.setCurrentRow( null );
-				}
-			}
+			readCollection( data, collection, collectionKey );
 		}
 	}
 
 	@Override
 	public void resolveInstance(@Nullable Object instance, NestedCollectionInitializerData data) {
-		resolveInstance( instance, data, true );
+		resolveInstance( instance, data, false );
+		readUninitializedCollection( data );
+	}
+
+	@Override
+	public void initializeInstanceFromParent(Object parentInstance, NestedCollectionInitializerData data) {
+		final Object instance = getInitializedPart().getValue( parentInstance );
+		if ( instance == null ) {
+			setMissing( data );
+		}
+		else {
+			data.setCollectionInstance( getCollection( data, instance ) );
+			data.setState( State.INITIALIZED );
+			readUninitializedCollection( data );
+		}
+	}
+
+	/**
+	 * Reads the aggregated value into a collection which is already
+	 * managed, but not initialized, instead of loading it separately.
+	 */
+	private void readUninitializedCollection(NestedCollectionInitializerData data) {
+		final var collection = data.getCollectionInstance();
+		if ( collection != null && !collection.wasInitialized() ) {
+			readCollection(
+					data,
+					collection,
+					new CollectionKey( getCollectionAttributeMapping().getCollectionDescriptor(), collection.getKey() )
+			);
+		}
 	}
 
 	@Override
@@ -184,141 +253,39 @@ public class NestedCollectionInitializer
 		data.getRowProcessingState().getJdbcValue( aggregateSelection );
 	}
 
-	/**
-	 * Reads {@code [[1,"a",null],[2,"b",3]]}, or {@code [2,[[1,"a",null],[2,"b",3]]]} when
-	 * the number of rows is aggregated too, into rows of JDBC values.
-	 */
-	private List<Object[]> readRows(String json, WrapperOptions options) {
-		final var reader = new StringJsonDocumentReader( json );
-		final var adapter = JsonValueJDBCTypeAdapterFactory.getAdapter( reader, false );
-		final List<Object[]> rows = new ArrayList<>();
-		try {
-			if ( !reader.hasNext() || reader.next() != JsonDocumentItemType.ARRAY_START ) {
-				throw new HibernateException( "Malformed nested collection, expected a JSON array: " + json );
+	private void readCollection(
+			NestedCollectionInitializerData data,
+			PersistentCollection<?> collection,
+			CollectionKey collectionKey) {
+		final var rowProcessingState = data.getRowProcessingState();
+		final var loadContexts = rowProcessingState.getSession().getPersistenceContextInternal().getLoadContexts();
+		if ( loadContexts.findLoadingCollectionEntry( collectionKey ) == null ) {
+			final var loadingEntry = new LoadingCollectionEntryImpl(
+					getCollectionAttributeMapping().getCollectionDescriptor(),
+					this,
+					collectionKey.getKey(),
+					collection
+			);
+			rowProcessingState.getJdbcValuesSourceProcessingState()
+					.registerLoadingCollection( collectionKey, loadingEntry );
+			final Object json = rowProcessingState.getJdbcValue( aggregateSelection );
+			if ( json != null ) {
+				final var elementRowProcessingState = data.elementRowProcessingState;
+				for ( var row : readRows( (String) json, rowProcessingState.getSession() ) ) {
+					elementRowProcessingState.setCurrentRow( row );
+					addElement( data.elementRowReader.readRow( elementRowProcessingState ), loadingEntry );
+				}
+				elementRowProcessingState.setCurrentRow( null );
 			}
-			final int count;
-			if ( counted ) {
-				if ( reader.next() != JsonDocumentItemType.NUMERIC_VALUE ) {
-					throw new HibernateException( "Malformed nested collection, expected the number of rows: " + json );
-				}
-				count = reader.getIntegerValue();
-				if ( reader.next() != JsonDocumentItemType.ARRAY_START ) {
-					throw new HibernateException( "Malformed nested collection, expected a JSON array: " + json );
-				}
-			}
-			else {
-				count = -1;
-			}
-			while ( reader.hasNext() ) {
-				final var item = reader.next();
-				if ( item == JsonDocumentItemType.ARRAY_END ) {
-					if ( counted ) {
-						if ( rows.size() != count ) {
-							throw new HibernateException(
-									"Nested collection was truncated, " + rows.size() + " of " + count
-											+ " rows were read, group_concat_max_len must be increased"
-							);
-						}
-						if ( reader.next() != JsonDocumentItemType.ARRAY_END ) {
-							throw new HibernateException(
-									"Malformed nested collection, expected the end of the JSON array: " + json
-							);
-						}
-					}
-					return rows;
-				}
-				else if ( item == JsonDocumentItemType.ARRAY_START ) {
-					rows.add( readRow( reader, adapter, options ) );
-				}
-				else {
-					throw new HibernateException( "Malformed nested collection, expected a JSON array per row: " + json );
-				}
-			}
-			throw new HibernateException( "Malformed nested collection, expected the end of the JSON array: " + json );
-		}
-		catch (SQLException e) {
-			throw new HibernateException( "Could not read nested collection: " + json, e );
 		}
 	}
 
-	private Object[] readRow(JsonDocumentReader reader, JsonValueJDBCTypeAdapter adapter, WrapperOptions options)
-			throws SQLException {
-		final var row = new Object[rowJdbcMappings.length];
-		for ( int i = 0; i < row.length; i++ ) {
-			final var jdbcMapping = rowJdbcMappings[i];
-			final var javaType = jdbcMapping.getJdbcJavaType();
-			final var jdbcType = jdbcMapping.getJdbcType();
-			row[i] = switch ( reader.next() ) {
-				case NULL_VALUE -> null;
-				case BOOLEAN_VALUE -> javaType.wrap( reader.getBooleanValue(), options );
-				case NUMERIC_VALUE -> adapter.fromNumericValue( javaType, jdbcType, reader, options );
-				case VALUE -> options.getJdbcTimeZone() != null
-						&& ( jdbcType instanceof TimestampJdbcType || jdbcType instanceof TimeJdbcType )
-						? javaType.wrap(
-								atJdbcTimeZone( jdbcType, reader.getStringValue(), options.getJdbcTimeZone() ),
-								options
-						)
-						: adapter.fromValue( javaType, jdbcType, reader, options );
-				default -> throw new HibernateException( "Malformed nested collection, unexpected JSON value in row" );
-			};
-		}
-		if ( reader.next() != JsonDocumentItemType.ARRAY_END ) {
-			throw new HibernateException( "Malformed nested collection, unexpected number of values in row" );
-		}
-		return row;
-	}
-
-	/**
-	 * Reads the local date time or time in the {@linkplain org.hibernate.cfg.JdbcSettings#JDBC_TIME_ZONE
-	 * JDBC time zone}, as {@link java.sql.ResultSet#getTimestamp(int, java.util.Calendar)} does.
-	 */
-	private static Object atJdbcTimeZone(JdbcType jdbcType, String value, TimeZone timeZone) {
-		final var zone = timeZone.toZoneId();
-		if ( jdbcType instanceof TimestampJdbcType ) {
-			final var local = JdbcTimestampJavaType.INSTANCE.fromEncodedString( value, 0, value.length() );
-			return Timestamp.from( local.toLocalDateTime().atZone( zone ).toInstant() );
-		}
-		else {
-			final var local = JdbcTimeJavaType.INSTANCE.fromEncodedString( value, 0, value.length() );
-			return new Time( LocalDate.EPOCH.atTime( local.toLocalTime() ).atZone( zone ).toInstant().toEpochMilli() );
-		}
-	}
-
-	/**
-	 * Drives the element initializers over one row of the nested collection, the way
-	 * {@code StandardRowReader} does over a row of the result set, and adds
-	 * the element to the loading collection.
-	 */
-	private void readElement(
-			Object[] row,
-			NestedCollectionRowProcessingState elementRowProcessingState,
-			LoadingCollectionEntryImpl loadingEntry) {
-		elementRowProcessingState.setCurrentRow( row );
-		for ( var initializer : elementRootInitializers ) {
-			initializer.resolveKey( initializer.getData( elementRowProcessingState ) );
-		}
-		for ( var initializer : elementInitializersInResolveOrder ) {
-			final var data = initializer.getData( elementRowProcessingState );
-			if ( data.getState() == State.KEY_RESOLVED ) {
-				initializer.resolveInstance( data );
-			}
-		}
-		for ( var initializer : elementInitializers ) {
-			final var data = initializer.getData( elementRowProcessingState );
-			if ( data.getState() == State.RESOLVED ) {
-				initializer.initializeInstance( data );
-			}
-		}
-		final Object element = elementAssembler.assemble( elementRowProcessingState );
-		final Object index = indexAssembler == null ? null : indexAssembler.assemble( elementRowProcessingState );
-		for ( var initializer : elementInitializers ) {
-			initializer.finishUpRow( initializer.getData( elementRowProcessingState ) );
-		}
+	private void addElement(Object[] elementAndIndex, LoadingCollectionEntryImpl loadingEntry) {
+		final Object element = elementAndIndex[0];
 		if ( element != null ) {
 			loadingEntry.load( loadingState -> {
 				if ( classification == CollectionClassification.LIST ) {
-					assert index != null;
-					final int position = (Integer) index - listIndexBase;
+					final int position = (Integer) elementAndIndex[1] - listIndexBase;
 					for ( int i = loadingState.size(); i <= position; i++ ) {
 						loadingState.add( null );
 					}
@@ -334,32 +301,143 @@ public class NestedCollectionInitializer
 	@Override
 	public void endLoading(NestedCollectionInitializerData data) {
 		super.endLoading( data );
-		for ( var initializer : elementInitializers ) {
-			final var elementData = initializer.getData( data.elementRowProcessingState );
-			if ( elementData != null ) {
-				initializer.endLoading( elementData );
+		data.elementRowReader.finishUp( data.elementRowProcessingState );
+	}
+
+	/**
+	 * Reads {@code [[1,"a",null],[2,"b",3]]}, or {@code [2,[[1,"a",null],[2,"b",3]]]} when
+	 * the number of rows is aggregated too, into rows of JDBC values.
+	 */
+	private List<Object[]> readRows(String json, WrapperOptions options) {
+		final var reader = new StringJsonDocumentReader( json );
+		final var adapter = JsonValueJDBCTypeAdapterFactory.getAdapter( reader, false );
+		final List<Object[]> rows = new ArrayList<>();
+		try {
+			expect( reader, JsonDocumentItemType.ARRAY_START, "an array" );
+			final int count;
+			if ( counted ) {
+				expect( reader, JsonDocumentItemType.NUMERIC_VALUE, "the number of rows" );
+				count = reader.getIntegerValue();
+				expect( reader, JsonDocumentItemType.ARRAY_START, "an array" );
 			}
+			else {
+				count = -1;
+			}
+			while ( reader.hasNext() ) {
+				final var item = reader.next();
+				if ( item == JsonDocumentItemType.ARRAY_END ) {
+					if ( counted ) {
+						if ( rows.size() != count ) {
+							throw new HibernateException(
+									"Nested collection '" + getCollectionAttributeMapping().getNavigableRole().getFullPath()
+											+ "' was truncated, " + rows.size() + " of " + count
+											+ " rows were read, group_concat_max_len must be increased"
+							);
+						}
+						expect( reader, JsonDocumentItemType.ARRAY_END, "the end of the array" );
+					}
+					return rows;
+				}
+				else if ( item == JsonDocumentItemType.ARRAY_START ) {
+					rows.add( readRow( reader, adapter, options ) );
+				}
+				else {
+					throw malformed( "an array for row " + rows.size() );
+				}
+			}
+			throw malformed( "the end of the array" );
+		}
+		catch (SQLException e) {
+			throw new HibernateException( "Could not read nested collection '"
+					+ getCollectionAttributeMapping().getNavigableRole().getFullPath() + "'", e );
 		}
 	}
 
-	@Override
-	public void initializeInstanceFromParent(Object parentInstance, NestedCollectionInitializerData data) {
-		final Object instance = getInitializedPart().getValue( parentInstance );
-		if ( instance == null ) {
-			setMissing( data );
+	private Object[] readRow(JsonDocumentReader reader, JsonValueJDBCTypeAdapter adapter, WrapperOptions options)
+			throws SQLException {
+		final var row = new Object[rowLength];
+		for ( int[] positions : valuesArrayPositions ) {
+			final var item = reader.next();
+			for ( int position : positions ) {
+				row[position] = readValue( item, reader, adapter, jdbcMappings[position], options );
+			}
 		}
-		else {
-			final var collection = getCollection( data, instance );
-			data.setState( State.INITIALIZED );
-			data.setCollectionInstance( collection );
-			withFetchOptions(
-					data.getRowProcessingState().getSession(),
-					() -> {
-						collection.forceInitialization();
-						return null;
-					}
-			);
+		if ( reader.next() != JsonDocumentItemType.ARRAY_END ) {
+			throw malformed( "the end of a row of " + valuesArrayPositions.length + " values" );
 		}
+		return row;
+	}
+
+	private Object readValue(
+			JsonDocumentItemType item,
+			JsonDocumentReader reader,
+			JsonValueJDBCTypeAdapter adapter,
+			JdbcMapping jdbcMapping,
+			WrapperOptions options)
+			throws SQLException {
+		final var javaType = jdbcMapping.getJdbcJavaType();
+		final var jdbcType = jdbcMapping.getJdbcType();
+		return switch ( item ) {
+			case NULL_VALUE -> null;
+			case BOOLEAN_VALUE -> javaType.wrap( reader.getBooleanValue(), options );
+			case NUMERIC_VALUE -> adapter.fromNumericValue( javaType, jdbcType, reader, options );
+			case VALUE -> switch ( jdbcType.getDefaultSqlTypeCode() ) {
+				// the database renders the local date or time, which
+				// is read just as the JDBC driver would read the column
+				case SqlTypes.TIMESTAMP -> javaType.wrap( timestamp( reader.getStringValue(), options ), options );
+				case SqlTypes.TIME -> javaType.wrap( time( reader.getStringValue(), options ), options );
+				case SqlTypes.DATE -> javaType.wrap( date( reader.getStringValue(), options ), options );
+				default -> adapter.fromValue( javaType, jdbcType, reader, options );
+			};
+			default -> throw malformed( "a value" );
+		};
+	}
+
+	/**
+	 * Reads a local date and time as {@link java.sql.ResultSet#getTimestamp(int)} does, or, given a
+	 * {@linkplain org.hibernate.cfg.JdbcSettings#JDBC_TIME_ZONE JDBC time zone}, as
+	 * {@link java.sql.ResultSet#getTimestamp(int, java.util.Calendar)} does.
+	 */
+	private static Timestamp timestamp(String value, WrapperOptions options) {
+		// some databases render a space instead of the T
+		final var localDateTime = LocalDateTime.parse( value.replace( ' ', 'T' ) );
+		final var timeZone = options.getJdbcTimeZone();
+		return timeZone == null
+				? Timestamp.valueOf( localDateTime )
+				: Timestamp.from( localDateTime.atZone( timeZone.toZoneId() ).toInstant() );
+	}
+
+	/**
+	 * Reads a local time, keeping its milliseconds, as {@link java.sql.ResultSet#getTime} does.
+	 */
+	private static Time time(String value, WrapperOptions options) {
+		final var timeZone = options.getJdbcTimeZone();
+		final var zone = timeZone == null ? ZoneId.systemDefault() : timeZone.toZoneId();
+		return new Time( LocalTime.parse( value ).atDate( LocalDate.EPOCH ).atZone( zone ).toInstant().toEpochMilli() );
+	}
+
+	/**
+	 * Reads a local date as {@link java.sql.ResultSet#getDate} does.
+	 */
+	private static Date date(String value, WrapperOptions options) {
+		final var localDate = LocalDate.parse( value );
+		final var timeZone = options.getJdbcTimeZone();
+		return timeZone == null
+				? Date.valueOf( localDate )
+				: new Date( localDate.atStartOfDay( timeZone.toZoneId() ).toInstant().toEpochMilli() );
+	}
+
+	private static void expect(JsonDocumentReader reader, JsonDocumentItemType expected, String description) {
+		if ( !reader.hasNext() || reader.next() != expected ) {
+			throw malformed( description );
+		}
+	}
+
+	/**
+	 * The JSON itself is not part of the message, since it contains the values of every element.
+	 */
+	private static HibernateException malformed(String expected) {
+		return new HibernateException( "Malformed nested collection, expected " + expected );
 	}
 
 	@Override

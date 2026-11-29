@@ -25,6 +25,7 @@ import org.hibernate.query.sqm.tree.spi.from.SqmFrom;
 import org.hibernate.spi.NavigablePath;
 import org.hibernate.sql.ast.spi.translation.Clause;
 import org.hibernate.sql.ast.spi.creation.FromClauseAccess;
+import org.hibernate.sql.ast.spi.creation.SimpleFromClauseAccessImpl;
 import org.hibernate.sql.ast.spi.creation.SqlAliasBaseGenerator;
 import org.hibernate.sql.ast.spi.creation.SqlAstCreationContext;
 import org.hibernate.sql.ast.spi.creation.SqlAstCreationState;
@@ -47,6 +48,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.Supplier;
 
 import static java.util.Collections.emptyList;
 
@@ -64,8 +66,9 @@ public class LoaderSqlAstCreationState
 	private final boolean forceIdentifierSelection;
 	private final LoadQueryInfluencers loadQueryInfluencers;
 	private final SqlAstCreationContext sf;
-	private final SqlAstQueryPartProcessingStateImpl processingState;
-	private final FromClauseAccess fromClauseAccess;
+	private SqlAstQueryPartProcessingStateImpl processingState;
+	private FromClauseAccess fromClauseAccess;
+	private int subqueryDepth;
 	private final LockOptions lockOptions;
 	private final FetchProcessor fetchProcessor;
 
@@ -201,6 +204,35 @@ public class LoaderSqlAstCreationState
 		final R result = action.apply( fetchParent );
 		processingState.setNestingFetchParent( nestingFetchParent );
 		return result;
+	}
+
+	@Nonnull
+	@Override
+	public <R> R withSubquery(@Nonnull QuerySpec subquery, @Nonnull Supplier<R> action) {
+		final var outerProcessingState = processingState;
+		final var outerFromClauseAccess = fromClauseAccess;
+		processingState = new SqlAstQueryPartProcessingStateImpl(
+				subquery,
+				outerProcessingState,
+				this,
+				() -> Clause.IRRELEVANT,
+				true
+		);
+		fromClauseAccess = new SimpleFromClauseAccessImpl( outerFromClauseAccess );
+		subqueryDepth++;
+		try {
+			return action.get();
+		}
+		finally {
+			subqueryDepth--;
+			processingState = outerProcessingState;
+			fromClauseAccess = outerFromClauseAccess;
+		}
+	}
+
+	@Override
+	public boolean isInSubquery() {
+		return subqueryDepth > 0;
 	}
 
 	@Override

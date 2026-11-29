@@ -383,7 +383,6 @@ import org.hibernate.sql.results.graph.EntityGraphTraversalState;
 import org.hibernate.sql.results.graph.Fetch;
 import org.hibernate.sql.results.graph.FetchParent;
 import org.hibernate.sql.results.graph.Fetchable;
-import org.hibernate.sql.results.graph.collection.internal.NestedCollectionFetch;
 import org.hibernate.sql.results.graph.entity.EntityResultGraphNode;
 import org.hibernate.sql.results.graph.instantiation.internal.DynamicInstantiation;
 import org.hibernate.sql.results.graph.internal.ImmutableFetchList;
@@ -497,6 +496,7 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 	private final EntityGraphTraversalState entityGraphTraversalState;
 
 	private int fetchDepth;
+	private int subqueryDepth;
 	private String currentBagRole;
 	private boolean resolvingCircularFetch;
 	private boolean deduplicateSelectionItems;
@@ -9271,8 +9271,8 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 				joined = false;
 			}
 
-			// the values of the element of a nested collection are read from the aggregated value, not from joins
-			if ( joined && NestedCollectionFetch.isNested( fetchParent ) ) {
+			// the rows of a subquery are the elements of a collection, a joined collection would repeat them
+			if ( joined && subqueryDepth > 0 && fetchable instanceof PluralAttributeMapping ) {
 				joined = false;
 			}
 
@@ -9409,17 +9409,33 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 		final var processingState = (SqlAstQueryPartProcessingStateImpl) getCurrentProcessingState();
 		final var nestingFetchParent = processingState.getNestingFetchParent();
 		processingState.setNestingFetchParent( fetchParent );
-		// the table groups of a nested collection belong to its subquery, keep them out of the outer query
-		final boolean nestedCollection = fetchParent instanceof NestedCollectionFetch;
-		if ( nestedCollection ) {
-			fromClauseIndexStack.push( new FromClauseIndex( getFromClauseIndex() ) );
-		}
 		final R result = action.apply( fetchParent );
-		if ( nestedCollection ) {
-			fromClauseIndexStack.pop();
-		}
 		processingState.setNestingFetchParent( nestingFetchParent );
 		return result;
+	}
+
+	@Override
+	public <R> R withSubquery(QuerySpec subquery, Supplier<R> action) {
+		pushProcessingState( new SqlAstQueryPartProcessingStateImpl(
+				subquery,
+				getCurrentProcessingState(),
+				this,
+				currentClauseStack::getCurrent,
+				true
+		) );
+		subqueryDepth++;
+		try {
+			return action.get();
+		}
+		finally {
+			subqueryDepth--;
+			popProcessingStateStack();
+		}
+	}
+
+	@Override
+	public boolean isInSubquery() {
+		return subqueryDepth > 0;
 	}
 
 	@Override

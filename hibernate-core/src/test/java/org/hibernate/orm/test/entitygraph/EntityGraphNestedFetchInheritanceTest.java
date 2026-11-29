@@ -33,8 +33,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * Checks {@link FetchMethod#NESTED} with inheritance, comparing with {@link FetchMethod#BY_ID}:
  * owners and elements in {@code SINGLE_TABLE}, {@code JOINED} and {@code TABLE_PER_CLASS}
- * hierarchies, and mapped superclasses. A collection of elements of an entity hierarchy is
- * fetched using a secondary select instead.
+ * hierarchies, and mapped superclasses.
  */
 @DomainModel(
 		annotatedClasses = {
@@ -164,7 +163,7 @@ class EntityGraphNestedFetchInheritanceTest {
 		assertThat( nested ).isEqualTo( expected );
 	}
 
-	// ~~~ the elements belong to an entity hierarchy: secondary select
+	// ~~~ the elements belong to an entity hierarchy: nested, with the tables and discriminator of the hierarchy in the subquery
 
 	@Test
 	void singleTableElements_BY_ID(SessionFactoryScope scope) {
@@ -201,8 +200,8 @@ class EntityGraphNestedFetchInheritanceTest {
 			final var graph = session.createEntityGraph( personType );
 			graph.addAttributeNode( "pets" ).addOption( method );
 			final Person person = session.find( graph, 1L );
-			// the row of a hierarchy has no fixed shape, so the elements are not fetched nested
-			assertNestedSql( false, scope );
+			assertNestedSql( method == FetchMethod.NESTED, scope );
+			scope.getCollectingStatementInspector().assertExecutedCount( method == FetchMethod.NESTED ? 1 : 2 );
 			final var pets = person.pets().stream().sorted( Comparator.comparing( Pet::id ) ).toList();
 			assertThat( pets ).hasSize( 2 );
 			assertThat( pets.get( 0 ) ).isInstanceOf( Dog.class );

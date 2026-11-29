@@ -1,6 +1,7 @@
 package org.hibernate.sql.results.graph;
 
 import java.util.function.Function;
+import java.util.function.Supplier;
 
 import org.hibernate.Incubating;
 import org.hibernate.engine.FetchTiming;
@@ -16,6 +17,7 @@ import org.hibernate.spi.EntityIdentifierNavigablePath;
 import org.hibernate.spi.NavigablePath;
 import org.hibernate.sql.ast.spi.creation.SqlAliasBaseManager;
 import org.hibernate.sql.ast.spi.creation.SqlAstCreationState;
+import org.hibernate.sql.ast.spi.query.select.QuerySpec;
 import org.hibernate.sql.results.graph.basic.BasicFetch;
 import org.hibernate.sql.results.graph.embeddable.EmbeddableResultGraphNode;
 import org.hibernate.sql.results.graph.entity.EntityResultGraphNode;
@@ -178,6 +180,33 @@ public interface DomainResultCreationState {
 	}
 
 	<R> R withNestedFetchParent(FetchParent fetchParent, Function<FetchParent, R> action);
+
+	/**
+	 * Perform the given action, typically the creation of fetches, in the scope of the
+	 * given correlated subquery of the current query. Within the action, every
+	 * {@link org.hibernate.sql.ast.spi.query.select.SqlSelection} is added to the
+	 * select clause of the subquery, and has a position in its select clause, every
+	 * table group is registered in a scope which is not visible to the current query,
+	 * and plural attributes are never joined.
+	 *
+	 * @throws UnsupportedOperationException if this creation state does not support it
+	 *
+	 * @see #isInSubquery()
+	 *
+	 * @since 8.1
+	 */
+	default <R> R withSubquery(QuerySpec subquery, Supplier<R> action) {
+		throw new UnsupportedOperationException( "Subqueries are not supported by " + getClass().getSimpleName() );
+	}
+
+	/**
+	 * Is the current action being performed {@linkplain #withSubquery in the scope of a subquery}?
+	 *
+	 * @since 8.1
+	 */
+	default boolean isInSubquery() {
+		return false;
+	}
 
 	boolean isResolvingCircularFetch();
 

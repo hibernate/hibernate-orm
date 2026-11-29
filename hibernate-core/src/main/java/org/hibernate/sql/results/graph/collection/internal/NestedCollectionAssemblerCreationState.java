@@ -1,8 +1,6 @@
 package org.hibernate.sql.results.graph.collection.internal;
 
-import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
 
@@ -14,13 +12,14 @@ import org.hibernate.sql.results.graph.FetchParent;
 import org.hibernate.sql.results.graph.Initializer;
 import org.hibernate.sql.results.graph.InitializerParent;
 import org.hibernate.sql.results.graph.InitializerProducer;
+import org.hibernate.sql.results.internal.InitializersList;
 
 /**
  * The {@link AssemblerCreationState} for the initializers of the element of a
  * {@linkplain NestedCollectionFetch nested collection}. These initializers are not
- * registered with the {@link org.hibernate.sql.results.spi.RowReader}, since
- * they are driven by the {@link NestedCollectionInitializer} once for every
- * row of the nested collection, and not once for every row of the result set.
+ * registered with the {@link org.hibernate.sql.results.spi.RowReader} of the result
+ * set, since they are driven by the row reader of the {@link NestedCollectionInitializer}
+ * once for every row of the nested collection, and not once for every row of the result set.
  * <p>
  * Their ids are negative, so that their data is never stored in the state
  * of the result set row.
@@ -30,19 +29,27 @@ import org.hibernate.sql.results.graph.InitializerProducer;
 class NestedCollectionAssemblerCreationState implements AssemblerCreationState {
 	private final AssemblerCreationState delegate;
 	private final Map<NavigablePath, Initializer<?>> initializersByPath = new HashMap<>();
-	private final List<Initializer<?>> initializers = new ArrayList<>();
-	private int nextInitializerId = -1;
+	private final InitializersList.Builder initializers = new InitializersList.Builder();
+	private int initializerCount;
 
 	NestedCollectionAssemblerCreationState(AssemblerCreationState delegate) {
 		this.delegate = delegate;
 	}
 
-	static boolean isElementInitializerId(int initializerId) {
-		return initializerId < 0;
+	/**
+	 * The index of the data of the element initializer with the given id, or -1
+	 * if it is not an element initializer.
+	 */
+	static int elementInitializerIndex(int initializerId) {
+		return initializerId < 0 ? -initializerId - 1 : -1;
 	}
 
-	List<Initializer<?>> getInitializers() {
-		return initializers;
+	InitializersList buildInitializersList() {
+		return initializers.build();
+	}
+
+	int getInitializerCount() {
+		return initializerCount;
 	}
 
 	@Override
@@ -57,7 +64,7 @@ class NestedCollectionAssemblerCreationState implements AssemblerCreationState {
 
 	@Override
 	public int acquireInitializerId() {
-		return nextInitializerId--;
+		return -++initializerCount;
 	}
 
 	@Override
@@ -83,7 +90,7 @@ class NestedCollectionAssemblerCreationState implements AssemblerCreationState {
 
 	private Initializer<?> register(NavigablePath navigablePath, Initializer<?> initializer) {
 		initializersByPath.put( navigablePath, initializer );
-		initializers.add( initializer );
+		initializers.addInitializer( initializer );
 		return initializer;
 	}
 

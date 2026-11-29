@@ -246,7 +246,7 @@ class EntityGraphNestedFetchTest {
 	}
 
 	@Test
-	void subgraphOfElementUsesSelect(SessionFactoryScope scope) {
+	void subgraphOfElementIsJoinedInSubquery(SessionFactoryScope scope) {
 		final var inspector = scope.getCollectingStatementInspector();
 
 		scope.inTransaction( session -> {
@@ -255,9 +255,9 @@ class EntityGraphNestedFetchTest {
 			graph.addElementSubgraph( Author_.books ).addAttributeNode( Book_.publisher );
 			final var author = session.find( graph, 1L );
 
-			// the publisher is not joined into the subquery, but fetched by a secondary select
-			inspector.assertExecutedCount( 2 );
-			inspector.assertNumberOfJoins( 0, 0 );
+			// the publisher is joined in the subquery, and its columns are part of the nested row
+			inspector.assertExecutedCount( 1 );
+			inspector.assertNumberOfJoins( 0, 1 );
 			final var book = author.books.get( 1 );
 			assertThat( Hibernate.isInitialized( book.publisher ) ).isTrue();
 			assertThat( book.publisher.name ).isEqualTo( "Manning" );

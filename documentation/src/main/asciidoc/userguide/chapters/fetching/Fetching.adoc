@@ -571,12 +571,13 @@ In the following situations, the collection is fetched using a secondary select 
 * the dialect does not support it, see `Dialect.supportsNestedCollectionFetch()`,
 * the collection is a `Map`, an id bag, or an array,
 * the collection has a join table, that is, a many-to-many association, or a one-to-many association without `@JoinColumn`,
-* the element entity belongs to an inheritance hierarchy, is mapped to more than one table, or has a formula,
-* the element has a to-one association, possibly inside an embeddable, whose target is restricted by `@SQLRestriction` or an enabled filter,
-* a column of the element has a type without a reliable JSON representation, for example, a binary, LOB, UUID, JSON, array, or time zone aware type, or
+* a value read for the element has a type without a reliable JSON representation, for example, a binary, LOB, UUID, JSON, array, or time zone aware type,
+  or a type with its own JDBC extraction, for example, a `UserType` or a row id, or
 * the collection belongs to the element of another collection fetched using `NESTED`.
 
-Associations belonging to the element are never joined: when they are fetched eagerly, by their mapping or by a subgraph, they are fetched using a secondary select.
+The subquery selects the element just as the query of the collection would: it may join the tables of an entity hierarchy, secondary tables, and the targets of to-one associations.
+A to-one association of the element which is fetched using a join, by its mapping or by a subgraph, is joined in the subquery.
+A collection belonging to the element is never joined, and is fetched using a secondary select.
 On MySQL and MariaDB, the aggregated value is limited by `group_concat_max_len`, which might need to be increased: a collection whose aggregated value is truncated is not loaded, and an exception is thrown.
 
 These options refine the plan but remain subject to the applicable loading operation and mapping constraints.

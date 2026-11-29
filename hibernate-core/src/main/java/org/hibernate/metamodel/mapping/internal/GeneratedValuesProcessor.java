@@ -31,6 +31,8 @@ import org.hibernate.sql.results.internal.RowTransformerArrayImpl;
 import java.util.ArrayList;
 import java.util.List;
 
+import static org.hibernate.bytecode.enhance.spi.LazyPropertyInitializer.UNFETCHED_PROPERTY;
+import static org.hibernate.generator.values.internal.GeneratedValuesHelper.copyGeneratedValue;
 import static org.hibernate.internal.util.NullnessUtil.castNonNull;
 import static org.hibernate.sql.results.spi.ListResultsConsumer.UniqueSemantic.FILTER;
 
@@ -216,11 +218,19 @@ public class GeneratedValuesProcessor {
 		for ( int i = 0; i < generatedValuesToSelect.size(); i++ ) {
 			final var attribute = generatedValuesToSelect.get( i );
 			final int position = attribute.getStateArrayPosition();
+			final var type = propertyTypes[position];
+			final var accessor =
+					castNonNull( attribute.getAttributeMetadata() ).getPropertyAccess().getPropertyValueAccessor();
 			final Object generatedValue = selectionResults[i];
-			castNonNull( attribute.getAttributeMetadata() ).getPropertyAccess().getPropertyValueAccessor()
-					.set( entity, generatedValue );
+			// keep the entity's own instance of a mutable value (an embeddable),
+			// without reading an attribute which is not yet fetched
+			final Object value =
+					type.isMutable() && state[position] != UNFETCHED_PROPERTY
+							? copyGeneratedValue( type, generatedValue, accessor.get( entity ), entity, session )
+							: generatedValue;
+			accessor.set( entity, value );
 			// the snapshot must not share a mutable value (an embeddable) with the entity
-			state[position] = propertyTypes[position].deepCopy( generatedValue, factory );
+			state[position] = type.deepCopy( value, factory );
 		}
 	}
 

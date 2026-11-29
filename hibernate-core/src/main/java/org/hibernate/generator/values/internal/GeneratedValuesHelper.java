@@ -4,7 +4,10 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.List;
+
+import jakarta.annotation.Nullable;
 
 import org.hibernate.HibernateException;
 import org.hibernate.Internal;
@@ -41,6 +44,7 @@ import org.hibernate.sql.results.jdbc.internal.JdbcValuesSourceProcessingStateSt
 import org.hibernate.sql.results.jdbc.spi.JdbcValuesMappingProducer;
 import org.hibernate.sql.results.spi.ListResultsConsumer;
 import org.hibernate.sql.results.spi.RowReader;
+import org.hibernate.type.Type;
 
 import static java.util.Collections.unmodifiableList;
 import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
@@ -49,6 +53,7 @@ import static org.hibernate.pretty.MessageHelper.infoString;
 import static org.hibernate.sql.spi.mutation.MutationType.INSERT;
 import static org.hibernate.sql.spi.mutation.MutationType.UPDATE;
 import static org.hibernate.sql.results.jdbc.spi.JdbcValuesSourceProcessingOptions.NO_OPTIONS;
+import static org.hibernate.type.ForeignKeyDirection.FROM_PARENT;
 
 /**
  * Factory and helper methods for {@link GeneratedValuesMutationDelegate} framework.
@@ -478,5 +483,25 @@ public class GeneratedValuesHelper {
 						? identifierTable.getInsertDetails()
 						: identifierTable.getUpdateDetails();
 		return mutationDetails.getCustomSql() == null;
+	}
+
+	/**
+	 * Copy a generated value of a mutable attribute, for example an embeddable,
+	 * into the instance the entity already holds, so that references to that
+	 * instance remain valid. Only values mapped to columns of the entity are
+	 * copied, leaving collections and inverse associations of an embeddable
+	 * as they are.
+	 *
+	 * @return the value to assign to the attribute of the entity
+	 */
+	public static @Nullable Object copyGeneratedValue(
+			Type type,
+			@Nullable Object generatedValue,
+			@Nullable Object currentValue,
+			Object entity,
+			SharedSessionContractImplementor session) {
+		return currentValue == null
+				? generatedValue
+				: type.replace( generatedValue, currentValue, session, entity, new IdentityHashMap<>(), FROM_PARENT );
 	}
 }

@@ -65,7 +65,8 @@ public class AuditChangeSet<E, C> {
 	/// Add or merge a collection audit change.
 	///
 	/// Preserve the first snapshot, but retain the last wrapper and writer. Sessions
-	/// sharing a transaction may flush distinct wrappers for the same collection.
+	/// sharing a transaction may flush distinct wrappers for the same collection,
+	/// and a later removal must supersede an earlier update.
 	public void addCollectionChange(
 			CollectionPersister collectionPersister,
 			PersistentCollection<?> collection,

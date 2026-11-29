@@ -149,7 +149,6 @@ include 'local-build-asciidoctor-extensions'
 
 include 'documentation'
 include 'release'
-include 'reporting'
 
 include 'hibernate-jfr'
 

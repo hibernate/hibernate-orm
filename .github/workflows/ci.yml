@@ -123,5 +123,4 @@ jobs:
           { "name": "Oracle 26ai RAC (Test Pilot)",
             "rdbms": "base-database-service-26ai-rac" }
         ]
-      run-sonar: true
     secrets: inherit

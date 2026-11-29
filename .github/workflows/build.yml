@@ -60,11 +60,6 @@ on:
         type: boolean
         required: false
         default: true
-      run-sonar:
-        description: 'Whether to prepare a Sonar coverage bundle after tests'
-        type: boolean
-        required: false
-        default: false
 
 defaults:
   run:
@@ -158,15 +153,6 @@ jobs:
         with:
           name: build-scan-data-initial
           path: ~/.gradle/build-scan-data
-      - name: Store build results
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: build-compilation-data
-          retention-days: 1
-          path: |
-            ./**/target/resources/
-            ./**/target/classes/
-            ./**/target/generated/
       - name: Upload docs preview
         uses: hibernate/.github/actions/build-docs-preview@709cd8c0127dfa8918b6845cf476e72d2c2a04a8 # main
         with:
@@ -359,14 +345,6 @@ jobs:
         with:
           name: build-scan-data-${{ env.ENTRY_LABEL }}
           path: ~/.gradle/build-scan-data
-      - name: Store coverage report
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: ${{ !cancelled() && matrix.coverage != false }}
-        with:
-          name: build-coverage-data-${{ env.ENTRY_LABEL }}
-          retention-days: 1
-          path: |
-            ./**/target/jacoco/*.exec
       - name: Upload test reports (if Gradle failed)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
@@ -480,13 +458,6 @@ jobs:
         with:
           name: build-scan-data-${{ matrix.rdbms }}
           path: ~/.gradle/build-scan-data
-      - name: Store coverage report
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: build-coverage-data-${{ matrix.rdbms }}
-          retention-days: 1
-          path: |
-            ./**/target/jacoco/*.exec
       - name: Upload test reports (if Gradle failed)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
@@ -554,82 +525,3 @@ jobs:
             ./**/target/reports/tests/
       - name: Omit produced artifacts from build cache
         run: ./ci/before-cache.sh
-
-  # Merges JaCoCo reports from all test jobs and the initial build into a single
-  # artifact for the Sonar scanner (run separately by the calling workflow).
-  prepare-sonar-bundle:
-    name: Prepare build bundle for Sonar scanner
-    needs: test
-    if: >-
-      inputs.run-sonar
-      && always() && !cancelled()
-      && needs.test.result != 'cancelled'
-    runs-on: ubuntu-slim
-    timeout-minutes: 30
-    permissions:
-      contents: read
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Set up Gradle JDK
-        uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
-        with:
-          java-version: ${{ env.GRADLE_JAVA_VERSION }}
-          distribution: 'temurin'
-
-      - name: Restore local Gradle repository
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.m2/repository/
-            ~/.m2/wrapper/
-            ~/.gradle/caches/modules-2/
-            ~/.gradle/wrapper/
-          key: gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties', '**/libs.versions.toml') }}
-          restore-keys: |
-            gradle-${{ runner.os }}-
-
-      # The build cache + compiled classes are needed so that Gradle can resolve
-      # task dependencies for mergeCodeCoverageReport without recompiling.
-      - name: Download build cache
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # 8.0.2
-        with:
-          name: gradle-build-cache
-      - name: Extract build cache
-        run: |
-          tar -xzf gradle-build-cache.tgz -C ~
-          rm gradle-build-cache.tgz
-
-      - name: Download compilation results
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # 8.0.2
-        with:
-          name: build-compilation-data
-          path: .
-        continue-on-error: true
-
-      - name: Download coverage reports
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # 8.0.2
-        with:
-          pattern: build-coverage-data*
-          path: .
-          merge-multiple: 'true'
-        continue-on-error: true
-
-      - name: Merge Jacoco Reports
-        run: |
-          read -ra common_gradle_args <<< "$COMMON_GRADLE_ARGS"
-          ./gradlew "${common_gradle_args[@]}" mergeCodeCoverageReport copyDependenciesSonar --no-parallel
-
-      - name: Store build info for Sonar scanning
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: build-results-data
-          retention-days: 1
-          path: |
-            ./**/target/jacoco/*.exec
-            ./**/target/classes/
-            ./**/target/generated/
-            ./**/target/resources/
-            ./**/target/reports/
-            ./**/target/sonar-dependencies/

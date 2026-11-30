@@ -14,6 +14,7 @@ import org.hibernate.sql.exec.spi.JdbcSelect;
 import org.hibernate.sql.results.internal.ResultsHelper;
 import org.hibernate.sql.results.jdbc.internal.DeferredResultSetAccess;
 import org.hibernate.sql.results.jdbc.internal.ResultSetAccess;
+import org.hibernate.sql.results.jdbc.internal.StandardJdbcValuesMapping;
 import org.hibernate.sql.results.jdbc.spi.JdbcValues;
 import org.hibernate.sql.results.jdbc.spi.JdbcValuesSourceProcessingOptions;
 import org.hibernate.sql.results.jdbc.spi.JdbcValuesSourceProcessingState;
@@ -111,6 +112,7 @@ class JdbcSelectFailureCleanupTest {
 		when( select.createActionExecution() ).thenReturn( runner );
 		doThrow( original ).when( runner ).performPostActions( eq( true ), any(), any(), any(), isNull() );
 		final var values = mock( JdbcValues.class );
+		when( values.getValuesMapping() ).thenReturn( new StandardJdbcValuesMapping( List.of(), List.of() ) );
 		final RowReader<Object[]> reader = mock( RowReader.class );
 		final ResultsConsumer<Object, Object[]> consumer = new ResultsConsumer<>() {
 			@Override public boolean canResultsBeCached() { return false; }
@@ -184,6 +186,7 @@ class JdbcSelectFailureCleanupTest {
 		when( select.createActionExecution() ).thenReturn( JdbcActionExecution.fromActions( null,
 				new org.hibernate.sql.exec.spi.PostAction[] { restore, acquire } ) );
 		final var values = mock( JdbcValues.class );
+		when( values.getValuesMapping() ).thenReturn( new StandardJdbcValuesMapping( List.of(), List.of() ) );
 		final RowReader<Object[]> reader = mock( RowReader.class );
 		final Object raw = new Object();
 		final Object finalized = new Object();

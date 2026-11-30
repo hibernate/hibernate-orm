@@ -21,17 +21,19 @@ import java.sql.SQLXML;
 import java.sql.Statement;
 import java.sql.Time;
 import java.sql.Timestamp;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
-import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeFormatterBuilder;
 import java.time.format.DateTimeParseException;
 import java.time.temporal.TemporalAccessor;
 import java.time.temporal.TemporalQueries;
 import java.util.Calendar;
+import java.util.GregorianCalendar;
 import java.util.Map;
+import java.util.TimeZone;
 
 import jakarta.annotation.Nullable;
 import org.hibernate.type.SqlTypes;
@@ -77,14 +79,18 @@ import static org.hibernate.type.SqlTypes.isNumericOrDecimal;
  * returns, since drivers disagree on how a fraction is rounded. {@code getObject(int)} returns
  * the object JDBC specifies for the SQL type of the column, except for a {@code TINYINT},
  * {@code SMALLINT}, {@code DATE}, or {@code TIMESTAMP}, for which drivers return objects of
- * different classes, and
- * {@code getObject(int, Class)} returns what the getter of the given class returns, or a
- * {@link LocalDate}, {@link LocalTime}, or {@link LocalDateTime}. A date, time, or timestamp is the local date or time held by the
- * column, and is interpreted in the default time zone, or in the time zone of a given
- * {@link Calendar}.
+ * different classes, and {@code getObject(int, Class)} returns what the getter of the given
+ * class returns, or a {@link LocalDate}, {@link LocalTime}, or {@link LocalDateTime}.
  * <p>
- * Any other access is refused with a {@link SQLFeatureNotSupportedException}, instead of
- * returning a value a JDBC driver might not have returned.
+ * A date, time, or timestamp is the local date or time held by the column, and is interpreted
+ * in the default time zone, or in the time zone of a given {@link Calendar}. A {@link Date} or
+ * {@link Timestamp} is returned only if the calendar of {@code java.sql} and {@code java.time}
+ * read it as the same date and time, since a driver uses one or the other: not for a date
+ * before 1582, nor before the time zone adopted a standard time, which is before 1900.
+ * <p>
+ * Any other access is refused with a {@link SQLFeatureNotSupportedException}, and any other
+ * value with a {@link SQLDataException}, instead of returning a value a JDBC driver might not
+ * have returned.
  *
  * @since 8.1
  */
@@ -103,7 +109,7 @@ public class JsonArrayResultSet implements ResultSet {
 
 	private final JsonDocumentReader reader;
 	private final int[] columnTypes;
-	// each a String, a Boolean, a BigDecimal, or null
+	// each a String, a Boolean, a JsonNumber, or null
 	private final Object[] row;
 	private int rowNumber;
 	private boolean onRow;
@@ -159,6 +165,13 @@ public class JsonArrayResultSet implements ResultSet {
 		};
 	}
 
+	/**
+	 * The text of a JSON number, which the getter reading it parses as the type it
+	 * returns. A {@link BigDecimal} has no negative zero, for example.
+	 */
+	private record JsonNumber(String text) {
+	}
+
 	private static boolean isBoolean(int type) {
 		return type == SqlTypes.BOOLEAN || type == SqlTypes.BIT;
 	}
@@ -168,10 +181,15 @@ public class JsonArrayResultSet implements ResultSet {
 	}
 
 	private JsonDocumentItemType nextItem() throws SQLException {
-		if ( !reader.hasNext() ) {
-			throw malformed( "the end of the array of rows" );
+		try {
+			if ( reader.hasNext() ) {
+				return reader.next();
+			}
 		}
-		return reader.next();
+		catch (RuntimeException e) {
+			throw malformed( e );
+		}
+		throw malformed( "the end of the array of rows" );
 	}
 
 	private SQLException malformed(String expected) {
@@ -179,33 +197,47 @@ public class JsonArrayResultSet implements ResultSet {
 		return new SQLException( "Malformed JSON array of rows, expected " + expected + " after row " + rowNumber );
 	}
 
+	/**
+	 * The reader reports a document it can't read, for example, a truncated one, by an unchecked
+	 * exception, which is not the cause, since its message might hold a value of the document.
+	 */
+	private SQLException malformed(RuntimeException readerException) {
+		return malformed( "well-formed JSON (" + readerException.getClass().getSimpleName() + ")" );
+	}
+
 	@Override
 	public boolean next() throws SQLException {
-		final var item = nextItem();
-		if ( item == JsonDocumentItemType.ARRAY_END ) {
-			onRow = false;
+		onRow = false;
+		final var start = nextItem();
+		if ( start == JsonDocumentItemType.ARRAY_END ) {
 			return false;
 		}
-		else if ( item != JsonDocumentItemType.ARRAY_START ) {
+		else if ( start != JsonDocumentItemType.ARRAY_START ) {
 			throw malformed( "a row" );
 		}
 		int column = 0;
 		while ( true ) {
-			final Object value;
-			switch ( nextItem() ) {
-				case NULL_VALUE -> value = null;
-				case BOOLEAN_VALUE -> value = reader.getBooleanValue();
-				case NUMERIC_VALUE -> value = reader.getBigDecimalValue();
-				case VALUE -> value = reader.getStringValue();
-				case ARRAY_END -> {
-					if ( column != row.length ) {
-						throw malformed( "a row of " + row.length + " columns" );
-					}
-					rowNumber++;
-					onRow = true;
-					return true;
+			final var item = nextItem();
+			if ( item == JsonDocumentItemType.ARRAY_END ) {
+				if ( column != row.length ) {
+					throw malformed( "a row of " + row.length + " columns" );
 				}
-				default -> throw malformed( "a column value" );
+				rowNumber++;
+				onRow = true;
+				return true;
+			}
+			final Object value;
+			try {
+				value = switch ( item ) {
+					case NULL_VALUE -> null;
+					case BOOLEAN_VALUE -> reader.getBooleanValue();
+					case NUMERIC_VALUE -> new JsonNumber( reader.getStringValue() );
+					case VALUE -> reader.getStringValue();
+					default -> throw malformed( "a column value" );
+				};
+			}
+			catch (RuntimeException e) {
+				throw malformed( e );
 			}
 			if ( column == row.length ) {
 				throw malformed( "a row of " + row.length + " columns" );
@@ -234,6 +266,15 @@ public class JsonArrayResultSet implements ResultSet {
 		return new SQLFeatureNotSupportedException( getter + "() is not supported for column " + columnIndex
 				+ " of type " + JdbcTypeNameMapper.getTypeName( type( columnIndex ) )
 				+ " by a result set of JSON rows" );
+	}
+
+	private static BigDecimal decimal(JsonNumber number, int columnIndex) throws SQLException {
+		try {
+			return new BigDecimal( number.text() );
+		}
+		catch (NumberFormatException e) {
+			throw invalid( "a number", columnIndex );
+		}
 	}
 
 	private static SQLException invalid(String type, int columnIndex) {
@@ -265,8 +306,8 @@ public class JsonArrayResultSet implements ResultSet {
 		else if ( value instanceof String string && isCharacter( type ) ) {
 			return string;
 		}
-		else if ( value instanceof BigDecimal number && isIntegral( type ) ) {
-			return number.toPlainString();
+		else if ( value instanceof JsonNumber number && isIntegral( type ) ) {
+			return decimal( number, columnIndex ).toPlainString();
 		}
 		else {
 			throw invalid( isCharacter( type ) ? "a string" : "a number", columnIndex );
@@ -293,10 +334,10 @@ public class JsonArrayResultSet implements ResultSet {
 		else if ( value instanceof Boolean bool ) {
 			return bool;
 		}
-		else if ( value instanceof BigDecimal number && number.signum() == 0 ) {
+		else if ( value instanceof JsonNumber number && decimal( number, columnIndex ).signum() == 0 ) {
 			return false;
 		}
-		else if ( value instanceof BigDecimal number && number.compareTo( BigDecimal.ONE ) == 0 ) {
+		else if ( value instanceof JsonNumber number && decimal( number, columnIndex ).compareTo( BigDecimal.ONE ) == 0 ) {
 			return true;
 		}
 		else {
@@ -319,8 +360,8 @@ public class JsonArrayResultSet implements ResultSet {
 		else if ( value instanceof Boolean bool ) {
 			return bool ? BigDecimal.ONE : BigDecimal.ZERO;
 		}
-		else if ( value instanceof BigDecimal number ) {
-			return number;
+		else if ( value instanceof JsonNumber number ) {
+			return decimal( number, columnIndex );
 		}
 		else {
 			throw invalid( "a number", columnIndex );
@@ -381,8 +422,8 @@ public class JsonArrayResultSet implements ResultSet {
 		else if ( value == null ) {
 			return null;
 		}
-		else if ( value instanceof BigDecimal number ) {
-			return number;
+		else if ( value instanceof JsonNumber number ) {
+			return decimal( number, columnIndex );
 		}
 		else {
 			throw invalid( "a number", columnIndex );
@@ -390,10 +431,10 @@ public class JsonArrayResultSet implements ResultSet {
 	}
 
 	/**
-	 * A number of the column, if it has the given floating point type, or an exact numeric
-	 * type. A non-finite number is rendered as a string.
+	 * The text of the number of the column, if it has the given floating point type, or an
+	 * exact numeric type. A number which isn't finite is rendered as a string.
 	 */
-	private @Nullable Object floatingPoint(String getter, int columnIndex, boolean ofType) throws SQLException {
+	private @Nullable String floatingPoint(String getter, int columnIndex, boolean ofType) throws SQLException {
 		final Object value = value( columnIndex );
 		final int type = type( columnIndex );
 		if ( !ofType && !isIntegral( type ) && !isNumericOrDecimal( type ) ) {
@@ -402,8 +443,11 @@ public class JsonArrayResultSet implements ResultSet {
 		else if ( value == null ) {
 			return null;
 		}
-		else if ( value instanceof BigDecimal || value instanceof String && isFloatOrRealOrDouble( type ) ) {
-			return value;
+		else if ( value instanceof JsonNumber number ) {
+			return number.text();
+		}
+		else if ( value instanceof String string && isFloatOrRealOrDouble( type ) ) {
+			return string;
 		}
 		else {
 			throw invalid( "a number", columnIndex );
@@ -413,12 +457,11 @@ public class JsonArrayResultSet implements ResultSet {
 	@Override
 	public float getFloat(int columnIndex) throws SQLException {
 		final int type = type( columnIndex );
-		final Object value =
+		final String number =
 				floatingPoint( "getFloat", columnIndex, type == SqlTypes.REAL || type == SqlTypes.FLOAT );
 		try {
-			return value == null ? 0
-					: value instanceof BigDecimal number ? number.floatValue()
-					: Float.parseFloat( value.toString() );
+			// keeps the sign of a zero
+			return number == null ? 0 : Float.parseFloat( number );
 		}
 		catch (NumberFormatException e) {
 			throw invalid( "a float", columnIndex );
@@ -427,11 +470,9 @@ public class JsonArrayResultSet implements ResultSet {
 
 	@Override
 	public double getDouble(int columnIndex) throws SQLException {
-		final Object value = floatingPoint( "getDouble", columnIndex, type( columnIndex ) == SqlTypes.DOUBLE );
+		final String number = floatingPoint( "getDouble", columnIndex, type( columnIndex ) == SqlTypes.DOUBLE );
 		try {
-			return value == null ? 0
-					: value instanceof BigDecimal number ? number.doubleValue()
-					: Double.parseDouble( value.toString() );
+			return number == null ? 0 : Double.parseDouble( number );
 		}
 		catch (NumberFormatException e) {
 			throw invalid( "a double", columnIndex );
@@ -479,8 +520,40 @@ public class JsonArrayResultSet implements ResultSet {
 		return LocalDateTime.of( date( dateAndTime, columnIndex ), time == null ? LocalTime.MIDNIGHT : time );
 	}
 
-	private static ZoneId zone(@Nullable Calendar calendar) {
-		return calendar == null ? ZoneId.systemDefault() : calendar.getTimeZone().toZoneId();
+	/**
+	 * The instant, in milliseconds, of the given local date and time in the default time zone,
+	 * or in the time zone of the given calendar, according to the calendar of {@code java.sql},
+	 * which has Julian dates before 1582, and no local mean time.
+	 * <p>
+	 * A JDBC driver computes the instant this way, or using {@code java.time}. So drivers
+	 * disagree on a date and time which {@code java.time} doesn't read back from this instant,
+	 * and it is refused. In a gap or overlap of the time zone, the two read the same date and
+	 * time. But for a time repeated in an overlap, this is the instant of the second, where
+	 * a driver using {@code java.time} returns the first.
+	 */
+	private static long epochMillis(LocalDateTime dateTime, @Nullable Calendar calendar, int columnIndex)
+			throws SQLException {
+		final var timeZone = calendar == null ? TimeZone.getDefault() : calendar.getTimeZone();
+		final var legacyCalendar = new GregorianCalendar( timeZone );
+		legacyCalendar.clear();
+		legacyCalendar.set(
+				dateTime.getYear(),
+				dateTime.getMonthValue() - 1,
+				dateTime.getDayOfMonth(),
+				dateTime.getHour(),
+				dateTime.getMinute(),
+				dateTime.getSecond()
+		);
+		final long millis = legacyCalendar.getTimeInMillis();
+		final var zone = timeZone.toZoneId();
+		final var readBack = Instant.ofEpochMilli( millis ).atZone( zone ).toLocalDateTime();
+		if ( !readBack.equals( dateTime.withNano( 0 ).atZone( zone ).toLocalDateTime() ) ) {
+			// the value is not part of the message
+			throw new SQLDataException( "The value of column " + columnIndex
+					+ " is a date on which JDBC drivers disagree, being before 1582,"
+					+ " or before the time zone had a standard time" );
+		}
+		return millis;
 	}
 
 	private @Nullable LocalDate localDate(String getter, int columnIndex) throws SQLException {
@@ -507,12 +580,7 @@ public class JsonArrayResultSet implements ResultSet {
 	@Override
 	public Date getDate(int columnIndex, @Nullable Calendar calendar) throws SQLException {
 		final var date = localDate( "getDate", columnIndex );
-		if ( date == null ) {
-			return null;
-		}
-		return calendar == null
-				? Date.valueOf( date )
-				: new Date( date.atStartOfDay( zone( calendar ) ).toInstant().toEpochMilli() );
+		return date == null ? null : new Date( epochMillis( date.atStartOfDay(), calendar, columnIndex ) );
 	}
 
 	@Override
@@ -525,7 +593,8 @@ public class JsonArrayResultSet implements ResultSet {
 		final var time = localTime( "getTime", columnIndex );
 		// unlike Time.valueOf(), this keeps the milliseconds
 		return time == null ? null
-				: new Time( time.atDate( LocalDate.EPOCH ).atZone( zone( calendar ) ).toInstant().toEpochMilli() );
+				: new Time( epochMillis( time.atDate( LocalDate.EPOCH ), calendar, columnIndex )
+						+ time.getNano() / 1_000_000 );
 	}
 
 	@Override
@@ -539,9 +608,9 @@ public class JsonArrayResultSet implements ResultSet {
 		if ( dateTime == null ) {
 			return null;
 		}
-		return calendar == null
-				? Timestamp.valueOf( dateTime )
-				: Timestamp.from( dateTime.atZone( zone( calendar ) ).toInstant() );
+		final var timestamp = new Timestamp( epochMillis( dateTime, calendar, columnIndex ) );
+		timestamp.setNanos( dateTime.getNano() );
+		return timestamp;
 	}
 
 	// ~~~ objects

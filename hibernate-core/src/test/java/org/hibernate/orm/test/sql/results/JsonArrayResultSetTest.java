@@ -8,9 +8,12 @@ import java.sql.SQLFeatureNotSupportedException;
 import java.sql.Time;
 import java.sql.Timestamp;
 import java.sql.Types;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.util.Calendar;
+import java.util.TimeZone;
 
 import org.hibernate.sql.results.jdbc.internal.JsonArrayResultSet;
 import org.hibernate.testing.orm.junit.BaseUnitTest;
@@ -172,6 +175,91 @@ class JsonArrayResultSetTest {
 		final var row = row( "[[\"NaN\",\"-Infinity\"]]", Types.DOUBLE, Types.REAL );
 		assertThat( row.getDouble( 1 ) ).isNaN();
 		assertThat( row.getFloat( 2 ) ).isEqualTo( Float.NEGATIVE_INFINITY );
+	}
+
+	@Test
+	void negativeZero() throws SQLException {
+		final var row = row( "[[-0,-0.0,0,-0]]", Types.DOUBLE, Types.REAL, Types.DOUBLE, Types.BIGINT );
+		// the sign of a zero is kept, as it is by a driver
+		assertThat( row.getDouble( 1 ) ).isEqualTo( -0.0d );
+		assertThat( row.getObject( 1 ) ).isEqualTo( -0.0d );
+		assertThat( row.getFloat( 2 ) ).isEqualTo( -0.0f );
+		assertThat( row.getDouble( 3 ) ).isEqualTo( 0.0d );
+		assertThat( row.getLong( 4 ) ).isZero();
+	}
+
+	@Test
+	void datesOnWhichTheCalendarsDisagreeAreRefused() throws SQLException {
+		final var tokyo = Calendar.getInstance( TimeZone.getTimeZone( "Asia/Tokyo" ) );
+		final var utc = Calendar.getInstance( TimeZone.getTimeZone( "UTC" ) );
+		final var row = row(
+				"[[\"1500-03-01\",\"1500-03-01T12:00:00\",\"1850-06-15T12:00:00\",\"1895-03-01T10:00:00\",\"12:34:56\"]]",
+				Types.DATE, Types.TIMESTAMP, Types.TIMESTAMP, Types.TIMESTAMP, Types.TIME
+		);
+		// before 1582, the calendar of java.sql is the Julian calendar, in every time zone
+		for ( var refused : new Refused[] {
+				() -> row.getDate( 1 ),
+				() -> row.getDate( 1, utc ),
+				() -> row.getTimestamp( 1 ),
+				() -> row.getTimestamp( 2 ),
+				() -> row.getTimestamp( 2, utc ),
+				() -> row.getObject( 2, Timestamp.class ),
+				// Tokyo had no standard time until 1888
+				() -> row.getTimestamp( 3, tokyo )
+		} ) {
+			assertThatThrownBy( refused::get ).isInstanceOf( SQLDataException.class )
+					.hasMessageNotContaining( "1500" ).hasMessageNotContaining( "1850" );
+		}
+		// a date and time of java.time has no calendar to disagree with
+		assertThat( row.getObject( 1, LocalDate.class ) ).isEqualTo( LocalDate.of( 1500, 3, 1 ) );
+		assertThat( row.getObject( 2, LocalDateTime.class ) ).isEqualTo( LocalDateTime.of( 1500, 3, 1, 12, 0 ) );
+		// the calendars agree in UTC from 1582, and in Tokyo from 1888
+		assertThat( row.getTimestamp( 3, utc ).toInstant() ).isEqualTo( Instant.parse( "1850-06-15T12:00:00Z" ) );
+		assertThat( row.getTimestamp( 4, tokyo ).toInstant() ).isEqualTo( Instant.parse( "1895-03-01T01:00:00Z" ) );
+		assertThat( row.getTime( 5, tokyo ).getTime() ).isEqualTo( Instant.parse( "1970-01-01T03:34:56Z" ).toEpochMilli() );
+	}
+
+	@Test
+	void gapAndOverlapOfATimeZone() throws SQLException {
+		final var madrid = Calendar.getInstance( TimeZone.getTimeZone( "Europe/Madrid" ) );
+		final var row = row( "[[\"2024-03-31T02:30:00\",\"2024-10-27T02:30:00.5\"]]", Types.TIMESTAMP, Types.TIMESTAMP );
+		// a time which was skipped is moved forward, and a time which was repeated is the second
+		// one, as a java.sql.Timestamp has it
+		assertThat( row.getTimestamp( 1, madrid ).toInstant() ).isEqualTo( Instant.parse( "2024-03-31T01:30:00Z" ) );
+		assertThat( row.getTimestamp( 2, madrid ).toInstant() ).isEqualTo( Instant.parse( "2024-10-27T01:30:00.5Z" ) );
+	}
+
+	@Test
+	void truncatedDocument() throws SQLException {
+		final String json = "[[1,\"a\\\"b\\u00e9\",true,null,-1.5E3,\"2024-01-02\"],[2,\"\",false,null,0,\"2024-01-03\"]]";
+		final int[] types = { Types.BIGINT, Types.VARCHAR, Types.BOOLEAN, Types.VARCHAR, Types.DOUBLE, Types.DATE };
+		assertThat( readAll( json, types ) ).isEqualTo( 2 );
+		// a truncated document is never read as fewer rows, and is reported by a
+		// SQLException which holds none of its values
+		for ( int length = 0; length < json.length(); length++ ) {
+			final String truncated = json.substring( 0, length );
+			assertThatThrownBy( () -> readAll( truncated, types ) )
+					.as( truncated )
+					.isExactlyInstanceOf( SQLException.class )
+					.hasNoCause()
+					.hasMessageNotContaining( "1.5" )
+					.hasMessageNotContaining( "2024" );
+		}
+	}
+
+	private static int readAll(String json, int[] types) throws SQLException {
+		final var rows = rows( json, types );
+		int count = 0;
+		while ( rows.next() ) {
+			rows.getLong( 1 );
+			rows.getString( 2 );
+			rows.getBoolean( 3 );
+			rows.getString( 4 );
+			rows.getDouble( 5 );
+			rows.getDate( 6 );
+			count++;
+		}
+		return count;
 	}
 
 	@Test

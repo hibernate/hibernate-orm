@@ -13,6 +13,8 @@ import org.hibernate.action.queue.spi.bind.OperationExecutionMonitor;
 import org.hibernate.action.queue.spi.bind.PostExecutionCallback;
 import org.hibernate.action.queue.spi.bind.PreExecutionCallback;
 import org.hibernate.action.queue.spi.meta.TableDescriptor;
+import org.hibernate.engine.jdbc.batch.spi.BatchedResultChecker;
+import org.hibernate.engine.spi.EntityKey;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.sql.spi.mutation.MutationOperation;
 import org.hibernate.sql.spi.mutation.ValuesAnalysis;
@@ -23,6 +25,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /// Represents a single SQL operation to be executed.
 ///
@@ -31,13 +34,13 @@ import java.util.Map;
 /// @author Steve Ebersole
 /// @since 8.0
 @Incubating(since = "8.0", group = "action-queue")
-public class FlushOperation implements OperationResultChecker {
+public class FlushOperation implements OperationResultChecker, BatchedResultChecker {
 	private final TableDescriptor tableDescriptor;
 	private final MutationKind kind;
-	private final StatementShapeKey shapeKey;
+	private StatementShapeKey shapeKey;
 
 	// SINGLE operation (one table)
-	private final MutationOperation jdbcOperation;
+	private MutationOperation jdbcOperation;
 
 	// The binder/executor plan for this mutation row
 	private final BindPlan bindPlan;
@@ -164,6 +167,13 @@ public class FlushOperation implements OperationResultChecker {
 		return jdbcOperation;
 	}
 
+	/// Replace the statement before binding, when values captured during planning
+	/// no longer permit its use. Subsequent batching uses the replacement's shape.
+	public void setJdbcOperation(MutationOperation jdbcOperation, StatementShapeKey shapeKey) {
+		this.jdbcOperation = jdbcOperation;
+		this.shapeKey = shapeKey == null ? determineShapeKey( tableDescriptor, kind, jdbcOperation ) : shapeKey;
+	}
+
 	public BindPlan getBindPlan() {
 		return bindPlan;
 	}
@@ -179,7 +189,24 @@ public class FlushOperation implements OperationResultChecker {
 			int batchPosition,
 			String sqlString,
 			SessionFactoryImplementor sessionFactory) throws SQLException {
+		return checkResult( affectedRowCount, statement, batchPosition, sqlString, sessionFactory, null );
+	}
+
+	@Override
+	public boolean checkResult(
+			int affectedRowCount,
+			PreparedStatement statement,
+			int batchPosition,
+			String sqlString,
+			SessionFactoryImplementor sessionFactory,
+			Set<EntityKey> verifiedRows) throws SQLException {
+		bindPlan.checkReferencedRows( affectedRowCount, verifiedRows );
 		return bindPlan.checkResult( this, affectedRowCount, statement, batchPosition, sqlString, sessionFactory );
+	}
+
+	@Override
+	public boolean requiresMatchedRow() {
+		return bindPlan.requiresMatchedRow();
 	}
 
 	public BindingPatch getBindingPatch() {

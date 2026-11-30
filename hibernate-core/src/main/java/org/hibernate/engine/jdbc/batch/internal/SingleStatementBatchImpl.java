@@ -5,7 +5,9 @@ import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
+import java.util.Set;
 
 import jakarta.annotation.Nullable;
 import org.hibernate.HibernateException;
@@ -19,6 +21,7 @@ import org.hibernate.engine.jdbc.batch.spi.StatementBinder;
 import org.hibernate.engine.jdbc.spi.JdbcCoordinator;
 import org.hibernate.engine.jdbc.spi.SqlExceptionHelper;
 import org.hibernate.engine.jdbc.spi.SqlStatementLogger;
+import org.hibernate.engine.spi.EntityKey;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.sql.spi.mutation.jdbc.PreparableMutationOperation;
 
@@ -345,6 +348,7 @@ public class SingleStatementBatchImpl implements SingleStatementBatch {
 			);
 		}
 
+		checkUnmatchedRows( rowCounts );
 		if ( !operation.getTableDetails().shouldCheckRowCount() ) {
 			return;
 		}
@@ -360,6 +364,30 @@ public class SingleStatementBatchImpl implements SingleStatementBatch {
 				throw session.getJdbcServices()
 						.getSqlExceptionHelper()
 						.convert( e, "Unable to check batched mutation result - " + sqlString );
+			}
+		}
+	}
+
+	private void checkUnmatchedRows(int[] rowCounts) {
+		Set<EntityKey> verifiedRows = null;
+		for ( int i = 0; i < batchPosition; i++ ) {
+			final var checker = resultCheckers[i];
+			if ( checker != null && checker.requiresMatchedRow() ) {
+				final int rowCount = i < rowCounts.length ? rowCounts[i] : Statement.SUCCESS_NO_INFO;
+				if ( rowCount == 0 || rowCount == Statement.SUCCESS_NO_INFO ) {
+					if ( verifiedRows == null ) {
+						verifiedRows = new HashSet<>();
+					}
+					try {
+						if ( !checker.checkResult( rowCount, statement, i, sqlString, session.getFactory(), verifiedRows ) ) {
+							throw new StaleStateException( "No row matched " + sqlString );
+						}
+					}
+					catch (SQLException e) {
+						throw session.getJdbcServices().getSqlExceptionHelper()
+								.convert( e, "Unable to check batched mutation result - " + sqlString );
+					}
+				}
 			}
 		}
 	}

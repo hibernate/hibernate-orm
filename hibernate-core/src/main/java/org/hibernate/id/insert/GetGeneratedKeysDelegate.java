@@ -2,6 +2,7 @@ package org.hibernate.id.insert;
 
 import jakarta.annotation.Nullable;
 import org.hibernate.action.queue.spi.plan.FlushOperation;
+import org.hibernate.dialect.jdbc.spi.InsertSelectExecution;
 import org.hibernate.engine.jdbc.mutation.JdbcValueBindings;
 import org.hibernate.engine.jdbc.mutation.group.PreparedStatementDetails;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
@@ -113,6 +114,11 @@ public class GetGeneratedKeysDelegate extends AbstractReturningDelegate {
 	}
 
 	@Override
+	public boolean supportsInsertSelect() {
+		return dialect().supports( InsertSelectExecution.GENERATED_KEYS );
+	}
+
+	@Override
 	public GeneratedValues performGraphMutation(
 			FlushOperation operation,
 			Object entity,
@@ -135,7 +141,10 @@ public class GetGeneratedKeysDelegate extends AbstractReturningDelegate {
 			valueBindings.beforeStatement( preparedStatement, session );
 
 			final int rowCount = session.getJdbcCoordinator().getResultSetReturn().executeUpdate( preparedStatement, sql );
-			if ( getTiming() == EventType.UPDATE ) {
+			if ( rowCount == 0 ) {
+				checkUnmatchedRow( operation, preparedStatement, sql, session );
+			}
+			else if ( getTiming() == EventType.UPDATE ) {
 				operation.checkResult( rowCount, preparedStatement, -1, sql, session.getFactory() );
 			}
 			return extractGeneratedValues( session, preparedStatement, sql,

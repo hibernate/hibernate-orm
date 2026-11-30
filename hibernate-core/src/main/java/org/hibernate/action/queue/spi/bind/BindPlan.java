@@ -4,12 +4,14 @@ import jakarta.annotation.Nullable;
 import org.hibernate.Incubating;
 import org.hibernate.action.queue.internal.constraint.UniqueConstraint;
 import org.hibernate.action.queue.spi.plan.FlushOperation;
+import org.hibernate.engine.spi.EntityKey;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.sql.spi.mutation.ValuesAnalysis;
 
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
+import java.util.Set;
 
 /// Represents JDBC parameter binding for graph-based operation execution
 ///
@@ -101,5 +103,16 @@ public interface BindPlan {
 
 	default ValuesAnalysis getValuesAnalysis() {
 		return null;
+	}
+
+	/// Whether the statement affects a row only if rows it reads from exist, so
+	/// that an execution which matched no row must have its result checked.
+	default boolean requiresMatchedRow() {
+		return false;
+	}
+
+	/// Check rows read by the statement before checking its mutation result.
+	/// The optional set holds rows already verified in this JDBC batch only.
+	default void checkReferencedRows(int affectedRowCount, @Nullable Set<EntityKey> verifiedRows) {
 	}
 }

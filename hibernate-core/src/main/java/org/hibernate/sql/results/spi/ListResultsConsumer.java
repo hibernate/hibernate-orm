@@ -161,7 +161,7 @@ public class ListResultsConsumer<R> implements ResultsConsumer<List<R>, R> {
 			final int rowIdentifierPosition = jdbcValues.getValuesMapping().getResultRowIdentifierPosition();
 			final int readRows = rowIdentifierPosition < 0
 					? readRows( rowProcessingState, rowReader, isEntityResultType, results )
-					: readResultRows( rowProcessingState, rowReader, results, rowIdentifierPosition );
+					: readResultRows( rowProcessingState, rowReader, results );
 			if ( readRows > 1 ) {
 				jdbcValuesSourceProcessingState.registerSubselects();
 			}
@@ -266,12 +266,11 @@ public class ListResultsConsumer<R> implements ResultsConsumer<List<R>, R> {
 	private static <R> int readResultRows(
 			RowProcessingState rowProcessingState,
 			RowReader<R> rowReader,
-			Results<R> results,
-			int rowIdentifierPosition) {
+			Results<R> results) {
 		final var identifiers = new HashSet<>();
 		int readRows = 0;
 		while ( rowProcessingState.next() ) {
-			final boolean added = identifiers.add( rowProcessingState.getJdbcValue( rowIdentifierPosition ) );
+			final boolean added = identifiers.add( rowProcessingState.getResultRowIdentifier() );
 			if ( added ) {
 				results.add( rowReader.readRow( rowProcessingState ) );
 			}

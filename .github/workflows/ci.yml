@@ -46,23 +46,18 @@ jobs:
     with:
       initial-build-runs-on: "runs-on/fleet=linux-standard/env=ibm"
       # --- Databases ---
-      # Sybase runs are slower than the others; give them a wider window.
+      # Oracle, Db2, and Sybase runs get a wider window.
       # CockroachDB is long-running; label-triggered on PRs, always in nightly.
       # Running with HANA requires at least 8GB memory just for the database,
       # which we don't have on free GH Actions runners; see Jenkins nightly.
       #
       # --- Label-triggered entries (PR only) ---
       # tidb and informix are only included when the PR has the corresponding label.
-      # Nightly JDK versions are included with the 'jdk' label (all) or
-      # 'jdk-<version>' labels (specific versions).
       #
       # --- JDKs ---
       # We generally build with JDK 25, but our baseline is Java 17,
       # so we test with JDK 17, to be sure everything works.
       # We also verify that the project compiles with JDK 17 (JDK 17 build).
-      # We want to enable preview features when testing newer builds of OpenJDK:
-      # even if we don't use these features, just enabling them can cause
-      # side effects and it's useful to test that.
       matrix-json: >-
         [
           { "name": "h2" },
@@ -76,9 +71,9 @@ jobs:
             "runs-on": "runs-on/fleet=linux-standard/env=commonhaus" },
           { "name": "edb", "rdbms": "edb",
             "runs-on": "runs-on/fleet=linux-standard/env=ibm" },
-          { "name": "oracle", "rdbms": "oracle",
+          { "name": "oracle", "rdbms": "oracle", "timeout": 120,
             "runs-on": "runs-on/fleet=linux-standard/env=ibm" },
-          { "name": "db2", "rdbms": "db2",
+          { "name": "db2", "rdbms": "db2", "timeout": 120,
             "runs-on": "runs-on/fleet=linux-standard/env=ibm" },
           { "name": "mssql", "rdbms": "mssql",
             "runs-on": "runs-on/fleet=linux-standard/env=ibm" },
@@ -86,11 +81,6 @@ jobs:
             "timeout": 120,
             "runs-on": "runs-on/fleet=linux-standard/env=ibm" },
           { "name": "JDK", "java-test-version": "17",
-            "runs-on": "runs-on/fleet=linux-standard/env=commonhaus" },
-          { "name": "JDK", "java-test-version": "21",
-            "runs-on": "runs-on/fleet=linux-standard/env=commonhaus" },
-          { "name": "JDK", "java-test-version": "27",
-            "java-launcher-args": "--enable-preview --illegal-final-field-mutation=deny",
             "runs-on": "runs-on/fleet=linux-standard/env=commonhaus" },
           { "name": "JDK 17 build", "java-build-version": "17",
             "gradle-args": "-PskipErrorProne=true -x test",
@@ -106,7 +96,9 @@ jobs:
             "runs-on": "runs-on/fleet=linux-standard/env=ibm" }
           ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'tidb') && ', { "name": "tidb", "rdbms": "tidb" }' || '' }}
           ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'informix') && ', { "name": "informix", "rdbms": "informix", "gradle-args": "-Ptest.threads=1" }' || '' }}
-          ${{ github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'jdk') || contains(github.event.pull_request.labels.*.name, 'jdk-28')) && ', { "name": "JDK", "java-test-version": "28", "java-test-from": "jdk.java.net", "java-launcher-args": "--enable-preview --illegal-final-field-mutation=deny -Dnet.bytebuddy.experimental=true", "gradle-args": "-PskipJacoco=true" }' || '' }}
+          ${{ github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'jdk') || contains(github.event.pull_request.labels.*.name, 'jdk-21')) && ', { "name": "JDK", "java-test-version": "21", "runs-on": "runs-on/fleet=linux-standard/env=commonhaus" }' || '' }}
+          ${{ github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'jdk') || contains(github.event.pull_request.labels.*.name, 'jdk-27')) && ', { "name": "JDK", "java-test-version": "27", "runs-on": "runs-on/fleet=linux-standard/env=commonhaus", "java-launcher-args": "--enable-preview --illegal-final-field-mutation=deny" }' || '' }}
+          ${{ github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'jdk') || contains(github.event.pull_request.labels.*.name, 'jdk-28')) && ', { "name": "JDK", "java-test-version": "28", "runs-on": "runs-on/fleet=linux-standard/env=commonhaus", "java-test-from": "jdk.java.net", "java-launcher-args": "--enable-preview --illegal-final-field-mutation=deny -Dnet.bytebuddy.experimental=true", "gradle-args": "-PskipJacoco=true" }' || '' }}
         ]
       otp-matrix-json: >-
         [

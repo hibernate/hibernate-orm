@@ -570,7 +570,7 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 		if ( statement instanceof SqmSelectStatement<?> selectStatement ) {
 			final var selections = selectStatement.getQueryPart().getFirstQuerySpec().getSelectClause().getSelections();
 			final var selectedType = selections.size() == 1
-					? selections.get( 0 ).getSelectableNode().getJavaType()
+					? selections.get( 0 ).getSelectableNode().getJavaTypeIfKnown()
 					: null;
 			final var resultType = request.resultType();
 			// Explicit collection fetches retain their existing result and pagination semantics.

@@ -48,7 +48,7 @@ public final class AppliedFetchProfiles {
 		final var detector = new AppliedFetchProfiles( influencers );
 		final var spec = statement.getQueryPart().getFirstQuerySpec();
 		for ( var selection : spec.getSelectClause().getSelectionItems() ) {
-			final var javaType = selection.getJavaType();
+			final var javaType = selection.getJavaTypeIfKnown();
 			final var entity = javaType == null ? null : detector.metamodel.findEntityDescriptor( javaType );
 			if ( entity != null ) {
 				SqmFrom<?, ?> selectedFrom = null;

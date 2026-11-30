@@ -453,6 +453,17 @@ class FetchProfileCollectionQueryTest {
 		} );
 	}
 
+	@Test
+	void testUntypedSelectionsWithProfileAndPagination(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			session.enableFetchProfile( "eager" );
+			assertThat( session.createQuery( "select null from Parent p order by p.id", Object.class )
+					.setMaxResults( 1 ).getResultList() ).containsExactly( (Object) null );
+			assertThat( session.createQuery( "select :value from Parent p order by p.id", Object.class )
+					.setParameter( "value", 7 ).setMaxResults( 1 ).getResultList() ).containsExactly( 7 );
+		} );
+	}
+
 	@ParameterizedTest
 	@CsvSource({ "false, false", "true, false", "false, true", "true, true" })
 	void testTupleTransformerPlanCache(boolean transformerFirst, boolean duplicateRows, SessionFactoryScope scope) {

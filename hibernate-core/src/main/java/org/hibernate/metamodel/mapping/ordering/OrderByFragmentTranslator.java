@@ -8,6 +8,7 @@ import org.antlr.v4.runtime.Recognizer;
 import org.hibernate.QueryException;
 import org.hibernate.grammars.ordering.OrderingLexer;
 import org.hibernate.grammars.ordering.OrderingParser;
+import org.hibernate.metamodel.mapping.NonTransientException;
 import org.hibernate.metamodel.mapping.PluralAttributeMapping;
 import org.hibernate.metamodel.mapping.ordering.spi.OrderByFragment;
 import org.hibernate.metamodel.mapping.ordering.ast.ParseTreeVisitor;
@@ -87,7 +88,10 @@ public class OrderByFragmentTranslator {
 			final ANTLRErrorListener errorListener = new BaseErrorListener() {
 				@Override
 				public void syntaxError(Recognizer<?, ?> recognizer, Object offendingSymbol, int line, int charPositionInLine, String msg, RecognitionException e) {
-					throw new SyntaxException( prettifyAntlrError( offendingSymbol, line, charPositionInLine, msg, e, fragment, true ), fragment );
+					throw new OrderBySyntaxException(
+							prettifyAntlrError( offendingSymbol, line, charPositionInLine, msg, e, fragment, true ),
+							fragment
+					);
 				}
 			};
 			parser.addErrorListener( errorListener );
@@ -97,6 +101,15 @@ public class OrderByFragmentTranslator {
 		catch ( ParsingException ex ) {
 			// Note that this is supposed to represent a bug in the parser
 			throw new QueryException( "Failed to interpret syntax [" + ex.getMessage() + "]", fragment, ex );
+		}
+	}
+
+	/**
+	 * A syntax error in an ordering fragment cannot be resolved by retrying initialization.
+	 */
+	private static class OrderBySyntaxException extends SyntaxException implements NonTransientException {
+		private OrderBySyntaxException(String message, String fragment) {
+			super( message, fragment );
 		}
 	}
 

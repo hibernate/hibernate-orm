@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<entity-mappings xmlns="https://jakarta.ee/xml/ns/persistence/orm" version="3.2">
+	<package>org.hibernate.orm.test.mapping.collections.ordering</package>
+	<access>FIELD</access>
+	<entity class="OrderBySyntaxExceptionTest$Club" name="Club">
+		<attributes>
+			<id name="id"/>
+			<one-to-many name="teams" target-entity="OrderBySyntaxExceptionTest$Team">
+				<order-by>SUBSTRING(teamTypeCode, 1, 1) ASC, CASE WHEN teamTypeCode = 'A' THEN 0 ELSE 1 END</order-by>
+			</one-to-many>
+		</attributes>
+	</entity>
+	<entity class="OrderBySyntaxExceptionTest$Team" name="Team">
+		<attributes>
+			<id name="id"/>
+			<basic name="teamTypeCode"/>
+		</attributes>
+	</entity>
+</entity-mappings>

@@ -220,7 +220,10 @@ public abstract class TransactionUtil {
 						baseSql,
 						new LockOptions( LockMode.UPGRADE_SKIPLOCKED ),
 						Map.of( "t", new String[0] )
-				).sql();
+				).sql()
+						// DB2 update locks coexist with shared locks. An exclusive contender
+						// detects protection against writes for both read and write locks.
+						.replace( "use and keep update locks", "use and keep exclusive locks" );
 				final int resultSize = session.createNativeQuery( sql ).getResultList().size();
 				if ( expectingToBlock && resultSize > 0 ) {
 					fail( "Expecting update to " + tableName + " to block dues to locks" );

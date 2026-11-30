@@ -2,6 +2,7 @@ package org.hibernate.orm.test.version;
 
 import java.util.HashSet;
 import java.util.Set;
+import java.util.stream.Stream;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.ElementCollection;
@@ -15,6 +16,7 @@ import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 
 import org.hibernate.StaleObjectStateException;
+import org.hibernate.exception.SnapshotIsolationException;
 import org.hibernate.dialect.lock.internal.OptimisticEntityLockException;
 
 import org.hibernate.testing.orm.junit.DomainModel;
@@ -33,6 +35,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -163,16 +167,26 @@ class SecondaryTableVersionTest {
 		assertVersionAfterLock( lockMode, scope );
 	}
 
+	static Stream<Arguments> pessimisticLocks() {
+		return Stream.of( LockModeType.PESSIMISTIC_READ, LockModeType.PESSIMISTIC_WRITE )
+				.flatMap( lockMode -> Stream.of( Arguments.of( lockMode, false ), Arguments.of( lockMode, true ) ) );
+	}
+
 	@ParameterizedTest
-	@EnumSource(value = LockModeType.class, names = { "PESSIMISTIC_READ", "PESSIMISTIC_WRITE" })
+	@MethodSource("pessimisticLocks")
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsConcurrentTransactions.class)
-	void testPessimisticLockHoldsVersionRow(LockModeType lockMode, SessionFactoryScope scope) {
+	void testPessimisticLockHoldsVersionRow(LockModeType lockMode, boolean findWithLock, SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
-			session.lock( session.find( Customer.class, 1L ), lockMode );
+			if ( findWithLock ) {
+				session.find( Customer.class, 1L, lockMode );
+			}
+			else {
+				session.lock( session.find( Customer.class, 1L ), lockMode );
+			}
 			TransactionUtil.assertRowLock( scope, "CUSTOMER", "name", "id", 1L, true );
-			TransactionUtil.assertRowLock( scope, "CUSTOMER_COMMENT", "comment", "customer_id", 1L, true );
+			TransactionUtil.assertRowLock( scope, "CUSTOMER_COMMENT", "customer_comment", "customer_id", 1L, true );
 		} );
-		TransactionUtil.assertRowLock( scope, "CUSTOMER_COMMENT", "comment", "customer_id", 1L, false );
+		TransactionUtil.assertRowLock( scope, "CUSTOMER_COMMENT", "customer_comment", "customer_id", 1L, false );
 	}
 
 	private void assertVersionAfterLock(LockModeType lockMode, SessionFactoryScope scope) {
@@ -197,7 +211,7 @@ class SecondaryTableVersionTest {
 			scope.inTransaction( other -> other.find( Customer.class, 1L ).comment = "second" );
 			session.lock( customer, lockMode );
 		} ) ).isInstanceOfAny( OptimisticLockException.class, StaleObjectStateException.class,
-				OptimisticEntityLockException.class );
+				OptimisticEntityLockException.class, SnapshotIsolationException.class );
 		scope.inTransaction( session -> {
 			final var customer = session.find( Customer.class, 1L );
 			assertThat( customer.comment ).isEqualTo( "second" );
@@ -239,7 +253,7 @@ class SecondaryTableVersionTest {
 		String name;
 		@ElementCollection
 		Set<String> tags = new HashSet<>();
-		@Column(table = "CUSTOMER_COMMENT")
+		@Column(name = "customer_comment", table = "CUSTOMER_COMMENT")
 		String comment;
 		@Version
 		@Column(table = "CUSTOMER_COMMENT")

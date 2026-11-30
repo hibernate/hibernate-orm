@@ -1,5 +1,6 @@
 package org.hibernate.dialect.lock.internal;
 
+import jakarta.annotation.Nullable;
 import jakarta.persistence.Timeout;
 import org.hibernate.dialect.sql.ast.spi.SqlAstTranslationRequest;
 
@@ -15,6 +16,7 @@ import org.hibernate.exception.LockTimeoutException;
 import org.hibernate.loader.ast.internal.LoaderSqlAstCreationState;
 import org.hibernate.metamodel.mapping.EntityMappingType;
 import org.hibernate.metamodel.mapping.SelectableMapping;
+import org.hibernate.metamodel.mapping.TableDetails;
 import org.hibernate.persister.entity.EntityPersister;
 import org.hibernate.query.sqm.ComparisonOperator;
 import org.hibernate.query.sqm.mutation.internal.SqmMutationStrategyHelper;
@@ -22,6 +24,7 @@ import org.hibernate.spi.NavigablePath;
 import org.hibernate.sql.ast.spi.creation.SimpleFromClauseAccessImpl;
 import org.hibernate.sql.ast.spi.creation.SqlAliasBaseManager;
 import org.hibernate.sql.ast.spi.query.from.TableGroup;
+import org.hibernate.sql.ast.spi.query.from.NamedTableReference;
 import org.hibernate.sql.ast.spi.query.predicate.ComparisonPredicate;
 import org.hibernate.sql.ast.spi.query.select.QuerySpec;
 import org.hibernate.sql.ast.spi.query.select.SelectStatement;
@@ -29,6 +32,7 @@ import org.hibernate.sql.exec.internal.JdbcParameterBindingImpl;
 import org.hibernate.sql.exec.internal.JdbcParameterBindingsImpl;
 import org.hibernate.sql.exec.internal.SqlTypedMappingJdbcParameter;
 import org.hibernate.sql.exec.internal.lock.LockingHelper;
+import org.hibernate.sql.exec.internal.lock.LockingTableGroup;
 import org.hibernate.sql.exec.spi.JdbcParameterBindings;
 import org.hibernate.sql.exec.spi.JdbcSelect;
 import org.hibernate.sql.results.graph.basic.BasicResult;
@@ -64,114 +68,29 @@ public class SqlAstBasedLockingStrategy implements LockingStrategy {
 			Timeout timeout,
 			SharedSessionContractImplementor session)
 				throws StaleObjectStateException, LockingStrategyException {
-		final var factory = session.getFactory();
-
 		final var lockOptions = new LockOptions( lockMode );
 		lockOptions.setScope( lockScope );
 		lockOptions.setTimeOut( timeout.milliseconds() );
 
-		final var entityPath = new NavigablePath( entityToLock.getRootPathName() );
-
-		final var rootQuerySpec = new QuerySpec( true );
-		rootQuerySpec.applyRootPathForLocking( entityPath );
-
-		final var idMapping = entityToLock.getIdentifierMapping();
-
-		// NOTE: there are 2 possible ways to handle the select list for the query...
-		// 		1) use normal `idMapping.createDomainResult`.  for simple ids, this is fine; however,
-		//			for composite ids, this would require a proper implementation of `FetchProcessor`
-		//			(the parts of the composition are considered `Fetch`es). `FetchProcessor` is not
-		//			a trivial thing to implement though.  this would be the "best" approach though.
-		//			look at simplifying LoaderSelectBuilder.visitFetches for reusability
-		//		2) for now, we'll just manually build the selection list using "one of" the id columns
-		//			and manually build a simple `BasicResult`
-		final var sqlAstCreationState = new LoaderSqlAstCreationState(
-				rootQuerySpec,
-				new SqlAliasBaseManager(),
-				new SimpleFromClauseAccessImpl(),
-				lockOptions,
-				// todo (db-locking) : look to simplify LoaderSelectBuilder.visitFetches for reusability
-				(fetchParent, creationState) -> ImmutableFetchList.EMPTY,
-
-				true,
-				new LoadQueryInfluencers( factory ),
-				factory.getSqlTranslationEngine()
-		);
-
-		final var rootTableGroup = entityToLock.createRootTableGroup(
-				true,
-				entityPath,
-				null,
-				null,
-				() -> p -> {
-				},
-				sqlAstCreationState
-		);
-		rootQuerySpec.getFromClause().addRoot( rootTableGroup );
-		sqlAstCreationState.getFromClauseAccess().registerTableGroup( entityPath, rootTableGroup );
-
-		final var sqlExpressionResolver = sqlAstCreationState.getSqlExpressionResolver();
-		final var firstIdColumn = idMapping.getSelectable( 0 );
-		sqlExpressionResolver.resolveSqlSelection(
-				sqlExpressionResolver.resolveSqlExpression( rootTableGroup.getPrimaryTableReference(), firstIdColumn ),
-				firstIdColumn.getJdbcMapping().getJdbcJavaType(),
-				null,
-				session.getTypeConfiguration()
-		);
-		final BasicResult<Object> idResult =
-				new BasicResult<>( 0, null, idMapping.getJdbcMapping( 0 ) );
-
-		final var versionMapping = entityToLock.getVersionMapping();
-
-		final int jdbcTypeCount = idMapping.getJdbcTypeCount();
-		final int jdbcParamCount = versionMapping == null ? jdbcTypeCount : jdbcTypeCount + 1;
-		final var jdbcParameterBindings = new JdbcParameterBindingsImpl( jdbcParamCount );
-		idMapping.breakDownJdbcValues(
-				id,
-				(valueIndex, value, jdbcValueMapping) -> handleRestriction(
-						value,
-						jdbcValueMapping,
-						rootQuerySpec,
-						sqlAstCreationState,
-						rootTableGroup,
-						jdbcParameterBindings
-				),
-				session
-		);
-
-		if ( versionMapping != null ) {
-			versionMapping.breakDownJdbcValues(
-					version,
-					(valueIndex, value, jdbcValueMapping) -> handleRestriction(
-							value,
-							jdbcValueMapping,
-							rootQuerySpec,
-							sqlAstCreationState,
-							rootTableGroup,
-							jdbcParameterBindings
-					),
-					session
-			);
-		}
-
-		final var selectStatement = new SelectStatement( rootQuerySpec, List.of( idResult ) );
-		final JdbcSelect selectOperation =
-				session.getDialect().getSqlAstTranslatorFactory()
-						.buildTranslator( new SqlAstTranslationRequest.Select( factory, selectStatement ) )
-						.translate( jdbcParameterBindings, sqlAstCreationState );
-
 		final var lockingExecutionContext = new LockingExecutionContext( session );
 		try {
-			factory.getJdbcServices().getJdbcSelectExecutor()
-					.executeQuery(
-							selectOperation,
-							jdbcParameterBindings,
-							lockingExecutionContext,
-							null,
-							idResult.getResultJavaType().getJavaTypeClass(),
-							1,
-							SingleResultConsumer.instance()
-					);
+			final var persister = entityToLock.getEntityPersister();
+			final var versionMapping = entityToLock.getVersionMapping();
+			final String versionTableName = versionMapping == null ? null : persister.physicalTableNameForMutation( versionMapping );
+			if ( versionTableName != null
+					&& !session.getDialect().getLockingSupport().getMetadata().supportsInnerJoins()
+					&& !persister.getIdentifierTableName().equals( versionTableName ) ) {
+				// Lock each row separately when the version restriction would require an unsupported join.
+				for ( var table : persister.getTableMappings() ) {
+					if ( table.isIdentifierTable()
+							|| table.getTableName().equals( versionTableName ) ) {
+						executeLock( id, version, lockOptions, table, session, lockingExecutionContext );
+					}
+				}
+			}
+			else {
+				executeLock( id, version, lockOptions, null, session, lockingExecutionContext );
+			}
 
 			if ( lockOptions.getLockScope() == PessimisticLockScope.EXTENDED ) {
 				SqmMutationStrategyHelper.visitCollectionTables( entityToLock, (attribute) -> {
@@ -208,6 +127,126 @@ public class SqlAstBasedLockingStrategy implements LockingStrategy {
 				throw noRow;
 			}
 		}
+	}
+
+	private void executeLock(
+			Object id,
+			Object version,
+			LockOptions lockOptions,
+			@Nullable TableDetails table,
+			SharedSessionContractImplementor session,
+			LockingExecutionContext lockingExecutionContext) {
+		final var factory = session.getFactory();
+		final var entityPath = new NavigablePath( table == null ? entityToLock.getRootPathName() : table.getTableName() );
+
+		final var rootQuerySpec = new QuerySpec( true );
+		rootQuerySpec.applyRootPathForLocking( entityPath );
+
+		final var idMapping = entityToLock.getIdentifierMapping();
+
+		// NOTE: there are 2 possible ways to handle the select list for the query...
+		// 		1) use normal `idMapping.createDomainResult`.  for simple ids, this is fine; however,
+		//			for composite ids, this would require a proper implementation of `FetchProcessor`
+		//			(the parts of the composition are considered `Fetch`es). `FetchProcessor` is not
+		//			a trivial thing to implement though.  this would be the "best" approach though.
+		//			look at simplifying LoaderSelectBuilder.visitFetches for reusability
+		//		2) for now, we'll just manually build the selection list using "one of" the id columns
+		//			and manually build a simple `BasicResult`
+		final var sqlAstCreationState = new LoaderSqlAstCreationState(
+				rootQuerySpec,
+				new SqlAliasBaseManager(),
+				new SimpleFromClauseAccessImpl(),
+				lockOptions,
+				// todo (db-locking) : look to simplify LoaderSelectBuilder.visitFetches for reusability
+				(fetchParent, creationState) -> ImmutableFetchList.EMPTY,
+
+				true,
+				new LoadQueryInfluencers( factory ),
+				factory.getSqlTranslationEngine()
+		);
+
+		final TableGroup rootTableGroup = table == null ? entityToLock.createRootTableGroup(
+				true,
+				entityPath,
+				null,
+				null,
+				() -> p -> {
+				},
+				sqlAstCreationState
+		) : new LockingTableGroup( new NamedTableReference( table.getTableName(), "tbl" ),
+				table.getTableName(), entityToLock, table.getKeyDetails() );
+		rootQuerySpec.getFromClause().addRoot( rootTableGroup );
+		sqlAstCreationState.getFromClauseAccess().registerTableGroup( entityPath, rootTableGroup );
+
+		final var sqlExpressionResolver = sqlAstCreationState.getSqlExpressionResolver();
+		final var firstIdColumn = table == null ? idMapping.getSelectable( 0 ) : table.getKeyDetails().getKeyColumn( 0 );
+		sqlExpressionResolver.resolveSqlSelection(
+				sqlExpressionResolver.resolveSqlExpression( rootTableGroup.getPrimaryTableReference(), firstIdColumn ),
+				firstIdColumn.getJdbcMapping().getJdbcJavaType(),
+				null,
+				session.getTypeConfiguration()
+		);
+		final BasicResult<Object> idResult =
+				new BasicResult<>( 0, null, firstIdColumn.getJdbcMapping() );
+
+		final var versionMapping = entityToLock.getVersionMapping();
+		final boolean restrictVersion = versionMapping != null && (table == null
+				|| table.getTableName().equals( entityToLock.getEntityPersister().physicalTableNameForMutation( versionMapping ) ));
+
+		final int jdbcTypeCount = idMapping.getJdbcTypeCount();
+		final int jdbcParamCount = restrictVersion ? jdbcTypeCount + 1 : jdbcTypeCount;
+		final var jdbcParameterBindings = new JdbcParameterBindingsImpl( jdbcParamCount );
+		if ( table == null ) {
+			idMapping.breakDownJdbcValues(
+					id,
+					(valueIndex, value, jdbcValueMapping) -> handleRestriction(
+							value,
+							jdbcValueMapping,
+							rootQuerySpec,
+							sqlAstCreationState,
+							rootTableGroup,
+							jdbcParameterBindings
+					),
+					session
+			);
+		}
+		else {
+			table.getKeyDetails().breakDownKeyJdbcValues( id,
+					(value, column) -> handleRestriction( value, column, rootQuerySpec,
+							sqlAstCreationState, rootTableGroup, jdbcParameterBindings ), session );
+		}
+
+		if ( restrictVersion ) {
+			versionMapping.breakDownJdbcValues(
+					version,
+					(valueIndex, value, jdbcValueMapping) -> handleRestriction(
+							value,
+							jdbcValueMapping,
+							rootQuerySpec,
+							sqlAstCreationState,
+							rootTableGroup,
+							jdbcParameterBindings
+					),
+					session
+			);
+		}
+
+		final var selectStatement = new SelectStatement( rootQuerySpec, List.of( idResult ) );
+		final JdbcSelect selectOperation =
+				session.getDialect().getSqlAstTranslatorFactory()
+						.buildTranslator( new SqlAstTranslationRequest.Select( factory, selectStatement ) )
+						.translate( jdbcParameterBindings, sqlAstCreationState );
+
+		factory.getJdbcServices().getJdbcSelectExecutor()
+				.executeQuery(
+						selectOperation,
+						jdbcParameterBindings,
+						lockingExecutionContext,
+						null,
+						idResult.getResultJavaType().getJavaTypeClass(),
+						1,
+						SingleResultConsumer.instance()
+				);
 	}
 
 

@@ -11,6 +11,7 @@ import jakarta.persistence.OneToMany;
 import jakarta.persistence.criteria.JoinType;
 
 import org.hibernate.Session;
+import org.hibernate.community.dialect.AltibaseDialect;
 import org.hibernate.dialect.MariaDBDialect;
 import org.hibernate.dialect.SybaseASEDialect;
 import org.hibernate.query.SemanticException;
@@ -38,6 +39,7 @@ import static org.hibernate.query.sqm.tree.spi.jpa.ParameterCollector.collectPar
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 /**
  * A correlation only refers to the outer query. It must not be rendered as an
@@ -51,6 +53,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @SessionFactory
 @JiraKey("HHH-21176")
 public class CorrelationRenderingTest {
+
+	private static final String OUTER_REFERENCE_IN_ON_CLAUSE =
+			"Altibase cannot resolve an outer query column in the ON clause of a join inside a subquery";
 
 	@BeforeEach
 	public void setUp(SessionFactoryScope scope) {
@@ -139,6 +144,7 @@ public class CorrelationRenderingTest {
 
 	@Test
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsCorrelatedAttributeJoin.class)
+	@SkipForDialect(dialectClass = AltibaseDialect.class, reason = OUTER_REFERENCE_IN_ON_CLAUSE)
 	public void leftJoinOfCorrelatedJoin(SessionFactoryScope scope) {
 		scope.inSession( session -> {
 			final var cb = session.getCriteriaBuilder();
@@ -215,6 +221,9 @@ public class CorrelationRenderingTest {
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsCorrelatedAttributeJoin.class)
 	@ValueSource(strings = { "join Tag u on u.id = t.id", "left join Tag u on u.id = t.id and u.name = 'red'" })
 	public void countWithEntityJoinAfterTwoCorrelatedCollections(String entityJoin, SessionFactoryScope scope) {
+		assumeFalse( scope.getSessionFactory().getJdbcServices().getDialect() instanceof AltibaseDialect
+						&& entityJoin.startsWith( "left join" ),
+				OUTER_REFERENCE_IN_ON_CLAUSE );
 		scope.inTransaction( session -> {
 			final var red = new Tag( 1, "red" );
 			final var blue = new Tag( 2, "blue" );
@@ -283,6 +292,7 @@ public class CorrelationRenderingTest {
 
 	@Test
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsCorrelatedAttributeJoin.class)
+	@SkipForDialect(dialectClass = AltibaseDialect.class, reason = OUTER_REFERENCE_IN_ON_CLAUSE)
 	public void leftJoinOnOuterPathWithLocalPredicate(SessionFactoryScope scope) {
 		scope.inSession( session -> assertRendersItself( session, List.of( 2 ), """
 				select p.id from Parent p where exists (
@@ -294,6 +304,7 @@ public class CorrelationRenderingTest {
 
 	@Test
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsCorrelatedAttributeJoin.class)
+	@SkipForDialect(dialectClass = AltibaseDialect.class, reason = OUTER_REFERENCE_IN_ON_CLAUSE)
 	public void rightJoinPreservesUnmatchedItem(SessionFactoryScope scope) {
 		assertPreservesUnmatchedItem( scope, "right" );
 	}
@@ -304,6 +315,7 @@ public class CorrelationRenderingTest {
 			reason = "MariaDB cannot resolve outer references in ON clauses inside full join emulation")
 	@SkipForDialect(dialectClass = SybaseASEDialect.class,
 			reason = "Sybase ASE does not support the UNION needed for full join emulation in a subquery")
+	@SkipForDialect(dialectClass = AltibaseDialect.class, reason = OUTER_REFERENCE_IN_ON_CLAUSE)
 	public void fullJoinPreservesUnmatchedItem(SessionFactoryScope scope) {
 		assertPreservesUnmatchedItem( scope, "full" );
 	}

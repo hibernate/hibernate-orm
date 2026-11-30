@@ -25,14 +25,15 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * The contract of {@link JsonArrayResultSet}: which getter may read a column of which SQL type,
- * and what is refused. That the getters agree with JDBC drivers is checked against the drivers
- * themselves by {@link JsonArrayResultSetDriverTest}.
+ * what is refused, and how the calendar of {@code java.sql} and {@code java.time} differ. That
+ * the getters agree with JDBC drivers is checked against the drivers themselves by
+ * {@link JsonArrayResultSetDriverTest}.
  */
 @BaseUnitTest
 class JsonArrayResultSetTest {
 
 	private static JsonArrayResultSet rows(String json, int... columnTypes) throws SQLException {
-		return new JsonArrayResultSet( new StringJsonDocumentReader( json ), columnTypes );
+		return new JsonArrayResultSet( new StringJsonDocumentReader( json ), columnTypes, false );
 	}
 
 	private static JsonArrayResultSet row(String json, int... columnTypes) throws SQLException {
@@ -189,44 +190,44 @@ class JsonArrayResultSetTest {
 	}
 
 	@Test
-	void datesOnWhichTheCalendarsDisagreeAreRefused() throws SQLException {
-		final var tokyo = Calendar.getInstance( TimeZone.getTimeZone( "Asia/Tokyo" ) );
+	void calendarOfTheDriver() throws SQLException {
 		final var utc = Calendar.getInstance( TimeZone.getTimeZone( "UTC" ) );
-		final var row = row(
-				"[[\"1500-03-01\",\"1500-03-01T12:00:00\",\"1850-06-15T12:00:00\",\"1895-03-01T10:00:00\",\"12:34:56\"]]",
-				Types.DATE, Types.TIMESTAMP, Types.TIMESTAMP, Types.TIMESTAMP, Types.TIME
-		);
-		// before 1582, the calendar of java.sql is the Julian calendar, in every time zone
-		for ( var refused : new Refused[] {
-				() -> row.getDate( 1 ),
-				() -> row.getDate( 1, utc ),
-				() -> row.getTimestamp( 1 ),
-				() -> row.getTimestamp( 2 ),
-				() -> row.getTimestamp( 2, utc ),
-				() -> row.getObject( 2, Timestamp.class ),
-				// Tokyo had no standard time until 1888
-				() -> row.getTimestamp( 3, tokyo )
-		} ) {
-			assertThatThrownBy( refused::get ).isInstanceOf( SQLDataException.class )
-					.hasMessageNotContaining( "1500" ).hasMessageNotContaining( "1850" );
+		final var tokyo = Calendar.getInstance( TimeZone.getTimeZone( "Asia/Tokyo" ) );
+		final var madrid = Calendar.getInstance( TimeZone.getTimeZone( "Europe/Madrid" ) );
+		final String json = "[[\"1500-03-01\",\"1850-06-15T12:00:00\",\"2024-10-27T02:30:00.5\","
+				+ "\"2024-03-31T02:30:00\",\"2024-05-17T10:15:30\",\"12:34:56\"]]";
+		final int[] types =
+				{ Types.DATE, Types.TIMESTAMP, Types.TIMESTAMP, Types.TIMESTAMP, Types.TIMESTAMP, Types.TIME };
+		final var sql = new JsonArrayResultSet( new StringJsonDocumentReader( json ), types, false );
+		final var javaTime = new JsonArrayResultSet( new StringJsonDocumentReader( json ), types, true );
+		assertThat( sql.next() ).isTrue();
+		assertThat( javaTime.next() ).isTrue();
+
+		// before 1582, a date of java.sql is a date of the Julian calendar, ten days behind
+		assertThat( sql.getDate( 1, utc ).getTime() ).isEqualTo( millis( "1500-03-11T00:00:00Z" ) );
+		assertThat( javaTime.getDate( 1, utc ).getTime() ).isEqualTo( millis( "1500-03-01T00:00:00Z" ) );
+		// Tokyo was 9:18:59 ahead until 1888, which java.sql doesn't know
+		assertThat( sql.getTimestamp( 2, tokyo ).toInstant() ).isEqualTo( Instant.parse( "1850-06-15T03:00:00Z" ) );
+		assertThat( javaTime.getTimestamp( 2, tokyo ).toInstant() ).isEqualTo( Instant.parse( "1850-06-15T02:41:01Z" ) );
+		// a time which is repeated where clocks go back is the second for java.sql, and the first for java.time
+		assertThat( sql.getTimestamp( 3, madrid ).toInstant() ).isEqualTo( Instant.parse( "2024-10-27T01:30:00.5Z" ) );
+		assertThat( javaTime.getTimestamp( 3, madrid ).toInstant() ).isEqualTo( Instant.parse( "2024-10-27T00:30:00.5Z" ) );
+
+		for ( var row : new JsonArrayResultSet[] { sql, javaTime } ) {
+			// a time which is skipped where clocks go forward is moved forward
+			assertThat( row.getTimestamp( 4, madrid ).toInstant() ).isEqualTo( Instant.parse( "2024-03-31T01:30:00Z" ) );
+			// otherwise, the two agree
+			assertThat( row.getTimestamp( 5, tokyo ).toInstant() ).isEqualTo( Instant.parse( "2024-05-17T01:15:30Z" ) );
+			assertThat( row.getTimestamp( 2, utc ).toInstant() ).isEqualTo( Instant.parse( "1850-06-15T12:00:00Z" ) );
+			assertThat( row.getTime( 6, tokyo ).getTime() ).isEqualTo( millis( "1970-01-01T03:34:56Z" ) );
+			// a date of java.time has no time zone
+			assertThat( row.getObject( 1, LocalDate.class ) ).isEqualTo( LocalDate.of( 1500, 3, 1 ) );
+			assertThat( row.getObject( 2, LocalDateTime.class ) ).isEqualTo( LocalDateTime.of( 1850, 6, 15, 12, 0 ) );
 		}
-		// a date and time of java.time has no calendar to disagree with
-		assertThat( row.getObject( 1, LocalDate.class ) ).isEqualTo( LocalDate.of( 1500, 3, 1 ) );
-		assertThat( row.getObject( 2, LocalDateTime.class ) ).isEqualTo( LocalDateTime.of( 1500, 3, 1, 12, 0 ) );
-		// the calendars agree in UTC from 1582, and in Tokyo from 1888
-		assertThat( row.getTimestamp( 3, utc ).toInstant() ).isEqualTo( Instant.parse( "1850-06-15T12:00:00Z" ) );
-		assertThat( row.getTimestamp( 4, tokyo ).toInstant() ).isEqualTo( Instant.parse( "1895-03-01T01:00:00Z" ) );
-		assertThat( row.getTime( 5, tokyo ).getTime() ).isEqualTo( Instant.parse( "1970-01-01T03:34:56Z" ).toEpochMilli() );
 	}
 
-	@Test
-	void gapAndOverlapOfATimeZone() throws SQLException {
-		final var madrid = Calendar.getInstance( TimeZone.getTimeZone( "Europe/Madrid" ) );
-		final var row = row( "[[\"2024-03-31T02:30:00\",\"2024-10-27T02:30:00.5\"]]", Types.TIMESTAMP, Types.TIMESTAMP );
-		// a time which was skipped is moved forward, and a time which was repeated is the second
-		// one, as a java.sql.Timestamp has it
-		assertThat( row.getTimestamp( 1, madrid ).toInstant() ).isEqualTo( Instant.parse( "2024-03-31T01:30:00Z" ) );
-		assertThat( row.getTimestamp( 2, madrid ).toInstant() ).isEqualTo( Instant.parse( "2024-10-27T01:30:00.5Z" ) );
+	private static long millis(String instant) {
+		return Instant.parse( instant ).toEpochMilli();
 	}
 
 	@Test

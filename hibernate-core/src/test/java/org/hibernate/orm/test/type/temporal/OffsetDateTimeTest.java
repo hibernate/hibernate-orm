@@ -9,7 +9,6 @@ import org.hamcrest.MatcherAssert;
 import org.hibernate.boot.registry.StandardServiceRegistry;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.hibernate.dialect.Dialect;
-import org.hibernate.dialect.H2Dialect;
 import org.hibernate.dialect.MariaDBDialect;
 import org.hibernate.dialect.MySQLDialect;
 import org.hibernate.dialect.SybaseDialect;
@@ -99,7 +98,7 @@ public class OffsetDateTimeTest extends AbstractJavaTimeTypeTests<OffsetDateTime
 				.skippedForDialects(
 						// MySQL/Mariadb cannot store values equal to epoch exactly, or less, in a timestamp.
 						dialect -> dialect instanceof MySQLDialect || dialect instanceof MariaDBDialect
-								|| dialect instanceof H2Dialect && ( (H2Dialect) dialect ).hasOddDstBehavior(),
+								|| dialect.convertsJdbcTemporalsUsingJavaTime(),
 						b -> b
 								// Affected by HHH-13266 (JDK-8061577)
 								.add( 1892, 1, 1, 0, 0, 0, 0, "+00:00", ZONE_OSLO )
@@ -107,14 +106,14 @@ public class OffsetDateTimeTest extends AbstractJavaTimeTypeTests<OffsetDateTime
 				.skippedForDialects(
 						// MySQL/Mariadb/Sybase cannot store dates in 1600 in a timestamp.
 						dialect -> dialect instanceof MySQLDialect || dialect instanceof MariaDBDialect || dialect instanceof SybaseDialect
-							|| dialect instanceof H2Dialect && ( (H2Dialect) dialect ).hasOddDstBehavior(),
+							|| dialect.convertsJdbcTemporalsUsingJavaTime(),
 						b -> b
 								.add( 1600, 1, 1, 0, 0, 0, 0, "+00:19:32", ZONE_AMSTERDAM )
 				)
 				// HHH-13379: DST end (where Timestamp becomes ambiguous, see JDK-4312621)
 				// => This used to work correctly in 5.4.1.Final and earlier
 				.skippedForDialects(
-						dialect -> dialect instanceof H2Dialect && ( (H2Dialect) dialect ).hasOddDstBehavior(),
+						dialect -> dialect.convertsJdbcTemporalsUsingJavaTime(),
 						b -> b.add( 2018, 10, 28, 2, 0, 0, 0, "+01:00", ZONE_PARIS )
 								.add( 2018, 4, 1, 2, 0, 0, 0, "+12:00", ZONE_AUCKLAND )
 				)

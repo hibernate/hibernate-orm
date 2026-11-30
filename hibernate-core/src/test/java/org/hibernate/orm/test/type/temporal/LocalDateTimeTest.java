@@ -6,7 +6,6 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import org.hibernate.dialect.Dialect;
-import org.hibernate.dialect.H2Dialect;
 import org.hibernate.dialect.MariaDBDialect;
 import org.hibernate.dialect.MySQLDialect;
 import org.hibernate.dialect.SybaseDialect;
@@ -66,7 +65,7 @@ public class LocalDateTimeTest
 				.skippedForDialects(
 						// MySQL/Mariadb cannot store values equal to epoch exactly, or less, in a timestamp.
 						dialect -> dialect instanceof MySQLDialect || dialect instanceof MariaDBDialect
-								|| dialect instanceof H2Dialect && ( (H2Dialect) dialect ).hasOddDstBehavior(),
+								|| dialect.convertsJdbcTemporalsUsingJavaTime(),
 						b -> b
 								// Affected by HHH-13266 (JDK-8061577)
 								.add( 1892, 1, 1, 0, 0, 0, 0, ZONE_OSLO )
@@ -74,7 +73,7 @@ public class LocalDateTimeTest
 				.skippedForDialects(
 						// MySQL/Mariadb/Sybase cannot store dates in 1600 in a timestamp.
 						dialect -> dialect instanceof MySQLDialect || dialect instanceof MariaDBDialect || dialect instanceof SybaseDialect
-								|| dialect instanceof H2Dialect && ( (H2Dialect) dialect ).hasOddDstBehavior(),
+								|| dialect.convertsJdbcTemporalsUsingJavaTime(),
 						b -> b
 								.add( 1600, 1, 1, 0, 0, 0, 0, ZONE_AMSTERDAM )
 				)
@@ -82,7 +81,7 @@ public class LocalDateTimeTest
 				// It doesn't seem that any LocalDateTime can be affected by HHH-13379, but we add some tests just in case
 				.add( 2018, 10, 28, 1, 0, 0, 0, ZONE_PARIS )
 				.skippedForDialects(
-						dialect -> dialect instanceof H2Dialect && ( (H2Dialect) dialect ).hasOddDstBehavior(),
+						dialect -> dialect.convertsJdbcTemporalsUsingJavaTime(),
 						b -> b
 								.add( 2018, 10, 28, 2, 0, 0, 0, ZONE_PARIS )
 				)
@@ -90,7 +89,7 @@ public class LocalDateTimeTest
 				.add( 2018, 10, 28, 4, 0, 0, 0, ZONE_PARIS )
 				.add( 2018, 4, 1, 1, 0, 0, 0, ZONE_AUCKLAND )
 				.skippedForDialects(
-						dialect -> dialect instanceof H2Dialect && ( (H2Dialect) dialect ).hasOddDstBehavior(),
+						dialect -> dialect.convertsJdbcTemporalsUsingJavaTime(),
 						b -> b
 								.add( 2018, 4, 1, 2, 0, 0, 0, ZONE_AUCKLAND )
 				)

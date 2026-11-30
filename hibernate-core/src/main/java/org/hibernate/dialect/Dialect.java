@@ -57,6 +57,7 @@ import jakarta.persistence.TemporalType;
 import jakarta.annotation.Nullable;
 import org.hibernate.HibernateException;
 import org.hibernate.Incubating;
+import org.hibernate.Internal;
 import org.hibernate.LockOptions;
 import org.hibernate.ScrollMode;
 import org.hibernate.SPI;
@@ -3549,6 +3550,27 @@ public abstract class Dialect implements ConversionContext, AlterTableSupport,
 	@Incubating(since = "8.1")
 	@SPI({ IMPLEMENT, SUPPLY })
 	public boolean supportsNestedCollectionFetch() {
+		return false;
+	}
+
+	/// Whether the JDBC driver converts the local date and time held by a
+	/// column to a [java.sql.Date] or [java.sql.Timestamp] using the rules
+	/// of `java.time`, where other drivers use the calendar of `java.sql`.
+	/// For such a driver:
+	///
+	/// - a date before 1582 is not a date of the Julian calendar,
+	/// - a date before its time zone adopted a standard time has the offset
+	///   of the local mean time, and
+	/// - a time which is repeated when daylight saving time ends is the first
+	///   of the two, and not the second.
+	///
+	/// So the two kinds of driver return different dates and times for such
+	/// values, and for no others.
+	///
+	/// @since 8.1
+	@Internal
+	@Incubating(since = "8.1")
+	public boolean convertsJdbcTemporalsUsingJavaTime() {
 		return false;
 	}
 

@@ -38,8 +38,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * the JSON array the database renders for the same row, and every getter of every column must
  * return the same thing, unless one of the two refuses the conversion. So whatever a
  * {@code JsonArrayResultSet} returns is what the driver returns. In every row, the getter of the
- * type of a column must not refuse a value which the driver returns, except for a date on which
- * the calendars of {@code java.sql} and {@code java.time} disagree. Every disagreement is
+ * type of a column must not refuse a value which the driver returns. Every disagreement is
  * reported, not just the first.
  */
 @DomainModel(annotatedClasses = JsonArrayResultSetDriverTest.Sample.class)
@@ -218,27 +217,25 @@ class JsonArrayResultSetDriverTest {
 		row = unusual( rows, "zero decimal" );
 		row.amount = BigDecimal.ZERO;
 
-		// the calendars of java.sql and java.time disagree on these, at least in some time zone
+		// the calendar of java.sql and java.time differ for these, at least in some time zone,
+		// and a driver uses one or the other, see Dialect.convertsJdbcTemporalsUsingJavaTime()
 		row = unusual( rows, "year 1" );
 		row.day = LocalDate.of( 1, 1, 1 );
 		row.moment = LocalDateTime.of( 1, 1, 1, 0, 0 );
-		row.oldDate = true;
 		row = unusual( rows, "year 1500" );
 		row.day = LocalDate.of( 1500, 3, 1 );
 		row.moment = LocalDateTime.of( 1500, 3, 1, 12, 0 );
-		row.oldDate = true;
 		row = unusual( rows, "after the Julian calendar" );
 		row.day = LocalDate.of( 1582, 10, 20 );
 		row.moment = LocalDateTime.of( 1582, 10, 20, 12, 0 );
-		row.oldDate = true;
 		row = unusual( rows, "before standard time" );
 		row.day = LocalDate.of( 1850, 6, 15 );
 		row.moment = LocalDateTime.of( 1850, 6, 15, 12, 0 );
-		row.oldDate = true;
 		row = unusual( rows, "before standard time in some time zones" );
 		row.day = LocalDate.of( 1895, 3, 1 );
 		row.moment = LocalDateTime.of( 1895, 3, 1, 10, 0 );
-		row.oldDate = true;
+		row = unusual( rows, "a time repeated where clocks go back in some time zones" );
+		row.moment = LocalDateTime.of( 2024, 10, 27, 2, 30 );
 
 		row = unusual( rows, "year 9999" );
 		row.day = LocalDate.of( 9999, 12, 31 );
@@ -265,6 +262,8 @@ class JsonArrayResultSetDriverTest {
 
 	@Test
 	void gettersAgreeWithTheDriver(SessionFactoryScope scope) {
+		final boolean javaTimeCalendar =
+				scope.getSessionFactory().getJdbcServices().getDialect().convertsJdbcTemporalsUsingJavaTime();
 		final var descriptor = scope.getSessionFactory().getMappingMetamodel().getEntityDescriptor( Sample.class );
 		final int[] columnTypes = new int[ATTRIBUTES.length];
 		for ( int i = 0; i < ATTRIBUTES.length; i++ ) {
@@ -303,8 +302,11 @@ class JsonArrayResultSetDriverTest {
 					statement.setLong( 1, sample.id );
 					try ( var driver = statement.executeQuery() ) {
 						assertThat( driver.next() ).isTrue();
-						final var rows =
-								new JsonArrayResultSet( new StringJsonDocumentReader( "[" + json + "]" ), columnTypes );
+						final var rows = new JsonArrayResultSet(
+								new StringJsonDocumentReader( "[" + json + "]" ),
+								columnTypes,
+								javaTimeCalendar
+						);
 						assertThat( rows.next() ).as( sample.label ).isTrue();
 						compare( sample, driver, rows, agreed, disagreed );
 						assertThat( rows.next() ).as( sample.label ).isFalse();
@@ -355,10 +357,7 @@ class JsonArrayResultSetDriverTest {
 					continue;
 				}
 				catch (SQLDataException refused) {
-					// only a date on which the calendars disagree is refused by the getter of its type
-					final boolean calendarsDisagree = sample.oldDate
-							&& ( access.name().startsWith( "getDate" ) || access.name().startsWith( "getTimestamp" ) );
-					if ( own && !driverRefuses && !calendarsDisagree ) {
+					if ( own && !driverRefuses ) {
 						disagreed.add( description + ": refused, but the driver returns " + describe( expected ) );
 					}
 					continue;
@@ -439,7 +438,6 @@ class JsonArrayResultSetDriverTest {
 
 		final transient String label;
 		transient boolean unusual;
-		transient boolean oldDate;
 
 		Sample() {
 			this( null );

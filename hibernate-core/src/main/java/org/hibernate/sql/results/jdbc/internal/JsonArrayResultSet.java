@@ -21,7 +21,6 @@ import java.sql.SQLXML;
 import java.sql.Statement;
 import java.sql.Time;
 import java.sql.Timestamp;
-import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -83,10 +82,10 @@ import static org.hibernate.type.SqlTypes.isNumericOrDecimal;
  * class returns, or a {@link LocalDate}, {@link LocalTime}, or {@link LocalDateTime}.
  * <p>
  * A date, time, or timestamp is the local date or time held by the column, and is interpreted
- * in the default time zone, or in the time zone of a given {@link Calendar}. A {@link Date} or
- * {@link Timestamp} is returned only if the calendar of {@code java.sql} and {@code java.time}
- * read it as the same date and time, since a driver uses one or the other: not for a date
- * before 1582, nor before the time zone adopted a standard time, which is before 1900.
+ * in the default time zone, or in the time zone of a given {@link Calendar}. Its instant is
+ * computed as the JDBC driver of the database computes it, using the calendar of
+ * {@code java.sql}, or using {@code java.time}, which differ for a date before 1900, and for
+ * a time repeated when daylight saving time ends.
  * <p>
  * Any other access is refused with a {@link SQLFeatureNotSupportedException}, and any other
  * value with a {@link SQLDataException}, instead of returning a value a JDBC driver might not
@@ -109,6 +108,7 @@ public class JsonArrayResultSet implements ResultSet {
 
 	private final JsonDocumentReader reader;
 	private final int[] columnTypes;
+	private final boolean javaTimeCalendar;
 	// each a String, a Boolean, a JsonNumber, or null
 	private final Object[] row;
 	private int rowNumber;
@@ -119,9 +119,14 @@ public class JsonArrayResultSet implements ResultSet {
 	 * @param reader a reader positioned at the start of the array of rows
 	 * @param columnTypes the {@linkplain org.hibernate.type.descriptor.jdbc.JdbcType#getJdbcTypeCode()
 	 *                    JDBC type} of each column
+	 * @param javaTimeCalendar whether the JDBC driver of the database computes a date or timestamp
+	 *                         using {@code java.time}, and not the calendar of {@code java.sql}, see
+	 *                         {@link org.hibernate.dialect.Dialect#convertsJdbcTemporalsUsingJavaTime()}
 	 */
-	public JsonArrayResultSet(JsonDocumentReader reader, int[] columnTypes) throws SQLException {
+	public JsonArrayResultSet(JsonDocumentReader reader, int[] columnTypes, boolean javaTimeCalendar)
+			throws SQLException {
 		this.reader = reader;
+		this.javaTimeCalendar = javaTimeCalendar;
 		this.columnTypes = new int[columnTypes.length];
 		for ( int i = 0; i < columnTypes.length; i++ ) {
 			this.columnTypes[i] = standardType( columnTypes[i] );
@@ -522,38 +527,32 @@ public class JsonArrayResultSet implements ResultSet {
 
 	/**
 	 * The instant, in milliseconds, of the given local date and time in the default time zone,
-	 * or in the time zone of the given calendar, according to the calendar of {@code java.sql},
-	 * which has Julian dates before 1582, and no local mean time.
-	 * <p>
-	 * A JDBC driver computes the instant this way, or using {@code java.time}. So drivers
-	 * disagree on a date and time which {@code java.time} doesn't read back from this instant,
-	 * and it is refused. In a gap or overlap of the time zone, the two read the same date and
-	 * time. But for a time repeated in an overlap, this is the instant of the second, where
-	 * a driver using {@code java.time} returns the first.
+	 * or in the time zone of the given calendar, as the JDBC driver computes it: using the
+	 * calendar of {@code java.sql}, which has Julian dates before 1582, and no local mean time,
+	 * or using {@code java.time}. The two differ only for a date before 1582, or before the
+	 * time zone adopted a standard time, and for a time repeated in an overlap of the time
+	 * zone, which is the second for {@code java.sql}, and the first for {@code java.time}.
+	 *
+	 * @see org.hibernate.dialect.Dialect#convertsJdbcTemporalsUsingJavaTime()
 	 */
-	private static long epochMillis(LocalDateTime dateTime, @Nullable Calendar calendar, int columnIndex)
-			throws SQLException {
+	private long epochMillis(LocalDateTime dateTime, @Nullable Calendar calendar) {
 		final var timeZone = calendar == null ? TimeZone.getDefault() : calendar.getTimeZone();
-		final var legacyCalendar = new GregorianCalendar( timeZone );
-		legacyCalendar.clear();
-		legacyCalendar.set(
-				dateTime.getYear(),
-				dateTime.getMonthValue() - 1,
-				dateTime.getDayOfMonth(),
-				dateTime.getHour(),
-				dateTime.getMinute(),
-				dateTime.getSecond()
-		);
-		final long millis = legacyCalendar.getTimeInMillis();
-		final var zone = timeZone.toZoneId();
-		final var readBack = Instant.ofEpochMilli( millis ).atZone( zone ).toLocalDateTime();
-		if ( !readBack.equals( dateTime.withNano( 0 ).atZone( zone ).toLocalDateTime() ) ) {
-			// the value is not part of the message
-			throw new SQLDataException( "The value of column " + columnIndex
-					+ " is a date on which JDBC drivers disagree, being before 1582,"
-					+ " or before the time zone had a standard time" );
+		if ( javaTimeCalendar ) {
+			return dateTime.atZone( timeZone.toZoneId() ).toEpochSecond() * 1000;
 		}
-		return millis;
+		else {
+			final var sqlCalendar = new GregorianCalendar( timeZone );
+			sqlCalendar.clear();
+			sqlCalendar.set(
+					dateTime.getYear(),
+					dateTime.getMonthValue() - 1,
+					dateTime.getDayOfMonth(),
+					dateTime.getHour(),
+					dateTime.getMinute(),
+					dateTime.getSecond()
+			);
+			return sqlCalendar.getTimeInMillis();
+		}
 	}
 
 	private @Nullable LocalDate localDate(String getter, int columnIndex) throws SQLException {
@@ -580,7 +579,7 @@ public class JsonArrayResultSet implements ResultSet {
 	@Override
 	public Date getDate(int columnIndex, @Nullable Calendar calendar) throws SQLException {
 		final var date = localDate( "getDate", columnIndex );
-		return date == null ? null : new Date( epochMillis( date.atStartOfDay(), calendar, columnIndex ) );
+		return date == null ? null : new Date( epochMillis( date.atStartOfDay(), calendar ) );
 	}
 
 	@Override
@@ -593,8 +592,7 @@ public class JsonArrayResultSet implements ResultSet {
 		final var time = localTime( "getTime", columnIndex );
 		// unlike Time.valueOf(), this keeps the milliseconds
 		return time == null ? null
-				: new Time( epochMillis( time.atDate( LocalDate.EPOCH ), calendar, columnIndex )
-						+ time.getNano() / 1_000_000 );
+				: new Time( epochMillis( time.atDate( LocalDate.EPOCH ), calendar ) + time.getNano() / 1_000_000 );
 	}
 
 	@Override
@@ -608,7 +606,7 @@ public class JsonArrayResultSet implements ResultSet {
 		if ( dateTime == null ) {
 			return null;
 		}
-		final var timestamp = new Timestamp( epochMillis( dateTime, calendar, columnIndex ) );
+		final var timestamp = new Timestamp( epochMillis( dateTime, calendar ) );
 		timestamp.setNanos( dateTime.getNano() );
 		return timestamp;
 	}

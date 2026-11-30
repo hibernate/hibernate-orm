@@ -51,6 +51,7 @@ public class NestedCollectionInitializer
 	private final boolean counted;
 	private final SqlSelection[] rowSelections;
 	private final int[] rowColumnTypes;
+	private final boolean javaTimeCalendar;
 	private final DomainResultAssembler<?>[] elementAssemblers;
 	private final Initializer<?>[] elementRootInitializers;
 	private final InitializersList elementInitializers;
@@ -97,6 +98,8 @@ public class NestedCollectionInitializer
 		this.counted = counted;
 		this.rowSelections = rowSelections.toArray( new SqlSelection[0] );
 		this.rowColumnTypes = columnTypes( rowSelections );
+		this.javaTimeCalendar =
+				creationState.getSqlAstCreationContext().getDialect().convertsJdbcTemporalsUsingJavaTime();
 		this.classification = fetchedMapping.getMappedType().getCollectionSemantics().getCollectionClassification();
 		final var indexMetadata = fetchedMapping.getIndexMetadata();
 		this.listIndexBase = indexMetadata == null ? 0 : indexMetadata.getListIndexBase();
@@ -241,7 +244,7 @@ public class NestedCollectionInitializer
 			else {
 				count = -1;
 			}
-			final var rows = new JsonArrayResultSet( reader, rowColumnTypes );
+			final var rows = new JsonArrayResultSet( reader, rowColumnTypes, javaTimeCalendar );
 			int read = 0;
 			while ( rows.next() ) {
 				final var row = new Object[rowSelections.length];

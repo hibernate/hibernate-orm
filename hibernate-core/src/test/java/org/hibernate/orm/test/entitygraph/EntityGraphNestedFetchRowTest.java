@@ -5,7 +5,6 @@ import java.io.Serializable;
 import java.io.StringWriter;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
-import java.sql.SQLDataException;
 import java.sql.SQLException;
 import java.sql.SQLFeatureNotSupportedException;
 import java.sql.Types;
@@ -222,7 +221,7 @@ class EntityGraphNestedFetchRowTest {
 	}
 
 	@Test
-	void dateOnWhichJdbcDriversDisagree(SessionFactoryScope scope) {
+	void dateBeforeTheGregorianCalendar(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			final var owner = new Owner();
 			owner.id = 3L;
@@ -230,16 +229,24 @@ class EntityGraphNestedFetchRowTest {
 			final var child = new Child();
 			child.id = 3L;
 			child.owner = owner;
-			child.date = LocalDate.of( 1500, 3, 1 );
+			child.date = LocalDate.of( 1500, 6, 15 );
 			session.persist( child );
 		} );
-		// before 1582, a java.sql.Date is a date of the Julian calendar for some drivers, and
-		// not for others: the date is refused, instead of returning a date ten days away
-		assertThatThrownBy( () -> scope.inTransaction( session -> {
+		final LocalDate byId = scope.fromTransaction( session -> {
+			final var graph = session.createEntityGraph( Owner.class );
+			graph.addAttributeNode( "children" ).addOption( FetchMethod.BY_ID );
+			return session.find( graph, 3L ).children.iterator().next().date;
+		} );
+		scope.getCollectingStatementInspector().clear();
+		final LocalDate nested = scope.fromTransaction( session -> {
 			final var graph = session.createEntityGraph( Owner.class );
 			graph.addAttributeNode( "children" ).addOption( FetchMethod.NESTED );
-			session.find( graph, 3L );
-		} ) ).hasRootCauseInstanceOf( SQLDataException.class );
+			return session.find( graph, 3L ).children.iterator().next().date;
+		} );
+		assertNestedSql( true, scope );
+		// a java.sql.Date before 1582 is a date of the Julian calendar for some JDBC drivers, and not
+		// for others, see Dialect.convertsJdbcTemporalsUsingJavaTime(): it is read as the driver reads it
+		assertThat( nested ).isEqualTo( byId );
 	}
 
 	@ParameterizedTest

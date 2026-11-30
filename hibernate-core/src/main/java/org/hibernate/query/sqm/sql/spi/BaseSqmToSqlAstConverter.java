@@ -9240,7 +9240,8 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 							final var profileFetch = enabledFetchProfile.getFetchByRole( fetchableRole );
 							if ( profileFetch != null ) {
 								fetchTiming = profileFetch.getTiming();
-								joined = joined || profileFetch.getMethod() == FetchStyle.JOIN;
+								joined = fetchTiming == FetchTiming.IMMEDIATE
+										&& ( joined || profileFetch.getMethod() == FetchStyle.JOIN );
 								if ( profileFetch.getMethod() == FetchStyle.SUBSELECT ) {
 									registerFetchOptions( fetchablePath,
 											FetchOptions.of( null, null, null, FetchMethod.BY_SUBQUERY ) );

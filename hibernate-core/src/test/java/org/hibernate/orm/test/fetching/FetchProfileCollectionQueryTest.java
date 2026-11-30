@@ -1,0 +1,194 @@
+package org.hibernate.orm.test.fetching;
+
+import java.util.HashSet;
+import java.util.Set;
+
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.OneToMany;
+
+import org.hibernate.Hibernate;
+import org.hibernate.annotations.FetchProfile;
+import org.hibernate.annotations.FetchProfileOverride;
+import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.JiraKey;
+import org.hibernate.testing.orm.junit.SessionFactory;
+import org.hibernate.testing.orm.junit.SessionFactoryScope;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import static jakarta.persistence.FetchType.LAZY;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hibernate.annotations.FetchMode.JOIN;
+import static org.hibernate.annotations.FetchMode.SELECT;
+import static org.hibernate.annotations.FetchMode.SUBSELECT;
+
+@DomainModel(annotatedClasses = {
+		FetchProfileCollectionQueryTest.Parent.class,
+		FetchProfileCollectionQueryTest.Child.class
+})
+@SessionFactory(useCollectingStatementInspector = true)
+@JiraKey("HHH-21313")
+class FetchProfileCollectionQueryTest {
+	@BeforeEach
+	void setUp(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			var parent = new Parent();
+			parent.id = 1;
+			session.persist( parent );
+			for ( int i = 1; i <= 3; i++ ) {
+				var child = new Child();
+				child.id = i;
+				child.parent = parent;
+				parent.children.add( child );
+				session.persist( child );
+			}
+			var emptyParent = new Parent();
+			emptyParent.id = 2;
+			session.persist( emptyParent );
+		} );
+	}
+
+	@AfterEach
+	void tearDown(SessionFactoryScope scope) {
+		scope.dropData();
+	}
+
+	@ParameterizedTest
+	@NullSource
+	@ValueSource(strings = { "lazy", "eager", "join", "select", "subselect" })
+	void testResultList(String profile, SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			if ( profile != null ) {
+				session.enableFetchProfile( profile );
+			}
+			var parents = session.createQuery( "from Parent p order by p.id", Parent.class ).getResultList();
+			assertThat( parents ).extracting( p -> p.id ).containsExactly( 1, 2 );
+			assertFetching( parents.get( 0 ), profile );
+			assertThat( parents.get( 1 ).children ).isEmpty();
+		} );
+	}
+
+	@ParameterizedTest
+	@NullSource
+	@ValueSource(strings = { "lazy", "eager", "join", "select", "subselect" })
+	void testSingleResult(String profile, SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			if ( profile != null ) {
+				session.enableFetchProfile( profile );
+			}
+			var parent = session.createQuery( "from Parent p where p.id = :id", Parent.class )
+					.setParameter( "id", 1 )
+					.getSingleResult();
+			assertFetching( parent, profile );
+		} );
+	}
+
+	@ParameterizedTest
+	@NullSource
+	@ValueSource(strings = { "lazy", "eager", "join", "select", "subselect" })
+	void testCriteria(String profile, SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			if ( profile != null ) {
+				session.enableFetchProfile( profile );
+			}
+			var builder = session.getCriteriaBuilder();
+			var criteria = builder.createQuery( Parent.class );
+			var root = criteria.from( Parent.class );
+			criteria.select( root ).where( builder.equal( root.get( "id" ), 1 ) );
+			var parents = session.createQuery( criteria ).getResultList();
+			assertThat( parents ).hasSize( 1 );
+			assertFetching( parents.get( 0 ), profile );
+		} );
+	}
+
+	@Test
+	void testLazyDoesNotJoin(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			session.enableFetchProfile( "lazy" );
+			var inspector = scope.getCollectingStatementInspector();
+			inspector.clear();
+			session.createQuery( "from Parent", Parent.class ).getResultList();
+			inspector.assertExecutedCount( 1 );
+			inspector.assertNumberOfJoins( 0, 0 );
+		} );
+	}
+
+	@Test
+	void testChangingProfile(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			var query = session.createQuery( "from Parent p order by p.id", Parent.class );
+			for ( String profile : new String[] { "lazy", "eager", "lazy", "eager" } ) {
+				session.clear();
+				session.enableFetchProfile( profile );
+				var parents = query.getResultList();
+				assertThat( parents ).hasSize( 2 );
+				assertFetching( parents.get( 0 ), profile );
+				session.disableFetchProfile( profile );
+			}
+		} );
+	}
+
+	@Test
+	void testNestedCollectionFetch(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			session.enableFetchProfile( "parent" );
+			session.enableFetchProfile( "eager" );
+			var children = session.createQuery( "from Child c order by c.id", Child.class ).getResultList();
+			assertThat( children ).extracting( c -> c.id ).containsExactly( 1, 2, 3 );
+			assertThat( Hibernate.isInitialized( children.get( 0 ).parent ) ).isTrue();
+			assertFetching( children.get( 0 ).parent, "eager" );
+		} );
+	}
+
+	@Test
+	void testScalarDuplicates(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			session.enableFetchProfile( "eager" );
+			assertThat( session.createQuery( "select p.id from Parent p join p.children c", Integer.class )
+					.getResultList() ).containsExactly( 1, 1, 1 );
+		} );
+	}
+
+	private static void assertFetching(Parent parent, String profile) {
+		assertThat( Hibernate.isInitialized( parent.children ) )
+				.isEqualTo( profile != null && !profile.equals( "lazy" ) );
+		assertThat( parent.children ).hasSize( 3 );
+	}
+
+	@Entity(name = "Parent")
+	@FetchProfile(name = "lazy")
+	@FetchProfile(name = "eager")
+	@FetchProfile(name = "join")
+	@FetchProfile(name = "select")
+	@FetchProfile(name = "subselect")
+	static class Parent {
+		@Id
+		Integer id;
+
+		@OneToMany(mappedBy = "parent")
+		@FetchProfileOverride(profile = "lazy", fetch = LAZY)
+		@FetchProfileOverride(profile = "eager")
+		@FetchProfileOverride(profile = "join", mode = JOIN)
+		@FetchProfileOverride(profile = "select", mode = SELECT)
+		@FetchProfileOverride(profile = "subselect", mode = SUBSELECT)
+		Set<Child> children = new HashSet<>();
+	}
+
+	@Entity(name = "Child")
+	@FetchProfile(name = "parent")
+	static class Child {
+		@Id
+		Integer id;
+
+		@ManyToOne(fetch = LAZY)
+		@FetchProfileOverride(profile = "parent")
+		Parent parent;
+	}
+}

@@ -23,6 +23,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -449,6 +450,35 @@ class FetchProfileCollectionQueryTest {
 			assertThat( rows ).hasSize( 2 );
 			assertThat( rows.get( 0 ).getElements() ).hasSize( 1 );
 			assertFetching( rows.get( 0 ).get( 0, Parent.class ), "eager" );
+		} );
+	}
+
+	@ParameterizedTest
+	@CsvSource({ "false, false", "true, false", "false, true", "true, true" })
+	void testTupleTransformerPlanCache(boolean transformerFirst, boolean duplicateRows, SessionFactoryScope scope) {
+		scope.getSessionFactory().getQueryEngine().getInterpretationCache().close();
+		scope.inTransaction( session -> {
+			session.enableFetchProfile( "eager" );
+			final String hql = duplicateRows
+					? "select p from Parent p join p.children c order by c.id"
+					: "select p from Parent p order by p.id";
+			for ( int execution = 0; execution < 4; execution++ ) {
+				session.clear();
+				var query = session.createQuery( hql, Parent.class );
+				if ( ( execution % 2 == 0 ) == transformerFirst ) {
+					var rows = query.setTupleTransformer( (tuple, aliases) -> new Wrapper( (Parent) tuple[0] ) )
+							.getResultList();
+					assertThat( rows ).extracting( row -> row.parent.id )
+							.containsExactly( duplicateRows ? new Integer[] { 1, 1, 1 } : new Integer[] { 1, 2 } );
+					assertFetching( rows.get( 0 ).parent, "eager" );
+				}
+				else {
+					var rows = query.getResultList();
+					assertThat( rows ).extracting( parent -> parent.id )
+							.containsExactly( duplicateRows ? new Integer[] { 1 } : new Integer[] { 1, 2 } );
+					assertFetching( rows.get( 0 ), "eager" );
+				}
+			}
 		} );
 	}
 

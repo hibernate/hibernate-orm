@@ -370,11 +370,11 @@ public class EntityInitializerImpl
 				subInitializers[subclassId][stateArrayPosition] = subInitializer;
 				if ( subInitializer.isEager() ) {
 					eagerSubInitializers[subclassId][stateArrayPosition] = subInitializer;
-					if ( subInitializer.hasLazySubInitializers() ) {
+					assert fetch != null;
+					if ( fetch.getTiming() == FetchTiming.DELAYED || subInitializer.hasLazySubInitializers() ) {
 						maybeLazySets[subclassId].set( stateArrayPosition );
 						hasLazySubInitializers = true;
 					}
-					assert fetch != null;
 					final var fetchParent = fetch.asFetchParent();
 					if ( fetchParent != null && fetchParent.containsCollectionFetches()
 							|| subInitializer.isCollectionInitializer() ) {

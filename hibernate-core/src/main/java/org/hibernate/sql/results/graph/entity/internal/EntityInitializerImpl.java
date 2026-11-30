@@ -341,7 +341,7 @@ public class EntityInitializerImpl
 			updatableAttributeMutabilityPlans[subclassId] = new MutabilityPlan[numberOfAttributeMappings];
 		}
 
-		boolean hasLazySubInitializers = false;
+		boolean hasLazySubInitializers = identifierAssembler != null && identifierAssembler.hasLazySubInitializers();
 		boolean hasLazyInitializingSubAssemblers = false;
 		for ( int i = 0; i < fetchableCount; i++ ) {
 			final var attributeMapping = entityDescriptor.getFetchable( i ).asAttributeMapping();

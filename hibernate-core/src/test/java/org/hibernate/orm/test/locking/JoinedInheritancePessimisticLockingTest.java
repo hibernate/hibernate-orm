@@ -14,6 +14,8 @@ import org.hibernate.testing.orm.junit.Jpa;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -65,6 +67,36 @@ public class JoinedInheritancePessimisticLockingTest {
 			entityManager.lock( t, LockModeType.PESSIMISTIC_WRITE );
 			assertEquals( LockModeType.PESSIMISTIC_WRITE, entityManager.getLockMode( t ) );
 		});
+	}
+
+	@ParameterizedTest
+	@EnumSource(value = LockModeType.class, names = {
+			"PESSIMISTIC_READ", "PESSIMISTIC_WRITE", "PESSIMISTIC_FORCE_INCREMENT"
+	})
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21311")
+	public void findConcreteWithLock(LockModeType lockMode, EntityManagerFactoryScope scope) {
+		scope.inTransaction( entityManager -> {
+			final var thing = entityManager.find( ConcreteThing.class, 1L, lockMode );
+			assertEquals( lockMode, entityManager.getLockMode( thing ) );
+			assertEquals( lockMode == LockModeType.PESSIMISTIC_FORCE_INCREMENT ? 1 : 0, thing.version );
+		} );
+	}
+
+	@ParameterizedTest
+	@EnumSource(value = LockModeType.class, names = {
+			"PESSIMISTIC_READ", "PESSIMISTIC_WRITE", "PESSIMISTIC_FORCE_INCREMENT"
+	})
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21311")
+	public void queryConcreteWithLock(LockModeType lockMode, EntityManagerFactoryScope scope) {
+		scope.inTransaction( entityManager -> {
+			final var thing = entityManager.createQuery(
+					"from ConcreteThing where id = :id", ConcreteThing.class )
+					.setParameter( "id", 1L )
+					.setLockMode( lockMode )
+					.getSingleResult();
+			assertEquals( lockMode, entityManager.getLockMode( thing ) );
+			assertEquals( lockMode == LockModeType.PESSIMISTIC_FORCE_INCREMENT ? 1 : 0, thing.version );
+		} );
 	}
 
 	@Entity(name = "BaseThing")

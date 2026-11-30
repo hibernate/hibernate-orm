@@ -57,6 +57,11 @@ public final class DerbyLockingSupport implements LockingSupport, LockingSupport
 	}
 
 	@Override
+	public boolean supportsInnerJoins() {
+		return false;
+	}
+
+	@Override
 	public ConnectionLockTimeoutStrategy getConnectionLockTimeoutStrategy() {
 		return ConnectionLockTimeoutStrategy.NONE;
 	}

@@ -1,4 +1,5 @@
 package org.hibernate.orm.test.where.annotations;
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
@@ -82,7 +83,7 @@ public class FilteredOneToOneExplicitAliasTest {
 					.setMaxResults( 2 )
 					.getResultList();
 			String sql = inspector.getSqlQueries().get( 0 );
-			assertTrue( sql.toLowerCase().contains( ".language" ), "filter should reference language column" );
+			assertTrue( sql.toLowerCase().contains( ".lang_code" ), "filter should reference language column" );
 			assertFalse( sql.toLowerCase().contains( " alias." ), "{alias} placeholder must be replaced, not literal" );
 			List<String> texts = new ArrayList<>();
 			labels.forEach( l -> texts.add( l.myTranslation.text ) );
@@ -127,13 +128,13 @@ public class FilteredOneToOneExplicitAliasTest {
 		@OneToMany(mappedBy = "label")
 		Collection<Translation> translations;
 		@OneToOne(mappedBy = "label")
-		@Filter(name = "language", deduceAliasInjectionPoints = false, condition = "{alias}.language = :lang")
+		@Filter(name = "language", deduceAliasInjectionPoints = false, condition = "{alias}.lang_code = :lang")
 		@Filter(name = "textContains", deduceAliasInjectionPoints = false, condition = "{alias}.text like :pattern")
 		Translation myTranslation;
 	}
 	@Entity(name = "TranslationX_HHH2824")
 	@Table(name = "TranslationX_HHH2824",
-			uniqueConstraints = @UniqueConstraint(columnNames = {"label_id", "language"}))
+			uniqueConstraints = @UniqueConstraint(columnNames = {"label_id", "lang_code"}))
 	public static class Translation {
 		@Id
 		Long id;
@@ -141,6 +142,9 @@ public class FilteredOneToOneExplicitAliasTest {
 		@JoinColumn(name = "label_id")
 		@Filter(name = "labelId", deduceAliasInjectionPoints = false, condition = "{alias}.id = :id")
 		Label label;
+		// "language" is an ANSI SQL keyword, which dialects that auto-quote keywords render quoted,
+		// while the column name in the filter condition is not quoted
+		@Column(name = "lang_code")
 		String language;
 		String text;
 		Translation() {

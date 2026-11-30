@@ -38,8 +38,6 @@ import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
 import java.io.Serializable;
 import java.util.ArrayList;
-import java.util.Collections;
-import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -64,8 +62,6 @@ public class GraphBasedActionQueue implements ActionQueue {
 	private final List<PreparedCollectionMutation> orphanCollectionRemovals;
 	private final List<OrphanRemovalAction> orphanRemovals;
 	private final List<AbstractEntityInsertAction> insertions;
-	// same actions as insertions, used for the contains check
-	private final Set<AbstractEntityInsertAction> insertionSet;
 	private final List<EntityUpdateAction> updates;
 	private final List<PreparedCollectionMutation> collectionQueuedOps;
 	private final List<PreparedCollectionMutation> collectionRemovals;
@@ -103,7 +99,6 @@ public class GraphBasedActionQueue implements ActionQueue {
 		this.orphanCollectionRemovals = new ArrayList<>();
 		this.orphanRemovals = new ArrayList<>();
 		this.insertions = new ArrayList<>();
-		this.insertionSet = Collections.newSetFromMap( new IdentityHashMap<>() );
 		this.updates = new ArrayList<>();
 		this.collectionQueuedOps = new ArrayList<>();
 		this.collectionRemovals = new ArrayList<>();
@@ -139,8 +134,6 @@ public class GraphBasedActionQueue implements ActionQueue {
 		this.orphanCollectionRemovals = orphanCollectionRemovals;
 		this.orphanRemovals = orphanRemovals;
 		this.insertions = insertions;
-		this.insertionSet = Collections.newSetFromMap( new IdentityHashMap<>() );
-		this.insertionSet.addAll( insertions );
 		this.updates = updates;
 		this.collectionQueuedOps = collectionQueuedOps;
 		this.collectionRemovals = collectionRemovals;
@@ -161,7 +154,6 @@ public class GraphBasedActionQueue implements ActionQueue {
 		orphanCollectionRemovals.clear();
 		orphanRemovals.clear();
 		insertions.clear();
-		insertionSet.clear();
 		updates.clear();
 		collectionQueuedOps.clear();
 		collectionRemovals.clear();
@@ -250,9 +242,9 @@ public class GraphBasedActionQueue implements ActionQueue {
 
 	private void addResolvedNonEarlyInsertAction(AbstractEntityInsertAction insert) {
 		ACTION_LOGGER.addingResolvedNonEarlyInsertAction();
-		if ( insertionSet.add( insert ) ) {
-			insertions.add( insert );
-		}
+		// never queued twice; only checked with assertions on since contains() is O(n)
+		assert !insertions.contains( insert );
+		insertions.add( insert );
 		makeEntityManagedAndResolveDependentActions(insert);
 	}
 
@@ -287,7 +279,6 @@ public class GraphBasedActionQueue implements ActionQueue {
 
 		// Clear executed actions from pending list
 		insertions.clear();
-		insertionSet.clear();
 	}
 
 	/// Adds an entity update action.
@@ -420,7 +411,6 @@ public class GraphBasedActionQueue implements ActionQueue {
 			executeInsertFlushAndRegisterCleanup(executedInserts);
 
 			insertions.clear();
-			insertionSet.clear();
 
 			session.getJdbcCoordinator().executeBatch();
 		}

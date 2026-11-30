@@ -144,6 +144,7 @@ public class CorrelatedPathJoinTest {
 	@MethodSource("fromClausesWithLeftJoinOfSecondPath")
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsSubqueryInSelect.class)
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsNestedJoinGroups.class)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsCorrelatedAttributeJoin.class)
 	public void countPerParentWithLeftJoinOfSecondPath(String fromClause, List<Integer> expected, SessionFactoryScope scope) {
 		scope.inSession( session -> {
 			final String hql =

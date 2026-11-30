@@ -356,6 +356,6 @@ public class FetchingScrollableResultsImpl<R> extends AbstractScrollableResults<
 	private Object getRowKey() {
 		return rowIdentifierPosition < 0
 				? getRowReader().resolveSingleResultEntityKey( getRowProcessingState() )
-				: getRowProcessingState().getJdbcValue( rowIdentifierPosition );
+				: getRowProcessingState().getResultRowIdentifier();
 	}
 }

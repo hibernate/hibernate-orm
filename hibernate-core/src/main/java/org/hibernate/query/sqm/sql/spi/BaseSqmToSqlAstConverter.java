@@ -568,20 +568,7 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 		this.deduplicateSelectionItems = request.deduplicateSelectionItems();
 
 		if ( statement instanceof SqmSelectStatement<?> selectStatement ) {
-			final var selections = selectStatement.getQueryPart().getFirstQuerySpec().getSelectClause().getSelections();
-			final var selectedType = selections.size() == 1
-					? selections.get( 0 ).getSelectableNode().getJavaTypeIfKnown()
-					: null;
-			final var resultType = request.resultType();
-			// Explicit collection fetches retain their existing result and pagination semantics.
-			preserveQueryRows = !selectStatement.containsCollectionFetches()
-					&& ( getDialect().getWindowFunctionSupport().supports( WindowFunctionSupport.Feature.WINDOW_FUNCTIONS )
-							|| creationContext.getSessionFactory().getQueryEngine().getSqmFunctionRegistry()
-									.findFunctionDescriptor( "rownum" ) != null )
-					&& ( selectedType == null || creationContext.getMappingMetamodel().findEntityDescriptor( selectedType ) == null
-							|| request.queryOptions().getTupleTransformer() != null
-							|| resultType != null && resultType != Object.class
-									&& creationContext.getMappingMetamodel().findEntityDescriptor( resultType ) == null );
+			preserveQueryRows = shouldPreserveQueryRows( selectStatement, request );
 			// NOTE: note the difference here between `JpaSelection#getSelectionItems`
 			//		and `SqmSelectClause#getSelections`.
 			//
@@ -627,6 +614,24 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 				parameterMapping.getParameterResolutions()
 						.getJpaCriteriaParamResolutions();
 		this.domainModel = creationContext.getMappingMetamodel();
+	}
+
+	private boolean shouldPreserveQueryRows(
+			SqmSelectStatement<?> selectStatement, SqmTranslationRequest<?> request) {
+		final var selections = selectStatement.getQueryPart().getFirstQuerySpec().getSelectClause().getSelections();
+		final var selectedType = selections.size() == 1
+				? selections.get( 0 ).getSelectableNode().getJavaTypeIfKnown()
+				: null;
+		final var resultType = request.resultType();
+		// Explicit collection fetches retain their existing result and pagination semantics.
+		return !selectStatement.containsCollectionFetches()
+				&& ( getDialect().getWindowFunctionSupport().supports( WindowFunctionSupport.Feature.WINDOW_FUNCTIONS )
+						|| creationContext.getSessionFactory().getQueryEngine().getSqmFunctionRegistry()
+								.findFunctionDescriptor( "rownum" ) != null )
+				&& ( selectedType == null || creationContext.getMappingMetamodel().findEntityDescriptor( selectedType ) == null
+						|| request.queryOptions().getTupleTransformer() != null
+						|| resultType != null && resultType != Object.class
+								&& creationContext.getMappingMetamodel().findEntityDescriptor( resultType ) == null );
 	}
 
 	private SessionFactoryImplementor getSessionFactory() {

@@ -34,6 +34,7 @@ import org.hibernate.sql.exec.internal.OffsetJdbcParameter;
 import org.hibernate.sql.exec.spi.JdbcParameterBindings;
 import org.hibernate.sql.exec.spi.JdbcParametersList;
 import org.hibernate.sql.exec.spi.JdbcSelect;
+import org.hibernate.sql.results.graph.FetchParent;
 import org.hibernate.sql.results.internal.RowTransformerArrayImpl;
 import org.hibernate.sql.results.internal.RowTransformerCheckingImpl;
 import org.hibernate.sql.results.internal.RowTransformerConstructorImpl;
@@ -57,7 +58,6 @@ import static java.util.Collections.emptyList;
 import static org.hibernate.internal.util.ReflectHelper.isClass;
 import static org.hibernate.internal.util.collections.ArrayHelper.toStringArray;
 import static org.hibernate.query.internal.AbstractSqmQuery.CRITERIA_HQL_STRING;
-import static org.hibernate.query.sqm.internal.AppliedGraphs.containsCollectionFetches;
 import static org.hibernate.query.sqm.internal.SqmUtil.generateJdbcParamsXref;
 import static org.hibernate.query.sqm.internal.SqmUtil.isSelectionAssignableToResultType;
 
@@ -87,10 +87,7 @@ public class ConcreteSqmSelectQueryPlan<R> implements SelectQueryPlan<R> {
 		this.sqm = sqm;
 		this.domainParameterXref = domainParameterXref;
 
-		final var uniqueSemantic =
-				sqm.producesUniqueResults() && !containsCollectionFetches( queryOptions )
-						? ListResultsConsumer.UniqueSemantic.NONE
-						: ListResultsConsumer.UniqueSemantic.ALLOW;
+		final boolean producesUniqueResults = sqm.producesUniqueResults();
 		RowTransformer<R> precomputedRowTransformer;
 		try {
 			precomputedRowTransformer = determineRowTransformer( sqm, resultType, tupleMetadata );
@@ -155,7 +152,9 @@ public class ConcreteSqmSelectQueryPlan<R> implements SelectQueryPlan<R> {
 										? rowTransformer
 										: determineRowTransformer( sqm, resultType, tupleMetadata, options ),
 						(Class<R>) executionContext.getResultType(),
-						uniqueSemantic,
+						producesUniqueResults && !containsCollectionFetches( sqmInterpretation.statement() )
+								? ListResultsConsumer.UniqueSemantic.NONE
+								: ListResultsConsumer.UniqueSemantic.ALLOW,
 						resultCountEstimate( sqmInterpretation, jdbcParameterBindings, executionContext )
 				);
 			}
@@ -188,6 +187,16 @@ public class ConcreteSqmSelectQueryPlan<R> implements SelectQueryPlan<R> {
 				domainParameterXref.clearExpansions();
 			}
 		};
+	}
+
+	private static boolean containsCollectionFetches(SelectStatement statement) {
+		// The resolved fetch graph also includes collection joins added by fetch profiles.
+		for ( var result : statement.getDomainResultDescriptors() ) {
+			if ( result instanceof FetchParent fetchParent && fetchParent.containsCollectionFetches() ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	private static int resultCountEstimate(

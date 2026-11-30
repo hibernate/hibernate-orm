@@ -630,6 +630,11 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 		else {
 			final var sortSpecifications = querySpec.getSortSpecifications();
 			final var originalSortSpecifications = new ArrayList<>( sortSpecifications );
+			if ( !querySpec.hasOffsetOrFetchClause() ) {
+				// Only the outer query needs ordering when no rows are being limited.
+				sortSpecifications.clear();
+				return originalSortSpecifications;
+			}
 			final List<SortSpecification> innerSortSpecifications =
 					new ArrayList<>( originalSortSpecifications.size() );
 			for ( var sort : originalSortSpecifications ) {

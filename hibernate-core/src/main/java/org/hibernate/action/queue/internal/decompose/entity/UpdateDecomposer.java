@@ -108,6 +108,8 @@ public class UpdateDecomposer extends AbstractDecomposer<EntityUpdateAction>
 		super( entityPersister, sessionFactory );
 
 		this.mutationPlanContributor = mutationPlanContributor;
+		versionTableDescriptor = entityPersister.getVersionMapping() == null ? null
+				: findTableDescriptor( entityPersister.physicalTableNameForMutation( entityPersister.getVersionMapping() ) );
 
 		this.staticUpdateOperations = entityPersister.isDynamicUpdate()
 				// entity specified dynamic-update - skip static operations
@@ -120,8 +122,6 @@ public class UpdateDecomposer extends AbstractDecomposer<EntityUpdateAction>
 				? null
 				: generateStaticStatementShapeKeys( staticJdbcUpdateOperations );
 
-		versionTableDescriptor = entityPersister.getVersionMapping() == null ? null
-				: findTableDescriptor( entityPersister.physicalTableNameForMutation( entityPersister.getVersionMapping() ) );
 		var versionUpdate = versionTableDescriptor != null
 				? new VersionUpdateBuilder( entityPersister, versionTableDescriptor ).buildMutation()
 				: null;
@@ -483,7 +483,7 @@ public class UpdateDecomposer extends AbstractDecomposer<EntityUpdateAction>
 	}
 
 	private boolean isVersionMappingTable(EntityTableDescriptor table) {
-		return table.name().equals( entityPersister.physicalTableNameForMutation( entityPersister.getVersionMapping() ) );
+		return versionTableDescriptor != null && table.name().equals( versionTableDescriptor.name() );
 	}
 
 	private void logImmutablePropertyModifications(int[] dirtyAttributeIndexes, boolean[] updateability) {

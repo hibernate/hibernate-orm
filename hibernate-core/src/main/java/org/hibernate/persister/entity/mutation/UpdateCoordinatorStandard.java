@@ -6,7 +6,6 @@ import jakarta.annotation.Nonnull;
 
 import static org.hibernate.engine.internal.TenantIdHelper.MissingRowPolicy.THROW;
 
-import org.hibernate.AssertionFailure;
 import org.hibernate.dialect.sql.ast.spi.SqlAstTranslationRequest;
 
 import java.util.BitSet;
@@ -2100,7 +2099,7 @@ public class UpdateCoordinatorStandard extends AbstractMutationCoordinator imple
 			return null;
 		}
 		else {
-			final var versionTableMapping = getVersionTableMapping();
+			final var versionTableMapping = physicalTableMappingForMutation( entityPersister(), versionMapping );
 			// A custom update expects all mapped values, not just the version.
 			final boolean customUpdate = versionTableMapping.getUpdateDetails().getCustomSql() != null;
 			final var updateDetails = customUpdate
@@ -2134,16 +2133,6 @@ public class UpdateCoordinatorStandard extends AbstractMutationCoordinator imple
 			return MutationOperationGroupFactory.singleOperationWithoutDelegate(
 					MutationType.UPDATE, entityPersister(), jdbcMutation );
 		}
-	}
-
-	private EntityTableMapping getVersionTableMapping() {
-		final String tableName = entityPersister().physicalTableNameForMutation( entityPersister().getVersionMapping() );
-		for ( var tableMapping : entityPersister().getTableMappings() ) {
-			if ( tableMapping.getTableName().equals( tableName ) ) {
-				return tableMapping;
-			}
-		}
-		throw new AssertionFailure( "Could not resolve version table mapping for table " + tableName );
 	}
 
 	@FunctionalInterface

@@ -15,6 +15,7 @@ import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.exception.LockTimeoutException;
 import org.hibernate.loader.ast.internal.LoaderSqlAstCreationState;
 import org.hibernate.metamodel.mapping.EntityMappingType;
+import org.hibernate.metamodel.mapping.EntityVersionMapping;
 import org.hibernate.metamodel.mapping.SelectableMapping;
 import org.hibernate.metamodel.mapping.TableDetails;
 import org.hibernate.persister.entity.EntityPersister;
@@ -42,6 +43,8 @@ import org.hibernate.sql.results.spi.SingleResultConsumer;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 
 /**
  * LockingStrategy implementation which uses Hibernate's SQL AST
@@ -165,21 +168,39 @@ public class SqlAstBasedLockingStrategy implements LockingStrategy {
 				factory.getSqlTranslationEngine()
 		);
 
-		final TableGroup rootTableGroup = table == null ? entityToLock.createRootTableGroup(
-				true,
-				entityPath,
-				null,
-				null,
-				() -> p -> {
-				},
-				sqlAstCreationState
-		) : new LockingTableGroup( new NamedTableReference( table.getTableName(), "tbl" ),
-				table.getTableName(), entityToLock, table.getKeyDetails() );
+		final TableGroup rootTableGroup;
+		final SelectableMapping firstIdColumn;
+		final EntityVersionMapping versionMapping;
+		final Consumer<BiConsumer<Object, SelectableMapping>> bindKeyValues;
+		if ( table == null ) {
+			rootTableGroup = entityToLock.createRootTableGroup(
+					true,
+					entityPath,
+					null,
+					null,
+					() -> p -> {},
+					sqlAstCreationState
+			);
+			firstIdColumn = idMapping.getSelectable( 0 );
+			versionMapping = entityToLock.getVersionMapping();
+			bindKeyValues = consumer -> idMapping.breakDownJdbcValues(
+					id, (index, value, mapping) -> consumer.accept( value, mapping ), session );
+		}
+		else {
+			final var keyDetails = table.getKeyDetails();
+			rootTableGroup = new LockingTableGroup( new NamedTableReference( table.getTableName(), "tbl" ),
+					table.getTableName(), entityToLock, keyDetails );
+			firstIdColumn = keyDetails.getKeyColumn( 0 );
+			final var entityVersionMapping = entityToLock.getVersionMapping();
+			versionMapping = entityVersionMapping != null && table.getTableName().equals(
+					entityToLock.getEntityPersister().physicalTableNameForMutation( entityVersionMapping ) )
+					? entityVersionMapping : null;
+			bindKeyValues = consumer -> keyDetails.breakDownKeyJdbcValues( id, consumer::accept, session );
+		}
 		rootQuerySpec.getFromClause().addRoot( rootTableGroup );
 		sqlAstCreationState.getFromClauseAccess().registerTableGroup( entityPath, rootTableGroup );
 
 		final var sqlExpressionResolver = sqlAstCreationState.getSqlExpressionResolver();
-		final var firstIdColumn = table == null ? idMapping.getSelectable( 0 ) : table.getKeyDetails().getKeyColumn( 0 );
 		sqlExpressionResolver.resolveSqlSelection(
 				sqlExpressionResolver.resolveSqlExpression( rootTableGroup.getPrimaryTableReference(), firstIdColumn ),
 				firstIdColumn.getJdbcMapping().getJdbcJavaType(),
@@ -189,34 +210,13 @@ public class SqlAstBasedLockingStrategy implements LockingStrategy {
 		final BasicResult<Object> idResult =
 				new BasicResult<>( 0, null, firstIdColumn.getJdbcMapping() );
 
-		final var versionMapping = entityToLock.getVersionMapping();
-		final boolean restrictVersion = versionMapping != null && (table == null
-				|| table.getTableName().equals( entityToLock.getEntityPersister().physicalTableNameForMutation( versionMapping ) ));
-
 		final int jdbcTypeCount = idMapping.getJdbcTypeCount();
-		final int jdbcParamCount = restrictVersion ? jdbcTypeCount + 1 : jdbcTypeCount;
+		final int jdbcParamCount = versionMapping == null ? jdbcTypeCount : jdbcTypeCount + 1;
 		final var jdbcParameterBindings = new JdbcParameterBindingsImpl( jdbcParamCount );
-		if ( table == null ) {
-			idMapping.breakDownJdbcValues(
-					id,
-					(valueIndex, value, jdbcValueMapping) -> handleRestriction(
-							value,
-							jdbcValueMapping,
-							rootQuerySpec,
-							sqlAstCreationState,
-							rootTableGroup,
-							jdbcParameterBindings
-					),
-					session
-			);
-		}
-		else {
-			table.getKeyDetails().breakDownKeyJdbcValues( id,
-					(value, column) -> handleRestriction( value, column, rootQuerySpec,
-							sqlAstCreationState, rootTableGroup, jdbcParameterBindings ), session );
-		}
+		bindKeyValues.accept( (value, column) -> handleRestriction( value, column, rootQuerySpec,
+				sqlAstCreationState, rootTableGroup, jdbcParameterBindings ) );
 
-		if ( restrictVersion ) {
+		if ( versionMapping != null ) {
 			versionMapping.breakDownJdbcValues(
 					version,
 					(valueIndex, value, jdbcValueMapping) -> handleRestriction(

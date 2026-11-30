@@ -39,6 +39,7 @@ import org.hibernate.sql.results.graph.Fetchable;
 import org.hibernate.sql.results.graph.InitializerParent;
 import org.hibernate.sql.results.graph.collection.CollectionInitializer;
 import org.hibernate.sql.results.internal.SqlSelectionImpl;
+import org.hibernate.sql.results.jdbc.internal.JsonArrayResultSet;
 import org.hibernate.sql.spi.SqlAppender;
 import org.hibernate.type.BasicType;
 import org.hibernate.type.SqlTypes;
@@ -55,7 +56,8 @@ import org.hibernate.type.descriptor.java.JavaType;
  * in the scope of the subquery}, just as they would be for the query of a collection loader,
  * and so the select list of the subquery is exactly the list of values the element
  * initializers read. Each element is aggregated as a positional JSON array of these
- * values, and is read by the {@link NestedCollectionInitializer}.
+ * values, which the {@link NestedCollectionInitializer} reads as the rows of a
+ * {@link JsonArrayResultSet}.
  *
  * @author Khurelkhuyag
  *
@@ -154,7 +156,7 @@ public class NestedCollectionFetch extends CollectionFetch {
 		} );
 
 		rowSelections = subquery.getSelectClause().getSqlSelections();
-		if ( !NestedCollectionInitializer.isDecodable( rowSelections, typeConfiguration ) ) {
+		if ( !isSupported( rowSelections ) ) {
 			return false;
 		}
 
@@ -202,6 +204,24 @@ public class NestedCollectionFetch extends CollectionFetch {
 				getFetchParent(),
 				typeConfiguration
 		);
+		return true;
+	}
+
+	/**
+	 * Can the database render every value of the row in a JSON document? How a
+	 * value is read from the row is left to its {@link SqlSelection#getJdbcValueExtractor()
+	 * extractor}, as usual.
+	 */
+	private static boolean isSupported(List<SqlSelection> selections) {
+		for ( var selection : selections ) {
+			final var expressionType = selection.getExpressionType();
+			if ( expressionType == null
+					|| expressionType.getJdbcTypeCount() != 1
+					|| !JsonArrayResultSet.supportsSqlType(
+							expressionType.getSingleJdbcMapping().getJdbcType().getDefaultSqlTypeCode() ) ) {
+				return false;
+			}
+		}
 		return true;
 	}
 

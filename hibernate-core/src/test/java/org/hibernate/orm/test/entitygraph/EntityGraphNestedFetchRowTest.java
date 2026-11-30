@@ -1,14 +1,19 @@
 package org.hibernate.orm.test.entitygraph;
 
+import java.io.IOException;
 import java.io.Serializable;
+import java.io.StringWriter;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.SQLFeatureNotSupportedException;
 import java.sql.Types;
+import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.HashSet;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TimeZone;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.DiscriminatorColumn;
@@ -29,8 +34,10 @@ import org.hibernate.annotations.FetchMode;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.RowId;
 import org.hibernate.annotations.Type;
+import org.hibernate.dialect.H2Dialect;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.RequiresDialect;
 import org.hibernate.testing.orm.junit.RequiresDialectFeature;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
@@ -44,16 +51,19 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * The values of a nested row are exactly the values the initializers of the element read,
- * and are read with the semantics of the JDBC extraction of their types.
+ * and each is extracted by the {@link org.hibernate.type.descriptor.ValueExtractor} of its
+ * mapping, just as it is extracted from the row of a result set.
  * Every case runs with {@code BY_ID} as the reference.
  */
 @DomainModel(annotatedClasses = {
 		EntityGraphNestedFetchRowTest.Owner.class,
 		EntityGraphNestedFetchRowTest.Child.class,
 		EntityGraphNestedFetchRowTest.Item.class,
+		EntityGraphNestedFetchRowTest.Switch.class,
 		EntityGraphNestedFetchRowTest.Target.class,
 		EntityGraphNestedFetchRowTest.SubTarget.class,
 		EntityGraphNestedFetchRowTest.OtherTarget.class
@@ -63,6 +73,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class EntityGraphNestedFetchRowTest {
 
 	private static final LocalTime TIME = LocalTime.of( 12, 34, 56, 789_000_000 );
+	private static final LocalDate DATE = LocalDate.of( 2024, 1, 2 );
 
 	@BeforeEach
 	void createData(SessionFactoryScope scope) {
@@ -75,6 +86,8 @@ class EntityGraphNestedFetchRowTest {
 				owner.id = id;
 				owner.labels.add( "first" );
 				owner.labels.add( "second" );
+				owner.numbers.add( 42L );
+				owner.streamed.add( "streamed" );
 				session.persist( owner );
 				final var child = new Child();
 				child.id = id;
@@ -84,8 +97,14 @@ class EntityGraphNestedFetchRowTest {
 				child.target = target;
 				child.flag = 1;
 				child.time = TIME;
+				child.date = DATE;
 				child.tags.add( "tag " + id );
 				session.persist( child );
+				final var toggle = new Switch();
+				toggle.id = id;
+				toggle.owner = owner;
+				toggle.enabled = true;
+				session.persist( toggle );
 				final var item = new Item();
 				item.id = id;
 				item.owner = owner;
@@ -155,22 +174,50 @@ class EntityGraphNestedFetchRowTest {
 			final var graph = session.createEntityGraph( Owner.class );
 			graph.addAttributeNode( "items" ).addOption( method );
 			final var owner = session.find( graph, 1L );
-			// a row id is read as an Object, the elements are fetched by a select if the dialect has one
+			// whether a row id may be part of a nested row depends on its SQL type
 			assertThat( owner.items ).extracting( item -> item.name ).containsExactly( "item 1" );
 		} );
 	}
 
 	@ParameterizedTest
 	@EnumSource(value = FetchMethod.class, names = {"BY_ID", "NESTED"})
-	void userTypeIsFetchedBySelect(FetchMethod method, SessionFactoryScope scope) {
+	void userTypeOfElement(FetchMethod method, SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			final var graph = session.createEntityGraph( Owner.class );
 			graph.addAttributeNode( "labels" ).addOption( method );
 			final var owner = session.find( graph, 1L );
-			// the UserType has its own extraction, which can't be applied to a JSON value
-			assertNestedSql( false, scope );
+			// the UserType reads the value from the nested row itself, using getString()
+			assertNestedSql( method == FetchMethod.NESTED, scope );
 			assertThat( owner.labels ).containsExactlyInAnyOrder( "first", "second" );
 		} );
+	}
+
+	@ParameterizedTest
+	@EnumSource(value = FetchMethod.class, names = {"BY_ID", "NESTED"})
+	void userTypeReadingAnObject(FetchMethod method, SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var graph = session.createEntityGraph( Owner.class );
+			graph.addAttributeNode( "numbers" ).addOption( method );
+			final var owner = session.find( graph, 1L );
+			assertNestedSql( method == FetchMethod.NESTED, scope );
+			// getObject() returns the object JDBC specifies for the SQL type of the column, a Long
+			assertThat( owner.numbers ).containsExactly( 42L );
+		} );
+	}
+
+	@Test
+	void userTypeUsingAGetterWhichIsNotSupported(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var graph = session.createEntityGraph( Owner.class );
+			graph.addAttributeNode( "streamed" ).addOption( FetchMethod.BY_ID );
+			assertThat( session.find( graph, 1L ).streamed ).containsExactly( "streamed" );
+		} );
+		// a nested row is not read using a stream: this is refused, instead of returning something else
+		assertThatThrownBy( () -> scope.inTransaction( session -> {
+			final var graph = session.createEntityGraph( Owner.class );
+			graph.addAttributeNode( "streamed" ).addOption( FetchMethod.NESTED );
+			session.find( graph, 1L );
+		} ) ).hasRootCauseInstanceOf( SQLFeatureNotSupportedException.class );
 	}
 
 	@ParameterizedTest
@@ -187,6 +234,38 @@ class EntityGraphNestedFetchRowTest {
 				assertThat( child.tags ).containsExactly( "tag " + child.id );
 			}
 		} );
+	}
+
+	@ParameterizedTest
+	@EnumSource(value = FetchMethod.class, names = {"BY_ID", "NESTED"})
+	// not every JDBC driver converts a boolean to an integer
+	@RequiresDialect(H2Dialect.class)
+	void booleanColumnReadAsInteger(FetchMethod method, SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var graph = session.createEntityGraph( Owner.class );
+			graph.addAttributeNode( "switches" ).addOption( method );
+			final var owner = session.find( graph, 1L );
+			assertNestedSql( method == FetchMethod.NESTED, scope );
+			final var toggle = owner.switches.iterator().next();
+			assertThat( toggle.enabled ).isTrue();
+			// converted by the getter of the result set, just as a JDBC driver converts it
+			assertThat( toggle.enabledAsInteger ).isEqualTo( 1 );
+		} );
+	}
+
+	@ParameterizedTest
+	@EnumSource(value = FetchMethod.class, names = {"BY_ID", "NESTED"})
+	void dateIsNotReadInJdbcTimeZone(FetchMethod method, SessionFactoryScope scope) {
+		try ( var session = scope.getSessionFactory().withOptions()
+				.jdbcTimeZone( TimeZone.getTimeZone( "Asia/Tokyo" ) )
+				.openSession() ) {
+			final var graph = session.createEntityGraph( Owner.class );
+			graph.addAttributeNode( "children" ).addOption( method );
+			final var child = session.find( graph, 1L ).children.iterator().next();
+			assertNestedSql( method == FetchMethod.NESTED, scope );
+			// a date is extracted without the JDBC time zone, unlike a time or timestamp
+			assertThat( child.date ).isEqualTo( DATE );
+		}
 	}
 
 	@Test
@@ -214,9 +293,17 @@ class EntityGraphNestedFetchRowTest {
 		Set<Child> children = new HashSet<>();
 		@OneToMany(mappedBy = "owner")
 		Set<Item> items = new HashSet<>();
+		@OneToMany(mappedBy = "owner")
+		Set<Switch> switches = new HashSet<>();
 		@ElementCollection
 		@Type(PrefixedStringType.class)
 		Set<String> labels = new HashSet<>();
+		@ElementCollection
+		@Type(ObjectLongType.class)
+		Set<Long> numbers = new HashSet<>();
+		@ElementCollection
+		@Type(StreamedStringType.class)
+		Set<String> streamed = new HashSet<>();
 	}
 
 	@Entity(name = "NRChild")
@@ -235,9 +322,23 @@ class EntityGraphNestedFetchRowTest {
 		@JdbcTypeCode(SqlTypes.TIME)
 		@Column(secondPrecision = 3)
 		LocalTime time;
+		@JdbcTypeCode(SqlTypes.DATE)
+		@Column(name = "birthday")
+		LocalDate date;
 		@ElementCollection
 		@Fetch(FetchMode.SUBSELECT)
 		Set<String> tags = new HashSet<>();
+	}
+
+	@Entity(name = "NRSwitch")
+	static class Switch {
+		@Id
+		Long id;
+		@ManyToOne(fetch = FetchType.LAZY)
+		Owner owner;
+		Boolean enabled;
+		@Column(name = "enabled", insertable = false, updatable = false)
+		Integer enabledAsInteger;
 	}
 
 	@Entity(name = "NRItem")
@@ -267,6 +368,98 @@ class EntityGraphNestedFetchRowTest {
 	@Entity(name = "NROtherTarget")
 	@DiscriminatorValue("other")
 	static class OtherTarget extends Target {
+	}
+
+	/**
+	 * Reads a {@code BIGINT} using {@link ResultSet#getObject(int)}.
+	 */
+	public static class ObjectLongType implements UserType<Long> {
+		@Override
+		public int getSqlType() {
+			return Types.BIGINT;
+		}
+
+		@Override
+		public Class<Long> returnedClass() {
+			return Long.class;
+		}
+
+		@Override
+		public Long nullSafeGet(ResultSet rs, int position, WrapperOptions options) throws SQLException {
+			return (Long) rs.getObject( position );
+		}
+
+		@Override
+		public void nullSafeSet(PreparedStatement st, Long value, int index, WrapperOptions options)
+				throws SQLException {
+			if ( value == null ) {
+				st.setNull( index, Types.BIGINT );
+			}
+			else {
+				st.setLong( index, value );
+			}
+		}
+
+		@Override
+		public Long deepCopy(Long value) {
+			return value;
+		}
+
+		@Override
+		public boolean isMutable() {
+			return false;
+		}
+	}
+
+	/**
+	 * Reads a string using {@link ResultSet#getCharacterStream(int)}.
+	 */
+	public static class StreamedStringType implements UserType<String> {
+		@Override
+		public int getSqlType() {
+			return Types.VARCHAR;
+		}
+
+		@Override
+		public Class<String> returnedClass() {
+			return String.class;
+		}
+
+		@Override
+		public String nullSafeGet(ResultSet rs, int position, WrapperOptions options) throws SQLException {
+			try ( var reader = rs.getCharacterStream( position ) ) {
+				if ( reader == null ) {
+					return null;
+				}
+				final var writer = new StringWriter();
+				reader.transferTo( writer );
+				return writer.toString();
+			}
+			catch (IOException e) {
+				throw new SQLException( e );
+			}
+		}
+
+		@Override
+		public void nullSafeSet(PreparedStatement st, String value, int index, WrapperOptions options)
+				throws SQLException {
+			if ( value == null ) {
+				st.setNull( index, Types.VARCHAR );
+			}
+			else {
+				st.setString( index, value );
+			}
+		}
+
+		@Override
+		public String deepCopy(String value) {
+			return value;
+		}
+
+		@Override
+		public boolean isMutable() {
+			return false;
+		}
 	}
 
 	/**

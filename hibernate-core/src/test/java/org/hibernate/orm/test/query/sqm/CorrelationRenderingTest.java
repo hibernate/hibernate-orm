@@ -300,6 +300,7 @@ public class CorrelationRenderingTest {
 
 	@Test
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsFullJoin.class)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsCorrelatedAttributeJoin.class)
 	@SkipForDialect(dialectClass = MariaDBDialect.class,
 			reason = "MariaDB cannot resolve outer references in ON clauses inside full join emulation")
 	@SkipForDialect(dialectClass = SybaseASEDialect.class,

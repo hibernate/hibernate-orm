@@ -14,9 +14,11 @@ import org.hibernate.query.sqm.tree.spi.select.SqmSelectStatement;
 import org.hibernate.query.sqm.tree.spi.select.SqmSelectableNode;
 import org.hibernate.sql.results.graph.Fetchable;
 import org.hibernate.sql.results.graph.FetchableContainer;
+import org.hibernate.query.sqm.tree.spi.domain.SqmPath;
 
 import static org.hibernate.engine.FetchStyle.JOIN;
 import static org.hibernate.engine.FetchTiming.IMMEDIATE;
+import static org.hibernate.metamodel.mapping.internal.CurrentState.hasHistory;
 
 /**
  * Detects collection joins contributed by fetch profiles to the selected entities.
@@ -25,9 +27,11 @@ public final class AppliedFetchProfiles {
 	private final MappingMetamodelImplementor metamodel;
 	private final Integer maximumFetchDepth;
 	private final FetchProfile[] profiles;
+	private final LoadQueryInfluencers influencers;
 	private final Set<Fetchable> visited = new HashSet<>();
 
 	private AppliedFetchProfiles(LoadQueryInfluencers influencers) {
+		this.influencers = influencers;
 		final var factory = influencers.getSessionFactory();
 		metamodel = factory.getMappingMetamodel();
 		maximumFetchDepth = factory.getSessionFactoryOptions().getMaximumFetchDepth();
@@ -54,7 +58,8 @@ public final class AppliedFetchProfiles {
 						break;
 					}
 				}
-				if ( detector.containsCollectionFetches( entity, selectedFrom, 0 ) ) {
+				if ( detector.containsCollectionFetches(
+						entity, selectedFrom, 0, detector.readsCurrentState( selectedFrom ) ) ) {
 					return true;
 				}
 			}
@@ -82,7 +87,7 @@ public final class AppliedFetchProfiles {
 	}
 
 	private boolean containsCollectionFetches(
-			FetchableContainer container, FetchParent<?, ?> explicitFetches, int depth) {
+			FetchableContainer container, FetchParent<?, ?> explicitFetches, int depth, boolean currentState) {
 		for ( int i = 0; i < container.getNumberOfFetchables(); i++ ) {
 			final var fetchable = container.getFetchable( i );
 			final var attribute = fetchable.asAttributeMapping();
@@ -90,6 +95,13 @@ public final class AppliedFetchProfiles {
 				continue;
 			}
 			try {
+				final var declaringEntity = attribute.getDeclaringType().asEntityMappingType();
+				if ( influencers.getTemporalIdentifier() != null && !currentState
+						&& declaringEntity != null && declaringEntity.getAuditMapping() != null
+						&& attribute.getStateArrayPosition() >= 0
+						&& declaringEntity.getEntityPersister().isPropertyAuditedExcluded( attribute.getStateArrayPosition() ) ) {
+					continue;
+				}
 				final var explicitFetch = findFetch( explicitFetches, fetchable.getFetchableName() );
 				boolean joined = explicitFetch != null;
 				var timing = fetchable.getMappedFetchOptions().getTiming();
@@ -111,19 +123,34 @@ public final class AppliedFetchProfiles {
 				final int nextDepth = depth + ( fetchable.incrementFetchDepth() ? 1 : 0 );
 				final var embedded = attribute.asEmbeddedAttributeMapping();
 				if ( embedded != null ) {
-					if ( containsCollectionFetches( embedded.getEmbeddableTypeDescriptor(), explicitFetch, nextDepth ) ) {
+					if ( containsCollectionFetches(
+							embedded.getEmbeddableTypeDescriptor(), explicitFetch, nextDepth, currentState ) ) {
 						return true;
 					}
 				}
 				else if ( joined && timing == IMMEDIATE ) {
 					final var entity = metamodel.findEntityDescriptor( attribute.getJavaType().getJavaTypeClass() );
-					if ( entity != null && containsCollectionFetches( entity, explicitFetch, nextDepth ) ) {
+					if ( entity != null && containsCollectionFetches( entity, explicitFetch, nextDepth,
+							currentState || influencers.isAllChangesetsSession() && !hasHistory( entity ) ) ) {
 						return true;
 					}
 				}
 			}
 			finally {
 				visited.remove( fetchable );
+			}
+		}
+		return false;
+	}
+
+	private boolean readsCurrentState(SqmFrom<?, ?> from) {
+		if ( influencers.isAllChangesetsSession() ) {
+			for ( SqmPath<?> path = from; path != null; path = path.getLhs() ) {
+				final var entity = metamodel.findEntityDescriptor( path.getJavaType() );
+				if ( entity != null && ( !hasHistory( entity )
+						|| path.getLhs() == null && entity.getAuditMapping() == null && influencers.isAllRevisions() ) ) {
+					return true;
+				}
 			}
 		}
 		return false;

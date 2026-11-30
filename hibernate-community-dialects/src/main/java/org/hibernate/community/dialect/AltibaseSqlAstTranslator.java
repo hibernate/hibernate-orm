@@ -492,16 +492,23 @@ public class AltibaseSqlAstTranslator<T extends JdbcOperation> extends AbstractS
 		}
 	}
 
-	// Qualify assignment columns for multi-table updates to avoid ambiguity, but keep
-	// INSERT SELECT merge emulation assignments unqualified for Altibase MERGE syntax.
+	// Qualify assignment columns for multi-table updates and for updates with joins, which may
+	// join the target table to itself, to avoid ambiguity, but keep INSERT SELECT merge emulation
+	// assignments unqualified for Altibase MERGE syntax.
 	@Override
 	protected void renderAssignmentColumn(ColumnReference column) {
 		column.appendColumnForWrite(
 				this,
-				getAffectedTableNames().size() > 1 && !( getStatement() instanceof InsertSelectStatement )
+				( getAffectedTableNames().size() > 1 || isUpdateWithJoins() )
+						&& !( getStatement() instanceof InsertSelectStatement )
 						? determineColumnReferenceQualifier( column )
 						: null
 		);
+	}
+
+	private boolean isUpdateWithJoins() {
+		return getStatement() instanceof UpdateStatement updateStatement
+				&& hasNonTrivialFromClause( updateStatement.getFromClause() );
 	}
 
 	@Override

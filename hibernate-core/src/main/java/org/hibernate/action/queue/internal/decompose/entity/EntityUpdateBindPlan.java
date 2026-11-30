@@ -16,6 +16,7 @@ import org.hibernate.action.queue.spi.plan.FlushOperation;
 import org.hibernate.bytecode.enhance.spi.LazyPropertyInitializer;
 import org.hibernate.engine.OptimisticLockStyle;
 import org.hibernate.engine.jdbc.mutation.ParameterUsage;
+import org.hibernate.engine.spi.EntityKey;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.metamodel.mapping.AttributeMapping;
@@ -27,6 +28,7 @@ import org.hibernate.sql.spi.mutation.ValuesAnalysis;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.util.List;
+import java.util.Set;
 
 import static org.hibernate.action.queue.internal.decompose.entity.BindPlanHelper.shouldBindJdbcValue;
 import static org.hibernate.action.queue.internal.decompose.entity.DecompositionHelper.hasSqlGeneratedUpdate;
@@ -159,6 +161,12 @@ public class EntityUpdateBindPlan implements BindPlan, OperationResultChecker, E
 	@Override
 	public boolean requiresMatchedRow() {
 		return keyReferences != null;
+	}
+
+	@Override
+	public void checkReferencedRows(int affectedRowCount, Set<EntityKey> verifiedRows) {
+		// A missing referenced row is reported before a stale row of this entity
+		KeyLookup.verify( keyReferences, affectedRowCount, verifiedRows );
 	}
 
 	/// Get the current (new) state of the entity.
@@ -480,10 +488,6 @@ public class EntityUpdateBindPlan implements BindPlan, OperationResultChecker, E
 			int batchPosition,
 			String sqlString,
 			SessionFactoryImplementor sessionFactory) throws SQLException {
-		if ( keyReferences != null ) {
-			// A missing referenced row is reported before a stale row of this entity
-			KeyLookup.verify( keyReferences, affectedRowCount );
-		}
 		return Checkers.identifiedResultsCheck(
 				tableDescriptor.updateDetails().getExpectation(),
 				affectedRowCount,

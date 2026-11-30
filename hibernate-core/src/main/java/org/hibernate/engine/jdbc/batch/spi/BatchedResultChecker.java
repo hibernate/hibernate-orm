@@ -2,8 +2,10 @@ package org.hibernate.engine.jdbc.batch.spi;
 
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
+import java.util.Set;
 
 import org.hibernate.Incubating;
+import org.hibernate.engine.spi.EntityKey;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 
 /// Checks the result for one row in a JDBC batch.
@@ -48,4 +50,16 @@ public interface BatchedResultChecker {
 			int batchPosition,
 			String sqlString,
 			SessionFactoryImplementor sessionFactory) throws SQLException;
+
+	/// Check a result, sharing successful referenced-row checks within this batch.
+	/// The set must not be reused for a subsequent execution of the batch.
+	default boolean checkResult(
+			int affectedRowCount,
+			PreparedStatement statement,
+			int batchPosition,
+			String sqlString,
+			SessionFactoryImplementor sessionFactory,
+			Set<EntityKey> verifiedRows) throws SQLException {
+		return checkResult( affectedRowCount, statement, batchPosition, sqlString, sessionFactory );
+	}
 }

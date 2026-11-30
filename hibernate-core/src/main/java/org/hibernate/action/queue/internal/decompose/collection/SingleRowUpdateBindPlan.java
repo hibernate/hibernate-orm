@@ -1,5 +1,7 @@
 package org.hibernate.action.queue.internal.decompose.collection;
 
+import java.util.Set;
+
 import org.hibernate.action.queue.spi.decompose.collection.CollectionJdbcOperations;
 
 import org.hibernate.action.queue.internal.constraint.UniqueConstraint;
@@ -9,6 +11,7 @@ import org.hibernate.action.queue.spi.bind.OperationResultChecker;
 import org.hibernate.action.queue.spi.bind.JdbcValueBindings;
 import org.hibernate.action.queue.spi.plan.FlushOperation;
 import org.hibernate.collection.spi.PersistentCollection;
+import org.hibernate.engine.spi.EntityKey;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.persister.collection.CollectionPersister;
 
@@ -71,15 +74,17 @@ public class SingleRowUpdateBindPlan implements BindPlan {
 	}
 
 	@Override
+	public void checkReferencedRows(int affectedRowCount, Set<EntityKey> verifiedRows) {
+		KeyLookup.verify( keyReferences, affectedRowCount, verifiedRows );
+	}
+
+	@Override
 	public OperationResultChecker getOperationResultChecker() {
 		// The statement matches no row when a row it reads is missing, which must not
 		// pass. A collection row which is itself gone is accepted, as for any other
 		// update of a collection row.
 		return keyReferences == null ? null
-				: (rowCount, statement, position, sql, factory) -> {
-					KeyLookup.verify( keyReferences, rowCount );
-					return true;
-				};
+				: (rowCount, statement, position, sql, factory) -> true;
 	}
 
 	@Override

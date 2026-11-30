@@ -109,7 +109,10 @@ public class BatchingPlanStepExecutor extends StandardPlanStepExecutor implement
 	@Override
 	protected boolean beforeOperationExecution(FlushOperation flushOperation) {
 		final var callback = flushOperation.getPreExecutionCallback();
-		if ( batchKey != null && callback != null && callback.requiresBatchFlush() ) {
+		if ( batchKey != null && callback != null
+				&& ( callback.requiresBatchFlush() || !batchKey.equals( flushOperation.getShapeKey() ) ) ) {
+			// Complete preceding statements and their callbacks before validating
+			// values used to choose this operation's statement.
 			executeBatch();
 		}
 		return super.beforeOperationExecution( flushOperation );

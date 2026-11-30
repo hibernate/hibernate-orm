@@ -3,6 +3,7 @@ package org.hibernate.action.queue.internal.decompose;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 
 import org.hibernate.Hibernate;
 import org.hibernate.ObjectNotFoundException;
@@ -12,6 +13,7 @@ import org.hibernate.action.queue.spi.meta.EntityTableDescriptor;
 import org.hibernate.bytecode.enhance.spi.interceptor.EnhancementAsProxyLazinessInterceptor;
 import org.hibernate.dialect.jdbc.spi.InsertSelectExecution;
 import org.hibernate.engine.jdbc.mutation.ParameterUsage;
+import org.hibernate.engine.spi.EntityKey;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.metamodel.mapping.AttributeMapping;
@@ -191,20 +193,19 @@ public final class KeyLookup {
 
 	/// Check that the rows read by a statement exist, if it matched no row or
 	/// JDBC could not report whether it did.
-	public static void verify(Reference[] references, int rowCount) {
-		if ( rowCount <= 0 ) {
+	public static void verify(Reference[] references, int rowCount, Set<EntityKey> verifiedRows) {
+		if ( references != null && rowCount <= 0 ) {
 			for ( var reference : references ) {
 				if ( reference != null ) {
-					reference.verify();
+					reference.verify( verifiedRows );
 				}
 			}
 		}
 	}
 
-	/// Check the row count of a statement which must match a row, having read
-	/// keys from the given rows.
-	public static boolean checkMatched(Reference[] references, int rowCount, String sql) {
-		verify( references, rowCount );
+	/// Check the row count of a statement which must match a row, after checking
+	/// the existence of the rows it reads.
+	public static boolean checkMatched(int rowCount, String sql) {
 		if ( rowCount == 0 ) {
 			throw new StaleStateException( "No row matched " + sql );
 		}
@@ -324,6 +325,12 @@ public final class KeyLookup {
 			return shape;
 		}
 
+		/// Whether the association still permits the lookup selected during planning.
+		public boolean isCurrent(Object value) {
+			final var current = shape.lookup.resolve( value, session );
+			return current != null && current.entity == entity && current.shape.equals( shape );
+		}
+
 		/// Bind the primary key of the referenced row, and any key column held in memory.
 		public void bind(JdbcValueBindings bindings) {
 			final var lookup = shape.lookup;
@@ -345,11 +352,18 @@ public final class KeyLookup {
 
 		/// Check that the referenced row exists, after the statement matched no row
 		/// or JDBC could not report whether it did.
-		private void verify() {
+		private void verify(Set<EntityKey> verifiedRows) {
 			final var persister = shape.lookup.target.getEntityPersister();
+			final var key = verifiedRows == null ? null : session.generateEntityKey( id, persister );
+			if ( verifiedRows != null && verifiedRows.contains( key ) ) {
+				return;
+			}
 			if ( persister.getDatabaseSnapshot( id, session ) == null ) {
 				session.getFactory().getEntityNotFoundDelegate().handleEntityNotFound( persister.getEntityName(), id );
 				throw new ObjectNotFoundException( id, persister.getEntityName() );
+			}
+			if ( verifiedRows != null ) {
+				verifiedRows.add( key );
 			}
 		}
 	}

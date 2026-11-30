@@ -16,6 +16,8 @@ import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
+import org.hibernate.testing.orm.junit.ServiceRegistry;
+import org.hibernate.testing.orm.junit.Setting;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -34,9 +36,11 @@ import static org.hibernate.annotations.FetchMode.SUBSELECT;
 		FetchProfileCollectionQueryTest.Parent.class,
 		FetchProfileCollectionQueryTest.Child.class
 })
-@SessionFactory(useCollectingStatementInspector = true)
+@SessionFactory(useCollectingStatementInspector = true, generateStatistics = true)
+@ServiceRegistry(settings = @Setting(name = "hibernate.cache.use_query_cache", value = "true"))
 @JiraKey("HHH-21313")
 @JiraKey("HHH-21314")
+@JiraKey("HHH-21316")
 class FetchProfileCollectionQueryTest {
 	@BeforeEach
 	void setUp(SessionFactoryScope scope) {
@@ -349,6 +353,216 @@ class FetchProfileCollectionQueryTest {
 		assertThat( Hibernate.isInitialized( parent.children ) )
 				.isEqualTo( profile != null && !profile.equals( "lazy" ) );
 		assertThat( parent.children ).hasSize( 3 );
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "eager", "join" })
+	void testTupleRows(String profile, SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			session.enableFetchProfile( profile );
+			var inspector = scope.getCollectingStatementInspector();
+			inspector.clear();
+			var rows = session.createQuery( "select p, p.id from Parent p order by p.id", Object[].class )
+					.getResultList();
+			assertThat( rows ).hasSize( 2 );
+			assertThat( rows.get( 0 ) ).hasSize( 2 );
+			assertFetching( (Parent) rows.get( 0 )[0], profile );
+			inspector.assertExecutedCount( 1 );
+			inspector.assertNumberOfJoins( 0, 1 );
+		} );
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "eager", "join" })
+	void testTuplePagination(String profile, SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			session.enableFetchProfile( profile );
+			var query = session.createQuery( "select p, p.id from Parent p order by p.id", Object[].class );
+			assertThat( query.getResultList() ).hasSize( 2 );
+			session.clear();
+			var rows = query.setMaxResults( 1 ).getResultList();
+			assertThat( rows ).hasSize( 1 );
+			assertFetching( (Parent) rows.get( 0 )[0], profile );
+			session.clear();
+			rows = query.setFirstResult( 1 ).getResultList();
+			assertThat( rows ).hasSize( 1 );
+			assertThat( rows.get( 0 )[1] ).isEqualTo( 2 );
+		} );
+	}
+
+	@Test
+	void testTupleQueryDuplicates(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			session.enableFetchProfile( "eager" );
+			var rows = session.createQuery(
+					"select p, p.id from Parent p join p.children c order by c.id", Object[].class )
+					.getResultList();
+			assertThat( rows ).hasSize( 3 );
+			for ( var row : rows ) {
+				assertFetching( (Parent) row[0], "eager" );
+			}
+			var distinctRows = session.createQuery(
+					"select distinct p, p.id from Parent p join p.children c", Object[].class )
+					.getResultList();
+			assertThat( distinctRows ).hasSize( 1 );
+		} );
+	}
+
+	@Test
+	void testConstructorRows(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			session.enableFetchProfile( "eager" );
+			var builder = session.getCriteriaBuilder();
+			var criteria = builder.createQuery( Wrapper.class );
+			var root = criteria.from( Parent.class );
+			criteria.select( builder.construct( Wrapper.class, root ) ).orderBy( builder.asc( root.get( "id" ) ) );
+			Wrapper.constructions = 0;
+			var rows = session.createQuery( criteria ).setMaxResults( 1 ).getResultList();
+			assertThat( rows ).hasSize( 1 );
+			assertThat( Wrapper.constructions ).isEqualTo( 1 );
+			assertFetching( rows.get( 0 ).parent, "eager" );
+		} );
+	}
+
+	@Test
+	void testTupleScrollDuplicates(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			session.enableFetchProfile( "eager" );
+			try ( var rows = session.createQuery(
+					"select p, c.id from Parent p join p.children c order by c.id", Object[].class ).scroll() ) {
+				for ( int i = 1; i <= 3; i++ ) {
+					assertThat( rows.next() ).isTrue();
+					assertThat( rows.get()[1] ).isEqualTo( i );
+					assertFetching( (Parent) rows.get()[0], "eager" );
+				}
+				assertThat( rows.next() ).isFalse();
+			}
+		} );
+	}
+
+	@Test
+	void testSingleEntityTuple(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			session.enableFetchProfile( "eager" );
+			var rows = session.createQuery( "select p from Parent p order by p.id", jakarta.persistence.Tuple.class )
+					.getResultList();
+			assertThat( rows ).hasSize( 2 );
+			assertThat( rows.get( 0 ).getElements() ).hasSize( 1 );
+			assertFetching( rows.get( 0 ).get( 0, Parent.class ), "eager" );
+		} );
+	}
+
+	@Test
+	void testAggregateTuple(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			session.enableFetchProfile( "eager" );
+			var rows = session.createQuery(
+					"select p, count(c) from Parent p left join p.children c group by p order by p.id", Object[].class )
+					.getResultList();
+			assertThat( rows ).hasSize( 2 );
+			assertThat( rows.get( 0 )[1] ).isEqualTo( 3L );
+			assertThat( rows.get( 1 )[1] ).isEqualTo( 0L );
+			assertFetching( (Parent) rows.get( 0 )[0], "eager" );
+		} );
+	}
+
+	@Test
+	void testTupleExplicitFetch(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			session.enableFetchProfile( "eager" );
+			var rows = session.createQuery(
+					"select p, p.id from Parent p left join fetch p.children order by p.id", Object[].class )
+					.getResultList();
+			assertThat( rows ).hasSize( 4 );
+			assertFetching( (Parent) rows.get( 0 )[0], "eager" );
+		} );
+	}
+
+	@Test
+	void testTupleMultipleRoots(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			session.enableFetchProfile( "eager" );
+			var rows = session.createQuery(
+					"select p, q from Parent p, Parent q order by p.id, q.id", Object[].class ).getResultList();
+			assertThat( rows ).hasSize( 4 );
+			assertFetching( (Parent) rows.get( 0 )[0], "eager" );
+			assertFetching( (Parent) rows.get( 0 )[1], "eager" );
+		} );
+	}
+
+	@Test
+	void testTupleInMemoryPagination(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			session.enableFetchProfile( "eager" );
+			var rows = session.createQuery( "select p, p.id from Parent p order by p.id", Object[].class )
+					.setHint( org.hibernate.jpa.HibernateHints.HINT_LIMIT_IN_MEMORY, true )
+					.setFirstResult( 1 ).setMaxResults( 1 ).getResultList();
+			assertThat( rows ).hasSize( 1 );
+			assertThat( rows.get( 0 )[1] ).isEqualTo( 2 );
+		} );
+	}
+
+	@Test
+	void testCachedTuples(SessionFactoryScope scope) {
+		var statistics = scope.getSessionFactory().getStatistics();
+		statistics.clear();
+		for ( int execution = 0; execution < 2; execution++ ) {
+			scope.inTransaction( session -> {
+				session.enableFetchProfile( "eager" );
+				var rows = session.createQuery(
+						"select p, p.id from Parent p join p.children c order by c.id", Object[].class )
+						.setCacheable( true ).getResultList();
+				assertThat( rows ).hasSize( 3 );
+				assertFetching( (Parent) rows.get( 0 )[0], "eager" );
+			} );
+		}
+		assertThat( statistics.getQueryCacheHitCount() ).isEqualTo( 1 );
+	}
+
+	@Test
+	void testTupleScrollBackwards(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			session.enableFetchProfile( "eager" );
+			try ( var rows = session.createQuery(
+					"select p, c.id from Parent p join p.children c order by c.id", Object[].class )
+					.scroll( org.hibernate.ScrollMode.SCROLL_INSENSITIVE ) ) {
+					for ( int i = 0; i < 3; i++ ) {
+						assertThat( rows.next() ).isTrue();
+					}
+				assertThat( rows.get()[1] ).isEqualTo( 3 );
+				assertThat( rows.previous() ).isTrue();
+				assertThat( rows.get()[1] ).isEqualTo( 2 );
+				assertFetching( (Parent) rows.get()[0], "eager" );
+				assertThat( rows.first() ).isTrue();
+				assertThat( rows.get()[1] ).isEqualTo( 1 );
+			}
+		} );
+	}
+
+	@Test
+	void testConstructorStream(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			session.enableFetchProfile( "eager" );
+			var builder = session.getCriteriaBuilder();
+			var criteria = builder.createQuery( Wrapper.class );
+			var root = criteria.from( Parent.class );
+			criteria.select( builder.construct( Wrapper.class, root ) ).orderBy( builder.asc( root.get( "id" ) ) );
+			Wrapper.constructions = 0;
+			try ( var stream = session.createQuery( criteria ).setMaxResults( 1 ).getResultStream() ) {
+				var rows = stream.toList();
+				assertThat( rows ).hasSize( 1 );
+				assertThat( Wrapper.constructions ).isEqualTo( 1 );
+				assertFetching( rows.get( 0 ).parent, "eager" );
+			}
+		} );
+	}
+
+	public record Wrapper(Parent parent) {
+		static int constructions;
+
+		public Wrapper {
+			constructions++;
+		}
 	}
 
 	@Entity(name = "Parent")

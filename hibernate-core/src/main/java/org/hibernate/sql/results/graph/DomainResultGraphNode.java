@@ -18,6 +18,11 @@ import org.hibernate.type.descriptor.java.JavaType;
 @Incubating(since = "6.0", group = "result-processing")
 @org.hibernate.SPI({ org.hibernate.SPI.Role.USE, org.hibernate.SPI.Role.IMPLEMENT })
 public interface DomainResultGraphNode {
+	/// This node as a fetch parent, or {@code null} when it cannot own fetches.
+	default FetchParent asFetchParent() {
+		return null;
+	}
+
 	/**
 	 * Does this node contain any non-scalar (sub-)results?
 	 */

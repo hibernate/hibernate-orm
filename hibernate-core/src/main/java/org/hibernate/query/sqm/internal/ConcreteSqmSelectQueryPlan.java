@@ -34,7 +34,6 @@ import org.hibernate.sql.exec.internal.OffsetJdbcParameter;
 import org.hibernate.sql.exec.spi.JdbcParameterBindings;
 import org.hibernate.sql.exec.spi.JdbcParametersList;
 import org.hibernate.sql.exec.spi.JdbcSelect;
-import org.hibernate.sql.results.graph.FetchParent;
 import org.hibernate.sql.results.internal.RowTransformerArrayImpl;
 import org.hibernate.sql.results.internal.RowTransformerCheckingImpl;
 import org.hibernate.sql.results.internal.RowTransformerConstructorImpl;
@@ -192,7 +191,8 @@ public class ConcreteSqmSelectQueryPlan<R> implements SelectQueryPlan<R> {
 	private static boolean containsCollectionFetches(SelectStatement statement) {
 		// The resolved fetch graph also includes collection joins added by fetch profiles.
 		for ( var result : statement.getDomainResultDescriptors() ) {
-			if ( result instanceof FetchParent fetchParent && fetchParent.containsCollectionFetches() ) {
+			final var fetchParent = result.asFetchParent();
+			if ( fetchParent != null && fetchParent.containsCollectionFetches() ) {
 				return true;
 			}
 		}
@@ -544,7 +544,8 @@ public class ConcreteSqmSelectQueryPlan<R> implements SelectQueryPlan<R> {
 										executionContext.getQueryParameterBindings(),
 										executionContext.getSession().getLoadQueryInfluencers(),
 										sessionFactory.getSqlTranslationEngine(),
-										true
+										true,
+										executionContext.getResultType()
 								)
 						);
 		final var sqmInterpretation = sqmTranslator.translate();

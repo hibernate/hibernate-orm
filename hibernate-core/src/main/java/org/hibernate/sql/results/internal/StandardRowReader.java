@@ -136,6 +136,12 @@ public class StandardRowReader<T> implements RowReader<T> {
 		return result;
 	}
 
+	@Override
+	public void readCollectionFetchRow(RowProcessingState rowProcessingState) {
+		coordinateInitializers();
+		finishUpRow();
+	}
+
 	@AllowReflection
 	@SuppressWarnings("unchecked")
 	private T getResult(RowProcessingState rowProcessingState) {

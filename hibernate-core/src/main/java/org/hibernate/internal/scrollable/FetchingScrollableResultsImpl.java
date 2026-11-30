@@ -1,7 +1,6 @@
 package org.hibernate.internal.scrollable;
 
 import org.hibernate.HibernateException;
-import org.hibernate.engine.spi.EntityKey;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.sql.results.jdbc.spi.RowProcessingState;
 import org.hibernate.sql.results.jdbc.spi.JdbcValues;
@@ -16,6 +15,7 @@ import org.hibernate.sql.results.spi.RowReader;
  */
 public class FetchingScrollableResultsImpl<R> extends AbstractScrollableResults<R> {
 	private R currentRow;
+	private final int rowIdentifierPosition;
 
 	private int currentPosition;
 	private Integer maxPosition;
@@ -38,6 +38,7 @@ public class FetchingScrollableResultsImpl<R> extends AbstractScrollableResults<
 				persistenceContext
 		);
 
+		rowIdentifierPosition = jdbcValues.getValuesMapping().getResultRowIdentifierPosition();
 		final var queryOptions = jdbcValuesSourceProcessingState.getQueryOptions();
 		maxPosition =
 				queryOptions.isLimitInMemoryEnabled() == Boolean.TRUE
@@ -100,7 +101,7 @@ public class FetchingScrollableResultsImpl<R> extends AbstractScrollableResults<
 			return false;
 		}
 		else {
-			EntityKey keyToRead = null;
+			Object keyToRead = null;
 			// This check is needed since processing leaves the cursor
 			// after the last physical row for the current logical row;
 			// thus if we are after the last physical row, this might be
@@ -113,7 +114,7 @@ public class FetchingScrollableResultsImpl<R> extends AbstractScrollableResults<
 			if ( afterLast ) {
 				// position cursor to the last row
 				getRowProcessingState().last();
-				keyToRead = getEntityKey();
+				keyToRead = getRowKey();
 			}
 			else {
 				// Since the result set cursor is always left at the first
@@ -128,9 +129,9 @@ public class FetchingScrollableResultsImpl<R> extends AbstractScrollableResults<
 				// the last physical sequential row for the logical row in which
 				// we are interested in processing
 				boolean firstPass = true;
-				final var lastKey = getEntityKey();
+				final var lastKey = getRowKey();
 				while ( getRowProcessingState().previous() ) {
-					final EntityKey checkKey = getEntityKey();
+					final Object checkKey = getRowKey();
 					if ( firstPass ) {
 						firstPass = false;
 						keyToRead = checkKey;
@@ -144,7 +145,7 @@ public class FetchingScrollableResultsImpl<R> extends AbstractScrollableResults<
 			// Read backwards until we read past the first physical sequential
 			// row with the key we are interested in loading
 			while ( getRowProcessingState().previous() ) {
-				final var checkKey = getEntityKey();
+				final var checkKey = getRowKey();
 				if ( !keyToRead.equals( checkKey ) ) {
 					break;
 				}
@@ -302,7 +303,7 @@ public class FetchingScrollableResultsImpl<R> extends AbstractScrollableResults<
 		boolean last = false;
 		boolean resultProcessed = false;
 
-		final var entityKey = getEntityKey();
+		final var entityKey = getRowKey();
 		final var persistenceContext = rowProcessingState.getSession().getPersistenceContext();
 		final var loadContexts = persistenceContext.getLoadContexts();
 
@@ -315,13 +316,13 @@ public class FetchingScrollableResultsImpl<R> extends AbstractScrollableResults<
 
 			while ( !resultProcessed ) {
 				if ( rowProcessingState.next() ) {
-					final EntityKey entityKey2 = getEntityKey();
+					final Object entityKey2 = getRowKey();
 					if ( !entityKey.equals( entityKey2 ) ) {
 						resultProcessed = true;
 						last = false;
 					}
 					else {
-						rowReader.readRow( rowProcessingState );
+						rowReader.readCollectionFetchRow( rowProcessingState );
 						rowProcessingState.finishRowProcessing( false );
 					}
 				}
@@ -352,7 +353,9 @@ public class FetchingScrollableResultsImpl<R> extends AbstractScrollableResults<
 		return currentPosition == 0 && !beforeFirst && !afterLast;
 	}
 
-	private EntityKey getEntityKey() {
-		return getRowReader().resolveSingleResultEntityKey( getRowProcessingState() );
+	private Object getRowKey() {
+		return rowIdentifierPosition < 0
+				? getRowReader().resolveSingleResultEntityKey( getRowProcessingState() )
+				: getRowProcessingState().getJdbcValue( rowIdentifierPosition );
 	}
 }

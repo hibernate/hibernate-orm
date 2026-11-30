@@ -454,7 +454,7 @@ public abstract class AbstractImmediateCollectionInitializer<Data extends Abstra
 			// the RHS key value of the association - determines if the row contains an element of the initializing collection
 			if ( collectionValueKeyResultAssembler == null || data.collectionValueKey != null ) {
 				// the row contains an element in the collection...
-				data.responsibility.load( data, this );
+				data.responsibility.load( data.getRowProcessingState().getResultRowIdentifier(), data, this );
 			}
 		}
 	}

@@ -37,6 +37,11 @@ public interface SqlSelection extends SqlAstNode {
 	/// Virtual selection items are not rendered into the SQL select clause.
 	boolean isVirtual();
 
+	/// Whether this hidden selection identifies a query row before collection fetch joins expand it.
+	default boolean isResultRowIdentifier() {
+		return false;
+	}
+
 	void accept(SqlAstWalker sqlAstWalker);
 
 	SqlSelection resolve(JdbcValuesMetadata jdbcResultsMetadata, SessionFactoryImplementor sessionFactory);

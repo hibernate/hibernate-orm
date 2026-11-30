@@ -1,6 +1,7 @@
 package org.hibernate.sql.results.spi;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -157,7 +158,10 @@ public class ListResultsConsumer<R> implements ResultsConsumer<List<R>, R> {
 			final boolean isEntityResultType = domainResultJavaType instanceof EntityJavaType;
 			final int initialCollectionSize = Math.min( jdbcValues.getResultCountEstimate(), INITIAL_COLLECTION_SIZE_LIMIT );
 			final var results = createResults( isEntityResultType, domainResultJavaType, initialCollectionSize );
-			final int readRows = readRows( rowProcessingState, rowReader, isEntityResultType, results );
+			final int rowIdentifierPosition = jdbcValues.getValuesMapping().getResultRowIdentifierPosition();
+			final int readRows = rowIdentifierPosition < 0
+					? readRows( rowProcessingState, rowReader, isEntityResultType, results )
+					: readResultRows( rowProcessingState, rowReader, results, rowIdentifierPosition );
 			if ( readRows > 1 ) {
 				jdbcValuesSourceProcessingState.registerSubselects();
 			}
@@ -254,6 +258,27 @@ public class ListResultsConsumer<R> implements ResultsConsumer<List<R>, R> {
 		while ( rowProcessingState.next() ) {
 			results.add( rowReader.readRow( rowProcessingState ) );
 			rowProcessingState.finishRowProcessing( true );
+			readRows++;
+		}
+		return readRows;
+	}
+
+	private static <R> int readResultRows(
+			RowProcessingState rowProcessingState,
+			RowReader<R> rowReader,
+			Results<R> results,
+			int rowIdentifierPosition) {
+		final var identifiers = new HashSet<>();
+		int readRows = 0;
+		while ( rowProcessingState.next() ) {
+			final boolean added = identifiers.add( rowProcessingState.getJdbcValue( rowIdentifierPosition ) );
+			if ( added ) {
+				results.add( rowReader.readRow( rowProcessingState ) );
+			}
+			else {
+				rowReader.readCollectionFetchRow( rowProcessingState );
+			}
+			rowProcessingState.finishRowProcessing( added );
 			readRows++;
 		}
 		return readRows;

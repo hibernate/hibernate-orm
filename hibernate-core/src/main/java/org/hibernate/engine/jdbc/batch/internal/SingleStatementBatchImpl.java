@@ -345,7 +345,7 @@ public class SingleStatementBatchImpl implements SingleStatementBatch {
 			);
 		}
 
-		if ( !operation.getTableDetails().isIdentifierTable() ) {
+		if ( !operation.getTableDetails().shouldCheckRowCount() ) {
 			return;
 		}
 

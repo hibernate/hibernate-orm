@@ -2443,7 +2443,19 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			strategy = LockStrategy.FOLLOW_ON;
 		}
 
-		final var outerJoinLocking = dialect.getLockingSupport().getMetadata().getOuterJoinLockingType();
+		final var lockingMetadata = dialect.getLockingSupport().getMetadata();
+		if ( lockingClauseStrategy != null && lockingClauseStrategy.containsJoins()
+				&& !lockingMetadata.supportsInnerJoins() ) {
+			if ( followOnStrategy == Locking.FollowOn.DISALLOW ) {
+				throw new IllegalQueryOperationException( "Locking with joins is not supported" );
+			}
+			else if ( followOnStrategy == Locking.FollowOn.IGNORE ) {
+				return LockStrategy.NONE;
+			}
+			strategy = LockStrategy.FOLLOW_ON;
+		}
+
+		final var outerJoinLocking = lockingMetadata.getOuterJoinLockingType();
 		if ( lockingClauseStrategy != null && lockingClauseStrategy.containsOuterJoins()
 				&& (outerJoinLocking == OuterJoinLockingType.UNSUPPORTED
 						|| outerJoinLocking == OuterJoinLockingType.NON_NULL_TARGETS && !canLockNonNullTargets( querySpec )) ) {

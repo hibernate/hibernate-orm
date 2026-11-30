@@ -1,6 +1,7 @@
 package org.hibernate.sql.ast.internal.model.builder;
 
 import org.hibernate.action.queue.spi.meta.TableDescriptorAsTableMapping;
+import org.hibernate.action.queue.spi.meta.EntityTableDescriptor;
 import org.hibernate.engine.jdbc.mutation.ParameterUsage;
 import org.hibernate.engine.internal.TenantIdHelper;
 import org.hibernate.internal.util.collections.CollectionHelper;
@@ -28,19 +29,19 @@ public class VersionUpdateBuilder implements TableMutationBuilder<TableUpdateSta
 
 	private final List<ColumnValueParameter> parameterBinders;
 
-	public VersionUpdateBuilder(EntityPersister mutationTarget) {
+	public VersionUpdateBuilder(EntityPersister mutationTarget, EntityTableDescriptor versionTableDescriptor) {
 		this.mutationTarget = mutationTarget;
 
-		var identifierTableDescriptor = mutationTarget.getIdentifierTableDescriptor();
 		parameterBinders = CollectionHelper.arrayList(
-				1 + 1 + identifierTableDescriptor.keyDescriptor().columns().size()
+				1 + 1 + versionTableDescriptor.keyDescriptor().columns().size()
 		);
 
 		this.tableReference = new MutatingTableReference( new TableDescriptorAsTableMapping(
-				identifierTableDescriptor,
-				0,
-				true,
-				false
+				versionTableDescriptor,
+				versionTableDescriptor.relativePosition(),
+				versionTableDescriptor.isIdentifierTable(),
+				versionTableDescriptor.isInverse(),
+				true
 		) );
 
 		newVersionBinding = ColumnValueBindingBuilder.createValueBinding(
@@ -51,7 +52,7 @@ public class VersionUpdateBuilder implements TableMutationBuilder<TableUpdateSta
 				(o) -> parameterBinders.add( (ColumnValueParameter) o )
 		);
 
-		identifierTableDescriptor.keyDescriptor().columns().forEach( (columnDescriptor) -> {
+		versionTableDescriptor.keyDescriptor().columns().forEach( (columnDescriptor) -> {
 			var idColumnBinding = ColumnValueBindingBuilder.createValueBinding(
 					"?",
 					columnDescriptor,

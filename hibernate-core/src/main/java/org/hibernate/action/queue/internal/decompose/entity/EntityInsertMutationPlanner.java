@@ -279,7 +279,8 @@ class EntityInsertMutationPlanner {
 				tableDescriptor,
 				tableDescriptor.getRelativePosition(),
 				isIdentifierTable && useGeneratedValuesDelegate,
-				isInverse
+				isInverse,
+				!tableDescriptor.isOptional()
 		);
 
 		return new TableInsertBuilderStandard(

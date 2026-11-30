@@ -2209,7 +2209,7 @@ public abstract class AbstractEntityPersister
 
 	@Nonnull
 	public String getVersionedTableName() {
-		return getTableName( 0 );
+		return versionMapping == null ? getTableName( 0 ) : physicalTableNameForMutation( versionMapping );
 	}
 
 	/**
@@ -2498,7 +2498,8 @@ public abstract class AbstractEntityPersister
 	 */
 	@Nonnull
 	public String generateSelectVersionString() {
-		final var select = new SimpleSelect( getFactory() ).setTableName( getVersionedTableName() );
+		final var tableName = getVersionedTableName();
+		final var select = new SimpleSelect( getFactory() ).setTableName( tableName );
 		if ( isVersioned() ) {
 			select.addColumn( getVersionColumnName(), VERSION_COLUMN_ALIAS );
 		}
@@ -2508,7 +2509,9 @@ public abstract class AbstractEntityPersister
 		if ( getFactory().getSessionFactoryOptions().isCommentsEnabled() ) {
 			select.setComment( "get version " + getEntityName() );
 		}
-		return select.setCurrentRead( true ).addRestriction( rootTableKeyColumnNames ).toStatementString();
+		findTableMapping( tableName, 0 ).getKeyMapping().forEachKeyColumn(
+				(index, column) -> select.addRestriction( column.getColumnName() ) );
+		return select.setCurrentRead( true ).toStatementString();
 	}
 
 	@Nonnull
@@ -2521,7 +2524,7 @@ public abstract class AbstractEntityPersister
 	@Nonnull
 	@Override
 	public Object forceVersionIncrement(@Nonnull Object id, @Nullable Object currentVersion, @Nonnull SharedSessionContractImplementor session) {
-		assert getMappedTableDetails().getTableName().equals( getVersionedTableName() );
+		assert isVersioned();
 		final Object nextVersion = calculateNextVersion( id, currentVersion, session );
 		updateCoordinator.forceVersionIncrement( id, currentVersion, nextVersion, session );
 		return nextVersion;
@@ -2535,7 +2538,7 @@ public abstract class AbstractEntityPersister
 			boolean batching,
 			@Nonnull SharedSessionContractImplementor session)
 					throws HibernateException {
-		assert getMappedTableDetails().getTableName().equals( getVersionedTableName() );
+		assert isVersioned();
 		final Object nextVersion = calculateNextVersion( id, currentVersion, session );
 		updateCoordinator.forceVersionIncrement( id, currentVersion, nextVersion, batching, session );
 		return nextVersion;
@@ -3815,7 +3818,8 @@ public abstract class AbstractEntityPersister
 			// the table is either this persister's driving table or (one of) its superclass persister's driving
 			// tables which can be inner-joined as long as the 'shouldInnerJoin' condition resolves to true
 			return !isInverseTable( subclassTableNumber )
-				&& !isNullableTable( subclassTableNumber );
+				&& ( !isNullableTable( subclassTableNumber )
+						|| isVersionTable( getSubclassTableName( subclassTableNumber ) ) );
 		}
 		else {
 			// otherwise we have a subclass table and need to look a little deeper...
@@ -4237,13 +4241,15 @@ public abstract class AbstractEntityPersister
 				-> keyColumns.add( ColumnDescriptor.from( selectableMapping ) ) );
 
 		final boolean isIdentifierTable = isIdentifierTable( tableName );
+		// A row containing the entity version must exist, even on a secondary table.
+		final boolean isVersionTable = isVersionTable( tableName );
 		final var mutationDetails = resolveTableMutationDetails( tableName, relativePosition );
 
 		return new TableDescriptorBuilder(
 				tableName,
 				relativePosition,
 				isIdentifierTable,
-				!isIdentifierTable && isNullableTable( relativePosition ),
+				!isIdentifierTable && !isVersionTable && isNullableTable( relativePosition ),
 				isInverseTable( relativePosition ),
 				mutationDetails,
 				isTableCascadeDeleteEnabled( relativePosition ),
@@ -4550,7 +4556,7 @@ public abstract class AbstractEntityPersister
 				tableExpression,
 				relativePosition,
 				EntityTableMapping.createKeyMapping( keyColumns, identifierMapping ),
-				!isIdentifierTable && isNullableTable( relativePosition ),
+				!isIdentifierTable && !isVersionTable( tableExpression ) && isNullableTable( relativePosition ),
 				isInverseTable( relativePosition ),
 				isIdentifierTable,
 				isSecondaryTable,
@@ -4559,6 +4565,10 @@ public abstract class AbstractEntityPersister
 				isDynamicUpdate(),
 				isDynamicInsert()
 		);
+	}
+
+	private boolean isVersionTable(String tableName) {
+		return versionMapping != null && tableName.equals( physicalTableNameForMutation( versionMapping ) );
 	}
 
 	/**
@@ -6601,11 +6611,13 @@ public abstract class AbstractEntityPersister
 		final var precision = size.getPrecision();
 		final var scale = size.getScale();
 
+		final int versionTableNumber =
+				entityPersister.getPropertyTableNumbers()[entityPersister.getVersionPropertyIndex()];
 		return new EntityVersionMappingImpl(
 				bootModelRootEntityDescriptor.getRootClass(),
 				templateInstanceCreator,
 				bootModelRootEntityDescriptor.getVersion().getName(),
-				entityPersister.getTableName(),
+				entityPersister.getTableName( versionTableNumber ),
 				column.getText( dialect ),
 				length,
 				arrayLength,

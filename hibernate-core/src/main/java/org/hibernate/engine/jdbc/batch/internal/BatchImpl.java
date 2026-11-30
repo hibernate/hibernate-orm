@@ -279,7 +279,7 @@ public class BatchImpl implements GroupedBatch {
 				final var statement = statementDetails.getStatement();
 				if ( statement != null ) {
 					try {
-						if ( statementDetails.getMutatingTableDetails().isIdentifierTable() ) {
+						if ( statementDetails.getMutatingTableDetails().shouldCheckRowCount() ) {
 							final var eventMonitor = jdbcSessionOwner.getEventMonitor();
 							final var executionEvent = eventMonitor.beginJdbcBatchExecutionEvent();
 							eventHandler.jdbcExecuteBatchStart();

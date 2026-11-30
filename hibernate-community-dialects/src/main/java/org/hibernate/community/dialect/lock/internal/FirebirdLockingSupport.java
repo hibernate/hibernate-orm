@@ -70,6 +70,11 @@ public final class FirebirdLockingSupport implements LockingSupport, LockingSupp
 	}
 
 	@Override
+	public boolean supportsInnerJoins() {
+		return false;
+	}
+
+	@Override
 	public ConnectionLockTimeoutStrategy getConnectionLockTimeoutStrategy() {
 		return ConnectionLockTimeoutStrategy.NONE;
 	}

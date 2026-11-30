@@ -47,6 +47,7 @@ import static jakarta.persistence.PessimisticLockScope.EXTENDED;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hibernate.LockMode.PESSIMISTIC_FORCE_INCREMENT;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /// Direct force increments complete collection acquisition before changing versions
 /// or presenting completed results to list transformers and callers.
@@ -262,6 +263,8 @@ class DirectForceIncrementOrderingTest {
 	@ValueSource(booleans = { false, true })
 	@SkipForDialect(dialectClass = InformixDialect.class, reason = "Informix does not support direct locking with ORDER BY")
 	void cursorDoesNotIncrementUnconsumedResults(boolean fetch, SessionFactoryScope scope) {
+		assumeTrue( !fetch || scope.getSessionFactory().getJdbcServices().getDialect().getLockingSupport().getMetadata().supportsInnerJoins(),
+				"Direct locking of the fetch join requires join-locking support" );
 		scope.inTransaction( session -> {
 			final var query = session.createQuery( "from DirectForceItem i " + (fetch ? "join fetch i.tags " : "") + "order by i.id", Item.class )
 					.setHibernateLockMode( PESSIMISTIC_FORCE_INCREMENT ).setLockScope( EXTENDED )
@@ -326,6 +329,8 @@ class DirectForceIncrementOrderingTest {
 	@ValueSource(booleans = { false, true })
 	@SkipForDialect(dialectClass = InformixDialect.class, reason = "Informix does not support direct locking with joins")
 	void allEntityTypesAcquireBeforeEitherIncrement(boolean scroll, SessionFactoryScope scope) {
+		assumeTrue( scope.getSessionFactory().getJdbcServices().getDialect().getLockingSupport().getMetadata().supportsInnerJoins(),
+				"Direct locking of this joined query requires join-locking support" );
 		scope.inTransaction( session -> {
 			scope.getCollectingStatementObserver().clear();
 			final var query = session.createQuery( "select i,o from DirectForceItem i cross join DirectForceOther o where i.id=1", Object[].class )
@@ -351,6 +356,8 @@ class DirectForceIncrementOrderingTest {
 	@ValueSource(booleans = { false, true })
 	@SkipForDialect(dialectClass = InformixDialect.class, reason = "Informix does not support direct locking with joins or ORDER BY")
 	void duplicateRowsDoNotRepeatIncrement(boolean stream, SessionFactoryScope scope) {
+		assumeTrue( scope.getSessionFactory().getJdbcServices().getDialect().getLockingSupport().getMetadata().supportsInnerJoins(),
+				"Direct locking of this joined query requires join-locking support" );
 		scope.inTransaction( session -> {
 			final var query = session.createQuery( "select i from DirectForceItem i join i.tags t where i.id=1 order by t", Item.class )
 					.setHibernateLockMode( PESSIMISTIC_FORCE_INCREMENT ).setLockScope( EXTENDED )

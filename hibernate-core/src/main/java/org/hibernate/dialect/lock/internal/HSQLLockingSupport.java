@@ -61,6 +61,12 @@ public class HSQLLockingSupport implements LockingSupport, LockingSupport.Metada
 	}
 
 	@Override
+	public boolean supportsInnerJoins() {
+		// HSQLDB ignores FOR UPDATE on a join result.
+		return false;
+	}
+
+	@Override
 	public ConnectionLockTimeoutStrategy getConnectionLockTimeoutStrategy() {
 		return ConnectionLockTimeoutStrategy.NONE;
 	}

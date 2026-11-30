@@ -10,6 +10,12 @@ import jakarta.persistence.OneToMany;
 
 import org.hibernate.Hibernate;
 import org.hibernate.graph.GraphSemantic;
+import org.hibernate.query.internal.SelectionQueryImpl;
+import org.hibernate.query.sqm.sql.internal.StandardSqmTranslator;
+import org.hibernate.query.sqm.sql.spi.SqmTranslationRequest;
+import org.hibernate.sql.ast.spi.AbstractSqlAstWalker;
+import org.hibernate.sql.ast.spi.query.select.QuerySpec;
+import org.hibernate.sql.ast.spi.query.select.SelectStatement;
 import org.hibernate.annotations.FetchProfile;
 import org.hibernate.annotations.FetchProfileOverride;
 import org.hibernate.testing.orm.junit.DomainModel;
@@ -370,6 +376,39 @@ class FetchProfileCollectionQueryTest {
 			assertFetching( (Parent) rows.get( 0 )[0], profile );
 			inspector.assertExecutedCount( 1 );
 			inspector.assertNumberOfJoins( 0, 1 );
+		} );
+	}
+
+	@ParameterizedTest
+	@CsvSource({ "false,false", "true,false", "false,true", "true,true" })
+	void testTupleDerivedTableOrdering(boolean distinct, boolean limited, SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			session.enableFetchProfile( "eager" );
+			var query = (SelectionQueryImpl<Object[]>) session.createQuery(
+					"select " + ( distinct ? "distinct " : "" ) + "p, p.id from Parent p order by p.id desc",
+					Object[].class );
+			if ( limited ) {
+				query.setMaxResults( 1 );
+			}
+			var translation = new StandardSqmTranslator<SelectStatement>( new SqmTranslationRequest.Select(
+					query.getSqmStatement(), query.getQueryOptions(), query.getDomainParameterXref(),
+					query.getParameterBindings(), session.getLoadQueryInfluencers(),
+					session.getFactory().getSqlTranslationEngine(), true, Object[].class ) ).translate();
+			assertThat( translation.getSqlAst().getQuerySpec().hasSortSpecifications() ).isTrue();
+			translation.getSqlAst().accept( new AbstractSqlAstWalker() {
+				@Override
+				public void visitQuerySpec(QuerySpec querySpec) {
+					if ( !querySpec.isRoot() ) {
+						assertThat( querySpec.hasSortSpecifications() )
+								.as( "Only paginated derived tables need ordering" )
+								.isEqualTo( querySpec.hasOffsetOrFetchClause() );
+					}
+					super.visitQuerySpec( querySpec );
+				}
+			} );
+			var rows = query.getResultList();
+			assertThat( rows ).extracting( row -> row[1] )
+					.containsExactly( limited ? new Integer[] { 2 } : new Integer[] { 2, 1 } );
 		} );
 	}
 

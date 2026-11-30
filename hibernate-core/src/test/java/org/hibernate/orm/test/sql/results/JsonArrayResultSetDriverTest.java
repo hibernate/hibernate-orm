@@ -37,10 +37,10 @@ import static org.assertj.core.api.Assertions.assertThat;
  * Compares {@link JsonArrayResultSet} with the JDBC driver: a row is read by the driver, and from
  * the JSON array the database renders for the same row, and every getter of every column must
  * return the same thing, unless one of the two refuses the conversion. So whatever a
- * {@code JsonArrayResultSet} returns is what the driver returns. The getter of the type of a
- * column must not refuse a value which the driver returns, except for a date on which the
- * calendars of {@code java.sql} and {@code java.time} disagree. Every disagreement is reported,
- * not just the first.
+ * {@code JsonArrayResultSet} returns is what the driver returns. In every row, the getter of the
+ * type of a column must not refuse a value which the driver returns, except for a date on which
+ * the calendars of {@code java.sql} and {@code java.time} disagree. Every disagreement is
+ * reported, not just the first.
  */
 @DomainModel(annotatedClasses = JsonArrayResultSetDriverTest.Sample.class)
 @SessionFactory
@@ -313,10 +313,14 @@ class JsonArrayResultSetDriverTest {
 			} ) );
 		}
 		assertThat( disagreed ).as( "getters which disagree with the driver" ).isEmpty();
-		// every getter of the type of a column was compared
+		// every getter of the type of a column returned a value which isn't null, and which is
+		// the value the driver returns: not every driver has getObject() for a class of java.time
 		for ( int column = 0; column < ATTRIBUTES.length; column++ ) {
-			final String attribute = ATTRIBUTES[column];
-			assertThat( agreed ).contains( attribute + "." + OWN_GETTERS.get( column ).get( 0 ) );
+			for ( String getter : OWN_GETTERS.get( column ) ) {
+				if ( !getter.startsWith( "getObject" ) ) {
+					assertThat( agreed ).contains( ATTRIBUTES[column] + "." + getter );
+				}
+			}
 		}
 	}
 
@@ -367,7 +371,9 @@ class JsonArrayResultSetDriverTest {
 					continue;
 				}
 				if ( same( expected, actual ) ) {
-					agreed.add( getter );
+					if ( expected != null ) {
+						agreed.add( getter );
+					}
 				}
 				else {
 					disagreed.add( description + ": the driver returns " + describe( expected )

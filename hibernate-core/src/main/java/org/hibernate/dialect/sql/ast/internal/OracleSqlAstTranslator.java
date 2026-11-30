@@ -207,8 +207,9 @@ public class OracleSqlAstTranslator<T extends JdbcOperation> extends SqlAstTrans
 			if ( !request.hasOffset() && !request.hasFetch() ) {
 				return new PaginationRenderingPlan.OffsetFetch( true );
 			}
-			if ( request.queryPart() instanceof QueryGroup queryGroup && !queryGroup.isRoot() ) {
-				// OFFSET/FETCH on a nested query group can crash the Oracle server (ORA-03113).
+			if ( getDialect().getVersion().getDatabaseMajorVersion() == 21
+					&& request.queryPart() instanceof QueryGroup queryGroup && !queryGroup.isRoot() ) {
+				// OFFSET/FETCH on a nested query group can crash Oracle 21c (ORA-03113).
 				return new PaginationRenderingPlan.Window( true );
 			}
 			if ( !supportsOffsetFetchClause()

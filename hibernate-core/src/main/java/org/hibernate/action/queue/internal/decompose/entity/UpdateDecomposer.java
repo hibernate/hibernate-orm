@@ -86,6 +86,7 @@ public class UpdateDecomposer extends AbstractDecomposer<EntityUpdateAction>
 	private final Map<String, LogicalTableUpdate<?>> staticUpdateOperations;
 	private final Map<String, MutationOperation> staticJdbcUpdateOperations;
 	private final MutationOperation versionJdbcUpdate;
+	private final EntityTableDescriptor versionTableDescriptor;
 	private final Map<String, StatementShapeKey> staticStatementShapeKeys;
 	private final FilteredUpdateCache<CachedUpdates> filteredUpdateCache = new FilteredUpdateCache<>();
 	private final String origin;
@@ -119,8 +120,10 @@ public class UpdateDecomposer extends AbstractDecomposer<EntityUpdateAction>
 				? null
 				: generateStaticStatementShapeKeys( staticJdbcUpdateOperations );
 
-		var versionUpdate = entityPersister.getVersionMapping() != null
-				? new VersionUpdateBuilder( entityPersister ).buildMutation()
+		versionTableDescriptor = entityPersister.getVersionMapping() == null ? null
+				: findTableDescriptor( entityPersister.physicalTableNameForMutation( entityPersister.getVersionMapping() ) );
+		var versionUpdate = versionTableDescriptor != null
+				? new VersionUpdateBuilder( entityPersister, versionTableDescriptor ).buildMutation()
 				: null;
 		this.versionJdbcUpdate = versionUpdate == null
 				? null
@@ -587,14 +590,12 @@ public class UpdateDecomposer extends AbstractDecomposer<EntityUpdateAction>
 				return null;
 			}
 			else {
-				final var identifierTableDescriptor =
-						entityPersister.getIdentifierTableDescriptor();
 				return new FlushOperation(
-						identifierTableDescriptor,
+						versionTableDescriptor,
 						MutationKind.UPDATE,
 						versionJdbcUpdate,
 						new ForceVersionBindPlan(
-								identifierTableDescriptor,
+								versionTableDescriptor,
 								entityPersister,
 								entity,
 								identifier,
@@ -833,7 +834,8 @@ public class UpdateDecomposer extends AbstractDecomposer<EntityUpdateAction>
 				tableDescriptor,
 				tableDescriptor.getRelativePosition(),
 				isIdentifierTable,
-				isInverse
+				isInverse,
+				!tableDescriptor.isOptional()
 		);
 	}
 

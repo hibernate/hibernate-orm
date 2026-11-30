@@ -222,7 +222,7 @@ public class SqlAstBasedLockingStrategy implements LockingStrategy {
 		rootQuerySpec.applyPredicate(
 				new ComparisonPredicate(
 						sqlAstCreationState.getSqlExpressionResolver().resolveSqlExpression(
-								rootTableGroup.getTableReference( jdbcValueMapping.getContainingTableExpression() ),
+								rootTableGroup.resolveTableReference( jdbcValueMapping.getContainingTableExpression() ),
 								jdbcValueMapping
 						),
 						ComparisonOperator.EQUAL,

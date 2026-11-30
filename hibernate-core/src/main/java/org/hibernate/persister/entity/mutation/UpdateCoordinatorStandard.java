@@ -6,6 +6,7 @@ import jakarta.annotation.Nonnull;
 
 import static org.hibernate.engine.internal.TenantIdHelper.MissingRowPolicy.THROW;
 
+import org.hibernate.AssertionFailure;
 import org.hibernate.dialect.sql.ast.spi.SqlAstTranslationRequest;
 
 import java.util.BitSet;
@@ -674,7 +675,7 @@ public class UpdateCoordinatorStandard extends AbstractMutationCoordinator imple
 			return mutationExecutor.execute(
 					entity,
 					null,
-					tableMapping -> tableMapping.getTableName().equals( entityPersister.getIdentifierTableName() ),
+					tableMapping -> tableMapping.getTableName().equals( mutatingTableDetails.getTableName() ),
 					(statementDetails, affectedRowCount, batchPosition) ->
 							resultCheck( id, statementDetails, affectedRowCount, batchPosition ),
 					session,
@@ -2099,25 +2100,25 @@ public class UpdateCoordinatorStandard extends AbstractMutationCoordinator imple
 			return null;
 		}
 		else {
-			final var identifierTableMapping = entityPersister().getIdentifierTableMapping();
+			final var versionTableMapping = getVersionTableMapping();
 			// A custom update expects all mapped values, not just the version.
-			final boolean customUpdate = identifierTableMapping.getUpdateDetails().getCustomSql() != null;
+			final boolean customUpdate = versionTableMapping.getUpdateDetails().getCustomSql() != null;
 			final var updateDetails = customUpdate
 					? new TableMapping.MutationDetails( MutationType.UPDATE, new Expectation.RowCount(), null, false )
-					: identifierTableMapping.getUpdateDetails();
+					: versionTableMapping.getUpdateDetails();
 			final AbstractTableUpdateBuilder<JdbcMutationOperation> updateBuilder = customUpdate
 					? new TableUpdateBuilderStandard<>( entityPersister(),
-							new MutatingTableReference( identifierTableMapping ), updateDetails, null, factory() )
-					: newTableUpdateBuilder( identifierTableMapping );
+							new MutatingTableReference( versionTableMapping ), updateDetails, null, factory() )
+					: newTableUpdateBuilder( versionTableMapping );
 
 			updateBuilder.setSqlComment( "forced version increment for " + entityPersister().getRolePath() );
 
 			updateBuilder.addValueColumn( versionMapping );
 
-			updateBuilder.addKeyRestrictionsLeniently( identifierTableMapping.getKeyMapping() );
+			updateBuilder.addKeyRestrictionsLeniently( versionTableMapping.getKeyMapping() );
 
 			applyVersionOptimisticLocking( updateBuilder );
-			applyPartitionKeyRestriction( updateBuilder, identifierTableMapping.getTableName(), partitionKeys,
+			applyPartitionKeyRestriction( updateBuilder, versionTableMapping.getTableName(), partitionKeys,
 					tableMapping -> updateDetails );
 			applyTableUpdateRestrictions( updateBuilder );
 
@@ -2133,6 +2134,16 @@ public class UpdateCoordinatorStandard extends AbstractMutationCoordinator imple
 			return MutationOperationGroupFactory.singleOperationWithoutDelegate(
 					MutationType.UPDATE, entityPersister(), jdbcMutation );
 		}
+	}
+
+	private EntityTableMapping getVersionTableMapping() {
+		final String tableName = entityPersister().physicalTableNameForMutation( entityPersister().getVersionMapping() );
+		for ( var tableMapping : entityPersister().getTableMappings() ) {
+			if ( tableMapping.getTableName().equals( tableName ) ) {
+				return tableMapping;
+			}
+		}
+		throw new AssertionFailure( "Could not resolve version table mapping for table " + tableName );
 	}
 
 	@FunctionalInterface

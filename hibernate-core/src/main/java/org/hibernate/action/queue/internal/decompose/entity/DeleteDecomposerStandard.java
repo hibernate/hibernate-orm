@@ -541,7 +541,8 @@ public class DeleteDecomposerStandard extends AbstractDecomposer<EntityDeleteAct
 				tableDescriptor,
 				tableDescriptor.getRelativePosition(),
 				isIdentifierTable,
-				false // isInverse
+				false, // isInverse
+				!tableDescriptor.isOptional()
 		);
 		return new TableDeleteBuilderStandard(
 				entityPersister,

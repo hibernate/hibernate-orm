@@ -1,27 +1,41 @@
 package org.hibernate.orm.test.version;
 
+import java.util.HashSet;
+import java.util.Set;
+
 import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
+import jakarta.persistence.LockModeType;
+import jakarta.persistence.PrimaryKeyJoinColumn;
 import jakarta.persistence.OptimisticLockException;
 import jakarta.persistence.SecondaryTable;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 
+import org.hibernate.StaleObjectStateException;
+import org.hibernate.dialect.lock.internal.OptimisticEntityLockException;
+
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.Jira;
+import org.hibernate.testing.orm.junit.RequiresDialectFeature;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.hibernate.testing.orm.junit.Setting;
+import org.hibernate.testing.orm.transaction.TransactionUtil;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hibernate.cfg.BatchSettings.STATEMENT_BATCH_SIZE;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -129,13 +143,102 @@ class SecondaryTableVersionTest {
 		} );
 	}
 
+	@ParameterizedTest
+	@EnumSource(value = LockModeType.class, names = {
+			"OPTIMISTIC", "OPTIMISTIC_FORCE_INCREMENT", "PESSIMISTIC_READ",
+			"PESSIMISTIC_WRITE", "PESSIMISTIC_FORCE_INCREMENT"
+	})
+	void testLock(LockModeType lockMode, SessionFactoryScope scope) {
+		scope.inTransaction( session -> session.lock( session.find( Customer.class, 1L ), lockMode ) );
+		assertVersionAfterLock( lockMode, scope );
+	}
+
+	@ParameterizedTest
+	@EnumSource(value = LockModeType.class, names = {
+			"OPTIMISTIC", "OPTIMISTIC_FORCE_INCREMENT", "PESSIMISTIC_READ",
+			"PESSIMISTIC_WRITE", "PESSIMISTIC_FORCE_INCREMENT"
+	})
+	void testFindWithLock(LockModeType lockMode, SessionFactoryScope scope) {
+		scope.inTransaction( session -> assertThat( session.find( Customer.class, 1L, lockMode ) ).isNotNull() );
+		assertVersionAfterLock( lockMode, scope );
+	}
+
+	@ParameterizedTest
+	@EnumSource(value = LockModeType.class, names = { "PESSIMISTIC_READ", "PESSIMISTIC_WRITE" })
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsConcurrentTransactions.class)
+	void testPessimisticLockHoldsVersionRow(LockModeType lockMode, SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			session.lock( session.find( Customer.class, 1L ), lockMode );
+			TransactionUtil.assertRowLock( scope, "CUSTOMER", "name", "id", 1L, true );
+			TransactionUtil.assertRowLock( scope, "CUSTOMER_COMMENT", "comment", "customer_id", 1L, true );
+		} );
+		TransactionUtil.assertRowLock( scope, "CUSTOMER_COMMENT", "comment", "customer_id", 1L, false );
+	}
+
+	private void assertVersionAfterLock(LockModeType lockMode, SessionFactoryScope scope) {
+		final boolean increment = lockMode == LockModeType.OPTIMISTIC_FORCE_INCREMENT
+				|| lockMode == LockModeType.PESSIMISTIC_FORCE_INCREMENT;
+		scope.inTransaction( session -> {
+			final var customer = session.find( Customer.class, 1L );
+			assertThat( customer.version ).isEqualTo( increment ? 1L : 0L );
+			assertThat( customer.name ).isEqualTo( "Alice" );
+			assertThat( customer.comment ).isEqualTo( "first" );
+		} );
+	}
+
+	@ParameterizedTest
+	@EnumSource(value = LockModeType.class, names = {
+			"OPTIMISTIC", "OPTIMISTIC_FORCE_INCREMENT", "PESSIMISTIC_READ",
+			"PESSIMISTIC_WRITE", "PESSIMISTIC_FORCE_INCREMENT"
+	})
+	void testStaleLock(LockModeType lockMode, SessionFactoryScope scope) {
+		assertThatThrownBy( () -> scope.inTransaction( session -> {
+			final var customer = session.find( Customer.class, 1L );
+			scope.inTransaction( other -> other.find( Customer.class, 1L ).comment = "second" );
+			session.lock( customer, lockMode );
+		} ) ).isInstanceOfAny( OptimisticLockException.class, StaleObjectStateException.class,
+				OptimisticEntityLockException.class );
+		scope.inTransaction( session -> {
+			final var customer = session.find( Customer.class, 1L );
+			assertThat( customer.comment ).isEqualTo( "second" );
+			assertThat( customer.version ).isEqualTo( 1L );
+		} );
+	}
+
+	@Test
+	void testCollectionUpdate(SessionFactoryScope scope) {
+		scope.inTransaction( session -> session.find( Customer.class, 1L ).tags.add( "new" ) );
+		scope.inTransaction( session -> {
+			final var customer = session.find( Customer.class, 1L );
+			assertThat( customer.tags ).containsExactly( "new" );
+			assertThat( customer.version ).isEqualTo( 1L );
+		} );
+	}
+
+	@Test
+	void testStaleCollectionUpdate(SessionFactoryScope scope) {
+		assertThrows( OptimisticLockException.class, () -> scope.inTransaction( session -> {
+			final var customer = session.find( Customer.class, 1L );
+			scope.inTransaction( other -> other.find( Customer.class, 1L ).comment = "second" );
+			customer.tags.add( "stale" );
+			session.flush();
+		} ) );
+		scope.inTransaction( session -> {
+			final var customer = session.find( Customer.class, 1L );
+			assertThat( customer.tags ).isEmpty();
+			assertThat( customer.version ).isEqualTo( 1L );
+		} );
+	}
+
 	@Entity(name = "Customer")
 	@Table(name = "CUSTOMER")
-	@SecondaryTable(name = "CUSTOMER_COMMENT")
+	@SecondaryTable(name = "CUSTOMER_COMMENT", pkJoinColumns = @PrimaryKeyJoinColumn(name = "customer_id"))
 	static class Customer {
 		@Id
 		long id;
 		String name;
+		@ElementCollection
+		Set<String> tags = new HashSet<>();
 		@Column(table = "CUSTOMER_COMMENT")
 		String comment;
 		@Version

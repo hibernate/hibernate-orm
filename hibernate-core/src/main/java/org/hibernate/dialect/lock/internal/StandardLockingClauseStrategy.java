@@ -70,8 +70,7 @@ public class StandardLockingClauseStrategy extends AbstractLockingClauseStrategy
 	public boolean registerRoot(TableGroup root) {
 		if ( !queryHasOuterJoins ) {
 			if ( CollectionHelper.isNotEmpty( root.getTableReferenceJoins() ) ) {
-				// joined inheritance and/or secondary tables - inherently has outer joins
-				queryHasOuterJoins = true;
+				queryHasOuterJoins = hasOuterTableReferenceJoin( root );
 				queryHasJoins = true;
 			}
 		}
@@ -120,8 +119,12 @@ public class StandardLockingClauseStrategy extends AbstractLockingClauseStrategy
 			&& !joinedGroup.isVirtual() ) {
 			return true;
 		}
-		if ( !CollectionHelper.isEmpty( joinedGroup.getTableReferenceJoins() ) ) {
-			for ( TableReferenceJoin tableReferenceJoin : joinedGroup.getTableReferenceJoins() ) {
+		return hasOuterTableReferenceJoin( joinedGroup );
+	}
+
+	private static boolean hasOuterTableReferenceJoin(TableGroup tableGroup) {
+		if ( !CollectionHelper.isEmpty( tableGroup.getTableReferenceJoins() ) ) {
+			for ( TableReferenceJoin tableReferenceJoin : tableGroup.getTableReferenceJoins() ) {
 				if ( tableReferenceJoin.getJoinType() != SqlAstJoinType.INNER ) {
 					return true;
 				}

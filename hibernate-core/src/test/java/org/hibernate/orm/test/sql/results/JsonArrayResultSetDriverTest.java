@@ -20,6 +20,8 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.dialect.MariaDBDialect;
+import org.hibernate.dialect.MySQLDialect;
 import org.hibernate.sql.results.jdbc.internal.JsonArrayResultSet;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
@@ -39,7 +41,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * return the same thing, unless one of the two refuses the conversion. So whatever a
  * {@code JsonArrayResultSet} returns is what the driver returns. In every row, the getter of the
  * type of a column must not refuse a value which the driver returns. Every disagreement is
- * reported, not just the first.
+ * reported, not just the first. For MySQL FLOAT values, a separate DOUBLE projection supplies
+ * the exact reference, since MySQL's text protocol rounds FLOAT values to six significant digits.
  */
 @DomainModel(annotatedClasses = JsonArrayResultSetDriverTest.Sample.class)
 @SessionFactory
@@ -262,8 +265,11 @@ class JsonArrayResultSetDriverTest {
 
 	@Test
 	void gettersAgreeWithTheDriver(SessionFactoryScope scope) {
-		final boolean javaTimeCalendar =
-				scope.getSessionFactory().getJdbcServices().getDialect().convertsJdbcTemporalsUsingJavaTime();
+		final var dialect = scope.getSessionFactory().getJdbcServices().getDialect();
+		final boolean javaTimeCalendar = dialect.convertsJdbcTemporalsUsingJavaTime();
+		final boolean mysqlFloatReference = dialect instanceof MySQLDialect && !( dialect instanceof MariaDBDialect );
+		final String projection = String.join( ", ", COLUMNS )
+				+ ( mysqlFloatReference ? ", cast(ratio_ as double)" : "" );
 		final var descriptor = scope.getSessionFactory().getMappingMetamodel().getEntityDescriptor( Sample.class );
 		final int[] columnTypes = new int[ATTRIBUTES.length];
 		for ( int i = 0; i < ATTRIBUTES.length; i++ ) {
@@ -298,17 +304,25 @@ class JsonArrayResultSetDriverTest {
 			}
 			scope.inSession( session -> session.doWork( connection -> {
 				try ( var statement = connection.prepareStatement(
-						"select " + String.join( ", ", COLUMNS ) + " from DriverSample where id = ?" ) ) {
+						"select " + projection + " from DriverSample where id = ?" ) ) {
 					statement.setLong( 1, sample.id );
 					try ( var driver = statement.executeQuery() ) {
 						assertThat( driver.next() ).isTrue();
+						Float floatReference = null;
+						if ( mysqlFloatReference ) {
+							// Widen the stored FLOAT on the server, before text-protocol formatting loses digits.
+							final double value = driver.getDouble( COLUMNS.length + 1 );
+							if ( !driver.wasNull() ) {
+								floatReference = (float) value;
+							}
+						}
 						final var rows = new JsonArrayResultSet(
 								new StringJsonDocumentReader( "[" + json + "]" ),
 								columnTypes,
 								javaTimeCalendar
 						);
 						assertThat( rows.next() ).as( sample.label ).isTrue();
-						compare( sample, driver, rows, agreed, disagreed );
+						compare( sample, driver, rows, floatReference, agreed, disagreed );
 						assertThat( rows.next() ).as( sample.label ).isFalse();
 					}
 				}
@@ -330,6 +344,7 @@ class JsonArrayResultSetDriverTest {
 			Sample sample,
 			ResultSet driver,
 			ResultSet rows,
+			Float floatReference,
 			List<String> agreed,
 			List<String> disagreed) {
 		for ( int column = 1; column <= ATTRIBUTES.length; column++ ) {
@@ -369,13 +384,17 @@ class JsonArrayResultSetDriverTest {
 				if ( driverRefuses ) {
 					continue;
 				}
+				if ( floatReference != null && ATTRIBUTES[column - 1].equals( "ratio" ) && expected instanceof Float ) {
+					// Compare exactly even when JSON agrees with the rounded FLOAT result: both may have lost digits.
+					expected = floatReference;
+				}
 				if ( same( expected, actual ) ) {
 					if ( expected != null ) {
 						agreed.add( getter );
 					}
 				}
 				else {
-					disagreed.add( description + ": the driver returns " + describe( expected )
+					disagreed.add( description + ": the reference returns " + describe( expected )
 							+ ", not " + describe( actual ) );
 				}
 			}

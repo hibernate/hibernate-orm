@@ -108,6 +108,33 @@ class NativeQueryBasicResultClassPlanCacheTest {
 	}
 
 	@Test
+	@JiraKey("HHH-21312")
+	void untypedNamedBasicResultClassReusesPlan(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			for ( long id = 1; id <= 3; id++ ) {
+				assertEquals( Long.valueOf( id ), session.createNamedQuery( "CacheItem.id" )
+						.setParameter( "id", id ).getSingleResult() );
+			}
+		} );
+		assertPlanCacheCounts( scope, 1, 2 );
+	}
+
+	@Test
+	@JiraKey("HHH-21312")
+	void namedQueriesWithDifferentResultClassesUseDifferentPlans(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			for ( long id = 1; id <= 3; id++ ) {
+				// Request the same supertype so that only the builders distinguish the mappings.
+				assertEquals( Long.valueOf( id ), session.createNamedQuery( "CacheItem.id", Number.class )
+						.setParameter( "id", id ).getSingleResult() );
+				assertEquals( Integer.valueOf( (int) id ), session.createNamedQuery( "CacheItem.integerId", Number.class )
+						.setParameter( "id", id ).getSingleResult() );
+			}
+		} );
+		assertPlanCacheCounts( scope, 2, 4 );
+	}
+
+	@Test
 	void entityResultClassReusesPlan(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			for ( long id = 1; id <= 3; id++ ) {
@@ -124,11 +151,14 @@ class NativeQueryBasicResultClassPlanCacheTest {
 		var statistics = scope.getSessionFactory().getStatistics();
 		assertEquals( misses, statistics.getQueryPlanCacheMissCount() );
 		assertEquals( hits, statistics.getQueryPlanCacheHitCount() );
+		assertEquals( misses, scope.getSessionFactory().getQueryEngine()
+				.getInterpretationCache().getNumberOfCachedQueryPlans() );
 	}
 
 	@Entity(name = "CacheItem")
 	@Table(name = "cache_item")
 	@NamedNativeQuery(name = "CacheItem.id", query = SQL, resultClass = Long.class)
+	@NamedNativeQuery(name = "CacheItem.integerId", query = SQL, resultClass = Integer.class)
 	static class Item {
 		@Id
 		private Long id;

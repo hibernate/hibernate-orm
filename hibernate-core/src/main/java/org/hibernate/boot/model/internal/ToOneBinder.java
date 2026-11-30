@@ -390,14 +390,18 @@ public class ToOneBinder {
 		final var fetchAnnotationUsage = property.getDirectAnnotationUsage( Fetch.class );
 		if ( fetchAnnotationUsage != null ) {
 			// Hibernate @Fetch annotation takes precedence
-			setHibernateFetchStyle( toOne, fetchAnnotationUsage.value(), propertyHolder );
+			setHibernateFetchStyle( toOne, fetchAnnotationUsage.value(), property, propertyHolder );
 		}
 		else {
 			toOne.setFetchStyle( getFetchStyle( getJpaFetchType( property, toOne.getBuildingContext() ) ) );
 		}
 	}
 
-	private static void setHibernateFetchStyle(ToOne toOne, FetchMode fetchMode, PropertyHolder propertyHolder) {
+	private static void setHibernateFetchStyle(
+			ToOne toOne,
+			FetchMode fetchMode,
+			MemberDetails property,
+			PropertyHolder propertyHolder) {
 		switch ( fetchMode ) {
 			case JOIN:
 				toOne.setFetchStyle( FetchStyle.JOIN );
@@ -411,6 +415,10 @@ public class ToOneBinder {
 				toOne.setFetchStyle( FetchStyle.SUBSELECT );
 				propertyHolder.getPersistentClass().setSubselectLoadableAttributes( true );
 				break;
+			case NESTED:
+				throw new AnnotationException( "Property '" + qualify( propertyHolder.getPath(), property.resolveAttributeName() )
+						+ "' is annotated '@Fetch(NESTED)' (nested fetching is only for collections, and may only be"
+						+ " requested by a fetch profile or an entity graph)" );
 			default:
 				throw new AssertionFailure("unknown fetch type");
 		}

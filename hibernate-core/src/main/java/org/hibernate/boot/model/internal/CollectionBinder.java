@@ -1536,6 +1536,10 @@ public abstract class CollectionBinder {
 				collection.getOwner().setSubselectLoadableCollections( true );
 				collection.getOwner().setSubselectLoadableAttributes( true );
 				break;
+			case NESTED:
+				throw new AnnotationException( "Collection '" + qualify( propertyHolder.getPath(), propertyName )
+						+ "' is annotated '@Fetch(NESTED)' (nested fetching may only be requested by a fetch profile"
+						+ " or an entity graph)" );
 			default:
 				throw new AssertionFailure( "unknown fetch type" );
 		}

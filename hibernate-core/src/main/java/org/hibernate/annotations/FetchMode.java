@@ -1,5 +1,6 @@
 package org.hibernate.annotations;
 
+import org.hibernate.Incubating;
 import org.hibernate.Remove;
 
 /**
@@ -83,5 +84,29 @@ public enum FetchMode {
 	 *     re-execution of the initial query within a SQL subselect.
 	 * </ul>
 	 */
-	SUBSELECT
+	SUBSELECT,
+
+	/**
+	 * Use a correlated subquery in the projection list of the initial
+	 * query to load all instances of the related collection as a single
+	 * aggregated value per owner. No subsequent queries are executed,
+	 * and, unlike {@link #JOIN}, the result set does not grow with the
+	 * size of the collection.
+	 * <p>
+	 * This fetching strategy may only be requested for a collection, in
+	 * a {@linkplain FetchProfile fetch profile}, that is, by
+	 * {@link FetchProfile.FetchOverride#mode()} or by
+	 * {@link FetchProfileOverride#mode()}. It may not be specified using
+	 * {@link Fetch}. Like join fetching, it is incompatible with
+	 * {@linkplain jakarta.persistence.FetchType#LAZY lazy fetching}.
+	 * <p>
+	 * Where the collection or the database does not support it, the
+	 * collection is fetched using a secondary select.
+	 *
+	 * @see org.hibernate.FetchMethod#NESTED
+	 *
+	 * @since 8.1
+	 */
+	@Incubating(since = "8.1")
+	NESTED
 }

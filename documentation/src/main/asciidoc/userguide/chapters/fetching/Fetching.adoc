@@ -564,6 +564,7 @@ With `NESTED`, each collection is selected by a correlated subquery in the proje
 aggregating the elements using `json_arrayagg(json_array(...))`.
 Since the collection does not add rows to the result set, any number of collections, including bags, may be fetched in one query without a cartesian product.
 An explicit `join fetch` of the collection in the query takes precedence.
+A <<fetching-strategies-dynamic-fetching-profile,fetch profile>> may request it too, using `FetchMode.NESTED`.
 
 `NESTED` is currently supported on H2, PostgreSQL, MySQL, and MariaDB, for one-to-many associations and element collections of basic values or embeddables mapped as a `Set`, bag, or `List`.
 In the following situations, the collection is fetched using a secondary select instead:
@@ -694,6 +695,8 @@ A fetch profile is a named set of association overrides, not a graph rooted at o
 Its overrides apply wherever the affected association is encountered during a load influenced by that profile.
 `@FetchProfile` declares the profile, and `@FetchProfileOverride` can contribute an override directly on an association.
 Overrides specify both method and timing.
+An override of a collection may specify `FetchMode.NESTED`, which <<fetching-graph-method-nested,fetches the collection nested>> in the query of its owner, and falls back to a secondary select in the same situations.
+`FetchMode.NESTED` is not allowed in `@Fetch`.
 
 Enable a profile for the session using `enableFetchProfile()` and restore the previous activation state after the operation.
 Queries and natural-id loaders provide operation-specific `enableFetchProfile()` and `disableFetchProfile()` controls.

@@ -110,6 +110,10 @@ public enum FetchMethod implements FetchOption {
 	 * dialect supports it}. Where it is not available, the collection is
 	 * fetched using a secondary select. Collections belonging to the elements
 	 * of the collection are never joined.
+	 * <p>
+	 * This fetching strategy may be requested by an entity graph, or by a
+	 * {@linkplain org.hibernate.annotations.FetchProfile fetch profile}, using
+	 * {@link org.hibernate.annotations.FetchMode#NESTED}.
 	 *
 	 * @since 8.1
 	 */

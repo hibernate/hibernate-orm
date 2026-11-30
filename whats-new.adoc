@@ -26,6 +26,8 @@ graph.addAttributeNode(Author_.royaltyStatements).addOption(FetchMethod.NESTED);
 Author author = session.find(graph, id);
 ----
 
+A fetch profile may request it too, using `@FetchOverride(mode = FetchMode.NESTED)` or `@FetchProfileOverride(mode = FetchMode.NESTED)`.
+
 This is currently supported on H2, PostgreSQL, MySQL, and MariaDB, for element collections and one-to-many associations without a join table.
 See the link:{userGuideBase}#fetching-graph-method-nested[user guide] for details and limitations.
 

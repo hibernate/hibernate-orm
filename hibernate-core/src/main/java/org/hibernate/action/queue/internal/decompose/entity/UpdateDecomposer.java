@@ -373,6 +373,7 @@ public class UpdateDecomposer extends AbstractDecomposer<EntityUpdateAction>
 		// determine whether the entity we are about to update is being deleted in the same flush
 		final boolean isBeingDeleted = decompositionContext != null
 				&& decompositionContext.isBeingDeletedInCurrentFlush( entity );
+		final boolean versionChanged = isVersionChanged( state, previousVersion, session );
 
 		for ( var tableDescriptor : entityPersister.getTableDescriptors() ) {
 			if ( !tableDescriptor.isInverse() ) {
@@ -388,10 +389,11 @@ public class UpdateDecomposer extends AbstractDecomposer<EntityUpdateAction>
 					// contain generated SQL assignments for joined-subclass tables, but
 					// legacy execution only runs tables registered as needing update and
 					// reads other generated values through the post-update select.
+					// The version table also needs updating when the version was incremented.
 					final boolean needsUpdate =
 							needsDynamicUpdate
 								|| tableDescriptor.isIdentifierTable()
-								|| valuesAnalysis.needsUpdate( tableDescriptor );
+								|| needsTableUpdate( tableDescriptor, valuesAnalysis, versionChanged );
 					// If this entity is being deleted in the same flush, skip UPDATEs to optional tables.
 					// These UPDATEs can re-insert rows that were just deleted, causing constraint violations.
 					// DELETE -> DELETE edges ensure proper FK ordering, so UPDATEs are unnecessary.
@@ -449,7 +451,7 @@ public class UpdateDecomposer extends AbstractDecomposer<EntityUpdateAction>
 		final var tables = new BitSet();
 		final boolean versionChanged = isVersionChanged( state, previousVersion, session );
 		for ( var table : entityPersister.getTableDescriptors() ) {
-			if ( needsDynamicTableUpdate( table, valuesAnalysis, versionChanged ) ) {
+			if ( needsTableUpdate( table, valuesAnalysis, versionChanged ) ) {
 				tables.set( table.getRelativePosition() );
 			}
 		}
@@ -471,7 +473,7 @@ public class UpdateDecomposer extends AbstractDecomposer<EntityUpdateAction>
 		}
 	}
 
-	private boolean needsDynamicTableUpdate(
+	private boolean needsTableUpdate(
 			EntityTableDescriptor table, UpdateValuesAnalysis valuesAnalysis, boolean versionChanged) {
 		return !table.isInverse()
 			&& ( valuesAnalysis.needsUpdate( table ) || versionChanged && isVersionMappingTable( table ) );
@@ -858,7 +860,7 @@ public class UpdateDecomposer extends AbstractDecomposer<EntityUpdateAction>
 				return;
 			}
 			// A change confined to a secondary table may still increment the owner's version.
-			if ( needsDynamicTableUpdate( tableDescriptor, valuesAnalysis, versionChanged ) ) {
+			if ( needsTableUpdate( tableDescriptor, valuesAnalysis, versionChanged ) ) {
 				final var builder = createTableUpdateBuilder( tableDescriptor );
 				valuesAnalysis.prepareUpdateBuilder( builder, tableDescriptor );
 				operationBuilders.put( tableDescriptor.name(), builder );

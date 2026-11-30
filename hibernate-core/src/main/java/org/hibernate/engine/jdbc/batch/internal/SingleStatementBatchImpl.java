@@ -20,6 +20,7 @@ import org.hibernate.engine.jdbc.spi.JdbcCoordinator;
 import org.hibernate.engine.jdbc.spi.SqlExceptionHelper;
 import org.hibernate.engine.jdbc.spi.SqlStatementLogger;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
+import org.hibernate.metamodel.mapping.EntityMappingType;
 import org.hibernate.sql.spi.mutation.jdbc.PreparableMutationOperation;
 
 import static java.util.Objects.requireNonNull;
@@ -345,7 +346,10 @@ public class SingleStatementBatchImpl implements SingleStatementBatch {
 			);
 		}
 
-		if ( !operation.getTableDetails().isIdentifierTable() ) {
+		// Required secondary entity rows may also carry optimistic-lock restrictions.
+		if ( !operation.getTableDetails().isIdentifierTable()
+				&& (operation.getTableDetails().isOptional()
+						|| !(operation.getMutationTarget() instanceof EntityMappingType)) ) {
 			return;
 		}
 

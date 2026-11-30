@@ -4237,13 +4237,16 @@ public abstract class AbstractEntityPersister
 				-> keyColumns.add( ColumnDescriptor.from( selectableMapping ) ) );
 
 		final boolean isIdentifierTable = isIdentifierTable( tableName );
+		// A row containing the entity version must exist, even on a secondary table.
+		final boolean isVersionTable = versionMapping != null
+				&& tableName.equals( physicalTableNameForMutation( versionMapping ) );
 		final var mutationDetails = resolveTableMutationDetails( tableName, relativePosition );
 
 		return new TableDescriptorBuilder(
 				tableName,
 				relativePosition,
 				isIdentifierTable,
-				!isIdentifierTable && isNullableTable( relativePosition ),
+				!isIdentifierTable && !isVersionTable && isNullableTable( relativePosition ),
 				isInverseTable( relativePosition ),
 				mutationDetails,
 				isTableCascadeDeleteEnabled( relativePosition ),
@@ -6601,11 +6604,13 @@ public abstract class AbstractEntityPersister
 		final var precision = size.getPrecision();
 		final var scale = size.getScale();
 
+		final int versionTableNumber =
+				entityPersister.getPropertyTableNumbers()[entityPersister.getVersionPropertyIndex()];
 		return new EntityVersionMappingImpl(
 				bootModelRootEntityDescriptor.getRootClass(),
 				templateInstanceCreator,
 				bootModelRootEntityDescriptor.getVersion().getName(),
-				entityPersister.getTableName(),
+				entityPersister.getTableName( versionTableNumber ),
 				column.getText( dialect ),
 				length,
 				arrayLength,

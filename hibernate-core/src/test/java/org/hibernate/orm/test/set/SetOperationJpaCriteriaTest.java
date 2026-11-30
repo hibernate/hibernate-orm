@@ -11,6 +11,7 @@ import org.hibernate.testing.orm.domain.gambit.EntityOfLists;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.Jira;
+import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.RequiresDialectFeature;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.SessionFactory;
@@ -18,9 +19,14 @@ import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.hamcrest.CoreMatchers.is;
+import static org.hamcrest.CoreMatchers.anyOf;
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsInAnyOrder;
 
 /**
  *
@@ -149,6 +155,38 @@ public class SetOperationJpaCriteriaTest {
 					assertThat( list.size(), is( 1 ) );
 				}
 		);
+	}
+
+	@ParameterizedTest
+	@ValueSource(ints = { 0, 1, 2 })
+	@JiraKey("HHH-21320")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsUnion.class)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsUnionInSubquery.class)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsOffsetInSubquery.class)
+	public void testNestedUnorderedUnionPagination(int offset, SessionFactoryScope scope) {
+		scope.inSession( session -> {
+			final var cb = session.getCriteriaBuilder();
+			final var first = cb.createQuery( Integer.class );
+			final var firstRoot = first.from( EntityOfLists.class );
+			first.select( firstRoot.get( "id" ) ).where( cb.equal( firstRoot.get( "id" ), 1 ) );
+
+			final var second = cb.createQuery( Integer.class );
+			final var secondRoot = second.from( EntityOfLists.class );
+			second.select( secondRoot.get( "id" ) ).where( cb.equal( secondRoot.get( "id" ), 2 ) );
+
+			final var third = cb.createQuery( Integer.class );
+			final var thirdRoot = third.from( EntityOfLists.class );
+			third.select( thirdRoot.get( "id" ) ).where( cb.equal( thirdRoot.get( "id" ), 3 ) );
+
+			final var nested = cb.unionAll( first, second ).offset( offset ).fetch( 1 );
+			final var result = session.createQuery( cb.unionAll( third, nested ) ).getResultList();
+			if ( offset < 2 ) {
+				assertThat( result, anyOf( containsInAnyOrder( 1, 3 ), containsInAnyOrder( 2, 3 ) ) );
+			}
+			else {
+				assertThat( result, contains( 3 ) );
+			}
+		} );
 	}
 
 	@Test

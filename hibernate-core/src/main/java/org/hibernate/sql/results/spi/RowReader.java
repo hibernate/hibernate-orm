@@ -42,6 +42,11 @@ public interface RowReader<R> {
 	 */
 	R readRow(RowProcessingState processingState);
 
+	/// Load fetches from a repeated JDBC row without producing another query result.
+	default void readCollectionFetchRow(RowProcessingState processingState) {
+		readRow( processingState );
+	}
+
 	/**
 	 * Called at the end of processing all rows
 	 */

@@ -27,6 +27,16 @@ public interface JdbcValuesMapping {
 
 	int getRowSize();
 
+	/// Position of the hidden original-row identifier, or {@code -1} when none is needed.
+	default int getResultRowIdentifierPosition() {
+		for ( var selection : getSqlSelections() ) {
+			if ( selection.isResultRowIdentifier() ) {
+				return selection.getValuesArrayPosition();
+			}
+		}
+		return -1;
+	}
+
 	/**
 	 * Mapping from value index to cache index.
 	 */

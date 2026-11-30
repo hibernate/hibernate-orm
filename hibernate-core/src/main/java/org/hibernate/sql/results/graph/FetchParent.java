@@ -21,6 +21,11 @@ import org.hibernate.spi.NavigablePath;
 @Incubating(since = "6.0", group = "result-processing")
 @org.hibernate.SPI({ org.hibernate.SPI.Role.USE, org.hibernate.SPI.Role.IMPLEMENT })
 public interface FetchParent extends DomainResultGraphNode {
+	@Override
+	default FetchParent asFetchParent() {
+		return this;
+	}
+
 	/**
 	 * This parent's mapping type
 	 */

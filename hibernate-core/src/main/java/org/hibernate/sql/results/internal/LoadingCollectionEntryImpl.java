@@ -24,6 +24,7 @@ public class LoadingCollectionEntryImpl implements LoadingCollectionEntry {
 	private final Object key;
 	private final PersistentCollection<?> collectionInstance;
 	private final List<Object> loadingState = new ArrayList<>();
+	private Object firstResultRowIdentifier;
 
 	public LoadingCollectionEntryImpl(
 			CollectionPersister collectionDescriptor,
@@ -66,6 +67,16 @@ public class LoadingCollectionEntryImpl implements LoadingCollectionEntry {
 	@Override
 	public <T> void load(T arg1, BiConsumer<T, List<Object>> loadingEntryConsumer) {
 		loadingEntryConsumer.accept( arg1, loadingState );
+	}
+
+	@Override
+	public <T> void load(Object resultRowIdentifier, T argument, BiConsumer<T, List<Object>> consumer) {
+		if ( firstResultRowIdentifier == null ) {
+			firstResultRowIdentifier = resultRowIdentifier;
+		}
+		if ( resultRowIdentifier == null || resultRowIdentifier.equals( firstResultRowIdentifier ) ) {
+			consumer.accept( argument, loadingState );
+		}
 	}
 
 	@Override public void finishLoading(ExecutionContext executionContext) {

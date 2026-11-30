@@ -28,6 +28,7 @@ public class RowProcessingStateStandardImpl extends BaseExecutionContext impleme
 
 	private final RowReader<?> rowReader;
 	private final JdbcValues jdbcValues;
+	private final int resultRowIdentifierPosition;
 	private final ExecutionContext executionContext;
 	private final boolean needsResolveState;
 
@@ -43,6 +44,7 @@ public class RowProcessingStateStandardImpl extends BaseExecutionContext impleme
 		this.executionContext = executionContext;
 		this.rowReader = rowReader;
 		this.jdbcValues = jdbcValues;
+		this.resultRowIdentifierPosition = jdbcValues.getValuesMapping().getResultRowIdentifierPosition();
 		this.needsResolveState = !isQueryCacheHit()
 				&& getQueryOptions().isResultCachingEnabled() == Boolean.TRUE;
 		this.initializerData = new InitializerData[rowReader.getInitializerCount()];
@@ -51,6 +53,11 @@ public class RowProcessingStateStandardImpl extends BaseExecutionContext impleme
 	@Override
 	public JdbcValuesSourceProcessingState getJdbcValuesSourceProcessingState() {
 		return resultSetProcessingState;
+	}
+
+	@Override
+	public Object getResultRowIdentifier() {
+		return resultRowIdentifierPosition < 0 ? null : getJdbcValue( resultRowIdentifierPosition );
 	}
 
 	@Override

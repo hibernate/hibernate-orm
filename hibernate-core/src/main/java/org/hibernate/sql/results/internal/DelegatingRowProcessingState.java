@@ -30,6 +30,10 @@ public abstract class DelegatingRowProcessingState extends BaseExecutionContext 
 		this.processingState = processingState;
 	}
 
+	@Override
+	public Object getResultRowIdentifier() {
+		return processingState.getResultRowIdentifier();
+	}
 
 	@Override
 	public boolean next() {

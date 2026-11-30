@@ -85,6 +85,9 @@ public class ScrollableResultsConsumer<R> implements ResultsConsumer<ScrollableR
 	}
 
 	private boolean containsCollectionFetches(JdbcValuesMapping valuesMapping) {
+		if ( valuesMapping.getResultRowIdentifierPosition() >= 0 ) {
+			return true;
+		}
 		for ( var domainResult : valuesMapping.getDomainResults() ) {
 			if ( domainResult instanceof EntityResult<?> entityResult
 					&& entityResult.containsCollectionFetches() ) {

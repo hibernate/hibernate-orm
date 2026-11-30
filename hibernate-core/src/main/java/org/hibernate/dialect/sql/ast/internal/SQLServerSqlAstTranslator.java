@@ -174,7 +174,13 @@ public class SQLServerSqlAstTranslator<T extends JdbcOperation> extends SqlAstTr
 			if ( determinePaginationRenderingPlan( queryPart ) instanceof PaginationRenderingPlan.OffsetFetch ) {
 				if ( !queryPart.hasSortSpecifications() ) {
 					appendSql( ' ' );
-					renderEmptyOrderBy();
+					if ( queryPart instanceof QueryGroup ) {
+						// SQL Server requires set operation ordering to reference the select list.
+						appendSql( "order by 1" );
+					}
+					else {
+						renderEmptyOrderBy();
+					}
 				}
 				final Expression offsetExpression;
 				final Expression fetchExpression;

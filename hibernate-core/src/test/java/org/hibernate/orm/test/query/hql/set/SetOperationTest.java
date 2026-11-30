@@ -192,6 +192,21 @@ public class SetOperationTest {
 	}
 
 	@Test
+	@JiraKey("HHH-21320")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsUnion.class)
+	public void testUnorderedUnionAllLimit(SessionFactoryScope scope) {
+		scope.inSession( session -> {
+			final var query = session.createQuery(
+					"from EntityOfLists e where e.id = 1 union all from EntityOfLists e where e.id = 2",
+					EntityOfLists.class
+			);
+			assertThat( query.setMaxResults( 1 ).getResultList().size(), is( 1 ) );
+			assertThat( query.setFirstResult( 1 ).getResultList().size(), is( 1 ) );
+			assertThat( query.setFirstResult( 2 ).getResultList().size(), is( 0 ) );
+		} );
+	}
+
+	@Test
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsUnion.class)
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsOrderByInSubquery.class)
 	@SkipForDialect( dialectClass = FirebirdDialect.class, reason = "Dialect requires distinct column names in parenthesized subquery (treats it as a derived table)" )

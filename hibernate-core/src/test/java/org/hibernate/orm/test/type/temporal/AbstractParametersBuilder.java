@@ -64,7 +64,7 @@ public class AbstractParametersBuilder<V,D extends Data<V>,B extends AbstractPar
 
 	@SafeVarargs
 	public final B alsoTestRemappingsWithH2(Class<? extends AbstractRemappingH2Dialect>... dialectClasses) {
-		if ( dialect instanceof H2Dialect && !( (H2Dialect) dialect ).hasOddDstBehavior() ) {
+		if ( dialect instanceof H2Dialect && !dialect.convertsJdbcTemporalsUsingJavaTime() ) {
 			// Only test remappings with H2
 			Collections.addAll( remappingDialectClasses, dialectClasses );
 		}

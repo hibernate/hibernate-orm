@@ -6,7 +6,6 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import org.hibernate.dialect.Dialect;
-import org.hibernate.dialect.H2Dialect;
 import org.hibernate.dialect.MySQLDialect;
 import org.hibernate.dialect.SybaseASEDialect;
 import org.hibernate.dialect.SybaseDialect;
@@ -66,7 +65,7 @@ public class InstantTests extends AbstractJavaTimeTypeTests<Instant, InstantTest
 						// MySQL/Mariadb/Sybase cannot store dates in 1600 in a timestamp.
 						dialect -> dialect instanceof MySQLDialect
 								|| dialect instanceof SybaseDialect
-								|| dialect instanceof H2Dialect && ( (H2Dialect) dialect ).hasOddDstBehavior(),
+								|| dialect.convertsJdbcTemporalsUsingJavaTime(),
 						b -> b
 								.add( 1600, 1, 1, 0, 0, 0, 0, Timezones.ZONE_AMSTERDAM )
 								// Affected by HHH-13266 (JDK-8061577)
@@ -75,7 +74,7 @@ public class InstantTests extends AbstractJavaTimeTypeTests<Instant, InstantTest
 				// HHH-13379: DST end (where Timestamp becomes ambiguous, see JDK-4312621)
 				// => This used to work correctly in 5.4.1.Final and earlier
 				.skippedForDialects(
-						dialect -> dialect instanceof H2Dialect && ( (H2Dialect) dialect ).hasOddDstBehavior(),
+						dialect -> dialect.convertsJdbcTemporalsUsingJavaTime(),
 						b -> b.add( 2018, 10, 28, 1, 0, 0, 0, Timezones.ZONE_PARIS )
 								.add( 2018, 3, 31, 14, 0, 0, 0, Timezones.ZONE_AUCKLAND )
 				)

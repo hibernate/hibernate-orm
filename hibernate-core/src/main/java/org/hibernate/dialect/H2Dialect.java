@@ -11,6 +11,7 @@ import org.hibernate.dialect.temporaltype.spi.TemporalFormatSupport;
 
 import org.hibernate.dialect.temporaltype.spi.CurrentTemporalSupport;
 
+import org.hibernate.Internal;
 import org.hibernate.SPI;
 import static org.hibernate.SPI.Role.USE;
 
@@ -359,7 +360,9 @@ public class H2Dialect extends Dialect implements CurrentTemporalSupport, Tempor
 		return H2AggregateSupport.valueOf( this );
 	}
 
-	public boolean hasOddDstBehavior() {
+	@Override
+	@Internal
+	public boolean convertsJdbcTemporalsUsingJavaTime() {
 		// H2 1.4.200 has a bug: https://github.com/h2database/h2database/issues/3184
 		return true;
 	}

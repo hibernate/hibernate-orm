@@ -21,6 +21,7 @@ import org.hibernate.dialect.type.spi.ObjectNullBindingStrategy;
 import org.hibernate.dialect.rowid.spi.RowIdSupport;
 import org.hibernate.dialect.rowid.spi.RowIdSupports;
 
+import org.hibernate.Internal;
 import org.hibernate.SPI;
 import static org.hibernate.SPI.Role.USE;
 
@@ -404,7 +405,9 @@ public class H2LegacyDialect extends Dialect implements CurrentTemporalSupport, 
 		return new H2Dialect( getVersion() ).getAggregateSupport();
 	}
 
-	public boolean hasOddDstBehavior() {
+	@Override
+	@Internal
+	public boolean convertsJdbcTemporalsUsingJavaTime() {
 		// H2 1.4.200 has a bug: https://github.com/h2database/h2database/issues/3184
 		return getVersion().isSameOrAfter( 1, 4, 200 );
 	}

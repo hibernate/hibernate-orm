@@ -928,13 +928,17 @@ public class LoaderSelectBuilder {
 					// There is no point in checking the fetch profile if it can't affect this fetchable
 					if ( fetchTiming != FetchTiming.IMMEDIATE || fetchable.incrementFetchDepth() ) {
 						final String fetchableRole = fetchable.getNavigableRole().getFullPath();
+						boolean joinedByProfile = false;
 						for ( String enabledFetchProfileName : loadQueryInfluencers.getEnabledFetchProfileNames() ) {
 							final var enabledFetchProfile = creationContext.getFetchProfile( enabledFetchProfileName );
 							final var profileFetch = enabledFetchProfile.getFetchByRole( fetchableRole );
 							if ( profileFetch != null ) {
 								fetchTiming = profileFetch.getTiming();
-								joined = joined || profileFetch.getMethod() == FetchStyle.JOIN;
+								joinedByProfile = joinedByProfile || profileFetch.getMethod() == FetchStyle.JOIN;
+								joined = joined || joinedByProfile;
 								if ( profileFetch.getMethod() == FetchStyle.NESTED ) {
+									// Override the mapped join, but retain a join requested by another profile.
+									joined = joinedByProfile;
 									creationState.registerFetchOptions( fetchablePath,
 											FetchOptions.of( null, null, null, FetchMethod.NESTED ) );
 								}

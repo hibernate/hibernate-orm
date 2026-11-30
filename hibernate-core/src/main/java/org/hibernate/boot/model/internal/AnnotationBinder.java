@@ -497,6 +497,14 @@ public final class AnnotationBinder {
 									+ " (join fetching is eager by nature)"
 					);
 				}
+				if ( fetchOverride.fetch() == FetchType.LAZY
+					&& fetchOverride.mode() == FetchMode.NESTED ) {
+					throw new AnnotationException(
+							"Fetch profile '" + name
+									+ "' has a '@FetchOverride' with 'fetch=LAZY' and 'mode=NESTED'"
+									+ " (nested fetching is eager by nature)"
+					);
+				}
 				context.getMetadataCollector()
 						.addSecondPass( new FetchOverrideSecondPass( name, fetchOverride, context ) );
 			}

@@ -9245,6 +9245,10 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 									registerFetchOptions( fetchablePath,
 											FetchOptions.of( null, null, null, FetchMethod.BY_SUBQUERY ) );
 								}
+								else if ( profileFetch.getMethod() == FetchStyle.NESTED ) {
+									registerFetchOptions( fetchablePath,
+											FetchOptions.of( null, null, null, FetchMethod.NESTED ) );
+								}
 								if ( shouldExplicitFetch( maxDepth, fetchable ) ) {
 									explicitFetch = true;
 								}

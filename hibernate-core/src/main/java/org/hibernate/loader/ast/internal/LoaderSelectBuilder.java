@@ -10,10 +10,12 @@ import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
 
+import org.hibernate.FetchMethod;
 import org.hibernate.LockOptions;
 import org.hibernate.cascade.spi.CascadingActions;
 import org.hibernate.engine.FetchStyle;
 import org.hibernate.engine.FetchTiming;
+import org.hibernate.engine.spi.FetchOptions;
 import org.hibernate.engine.spi.LoadQueryInfluencers;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.engine.spi.SubselectFetch;
@@ -932,6 +934,10 @@ public class LoaderSelectBuilder {
 							if ( profileFetch != null ) {
 								fetchTiming = profileFetch.getTiming();
 								joined = joined || profileFetch.getMethod() == FetchStyle.JOIN;
+								if ( profileFetch.getMethod() == FetchStyle.NESTED ) {
+									creationState.registerFetchOptions( fetchablePath,
+											FetchOptions.of( null, null, null, FetchMethod.NESTED ) );
+								}
 								explicitFetch = shouldExplicitFetch( maximumFetchDepth, fetchable, creationState );
 							}
 						}

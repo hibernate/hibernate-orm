@@ -1320,6 +1320,7 @@ public class ModelBinder {
 		binding.setFetchStyle( switch ( fetchStyle ) {
 			case SELECT, BATCH, SUBSELECT -> FetchStyle.SELECT;
 			case JOIN -> FetchStyle.JOIN;
+			case NESTED -> throw new AssertionFailure( "Nested fetching may only be requested by a fetch profile" );
 		} );
 		switch ( fetchStyle ) {
 			case BATCH:

@@ -34,5 +34,18 @@ public enum FetchStyle {
 	 * <p>
 	 * Can be either eager or lazy.
 	 */
-	SUBSELECT
+	SUBSELECT,
+	/**
+	 * The elements of a collection are obtained as a single aggregated value
+	 * of the row of its owner, using a correlated subquery in the projection
+	 * list of the query which loads the owner.
+	 * <p>
+	 * Inherently an eager style of fetching, which may only be requested by
+	 * a fetch profile.
+	 *
+	 * @see org.hibernate.FetchMethod#NESTED
+	 *
+	 * @since 8.1
+	 */
+	NESTED
 }

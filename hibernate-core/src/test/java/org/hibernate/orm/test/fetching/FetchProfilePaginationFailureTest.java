@@ -1,6 +1,7 @@
 package org.hibernate.orm.test.fetching;
 
 import org.hibernate.HibernateException;
+import org.hibernate.query.internal.SelectionQueryImpl;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.RequiresDialectFeature;
@@ -56,9 +57,12 @@ class FetchProfilePaginationFailureTest {
 	void testNonJoinProfileDoesNotFail(String profile, SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			session.enableFetchProfile( profile );
-			assertThat( session.createQuery(
-					"from Parent p where p.id = 1 union all from Parent p where p.id = 1 order by 1",
-					FetchProfileCollectionQueryTest.Parent.class ).setMaxResults( 1 ).getResultList() ).isEmpty();
+			var query = (SelectionQueryImpl<FetchProfileCollectionQueryTest.Parent>) session.createQuery(
+					"(from Parent p where p.id = 1 union all from Parent p where p.id = 1) order by 1",
+					FetchProfileCollectionQueryTest.Parent.class );
+			// The ordering must apply to the whole union, not just its second query.
+			assertThat( query.getSqmStatement().getQueryPart().getSortSpecifications() ).hasSize( 1 );
+			assertThat( query.setMaxResults( 1 ).getResultList() ).isEmpty();
 		} );
 	}
 

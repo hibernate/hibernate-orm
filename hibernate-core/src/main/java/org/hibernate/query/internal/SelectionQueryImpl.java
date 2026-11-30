@@ -60,6 +60,7 @@ import org.hibernate.query.spi.QueryParameterBindings;
 import org.hibernate.query.spi.SelectQueryPlan;
 import org.hibernate.query.spi.SelectionQueryImplementor;
 import org.hibernate.query.sqm.spi.SqmQuerySource;
+import org.hibernate.query.sqm.internal.AppliedFetchProfiles;
 import org.hibernate.query.sqm.internal.AggregatedSelectQueryPlanImpl;
 import org.hibernate.query.sqm.internal.ConcreteSqmSelectQueryPlan;
 import org.hibernate.query.sqm.internal.DomainParameterXref;
@@ -976,10 +977,11 @@ public class SelectionQueryImpl<R>
 	private List<R> doList() {
 		final var statement = getSqmStatement();
 		final var queryOptions = getQueryOptions();
+		final boolean hasLimit = hasLimit( statement, queryOptions );
 		final boolean containsCollectionFetches =
 				statement.containsCollectionFetches()
-						|| containsCollectionFetches( queryOptions );
-		final boolean hasLimit = hasLimit( statement, queryOptions );
+						|| containsCollectionFetches( queryOptions )
+						|| hasLimit && hasCollectionFetchesViaFetchProfiles();
 		final boolean limitInMemory = shouldApplyLimitInMemory( statement, queryOptions );
 		final boolean needsDistinct = needsDistinct( containsCollectionFetches, hasLimit, statement );
 		final boolean paginationInSql =
@@ -1008,10 +1010,11 @@ public class SelectionQueryImpl<R>
 	private ScrollableResults<R> doScroll(ScrollMode scrollMode) {
 		final var statement = getSqmStatement();
 		final var queryOptions = getQueryOptions();
+		final boolean hasLimit = hasLimit( statement, queryOptions );
 		final boolean containsCollectionFetches =
 				statement.containsCollectionFetches()
-						|| containsCollectionFetches( queryOptions );
-		final boolean hasLimit = hasLimit( statement, queryOptions );
+						|| containsCollectionFetches( queryOptions )
+						|| hasLimit && hasCollectionFetchesViaFetchProfiles();
 		return resolveQueryPlan()
 				.performScroll( scrollMode,
 						scrollExecutionContext( statement, hasLimit, containsCollectionFetches ) );
@@ -1404,13 +1407,20 @@ public class SelectionQueryImpl<R>
 		// here too, the query silently returns unpaginated results. Match the
 		// converter's preconditions.
 		return hasAnyReachableFetchedPlural( roots, sessionFactory.getMappingMetamodel() )
-			|| hasCollectionFetchesOnlyViaAppliedGraph( roots, sessionFactory.getMappingMetamodel() );
+			|| hasCollectionFetchesViaGraphOrProfile( roots, sessionFactory.getMappingMetamodel() );
 	}
 
-	private boolean hasCollectionFetchesOnlyViaAppliedGraph(
+	private boolean hasCollectionFetchesViaGraphOrProfile(
 			List<SqmRoot<?>> roots, MappingMetamodelImplementor metamodel) {
-		return containsCollectionFetches( getQueryOptions() )
+		return ( containsCollectionFetches( getQueryOptions() ) || hasCollectionFetchesViaFetchProfiles() )
 			&& allRootsAreEntities( roots, metamodel );
+	}
+
+	private boolean hasCollectionFetchesViaFetchProfiles() {
+		// An applied entity graph takes precedence over fetch profiles.
+		return !hasAppliedGraph( getQueryOptions() )
+			&& AppliedFetchProfiles.containsCollectionFetches(
+					getSqmStatement(), getSession().getLoadQueryInfluencers() );
 	}
 
 	private static boolean hasAnyReachableFetchedPlural(

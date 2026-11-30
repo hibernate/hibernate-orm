@@ -9,6 +9,7 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 
 import org.hibernate.Hibernate;
+import org.hibernate.graph.GraphSemantic;
 import org.hibernate.annotations.FetchProfile;
 import org.hibernate.annotations.FetchProfileOverride;
 import org.hibernate.testing.orm.junit.DomainModel;
@@ -35,6 +36,7 @@ import static org.hibernate.annotations.FetchMode.SUBSELECT;
 })
 @SessionFactory(useCollectingStatementInspector = true)
 @JiraKey("HHH-21313")
+@JiraKey("HHH-21314")
 class FetchProfileCollectionQueryTest {
 	@BeforeEach
 	void setUp(SessionFactoryScope scope) {
@@ -153,6 +155,193 @@ class FetchProfileCollectionQueryTest {
 			session.enableFetchProfile( "eager" );
 			assertThat( session.createQuery( "select p.id from Parent p join p.children c", Integer.class )
 					.getResultList() ).containsExactly( 1, 1, 1 );
+		} );
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "lazy", "eager", "join", "select", "subselect" })
+	void testPagination(String profile, SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			session.enableFetchProfile( profile );
+			var parents = session.createQuery( "from Parent p order by p.id", Parent.class )
+					.setMaxResults( 1 ).getResultList();
+			assertThat( parents ).extracting( p -> p.id ).containsExactly( 1 );
+			assertFetching( parents.get( 0 ), profile );
+		} );
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "lazy", "eager", "join", "select", "subselect" })
+	void testPaginationWithOffset(String profile, SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			session.enableFetchProfile( profile );
+			var parents = session.createQuery( "from Parent p order by p.id", Parent.class )
+					.setFirstResult( 1 ).setMaxResults( 1 ).getResultList();
+			assertThat( parents ).extracting( p -> p.id ).containsExactly( 2 );
+			assertThat( parents.get( 0 ).children ).isEmpty();
+		} );
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "eager", "join" })
+	void testScrollPagination(String profile, SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			session.enableFetchProfile( profile );
+			try ( var results = session.createQuery( "from Parent p order by p.id", Parent.class )
+					.setMaxResults( 1 ).scroll() ) {
+				assertThat( results.next() ).isTrue();
+				assertThat( results.get().id ).isEqualTo( 1 );
+				assertFetching( results.get(), profile );
+				assertThat( results.next() ).isFalse();
+			}
+		} );
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "eager", "join" })
+	void testCriteriaPagination(String profile, SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			var builder = session.getCriteriaBuilder();
+			var criteria = builder.createQuery( Parent.class );
+			var root = criteria.from( Parent.class );
+			criteria.select( root ).orderBy( builder.asc( root.get( "id" ) ) );
+			var parents = session.createQuery( criteria ).enableFetchProfile( profile )
+					.setMaxResults( 1 ).getResultList();
+			assertThat( parents ).hasSize( 1 );
+			assertFetching( parents.get( 0 ), profile );
+		} );
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "eager", "join" })
+	void testHqlLimit(String profile, SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			var parents = session.createQuery( "from Parent p order by p.id limit 1", Parent.class )
+					.enableFetchProfile( profile ).getResultList();
+			assertThat( parents ).hasSize( 1 );
+			assertFetching( parents.get( 0 ), profile );
+		} );
+	}
+
+	@Test
+	void testScrollOffset(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			session.enableFetchProfile( "eager" );
+			try ( var results = session.createQuery( "from Parent p order by p.id", Parent.class )
+					.setFirstResult( 1 ).setMaxResults( 1 ).scroll() ) {
+				assertThat( results.next() ).isTrue();
+				assertThat( results.get().id ).isEqualTo( 2 );
+				assertThat( results.get().children ).isEmpty();
+				assertThat( results.next() ).isFalse();
+			}
+		} );
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = { false, true })
+	void testNestedPagination(boolean explicitJoin, SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			session.enableFetchProfile( "eager" );
+			if ( !explicitJoin ) {
+				session.enableFetchProfile( "parent" );
+			}
+			var children = session.createQuery( explicitJoin
+					? "from Child c join fetch c.parent order by c.id"
+					: "from Child c order by c.id", Child.class )
+					.setFirstResult( 1 ).setMaxResults( 1 ).getResultList();
+			assertThat( children ).extracting( c -> c.id ).containsExactly( 2 );
+			assertFetching( children.get( 0 ).parent, "eager" );
+		} );
+	}
+
+	@Test
+	void testProfileDoesNotAffectSelectedEntity(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			session.enableFetchProfile( "eager" );
+			var children = session.createQuery( "from Child c order by c.id", Child.class )
+					.setFirstResult( 1 ).setMaxResults( 1 ).getResultList();
+			assertThat( children ).extracting( c -> c.id ).containsExactly( 2 );
+			assertThat( Hibernate.isInitialized( children.get( 0 ).parent ) ).isFalse();
+		} );
+	}
+
+	@Test
+	void testScalarPagination(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			session.enableFetchProfile( "eager" );
+			assertThat( session.createQuery( "select p.id from Parent p order by p.id", Integer.class )
+					.setFirstResult( 1 ).setMaxResults( 1 ).getResultList() ).containsExactly( 2 );
+		} );
+	}
+
+	@Test
+	void testGraphOverridesProfile(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			session.enableFetchProfile( "eager" );
+			var parents = session.createQuery( "from Parent p order by p.id", Parent.class )
+					.setEntityGraph( session.createEntityGraph( Parent.class ), GraphSemantic.FETCH )
+					.setMaxResults( 1 ).getResultList();
+			assertThat( parents ).hasSize( 1 );
+			assertFetching( parents.get( 0 ), "lazy" );
+		} );
+	}
+
+	@Test
+	void testPaginatedQueryWithChangingProfile(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			var query = session.createQuery( "from Parent p order by p.id", Parent.class ).setMaxResults( 1 );
+			for ( String profile : new String[] { "lazy", "eager", "lazy", "eager" } ) {
+				session.clear();
+				session.enableFetchProfile( profile );
+				var parents = query.getResultList();
+				assertThat( parents ).hasSize( 1 );
+				assertFetching( parents.get( 0 ), profile );
+				session.disableFetchProfile( profile );
+			}
+		} );
+	}
+
+	@Test
+	void testPaginationFallback(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			session.enableFetchProfile( "eager" );
+			var parents = session.createQuery(
+					"from Parent p where p.id = 1 union all from Parent p where p.id = 1",
+					Parent.class ).setMaxResults( 1 ).getResultList();
+			assertThat( parents ).extracting( p -> p.id ).containsExactly( 1 );
+			assertFetching( parents.get( 0 ), "eager" );
+		} );
+	}
+
+	@Test
+	void testChangingPagination(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			session.enableFetchProfile( "eager" );
+			var query = session.createQuery( "from Parent p order by p.id", Parent.class );
+			assertThat( query.getResultList() ).hasSize( 2 );
+			session.clear();
+			var parents = query.setMaxResults( 1 ).getResultList();
+			assertThat( parents ).hasSize( 1 );
+			assertFetching( parents.get( 0 ), "eager" );
+			session.clear();
+			assertThat( query.setFirstResult( 1 ).getResultList() ).extracting( p -> p.id ).containsExactly( 2 );
+			session.clear();
+			assertThat( session.createQuery( "from Parent p order by p.id", Parent.class ).getResultList() )
+					.hasSize( 2 );
+		} );
+	}
+
+	@Test
+	void testScrollPaginationFallback(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			session.enableFetchProfile( "eager" );
+			try ( var results = session.createQuery(
+					"from Parent p where p.id = 1 union all from Parent p where p.id = 1",
+					Parent.class ).setMaxResults( 1 ).scroll() ) {
+				assertThat( results.next() ).isTrue();
+				assertFetching( results.get(), "eager" );
+				assertThat( results.next() ).isFalse();
+			}
 		} );
 	}
 

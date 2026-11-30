@@ -583,7 +583,8 @@ On MySQL and MariaDB, the aggregated value is limited by `group_concat_max_len`,
 The values of an element are read from the aggregated value by the JDBC types of their mappings, just as they are read from a JDBC result set.
 A custom JDBC type or `UserType` reads its value itself, and must read it by column index, using the standard JDBC getter for the SQL type of the column, for example, `getString()` for a `VARCHAR`, or using `getObject()`.
 Any other access, for example, by a stream, or a conversion which JDBC drivers perform differently, is not supported, and an exception is thrown.
-Such a collection can't be fetched using `NESTED`.
+An exception is also thrown for a date or timestamp on which JDBC drivers disagree, that is, one before 1582, or before the time zone of the JVM, or the JDBC time zone, adopted a standard time, which is before 1900.
+A collection with such values can't be fetched using `NESTED`.
 
 These options refine the plan but remain subject to the applicable loading operation and mapping constraints.
 

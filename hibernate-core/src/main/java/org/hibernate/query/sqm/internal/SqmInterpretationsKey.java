@@ -30,6 +30,7 @@ public final class SqmInterpretationsKey implements QueryInterpretationCache.Key
 					keySource.unnamedParameterIndices(),
 					query instanceof SqmStatement<?> statement ? statement.cacheHashCode() : query.hashCode(),
 					keySource.getResultType(),
+					keySource.getQueryOptions().hasLimit(),
 					lockOptions,
 					memoryEfficientDefensiveSetCopy( keySource.getLoadQueryInfluencers().getEnabledFetchProfileNames() ),
 					keySource.getLoadQueryInfluencers().getTemporalIdentifier() != null,
@@ -92,6 +93,8 @@ public final class SqmInterpretationsKey implements QueryInterpretationCache.Key
 	@Nullable
 	private final int[] unnamedParameterIndices;
 	private final Class<?> resultType;
+	// Collection fetch pagination may move the limit into a derived table.
+	private final boolean hasLimit;
 	private final LockOptions lockOptions;
 	private final Collection<String> enabledFetchProfiles;
 	private final boolean historical;
@@ -106,6 +109,7 @@ public final class SqmInterpretationsKey implements QueryInterpretationCache.Key
 			@Nullable int[] unnamedParameterIndices,
 			int hashCode,
 			Class<?> resultType,
+			boolean hasLimit,
 			LockOptions lockOptions,
 			Collection<String> enabledFetchProfiles,
 			boolean historical,
@@ -119,6 +123,7 @@ public final class SqmInterpretationsKey implements QueryInterpretationCache.Key
 		this.unnamedParameterIndices = unnamedParameterIndices;
 		this.hashCode = hashCode;
 		this.resultType = resultType;
+		this.hasLimit = hasLimit;
 		this.lockOptions = lockOptions;
 		this.enabledFetchProfiles = enabledFetchProfiles;
 	}
@@ -130,6 +135,7 @@ public final class SqmInterpretationsKey implements QueryInterpretationCache.Key
 				unnamedParameterIndices,
 				hashCode,
 				resultType,
+				hasLimit,
 				// Since lock options might be mutable, we need a copy for the cache key
 				lockOptions.makeDefensiveCopy(),
 				enabledFetchProfiles,
@@ -158,6 +164,7 @@ public final class SqmInterpretationsKey implements QueryInterpretationCache.Key
 				: ((SqmStatement<?>) query).isCompatible( that.query ) )
 			&& Arrays.equals( this.unnamedParameterIndices, that.unnamedParameterIndices )
 			&& Objects.equals( this.resultType, that.resultType )
+			&& this.hasLimit == that.hasLimit
 			&& Objects.equals( this.lockOptions, that.lockOptions )
 			&& Objects.equals( this.enabledFetchProfiles, that.enabledFetchProfiles )
 			&& this.historical == that.historical

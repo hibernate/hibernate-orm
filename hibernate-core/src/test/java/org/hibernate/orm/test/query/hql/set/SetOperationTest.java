@@ -22,11 +22,14 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import jakarta.persistence.Tuple;
 
 import static org.hamcrest.CoreMatchers.is;
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.isIn;
 
 /**
  *
@@ -191,17 +194,23 @@ public class SetOperationTest {
 		);
 	}
 
-	@Test
+	@ParameterizedTest
+	@ValueSource(strings = { "union", "union all" })
 	@JiraKey("HHH-21320")
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsUnion.class)
-	public void testUnorderedUnionAllLimit(SessionFactoryScope scope) {
+	public void testUnorderedUnionPagination(String operator, SessionFactoryScope scope) {
 		scope.inSession( session -> {
 			final var query = session.createQuery(
-					"from EntityOfLists e where e.id = 1 union all from EntityOfLists e where e.id = 2",
+					"from EntityOfLists e where e.id = 1 " + operator + " from EntityOfLists e where e.id = 2",
 					EntityOfLists.class
 			);
-			assertThat( query.setMaxResults( 1 ).getResultList().size(), is( 1 ) );
+			assertThat( query.getResultList().size(), is( 2 ) );
 			assertThat( query.setFirstResult( 1 ).getResultList().size(), is( 1 ) );
+			for ( int offset = 0; offset < 2; offset++ ) {
+				final var page = query.setFirstResult( offset ).setMaxResults( 1 ).getResultList();
+				assertThat( page.size(), is( 1 ) );
+				assertThat( page.get( 0 ).getId(), isIn( List.of( 1, 2 ) ) );
+			}
 			assertThat( query.setFirstResult( 2 ).getResultList().size(), is( 0 ) );
 		} );
 	}

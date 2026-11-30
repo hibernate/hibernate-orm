@@ -57,7 +57,7 @@ class FetchProfilePaginationFailureTest {
 		scope.inTransaction( session -> {
 			session.enableFetchProfile( profile );
 			assertThat( session.createQuery(
-					"from Parent p where p.id = 1 union all from Parent p where p.id = 1",
+					"from Parent p where p.id = 1 union all from Parent p where p.id = 1 order by 1",
 					FetchProfileCollectionQueryTest.Parent.class ).setMaxResults( 1 ).getResultList() ).isEmpty();
 		} );
 	}

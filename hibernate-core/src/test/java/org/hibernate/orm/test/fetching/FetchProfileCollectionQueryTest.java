@@ -9,6 +9,8 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 
 import org.hibernate.Hibernate;
+import org.hibernate.dialect.Dialect;
+import org.hibernate.dialect.function.spi.WindowFunctionSupport;
 import org.hibernate.graph.GraphSemantic;
 import org.hibernate.query.internal.SelectionQueryImpl;
 import org.hibernate.query.sqm.sql.internal.StandardSqmTranslator;
@@ -19,6 +21,9 @@ import org.hibernate.sql.ast.spi.query.select.SelectStatement;
 import org.hibernate.annotations.FetchProfile;
 import org.hibernate.annotations.FetchProfileOverride;
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.DialectFeatureCheck;
+import org.hibernate.testing.orm.junit.DialectFeatureChecks;
+import org.hibernate.testing.orm.junit.RequiresDialectFeature;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
@@ -364,6 +369,7 @@ class FetchProfileCollectionQueryTest {
 
 	@ParameterizedTest
 	@ValueSource(strings = { "eager", "join" })
+	@RequiresDialectFeature(feature = SupportsRowNumbering.class)
 	void testTupleRows(String profile, SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			session.enableFetchProfile( profile );
@@ -379,8 +385,22 @@ class FetchProfileCollectionQueryTest {
 		} );
 	}
 
+	@Test
+	@RequiresDialectFeature(feature = SupportsRowNumbering.class, reverse = true)
+	void testTupleRowsWithoutRowNumbering(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			session.enableFetchProfile( "eager" );
+			var rows = session.createQuery( "select p, p.id from Parent p order by p.id", Object[].class )
+					.getResultList();
+			// Dialects without row numbering retain the existing tuple result semantics.
+			assertThat( rows ).extracting( row -> row[1] ).containsExactly( 1, 1, 1, 2 );
+			assertFetching( (Parent) rows.get( 0 )[0], "eager" );
+		} );
+	}
+
 	@ParameterizedTest
 	@CsvSource({ "false,false", "true,false", "false,true", "true,true" })
+	@RequiresDialectFeature(feature = SupportsRowNumbering.class)
 	void testTupleDerivedTableOrdering(boolean distinct, boolean limited, SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			session.enableFetchProfile( "eager" );
@@ -414,6 +434,7 @@ class FetchProfileCollectionQueryTest {
 
 	@ParameterizedTest
 	@ValueSource(strings = { "eager", "join" })
+	@RequiresDialectFeature(feature = SupportsRowNumbering.class)
 	void testTuplePagination(String profile, SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			session.enableFetchProfile( profile );
@@ -431,6 +452,7 @@ class FetchProfileCollectionQueryTest {
 	}
 
 	@Test
+	@RequiresDialectFeature(feature = SupportsRowNumbering.class)
 	void testTupleQueryDuplicates(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			session.enableFetchProfile( "eager" );
@@ -449,6 +471,7 @@ class FetchProfileCollectionQueryTest {
 	}
 
 	@Test
+	@RequiresDialectFeature(feature = SupportsRowNumbering.class)
 	void testConstructorRows(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			session.enableFetchProfile( "eager" );
@@ -465,6 +488,7 @@ class FetchProfileCollectionQueryTest {
 	}
 
 	@Test
+	@RequiresDialectFeature(feature = SupportsRowNumbering.class)
 	void testTupleScrollDuplicates(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			session.enableFetchProfile( "eager" );
@@ -481,6 +505,7 @@ class FetchProfileCollectionQueryTest {
 	}
 
 	@Test
+	@RequiresDialectFeature(feature = SupportsRowNumbering.class)
 	void testSingleEntityTuple(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			session.enableFetchProfile( "eager" );
@@ -505,6 +530,7 @@ class FetchProfileCollectionQueryTest {
 
 	@ParameterizedTest
 	@CsvSource({ "false, false", "true, false", "false, true", "true, true" })
+	@RequiresDialectFeature(feature = SupportsRowNumbering.class)
 	void testTupleTransformerPlanCache(boolean transformerFirst, boolean duplicateRows, SessionFactoryScope scope) {
 		scope.getSessionFactory().getQueryEngine().getInterpretationCache().close();
 		scope.inTransaction( session -> {
@@ -533,6 +559,7 @@ class FetchProfileCollectionQueryTest {
 	}
 
 	@Test
+	@RequiresDialectFeature(feature = SupportsRowNumbering.class)
 	void testAggregateTuple(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			session.enableFetchProfile( "eager" );
@@ -559,6 +586,7 @@ class FetchProfileCollectionQueryTest {
 	}
 
 	@Test
+	@RequiresDialectFeature(feature = SupportsRowNumbering.class)
 	void testTupleMultipleRoots(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			session.enableFetchProfile( "eager" );
@@ -571,6 +599,7 @@ class FetchProfileCollectionQueryTest {
 	}
 
 	@Test
+	@RequiresDialectFeature(feature = SupportsRowNumbering.class)
 	void testTupleInMemoryPagination(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			session.enableFetchProfile( "eager" );
@@ -600,6 +629,7 @@ class FetchProfileCollectionQueryTest {
 	}
 
 	@Test
+	@RequiresDialectFeature(feature = SupportsRowNumbering.class)
 	void testTupleScrollBackwards(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			session.enableFetchProfile( "eager" );
@@ -620,6 +650,7 @@ class FetchProfileCollectionQueryTest {
 	}
 
 	@Test
+	@RequiresDialectFeature(feature = SupportsRowNumbering.class)
 	void testConstructorStream(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			session.enableFetchProfile( "eager" );
@@ -635,6 +666,14 @@ class FetchProfileCollectionQueryTest {
 				assertFetching( rows.get( 0 ).parent, "eager" );
 			}
 		} );
+	}
+
+	public static class SupportsRowNumbering implements DialectFeatureCheck {
+		@Override
+		public boolean apply(Dialect dialect) {
+			return dialect.getWindowFunctionSupport().supports( WindowFunctionSupport.Feature.WINDOW_FUNCTIONS )
+					|| DialectFeatureChecks.definesFunction( dialect, "rownum" );
+		}
 	}
 
 	public record Wrapper(Parent parent) {

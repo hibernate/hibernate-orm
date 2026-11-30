@@ -146,7 +146,7 @@ public class SetOperationSupportTests {
 
 		// Hibernate retains its established ASE INTERSECT and UNION-subquery restrictions.
 		final SybaseASEDialect sybase = new SybaseASEDialect();
-		assertProfile( sybase.getSetOperationSupport(), UNION, UNION_ALL, EXCEPT );
+		assertProfile( sybase.getSetOperationSupport(), UNION, UNION_ALL );
 		assertCapabilities( sybase.getSetOperationSupport(), DUPLICATE_SELECT_ITEMS, SIMPLE_QUERY_GROUPING );
 	}
 

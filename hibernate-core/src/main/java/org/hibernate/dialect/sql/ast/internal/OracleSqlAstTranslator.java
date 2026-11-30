@@ -207,6 +207,10 @@ public class OracleSqlAstTranslator<T extends JdbcOperation> extends SqlAstTrans
 			if ( !request.hasOffset() && !request.hasFetch() ) {
 				return new PaginationRenderingPlan.OffsetFetch( true );
 			}
+			if ( request.queryPart() instanceof QueryGroup queryGroup && !queryGroup.isRoot() ) {
+				// OFFSET/FETCH on a nested query group can crash the Oracle server (ORA-03113).
+				return new PaginationRenderingPlan.Window( true );
+			}
 			if ( !supportsOffsetFetchClause()
 					// Work around an Oracle segmentation fault for insert queries with a plain query group and fetch clause.
 					|| request.queryPart() instanceof QueryGroup

@@ -108,8 +108,8 @@ public class SetOperationSupportTest {
 		);
 
 		// Preserve Hibernate's established ASE INTERSECT and UNION-subquery
-		// restrictions; ASE grammar has no ALL form for EXCEPT.
-		assertProfile( new SybaseASELegacyDialect(), UNION, UNION_ALL, EXCEPT );
+		// restrictions; EXCEPT requires ASE 16.0 SP03.
+		assertProfile( new SybaseASELegacyDialect(), UNION, UNION_ALL );
 		assertCapabilities( new SybaseASELegacyDialect(), DUPLICATE_SELECT_ITEMS, SIMPLE_QUERY_GROUPING );
 	}
 

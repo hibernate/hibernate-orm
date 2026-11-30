@@ -66,6 +66,25 @@ public class SetOperationTest {
 		scope.getSessionFactory().getSchemaManager().truncate();
 	}
 
+	@ParameterizedTest
+	@ValueSource(ints = { 0, 1, 2 })
+	@JiraKey("HHH-21320")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsUnion.class)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsUnionInSubquery.class)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsOffsetInSubquery.class)
+	public void testNestedOrderedUnionPagination(int offset, SessionFactoryScope scope) {
+		scope.inSession( session -> {
+			final var result = session.createQuery(
+					"select e.id from EntityOfLists e where e.id = 3 union all "
+							+ "(select e.id from EntityOfLists e where e.id = 1 union all "
+							+ "select e.id from EntityOfLists e where e.id = 2) "
+							+ "order by 1 offset :offset rows fetch first 1 row only",
+					Integer.class
+			).setParameter( "offset", offset ).getResultList();
+			assertThat( result, offset < 2 ? containsInAnyOrder( offset + 1, 3 ) : containsInAnyOrder( 3 ) );
+		} );
+	}
+
 	@Test
 	@JiraKey( value = "HHH-14704")
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsUnion.class)

@@ -30,7 +30,12 @@ public final class SQLServerPaginationRenderingSupport implements PaginationRend
 
 		final boolean rowsOnly = request.fetchClauseType() == null
 				|| request.fetchClauseType() == FetchClauseType.ROWS_ONLY;
-		if ( request.queryPart() instanceof QueryGroup ) {
+		if ( request.queryPart() instanceof QueryGroup queryGroup ) {
+			if ( supportsOffsetFetchClause && !queryGroup.isRoot() ) {
+				// In subqueries, SQL Server applies OFFSET/FETCH to the last set operand,
+				// instead of the whole group. Apply both bounds using row numbering.
+				return new PaginationRenderingPlan.Window( true );
+			}
 			return supportsOffsetFetchClause && rowsOnly
 					? new PaginationRenderingPlan.OffsetFetch( true )
 					: new PaginationRenderingPlan.Window( !rowsOnly );

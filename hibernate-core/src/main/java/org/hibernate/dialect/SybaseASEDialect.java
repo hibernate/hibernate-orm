@@ -715,6 +715,7 @@ public class SybaseASEDialect extends SybaseDialect implements CurrentTemporalSu
 		return SetOperationSupport.builder()
 				.operator( SetOperator.INTERSECT, false )
 				.operator( SetOperator.INTERSECT_ALL, false )
+				.operator( SetOperator.EXCEPT, getVersion().isSameOrAfter( 16, 0, 3 ) )
 				.operator( SetOperator.EXCEPT_ALL, false )
 				.capability( SetOperationSupport.Capability.UNION_IN_SUBQUERY, false )
 				.build();

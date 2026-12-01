@@ -375,20 +375,19 @@ public final class EntityGraphs {
 		else if ( a == null || b == null ) {
 			return false;
 		}
+		else if ( a.size() != b.size() ) {
+			return false;
+		}
 		else {
-			final var aKeys = a.keySet();
-			final var bKeys = b.keySet();
-			if ( aKeys.equals( bKeys ) ) {
-				for ( var key : aKeys ) {
-					if ( !areEqual( a.get( key ), b.get( key ) ) ) {
-						return false;
-					}
+			for ( var entry : a.entrySet() ) {
+				final var key = entry.getKey();
+				final var bSubgraph = b.get( key );
+				if ( !areEqual( entry.getValue(), bSubgraph )
+						|| bSubgraph == null && !b.containsKey( key ) ) {
+					return false;
 				}
-				return true;
 			}
-			else {
-				return false;
-			}
+			return true;
 		}
 	}
 

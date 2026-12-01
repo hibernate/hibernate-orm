@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.hibernate.processor.test.util.TestUtil.assertMetamodelClassGeneratedFor;
 import static org.hibernate.processor.test.util.TestUtil.getMetaModelSourceAsString;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @CompilationTest
@@ -19,5 +20,7 @@ class CursoredBookRepositoryTest {
 		final String source = getMetaModelSourceAsString( CursoredBookRepository.class, true );
 		System.out.println( source );
 		assertTrue( source.contains( "import java.util.List" ) );
+		assertFalse( source.contains( "pageRequest.page()" ), source );
+		assertTrue( source.contains( "pageRequest.pageNumber()" ), source );
 	}
 }

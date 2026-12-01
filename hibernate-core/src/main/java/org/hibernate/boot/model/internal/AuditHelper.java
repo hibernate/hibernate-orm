@@ -81,13 +81,6 @@ public final class AuditHelper {
 
 	static void bindAuditTable(
 			@Nullable Audited.Table auditTable,
-			Collection collection,
-			MetadataBuildingContext context) {
-		bindAuditTable( auditTable, null, collection, context );
-	}
-
-	static void bindAuditTable(
-			@Nullable Audited.Table auditTable,
 			@Nullable Audited.CollectionTable collectionAuditTable,
 			Collection collection,
 			MetadataBuildingContext context) {
@@ -101,55 +94,37 @@ public final class AuditHelper {
 			MetadataBuildingContext context) {
 		final var collector = context.getMetadataCollector();
 		final var table = auditable.getMainTable();
-		final String explicitAuditTableName;
+		final String explicitAuditTableName =
+				collectionAuditTable != null ? collectionAuditTable.name()
+						: auditable instanceof Collection || auditTable == null ? "" : auditTable.name();
 		final String auditSchema;
 		final String auditCatalog;
 		final String csIdColumnName;
 		final String modTypeColumnName;
-
-		// For collections, handle name and schema/catalog separately
-		if ( collectionAuditTable != null ) {
-			// Use @Audited.CollectionTable name if specified, otherwise use default
-			explicitAuditTableName = !isBlank( collectionAuditTable.name() ) ? collectionAuditTable.name() : "";
-			// Fall back to declaring class' @Audited.Table schema/catalog if CollectionTable's are blank
-			auditSchema = !isBlank( collectionAuditTable.schema() )
-					? collectionAuditTable.schema()
-					: (auditTable != null ? auditTable.schema() : "");
-			auditCatalog = !isBlank( collectionAuditTable.catalog() )
-					? collectionAuditTable.catalog()
-					: (auditTable != null ? auditTable.catalog() : "");
-			// CollectionTable doesn't have column name customization, use defaults
-			csIdColumnName = DEFAULT_CHANGESET_ID_COLUMN_NAME;
-			modTypeColumnName = DEFAULT_MODIFICATION_TYPE_COLUMN_NAME;
-		}
-		else if ( auditable instanceof Collection ) {
-			// Collection without @Audited.CollectionTable: use defaults for name, but inherit schema/catalog
-			explicitAuditTableName = "";
-			auditSchema = auditTable != null ? auditTable.schema() : "";
-			auditCatalog = auditTable != null ? auditTable.catalog() : "";
-			csIdColumnName = DEFAULT_CHANGESET_ID_COLUMN_NAME;
-			modTypeColumnName = DEFAULT_MODIFICATION_TYPE_COLUMN_NAME;
-		}
-		else if ( auditTable != null ) {
-			// Entity with @Audited.Table
-			explicitAuditTableName = auditTable.name();
+		if ( auditTable != null ) {
 			auditSchema = auditTable.schema();
 			auditCatalog = auditTable.catalog();
 			csIdColumnName = auditTable.changesetIdColumn();
 			modTypeColumnName = auditTable.modificationTypeColumn();
 		}
 		else {
-			// Entity without @Audited.Table: all defaults
-			explicitAuditTableName = "";
 			auditSchema = "";
 			auditCatalog = "";
 			csIdColumnName = DEFAULT_CHANGESET_ID_COLUMN_NAME;
 			modTypeColumnName = DEFAULT_MODIFICATION_TYPE_COLUMN_NAME;
 		}
+		final String schema =
+				collectionAuditTable != null && !isBlank( collectionAuditTable.schema() )
+						? collectionAuditTable.schema()
+						: !isBlank( auditSchema ) ? auditSchema : table.getSchema();
+		final String catalog =
+				collectionAuditTable != null && !isBlank( collectionAuditTable.catalog() )
+						? collectionAuditTable.catalog()
+						: !isBlank( auditCatalog ) ? auditCatalog : table.getCatalog();
 		final boolean hasExplicitAuditTableName = !isBlank( explicitAuditTableName );
 		final var auditLogTable = collector.addTable(
-				isBlank( auditSchema ) ? table.getSchema() : auditSchema,
-				isBlank( auditCatalog ) ? table.getCatalog() : auditCatalog,
+				schema,
+				catalog,
 				hasExplicitAuditTableName
 						? explicitAuditTableName
 						: collector.getLogicalTableName( table )

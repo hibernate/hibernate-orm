@@ -93,6 +93,17 @@ An audit row of an entity is no longer written from the state of an entity insta
 
 This section describes changes in behavior that applications should be aware of.
 
+[[collection-audit-tables]]
+=== Audit tables for element collections and join tables
+
+An audited element collection or association mapped through a join table no longer uses the audit table name
+specified by `@Audited.Table` on its owning entity.
+Its audit table name is now the collection or join table name with the suffix `_AUD`,
+unless overridden by `@Audited.CollectionTable` on the collection attribute.
+Schema, catalog, and audit column names configured by the owning entity's `@Audited.Table` are still inherited,
+and `@Audited.CollectionTable` may override the schema and catalog.
+Applications affected by the previous table-name collision must adjust their audit tables and queries to use separate collection audit tables.
+
 [[timezone-storage-property-access]]
 === Timezone column storage with property access
 

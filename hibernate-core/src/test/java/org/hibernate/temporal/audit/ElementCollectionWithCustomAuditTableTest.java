@@ -1,8 +1,4 @@
-/*
- * SPDX-License-Identifier: Apache-2.0
- * Copyright Red Hat Inc. and Hibernate Authors
- */
-package org.hibernate.orm.test.audit;
+package org.hibernate.temporal.audit;
 
 import java.util.List;
 
@@ -27,8 +23,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Test for HHH-20853: @Audited.Table on entity should not be reused as audit table for @ElementCollection
- *
- * @author Chris Cranford
  */
 @DomainModel(annotatedClasses = {
 		ElementCollectionWithCustomAuditTableTest.Owner.class,

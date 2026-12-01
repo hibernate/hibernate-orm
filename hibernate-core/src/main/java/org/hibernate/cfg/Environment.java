@@ -2,6 +2,7 @@ package org.hibernate.cfg;
 
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.util.Properties;
 
 import org.hibernate.HibernateException;
@@ -9,7 +10,6 @@ import org.hibernate.Internal;
 import org.hibernate.Version;
 
 import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
-import static org.hibernate.internal.util.ConfigHelper.getResourceAsStream;
 import static org.hibernate.internal.util.config.ConfigurationHelper.maskOut;
 
 /**
@@ -134,7 +134,7 @@ public final class Environment implements AvailableSettings {
 		GLOBAL_PROPERTIES = new Properties();
 
 		try {
-			try (var stream = getResourceAsStream("/hibernate.properties")) {
+			try (var stream = getHibernatePropertiesStream()) {
 				try {
 					GLOBAL_PROPERTIES.load(stream);
 					CORE_LOGGER.propertiesLoaded( maskOut( GLOBAL_PROPERTIES,
@@ -164,6 +164,24 @@ public final class Environment implements AvailableSettings {
 		catch (SecurityException se) {
 			CORE_LOGGER.unableToCopySystemProperties();
 		}
+	}
+
+	private static InputStream getHibernatePropertiesStream() {
+		InputStream stream = null;
+		final var contextClassLoader = Thread.currentThread().getContextClassLoader();
+		if ( contextClassLoader != null ) {
+			stream = contextClassLoader.getResourceAsStream( "hibernate.properties" );
+		}
+		if ( stream == null ) {
+			stream = Environment.class.getResourceAsStream( "/hibernate.properties" );
+		}
+		if ( stream == null ) {
+			stream = Environment.class.getClassLoader().getResourceAsStream( "hibernate.properties" );
+		}
+		if ( stream == null ) {
+			throw new HibernateException( "/hibernate.properties not found" );
+		}
+		return stream;
 	}
 
 	/**

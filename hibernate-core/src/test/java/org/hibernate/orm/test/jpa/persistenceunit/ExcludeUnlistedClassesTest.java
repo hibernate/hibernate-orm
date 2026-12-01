@@ -1,6 +1,5 @@
 package org.hibernate.orm.test.jpa.persistenceunit;
 
-import static org.hibernate.internal.util.ConfigHelper.findAsResource;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.fail;
 
@@ -35,7 +34,7 @@ public class ExcludeUnlistedClassesTest {
 	@Test
 	public void testExcludeUnlistedClasses() {
 		final Collection<PersistenceUnitDescriptor> parsedDescriptors = PersistenceXmlParser.create()
-				.parse( List.of( findAsResource( "org/hibernate/jpa/test/persistenceunit/META-INF/persistence.xml" ) ) )
+				.parse( List.of( ExcludeUnlistedClassesTest.class.getResource( "/org/hibernate/jpa/test/persistenceunit/META-INF/persistence.xml" ) ) )
 				.values();
 
 		doTest( parsedDescriptors, "ExcludeUnlistedClassesTest1", false );

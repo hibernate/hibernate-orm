@@ -451,6 +451,23 @@ class CollectionFetchScrollValidationTest {
 	}
 
 	@ParameterizedTest
+	@ValueSource(ints = { 2, 3 })
+	void laterUnionBranchDiagnostic(int branchNumber, SessionFactoryScope scope) {
+		String first = "select o, 1L " + FETCH;
+		String last = "select other, child.id from Owner other join fetch other.children child";
+		String hql = first + " union all " + (branchNumber == 3 ? first + " union all " : "") + last;
+		scope.inTransaction( session -> {
+			var sql = scope.getCollectingStatementObserver();
+			sql.clear();
+			var exception = assertThrows( IllegalQueryOperationException.class,
+					() -> session.createSelectionQuery( hql, Object[].class ).getResultStream() );
+			assertThat( exception ).hasMessageContaining(
+					"set-operation branch " + branchNumber + " projection item 2 'child.id' may vary within an owner" );
+			assertThat( sql.getSqlQueries() ).isEmpty();
+		} );
+	}
+
+	@ParameterizedTest
 	@EnumSource(value = Execution.class, names = { "STREAM", "FORWARD_ONLY" })
 	void unionToOneProjectionsMustAgreeAcrossBranches(Execution execution, SessionFactoryScope scope) {
 		String branch = "select h, other.name from Holder h join fetch h.owner o join fetch o.children c "
@@ -595,10 +612,10 @@ class CollectionFetchScrollValidationTest {
 			sql.clear();
 			assertThat( assertThrows( IllegalQueryOperationException.class, () ->
 					session.createSelectionQuery( FETCH + " order by o.name, c.id", Owner.class ).getResultStream() ) )
-					.hasMessageContaining( "ORDER BY item 2 'c.id'" ).hasMessageContaining( "may vary within an owner" );
+					.hasMessageContaining( "ORDER BY item 2 'c.id' may vary within an owner" );
 			assertThat( assertThrows( IllegalQueryOperationException.class, () -> session.createSelectionQuery(
 					"select o, c.id " + FETCH + " order by o.id", Object[].class ).getResultStream() ) )
-					.hasMessageContaining( "projection item 2 'c.id'" ).hasMessageContaining( "may vary within an owner" );
+					.hasMessageContaining( "projection item 2 'c.id' may vary within an owner" );
 			for ( String expression : List.of( "function('unclassified_function', o.id)", "rand()", "o.nameLength", "o.upperName",
 					"(select max(c2.id) from Child c2 where c2.owner = o)" ) ) {
 				assertThat( assertThrows( IllegalQueryOperationException.class, () -> session.createSelectionQuery(

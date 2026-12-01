@@ -20,6 +20,9 @@ import org.hibernate.query.SortDirection;
 import org.hibernate.query.sqm.ComparisonOperator;
 import org.hibernate.query.sqm.sql.internal.EntityValuedPathInterpretation;
 import org.hibernate.query.sqm.sql.internal.SqmParameterInterpretation;
+import org.hibernate.query.sqm.tree.spi.select.SqmQueryGroup;
+import org.hibernate.query.sqm.tree.spi.select.SqmQueryPart;
+import org.hibernate.query.sqm.tree.spi.select.SqmQuerySpec;
 import org.hibernate.query.sqm.tree.spi.select.SqmSelectStatement;
 import org.hibernate.sql.ast.spi.AbstractSqlAstWalker;
 import org.hibernate.sql.ast.spi.query.expression.AggregateFunctionExpression;
@@ -98,7 +101,7 @@ final class CollectionFetchScrollValidator {
 		}
 		if ( part instanceof QuerySpec spec ) {
 			final var proof = new Proof( spec, entity, sqm );
-			proof.validateResults( results );
+			proof.validateResults( results, sqm.getQueryPart().getFirstQuerySpec(), 0 );
 			proof.order( part );
 		}
 		else {
@@ -115,15 +118,33 @@ final class CollectionFetchScrollValidator {
 		proof.equivalents.clear();
 		final var dependencies = proof.dependencySignatures();
 		final var signatures = proof.resultSignatures( results );
-		group.visitQuerySpecs( branch -> {
-			final var branchProof = new Proof( branch, entity, sqm );
-			branchProof.validateResults( results );
+		final List<QuerySpec> branches = new ArrayList<>();
+		group.visitQuerySpecs( branches::add );
+		final List<SqmQuerySpec<?>> sqmBranches = new ArrayList<>();
+		collectQuerySpecs( sqm.getQueryPart(), sqmBranches );
+		for ( int i = 0; i < branches.size(); i++ ) {
+			final var branchProof = new Proof( branches.get( i ), entity, sqm );
+			// If a transformation changes the number of branches, omit the expression
+			// text rather than attributing the failure to an unrelated HQL selection.
+			final var sqmBranch = sqmBranches.size() == branches.size() ? sqmBranches.get( i ) : null;
+			branchProof.validateResults( results, sqmBranch, i + 1 );
 			if ( !signatures.equals( branchProof.resultSignatures( results ) )
 					|| !dependencies.equals( branchProof.dependencySignatures() ) ) {
 				throw failure( "set-operation projections differ between branches for the same owner", sqm );
 			}
-		} );
+		}
 		proof.order( group );
+	}
+
+	private static void collectQuerySpecs(SqmQueryPart<?> part, List<SqmQuerySpec<?>> specs) {
+		if ( part instanceof SqmQuerySpec<?> spec ) {
+			specs.add( spec );
+		}
+		else {
+			for ( var branch : ((SqmQueryGroup<?>) part).queryParts() ) {
+				collectQuerySpecs( branch, specs );
+			}
+		}
 	}
 
 	private static IllegalQueryOperationException failure(String reason, SqmSelectStatement<?> sqm) {
@@ -292,14 +313,15 @@ final class CollectionFetchScrollValidator {
 					&& unique.stream().allMatch( column -> known.contains( canonical( column ) ) ) );
 		}
 
-		void validateResults(List<DomainResult<?>> results) {
+		void validateResults(List<DomainResult<?>> results, SqmQuerySpec<?> sqmSpec, int branchNumber) {
 			for ( int i = 0; i < results.size(); i++ ) {
 				final var problem = resultProblem( results.get( i ) );
 				if ( problem != null ) {
-					final var selections = sqm.getQueryPart().getFirstQuerySpec().getSelectClause().getSelections();
-					final String item = selections.size() == results.size()
+					final var selections = sqmSpec == null ? null : sqmSpec.getSelectClause().getSelections();
+					final String item = selections != null && selections.size() == results.size()
 							? " '" + selections.get( i ).getSelectableNode().toHqlString() + "'" : "";
-					throw failure( "projection item " + (i + 1) + item + " " + problem, sqm );
+					final String branch = branchNumber == 0 ? "" : "set-operation branch " + branchNumber + " ";
+					throw failure( branch + "projection item " + (i + 1) + item + " " + problem, sqm );
 				}
 			}
 		}
@@ -493,8 +515,7 @@ final class CollectionFetchScrollValidator {
 			final var column = plainColumn( expression );
 			if ( column != null ) {
 				return stable.contains( key( column ) ) || localAliases.contains( column.getQualifier() )
-						? null : "depends on column '" + column.getQualifier() + "." + column.getColumnExpression()
-								+ "', which may vary within an owner";
+						? null : "may vary within an owner";
 			}
 			if ( expression instanceof ColumnReference ) {
 				return "cannot be verified: formulas and custom SQL read expressions are not analyzed";

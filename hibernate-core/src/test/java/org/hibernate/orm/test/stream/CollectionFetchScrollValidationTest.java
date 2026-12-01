@@ -82,7 +82,7 @@ class CollectionFetchScrollValidationTest {
 	@ParameterizedTest
 	@EnumSource(value = Execution.class, names = { "STREAM", "FORWARD_ONLY" })
 	void rejectUnsafeOrderBeforeExecutingSql(Execution execution, SessionFactoryScope scope) {
-		for ( String order : List.of( "", " order by c.id", " order by o.name", " order by abs(o.id)" ) ) {
+		for ( String order : List.of( " order by c.id", " order by c.id, o.id" ) ) {
 			scope.inTransaction( session -> {
 				assertRejected( session.createSelectionQuery( FETCH + order, Owner.class ), execution, scope );
 			} );
@@ -143,8 +143,9 @@ class CollectionFetchScrollValidationTest {
 			var builder = session.getCriteriaBuilder();
 			var criteria = builder.createQuery( Owner.class );
 			var owner = criteria.from( Owner.class );
-			owner.fetch( "children" );
+			var children = (jakarta.persistence.criteria.Join<?, ?>) owner.fetch( "children" );
 			criteria.select( owner );
+			criteria.orderBy( builder.asc( children.get( "id" ) ) );
 			assertRejected( session.createQuery( criteria ), execution, scope );
 			criteria.orderBy( builder.asc( owner.get( "id" ) ) );
 			List<Long> ids = new ArrayList<>();
@@ -162,8 +163,8 @@ class CollectionFetchScrollValidationTest {
 		scope.inTransaction( session -> {
 			var graph = session.createEntityGraph( Owner.class );
 			graph.addAttributeNodes( "children" );
-			assertRejected( session.createSelectionQuery( "from Owner", Owner.class )
-					.setEntityGraph( graph, GraphSemantic.FETCH ), execution, scope );
+			execution.consume( session.createSelectionQuery( "from Owner o where o.id = 1", Owner.class )
+					.setEntityGraph( graph, GraphSemantic.FETCH ), CollectionFetchScrollValidationTest::assertChildren );
 			execution.consume( session.createSelectionQuery( "from Owner o order by o.id", Owner.class )
 					.setEntityGraph( graph, GraphSemantic.FETCH ), CollectionFetchScrollValidationTest::assertChildren );
 		} );
@@ -186,9 +187,9 @@ class CollectionFetchScrollValidationTest {
 
 	@ParameterizedTest
 	@EnumSource(value = Execution.class, names = { "STREAM", "FORWARD_ONLY" })
-	void requireCompleteCompositeIdentifier(Execution execution, SessionFactoryScope scope) {
+	void compositeIdentifierOrdering(Execution execution, SessionFactoryScope scope) {
 		String hql = "from CompositeOwner o join fetch o.children c";
-		for ( String order : List.of( "o.id.first", "o.id.first, c.id, o.id.second" ) ) {
+		for ( String order : List.of( "c.id", "c.id, o.id.first, o.id.second" ) ) {
 			scope.inTransaction( session -> assertRejected(
 					session.createSelectionQuery( hql + " order by " + order, CompositeOwner.class ), execution, scope ) );
 		}
@@ -206,15 +207,23 @@ class CollectionFetchScrollValidationTest {
 
 	@ParameterizedTest
 	@EnumSource(value = Execution.class, names = { "STREAM", "FORWARD_ONLY" })
-	void rejectMultipleResults(Execution execution, SessionFactoryScope scope) {
-		scope.inTransaction( session -> assertRejected(
-				session.createSelectionQuery( "select o, c.id " + FETCH + " order by o.id, c.id", Object[].class ),
-				execution, scope ) );
+	void ownerScalarProjectionIsSafe(Execution execution, SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			List<Long> ids = new ArrayList<>();
+			execution.consume( session.createSelectionQuery(
+					"select o, o.name " + FETCH + " order by o.id, c.id", Object[].class ), row -> {
+				var owner = (Owner) row[0];
+				assertChildren( owner );
+				assertThat( row[1] ).isEqualTo( owner.name );
+				ids.add( owner.id );
+			} );
+			assertThat( ids ).containsExactly( 1L, 2L );
+		} );
 	}
 
 	@ParameterizedTest
 	@EnumSource(value = Execution.class, names = { "STREAM", "FORWARD_ONLY" })
-	void rejectConstructorResult(Execution execution, SessionFactoryScope scope) {
+	void constructorResultCannotGroupCollectionRows(Execution execution, SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			var builder = session.getCriteriaBuilder();
 			var criteria = builder.createQuery( OwnerResult.class );
@@ -222,7 +231,11 @@ class CollectionFetchScrollValidationTest {
 			owner.fetch( "children" );
 			criteria.select( builder.construct( OwnerResult.class, owner ) );
 			criteria.orderBy( builder.asc( owner.get( "id" ) ) );
-			assertRejected( session.createQuery( criteria ), execution, scope );
+			var exception = assertThrows( IllegalQueryOperationException.class,
+					() -> execution.consume( session.createQuery( criteria ), ignored -> {} ) );
+			assertThat( exception ).hasMessageContaining( "no entity key for grouping rows" );
+			assertThat( session.createQuery( criteria ).getResultList() )
+					.allSatisfy( result -> assertChildren( result.owner ) );
 		} );
 	}
 
@@ -232,7 +245,7 @@ class CollectionFetchScrollValidationTest {
 	@Test
 	void statelessSession(SessionFactoryScope scope) {
 		scope.inStatelessTransaction( session -> {
-			assertRejected( session.createSelectionQuery( FETCH, Owner.class ), Execution.STREAM, scope );
+			assertRejected( session.createSelectionQuery( FETCH + " order by c.id", Owner.class ), Execution.STREAM, scope );
 			Execution.STREAM.consume( session.createSelectionQuery( FETCH + " order by o.id", Owner.class ),
 					CollectionFetchScrollValidationTest::assertChildren );
 		} );
@@ -242,20 +255,73 @@ class CollectionFetchScrollValidationTest {
 	@ValueSource(booleans = { true, false })
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsOffsetInSubquery.class)
 	void paginationAndUnpaginatedExecutionDoNotBypassCheck(boolean paginatedFirst, SessionFactoryScope scope) {
-		// Use the same HQL and cached plan for both execution modes.
 		for ( boolean paginated : new boolean[] { paginatedFirst, !paginatedFirst } ) {
 			scope.inTransaction( session -> {
-				var query = session.createSelectionQuery( FETCH, Owner.class );
+				var query = session.createSelectionQuery( FETCH + " order by c.id", Owner.class );
 				if ( paginated ) {
-					List<Long> ids = new ArrayList<>();
-					Execution.STREAM.consume( query.setMaxResults( 2 ), owner -> {
-						assertChildren( owner );
-						ids.add( owner.id );
-					} );
-					assertThat( ids ).containsExactly( 1L, 2L );
+					query.setMaxResults( 2 );
 				}
-				else {
-					assertRejected( query, Execution.STREAM, scope );
+				assertRejected( query, Execution.STREAM, scope );
+			} );
+		}
+	}
+
+	@ParameterizedTest
+	@EnumSource(value = Execution.class, names = { "STREAM", "FORWARD_ONLY" })
+	void singleOwnerCanUseChildOrdering(Execution execution, SessionFactoryScope scope) {
+		for ( String restriction : List.of( "o.id = 1", "1 = o.id", "o.id = :id", "o.id in (1)", "o.id in (:id)" ) ) {
+			scope.inTransaction( session -> {
+				var query = session.createSelectionQuery( FETCH + " where " + restriction + " order by c.id", Owner.class );
+				if ( restriction.contains( ":id" ) ) {
+					query.setParameter( "id", 1L );
+				}
+				List<Long> ids = new ArrayList<>();
+				execution.consume( query, owner -> {
+					assertChildren( owner );
+					ids.add( owner.id );
+				} );
+				assertThat( ids ).containsExactly( 1L );
+			} );
+		}
+	}
+
+	@ParameterizedTest
+	@EnumSource(value = Execution.class, names = { "STREAM", "FORWARD_ONLY" })
+	void compositeOwnerRestriction(Execution execution, SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			String hql = "from CompositeOwner o join fetch o.children c where o.id.first = 1";
+			assertRejected( session.createSelectionQuery( hql + " order by c.id", CompositeOwner.class ), execution, scope );
+			List<OwnerId> ids = new ArrayList<>();
+			execution.consume( session.createSelectionQuery( hql + " and o.id.second = :id order by c.id", CompositeOwner.class )
+					.setParameter( "id", 1 ), owner -> {
+				assertThat( owner.children ).hasSize( 3 );
+				ids.add( owner.id );
+			} );
+			assertThat( ids ).containsExactly( new OwnerId( 1, 1 ) );
+		} );
+	}
+
+	@ParameterizedTest
+	@EnumSource(value = Execution.class, names = { "STREAM", "FORWARD_ONLY" })
+	void collectionForeignKeyGroupsOwners(Execution execution, SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			List<Long> ids = new ArrayList<>();
+			execution.consume( session.createSelectionQuery( FETCH + " order by fk(c.owner), c.id", Owner.class ), owner -> {
+				assertChildren( owner );
+				ids.add( owner.id );
+			} );
+			assertThat( ids ).containsExactly( 1L, 2L );
+		} );
+	}
+
+	@Test
+	void unrecognizedOrderingIsNotRejected(SessionFactoryScope scope) {
+		for ( String order : List.of( "", " order by o.name", " order by abs(o.id)" ) ) {
+			scope.inTransaction( session -> {
+				// Acceptance is not a guarantee of grouping. Preserve existing behavior
+				// when the validator cannot identify collection-first ordering.
+				try ( var stream = session.createSelectionQuery( FETCH + order, Owner.class ).getResultStream() ) {
+					assertThat( stream ).isNotNull();
 				}
 			} );
 		}
@@ -266,7 +332,7 @@ class CollectionFetchScrollValidationTest {
 		sql.clear();
 		var exception = assertThrows( IllegalQueryOperationException.class,
 				() -> execution.consume( query, ignored -> { throw new AssertionError("Delivered an unsafe result"); } ) );
-		assertThat( exception ).hasMessageContaining( "collection fetch requires rows grouped by owner" )
+		assertThat( exception ).hasMessageContaining( "can interleave rows for different owners" )
 				.hasMessageContaining( "getResultList()" );
 		assertThat( sql.getSqlQueries() ).isEmpty();
 	}

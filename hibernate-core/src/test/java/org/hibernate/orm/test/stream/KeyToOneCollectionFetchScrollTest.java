@@ -69,7 +69,7 @@ public class KeyToOneCollectionFetchScrollTest {
 	public void testScrollWithKeyToOne(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			try (final Stream<EntityB> stream = session.createQuery(
-					"select b from EntityB b join fetch b.a1 join fetch b.a2 left join fetch b.c c order by b.name, id(b)",
+					"select b from EntityB b join fetch b.a1 join fetch b.a2 left join fetch b.c c order by b.name",
 					EntityB.class
 			).getResultStream()) {
 				final List<EntityB> list = stream.collect( Collectors.toList() );

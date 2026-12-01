@@ -48,7 +48,7 @@ public class HQLScrollFetchTest {
 	public void testScroll(SessionFactoryScope scope) {
 		scope.inTransaction(
 				session -> {
-					try (ScrollableResults results = session.createQuery( QUERY + " order by p.name asc, p.id, c.name asc", Parent.class )
+					try (ScrollableResults results = session.createQuery( QUERY + " order by p.name asc, c.name asc", Parent.class )
 							.scroll()) {
 						List list = new ArrayList();
 						while ( results.next() ) {
@@ -64,7 +64,7 @@ public class HQLScrollFetchTest {
 	public void testIncompleteScrollFirstResult(SessionFactoryScope scope) {
 		scope.inTransaction(
 				session -> {
-					try (ScrollableResults results = session.createQuery( QUERY + " order by p.name asc, p.id", Parent.class ).scroll()) {
+					try (ScrollableResults results = session.createQuery( QUERY + " order by p.name asc", Parent.class ).scroll()) {
 						results.next();
 						Parent p = (Parent) results.get();
 						assertResultFromOneUser( p );
@@ -78,7 +78,7 @@ public class HQLScrollFetchTest {
 	public void testIncompleteScrollSecondResult(SessionFactoryScope scope) {
 		scope.inTransaction(
 				session -> {
-					try (ScrollableResults results = session.createQuery( QUERY + " order by p.name asc, p.id", Parent.class ).scroll()) {
+					try (ScrollableResults results = session.createQuery( QUERY + " order by p.name asc", Parent.class ).scroll()) {
 						results.next();
 						Parent p = (Parent) results.get();
 						assertResultFromOneUser( p );
@@ -94,7 +94,7 @@ public class HQLScrollFetchTest {
 	public void testIncompleteScrollFirstResultInTransaction(SessionFactoryScope scope) {
 		scope.inTransaction(
 				session -> {
-					try (ScrollableResults results = session.createQuery( QUERY + " order by p.name asc, p.id", Parent.class ).scroll()) {
+					try (ScrollableResults results = session.createQuery( QUERY + " order by p.name asc", Parent.class ).scroll()) {
 						results.next();
 						Parent p = (Parent) results.get();
 						assertResultFromOneUser( p );
@@ -108,7 +108,7 @@ public class HQLScrollFetchTest {
 	public void testIncompleteScrollSecondResultInTransaction(SessionFactoryScope scope) {
 		scope.inTransaction(
 				session -> {
-					try (ScrollableResults results = session.createQuery( QUERY + " order by p.name asc, p.id", Parent.class ).scroll()) {
+					try (ScrollableResults results = session.createQuery( QUERY + " order by p.name asc", Parent.class ).scroll()) {
 						results.next();
 						Parent p = (Parent) results.get();
 						assertResultFromOneUser( p );
@@ -125,7 +125,7 @@ public class HQLScrollFetchTest {
 	public void testIncompleteScroll(SessionFactoryScope scope) {
 		scope.inTransaction(
 				session -> {
-					try (ScrollableResults results = session.createQuery( QUERY + " order by p.name asc, p.id", Parent.class ).scroll()) {
+					try (ScrollableResults results = session.createQuery( QUERY + " order by p.name asc", Parent.class ).scroll()) {
 						results.next();
 						Parent p = (Parent) results.get();
 						assertResultFromOneUser( p );
@@ -167,7 +167,7 @@ public class HQLScrollFetchTest {
 	public void testIncompleteScrollLast(SessionFactoryScope scope) {
 		scope.inTransaction(
 				session -> {
-					try (ScrollableResults results = session.createQuery( QUERY + " order by p.name asc, p.id", Parent.class ).scroll()) {
+					try (ScrollableResults results = session.createQuery( QUERY + " order by p.name asc", Parent.class ).scroll()) {
 						results.next();
 						Parent p = (Parent) results.get();
 						assertResultFromOneUser( p );
@@ -213,7 +213,7 @@ public class HQLScrollFetchTest {
 	public void testScrollOrderParentAsc(SessionFactoryScope scope) {
 		scope.inTransaction(
 				session -> {
-					try (ScrollableResults results = session.createQuery( QUERY + " order by p.name asc, p.id", Parent.class ).scroll()) {
+					try (ScrollableResults results = session.createQuery( QUERY + " order by p.name asc", Parent.class ).scroll()) {
 						List list = new ArrayList();
 						while ( results.next() ) {
 							list.add( results.get() );
@@ -229,7 +229,7 @@ public class HQLScrollFetchTest {
 	public void testScrollOrderParentDesc(SessionFactoryScope scope) {
 		scope.inTransaction(
 				session -> {
-					try (ScrollableResults results = session.createQuery( QUERY + " order by p.name desc, p.id", Parent.class ).scroll()) {
+					try (ScrollableResults results = session.createQuery( QUERY + " order by p.name desc", Parent.class ).scroll()) {
 						List list = new ArrayList();
 						while ( results.next() ) {
 							list.add( results.get() );
@@ -245,7 +245,7 @@ public class HQLScrollFetchTest {
 	public void testScrollOrderParentAscChildrenAsc(SessionFactoryScope scope) {
 		scope.inTransaction(
 				session -> {
-					try (ScrollableResults results = session.createQuery( QUERY + " order by p.name asc, p.id, c.name asc", Parent.class )
+					try (ScrollableResults results = session.createQuery( QUERY + " order by p.name asc, c.name asc", Parent.class )
 							.scroll()) {
 						List list = new ArrayList();
 						while ( results.next() ) {
@@ -262,7 +262,7 @@ public class HQLScrollFetchTest {
 	public void testScrollOrderParentAscChildrenDesc(SessionFactoryScope scope) {
 		scope.inTransaction(
 				session -> {
-					try (ScrollableResults results = session.createQuery( QUERY + " order by p.name asc, p.id, c.name desc", Parent.class )
+					try (ScrollableResults results = session.createQuery( QUERY + " order by p.name asc, c.name desc", Parent.class )
 							.scroll()) {
 						List list = new ArrayList();
 						while ( results.next() ) {

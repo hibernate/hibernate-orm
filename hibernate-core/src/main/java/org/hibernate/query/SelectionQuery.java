@@ -192,9 +192,10 @@ public interface SelectionQuery<R> extends TypedQuery<R>, Query<R> {
 	 * <p>
 	 * When an HQL or criteria query fetches a collection, its SQL results must
 	 * be ordered so that all rows for each returned entity are consecutive.
-	 * Select a single entity and order by its complete identifier before any
-	 * collection attributes. Hibernate rejects queries whose ordering it cannot
-	 * establish as safe. Use {@link #getResultList()} for other query shapes.
+	 * Ordering first by a fetched collection column can interleave these rows
+	 * and is rejected when detected. Order by the returned entity's complete
+	 * identifier first, or use {@link #getResultList()}. This check does not
+	 * detect every unsafe ordering.
 	 *
 	 * @return The results as a {@link Stream}
 	 *
@@ -218,9 +219,10 @@ public interface SelectionQuery<R> extends TypedQuery<R>, Query<R> {
 	 * <p>
 	 * When an HQL or criteria query fetches a collection, its SQL results must
 	 * be ordered so that all rows for each returned entity are consecutive.
-	 * Select a single entity and order by its complete identifier before any
-	 * collection attributes. Hibernate rejects queries whose ordering it cannot
-	 * establish as safe. Use {@link #getResultList()} for other query shapes.
+	 * Ordering first by a fetched collection column can interleave these rows
+	 * and is rejected when detected. Order by the returned entity's complete
+	 * identifier first, or use {@link #getResultList()}. This check does not
+	 * detect every unsafe ordering.
 	 *
 	 * @return The results as a {@link Stream}
 	 *

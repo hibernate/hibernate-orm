@@ -49,21 +49,26 @@ This section describes changes to contracts (classes, interfaces, methods, etc.)
 === Streaming and scrolling with collection fetches
 
 HQL and Criteria queries which fetch collections now throw `IllegalQueryOperationException` when
-`getResultStream()`, `stream()`, or `scroll()` cannot establish that the generated SQL groups rows by the returned entity.
-Previously, interleaved rows could produce duplicate entities with incomplete collections.
+`getResultStream()`, `stream()`, or `scroll()` detects an explicit query ordering first by a fetched collection column.
+Such ordering can interleave owners and produce duplicate entities with incomplete collections.
 
-Select a single entity and order by its complete identifier before collection attributes:
+Order by the returned entity's complete identifier before collection attributes:
 
 [source,hql]
 ----
 select p from Parent p join fetch p.children c order by p.id, c.id
 ----
 
-For composite identifiers, include every identifier component.
-Basic owner attributes may precede the identifier, but ordering only by those attributes is not sufficient.
-Hibernate also accepts grouping supplied by its collection-fetch pagination and fetch-profile transformations.
-The check is conservative: unsupported projections and order expressions are rejected even if a particular data set happens to be safe.
-Use `getResultList()` when streaming cannot be supported.
+The check recognizes equality restrictions on the complete owner identifier and ordering by the collection's foreign key.
+Grouping supplied by Hibernate's pagination and fetch-profile transformations remains supported.
+Tuple projections, set operations, and queries without an explicit order are not rejected merely because the validator cannot prove them safe.
+
+This is a targeted check, not a guarantee that every accepted query has suitable ordering.
+Other order expressions and restrictions beyond simple identifier equalities retain their existing behavior.
+A leading constructor projection containing a collection fetch is also rejected when no synthetic result-row identifier is available.
+Such a result has no entity key with which the scrolling implementation can group collection rows, even with suitable ordering.
+
+Applications must still ensure that all rows for each returned entity are consecutive, or use `getResultList()`.
 
 
 // ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

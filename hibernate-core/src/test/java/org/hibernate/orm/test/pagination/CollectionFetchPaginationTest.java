@@ -12,7 +12,6 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 
 import org.hibernate.ScrollMode;
-import org.hibernate.query.IllegalQueryOperationException;
 import org.hibernate.cfg.QuerySettings;
 import org.hibernate.graph.GraphSemantic;
 import org.hibernate.jpa.HibernateHints;
@@ -33,7 +32,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
  * Pagination of a fetch join over a many-valued association must apply the
@@ -353,17 +351,29 @@ public class CollectionFetchPaginationTest {
 	}
 
 	@Test
-	void fetchJoinWithCollectionOrderMaxResultsAsStreamIsRejected(SessionFactoryScope scope) {
+	void fetchJoinWithCollectionOrderMaxResultsAsStream(SessionFactoryScope scope) {
 		final CollectingStatementObserver sql = scope.getCollectingStatementObserver();
 		scope.inTransaction( s -> {
 			sql.clear();
-			// This ordering prevents the pagination rewrite from grouping rows by owner.
-			assertThrows( IllegalQueryOperationException.class, () -> s.createSelectionQuery(
+
+			final List<Book> books;
+			try ( var stream = s.createSelectionQuery(
 					"from Book b left join fetch b.authors a where b.isbn like 'isbn-%' "
-							+ "order by a.name desc, b.title",
+					+ "order by a.name desc, b.title",
 					Book.class
-			).setMaxResults( 2 ).getResultStream() );
-			assertTrue( sql.getSqlQueries().isEmpty() );
+			).setMaxResults( 2 ).getResultStream() ) {
+				books = stream.distinct().toList();
+			}
+
+			assertEquals( 2, books.size() );
+			assertEquals( "isbn-4", books.get( 0 ).getIsbn() );
+			assertEquals( "isbn-3", books.get( 1 ).getIsbn() );
+			for ( Book b : books ) {
+				assertEquals( 3, b.getAuthors().size() );
+			}
+
+			// the limit can't be applied in this case, because the order by clause is weird
+			assertFalse( sql.getSqlQueries().get( 0 ).toLowerCase().contains( "from (select" ) );
 		} );
 	}
 

@@ -13,7 +13,6 @@ import org.hibernate.cfg.AvailableSettings;
 import org.hibernate.engine.spi.PersistentAttributeInterceptable;
 import org.hibernate.persister.entity.EntityPersister;
 import org.hibernate.proxy.HibernateProxy;
-import org.hibernate.query.IllegalQueryOperationException;
 import org.hibernate.stat.spi.StatisticsImplementor;
 
 import org.hibernate.testing.bytecode.enhancement.EnhancementOptions;
@@ -47,7 +46,6 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hibernate.jpa.SpecHints.HINT_SPEC_LOAD_GRAPH;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
  * @author Steve Ebersole
@@ -270,7 +268,7 @@ public class FetchGraphTest {
 							"join fetch d.bs " +
 							"join fetch d.c " +
 							"join fetch d.e " +
-							"join fetch d.g order by id(d)";
+							"join fetch d.g";
 
 					var query = session.createQuery( qry, DEntity.class );
 					try (ScrollableResults<DEntity> scrollableResults = query.scroll()) {
@@ -287,7 +285,7 @@ public class FetchGraphTest {
 
 		scope.inStatelessSession(
 				session -> {
-					final String qry = "select g from G g join fetch g.dEntities order by id(g)";
+					final String qry = "select g from G g join fetch g.dEntities";
 
 					var query = session.createQuery( qry, GEntity.class );
 					try (ScrollableResults<GEntity> scrollableResults = query.scroll()) {
@@ -300,7 +298,7 @@ public class FetchGraphTest {
 	}
 
 	@Test
-	public void testFetchingTupleScrollIsRejected(SessionFactoryScope scope) {
+	public void testFetchingScroll2(SessionFactoryScope scope) {
 		final StatisticsImplementor stats = scope.getSessionFactory().getStatistics();
 		stats.clear();
 
@@ -320,7 +318,17 @@ public class FetchGraphTest {
 							"join fetch d.g";
 
 					var query = session.createQuery( qry, Object[].class );
-					assertThrows( IllegalQueryOperationException.class, query::scroll );
+					try (ScrollableResults<Object[]> scrollableResults = query.scroll()) {
+						int i = 0;
+						while ( scrollableResults.next() ) {
+							i++;
+							final Object[] result = scrollableResults.get();
+							final DEntity dEntity = (DEntity) result[0];
+							assertThat( dEntity.getBs().size(), is( 2 ) );
+							assertThat( result[1], is( "bla" ) );
+						}
+						assertThat( i, is( 1 ) );
+					}
 				}
 		);
 	}

@@ -40,6 +40,7 @@ def jpaVersion = ormBuildDetails.jpaVersion
 def documentationVersionAttributes = [
         majorMinorVersion: hibernateVersion.family.toString(),
         fullVersion: hibernateVersion.fullName,
+        sourceRef: hibernateVersion.snapshot ? 'main' : hibernateVersion.fullName.replaceFirst(/\.Final$/, ''),
         javaCompatibleVersions: jdks.versions.compatible.get(),
         jakartaJpaVersion: jpaVersion.name,
         jackson3Version: libs.versions.jackson3.get(),

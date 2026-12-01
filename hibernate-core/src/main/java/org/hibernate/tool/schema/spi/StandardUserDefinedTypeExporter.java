@@ -88,6 +88,7 @@ public final class StandardUserDefinedTypeExporter implements Exporter<UserDefin
 							.append( " as " )
 							.append( ddlSupport.createTypeKind() )
 							.append( '(' );
+			final var commentSupport = dialect.getSchemaCommentSupport();
 			boolean isFirst = true;
 			for ( var col : userDefinedType.getColumns() ) {
 				if ( isFirst ) {
@@ -98,9 +99,25 @@ public final class StandardUserDefinedTypeExporter implements Exporter<UserDefin
 				}
 				createType.append( col.getQuotedName( dialect ) );
 				createType.append( ' ' ).append( col.getSqlType( metadata ) );
+				if ( col.getComment() != null
+						&& commentSupport.placement( CommentTarget.USER_DEFINED_TYPE_COLUMN ) == CommentPlacement.INLINE ) {
+					createType.append( commentSupport.render( new CommentRequest(
+							CommentTarget.USER_DEFINED_TYPE_COLUMN,
+							formattedTypeName + '.' + col.getQuotedName( dialect ),
+							col.getComment()
+					) ) );
+				}
 			}
 			createType.append( ')' );
 			createType.append( ddlSupport.createTypeExtensions() );
+			if ( userDefinedType.getComment() != null
+					&& commentSupport.placement( CommentTarget.USER_DEFINED_TYPE ) == CommentPlacement.INLINE ) {
+				createType.append( commentSupport.render( new CommentRequest(
+						CommentTarget.USER_DEFINED_TYPE,
+						formattedTypeName,
+						userDefinedType.getComment()
+				) ) );
+			}
 
 			List<String> sqlStrings = new ArrayList<>();
 			sqlStrings.add( createType.toString() );

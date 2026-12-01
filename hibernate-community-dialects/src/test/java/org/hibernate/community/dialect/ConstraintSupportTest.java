@@ -7,6 +7,7 @@ import org.hibernate.dialect.constraint.spi.CheckConstraintPlacement;
 import org.hibernate.dialect.constraint.spi.CheckConstraintRenderRequest;
 import org.hibernate.dialect.constraint.spi.ForeignKeyConstraintRequest;
 import org.hibernate.dialect.schema.spi.CommentPlacement;
+import org.hibernate.dialect.schema.spi.CommentRequest;
 import org.hibernate.dialect.schema.spi.CommentTarget;
 import org.hibernate.dialect.unique.spi.UniqueKeyRepresentation;
 import org.hibernate.dialect.unique.spi.UniqueKeyRepresentationRequest;
@@ -77,7 +78,7 @@ class ConstraintSupportTest {
 	void preservesVersionedAndTargetAwareCommentProfiles() {
 		final var hsql1 = new HSQLLegacyDialect( DatabaseVersion.make( 1 ) );
 		final var hsql2 = new HSQLLegacyDialect( DatabaseVersion.make( 2 ) );
-		assertEquals( CommentPlacement.NONE, hsql1.getSchemaCommentSupport().placement( CommentTarget.TABLE ) );
+		assertEquals( CommentPlacement.INLINE, hsql1.getSchemaCommentSupport().placement( CommentTarget.TABLE ) );
 		assertEquals( CommentPlacement.STATEMENT, hsql2.getSchemaCommentSupport().placement( CommentTarget.TABLE ) );
 		assertSame( hsql1.getSchemaCommentSupport(), hsql1.getSchemaCommentSupport() );
 		assertSame( hsql2.getSchemaCommentSupport(), hsql2.getSchemaCommentSupport() );
@@ -91,6 +92,23 @@ class ConstraintSupportTest {
 				CommentPlacement.STATEMENT,
 				singleStore.getSchemaCommentSupport().placement( CommentTarget.USER_DEFINED_TYPE )
 		);
+	}
+
+	@Test
+	void sqliteFallsBackToSqlComments() {
+		final var support = new SQLiteDialect().getSchemaCommentSupport();
+		for ( var target : List.of( CommentTarget.TABLE, CommentTarget.TABLE_COLUMN ) ) {
+			assertEquals( CommentPlacement.INLINE, support.placement( target ) );
+			assertEquals( " /* owner's table */", support.render( new CommentRequest( target, "orders", "owner's table" ) ) );
+		}
+	}
+
+	@Test
+	void legacyCockroachExportsCommentOnStatements() {
+		final var support = new CockroachLegacyDialect().getSchemaCommentSupport();
+		assertEquals( CommentPlacement.STATEMENT, support.placement( CommentTarget.TABLE_COLUMN ) );
+		assertEquals( "comment on column orders.customer_id is 'owner''s column'",
+				support.render( new CommentRequest( CommentTarget.TABLE_COLUMN, "orders.customer_id", "owner's column" ) ) );
 	}
 
 	@Test

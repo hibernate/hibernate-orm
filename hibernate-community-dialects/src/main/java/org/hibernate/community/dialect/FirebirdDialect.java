@@ -627,7 +627,7 @@ public class FirebirdDialect extends Dialect implements CurrentTemporalSupport, 
 	public org.hibernate.dialect.schema.spi.SchemaCommentSupport getSchemaCommentSupport() {
 		return getVersion().isSameOrAfter( 2, 0 )
 				? org.hibernate.dialect.schema.spi.SchemaCommentSupports.commentOn()
-				: org.hibernate.dialect.schema.spi.SchemaCommentSupports.none();
+				: org.hibernate.dialect.schema.spi.SchemaCommentSupports.sqlComment();
 	}
 
 	@Override

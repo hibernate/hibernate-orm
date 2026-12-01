@@ -706,6 +706,12 @@ public class CockroachDialect extends Dialect implements CurrentTemporalSupport,
 	}
 
 	@Override
+	@SPI({ IMPLEMENT, SUPPLY })
+	public org.hibernate.dialect.schema.spi.SchemaCommentSupport getSchemaCommentSupport() {
+		return org.hibernate.dialect.schema.spi.SchemaCommentSupports.commentOn();
+	}
+
+	@Override
 	public IdentityColumnSupport getIdentityColumnSupport() {
 		return CockroachDBIdentityColumnSupport.INSTANCE;
 	}

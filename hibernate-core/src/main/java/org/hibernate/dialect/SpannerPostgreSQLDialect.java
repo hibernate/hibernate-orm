@@ -832,7 +832,7 @@ public class SpannerPostgreSQLDialect extends PostgreSQLDialect implements Curre
 	@Override
 	@SPI({ IMPLEMENT, SUPPLY })
 	public org.hibernate.dialect.schema.spi.SchemaCommentSupport getSchemaCommentSupport() {
-		return org.hibernate.dialect.schema.spi.SchemaCommentSupports.none();
+		return org.hibernate.dialect.schema.spi.SchemaCommentSupports.sqlComment();
 	}
 
 	@Override

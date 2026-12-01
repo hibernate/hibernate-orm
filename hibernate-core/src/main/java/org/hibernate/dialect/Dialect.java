@@ -2660,6 +2660,7 @@ public abstract class Dialect implements ConversionContext, AlterTableSupport,
 	}
 
 	/// Supply schema-export support for comments attached to database objects.
+	/// By default, comments are emitted as ordinary SQL comments in the DDL.
 	///
 	/// This strategy does not control query comments, hints, SQL AST decoration,
 	/// or statement inspection. Return one stable, non-null strategy.
@@ -2668,7 +2669,7 @@ public abstract class Dialect implements ConversionContext, AlterTableSupport,
 	/// @since 8.0
 	@SPI({ IMPLEMENT, SUPPLY })
 	public SchemaCommentSupport getSchemaCommentSupport() {
-		return SchemaCommentSupports.none();
+		return SchemaCommentSupports.sqlComment();
 	}
 
 	/// Supplies the strategy used to extract projected column aliases from JDBC

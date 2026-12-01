@@ -96,7 +96,7 @@ class SchemaExporterRenderingTest {
 
 	@Test
 	@JiraKey("HHH-18422")
-	void ignoresCommentsForSQLite() {
+	void rendersSqlCommentsForSQLite() {
 		final Dialect dialect = new SQLiteDialect();
 		try ( var registry = new StandardServiceRegistryBuilder()
 				.applySetting( AvailableSettings.DIALECT, dialect )
@@ -108,7 +108,7 @@ class SchemaExporterRenderingTest {
 			final var table = metadata.getEntityBinding( CommentedEntity.class.getName() ).getTable();
 			assertThat( dialect.getTableExporter().getSqlCreateStrings(
 					table, metadata, new TestContext( dialect )
-			) ).containsExactly( "create table CommentedEntity (id bigint not null, primary key (id))" );
+			) ).containsExactly( "create table CommentedEntity (id bigint not null /* Column comment */, primary key (id)) /* Table comment */" );
 		}
 	}
 

@@ -12,30 +12,44 @@ import java.util.Set;
 
 import org.hibernate.metamodel.mapping.EntityMappingType;
 import org.hibernate.metamodel.mapping.ModelPart;
+import org.hibernate.metamodel.mapping.PluralAttributeMapping;
 import org.hibernate.metamodel.mapping.ValuedModelPart;
 import org.hibernate.metamodel.mapping.internal.ToOneAttributeMapping;
 import org.hibernate.query.IllegalQueryOperationException;
 import org.hibernate.query.SortDirection;
 import org.hibernate.query.sqm.ComparisonOperator;
+import org.hibernate.query.sqm.sql.internal.EntityValuedPathInterpretation;
 import org.hibernate.query.sqm.sql.internal.SqmParameterInterpretation;
+import org.hibernate.query.sqm.tree.spi.select.SqmSelectStatement;
 import org.hibernate.sql.ast.spi.AbstractSqlAstWalker;
+import org.hibernate.sql.ast.spi.query.expression.AggregateFunctionExpression;
 import org.hibernate.sql.ast.spi.query.expression.BinaryArithmeticExpression;
+import org.hibernate.sql.ast.spi.query.expression.CaseSearchedExpression;
+import org.hibernate.sql.ast.spi.query.expression.CaseSimpleExpression;
+import org.hibernate.sql.ast.spi.query.expression.CastTarget;
 import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
 import org.hibernate.sql.ast.spi.query.expression.Expression;
+import org.hibernate.sql.ast.spi.query.expression.ExtractUnit;
 import org.hibernate.sql.ast.spi.query.expression.FunctionExpression;
 import org.hibernate.sql.ast.spi.query.expression.JdbcParameter;
 import org.hibernate.sql.ast.spi.query.expression.Literal;
 import org.hibernate.sql.ast.spi.query.expression.SqlSelectionExpression;
 import org.hibernate.sql.ast.spi.query.expression.SqlTupleContainer;
+import org.hibernate.sql.ast.spi.query.expression.Star;
 import org.hibernate.sql.ast.spi.query.expression.UnaryOperation;
 import org.hibernate.sql.ast.spi.query.from.PluralTableGroup;
 import org.hibernate.sql.ast.spi.query.from.SqlAstJoinType;
 import org.hibernate.sql.ast.spi.query.from.TableGroup;
 import org.hibernate.sql.ast.spi.query.from.TableGroupJoin;
+import org.hibernate.sql.ast.spi.query.predicate.BetweenPredicate;
+import org.hibernate.sql.ast.spi.query.predicate.BooleanExpressionPredicate;
 import org.hibernate.sql.ast.spi.query.predicate.ComparisonPredicate;
 import org.hibernate.sql.ast.spi.query.predicate.GroupedPredicate;
 import org.hibernate.sql.ast.spi.query.predicate.InListPredicate;
 import org.hibernate.sql.ast.spi.query.predicate.Junction;
+import org.hibernate.sql.ast.spi.query.predicate.LikePredicate;
+import org.hibernate.sql.ast.spi.query.predicate.NegatedPredicate;
+import org.hibernate.sql.ast.spi.query.predicate.NullnessPredicate;
 import org.hibernate.sql.ast.spi.query.predicate.Predicate;
 import org.hibernate.sql.ast.spi.query.select.QueryGroup;
 import org.hibernate.sql.ast.spi.query.select.QueryPart;
@@ -58,12 +72,14 @@ import static org.hibernate.sql.Template.TEMPLATE;
 final class CollectionFetchScrollValidator {
 	private static final Set<String> DETERMINISTIC_FUNCTIONS = Set.of(
 			"abs", "lower", "upper", "length", "character_length", "concat", "substring",
-			"coalesce", "nullif", "mod", "floor", "ceiling", "round", "sqrt", "trim" );
+			"coalesce", "nullif", "mod", "floor", "ceiling", "round", "sqrt", "trim",
+			"cast", "left", "right", "extract", "year", "month", "day", "hour", "minute", "second",
+			"replace", "locate", "position", "str", "power" );
 
 	private CollectionFetchScrollValidator() {
 	}
 
-	static void prepare(SelectStatement statement, String hql) {
+	static void prepare(SelectStatement statement, SqmSelectStatement<?> sqm) {
 		final var results = statement.getDomainResultDescriptors();
 		if ( results.stream().noneMatch( CollectionFetchScrollValidator::hasCollectionFetches ) ) {
 			return;
@@ -78,21 +94,21 @@ final class CollectionFetchScrollValidator {
 		final var firstInitializedResult = results.stream()
 				.filter( CollectionFetchScrollValidator::hasResultInitializer ).findFirst().orElse( null );
 		if ( !(firstInitializedResult instanceof EntityResult<?> entity) ) {
-			throw failure( "the result has no entity key for grouping collection rows", hql );
+			throw failure( "the result has no entity key for grouping collection rows", sqm );
 		}
 		if ( part instanceof QuerySpec spec ) {
-			final var proof = new Proof( spec, entity, hql );
+			final var proof = new Proof( spec, entity, sqm );
 			proof.validateResults( results );
-			proof.order( part, spec.getExplicitSortSpecificationCount() );
+			proof.order( part );
 		}
 		else {
-			prepareGroup( (QueryGroup) part, results, entity, hql );
+			prepareGroup( (QueryGroup) part, results, entity, sqm );
 		}
 	}
 
-	private static void prepareGroup(QueryGroup group, List<DomainResult<?>> results, EntityResult<?> entity, String hql) {
+	private static void prepareGroup(QueryGroup group, List<DomainResult<?>> results, EntityResult<?> entity, SqmSelectStatement<?> sqm) {
 		final var first = group.getFirstQuerySpec();
-		final var proof = new Proof( first, entity, hql );
+		final var proof = new Proof( first, entity, sqm );
 		// A restriction in one branch does not restrict the whole set operation.
 		proof.fixed.clear();
 		proof.stable.retainAll( proof.columnRoles.keySet() );
@@ -100,26 +116,26 @@ final class CollectionFetchScrollValidator {
 		final var dependencies = proof.dependencySignatures();
 		final var signatures = proof.resultSignatures( results );
 		group.visitQuerySpecs( branch -> {
-			final var branchProof = new Proof( branch, entity, hql );
+			final var branchProof = new Proof( branch, entity, sqm );
 			branchProof.validateResults( results );
 			if ( !signatures.equals( branchProof.resultSignatures( results ) )
 					|| !dependencies.equals( branchProof.dependencySignatures() ) ) {
-				throw failure( "set-operation projections differ between branches for the same owner", hql );
+				throw failure( "set-operation projections differ between branches for the same owner", sqm );
 			}
 		} );
-		proof.order( group, group.hasSortSpecifications() ? group.getSortSpecifications().size() : 0 );
+		proof.order( group );
 	}
 
-	private static IllegalQueryOperationException failure(String reason, String hql) {
+	private static IllegalQueryOperationException failure(String reason, SqmSelectStatement<?> sqm) {
 		return new IllegalQueryOperationException(
 				"Cannot stream or scroll this collection-fetch query because " + reason
 						+ ". Order by the complete owner identifier before collection values and select only values "
-						+ "that are constant for each owner, or use getResultList()", hql, null );
+						+ "that are constant for each owner, or use getResultList()", sqm.toHqlString(), null );
 	}
 
 	private static final class Proof {
 		private final QuerySpec spec;
-		private final String hql;
+		private final SqmSelectStatement<?> sqm;
 		private final Map<ColumnKey, ColumnReference> identifier = new LinkedHashMap<>();
 		private final Set<ColumnKey> stable = new HashSet<>();
 		private final Map<ColumnKey, ColumnKey> equivalents = new HashMap<>();
@@ -131,9 +147,9 @@ final class CollectionFetchScrollValidator {
 		private final List<Set<ColumnKey>> uniqueKeys = new ArrayList<>();
 		private final Map<ColumnKey, Object> fixed;
 
-		Proof(QuerySpec spec, EntityResult<?> entity, String hql) {
+		Proof(QuerySpec spec, EntityResult<?> entity, SqmSelectStatement<?> sqm) {
 			this.spec = spec;
-			this.hql = hql;
+			this.sqm = sqm;
 			this.primaryResult = entity;
 			var group = spec.getFromClause().findTableGroup( entity.getNavigablePath() );
 			if ( group == null && spec.getFromClause().getRoots().size() == 1 ) {
@@ -144,12 +160,12 @@ final class CollectionFetchScrollValidator {
 				}
 			}
 			if ( group == null ) {
-				throw failure( "the collection owner cannot be identified", hql );
+				throw failure( "the collection owner cannot be identified", sqm );
 			}
 			final var mapping = entity.getReferencedMappingContainer();
 			columns( group, mapping.getIdentifierMapping() ).forEach( column -> identifier.put( key( column ), column ) );
 			if ( identifier.size() != mapping.getIdentifierMapping().getJdbcTypeCount() ) {
-				throw failure( "the complete owner identifier cannot be resolved", hql );
+				throw failure( "the complete owner identifier cannot be resolved", sqm );
 			}
 			uniqueKeys.add( identifier.keySet() );
 			final var naturalId = mapping.getNaturalIdMapping();
@@ -277,35 +293,47 @@ final class CollectionFetchScrollValidator {
 		}
 
 		void validateResults(List<DomainResult<?>> results) {
-			for ( var result : results ) {
-				if ( !stableResult( result ) ) {
-					throw failure( "a projected value may vary within an owner and would be discarded", hql );
+			for ( int i = 0; i < results.size(); i++ ) {
+				final var problem = resultProblem( results.get( i ) );
+				if ( problem != null ) {
+					final var selections = sqm.getQueryPart().getFirstQuerySpec().getSelectClause().getSelections();
+					final String item = selections.size() == results.size()
+							? " '" + selections.get( i ).getSelectableNode().toHqlString() + "'" : "";
+					throw failure( "projection item " + (i + 1) + item + " " + problem, sqm );
 				}
 			}
 		}
 
-		private boolean stableResult(DomainResult<?> result) {
+		private String resultProblem(DomainResult<?> result) {
 			if ( result instanceof ArgumentDomainResult<?> argument ) {
-				return stableResult( argument.getDomainResult() );
+				return resultProblem( argument.getDomainResult() );
 			}
 			if ( result instanceof DynamicInstantiationResultImpl<?> instantiation ) {
-				return instantiation.getArgumentResults().stream().allMatch( this::stableResult );
+				for ( var argument : instantiation.getArgumentResults() ) {
+					final var problem = resultProblem( argument );
+					if ( problem != null ) {
+						return problem;
+					}
+				}
+				return null;
 			}
 			if ( result instanceof EntityResult<?> entity ) {
 				final var group = spec.getFromClause().findTableGroup( entity.getNavigablePath() );
-				return stableGroups.contains( group ) || group == null && result == primaryResult;
+				return stableGroups.contains( group ) || group == null && result == primaryResult
+						? null : "may vary within an owner and would be discarded";
 			}
 			final var positions = new BitSet();
 			result.collectValueIndexesToCache( positions );
 			for ( var selection : spec.getSelectClause().getSqlSelections() ) {
 				if ( positions.get( selection.getValuesArrayPosition() ) ) {
-					if ( !stableExpression( selection.getExpression() ) ) {
-						return false;
+					final var problem = expressionProblem( selection.getExpression(), Set.of() );
+					if ( problem != null ) {
+						return problem;
 					}
 					positions.clear( selection.getValuesArrayPosition() );
 				}
 			}
-			return positions.isEmpty();
+			return positions.isEmpty() ? null : "cannot be verified: its SQL selection cannot be resolved";
 		}
 
 		List<Object> resultSignatures(List<DomainResult<?>> results) {
@@ -318,7 +346,7 @@ final class CollectionFetchScrollValidator {
 				if ( result instanceof EntityResult<?> entity ) {
 					final var role = groupRoles.get( spec.getFromClause().findTableGroup( entity.getNavigablePath() ) );
 					if ( role == null ) {
-						throw failure( "a set-operation entity projection cannot be resolved", hql );
+						throw failure( "a set-operation entity projection cannot be resolved", sqm );
 					}
 					signatures.add( "entity:" + role );
 					continue;
@@ -329,14 +357,14 @@ final class CollectionFetchScrollValidator {
 					if ( positions.get( selection.getValuesArrayPosition() ) ) {
 						final var signature = expressionSignature( selection.getExpression() );
 						if ( signature == null ) {
-							throw failure( "a set-operation projection cannot be shown constant across branches", hql );
+							throw failure( "a set-operation projection cannot be shown constant across branches", sqm );
 						}
 						signatures.add( signature );
 						positions.clear( selection.getValuesArrayPosition() );
 					}
 				}
 				if ( !positions.isEmpty() ) {
-					throw failure( "a set-operation projection cannot be resolved", hql );
+					throw failure( "a set-operation projection cannot be resolved", sqm );
 				}
 			}
 			return signatures;
@@ -369,7 +397,7 @@ final class CollectionFetchScrollValidator {
 					return List.of( comparison.getOperator(), left, right );
 				}
 			}
-			throw failure( "a set-operation join cannot be shown equivalent across branches", hql );
+			throw failure( "a set-operation join cannot be shown equivalent across branches", sqm );
 		}
 
 		private Object expressionSignature(Expression expression) {
@@ -396,17 +424,22 @@ final class CollectionFetchScrollValidator {
 			return null;
 		}
 
-		void order(QueryPart part, int explicitCount) {
+		void order(QueryPart part) {
 			final var sorts = part.hasSortSpecifications() ? new ArrayList<>( part.getSortSpecifications() ) : new ArrayList<SortSpecification>();
-			if ( explicitCount < 0 ) {
-				explicitCount = sorts.size();
+			int explicitCount = 0;
+			while ( explicitCount < sorts.size() && !sorts.get( explicitCount ).isCollectionOrder() ) {
+				explicitCount++;
 			}
 			final Set<ColumnKey> ordered = new HashSet<>();
 			for ( int i = 0; i < explicitCount && !grouped( ordered ); i++ ) {
 				final var sort = sorts.get( i );
 				for ( var expression : flatten( sort.getSortExpression() ) ) {
-					if ( !stableExpression( expression ) ) {
-						throw failure( "its ordering can interleave rows for different owners", hql );
+					final var problem = expressionProblem( expression, Set.of() );
+					if ( problem != null ) {
+						final var requested = sqm.getQueryPart().getSortSpecifications();
+						final String item = requested.size() == explicitCount
+								? " '" + requested.get( i ).getSortExpression().toHqlString() + "'" : "";
+						throw failure( "ORDER BY item " + (i + 1) + item + " " + problem, sqm );
 					}
 					final var column = plainColumn( expression );
 					if ( column != null && !sort.isIgnoreCase() ) {
@@ -427,7 +460,7 @@ final class CollectionFetchScrollValidator {
 						if ( part instanceof QueryGroup ) {
 							final var selection = spec.getSelectClause().getSqlSelections().stream()
 									.filter( candidate -> entry.getValue().equals( plainColumn( candidate.getExpression() ) ) ).findFirst()
-									.orElseThrow( () -> failure( "the set-operation owner identifier is not selected", hql ) );
+									.orElseThrow( () -> failure( "the set-operation owner identifier is not selected", sqm ) );
 							expression = new SqlSelectionExpression( selection );
 						}
 						tieBreakers.add( new SortSpecification( expression, SortDirection.ASCENDING ) );
@@ -442,29 +475,169 @@ final class CollectionFetchScrollValidator {
 			}
 		}
 
-		private boolean stableExpression(Expression expression) {
+		private String expressionsProblem(Set<String> localAliases, Expression... expressions) {
+			for ( var expression : expressions ) {
+				final var problem = expressionProblem( expression, localAliases );
+				if ( problem != null ) {
+					return problem;
+				}
+			}
+			return null;
+		}
+
+		private String expressionProblem(Expression expression, Set<String> localAliases) {
+			if ( expression == null ) {
+				return null;
+			}
 			expression = unwrap( expression );
 			final var column = plainColumn( expression );
 			if ( column != null ) {
-				return stable.contains( key( column ) );
+				return stable.contains( key( column ) ) || localAliases.contains( column.getQualifier() )
+						? null : "depends on column '" + column.getQualifier() + "." + column.getColumnExpression()
+								+ "', which may vary within an owner";
 			}
-			if ( expression instanceof Literal || expression instanceof JdbcParameter ) {
-				return true;
+			if ( expression instanceof ColumnReference ) {
+				return "cannot be verified: formulas and custom SQL read expressions are not analyzed";
+			}
+			if ( expression instanceof Literal || expression instanceof JdbcParameter
+					|| expression instanceof CastTarget || expression instanceof ExtractUnit ) {
+				return null;
 			}
 			if ( SqlTupleContainer.getSqlTuple( expression ) != null ) {
-				return SqlTupleContainer.getSqlTuple( expression ).getExpressions().stream().allMatch( this::stableExpression );
+				return expressionsProblem( localAliases,
+						SqlTupleContainer.getSqlTuple( expression ).getExpressions().toArray( Expression[]::new ) );
 			}
 			if ( expression instanceof BinaryArithmeticExpression arithmetic ) {
-				return stableExpression( arithmetic.getLeftHandOperand() ) && stableExpression( arithmetic.getRightHandOperand() );
+				return expressionsProblem( localAliases, arithmetic.getLeftHandOperand(), arithmetic.getRightHandOperand() );
 			}
 			if ( expression instanceof UnaryOperation unary ) {
-				return stableExpression( unary.getOperand() );
+				return expressionProblem( unary.getOperand(), localAliases );
 			}
-			if ( expression instanceof FunctionExpression function && DETERMINISTIC_FUNCTIONS.contains( function.getFunctionName() ) ) {
-				return function.getArguments().stream().allMatch( argument -> argument instanceof Expression value && stableExpression( value ) );
+			if ( expression instanceof CaseSearchedExpression searched ) {
+				for ( var fragment : searched.getWhenFragments() ) {
+					final var predicate = predicateProblem( fragment.getPredicate(), localAliases );
+					if ( predicate != null ) {
+						return predicate;
+					}
+					final var result = expressionProblem( fragment.getResult(), localAliases );
+					if ( result != null ) {
+						return result;
+					}
+				}
+				return expressionProblem( searched.getOtherwise(), localAliases );
 			}
-			return false;
+			if ( expression instanceof CaseSimpleExpression simple ) {
+				final var fixture = expressionProblem( simple.getFixture(), localAliases );
+				if ( fixture != null ) {
+					return fixture;
+				}
+				for ( var fragment : simple.getWhenFragments() ) {
+					final var problem = expressionsProblem( localAliases, fragment.getCheckValue(), fragment.getResult() );
+					if ( problem != null ) {
+						return problem;
+					}
+				}
+				return expressionProblem( simple.getOtherwise(), localAliases );
+			}
+			if ( expression instanceof FunctionExpression function ) {
+				if ( !DETERMINISTIC_FUNCTIONS.contains( function.getFunctionName() ) ) {
+					return "cannot be verified: determinism of function '" + function.getFunctionName() + "' is unknown";
+				}
+				for ( var argument : function.getArguments() ) {
+					final var problem = argument instanceof Expression value
+							? expressionProblem( value, localAliases )
+							: "cannot be verified: unsupported argument of function '" + function.getFunctionName() + "'";
+					if ( problem != null ) {
+						return problem;
+					}
+				}
+				return null;
+			}
+			if ( expression instanceof SelectStatement subquery ) {
+				return collectionCountProblem( subquery );
+			}
+			return "cannot be verified: unsupported expression '" + expression.getClass().getSimpleName() + "'";
 		}
+
+		private String predicateProblem(Predicate predicate, Set<String> localAliases) {
+			if ( predicate == null || predicate.isEmpty() ) {
+				return null;
+			}
+			if ( predicate instanceof GroupedPredicate grouped ) {
+				return predicateProblem( grouped.getSubPredicate(), localAliases );
+			}
+			if ( predicate instanceof NegatedPredicate negated ) {
+				return predicateProblem( negated.getPredicate(), localAliases );
+			}
+			if ( predicate instanceof Junction junction ) {
+				for ( var part : junction.getPredicates() ) {
+					final var problem = predicateProblem( part, localAliases );
+					if ( problem != null ) {
+						return problem;
+					}
+				}
+				return null;
+			}
+			if ( predicate instanceof ComparisonPredicate comparison ) {
+				return expressionsProblem( localAliases, comparison.getLeftHandExpression(), comparison.getRightHandExpression() );
+			}
+			if ( predicate instanceof NullnessPredicate nullness ) {
+				return expressionProblem( nullness.getExpression(), localAliases );
+			}
+			if ( predicate instanceof BooleanExpressionPredicate bool ) {
+				return expressionProblem( bool.getExpression(), localAliases );
+			}
+			if ( predicate instanceof BetweenPredicate between ) {
+				return expressionsProblem( localAliases, between.getExpression(), between.getLowerBound(), between.getUpperBound() );
+			}
+			if ( predicate instanceof LikePredicate like ) {
+				return expressionsProblem( localAliases, like.getMatchExpression(), like.getPattern(), like.getEscapeCharacter() );
+			}
+			if ( predicate instanceof InListPredicate inList ) {
+				final var problem = expressionProblem( inList.getTestExpression(), localAliases );
+				return problem != null ? problem
+						: expressionsProblem( localAliases, inList.getListExpressions().toArray( Expression[]::new ) );
+			}
+			return "cannot be verified: unsupported predicate '" + predicate.getClass().getSimpleName() + "'";
+		}
+
+		private String collectionCountProblem(SelectStatement subquery) {
+			// size() is a correlated count, not a row-dependent value from the fetched join.
+			// Prove the count shape and all correlations instead of allowing arbitrary subqueries.
+			final String unsupported = "cannot be verified: unsupported subquery";
+			if ( !(subquery.getQueryPart() instanceof QuerySpec countSpec)
+					|| !subquery.getCteStatements().isEmpty()
+					|| !countSpec.getGroupByClauseExpressions().isEmpty()
+					|| countSpec.getHavingClauseRestrictions() != null
+					|| countSpec.getOffsetClauseExpression() != null || countSpec.getFetchClauseExpression() != null
+					|| countSpec.hasSortSpecifications()
+					|| countSpec.getFromClause().getRoots().size() != 1
+					|| countSpec.getSelectClause().getSqlSelections().size() != 1 ) {
+				return unsupported;
+			}
+			final var selection = countSpec.getSelectClause().getSqlSelections().get( 0 ).getExpression();
+			if ( !(selection instanceof AggregateFunctionExpression count)
+					|| !count.getFunctionName().equals( "count" ) || count.getFilter() != null
+					|| count.getArguments().size() != 1 || !(count.getArguments().get( 0 ) instanceof Star) ) {
+				return unsupported;
+			}
+			final var root = countSpec.getFromClause().getRoots().get( 0 );
+			if ( !(root.getModelPart() instanceof PluralAttributeMapping)
+					|| !root.getTableGroupJoins().isEmpty() || !root.getNestedTableGroupJoins().isEmpty() ) {
+				return unsupported;
+			}
+			final Set<String> localAliases = new HashSet<>();
+			localAliases.add( root.getPrimaryTableReference().getIdentificationVariable() );
+			root.getTableReferenceJoins().forEach( join -> localAliases.add( join.getJoinedTableReference().getIdentificationVariable() ) );
+			for ( var join : root.getTableReferenceJoins() ) {
+				final var problem = predicateProblem( join.getPredicate(), localAliases );
+				if ( problem != null ) {
+					return problem;
+				}
+			}
+			return predicateProblem( countSpec.getWhereClauseRestrictions(), localAliases );
+		}
+
 	}
 
 	private static List<ColumnReference> columns(TableGroup group, ModelPart part) {
@@ -532,6 +705,9 @@ final class CollectionFetchScrollValidator {
 	}
 
 	private static Expression unwrap(Expression expression) {
+		if ( expression instanceof EntityValuedPathInterpretation<?> entity ) {
+			return unwrap( entity.getSqlExpression() );
+		}
 		if ( expression instanceof SqlSelectionExpression selection ) {
 			return unwrap( selection.getSelection().getExpression() );
 		}

@@ -18,6 +18,7 @@ public class SortSpecification implements SqlAstNode {
 	private final SortDirection sortOrder;
 	private final Nulls nullPrecedence;
 	private final boolean ignoreCase;
+	private final boolean collectionOrder;
 	private final int[] sortSelectionIndexes;
 
 	public SortSpecification(Expression sortExpression, SortDirection sortOrder) {
@@ -29,6 +30,11 @@ public class SortSpecification implements SqlAstNode {
 	}
 
 	public SortSpecification(Expression sortExpression, SortDirection sortOrder, Nulls nullPrecedence, boolean ignoreCase) {
+		this( sortExpression, sortOrder, nullPrecedence, ignoreCase, false );
+	}
+
+	private SortSpecification(Expression sortExpression, SortDirection sortOrder, Nulls nullPrecedence,
+			boolean ignoreCase, boolean collectionOrder) {
 		assert sortExpression != null;
 		assert sortOrder != null;
 		assert nullPrecedence != null;
@@ -36,7 +42,23 @@ public class SortSpecification implements SqlAstNode {
 		this.sortOrder = sortOrder;
 		this.nullPrecedence = nullPrecedence;
 		this.ignoreCase = ignoreCase;
+		this.collectionOrder = collectionOrder;
 		this.sortSelectionIndexes = sortSelectionIndexes( sortExpression );
+	}
+
+	/** Mapping-defined collection ordering may be preceded by owner identifier tie-breakers. */
+	public SortSpecification asCollectionOrder() {
+		return new SortSpecification( sortExpression, sortOrder, nullPrecedence, ignoreCase, true );
+	}
+
+	public boolean isCollectionOrder() {
+		return collectionOrder;
+	}
+
+	/** Preserve the origin of the ordering when rewriting its expression. */
+	public SortSpecification withSortExpression(Expression expression) {
+		return expression == sortExpression ? this
+				: new SortSpecification( expression, sortOrder, nullPrecedence, ignoreCase, collectionOrder );
 	}
 
 	private int[] sortSelectionIndexes(Expression expression) {

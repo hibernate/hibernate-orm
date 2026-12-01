@@ -9,6 +9,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import org.hibernate.SharedSessionContract;
 import org.hibernate.annotations.Audited;
+import org.hibernate.audit.AuditStrategy;
 import org.hibernate.cfg.StateManagementSettings;
 import org.hibernate.temporal.spi.ChangesetIdentifierSupplier;
 import org.hibernate.testing.orm.junit.AuditedTest;
@@ -20,6 +21,8 @@ import org.hibernate.testing.orm.junit.Setting;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 @AuditedTest
 @SessionFactory
@@ -35,8 +38,12 @@ class AuditCollectionCustomColumnsTest {
 			assertEquals( "TX_ID", collection.getAuxiliaryColumn( "changesetId" ).getName() );
 			assertEquals( "MOD_TYPE", collection.getAuxiliaryColumn( "modificationType" ).getName() );
 			final var invalidatingChangesetId = collection.getAuxiliaryColumn( "invalidatingChangesetId" );
-			if ( invalidatingChangesetId != null ) {
+			if ( scope.getSessionFactory().getSessionFactoryOptions().getAuditStrategy() == AuditStrategy.VALIDITY ) {
+				assertNotNull( invalidatingChangesetId );
 				assertEquals( "TX_END", invalidatingChangesetId.getName() );
+			}
+			else {
+				assertNull( invalidatingChangesetId );
 			}
 		}
 	}

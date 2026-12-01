@@ -7,17 +7,33 @@ import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import org.hibernate.annotations.Audited;
+import org.hibernate.mapping.Column;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.DomainModelScope;
 import org.junit.jupiter.api.Test;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 
 @DomainModel(annotatedClasses = {
 		AuditCollectionTableMappingTest.Owner.class,
 		AuditCollectionTableMappingTest.PlainOwner.class
 })
 class AuditCollectionTableMappingTest {
+	@Test
+	void keepsEntityAuditTableSeparate(DomainModelScope scope) {
+		final var table = scope.getDomainModel()
+				.getEntityBinding( Owner.class.getName() )
+				.getAuxiliaryTable();
+		assertNotNull( table );
+		assertEquals( "owner_log", table.getName() );
+		assertThat( table.getColumns() )
+				.extracting( Column::getName )
+				.containsExactlyInAnyOrder( "id", "REV", "REVTYPE" );
+	}
+
 	@Test
 	void inheritsAuditNamespace(DomainModelScope scope) {
 		assertTable( scope, Owner.class, "defaults", "default_tags_AUD", "audit_schema", "audit_catalog" );
@@ -43,6 +59,8 @@ class AuditCollectionTableMappingTest {
 		final var table = scope.getDomainModel()
 				.getCollectionBinding( owner.getName() + "." + attribute )
 				.getAuxiliaryTable();
+		assertNotNull( table );
+		assertNotSame( scope.getDomainModel().getEntityBinding( owner.getName() ).getAuxiliaryTable(), table );
 		assertEquals( name, table.getName() );
 		assertEquals( schema, table.getSchema() );
 		assertEquals( catalog, table.getCatalog() );

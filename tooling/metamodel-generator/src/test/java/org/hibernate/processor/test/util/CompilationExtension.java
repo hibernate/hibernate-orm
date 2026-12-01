@@ -151,6 +151,7 @@ public class CompilationExtension
 		options.add( TestUtil.getOutBaseDir( compilationTestInfo.testClass ).getAbsolutePath() );
 		options.add( "-processor" );
 		options.add( HibernateProcessor.class.getName() );
+		options.add( "-Xlint:unchecked" );
 
 		// pass orm files if specified
 		if ( !compilationTestInfo.mappingFiles.isEmpty() ) {

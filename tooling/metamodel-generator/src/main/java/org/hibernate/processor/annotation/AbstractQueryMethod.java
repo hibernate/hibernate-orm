@@ -716,6 +716,11 @@ public abstract class AbstractQueryMethod extends AbstractAnnotatedMethod {
 			if ( !isReactivePaging(containerType)
 					&& ( !returnsVoid() || isReactiveSessionAccess() ) ) {
 				returnResult( declaration );
+				if ( OPTIONAL.equals( containerType ) && isUsingEntityHandler() ) {
+					declaration
+							.append( annotationMetaEntity.staticImport( OPTIONAL, "ofNullable" ) )
+							.append( '(' );
+				}
 			}
 		}
 	}
@@ -1216,9 +1221,12 @@ public abstract class AbstractQueryMethod extends AbstractAnnotatedMethod {
 					endReturnResult( declaration );
 					break;
 				case OPTIONAL:
-					unwrapQuery(declaration, unwrapped);
-					declaration
-							.append(".uniqueResultOptional()");
+					if ( isUsingEntityHandler() ) {
+						declaration.append( ".getSingleResultOrNull())" );
+					}
+					else {
+						declaration.append( ".uniqueResultOptional()" );
+					}
 					endReturnResult( declaration );
 					break;
 				case STREAM:

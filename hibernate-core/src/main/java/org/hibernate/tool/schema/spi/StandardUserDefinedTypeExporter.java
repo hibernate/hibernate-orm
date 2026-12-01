@@ -20,6 +20,7 @@ import org.hibernate.mapping.UserDefinedArrayType;
 import org.hibernate.mapping.UserDefinedObjectType;
 import org.hibernate.mapping.UserDefinedType;
 
+import static org.hibernate.internal.util.StringHelper.isNotBlank;
 import static org.hibernate.SPI.Role.SUPPLY;
 import static org.hibernate.SPI.Role.USE;
 /// Stock exporter for relational [UserDefinedType] definitions.
@@ -99,7 +100,7 @@ public final class StandardUserDefinedTypeExporter implements Exporter<UserDefin
 				}
 				createType.append( col.getQuotedName( dialect ) );
 				createType.append( ' ' ).append( col.getSqlType( metadata ) );
-				if ( col.getComment() != null
+				if ( isNotBlank( col.getComment() )
 						&& commentSupport.placement( CommentTarget.USER_DEFINED_TYPE_COLUMN ) == CommentPlacement.INLINE ) {
 					createType.append( commentSupport.render( new CommentRequest(
 							CommentTarget.USER_DEFINED_TYPE_COLUMN,
@@ -110,7 +111,7 @@ public final class StandardUserDefinedTypeExporter implements Exporter<UserDefin
 			}
 			createType.append( ')' );
 			createType.append( ddlSupport.createTypeExtensions() );
-			if ( userDefinedType.getComment() != null
+			if ( isNotBlank( userDefinedType.getComment() )
 					&& commentSupport.placement( CommentTarget.USER_DEFINED_TYPE ) == CommentPlacement.INLINE ) {
 				createType.append( commentSupport.render( new CommentRequest(
 						CommentTarget.USER_DEFINED_TYPE,
@@ -139,7 +140,7 @@ public final class StandardUserDefinedTypeExporter implements Exporter<UserDefin
 	private void applyComments(UserDefinedObjectType udt, String formattedTypeName, List<String> sqlStrings) {
 		final var support = dialect.getSchemaCommentSupport();
 		final String comment = udt.getComment();
-		if ( comment != null
+		if ( isNotBlank( comment )
 				&& support.placement( CommentTarget.USER_DEFINED_TYPE ) == CommentPlacement.STATEMENT ) {
 			sqlStrings.add( support.render( new CommentRequest(
 					CommentTarget.USER_DEFINED_TYPE,
@@ -150,7 +151,7 @@ public final class StandardUserDefinedTypeExporter implements Exporter<UserDefin
 		if ( support.placement( CommentTarget.USER_DEFINED_TYPE_COLUMN ) == CommentPlacement.STATEMENT ) {
 			for ( var column : udt.getColumns() ) {
 				final String columnComment = column.getComment();
-				if ( columnComment != null ) {
+				if ( isNotBlank( columnComment ) ) {
 					sqlStrings.add( support.render( new CommentRequest(
 							CommentTarget.USER_DEFINED_TYPE_COLUMN,
 							formattedTypeName + '.' + column.getQuotedName( dialect ),

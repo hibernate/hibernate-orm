@@ -63,6 +63,9 @@ public enum StandardSchemaCommentSupport implements SchemaCommentSupport {
 
 	@Override
 	public String render(CommentRequest request) {
+		if ( request.comment().isBlank() ) {
+			return "";
+		}
 		return switch ( placement( request.target() ) ) {
 			case NONE -> "";
 			case INLINE -> inline( request );

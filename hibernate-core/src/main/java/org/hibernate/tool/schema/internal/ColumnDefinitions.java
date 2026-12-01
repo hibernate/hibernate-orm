@@ -21,6 +21,7 @@ import java.math.BigInteger;
 import java.util.Arrays;
 import java.util.Locale;
 
+import static org.hibernate.internal.util.StringHelper.isNotBlank;
 import static java.util.Comparator.comparing;
 import static org.hibernate.internal.util.StringHelper.isNotEmpty;
 import static org.hibernate.type.SqlTypes.ENUM;
@@ -211,7 +212,7 @@ public class ColumnDefinitions {
 
 	private static void appendComment(StringBuilder definition, Column column, Dialect dialect) {
 		final String columnComment = column.getComment();
-		if ( columnComment != null ) {
+		if ( isNotBlank( columnComment ) ) {
 			final var support = dialect.getSchemaCommentSupport();
 			if ( support.placement( CommentTarget.TABLE_COLUMN ) == CommentPlacement.INLINE ) {
 				definition.append( support.render( new CommentRequest(

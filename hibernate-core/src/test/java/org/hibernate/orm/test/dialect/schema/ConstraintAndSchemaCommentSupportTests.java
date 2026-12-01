@@ -68,9 +68,19 @@ class ConstraintAndSchemaCommentSupportTests {
 		for ( var target : CommentTarget.values() ) {
 			assertEquals( CommentPlacement.INLINE, support.placement( target ) );
 			assertEquals( " /* owner's table */", support.render( request( target ) ) );
-			assertEquals( " /*  */", support.render( new CommentRequest( target, "orders", "" ) ) );
 			assertEquals( " /* nested /\\* comment *\\/\nnext line */",
 					support.render( new CommentRequest( target, "orders", "nested /* comment */\nnext line" ) ) );
+		}
+	}
+
+	@Test
+	void omitsBlankCommentsForEveryProfileAndTarget() {
+		for ( var support : List.of( SchemaCommentSupports.none(), SchemaCommentSupports.sqlComment(),
+				SchemaCommentSupports.commentOn(), SchemaCommentSupports.hanaInline(), SchemaCommentSupports.mysqlInline() ) ) {
+			for ( var target : CommentTarget.values() ) {
+				assertEquals( "", support.render( new CommentRequest( target, "orders", "" ) ) );
+				assertEquals( "", support.render( new CommentRequest( target, "orders", " \t\n" ) ) );
+			}
 		}
 	}
 

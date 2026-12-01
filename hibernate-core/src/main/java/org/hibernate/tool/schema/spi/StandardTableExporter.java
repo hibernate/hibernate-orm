@@ -153,7 +153,7 @@ public class StandardTableExporter implements Exporter<Table> {
 
 		createTable.append( extra );
 
-		if ( table.getComment() != null ) {
+		if ( isNotBlank( table.getComment() ) ) {
 			final var commentSupport = dialect.getSchemaCommentSupport();
 			if ( commentSupport.placement( CommentTarget.TABLE ) == CommentPlacement.INLINE ) {
 				createTable.append( commentSupport.render( new CommentRequest(
@@ -205,13 +205,13 @@ public class StandardTableExporter implements Exporter<Table> {
 	private void applyComments(Table table, String formattedTableName, List<String> sqlStrings) {
 		final var support = dialect.getSchemaCommentSupport();
 		final String comment = table.getComment();
-		if ( comment != null && support.placement( CommentTarget.TABLE ) == CommentPlacement.STATEMENT ) {
+		if ( isNotBlank( comment ) && support.placement( CommentTarget.TABLE ) == CommentPlacement.STATEMENT ) {
 			sqlStrings.add( support.render( new CommentRequest( CommentTarget.TABLE, formattedTableName, comment ) ) );
 		}
 		if ( support.placement( CommentTarget.TABLE_COLUMN ) == CommentPlacement.STATEMENT ) {
 			for ( var column : table.getColumns() ) {
 				final String columnComment = column.getComment();
-				if ( columnComment != null ) {
+				if ( isNotBlank( columnComment ) ) {
 					sqlStrings.add( support.render( new CommentRequest(
 							CommentTarget.TABLE_COLUMN,
 							formattedTableName + '.' + column.getQuotedName( dialect ),

@@ -14,6 +14,8 @@ import org.hibernate.boot.model.relational.SqlStringGenerationContext;
 import org.hibernate.dialect.Dialect;
 import org.hibernate.mapping.Column;
 import org.hibernate.mapping.Table;
+import org.hibernate.mapping.UserDefinedObjectType;
+import org.hibernate.tool.schema.spi.StandardUserDefinedTypeExporter;
 import org.hibernate.testing.orm.junit.BaseUnitTest;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.DialectTestSupport;
@@ -109,6 +111,42 @@ class SchemaExporterRenderingTest {
 			assertThat( dialect.getTableExporter().getSqlCreateStrings(
 					table, metadata, new TestContext( dialect )
 			) ).containsExactly( "create table CommentedEntity (id bigint not null /* Column comment */, primary key (id)) /* Table comment */" );
+		}
+	}
+
+	@Test
+	void omitsBlankTableColumnAndTypeComments() {
+		for ( Dialect dialect : java.util.List.of(
+				new SQLiteDialect(), new H2LegacyDialect(), new MySQLLegacyDialect(), new HANALegacyDialect() ) ) {
+			try ( var registry = new StandardServiceRegistryBuilder()
+					.applySetting( AvailableSettings.DIALECT, dialect )
+					.applySetting( AvailableSettings.ALLOW_METADATA_ON_BOOT, false )
+					.build() ) {
+				final var metadata = new MetadataSources( registry )
+						.addAnnotatedClass( CommentedEntity.class )
+						.buildMetadata();
+				final var table = metadata.getEntityBinding( CommentedEntity.class.getName() ).getTable();
+				final var type = new UserDefinedObjectType(
+						"orm", metadata.getDatabase().getDefaultNamespace(), Identifier.toIdentifier( "commented_type" ) );
+				table.setComment( null );
+				for ( var column : table.getColumns() ) {
+					column.setComment( null );
+					type.addColumn( column );
+				}
+				final var context = new TestContext( dialect );
+				final var typeExporter = new StandardUserDefinedTypeExporter( dialect );
+				final var tableSql = dialect.getTableExporter().getSqlCreateStrings( table, metadata, context );
+				final var typeSql = typeExporter.getSqlCreateStrings( type, metadata, context );
+				for ( var comment : java.util.List.of( "", " \t\n" ) ) {
+					table.setComment( comment );
+					type.setComment( comment );
+					table.getColumns().forEach( column -> column.setComment( comment ) );
+					assertThat( dialect.getTableExporter().getSqlCreateStrings( table, metadata, context ) )
+							.containsExactly( tableSql );
+					assertThat( typeExporter.getSqlCreateStrings( type, metadata, context ) )
+							.containsExactly( typeSql );
+				}
+			}
 		}
 	}
 

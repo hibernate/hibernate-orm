@@ -921,7 +921,8 @@ public class EntityInitializerImpl
 				if ( notFoundAction != NotFoundAction.IGNORE ) {
 					final String entityName = getEntityDescriptor().getEntityName();
 					if ( !affectedByFilter ) {
-						throw new FetchNotFoundException( entityName, foreignKeyValue );
+						throw new FetchNotFoundException( entityName, foreignKeyValue,
+								referencedModelPart.getNavigableRole().getFullPath() );
 					}
 				}
 			}

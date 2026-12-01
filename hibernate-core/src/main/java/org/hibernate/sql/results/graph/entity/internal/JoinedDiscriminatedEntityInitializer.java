@@ -211,7 +211,8 @@ public class JoinedDiscriminatedEntityInitializer
 				throw new EntityFilterException( entityName, foreignKeyValue,
 						fetchedPart.getNavigableRole().getFullPath() );
 			}
-			throw new FetchNotFoundException( entityName, foreignKeyValue );
+			throw new FetchNotFoundException( entityName, foreignKeyValue,
+					fetchedPart.getNavigableRole().getFullPath() );
 		}
 	}
 

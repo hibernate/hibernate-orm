@@ -5,6 +5,8 @@ import java.util.function.Supplier;
 
 import org.hibernate.FetchNotFoundException;
 import org.hibernate.Hibernate;
+import org.hibernate.HibernateException;
+import org.hibernate.ObjectNotFoundException;
 import org.hibernate.annotations.NotFoundAction;
 import org.hibernate.engine.spi.EntityHolder;
 import org.hibernate.engine.spi.EntityKey;
@@ -26,6 +28,7 @@ import org.hibernate.sql.results.graph.internal.AbstractInitializer;
 import org.hibernate.sql.results.jdbc.spi.RowProcessingState;
 
 import jakarta.annotation.Nullable;
+import jakarta.persistence.EntityNotFoundException;
 
 import static org.hibernate.internal.log.LoggingHelper.toLoggableString;
 import static org.hibernate.proxy.HibernateProxy.extractLazyInitializer;
@@ -280,16 +283,24 @@ public class EntitySelectFetchInitializer<Data extends EntitySelectFetchInitiali
 		data.setState( State.INITIALIZED );
 		final String entityName = concreteDescriptor.getEntityName();
 
-		final Object instance =
-				withFetchOptions(
-						session,
-						() -> session.internalLoad(
-								entityName,
-								data.entityIdentifier,
-								true,
-								toOneMapping.isInternalLoadNullable() || affectedByFilter
-						)
-				);
+		final Object instance;
+		try {
+			instance = withFetchOptions(
+					session,
+					() -> session.internalLoad(
+							entityName,
+							data.entityIdentifier,
+							true,
+							toOneMapping.isInternalLoadNullable() || affectedByFilter
+					)
+			);
+		}
+		catch (ObjectNotFoundException | EntityNotFoundException e) {
+			e.addSuppressed( new HibernateException(
+					"Could not fetch association '" + toOneMapping.getNavigableRole().getFullPath() + "'"
+			) );
+			throw e;
+		}
 		data.setInstance( instance );
 
 		if ( instance == null ) {
@@ -329,7 +340,8 @@ public class EntitySelectFetchInitializer<Data extends EntitySelectFetchInitiali
 		final var notFoundAction = toOneMapping.getNotFoundAction();
 		if ( notFoundAction != NotFoundAction.IGNORE ) {
 			if ( !affectedByFilter && notFoundAction == NotFoundAction.EXCEPTION ) {
-				throw new FetchNotFoundException( entityName, identifier );
+				throw new FetchNotFoundException( entityName, identifier,
+						toOneMapping.getNavigableRole().getFullPath() );
 			}
 		}
 	}

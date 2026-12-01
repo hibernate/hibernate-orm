@@ -164,7 +164,8 @@ public class EntityDelayedFetchInitializer
 					if ( concreteDescriptor == null ) {
 						// If we find no discriminator, it means there's no entity in the target table
 						if ( !referencedModelPart.isOptional() ) {
-							throw new FetchNotFoundException( entityPersister.getEntityName(), data.entityIdentifier );
+							throw new FetchNotFoundException( entityPersister.getEntityName(), data.entityIdentifier,
+									referencedModelPart.getNavigableRole().getFullPath() );
 						}
 						data.setInstance( null );
 						data.setState( State.MISSING );

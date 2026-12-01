@@ -49,7 +49,7 @@ public class SqmPathRegistryImpl implements SqmPathRegistry {
 	}
 
 	private String handleAliasCaseSensitivity(String alias) {
-		return jpaCompliance.isJpaQueryComplianceEnabled()
+		return alias != null && jpaCompliance.isJpaQueryComplianceEnabled()
 				? alias.toLowerCase( Locale.getDefault() )
 				: alias;
 	}
@@ -344,7 +344,7 @@ public class SqmPathRegistryImpl implements SqmPathRegistry {
 		final String aliasToUse = handleAliasCaseSensitivity( alias );
 		for ( int i = 0; i < simpleSelectionNodes.size(); i++ ) {
 			final var node = simpleSelectionNodes.get( i );
-			if ( aliasToUse.equals( node.getAlias() ) ) {
+			if ( aliasToUse.equals( handleAliasCaseSensitivity( node.getAlias() ) ) ) {
 				return node;
 			}
 		}
@@ -358,7 +358,7 @@ public class SqmPathRegistryImpl implements SqmPathRegistry {
 			// NOTE: 1-based
 			for ( int i = 0; i < simpleSelectionNodes.size(); i++ ) {
 				final var node = simpleSelectionNodes.get( i );
-				if ( aliasToUse.equals( node.getAlias() ) ) {
+				if ( aliasToUse.equals( handleAliasCaseSensitivity( node.getAlias() ) ) ) {
 					return i + 1;
 				}
 			}

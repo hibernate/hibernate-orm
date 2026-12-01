@@ -793,6 +793,8 @@ public class SqlTypes {
 	 */
 	public static boolean isCharacterOrClobType(int typeCode) {
 		switch (typeCode) {
+			case LONG32VARCHAR:
+			case LONG32NVARCHAR:
 			case Types.CHAR:
 			case Types.VARCHAR:
 			case Types.LONGVARCHAR:

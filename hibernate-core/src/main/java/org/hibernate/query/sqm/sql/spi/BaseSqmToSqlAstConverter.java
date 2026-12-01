@@ -454,6 +454,7 @@ import static org.hibernate.query.sqm.internal.SqmMappingModelHelper.resolveMapp
 import static org.hibernate.query.sqm.internal.SqmUtil.canUseForeignKey;
 import static org.hibernate.query.sqm.internal.SqmUtil.hasRestrictedTarget;
 import static org.hibernate.query.sqm.internal.SqmUtil.isFkOptimizationAllowed;
+import static org.hibernate.query.sqm.internal.SqmUtil.isEntityResult;
 import static org.hibernate.query.sqm.sql.spi.AggregateColumnAssignmentHandler.forEntityDescriptor;
 import static org.hibernate.sql.ast.internal.TableGroupJoinHelper.determineJoinForPredicateApply;
 import static org.hibernate.sql.ast.spi.query.SqlAstTreeHelper.combinePredicates;
@@ -513,6 +514,7 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 	private boolean containsCollectionFetches;
 	private final Set<TableGroup> profileCollectionFetches = new HashSet<>();
 	private final boolean preserveQueryRows;
+	private final boolean entityResult;
 	private boolean trackSelectionsForGroup;
 	private SyntheticTableGroupDescriptor syntheticTableGroupDescriptor;
 
@@ -568,7 +570,12 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 		this.deduplicateSelectionItems = request.deduplicateSelectionItems();
 
 		if ( statement instanceof SqmSelectStatement<?> selectStatement ) {
-			preserveQueryRows = shouldPreserveQueryRows( selectStatement, request );
+			entityResult = isEntityResult(
+					selectStatement,
+					request.resultType(),
+					request.queryOptions()
+			);
+			preserveQueryRows = shouldPreserveQueryRows( selectStatement );
 			// NOTE: note the difference here between `JpaSelection#getSelectionItems`
 			//		and `SqmSelectClause#getSelections`.
 			//
@@ -598,6 +605,7 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 		}
 		else {
 			this.domainResults = null;
+			entityResult = false;
 			preserveQueryRows = false;
 			this.entityGraphTraversalState = null;
 		}
@@ -616,22 +624,11 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 		this.domainModel = creationContext.getMappingMetamodel();
 	}
 
-	private boolean shouldPreserveQueryRows(
-			SqmSelectStatement<?> selectStatement, SqmTranslationRequest<?> request) {
-		final var selections = selectStatement.getQueryPart().getFirstQuerySpec().getSelectClause().getSelections();
-		final var selectedType = selections.size() == 1
-				? selections.get( 0 ).getSelectableNode().getJavaTypeIfKnown()
-				: null;
-		final var resultType = request.resultType();
-		// Explicit collection fetches retain their existing result and pagination semantics.
-		return !selectStatement.containsCollectionFetches()
+	private boolean shouldPreserveQueryRows(SqmSelectStatement<?> selectStatement) {
+		return !selectStatement.containsCollectionFetches() && !entityResult
 				&& ( getDialect().getWindowFunctionSupport().supports( WindowFunctionSupport.Feature.WINDOW_FUNCTIONS )
 						|| creationContext.getSessionFactory().getQueryEngine().getSqmFunctionRegistry()
-								.findFunctionDescriptor( "rownum" ) != null )
-				&& ( selectedType == null || creationContext.getMappingMetamodel().findEntityDescriptor( selectedType ) == null
-						|| request.queryOptions().getTupleTransformer() != null
-						|| resultType != null && resultType != Object.class
-								&& creationContext.getMappingMetamodel().findEntityDescriptor( resultType ) == null );
+								.findFunctionDescriptor( "rownum" ) != null );
 	}
 
 	private SessionFactoryImplementor getSessionFactory() {
@@ -2239,6 +2236,10 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 
 	private boolean canPushPaginationDown(SqmQueryPart<?> sqmQueryPart, QuerySpec sqlQuerySpec) {
 		if ( queryOptions.isLimitInMemoryEnabled() == TRUE ) {
+			return false;
+		}
+		else if ( !entityResult && !needsResultRowIdentifier() ) {
+			// An owner limit does not limit tuple or transformed result rows.
 			return false;
 		}
 		else if ( !getDialect().getSubquerySupport().supports( OFFSET ) ) {

@@ -17,6 +17,11 @@ public class DelegatingDomainQueryExecutionContext implements DomainQueryExecuti
 	}
 
 	@Override
+	public Class<?> getResultType() {
+		return delegate.getResultType();
+	}
+
+	@Override
 	public QueryOptions getQueryOptions() {
 		return delegate.getQueryOptions();
 	}

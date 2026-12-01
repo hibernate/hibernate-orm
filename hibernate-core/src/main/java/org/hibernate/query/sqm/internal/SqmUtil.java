@@ -44,6 +44,7 @@ import org.hibernate.query.QueryTypeMismatchException;
 import org.hibernate.query.SemanticException;
 import org.hibernate.query.criteria.JpaRoot;
 import org.hibernate.query.restriction.Restriction;
+import org.hibernate.query.spi.QueryOptions;
 import org.hibernate.query.spi.QueryParameterBinding;
 import org.hibernate.query.spi.QueryParameterBindings;
 import org.hibernate.query.spi.QueryParameterImplementor;
@@ -59,6 +60,7 @@ import org.hibernate.query.sqm.tree.spi.SqmJoinType;
 import org.hibernate.query.sqm.tree.spi.SqmStatement;
 import org.hibernate.query.sqm.tree.spi.delete.SqmDeleteStatement;
 import org.hibernate.query.sqm.tree.spi.domain.SqmPath;
+import org.hibernate.query.sqm.tree.spi.domain.SqmPolymorphicRootDescriptor;
 import org.hibernate.query.sqm.tree.spi.domain.SqmSingularJoin;
 import org.hibernate.query.sqm.tree.spi.expression.JpaCriteriaParameter;
 import org.hibernate.query.sqm.tree.spi.expression.SqmAliasedNodeRef;
@@ -121,6 +123,25 @@ import static org.hibernate.query.sqm.tree.spi.jpa.ParameterCollector.collectPar
  * @author Steve Ebersole
  */
 public class SqmUtil {
+	public static boolean isEntityResult(
+			SqmSelectStatement<?> statement,
+			Class<?> resultType,
+			QueryOptions options
+	) {
+		final var querySpec = statement.getQueryPart().getFirstQuerySpec();
+		final var selections = querySpec.getSelectClause().getSelections();
+		if ( selections.size() > 1 || options.getTupleTransformer() != null ) {
+			return false;
+		}
+		final var selection = selections.isEmpty()
+				? querySpec.getImplicitSelection()
+				: selections.get( 0 ).getSelectableNode();
+		return selection instanceof SqmPath<?> path
+				&& path.getNodeType() instanceof EntityDomainType<?> entityType
+				&& !(entityType instanceof SqmPolymorphicRootDescriptor<?>)
+				&& (resultType == null || resultType.isAssignableFrom( entityType.getJavaType() ));
+	}
+
 	private SqmUtil() {
 	}
 

@@ -75,6 +75,7 @@ public class ConcreteSqmSelectQueryPlan<R> implements SelectQueryPlan<R> {
 	private final SqmInterpreter<ScrollableResults<R>, ScrollMode> scrollInterpreter;
 
 	private volatile CacheableSqmInterpretation<SelectStatement, JdbcSelect> cacheableSqmInterpretation;
+	private volatile CacheableSqmInterpretation<SelectStatement, JdbcSelect> cacheableScrollSqmInterpretation;
 
 	public ConcreteSqmSelectQueryPlan(
 			SqmSelectStatement<?> sqm,
@@ -164,8 +165,13 @@ public class ConcreteSqmSelectQueryPlan<R> implements SelectQueryPlan<R> {
 
 		scrollInterpreter =
 				(scrollMode, executionContext, sqmInterpretation, jdbcParameterBindings, skipPreFlush) -> {
+			if ( sqmInterpretation.requiresListForScroll()
+					|| executionContext.getQueryOptions().getResultListTransformer() != null
+						&& containsCollectionFetches( sqmInterpretation.statement() ) ) {
+				return null;
+			}
 			final var session = executionContext.getSession();
-					final var options = executionContext.getQueryOptions();
+			final var options = executionContext.getQueryOptions();
 			final var jdbcSelect = sqmInterpretation.jdbcOperation();
 			try {
 				session.autoFlushIfRequired( jdbcSelect.getAffectedTableNames(), skipPreFlush );
@@ -448,17 +454,17 @@ public class ConcreteSqmSelectQueryPlan<R> implements SelectQueryPlan<R> {
 		// We will verify during throughput testing whether
 		// this is an issue and consider changes then.
 
-		var localCopy = cacheableSqmInterpretation;
+		var localCopy = getCacheableInterpretation( queryOptions );
 		JdbcParameterBindings jdbcParameterBindings = null;
 
 		if ( localCopy == null || !localCopy.matches( executionContext.getQueryParameterBindings() ) ) {
 			synchronized ( this ) {
-				localCopy = cacheableSqmInterpretation;
+				localCopy = getCacheableInterpretation( queryOptions );
 				if ( localCopy == null || !localCopy.matches( executionContext.getQueryParameterBindings() ) ) {
 					final MutableObject<JdbcParameterBindings> mutableValue = new MutableObject<>();
 					localCopy = buildInterpretation( sqm, domainParameterXref, executionContext, mutableValue );
 					jdbcParameterBindings = mutableValue.get();
-					cacheableSqmInterpretation = localCopy;
+					setCacheableInterpretation( queryOptions, localCopy );
 				}
 				else {
 					// If the translation depends on parameter bindings or it isn't compatible with the current query options,
@@ -473,7 +479,7 @@ public class ConcreteSqmSelectQueryPlan<R> implements SelectQueryPlan<R> {
 						final MutableObject<JdbcParameterBindings> mutableValue = new MutableObject<>();
 						localCopy = buildInterpretation( sqm, domainParameterXref, executionContext, mutableValue );
 						jdbcParameterBindings = mutableValue.get();
-						cacheableSqmInterpretation = localCopy;
+						setCacheableInterpretation( queryOptions, localCopy );
 					}
 				}
 			}
@@ -491,7 +497,7 @@ public class ConcreteSqmSelectQueryPlan<R> implements SelectQueryPlan<R> {
 				final MutableObject<JdbcParameterBindings> mutableValue = new MutableObject<>();
 				localCopy = buildInterpretation( sqm, domainParameterXref, executionContext, mutableValue );
 				jdbcParameterBindings = mutableValue.get();
-				cacheableSqmInterpretation = localCopy;
+				setCacheableInterpretation( queryOptions, localCopy );
 			}
 		}
 
@@ -500,6 +506,22 @@ public class ConcreteSqmSelectQueryPlan<R> implements SelectQueryPlan<R> {
 		}
 
 		return interpreter.interpret( context, executionContext, localCopy, jdbcParameterBindings, preFlushed );
+	}
+
+	private CacheableSqmInterpretation<SelectStatement, JdbcSelect> getCacheableInterpretation(QueryOptions options) {
+		return options.isScrollExecution() ? cacheableScrollSqmInterpretation : cacheableSqmInterpretation;
+	}
+
+	private void setCacheableInterpretation(
+			QueryOptions options,
+			CacheableSqmInterpretation<SelectStatement, JdbcSelect> interpretation
+	) {
+		if ( options.isScrollExecution() ) {
+			cacheableScrollSqmInterpretation = interpretation;
+		}
+		else {
+			cacheableSqmInterpretation = interpretation;
+		}
 	}
 
 	// For Hibernate Reactive
@@ -549,6 +571,8 @@ public class ConcreteSqmSelectQueryPlan<R> implements SelectQueryPlan<R> {
 								)
 						);
 		final var sqmInterpretation = sqmTranslator.translate();
+		final boolean requiresListForScroll = queryOptions.isScrollExecution()
+				&& !CollectionFetchScrollValidator.prepare( sqmInterpretation, sqm, executionContext );
 
 		final var selectTranslator =
 				sessionFactory.getJdbcServices().getJdbcEnvironment()
@@ -577,7 +601,8 @@ public class ConcreteSqmSelectQueryPlan<R> implements SelectQueryPlan<R> {
 				selectTranslator.translate( jdbcParameterBindings, queryOptions ),
 				jdbcParamsXref,
 				sqmInterpretation.getSqmParameterMappingModelTypeResolutions(),
-				domainParameterXref
+				domainParameterXref,
+				requiresListForScroll
 		);
 	}
 

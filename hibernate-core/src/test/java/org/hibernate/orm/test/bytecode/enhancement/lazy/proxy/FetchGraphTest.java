@@ -18,6 +18,7 @@ import org.hibernate.stat.spi.StatisticsImplementor;
 import org.hibernate.testing.bytecode.enhancement.EnhancementOptions;
 import org.hibernate.testing.bytecode.enhancement.extension.BytecodeEnhanced;
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.SessionFactory;
@@ -298,6 +299,7 @@ public class FetchGraphTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-16588")
 	public void testFetchingScroll2(SessionFactoryScope scope) {
 		final StatisticsImplementor stats = scope.getSessionFactory().getStatistics();
 		stats.clear();
@@ -318,6 +320,8 @@ public class FetchGraphTest {
 							"join fetch d.g";
 
 					var query = session.createQuery( qry, Object[].class );
+					var expected = query.getResultList();
+					assertThat( expected.size(), is( 2 ) );
 					try (ScrollableResults<Object[]> scrollableResults = query.scroll()) {
 						int i = 0;
 						while ( scrollableResults.next() ) {
@@ -327,7 +331,7 @@ public class FetchGraphTest {
 							assertThat( dEntity.getBs().size(), is( 2 ) );
 							assertThat( result[1], is( "bla" ) );
 						}
-						assertThat( i, is( 1 ) );
+						assertThat( i, is( expected.size() ) );
 					}
 				}
 		);

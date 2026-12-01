@@ -1,7 +1,9 @@
 package org.hibernate.orm.test.pagination;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Entity;
@@ -11,7 +13,10 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 
+import org.hibernate.Hibernate;
 import org.hibernate.ScrollMode;
+import org.hibernate.HibernateException;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.cfg.QuerySettings;
 import org.hibernate.graph.GraphSemantic;
 import org.hibernate.jpa.HibernateHints;
@@ -27,11 +32,14 @@ import org.hibernate.testing.orm.junit.Setting;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
  * Pagination of a fetch join over a many-valued association must apply the
@@ -51,7 +59,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 		CollectionFetchPaginationTest.Book.class,
 		CollectionFetchPaginationTest.Author.class,
 		CollectionFetchPaginationTest.Publisher.class
-})
+}, xmlMappings = "org/hibernate/orm/test/entitymode/map/basic/ProductLine.orm.xml")
 @ServiceRegistry(settings = @Setting(
 		name = QuerySettings.FAIL_ON_PAGINATION_OVER_COLLECTION_FETCH,
 		value = "true"
@@ -74,6 +82,20 @@ public class CollectionFetchPaginationTest {
 					b.addAuthor( new Author( i * 10L + j, "Author " + i + "/" + j ) );
 				}
 				s.persist( b );
+			}
+			for ( int i = 0; i < 2; i++ ) {
+				var productLine = new HashMap<String, Object>();
+				productLine.put( "description", "Line " + i );
+				var models = new ArrayList<Map<String, Object>>();
+				productLine.put( "models", models );
+				for ( int j = 0; j < 3; j++ ) {
+					var model = new HashMap<String, Object>();
+					model.put( "name", "Model " + i + "/" + j );
+					model.put( "description", "Description " + j );
+					model.put( "productLine", productLine );
+					models.add( model );
+				}
+				s.persist( "ProductLine", productLine );
 			}
 			// Two extra books with no authors — used by innerFetchJoin* tests to
 			// verify that 'inner join fetch' filters them out even after pagination
@@ -108,6 +130,63 @@ public class CollectionFetchPaginationTest {
 			assertEquals( 1, sql.getSqlQueries().size() );
 			// limit must be inside a derived table, not on the outer fetch join
 			assertTrue( sql.getSqlQueries().get( 0 ).toLowerCase().contains( "from (select" ) );
+		} );
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = { false, true })
+	@Jira("https://hibernate.atlassian.net/browse/HHH-16588")
+	void implicitRootSelectionWithCollectionFetch(boolean stream, SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			var builder = session.getCriteriaBuilder();
+			var criteria = builder.createQuery( Book.class );
+			var root = criteria.from( Book.class );
+			root.fetch( "authors" );
+			criteria.orderBy( builder.asc( root.get( "isbn" ) ) );
+			var query = session.createSelectionQuery( criteria ).setMaxResults( 1 );
+			var sql = scope.getCollectingStatementObserver();
+			for ( int first = 0; first < 2; first++ ) {
+				session.clear();
+				sql.clear();
+				query.setFirstResult( first );
+				try ( var results = stream ? query.getResultStream() : query.getResultList().stream() ) {
+					var books = results.toList();
+					assertEquals( 1, books.size() );
+					assertEquals( "isbn-" + first, books.get( 0 ).getIsbn() );
+					assertTrue( Hibernate.isInitialized( books.get( 0 ).getAuthors() ) );
+					assertEquals( 3, books.get( 0 ).getAuthors().size() );
+				}
+				assertEquals( 1, sql.getSqlQueries().size() );
+				assertTrue( sql.getSqlQueries().get( 0 ).toLowerCase().contains( "from (select" ) );
+			}
+		} );
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = { false, true })
+	@Jira("https://hibernate.atlassian.net/browse/HHH-16588")
+	void dynamicMapSelectionWithCollectionFetch(boolean stream, SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			var query = session.createQuery(
+					"from ProductLine pl join fetch pl.models order by pl.description",
+					Map.class
+			).setMaxResults( 1 );
+			var sql = scope.getCollectingStatementObserver();
+			for ( int first = 0; first < 2; first++ ) {
+				session.clear();
+				sql.clear();
+				query.setFirstResult( first );
+				try ( var results = stream ? query.getResultStream() : query.getResultList().stream() ) {
+					var lines = results.toList();
+					assertEquals( 1, lines.size() );
+					assertEquals( "Line " + first, lines.get( 0 ).get( "description" ) );
+					var models = (List<?>) lines.get( 0 ).get( "models" );
+					assertTrue( Hibernate.isInitialized( models ) );
+					assertEquals( 3, models.size() );
+				}
+				assertEquals( 1, sql.getSqlQueries().size() );
+				assertTrue( sql.getSqlQueries().get( 0 ).toLowerCase().contains( "from (select" ) );
+			}
 		} );
 	}
 
@@ -351,29 +430,29 @@ public class CollectionFetchPaginationTest {
 	}
 
 	@Test
-	void fetchJoinWithCollectionOrderMaxResultsAsStream(SessionFactoryScope scope) {
+	@Jira("https://hibernate.atlassian.net/browse/HHH-16588")
+	void fetchJoinWithCollectionOrderMaxResultsAsStreamMaterializes(SessionFactoryScope scope) {
 		final CollectingStatementObserver sql = scope.getCollectingStatementObserver();
 		scope.inTransaction( s -> {
 			sql.clear();
-
-			final List<Book> books;
-			try ( var stream = s.createSelectionQuery(
+			var query = s.createSelectionQuery(
 					"from Book b left join fetch b.authors a where b.isbn like 'isbn-%' "
-					+ "order by a.name desc, b.title",
+							+ "order by a.name desc, b.title",
 					Book.class
-			).setMaxResults( 2 ).getResultStream() ) {
-				books = stream.distinct().toList();
+			).setMaxResults( 2 );
+			// The fallback honors the same explicit pagination policy as list execution.
+			assertThrows( HibernateException.class, query::getResultList );
+			assertThrows( HibernateException.class, query::getResultStream );
+			try ( var stream = query.setHint( HibernateHints.HINT_LIMIT_IN_MEMORY, true ).getResultStream() ) {
+				var books = stream.toList();
+				assertEquals( 2, books.size() );
+				assertEquals( "isbn-4", books.get( 0 ).getIsbn() );
+				assertEquals( "isbn-3", books.get( 1 ).getIsbn() );
+				for ( var book : books ) {
+					assertEquals( 3, book.getAuthors().size() );
+				}
 			}
-
-			assertEquals( 2, books.size() );
-			assertEquals( "isbn-4", books.get( 0 ).getIsbn() );
-			assertEquals( "isbn-3", books.get( 1 ).getIsbn() );
-			for ( Book b : books ) {
-				assertEquals( 3, b.getAuthors().size() );
-			}
-
-			// the limit can't be applied in this case, because the order by clause is weird
-			assertFalse( sql.getSqlQueries().get( 0 ).toLowerCase().contains( "from (select" ) );
+			assertEquals( 1, sql.getSqlQueries().size() );
 		} );
 	}
 
@@ -444,12 +523,11 @@ public class CollectionFetchPaginationTest {
 	}
 
 	/**
-	 * Two root entities, paginated. Both roots end up in the inner derived
-	 * table; {@code Publisher}'s columns are absorbed (renamed in the column
-	 * list) and the outer's references to {@code p1_0.*} are rewritten to use
-	 * the derived table.
+	 * Tuple results retain duplicates, so pagination must count result rows
+	 * while still initializing the complete fetched collections.
 	 */
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-16588")
 	void fetchJoinWithMultipleRoots(SessionFactoryScope scope) {
 		final CollectingStatementObserver sql = scope.getCollectingStatementObserver();
 		scope.inTransaction( s -> {
@@ -461,21 +539,24 @@ public class CollectionFetchPaginationTest {
 					"select b, p from Book b left join fetch b.authors, Publisher p "
 							+ "where b.publisher = p order by b.isbn",
 					BookPublisher.class
-			).setMaxResults( 2 ).list()
-					.stream().distinct().toList();
+			).setHint( HibernateHints.HINT_LIMIT_IN_MEMORY, true ).setMaxResults( 2 ).list();
 
 			assertEquals( 2, rows.size() );
 			assertEquals( "isbn-0", rows.get( 0 ).book().getIsbn() );
-			assertEquals( "isbn-1", rows.get( 1 ).book().getIsbn() );
+			assertEquals( "isbn-0", rows.get( 1 ).book().getIsbn() );
 			assertEquals( "Acme", rows.get( 0 ).publisher().getName() );
-			assertEquals( "Zenith", rows.get( 1 ).publisher().getName() );
+			assertEquals( "Acme", rows.get( 1 ).publisher().getName() );
 
-			final String generated = sql.getSqlQueries().get( 0 ).toLowerCase();
-			assertTrue( generated.contains( "from (select" ) );
+			for ( var row : rows ) {
+				assertEquals( 3, row.book().getAuthors().size() );
+			}
+			assertEquals( 1, sql.getSqlQueries().size() );
+			assertFalse( sql.getSqlQueries().get( 0 ).toLowerCase().contains( "from (select" ) );
 		} );
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-16588")
 	void fetchJoinWithMultipleRootsAndPositionalOrderBy(SessionFactoryScope scope) {
 		final CollectingStatementObserver sql = scope.getCollectingStatementObserver();
 		scope.inTransaction( s -> {
@@ -487,21 +568,24 @@ public class CollectionFetchPaginationTest {
 							"select b, p.name from Book b left join fetch b.authors, Publisher p "
 							+ "where b.publisher = p order by 2, b.isbn",
 							BookPublisherName.class
-					).setMaxResults( 2 ).list()
-					.stream().distinct().toList();
+					).setHint( HibernateHints.HINT_LIMIT_IN_MEMORY, true ).setMaxResults( 2 ).list();
 
 			assertEquals( 2, rows.size() );
 			assertEquals( "isbn-0", rows.get( 0 ).book().getIsbn() );
-			assertEquals( "isbn-2", rows.get( 1 ).book().getIsbn() );
+			assertEquals( "isbn-0", rows.get( 1 ).book().getIsbn() );
 			assertEquals( "Acme", rows.get( 0 ).publisherName() );
 			assertEquals( "Acme", rows.get( 1 ).publisherName() );
 
-			final String generated = sql.getSqlQueries().get( 0 ).toLowerCase();
-			assertTrue( generated.contains( "from (select" ) );
+			for ( var row : rows ) {
+				assertEquals( 3, row.book().getAuthors().size() );
+			}
+			assertEquals( 1, sql.getSqlQueries().size() );
+			assertFalse( sql.getSqlQueries().get( 0 ).toLowerCase().contains( "from (select" ) );
 		} );
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-16588")
 	void fetchJoinWithMultipleRootsAndPositionalExpressionOrderBy(SessionFactoryScope scope) {
 		final CollectingStatementObserver sql = scope.getCollectingStatementObserver();
 		scope.inTransaction( s -> {
@@ -513,17 +597,19 @@ public class CollectionFetchPaginationTest {
 							"select b, lower(p.name) from Book b left join fetch b.authors, Publisher p "
 							+ "where b.publisher = p order by 2, b.isbn",
 							BookPublisherName.class
-					).setMaxResults( 2 ).list()
-					.stream().distinct().toList();
+					).setHint( HibernateHints.HINT_LIMIT_IN_MEMORY, true ).setMaxResults( 2 ).list();
 
 			assertEquals( 2, rows.size() );
 			assertEquals( "isbn-0", rows.get( 0 ).book().getIsbn() );
-			assertEquals( "isbn-2", rows.get( 1 ).book().getIsbn() );
+			assertEquals( "isbn-0", rows.get( 1 ).book().getIsbn() );
 			assertEquals( "acme", rows.get( 0 ).publisherName() );
 			assertEquals( "acme", rows.get( 1 ).publisherName() );
 
-			final String generated = sql.getSqlQueries().get( 0 ).toLowerCase();
-			assertTrue( generated.contains( "from (select" ) );
+			for ( var row : rows ) {
+				assertEquals( 3, row.book().getAuthors().size() );
+			}
+			assertEquals( 1, sql.getSqlQueries().size() );
+			assertFalse( sql.getSqlQueries().get( 0 ).toLowerCase().contains( "from (select" ) );
 		} );
 	}
 
@@ -565,11 +651,11 @@ public class CollectionFetchPaginationTest {
 	}
 
 	/**
-	 * Non-fetch association join {@code join b.publisher p} alongside a plural
-	 * fetch. The publisher is only used as a filter (not loaded), so it stays
-	 * inside the inner derived table while the authors fetch moves to the outer.
+	 * Selecting both joined entities produces tuple rows, including duplicates.
+	 * The limit applies to those rows after the collections are initialized.
 	 */
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-16588")
 	void nonFetchJoinPlusFetchJoin2(SessionFactoryScope scope) {
 		final CollectingStatementObserver sql = scope.getCollectingStatementObserver();
 		scope.inTransaction( s -> {
@@ -581,28 +667,19 @@ public class CollectionFetchPaginationTest {
 					"select b, p from Book b join b.publisher p left join fetch b.authors "
 					+ "where p.name = 'Acme' order by b.isbn",
 					BookPublisher.class
-			).setMaxResults( 2 ).list()
-					.stream().distinct().toList();
+			).setHint( HibernateHints.HINT_LIMIT_IN_MEMORY, true ).setMaxResults( 2 ).list();
 
 			assertEquals( 2, books.size() );
 			assertEquals( "isbn-0", books.get( 0 ).book().getIsbn() );
-			assertEquals( "isbn-2", books.get( 1 ).book().getIsbn() );
-			for ( var b : books ) {
-				assertEquals( 3, b.book().getAuthors().size() );
-			}
+			assertEquals( "isbn-0", books.get( 1 ).book().getIsbn() );
 			assertEquals( "Acme", books.get( 0 ).publisher().getName() );
 			assertEquals( "Acme", books.get( 1 ).publisher().getName() );
 
-			final String generated = sql.getSqlQueries().get( 0 ).toLowerCase();
-			assertTrue( generated.contains( "from (select" ) );
-			// The non-fetch publisher join must remain inside the derived table —
-			// the outer query refers to it only via the WHERE predicate which moved
-			// down to the inner.
-			final int derivedClose = generated.indexOf( ')' );
-			final String inner = generated.substring( 0, derivedClose );
-			final String outer = generated.substring( derivedClose );
-			assertTrue( inner.contains( "publisher" ) );
-			assertTrue( outer.contains( "author" ) );
+			for ( var row : books ) {
+				assertEquals( 3, row.book().getAuthors().size() );
+			}
+			assertEquals( 1, sql.getSqlQueries().size() );
+			assertFalse( sql.getSqlQueries().get( 0 ).toLowerCase().contains( "from (select" ) );
 		} );
 	}
 

@@ -21,7 +21,26 @@ public record CacheableSqmInterpretation<S extends Statement, J extends JdbcOper
 		J jdbcOperation,
 		Map<QueryParameterImplementor<?>, Map<SqmParameter<?>, List<JdbcParametersList>>> jdbcParamsXref,
 		Map<SqmParameter<?>, MappingModelExpressible<?>> sqmParameterMappingModelTypes,
-		@Nullable DomainParameterXref domainParameterXref) {
+		@Nullable DomainParameterXref domainParameterXref,
+		boolean requiresListForScroll
+) {
+
+	public CacheableSqmInterpretation(
+			S statement,
+			J jdbcOperation,
+			Map<QueryParameterImplementor<?>, Map<SqmParameter<?>, List<JdbcParametersList>>> jdbcParamsXref,
+			Map<SqmParameter<?>, MappingModelExpressible<?>> sqmParameterMappingModelTypes,
+			@Nullable DomainParameterXref domainParameterXref
+	) {
+		this(
+				statement,
+				jdbcOperation,
+				jdbcParamsXref,
+				sqmParameterMappingModelTypes,
+				domainParameterXref,
+				false
+		);
+	}
 
 	public CacheableSqmInterpretation(
 			S statement, J jdbcOperation,

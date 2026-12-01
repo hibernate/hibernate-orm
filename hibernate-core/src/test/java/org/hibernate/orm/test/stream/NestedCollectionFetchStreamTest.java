@@ -73,16 +73,22 @@ public class NestedCollectionFetchStreamTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-16588")
 	public void testExplicitNestedCollection(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
-			try (final Stream<Tuple> stream = session.createQuery(
+			var query = session.createQuery(
 					"select a, b from EntityA a left join fetch a.b b left join fetch b.c c",
 					Tuple.class
-			).getResultStream()) {
-				final List<Tuple> list = stream.collect( Collectors.toList() );
-				assertThat( list ).hasSize( 1 );
-				assertThat( list.get( 0 ).get( 1, EntityB.class ) ).isNotNull();
-				assertThat( list.get( 0 ).get( 1, EntityB.class ).getC() ).hasSize( 3 );
+			);
+			var expected = query.getResultList();
+			assertThat( expected ).hasSize( 3 );
+			try ( var stream = query.getResultStream() ) {
+				var list = stream.toList();
+				assertThat( list ).usingRecursiveComparison().isEqualTo( expected );
+				assertThat( list ).allSatisfy( tuple -> {
+					assertThat( tuple.get( 1, EntityB.class ) ).isNotNull();
+					assertThat( tuple.get( 1, EntityB.class ).getC() ).hasSize( 3 );
+				} );
 			}
 		} );
 	}

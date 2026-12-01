@@ -29,10 +29,11 @@ import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.graph.GraphSemantic;
 import org.hibernate.graph.spi.RootGraphImplementor;
 import org.hibernate.internal.StatelessLocking;
+import org.hibernate.internal.scrollable.ListScrollableResults;
 import org.hibernate.internal.util.OptionsHelper;
 import org.hibernate.internal.util.collections.IdentitySet;
+import org.hibernate.metamodel.model.domain.EntityDomainType;
 import org.hibernate.metamodel.model.domain.PluralPersistentAttribute;
-import org.hibernate.metamodel.spi.MappingMetamodelImplementor;
 import org.hibernate.query.IllegalMutationQueryException;
 import org.hibernate.query.IllegalQueryOperationException;
 import org.hibernate.query.KeyedPage;
@@ -70,6 +71,7 @@ import org.hibernate.query.sqm.spi.SqmStatementAccess;
 import org.hibernate.query.sqm.tree.spi.AbstractSqmDmlStatement;
 import org.hibernate.query.sqm.tree.spi.SqmStatement;
 import org.hibernate.query.sqm.sql.spi.BaseSqmToSqlAstConverter;
+import org.hibernate.query.sqm.tree.spi.domain.SqmPolymorphicRootDescriptor;
 import org.hibernate.query.sqm.tree.spi.expression.SqmLiteral;
 import org.hibernate.query.sqm.tree.spi.expression.SqmParameter;
 import org.hibernate.query.sqm.tree.spi.from.SqmAttributeJoin;
@@ -106,6 +108,7 @@ import static org.hibernate.query.internal.QueryHelper.determineResultType;
 import static org.hibernate.query.internal.SqlOmittingQueryOptions.omitSqlQueryOptions;
 import static org.hibernate.query.sqm.internal.AppliedGraphs.containsCollectionFetches;
 import static org.hibernate.query.sqm.internal.SqmInterpretationsKey.createInterpretationsKey;
+import static org.hibernate.query.sqm.internal.SqmUtil.isEntityResult;
 import static org.hibernate.query.sqm.internal.SqmUtil.validateCriteriaQuery;
 import static org.hibernate.query.sqm.tree.spi.SqmCopyContext.noParamCopyContext;
 import static org.hibernate.query.sqm.tree.spi.SqmCopyContext.simpleContext;
@@ -977,6 +980,9 @@ public class SelectionQueryImpl<R>
 	private List<R> doList() {
 		final var statement = getSqmStatement();
 		final var queryOptions = getQueryOptions();
+		if ( queryOptions.getEffectiveLimit().getMaxRowsJpa() == 0 ) {
+			return List.of();
+		}
 		final boolean hasLimit = hasLimit( statement, queryOptions );
 		final boolean containsCollectionFetches =
 				statement.containsCollectionFetches()
@@ -1015,9 +1021,24 @@ public class SelectionQueryImpl<R>
 				statement.containsCollectionFetches()
 						|| containsCollectionFetches( queryOptions )
 						|| hasLimit && hasCollectionFetchesViaFetchProfiles();
-		return resolveQueryPlan()
-				.performScroll( scrollMode,
-						scrollExecutionContext( statement, hasLimit, containsCollectionFetches ) );
+		final var results = resolveQueryPlan().performScroll(
+				scrollMode,
+				scrollExecutionContext( statement, hasLimit, containsCollectionFetches )
+		);
+		// Use list execution so pagination, transformations, and duplicate handling
+		// are identical to getResultList(), including for tuple and set queries.
+		if ( results != null ) {
+			return results;
+		}
+		boolean success = false;
+		try {
+			final var list = doList();
+			success = true;
+			return new ListScrollableResults<>( list );
+		}
+		finally {
+			getSession().afterOperation( success );
+		}
 	}
 
 	@Override
@@ -1381,6 +1402,20 @@ public class SelectionQueryImpl<R>
 		if ( !( queryPart instanceof SqmQuerySpec<?> spec ) ) {
 			return false;
 		}
+		if ( !isEntityResult(
+				getSqmStatement(),
+				getResultType(),
+				getQueryOptions()
+		) ) {
+			// Only profile fetching with a synthetic row number can preserve tuple
+			// rows while moving collection joins outside SQL pagination.
+			if ( getSqmStatement().containsCollectionFetches() || !hasCollectionFetchesViaFetchProfiles()
+					|| !sessionFactory.getJdbcServices().getDialect().getWindowFunctionSupport()
+							.supports( WindowFunctionSupport.Feature.WINDOW_FUNCTIONS )
+							&& sessionFactory.getQueryEngine().getSqmFunctionRegistry().findFunctionDescriptor( "rownum" ) == null ) {
+				return false;
+			}
+		}
 		final var roots = spec.getFromClause().getRoots();
 		if ( roots.isEmpty() ) {
 			return false;
@@ -1406,14 +1441,13 @@ public class SelectionQueryImpl<R>
 		// original query spec; if the runtime suppresses the in-memory fallback
 		// here too, the query silently returns unpaginated results. Match the
 		// converter's preconditions.
-		return hasAnyReachableFetchedPlural( roots, sessionFactory.getMappingMetamodel() )
-			|| hasCollectionFetchesViaGraphOrProfile( roots, sessionFactory.getMappingMetamodel() );
+		return hasAnyReachableFetchedPlural( roots )
+			|| hasCollectionFetchesViaGraphOrProfile( roots );
 	}
 
-	private boolean hasCollectionFetchesViaGraphOrProfile(
-			List<SqmRoot<?>> roots, MappingMetamodelImplementor metamodel) {
+	private boolean hasCollectionFetchesViaGraphOrProfile(List<SqmRoot<?>> roots) {
 		return ( containsCollectionFetches( getQueryOptions() ) || hasCollectionFetchesViaFetchProfiles() )
-			&& allRootsAreEntities( roots, metamodel );
+			&& allRootsAreEntities( roots );
 	}
 
 	private boolean hasCollectionFetchesViaFetchProfiles() {
@@ -1423,11 +1457,10 @@ public class SelectionQueryImpl<R>
 					getSqmStatement(), getSession().getLoadQueryInfluencers() );
 	}
 
-	private static boolean hasAnyReachableFetchedPlural(
-			List<SqmRoot<?>> roots, MappingMetamodelImplementor metamodel) {
+	private static boolean hasAnyReachableFetchedPlural(List<SqmRoot<?>> roots) {
 		boolean anyReachable = false;
 		for ( var root : roots ) {
-			if ( !isEntityRoot( root, metamodel ) ) {
+			if ( !isEntityRoot( root ) ) {
 				return false;
 			}
 			if ( !anyReachable && hasReachableFetchedPluralJoin( root ) ) {
@@ -1437,18 +1470,19 @@ public class SelectionQueryImpl<R>
 		return anyReachable;
 	}
 
-	private static boolean allRootsAreEntities(List<SqmRoot<?>> roots, MappingMetamodelImplementor metamodel) {
+	private static boolean allRootsAreEntities(List<SqmRoot<?>> roots) {
 		for ( var root : roots ) {
-			if ( !isEntityRoot( root, metamodel ) ) {
+			if ( !isEntityRoot( root ) ) {
 				return false;
 			}
 		}
 		return true;
 	}
 
-	private static boolean isEntityRoot(SqmRoot<?> root, MappingMetamodelImplementor metamodel) {
-		final var javaType = root.getJavaType();
-		return javaType != null && metamodel.findEntityDescriptor( javaType ) != null;
+	private static boolean isEntityRoot(SqmRoot<?> root) {
+		// Unmapped polymorphic roots need a limit over the combined query results.
+		return root.getNodeType() instanceof EntityDomainType<?> entityType
+				&& !(entityType instanceof SqmPolymorphicRootDescriptor<?>);
 	}
 
 	private static boolean hasReachableFetchedPluralJoin(SqmFrom<?, ?> from) {

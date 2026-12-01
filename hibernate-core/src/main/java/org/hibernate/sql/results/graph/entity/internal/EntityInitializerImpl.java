@@ -1729,7 +1729,7 @@ public class EntityInitializerImpl
 		final var entityIdentifier = entityKey.getIdentifier();
 
 		rowProcessingState.getJdbcValuesSourceProcessingState()
-				.registerLoadingEntityHolder( data.entityHolder );
+				.registerLoadingEntityHolder( data.entityHolder, getNavigablePath() );
 		preLoad( data, resolvedEntityState );
 
 		final Object entityInstanceForNotify = data.entityInstanceForNotify;

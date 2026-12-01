@@ -259,7 +259,6 @@ import static org.hibernate.internal.util.QuotingHelper.unquoteIdentifier;
 import static org.hibernate.internal.util.QuotingHelper.unquoteJavaStringLiteral;
 import static org.hibernate.internal.util.QuotingHelper.unquoteStringLiteral;
 import static org.hibernate.query.hql.internal.HqlLogging.QUERY_LOGGER;
-import static org.hibernate.query.hql.internal.SqmTreeCreationHelper.extractJpaCompliantAlias;
 import static org.hibernate.query.common.TemporalUnit.DATE;
 import static org.hibernate.query.common.TemporalUnit.DAY_OF_MONTH;
 import static org.hibernate.query.common.TemporalUnit.DAY_OF_WEEK;
@@ -1395,7 +1394,7 @@ public class SemanticQueryBuilder<R> extends HqlParserBaseVisitor<Object> implem
 	@Override
 	public SqmSelection<?> visitSelection(HqlParser.SelectionContext ctx) {
 		final var selectableNode = visitSelectableNode( ctx );
-		final String resultIdentifier = extractJpaCompliantAlias( ctx.variable(), this );
+		final String resultIdentifier = extractAlias( ctx.variable() );
 
 		final var selection = new SqmSelection<>(
 				selectableNode,

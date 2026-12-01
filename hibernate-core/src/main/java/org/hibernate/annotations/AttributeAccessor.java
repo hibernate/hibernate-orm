@@ -13,21 +13,12 @@ import static java.lang.annotation.RetentionPolicy.RUNTIME;
 /**
  * Specifies an attribute {@linkplain PropertyAccessStrategy access strategy} to use.
  * <p>
- * Can be specified at either:<ul>
- *     <li>
- *         <strong>TYPE</strong> level, which will act as the default accessor strategy for
- *         all attributes on the class which do not explicitly name an accessor strategy
- *     </li>
- *     <li>
- *         <strong>METHOD/FIELD</strong> level, which will be in effect for just that attribute.
- *     </li>
- * </ul>
+ * May be applied to a field or getter method and affects only that attribute.
  * <p>
- * Should only be used to name custom {@link PropertyAccessStrategy}.  For
- * {@code property/field} access, the JPA {@link jakarta.persistence.Access} annotation should be preferred
- * using the appropriate {@link jakarta.persistence.AccessType}.  However, if this annotation is used with
- * either {@code value="property"} or {@code value="field"}, it will act just as the corresponding usage
- * of {@link jakarta.persistence.Access}.
+ * Use this annotation to specify a custom {@link PropertyAccessStrategy} via
+ * {@link #strategy()}. For standard field or property access, use the JPA
+ * {@link jakarta.persistence.Access} annotation with the appropriate
+ * {@link jakarta.persistence.AccessType}.
  *
  * @see PropertyAccessStrategy
  * @see org.hibernate.property.access.spi.PropertyAccessStrategyResolver

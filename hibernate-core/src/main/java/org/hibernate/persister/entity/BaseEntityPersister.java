@@ -741,13 +741,14 @@ abstract class BaseEntityPersister implements Serializable {
 	}
 
 	private void mapPropertyToIndex(@Nonnull Property property, int i) {
-		propertyIndexes.put( property.getName(), i );
+		mapPropertyToIndex( property, property.getName(), i );
+	}
+
+	private void mapPropertyToIndex(@Nonnull Property property, @Nonnull String path, int i) {
+		propertyIndexes.put( path, i );
 		if ( property.getValue() instanceof Component composite ) {
 			for ( var subproperty : composite.getProperties() ) {
-				propertyIndexes.put(
-						property.getName() + '.' + subproperty.getName(),
-						i
-					);
+				mapPropertyToIndex( subproperty, path + '.' + subproperty.getName(), i );
 			}
 		}
 	}

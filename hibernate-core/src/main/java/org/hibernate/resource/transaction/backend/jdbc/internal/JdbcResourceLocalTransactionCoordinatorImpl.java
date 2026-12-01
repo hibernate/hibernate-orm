@@ -311,7 +311,22 @@ public class JdbcResourceLocalTransactionCoordinatorImpl implements TransactionC
 		@Override
 		public void rollback() {
 			if ( isActive() ) {
-				jdbcResourceTransaction.rollback();
+				try {
+					jdbcResourceTransaction.rollback();
+				}
+				catch (RuntimeException e) {
+					try {
+						// Rollback may have succeeded before connection cleanup failed.
+						// Resetting auto-commit changes ROLLED_BACK to NOT_ACTIVE.
+						if ( getStatus().isOneOf( TransactionStatus.ROLLED_BACK, TransactionStatus.NOT_ACTIVE ) ) {
+							afterCompletionCallback( Status.STATUS_ROLLEDBACK );
+						}
+					}
+					catch (RuntimeException e2) {
+						e.addSuppressed( e2 );
+					}
+					throw e;
+				}
 				afterCompletionCallback( Status.STATUS_ROLLEDBACK );
 			}
 		}

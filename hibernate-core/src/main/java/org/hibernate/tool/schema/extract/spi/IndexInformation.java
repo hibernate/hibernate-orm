@@ -20,7 +20,9 @@ public interface IndexInformation {
 	@Nonnull Identifier getIndexIdentifier();
 
 	/**
-	 * Obtain the columns indexed under this index.  Returned in sequential order.
+	 * Obtain the columns indexed under this index. Returned in sequential order.
+	 * An entry may be {@code null} if the JDBC metadata describes an expression
+	 * instead of a table column.
 	 *
 	 * @return The columns
 	 */

@@ -26,10 +26,12 @@ import org.hibernate.service.spi.ServiceRegistryImplementor;
 import org.hibernate.service.spi.Stoppable;
 
 import static org.hibernate.cfg.JdbcSettings.DATASOURCE;
+import static org.hibernate.cfg.JdbcSettings.JAKARTA_DATASOURCE;
 import static org.hibernate.cfg.JdbcSettings.LOGIN_TIMEOUT;
 import static org.hibernate.cfg.MultiTenancySettings.TENANT_IDENTIFIER_TO_USE_FOR_ANY_KEY;
 import static org.hibernate.engine.jdbc.connections.internal.ConnectionProviderInitiator.toIsolationNiceName;
 import static org.hibernate.internal.log.ConnectionInfoLogger.CONNECTION_INFO_LOGGER;
+import static org.hibernate.internal.util.NullnessHelper.coalesce;
 import static org.hibernate.internal.util.config.ConfigurationHelper.getInteger;
 
 /**
@@ -37,8 +39,9 @@ import static org.hibernate.internal.util.config.ConfigurationHelper.getInteger;
  * <p>
  * The {@link DataSource} to use may be specified by either:<ul>
  * <li>injection using {@link #setDataSource},
- * <li>passing the {@link DataSource} instance using {@value JdbcSettings#DATASOURCE},
- *     {@value JdbcSettings#JAKARTA_JTA_DATASOURCE}, or {@value JdbcSettings#JAKARTA_NON_JTA_DATASOURCE}, or
+ * <li>passing the {@link DataSource} instance using {@value JdbcSettings#JAKARTA_DATASOURCE},
+ *     {@value JdbcSettings#DATASOURCE}, {@value JdbcSettings#JAKARTA_JTA_DATASOURCE}, or
+ *     {@value JdbcSettings#JAKARTA_NON_JTA_DATASOURCE}, or
  * <li>declaring the JNDI name under which the {@link DataSource} is found via {@value JdbcSettings#DATASOURCE},
  *     {@value JdbcSettings#JAKARTA_JTA_DATASOURCE}, or {@value JdbcSettings#JAKARTA_NON_JTA_DATASOURCE}.
  * </ul>
@@ -104,7 +107,9 @@ public class DataSourceConnectionProvider
 	public void configure(@Nonnull Map<String, Object> configuration) {
 		loginTimeout = getInteger( LOGIN_TIMEOUT, configuration );
 		if ( dataSource == null ) {
-			final Object dataSourceSetting = configuration.get( DATASOURCE );
+			final Object dataSourceSetting =
+					coalesce( configuration.get( DATASOURCE ),
+							configuration.get( JAKARTA_DATASOURCE ) );
 			if ( dataSourceSetting instanceof DataSource instance ) {
 				dataSource = instance;
 			}

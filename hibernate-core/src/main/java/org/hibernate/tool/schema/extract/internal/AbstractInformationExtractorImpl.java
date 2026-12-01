@@ -1176,8 +1176,9 @@ public abstract class AbstractInformationExtractorImpl implements InformationExt
 								final var builder = indexInformationBuilder( builders, indexIdentifier );
 								final Identifier columnIdentifier =
 										toIdentifier( resultSet.getString( getResultSetColumnNameLabel() ) );
-								final var columnInformation = tableInformation.getColumn( columnIdentifier );
-								if ( columnInformation == null ) {
+								final var columnInformation =
+										columnIdentifier == null ? null : tableInformation.getColumn( columnIdentifier );
+								if ( columnInformation == null && columnIdentifier != null ) {
 									// See HHH-10191: this may happen when dealing with Oracle/PostgreSQL function indexes
 									SCHEMA_LOGGER.logCannotLocateIndexColumnInformation(
 											columnIdentifier.getText(),
@@ -1264,8 +1265,9 @@ public abstract class AbstractInformationExtractorImpl implements InformationExt
 				final var index = getOrCreateIndexInformation( indexesInformation, indexIdentifier, tableInformation );
 				final Identifier columnIdentifier =
 						toIdentifier( resultSet.getString( getResultSetColumnNameLabel() ) );
-				final var columnInformation = tableInformation.getColumn( columnIdentifier );
-				if ( columnInformation == null ) {
+				final var columnInformation =
+						columnIdentifier == null ? null : tableInformation.getColumn( columnIdentifier );
+				if ( columnInformation == null && columnIdentifier != null ) {
 					// See HHH-10191: this may happen when dealing with Oracle/PostgreSQL function indexes
 					SCHEMA_LOGGER.logCannotLocateIndexColumnInformation(
 							columnIdentifier.getText(),

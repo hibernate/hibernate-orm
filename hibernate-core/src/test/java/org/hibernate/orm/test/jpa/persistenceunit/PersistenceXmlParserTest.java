@@ -16,7 +16,6 @@ import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.hibernate.internal.util.ConfigHelper.findAsResource;
 
 @JiraKey("HHH-18231")
 public class PersistenceXmlParserTest {
@@ -94,7 +93,7 @@ public class PersistenceXmlParserTest {
 	}
 
 	private static URL findPuResource(String resourceName) {
-		return findAsResource( "org/hibernate/jpa/test/persistenceunit/META-INF/" + resourceName + ".xml" );
+		return PersistenceXmlParserTest.class.getResource( "/org/hibernate/jpa/test/persistenceunit/META-INF/" + resourceName + ".xml" );
 	}
 
 	private static class TestClassLoader extends ClassLoader {

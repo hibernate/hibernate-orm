@@ -1642,11 +1642,10 @@ public abstract class CollectionBinder {
 	}
 
 	private boolean isReversePropertyInJoin(
-			TypeDetails elementType,
 			PersistentClass persistentClass,
 			Map<String, PersistentClass> persistentClasses) {
 		if ( persistentClass != null && isUnownedCollection() ) {
-			final var mappedByProperty = getMappedByProperty( elementType, persistentClass );
+			final var mappedByProperty = getMappedByProperty( persistentClass, mappedBy );
 			checkMappedByType( mappedBy, mappedByProperty.getValue(), propertyName, propertyHolder, persistentClasses );
 			return persistentClass.getJoinNumber( mappedByProperty ) != 0;
 		}
@@ -1655,7 +1654,7 @@ public abstract class CollectionBinder {
 		}
 	}
 
-	private Property getMappedByProperty(TypeDetails elementType, PersistentClass persistentClass) {
+	private Property getMappedByProperty(PersistentClass persistentClass, String mappedBy) {
 		try {
 			return persistentClass.getRecursiveProperty( mappedBy );
 		}
@@ -1663,7 +1662,7 @@ public abstract class CollectionBinder {
 			throw new AnnotationException(
 					"Collection '" + safeCollectionRole()
 					+ "' is 'mappedBy' a property named '" + mappedBy
-					+ "' which does not exist in the target entity '" + elementType.getName() + "'"
+					+ "' which does not exist in the target entity '" + persistentClass.getEntityName() + "'", e
 			);
 		}
 	}
@@ -1671,7 +1670,7 @@ public abstract class CollectionBinder {
 	private boolean noAssociationTable(Map<String, PersistentClass> persistentClasses) {
 		final var persistentClass = persistentClasses.get( getElementType().getName() );
 		return persistentClass != null
-			&& !isReversePropertyInJoin( getElementType(), persistentClass, persistentClasses )
+			&& !isReversePropertyInJoin( persistentClass, persistentClasses )
 			&& oneToMany
 			&& !isExplicitAssociationTable
 			&& ( implicitJoinColumn() || explicitForeignJoinColumn() );
@@ -2626,7 +2625,7 @@ public abstract class CollectionBinder {
 
 		joinColumns.setManyToManyOwnerSideEntityName( collectionEntity.getEntityName() );
 		final var mappedByPropertyValue =
-				getMappedByProperty( elementType, collectionEntity )
+				getMappedByProperty( collectionEntity, mappedBy )
 						.getValue();
 		final var table =
 				mappedByPropertyValue instanceof Collection collectionProperty
@@ -2879,7 +2878,8 @@ public abstract class CollectionBinder {
 			PersistentClass targetEntity,
 			AnnotatedJoinColumns joinColumns,
 			SimpleValue value) {
-		final var mappedByProperty = targetEntity.getRecursiveProperty( mappedBy );
+		final String mappedBy = joinColumns.getMappedBy();
+		final var mappedByProperty = getMappedByProperty( targetEntity, mappedBy );
 		final var firstColumn = joinColumns.getJoinColumns().get(0);
 		for ( var selectable: mappedByColumns( targetEntity, mappedByProperty ) ) {
 			firstColumn.linkValueUsingCopy( selectable, value );

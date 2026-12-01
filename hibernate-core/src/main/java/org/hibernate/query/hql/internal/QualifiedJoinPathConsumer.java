@@ -266,6 +266,14 @@ public class QualifiedJoinPathConsumer implements DotIdentifierConsumer {
 			final var javaType =
 					creationState.getCreationContext().getJpaMetamodel()
 							.managedType( typeName ).getJavaType();
+			if ( !path.getJavaType().isAssignableFrom( javaType ) ) {
+				throw new SemanticException(
+						"Cannot treat path '" + path.toHqlString() + "' of type '" + path.getJavaType().getTypeName()
+						+ "' as '" + typeName + "': '" + typeName
+						+ "' is not a subtype of '" + path.getJavaType().getTypeName() + "'",
+						creationState instanceof SemanticQueryBuilder<?> builder ? builder.getQuery() : null
+				);
+			}
 			return javaType.asSubclass( path.getJavaType() );
 		}
 

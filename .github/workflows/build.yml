@@ -99,7 +99,7 @@ jobs:
       - name: Reclaim Disk Space
         run: .github/ci-prerequisites.sh
       - name: Set up Gradle JDK
-        uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: 'temurin'
           java-version: ${{ env.GRADLE_JAVA_VERSION }}
@@ -209,7 +209,7 @@ jobs:
       # then install the default JDK (GRADLE_JAVA_VERSION) which becomes JAVA_HOME for the Gradle daemon.
       - name: Set up test JDK ${{ matrix.java-test-version }}
         if: ${{ matrix.java-test-version && matrix.java-test-version != env.GRADLE_JAVA_VERSION && matrix.java-test-from != 'jdk.java.net' }}
-        uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: 'temurin'
           java-version: ${{ matrix.java-test-version }}
@@ -224,7 +224,7 @@ jobs:
         run: echo "TEST_JDK_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
       - name: Set up build JDK ${{ matrix.java-build-version }}
         if: ${{ matrix.java-build-version && matrix.java-build-version != env.GRADLE_JAVA_VERSION }}
-        uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: 'temurin'
           java-version: ${{ matrix.java-build-version }}
@@ -232,7 +232,7 @@ jobs:
         if: ${{ matrix.java-build-version && matrix.java-build-version != env.GRADLE_JAVA_VERSION }}
         run: echo "BUILD_JDK_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
       - name: Set up Gradle JDK
-        uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: 'temurin'
           java-version: ${{ env.GRADLE_JAVA_VERSION }}
@@ -380,7 +380,7 @@ jobs:
       - name: Sanitize user home
         run: .github/ci-prerequisites-otp.sh
       - name: Set up Gradle JDK
-        uses: graalvm/setup-graalvm@f70bc8032f90a104502824a54bcb94b6f01715bc # v1.6.8
+        uses: graalvm/setup-graalvm@60e76998d25690099182b796e99b8804da582d90 # v1.6.10
         with:
           distribution: 'graalvm'
           java-version: ${{ env.GRADLE_JAVA_VERSION }}
@@ -420,7 +420,7 @@ jobs:
           rm gradle-build-cache.tgz
 
       - id: create_database
-        uses: oracle-actions/setup-testpilot@ad55a0d7294112c44a9cc9a38f4b3d293da8fcf0 # v1.0.31
+        uses: oracle-actions/setup-testpilot@6ef5ec98f9ef8b313c98c9c2522150d9ecff6792 # v1.0.34
         with:
           oci-service: ${{ matrix.rdbms }}
           action: create
@@ -445,7 +445,7 @@ jobs:
           read -ra common_gradle_args <<< "$COMMON_GRADLE_ARGS"
           ./ci/build-github.sh "${common_gradle_args[@]}"
 
-      - uses: oracle-actions/setup-testpilot@ad55a0d7294112c44a9cc9a38f4b3d293da8fcf0 # v1.0.31
+      - uses: oracle-actions/setup-testpilot@6ef5ec98f9ef8b313c98c9c2522150d9ecff6792 # v1.0.34
         if: always()
         with:
           oci-service: ${{ matrix.rdbms }}
@@ -483,7 +483,7 @@ jobs:
       - name: Reclaim disk space and sanitize user home
         run: .github/ci-prerequisites-otp.sh
       - name: Set up Gradle JDK
-        uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: 'temurin'
           java-version: ${{ env.GRADLE_JAVA_VERSION }}

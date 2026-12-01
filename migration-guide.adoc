@@ -101,6 +101,16 @@ Previously, these columns could be omitted and values silently lost for `OffsetD
 Applications affected by this bug must ensure the required columns exist before upgrading.
 Values that were never stored by earlier versions cannot be recovered automatically.
 
+[[timezone-storage-quoted-column]]
+=== Quoted names for timezone columns
+
+When `@TimeZoneStorage(COLUMN)` derives an offset column name from a quoted `@Column` name,
+the `_tz` suffix is now placed inside the identifier's quotes.
+For example, `@Column(name = "\"createdAt\"")` now produces a quoted offset column named `createdAt_tz`.
+Previously, the suffix was appended after the closing quote, producing a malformed name.
+If an existing schema contains a column with that malformed name, rename it to the corrected name
+or map it explicitly using `@TimeZoneColumn(name = ...)`.
+
 [[oracle-nested-xml-nulls]]
 === Oracle nested XML null extraction
 

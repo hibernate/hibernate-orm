@@ -550,7 +550,7 @@ public abstract class AbstractPropertyHolder implements PropertyHolder {
 		final String columnName =
 				timeZoneColumn != null
 						? timeZoneColumn.name()
-						: column.name() + "_tz";
+						: timeZoneColumnName( column.name() );
 		created.name( columnName );
 		created.nullable( column.nullable() );
 
@@ -572,6 +572,13 @@ public abstract class AbstractPropertyHolder implements PropertyHolder {
 		}
 
 		return created;
+	}
+
+	private static String timeZoneColumnName(String name) {
+		final var identifier = Identifier.toIdentifier( name );
+		return identifier == null
+				? name + "_tz"
+				: new Identifier( identifier.getText() + "_tz", identifier.isQuoted() ).render();
 	}
 
 	private static Column createTemporalColumn(

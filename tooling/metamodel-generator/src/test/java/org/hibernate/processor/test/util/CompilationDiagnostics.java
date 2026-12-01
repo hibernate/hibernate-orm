@@ -30,6 +30,17 @@ public final class CompilationDiagnostics {
 	}
 
 	/**
+	 * The messages of the compilation warnings.
+	 */
+	public List<String> warningMessages() {
+		return diagnostics.stream()
+				.filter( diagnostic -> diagnostic.getKind() == Diagnostic.Kind.WARNING
+						|| diagnostic.getKind() == Diagnostic.Kind.MANDATORY_WARNING )
+				.map( diagnostic -> diagnostic.getMessage( Locale.ROOT ) )
+				.toList();
+	}
+
+	/**
 	 * Asserts that there is a compilation error whose message contains the given text.
 	 */
 	public void assertError(String text) {

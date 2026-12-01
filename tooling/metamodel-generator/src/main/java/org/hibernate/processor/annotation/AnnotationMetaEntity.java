@@ -1598,9 +1598,10 @@ public class AnnotationMetaEntity extends AnnotationMeta implements AnnotationMe
 				// mappedBy references a regular field of the same type as the entity id
 				//TODO: any other validation to do here??
 			}
-			else if ( typeUtils.isSameType( backType, element.asType() ) ) {
-				// mappedBy references a field of the same type as the entity
-				// it needs to be mapped as the appropriate sort of association
+			else if ( hasAnnotation( element, EMBEDDABLE )
+					|| typeUtils.isSameType( backType, element.asType() ) ) {
+				// For an embeddable, the back reference is to its owning entity,
+				// whose type is not known here. Still check the association annotation.
 				if ( !hasAnnotation( referencedMember, expectedMappingAnnotation ) ) {
 					message( memberOfClass, annotation, annotationVal,
 							"member '" + referencedMember.getSimpleName()

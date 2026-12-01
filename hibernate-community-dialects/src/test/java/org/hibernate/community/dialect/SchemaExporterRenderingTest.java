@@ -1,5 +1,11 @@
 package org.hibernate.community.dialect;
 
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+
+import org.hibernate.boot.MetadataSources;
+import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
+import org.hibernate.cfg.AvailableSettings;
 import org.hibernate.boot.model.naming.Identifier;
 import org.hibernate.boot.model.relational.QualifiedName;
 import org.hibernate.boot.model.relational.QualifiedSequenceName;
@@ -9,6 +15,7 @@ import org.hibernate.dialect.Dialect;
 import org.hibernate.mapping.Column;
 import org.hibernate.mapping.Table;
 import org.hibernate.testing.orm.junit.BaseUnitTest;
+import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.DialectTestSupport;
 import org.junit.jupiter.api.Test;
 
@@ -85,6 +92,32 @@ class SchemaExporterRenderingTest {
 				null,
 				new TestContext( dialect )
 		) ).containsExactly( "drop index orders.ix_orders_name" );
+	}
+
+	@Test
+	@JiraKey("HHH-18422")
+	void ignoresCommentsForSQLite() {
+		final Dialect dialect = new SQLiteDialect();
+		try ( var registry = new StandardServiceRegistryBuilder()
+				.applySetting( AvailableSettings.DIALECT, dialect )
+				.applySetting( AvailableSettings.ALLOW_METADATA_ON_BOOT, false )
+				.build() ) {
+			final var metadata = new MetadataSources( registry )
+					.addAnnotatedClass( CommentedEntity.class )
+					.buildMetadata();
+			final var table = metadata.getEntityBinding( CommentedEntity.class.getName() ).getTable();
+			assertThat( dialect.getTableExporter().getSqlCreateStrings(
+					table, metadata, new TestContext( dialect )
+			) ).containsExactly( "create table CommentedEntity (id bigint not null, primary key (id))" );
+		}
+	}
+
+	@Entity(name = "CommentedEntity")
+	@jakarta.persistence.Table(comment = "Table comment")
+	static class CommentedEntity {
+		@Id
+		@jakarta.persistence.Column(comment = "Column comment")
+		long id;
 	}
 
 	private static org.hibernate.mapping.Index index(String name, String order) {

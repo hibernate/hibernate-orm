@@ -505,6 +505,8 @@ public class MapBinder extends CollectionBinder {
 			targetManyToOne.setLazy( true );
 			//targetValue.setIgnoreNotFound( ); does not make sense for a map key
 			targetManyToOne.setReferencedEntityName( sourceManyToOne.getReferencedEntityName() );
+			// The copied columns already have the source association's property order.
+			targetManyToOne.setSorted( sourceManyToOne.isSorted() );
 			targetValue = targetManyToOne;
 		}
 		else {

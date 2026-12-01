@@ -27,6 +27,7 @@ public class QuerySpec extends QueryPart implements SqlAstNode, PredicateContain
 	private final SelectClause selectClause;
 
 	private Predicate whereClauseRestrictions;
+	private int explicitSortSpecificationCount = -1;
 
 	private List<Expression> groupByClauseExpressions = Collections.emptyList();
 	private Predicate havingClauseRestrictions;
@@ -51,6 +52,7 @@ public class QuerySpec extends QueryPart implements SqlAstNode, PredicateContain
 		this.fromClause = original.fromClause;
 		this.selectClause = original.selectClause;
 		this.whereClauseRestrictions = original.whereClauseRestrictions;
+		this.explicitSortSpecificationCount = original.explicitSortSpecificationCount;
 		this.groupByClauseExpressions = original.groupByClauseExpressions;
 		this.havingClauseRestrictions = original.havingClauseRestrictions;
 		this.rootPathsForLocking = original.rootPathsForLocking;
@@ -119,6 +121,15 @@ public class QuerySpec extends QueryPart implements SqlAstNode, PredicateContain
 			rootPathsForLocking = new HashSet<>();
 		}
 		rootPathsForLocking.add( path );
+	}
+
+	/** Number of query sort items, before collection mapping order is appended. */
+	public int getExplicitSortSpecificationCount() {
+		return explicitSortSpecificationCount;
+	}
+
+	public void setExplicitSortSpecificationCount(int count) {
+		explicitSortSpecificationCount = count;
 	}
 
 	public Predicate getWhereClauseRestrictions() {

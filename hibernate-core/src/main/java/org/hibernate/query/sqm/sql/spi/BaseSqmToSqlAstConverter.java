@@ -2098,6 +2098,8 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 		}
 
 		visitOrderByOffsetAndFetch( sqmQuerySpec, sqlQuerySpec );
+		sqlQuerySpec.setExplicitSortSpecificationCount(
+				sqlQuerySpec.hasSortSpecifications() ? sqlQuerySpec.getSortSpecifications().size() : 0 );
 
 		if ( topLevel && statement instanceof SqmSelectStatement<?> ) {
 			if ( orderByFragments != null ) {

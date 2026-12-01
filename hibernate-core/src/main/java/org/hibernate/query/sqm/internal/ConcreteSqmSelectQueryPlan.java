@@ -168,8 +168,6 @@ public class ConcreteSqmSelectQueryPlan<R> implements SelectQueryPlan<R> {
 					final var options = executionContext.getQueryOptions();
 			final var jdbcSelect = sqmInterpretation.jdbcOperation();
 			try {
-				CollectionFetchScrollValidator.validate(
-						sqmInterpretation.statement(), hql, !sqm.getQueryPart().getSortSpecifications().isEmpty() );
 				session.autoFlushIfRequired( jdbcSelect.getAffectedTableNames(), skipPreFlush );
 				return session.getFactory().getJdbcServices().getJdbcSelectExecutor().scroll(
 						jdbcSelect,
@@ -551,6 +549,9 @@ public class ConcreteSqmSelectQueryPlan<R> implements SelectQueryPlan<R> {
 								)
 						);
 		final var sqmInterpretation = sqmTranslator.translate();
+		if ( queryOptions.isScrollExecution() ) {
+			CollectionFetchScrollValidator.prepare( sqmInterpretation.getSqlAst(), sqm.toHqlString() );
+		}
 
 		final var selectTranslator =
 				sessionFactory.getJdbcServices().getJdbcEnvironment()

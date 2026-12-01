@@ -3,6 +3,8 @@ package org.hibernate.orm.test.stream;
 import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.function.Consumer;
 
 import jakarta.persistence.Column;
@@ -12,8 +14,10 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
+import jakarta.persistence.OrderBy;
 
 import org.hibernate.ScrollMode;
+import org.hibernate.annotations.NaturalId;
 import org.hibernate.graph.GraphSemantic;
 import org.hibernate.query.IllegalQueryOperationException;
 import org.hibernate.query.SelectionQuery;
@@ -36,6 +40,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 @DomainModel(annotatedClasses = {
 		CollectionFetchScrollValidationTest.Owner.class,
 		CollectionFetchScrollValidationTest.Child.class,
+		CollectionFetchScrollValidationTest.ChildDetail.class,
 		CollectionFetchScrollValidationTest.Holder.class,
 		CollectionFetchScrollValidationTest.CompositeOwner.class,
 		CollectionFetchScrollValidationTest.CompositeChild.class
@@ -52,6 +57,7 @@ class CollectionFetchScrollValidationTest {
 				var owner = new Owner();
 				owner.id = id;
 				owner.name = "same name";
+				owner.code = "owner-" + id;
 				session.persist( owner );
 				var holder = new Holder();
 				holder.id = id;
@@ -64,6 +70,10 @@ class CollectionFetchScrollValidationTest {
 					var child = new Child();
 					child.id = childId;
 					child.owner = owner;
+					var detail = new ChildDetail();
+					detail.id = childId;
+					session.persist( detail );
+					child.detail = detail;
 					session.persist( child );
 					var compositeChild = new CompositeChild();
 					compositeChild.id = childId;
@@ -82,7 +92,10 @@ class CollectionFetchScrollValidationTest {
 	@ParameterizedTest
 	@EnumSource(value = Execution.class, names = { "STREAM", "FORWARD_ONLY" })
 	void rejectUnsafeOrderBeforeExecutingSql(Execution execution, SessionFactoryScope scope) {
-		for ( String order : List.of( " order by c.id", " order by c.id, o.id" ) ) {
+		for ( String order : List.of( " order by c.id", " order by c.id, o.id", " order by o.name, c.id",
+				" order by abs(c.id)", " order by c.id + 0",
+				" where o.id > 0 order by c.id", " where o.id in (1, 2) order by c.id",
+				" where o.name = 'same name' order by c.id", " join c.detail d order by d.id" ) ) {
 			scope.inTransaction( session -> {
 				assertRejected( session.createSelectionQuery( FETCH + order, Owner.class ), execution, scope );
 			} );
@@ -189,11 +202,11 @@ class CollectionFetchScrollValidationTest {
 	@EnumSource(value = Execution.class, names = { "STREAM", "FORWARD_ONLY" })
 	void compositeIdentifierOrdering(Execution execution, SessionFactoryScope scope) {
 		String hql = "from CompositeOwner o join fetch o.children c";
-		for ( String order : List.of( "c.id", "c.id, o.id.first, o.id.second" ) ) {
+		for ( String order : List.of( "c.id", "c.id, o.id.first, o.id.second", "o.id.first, c.id" ) ) {
 			scope.inTransaction( session -> assertRejected(
 					session.createSelectionQuery( hql + " order by " + order, CompositeOwner.class ), execution, scope ) );
 		}
-		for ( String order : List.of( "o.id", "o.id.second desc, o.id.first" ) ) {
+		for ( String order : List.of( "o.id", "o.id.second desc, o.id.first", "o.id.first" ) ) {
 			scope.inTransaction( session -> {
 				List<Integer> ids = new ArrayList<>();
 				execution.consume( session.createSelectionQuery( hql + " order by " + order, CompositeOwner.class ), owner -> {
@@ -233,7 +246,7 @@ class CollectionFetchScrollValidationTest {
 			criteria.orderBy( builder.asc( owner.get( "id" ) ) );
 			var exception = assertThrows( IllegalQueryOperationException.class,
 					() -> execution.consume( session.createQuery( criteria ), ignored -> {} ) );
-			assertThat( exception ).hasMessageContaining( "no entity key for grouping rows" );
+			assertThat( exception ).hasMessageContaining( "no entity key for grouping collection rows" );
 			assertThat( session.createQuery( criteria ).getResultList() )
 					.allSatisfy( result -> assertChildren( result.owner ) );
 		} );
@@ -269,7 +282,8 @@ class CollectionFetchScrollValidationTest {
 	@ParameterizedTest
 	@EnumSource(value = Execution.class, names = { "STREAM", "FORWARD_ONLY" })
 	void singleOwnerCanUseChildOrdering(Execution execution, SessionFactoryScope scope) {
-		for ( String restriction : List.of( "o.id = 1", "1 = o.id", "o.id = :id", "o.id in (1)", "o.id in (:id)" ) ) {
+		for ( String restriction : List.of( "o.id = 1", "1 = o.id", "o.id = :id", "o.id in (1)", "o.id in (:id)", "o.id in (1, 1)", "o.id = 1 or o.id = 1",
+				"o.id = 1 and o.name = 'same name'", "o.id > 0 and o.id = 1" ) ) {
 			scope.inTransaction( session -> {
 				var query = session.createSelectionQuery( FETCH + " where " + restriction + " order by c.id", Owner.class );
 				if ( restriction.contains( ":id" ) ) {
@@ -314,17 +328,177 @@ class CollectionFetchScrollValidationTest {
 		} );
 	}
 
-	@Test
-	void unrecognizedOrderingIsNotRejected(SessionFactoryScope scope) {
+	@ParameterizedTest
+	@EnumSource(value = Execution.class, names = { "STREAM", "FORWARD_ONLY" })
+	void addIdentifierTieBreakers(Execution execution, SessionFactoryScope scope) {
 		for ( String order : List.of( "", " order by o.name", " order by abs(o.id)" ) ) {
 			scope.inTransaction( session -> {
-				// Acceptance is not a guarantee of grouping. Preserve existing behavior
-				// when the validator cannot identify collection-first ordering.
-				try ( var stream = session.createSelectionQuery( FETCH + order, Owner.class ).getResultStream() ) {
-					assertThat( stream ).isNotNull();
+				List<Long> ids = new ArrayList<>();
+				execution.consume( session.createSelectionQuery( FETCH + order, Owner.class ), owner -> {
+					assertChildren( owner );
+					ids.add( owner.id );
+				} );
+				assertThat( ids ).containsExactly( 1L, 2L );
+			} );
+		}
+	}
+
+	@ParameterizedTest
+	@EnumSource(value = Execution.class, names = { "STREAM", "FORWARD_ONLY" })
+	void rejectVaryingTupleValues(Execution execution, SessionFactoryScope scope) {
+		scope.inTransaction( session -> assertRejected( session.createSelectionQuery(
+				"select o, c.id " + FETCH + " order by o.id, c.id", Object[].class ), execution, scope ) );
+	}
+
+	@ParameterizedTest
+	@EnumSource(value = Execution.class, names = { "STREAM", "FORWARD_ONLY" })
+	void ownerFunctionsAndToOneProjectionsAreSafe(Execution execution, SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			List<Long> ids = new ArrayList<>();
+			execution.consume( session.createSelectionQuery(
+					"select h, upper(o.name), o.id from Holder h join fetch h.owner o join fetch o.children c order by h.id, c.id",
+					Object[].class ), row -> {
+				var owner = ((Holder) row[0]).owner;
+				assertChildren( owner );
+				assertThat( row[1] ).isEqualTo( "SAME NAME" );
+				assertThat( row[2] ).isEqualTo( owner.id );
+				ids.add( owner.id );
+			} );
+			assertThat( ids ).containsExactly( 1L, 2L );
+		} );
+	}
+
+	@ParameterizedTest
+	@EnumSource(value = Execution.class, names = { "STREAM", "FORWARD_ONLY" })
+	void naturalIdGroupsOwners(Execution execution, SessionFactoryScope scope) {
+		for ( String suffix : List.of( " order by o.code, c.id", " where o.code = 'owner-1' order by c.id" ) ) {
+			scope.inTransaction( session -> {
+				List<Long> ids = new ArrayList<>();
+				execution.consume( session.createSelectionQuery( FETCH + suffix, Owner.class ), owner -> {
+					assertChildren( owner );
+					ids.add( owner.id );
+				} );
+				assertThat( ids ).hasSize( suffix.contains( "where" ) ? 1 : 2 );
+			} );
+		}
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = { true, false })
+	void listAndStreamDoNotShareOrderingChanges(boolean listFirst, SessionFactoryScope scope) {
+		for ( boolean list : new boolean[] { listFirst, !listFirst } ) {
+			scope.inTransaction( session -> {
+				var sql = scope.getCollectingStatementObserver();
+				sql.clear();
+				var query = session.createSelectionQuery( FETCH, Owner.class );
+				if ( list ) {
+					assertThat( query.getResultList() ).hasSize( 2 );
+					assertThat( sql.getSqlQueries().get( 0 ).toLowerCase() ).doesNotContain( "order by" );
+				}
+				else {
+					Execution.STREAM.consume( query, CollectionFetchScrollValidationTest::assertChildren );
+					assertThat( sql.getSqlQueries().get( 0 ).toLowerCase() ).contains( "order by" );
 				}
 			} );
 		}
+	}
+
+	@ParameterizedTest
+	@EnumSource(value = Execution.class, names = { "STREAM", "FORWARD_ONLY" })
+	void mappingOrderDoesNotInterleaveOwners(Execution execution, SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			List<Long> ids = new ArrayList<>();
+			execution.consume( session.createSelectionQuery( "from Owner o join fetch o.orderedChildren", Owner.class ), owner -> {
+				assertThat( owner.orderedChildren ).extracting( child -> child.id )
+						.containsExactly( owner.id, owner.id + 2, owner.id + 4 );
+				ids.add( owner.id );
+			} );
+			assertThat( ids ).containsExactly( 1L, 2L );
+		} );
+	}
+
+	@ParameterizedTest
+	@EnumSource(value = Execution.class, names = { "STREAM", "FORWARD_ONLY" })
+	void unionRowsAreGroupedAcrossBranches(Execution execution, SessionFactoryScope scope) {
+		String branches = FETCH + " where c.id <= 3 union all " + FETCH + " where c.id > 3";
+		scope.inTransaction( session -> {
+			List<Long> ids = new ArrayList<>();
+			execution.consume( session.createSelectionQuery( branches, Owner.class ), owner -> {
+				assertChildren( owner );
+				ids.add( owner.id );
+			} );
+			assertThat( ids ).containsExactly( 1L, 2L );
+		} );
+		scope.inTransaction( session -> {
+			String scalarBranches = "select o, o.name " + FETCH + " where c.id <= 3 union all select o, o.name " + FETCH + " where c.id > 3";
+			List<Long> ids = new ArrayList<>();
+			execution.consume( session.createSelectionQuery( scalarBranches, Object[].class ), row -> {
+				var owner = (Owner) row[0];
+				assertChildren( owner );
+				assertThat( row[1] ).isEqualTo( owner.name );
+				ids.add( owner.id );
+			} );
+			assertThat( ids ).containsExactly( 1L, 2L );
+		} );
+		scope.inTransaction( session -> assertRejected( session.createSelectionQuery(
+				"select o, 1 " + FETCH + " union all select o, 2 " + FETCH,
+				Object[].class ), execution, scope ) );
+	}
+
+	@ParameterizedTest
+	@EnumSource(value = Execution.class, names = { "STREAM", "FORWARD_ONLY" })
+	void unionToOneProjectionsMustAgreeAcrossBranches(Execution execution, SessionFactoryScope scope) {
+		String branch = "select h, other.name from Holder h join fetch h.owner o join fetch o.children c "
+				+ "left join h.owner other on other.id = ";
+		scope.inTransaction( session -> assertRejected( session.createSelectionQuery(
+				branch + "1 union all " + branch + "2", Object[].class ), execution, scope ) );
+		scope.inTransaction( session -> assertRejected( session.createSelectionQuery(
+				branch.replace( "other.name", "o.name" ) + "1 union all " + branch + "1",
+				Object[].class ), execution, scope ) );
+		scope.inTransaction( session -> {
+			List<Long> ids = new ArrayList<>();
+			execution.consume( session.createSelectionQuery( branch + "1 union all " + branch + "1", Object[].class ), row -> {
+				var holder = (Holder) row[0];
+				assertChildren( holder.owner );
+				assertThat( row[1] ).isEqualTo( holder.id == 1 ? "same name" : null );
+				ids.add( holder.id );
+			} );
+			assertThat( ids ).containsExactly( 1L, 2L );
+		} );
+	}
+
+	@ParameterizedTest
+	@EnumSource(value = Execution.class, names = { "STREAM", "FORWARD_ONLY" })
+	void scalarConstructorBeforeOwnerIsSafe(Execution execution, SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			List<Long> ids = new ArrayList<>();
+			execution.consume( session.createSelectionQuery(
+					"select new java.lang.String(o.name), o " + FETCH, Object[].class ), row -> {
+				var owner = (Owner) row[1];
+				assertChildren( owner );
+				assertThat( row[0] ).isEqualTo( owner.name );
+				ids.add( owner.id );
+			} );
+			assertThat( ids ).containsExactly( 1L, 2L );
+		} );
+	}
+
+	@ParameterizedTest
+	@EnumSource(value = Execution.class, names = { "STREAM", "FORWARD_ONLY" })
+	void embeddableBeforeOwnerCannotSupplyEntityKey(Execution execution, SessionFactoryScope scope) {
+		scope.inTransaction( session -> assertRejected( session.createSelectionQuery(
+				"select o.id, o from CompositeOwner o join fetch o.children c order by o.id", Object[].class ), execution, scope ) );
+		scope.inTransaction( session -> {
+			List<OwnerId> ids = new ArrayList<>();
+			execution.consume( session.createSelectionQuery(
+					"select o, o.id from CompositeOwner o join fetch o.children c", Object[].class ), row -> {
+				var owner = (CompositeOwner) row[0];
+				assertThat( owner.children ).hasSize( 3 );
+				assertThat( row[1] ).isEqualTo( owner.id );
+				ids.add( owner.id );
+			} );
+			assertThat( ids ).containsExactly( new OwnerId( 1, 1 ), new OwnerId( 1, 2 ) );
+		} );
 	}
 
 	private static void assertRejected(SelectionQuery<?> query, Execution execution, SessionFactoryScope scope) {
@@ -332,7 +506,7 @@ class CollectionFetchScrollValidationTest {
 		sql.clear();
 		var exception = assertThrows( IllegalQueryOperationException.class,
 				() -> execution.consume( query, ignored -> { throw new AssertionError("Delivered an unsafe result"); } ) );
-		assertThat( exception ).hasMessageContaining( "can interleave rows for different owners" )
+		assertThat( exception ).hasMessageContaining( "Cannot stream or scroll" )
 				.hasMessageContaining( "getResultList()" );
 		assertThat( sql.getSqlQueries() ).isEmpty();
 	}
@@ -365,13 +539,21 @@ class CollectionFetchScrollValidationTest {
 	static class Owner {
 		@Id Long id;
 		String name;
-		@OneToMany(mappedBy = "owner") List<Child> children = new ArrayList<>();
+		@NaturalId @Column(nullable = false) String code;
+		@OneToMany(mappedBy = "owner") Set<Child> children = new HashSet<>();
+		@OneToMany(mappedBy = "owner") @OrderBy("id") List<Child> orderedChildren;
 	}
 
 	@Entity(name = "Child")
 	static class Child {
 		@Id Long id;
 		@ManyToOne Owner owner;
+		@ManyToOne ChildDetail detail;
+	}
+
+	@Entity(name = "ChildDetail")
+	static class ChildDetail {
+		@Id Long id;
 	}
 
 	@Entity(name = "Holder")

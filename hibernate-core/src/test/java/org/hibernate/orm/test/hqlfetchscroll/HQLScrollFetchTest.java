@@ -48,7 +48,7 @@ public class HQLScrollFetchTest {
 	public void testScroll(SessionFactoryScope scope) {
 		scope.inTransaction(
 				session -> {
-					try (ScrollableResults results = session.createQuery( QUERY + " order by p.name asc, c.name asc", Parent.class )
+					try (ScrollableResults results = session.createQuery( QUERY + " order by p.name asc, p.id, c.name asc", Parent.class )
 							.scroll()) {
 						List list = new ArrayList();
 						while ( results.next() ) {
@@ -245,7 +245,7 @@ public class HQLScrollFetchTest {
 	public void testScrollOrderParentAscChildrenAsc(SessionFactoryScope scope) {
 		scope.inTransaction(
 				session -> {
-					try (ScrollableResults results = session.createQuery( QUERY + " order by p.name asc, c.name asc", Parent.class )
+					try (ScrollableResults results = session.createQuery( QUERY + " order by p.name asc, p.id, c.name asc", Parent.class )
 							.scroll()) {
 						List list = new ArrayList();
 						while ( results.next() ) {
@@ -262,7 +262,7 @@ public class HQLScrollFetchTest {
 	public void testScrollOrderParentAscChildrenDesc(SessionFactoryScope scope) {
 		scope.inTransaction(
 				session -> {
-					try (ScrollableResults results = session.createQuery( QUERY + " order by p.name asc, c.name desc", Parent.class )
+					try (ScrollableResults results = session.createQuery( QUERY + " order by p.name asc, p.id, c.name desc", Parent.class )
 							.scroll()) {
 						List list = new ArrayList();
 						while ( results.next() ) {

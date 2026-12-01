@@ -48,27 +48,41 @@ This section describes changes to contracts (classes, interfaces, methods, etc.)
 [[collection-fetch-streaming]]
 === Streaming and scrolling with collection fetches
 
-HQL and Criteria queries which fetch collections now throw `IllegalQueryOperationException` when
-`getResultStream()`, `stream()`, or `scroll()` detects an explicit query ordering first by a fetched collection column.
-Such ordering can interleave owners and produce duplicate entities with incomplete collections.
+Streaming and scrolling an HQL or Criteria query with collection fetches requires consecutive SQL rows for each logical result.
+Interleaved rows previously produced duplicate entities with incomplete collections.
+Additional tuple selections which varied within an owner could also be silently discarded.
 
-Order by the returned entity's complete identifier before collection attributes:
+Hibernate now adds owner identifier tie-breakers when the requested ordering is constant for each owner.
+This covers queries without an explicit order, ordering by owner attributes or supported deterministic expressions, and ordering by part of a composite identifier.
+The tie-breakers follow the requested order and precede collection mapping order, so only otherwise tied owners change position.
+Streaming remains incremental and does not buffer the complete result.
+
+Queries throw `IllegalQueryOperationException` if grouping cannot be established without changing the requested ordering.
+For example, `order by p.name, c.id` is unsafe when several parents have the same name.
+Use a complete owner key before collection values:
 
 [source,hql]
 ----
-select p from Parent p join fetch p.children c order by p.id, c.id
+select p from Parent p join fetch p.children c order by p.name, p.id, c.id
 ----
 
-The check recognizes equality restrictions on the complete owner identifier and ordering by the collection's foreign key.
+Equality restrictions on a complete owner identifier and non-null natural identifiers are recognized.
+Unrelated predicates do not disable validation: ranges and multi-value `in` restrictions still require safe grouping.
+Ordering expressions, including functions and joins reached through a collection, must be constant for an owner until a complete key has been ordered.
+
+Owner attributes and dependent to-one values may be selected alongside the owner.
+A selection such as `select p, c.id` is rejected if the child identifier varies within the owner, even when the owner ordering is correct.
+A leading constructor projection containing a collection fetch is rejected when no synthetic result-row identifier is available, since the scrolling implementation cannot group its rows by an entity key.
+An embeddable selection before the owner is also rejected because its initializer cannot supply that entity key.
+Select the owner before the embeddable value, or use `getResultList()`.
+Scalar selections and constructors using only scalar values may precede the owner.
+
+Set operations are grouped across all branches, and additional projected values must agree for the same owner across branches.
 Grouping supplied by Hibernate's pagination and fetch-profile transformations remains supported.
-Tuple projections, set operations, and queries without an explicit order are not rejected merely because the validator cannot prove them safe.
+Unsupported expressions or query shapes are rejected instead of bypassing validation.
+Use `getResultList()` when a query cannot be streamed with these guarantees.
 
-This is a targeted check, not a guarantee that every accepted query has suitable ordering.
-Other order expressions and restrictions beyond simple identifier equalities retain their existing behavior.
-A leading constructor projection containing a collection fetch is also rejected when no synthetic result-row identifier is available.
-Such a result has no entity key with which the scrolling implementation can group collection rows, even with suitable ordering.
-
-Applications must still ensure that all rows for each returned entity are consecutive, or use `getResultList()`.
+Native SQL queries are outside the scope of this validation.
 
 
 // ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

@@ -192,10 +192,12 @@ public interface SelectionQuery<R> extends TypedQuery<R>, Query<R> {
 	 * <p>
 	 * When an HQL or criteria query fetches a collection, its SQL results must
 	 * be ordered so that all rows for each returned entity are consecutive.
-	 * Ordering first by a fetched collection column can interleave these rows
-	 * and is rejected when detected. Order by the returned entity's complete
-	 * identifier first, or use {@link #getResultList()}. This check does not
-	 * detect every unsafe ordering.
+	 * Hibernate adds identifier tie-breakers when this preserves the requested
+	 * ordering. An ordering which may interleave owners is rejected, as is a
+	 * projection whose additional values may vary within an owner and be lost.
+	 * Order by the returned entity's complete identifier before collection
+	 * values and select only values constant for each owner, or use
+	 * {@link #getResultList()}.
 	 *
 	 * @return The results as a {@link Stream}
 	 *
@@ -219,10 +221,12 @@ public interface SelectionQuery<R> extends TypedQuery<R>, Query<R> {
 	 * <p>
 	 * When an HQL or criteria query fetches a collection, its SQL results must
 	 * be ordered so that all rows for each returned entity are consecutive.
-	 * Ordering first by a fetched collection column can interleave these rows
-	 * and is rejected when detected. Order by the returned entity's complete
-	 * identifier first, or use {@link #getResultList()}. This check does not
-	 * detect every unsafe ordering.
+	 * Hibernate adds identifier tie-breakers when this preserves the requested
+	 * ordering. An ordering which may interleave owners is rejected, as is a
+	 * projection whose additional values may vary within an owner and be lost.
+	 * Order by the returned entity's complete identifier before collection
+	 * values and select only values constant for each owner, or use
+	 * {@link #getResultList()}.
 	 *
 	 * @return The results as a {@link Stream}
 	 *

@@ -301,7 +301,7 @@ public abstract class AbstractQueryMethod extends AbstractAnnotatedMethod {
 				maxResults = paramName + ".maxResults()";
 			}
 			else if ( jakartaPageRequest ) {
-				firstResult = "(int) (" + paramName + ".page()-1) * " + paramName + ".size()";
+				firstResult = "(int) (" + paramName + ".pageNumber()-1) * " + paramName + ".size()";
 				maxResults = paramName + ".size()";
 			}
 			else {
@@ -638,16 +638,16 @@ public abstract class AbstractQueryMethod extends AbstractAnnotatedMethod {
 			\t\treturn new CursoredPageRecord<>(_results.getResultList(), _cursors, _totalResults, pageRequest,
 			\t\t\t\t_results.isLastPage()
 			\t\t\t\t\t? null
-			\t\t\t\t\t: afterCursor(_cursors.get(_cursors.size()-1), pageRequest.page()+1, pageRequest.size(), pageRequest.requestTotal()),
+			\t\t\t\t\t: afterCursor(_cursors.get(_cursors.size()-1), pageRequest.pageNumber()+1, pageRequest.size(), pageRequest.requestTotal()),
 			\t\t\t\t_results.getPreviousPage() == null
 			\t\t\t\t\t? null
-			\t\t\t\t\t: beforeCursor(_cursors.get(0), pageRequest.page()-1, pageRequest.size(), pageRequest.requestTotal()))
+			\t\t\t\t\t: beforeCursor(_cursors.get(0), pageRequest.pageNumber()-1, pageRequest.size(), pageRequest.requestTotal()))
 			""";
 
 	static final String MAKE_KEYED_PAGE
 			= """
 			\t\tvar _unkeyedPage =
-			\t\t\tpage(pageRequest.size(), (int) pageRequest.page()-1)
+			\t\t\tpage(pageRequest.size(), (int) pageRequest.pageNumber()-1)
 			\t\t\t\t\t.keyedBy(_orders);
 			\t\tvar _keyedPage =
 			\t\t\tpageRequest.cursor()

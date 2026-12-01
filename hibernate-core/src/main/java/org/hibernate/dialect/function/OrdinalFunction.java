@@ -57,7 +57,9 @@ public class OrdinalFunction
 		if ( argumentType.isInteger() ) {
 			singleExpression.accept( walker );
 		}
-		else if ( argumentType.isString() || argumentType.getDefaultSqlTypeCode() == SqlTypes.ENUM ) {
+		else if ( argumentType.isString()
+				|| argumentType.getDefaultSqlTypeCode() == SqlTypes.ENUM
+				|| argumentType.getDefaultSqlTypeCode() == SqlTypes.ORDINAL_ENUM ) {
 
 			EnumJavaType<?> enumJavaType = (EnumJavaType<?>) singleJdbcMapping.getMappedJavaType();
 			Object[] enumConstants = enumJavaType.getJavaTypeClass().getEnumConstants();

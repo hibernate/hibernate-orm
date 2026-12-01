@@ -79,7 +79,7 @@ public class StatelessQueryScrollingTest {
 		statelessSession.beginTransaction();
 
 		try {
-			var query = statelessSession.createQuery( "select p from Producer p join fetch p.products", Producer.class );
+			var query = statelessSession.createQuery( "select p from Producer p join fetch p.products order by p.id", Producer.class );
 			scrollableResults = query.scroll( ScrollMode.FORWARD_ONLY );
 			while ( scrollableResults.next() ) {
 				Producer producer = scrollableResults.get();

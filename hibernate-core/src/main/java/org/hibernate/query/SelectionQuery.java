@@ -189,6 +189,12 @@ public interface SelectionQuery<R> extends TypedQuery<R>, Query<R> {
 	 * <p>
 	 * The client should call {@link Stream#close()} after processing the
 	 * stream so that resources are freed as soon as possible.
+	 * <p>
+	 * When an HQL or criteria query fetches a collection, its SQL results must
+	 * be ordered so that all rows for each returned entity are consecutive.
+	 * Select a single entity and order by its complete identifier before any
+	 * collection attributes. Hibernate rejects queries whose ordering it cannot
+	 * establish as safe. Use {@link #getResultList()} for other query shapes.
 	 *
 	 * @return The results as a {@link Stream}
 	 *
@@ -209,6 +215,12 @@ public interface SelectionQuery<R> extends TypedQuery<R>, Query<R> {
 	 * <p>
 	 * The client should call {@link Stream#close()} after processing the
 	 * stream so that resources are freed as soon as possible.
+	 * <p>
+	 * When an HQL or criteria query fetches a collection, its SQL results must
+	 * be ordered so that all rows for each returned entity are consecutive.
+	 * Select a single entity and order by its complete identifier before any
+	 * collection attributes. Hibernate rejects queries whose ordering it cannot
+	 * establish as safe. Use {@link #getResultList()} for other query shapes.
 	 *
 	 * @return The results as a {@link Stream}
 	 *
@@ -304,6 +316,9 @@ public interface SelectionQuery<R> extends TypedQuery<R>, Query<R> {
 	 *          {@link java.sql.ResultSet}s, and so is not very
 	 *          portable between databases.
 	 *
+	 * @apiNote Collection fetching requires rows grouped by the returned entity.
+	 *          See {@link #getResultStream()} for the ordering requirements.
+	 *
 	 * @see #scroll(ScrollMode)
 	 */
 	@Override
@@ -318,6 +333,8 @@ public interface SelectionQuery<R> extends TypedQuery<R>, Query<R> {
 	 * {@link ScrollMode}.
 	 *
 	 * @apiNote Not every JDBC driver supports every {@link ScrollMode}.
+	 *          Collection fetching requires rows grouped by the returned entity.
+	 *          See {@link #getResultStream()} for the ordering requirements.
 	 */
 	@Override
 	@SuppressWarnings("removal")

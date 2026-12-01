@@ -23,6 +23,8 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.MappedSuperclass;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Tuple;
+import org.hibernate.query.IllegalQueryOperationException;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -61,7 +63,7 @@ public class NestedCollectionFetchStreamTest {
 	public void testImplicitNestedCollection(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			try (final Stream<EntityA> stream = session.createQuery(
-					"select a from EntityA a left join fetch a.b b left join fetch b.c c",
+					"select a from EntityA a left join fetch a.b b left join fetch b.c c order by a.id",
 					EntityA.class
 			).getResultStream()) {
 				final List<EntityA> list = stream.collect( Collectors.toList() );
@@ -75,15 +77,10 @@ public class NestedCollectionFetchStreamTest {
 	@Test
 	public void testExplicitNestedCollection(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
-			try (final Stream<Tuple> stream = session.createQuery(
-					"select a, b from EntityA a left join fetch a.b b left join fetch b.c c",
+			assertThrows( IllegalQueryOperationException.class, () -> session.createQuery(
+					"select a, b from EntityA a left join fetch a.b b left join fetch b.c c order by a.id",
 					Tuple.class
-			).getResultStream()) {
-				final List<Tuple> list = stream.collect( Collectors.toList() );
-				assertThat( list ).hasSize( 1 );
-				assertThat( list.get( 0 ).get( 1, EntityB.class ) ).isNotNull();
-				assertThat( list.get( 0 ).get( 1, EntityB.class ).getC() ).hasSize( 3 );
-			}
+			).getResultStream() );
 		} );
 	}
 

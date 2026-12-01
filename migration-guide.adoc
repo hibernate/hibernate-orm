@@ -45,6 +45,27 @@ This section describes changes to contracts (classes, interfaces, methods, etc.)
 
 
 
+[[collection-fetch-streaming]]
+=== Streaming and scrolling with collection fetches
+
+HQL and Criteria queries which fetch collections now throw `IllegalQueryOperationException` when
+`getResultStream()`, `stream()`, or `scroll()` cannot establish that the generated SQL groups rows by the returned entity.
+Previously, interleaved rows could produce duplicate entities with incomplete collections.
+
+Select a single entity and order by its complete identifier before collection attributes:
+
+[source,hql]
+----
+select p from Parent p join fetch p.children c order by p.id, c.id
+----
+
+For composite identifiers, include every identifier component.
+Basic owner attributes may precede the identifier, but ordering only by those attributes is not sufficient.
+Hibernate also accepts grouping supplied by its collection-fetch pagination and fetch-profile transformations.
+The check is conservative: unsupported projections and order expressions are rejected even if a particular data set happens to be safe.
+Use `getResultList()` when streaming cannot be supported.
+
+
 // ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 // SPI changes
 // ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

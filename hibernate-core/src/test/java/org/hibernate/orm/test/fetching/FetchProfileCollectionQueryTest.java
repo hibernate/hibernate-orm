@@ -9,6 +9,7 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 
 import org.hibernate.Hibernate;
+import org.hibernate.query.IllegalQueryOperationException;
 import org.hibernate.dialect.Dialect;
 import org.hibernate.dialect.function.spi.WindowFunctionSupport;
 import org.hibernate.graph.GraphSemantic;
@@ -40,6 +41,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import static jakarta.persistence.FetchType.LAZY;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.hibernate.annotations.FetchMode.JOIN;
 import static org.hibernate.annotations.FetchMode.SELECT;
 import static org.hibernate.annotations.FetchMode.SUBSELECT;
@@ -348,16 +350,12 @@ class FetchProfileCollectionQueryTest {
 	}
 
 	@Test
-	void testScrollPaginationFallback(SessionFactoryScope scope) {
+	void testScrollPaginationFallbackIsRejected(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			session.enableFetchProfile( "eager" );
-			try ( var results = session.createQuery(
+			assertThrows( IllegalQueryOperationException.class, () -> session.createQuery(
 					"from Parent p where p.id = 1 union all from Parent p where p.id = 1",
-					Parent.class ).setMaxResults( 1 ).scroll() ) {
-				assertThat( results.next() ).isTrue();
-				assertFetching( results.get(), "eager" );
-				assertThat( results.next() ).isFalse();
-			}
+					Parent.class ).setMaxResults( 1 ).scroll() );
 		} );
 	}
 

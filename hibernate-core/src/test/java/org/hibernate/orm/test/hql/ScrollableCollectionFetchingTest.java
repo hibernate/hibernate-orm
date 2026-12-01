@@ -1,6 +1,5 @@
 package org.hibernate.orm.test.hql;
 
-import org.hibernate.Hibernate;
 import org.hibernate.ScrollMode;
 import org.hibernate.ScrollableResults;
 import org.hibernate.dialect.DB2Dialect;
@@ -8,6 +7,7 @@ import org.hibernate.community.dialect.DerbyDialect;
 
 import org.hibernate.dialect.SybaseASEDialect;
 import org.hibernate.query.SemanticException;
+import org.hibernate.query.IllegalQueryOperationException;
 import org.hibernate.query.sqm.UnknownPathException;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
@@ -21,6 +21,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.hibernate.testing.orm.junit.ExtraAssertions.assertTyping;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -47,12 +48,10 @@ public class ScrollableCollectionFetchingTest {
 				session -> {
 					session.createMutationQuery("insert Mammal (description, bodyWeight, pregnant) values ('Human', 80.0, false)").executeUpdate();
 					assertEquals( 1L, session.createSelectionQuery("select count(*) from Mammal", Long.class).getSingleResult() );
-					try (ScrollableResults results = session.createQuery("select a, a.bodyWeight from Animal a left join fetch a.offspring", Object[].class).scroll()) {
-						assertTrue( results.next() );
-						Object[] result = (Object[]) results.get();
-						assertTrue( Hibernate.isInitialized( ( (Animal) result[0] ).getOffspring() ) );
-						session.createMutationQuery( "delete Mammal" ).executeUpdate();
-					}
+					assertThrows( IllegalQueryOperationException.class, () -> session.createQuery(
+							"select a, a.bodyWeight from Animal a left join fetch a.offspring order by a.id",
+							Object[].class ).scroll() );
+					session.createMutationQuery( "delete Mammal" ).executeUpdate();
 				}
 		);
 	}

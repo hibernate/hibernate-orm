@@ -181,7 +181,7 @@ public class StatelessSessionFetchingTest {
 
 		scope.inStatelessTransaction(
 				session -> {
-					var query = session.createQuery( "select p from Producer p join fetch p.products", Producer.class );
+					var query = session.createQuery( "select p from Producer p join fetch p.products order by p.id", Producer.class );
 					try (ScrollableResults<Producer> scrollableResults = query.scroll( ScrollMode.FORWARD_ONLY )) {
 
 						while ( scrollableResults.next() ) {

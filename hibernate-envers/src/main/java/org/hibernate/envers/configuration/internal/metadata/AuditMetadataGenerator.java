@@ -316,7 +316,7 @@ public final class AuditMetadataGenerator extends AbstractMetadataGenerator {
 		final String parentEntityName = mappingDescriptor.getParentEntityName();
 
 		// Mapping unjoined properties
-		LOG.infof( "Adding properties for entity: %s", persistentClass.getEntityName() );
+		LOG.debugf( "Adding properties for entity: %s", persistentClass.getEntityName() );
 		addProperties(
 				entity,
 				persistentClass.getUnjoinedProperties().iterator(),

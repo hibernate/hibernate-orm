@@ -550,7 +550,7 @@ public class ConcreteSqmSelectQueryPlan<R> implements SelectQueryPlan<R> {
 						);
 		final var sqmInterpretation = sqmTranslator.translate();
 		if ( queryOptions.isScrollExecution() ) {
-			CollectionFetchScrollValidator.prepare( sqmInterpretation.getSqlAst(), sqm );
+			CollectionFetchScrollValidator.prepare( sqmInterpretation, sqm, domainParameterXref );
 		}
 
 		final var selectTranslator =

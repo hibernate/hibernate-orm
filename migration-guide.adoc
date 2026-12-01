@@ -128,11 +128,12 @@ select p from Parent p join fetch p.children c order by p.name, p.id, c.name
 ----
 
 Equality restrictions on a complete owner identifier and non-null natural identifiers are recognized.
+Repeated occurrences of the same parameter, as in `where p.id = :id or p.id = :id`, are recognized independently of the bound value.
 Unrelated predicates do not disable validation: ranges and multi-value `in` restrictions still require safe grouping.
 Ordering expressions, including functions and joins reached through a collection, must be constant for an owner until a complete key has been ordered.
 
 Entity-valued ordering such as `order by p` and entity equality restrictions such as `where p = :parent` are recognized.
-Owner-dependent `case` expressions, casts, supported deterministic functions, and collection counts such as `size(p.children)` may be ordered or selected.
+Owner-dependent boolean expressions, `case` expressions, casts, supported deterministic functions, and collection counts such as `size(p.children)` may be ordered or selected.
 All conditions and result branches of a `case` expression must be constant for an owner.
 
 Owner attributes and dependent to-one values may be selected alongside the owner.
@@ -143,6 +144,9 @@ Select the owner before the embeddable value, or use `getResultList()`.
 Scalar selections and constructors using only scalar values may precede the owner.
 
 Set operations are grouped across all branches, and additional projected values must agree for the same owner across branches.
+Branches with provably disjoint owner identifiers may project different values.
+Unused joins need not be identical across branches.
+A selected owner reached through an outer join may be null, including during backward scrolling.
 Grouping supplied by Hibernate's pagination and fetch-profile transformations remains supported.
 Unsupported expressions or query shapes are rejected instead of bypassing validation.
 Unknown functions, arbitrary subqueries, formulas, and custom SQL read expressions are not assumed deterministic.

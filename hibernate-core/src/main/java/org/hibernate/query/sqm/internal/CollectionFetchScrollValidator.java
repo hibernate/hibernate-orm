@@ -1,9 +1,13 @@
 package org.hibernate.query.sqm.internal;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.BitSet;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -20,10 +24,15 @@ import org.hibernate.query.SortDirection;
 import org.hibernate.query.sqm.ComparisonOperator;
 import org.hibernate.query.sqm.sql.internal.EntityValuedPathInterpretation;
 import org.hibernate.query.sqm.sql.internal.SqmParameterInterpretation;
+import org.hibernate.query.sqm.sql.spi.SqmTranslation;
+import org.hibernate.query.sqm.tree.spi.domain.SqmPath;
+import org.hibernate.query.sqm.tree.spi.expression.SqmParameter;
+import org.hibernate.query.sqm.tree.spi.select.SqmDynamicInstantiation;
 import org.hibernate.query.sqm.tree.spi.select.SqmQueryGroup;
 import org.hibernate.query.sqm.tree.spi.select.SqmQueryPart;
 import org.hibernate.query.sqm.tree.spi.select.SqmQuerySpec;
 import org.hibernate.query.sqm.tree.spi.select.SqmSelectStatement;
+import org.hibernate.query.sqm.tree.spi.select.SqmSelectableNode;
 import org.hibernate.sql.ast.spi.AbstractSqlAstWalker;
 import org.hibernate.sql.ast.spi.query.expression.AggregateFunctionExpression;
 import org.hibernate.sql.ast.spi.query.expression.BinaryArithmeticExpression;
@@ -77,12 +86,13 @@ final class CollectionFetchScrollValidator {
 			"abs", "lower", "upper", "length", "character_length", "concat", "substring",
 			"coalesce", "nullif", "mod", "floor", "ceiling", "round", "sqrt", "trim",
 			"cast", "left", "right", "extract", "year", "month", "day", "hour", "minute", "second",
-			"replace", "locate", "position", "str", "power" );
+			"replace", "locate", "position", "str", "power", "not" );
 
 	private CollectionFetchScrollValidator() {
 	}
 
-	static void prepare(SelectStatement statement, SqmSelectStatement<?> sqm) {
+	static void prepare(SqmTranslation<SelectStatement> translation, SqmSelectStatement<?> sqm, DomainParameterXref parameterXref) {
+		final var statement = translation.getSqlAst();
 		final var results = statement.getDomainResultDescriptors();
 		if ( results.stream().noneMatch( CollectionFetchScrollValidator::hasCollectionFetches ) ) {
 			return;
@@ -99,40 +109,66 @@ final class CollectionFetchScrollValidator {
 		if ( !(firstInitializedResult instanceof EntityResult<?> entity) ) {
 			throw failure( "the result has no entity key for grouping collection rows", sqm );
 		}
+		final var parameters = parameterKeys( translation, parameterXref );
 		if ( part instanceof QuerySpec spec ) {
-			final var proof = new Proof( spec, entity, sqm );
+			final var proof = new Proof( spec, entity, results, sqm.getQueryPart().getFirstQuerySpec(), sqm, parameters );
 			proof.validateResults( results, sqm.getQueryPart().getFirstQuerySpec(), 0 );
 			proof.order( part );
 		}
 		else {
-			prepareGroup( (QueryGroup) part, results, entity, sqm );
+			prepareGroup( (QueryGroup) part, results, entity, sqm, parameters );
 		}
 	}
 
-	private static void prepareGroup(QueryGroup group, List<DomainResult<?>> results, EntityResult<?> entity, SqmSelectStatement<?> sqm) {
-		final var first = group.getFirstQuerySpec();
-		final var proof = new Proof( first, entity, sqm );
-		// A restriction in one branch does not restrict the whole set operation.
-		proof.fixed.clear();
-		proof.stable.retainAll( proof.columnRoles.keySet() );
-		proof.equivalents.clear();
-		final var dependencies = proof.dependencySignatures();
-		final var signatures = proof.resultSignatures( results );
+	private static Map<JdbcParameter, Object> parameterKeys(SqmTranslation<SelectStatement> translation, DomainParameterXref xref) {
+		final Set<SqmParameter<?>> expansions = Collections.newSetFromMap( new IdentityHashMap<>() );
+		xref.getQueryParameters().values().forEach( occurrences ->
+				occurrences.forEach( occurrence -> expansions.addAll( xref.getExpansions( occurrence ) ) ) );
+		final Map<JdbcParameter, Object> keys = new IdentityHashMap<>();
+		translation.getJdbcParamsBySqmParam().forEach( (parameter, occurrences) -> {
+			final var domainParameter = xref.getQueryParameter( parameter );
+			if ( domainParameter != null && !expansions.contains( parameter ) ) {
+				for ( var occurrence : occurrences ) {
+					for ( int i = 0; i < occurrence.size(); i++ ) {
+						// Use the logical parameter and its extraction mapping, never its current binding.
+						// Expanded collection elements must remain distinct.
+						keys.put( occurrence.get( i ), Arrays.asList( domainParameter,
+								translation.getSqmParameterMappingModelTypeResolutions().get( parameter ), i ) );
+					}
+				}
+			}
+		} );
+		return keys;
+	}
+
+	private static void prepareGroup(QueryGroup group, List<DomainResult<?>> results, EntityResult<?> entity,
+			SqmSelectStatement<?> sqm, Map<JdbcParameter, Object> parameters) {
 		final List<QuerySpec> branches = new ArrayList<>();
 		group.visitQuerySpecs( branches::add );
 		final List<SqmQuerySpec<?>> sqmBranches = new ArrayList<>();
 		collectQuerySpecs( sqm.getQueryPart(), sqmBranches );
-		for ( int i = 0; i < branches.size(); i++ ) {
-			final var branchProof = new Proof( branches.get( i ), entity, sqm );
-			// If a transformation changes the number of branches, omit the expression
-			// text rather than attributing the failure to an unrelated HQL selection.
-			final var sqmBranch = sqmBranches.size() == branches.size() ? sqmBranches.get( i ) : null;
-			branchProof.validateResults( results, sqmBranch, i + 1 );
-			if ( !signatures.equals( branchProof.resultSignatures( results ) )
-					|| !dependencies.equals( branchProof.dependencySignatures() ) ) {
-				throw failure( "set-operation projections differ between branches for the same owner", sqm );
-			}
+		if ( branches.size() != sqmBranches.size() ) {
+			throw failure( "the set-operation branches cannot be matched to their entity projections", sqm );
 		}
+		final List<Proof> proofs = new ArrayList<>();
+		final List<List<Object>> signatures = new ArrayList<>();
+		for ( int i = 0; i < branches.size(); i++ ) {
+			final var branchProof = new Proof( branches.get( i ), entity, results, sqmBranches.get( i ), sqm, parameters );
+			branchProof.validateResults( results, sqmBranches.get( i ), i + 1 );
+			final var signature = branchProof.resultSignatures( results );
+			for ( int j = 0; j < proofs.size(); j++ ) {
+				if ( !branchProof.disjoint( proofs.get( j ) ) && !signature.equals( signatures.get( j ) ) ) {
+					throw failure( "set-operation projections differ between branches for the same owner", sqm );
+				}
+			}
+			proofs.add( branchProof );
+			signatures.add( signature );
+		}
+		final var proof = new Proof( branches.get( 0 ), entity, results, sqmBranches.get( 0 ), sqm, parameters );
+		// A restriction or join equality in one branch does not restrict the whole set operation.
+		proof.fixed.clear();
+		proof.stable.retainAll( proof.columnRoles.keySet() );
+		proof.equivalents.clear();
 		proof.order( group );
 	}
 
@@ -163,23 +199,29 @@ final class CollectionFetchScrollValidator {
 		private final Set<TableGroup> stableGroups = new HashSet<>();
 		private final Map<TableGroup, String> groupRoles = new HashMap<>();
 		private final Map<ColumnKey, String> columnRoles = new HashMap<>();
-		private final Map<String, TableGroupJoin> dependencies = new LinkedHashMap<>();
+		private final Map<TableGroup, TableGroupJoin> dependencies = new LinkedHashMap<>();
+		private final Map<ColumnKey, TableGroup> columnSources = new HashMap<>();
+		private final Map<DomainResult<?>, TableGroup> resultGroups = new IdentityHashMap<>();
+		private final Set<TableGroup> resolvingGroups = new HashSet<>();
+		private final Map<JdbcParameter, Object> parameters;
 		private final EntityResult<?> primaryResult;
 		private final List<Set<ColumnKey>> uniqueKeys = new ArrayList<>();
 		private final Map<ColumnKey, Object> fixed;
 
-		Proof(QuerySpec spec, EntityResult<?> entity, SqmSelectStatement<?> sqm) {
+		Proof(QuerySpec spec, EntityResult<?> entity, List<DomainResult<?>> results, SqmQuerySpec<?> sqmSpec,
+				SqmSelectStatement<?> sqm, Map<JdbcParameter, Object> parameters) {
 			this.spec = spec;
 			this.sqm = sqm;
 			this.primaryResult = entity;
-			var group = spec.getFromClause().findTableGroup( entity.getNavigablePath() );
-			if ( group == null && spec.getFromClause().getRoots().size() == 1 ) {
-				// Set-operation branches may use a different HQL alias for the same entity.
-				final var root = spec.getFromClause().getRoots().get( 0 );
-				if ( root.getModelPart() == entity.getReferencedMappingContainer() ) {
-					group = root;
-				}
+			this.parameters = parameters;
+			final var selections = sqmSpec.getSelectClause().getSelections();
+			if ( selections.size() != results.size() ) {
+				throw failure( "the entity projections cannot be resolved", sqm );
 			}
+			for ( int i = 0; i < results.size(); i++ ) {
+				resolveResultGroup( results.get( i ), selections.get( i ).getSelectableNode() );
+			}
+			final var group = resultGroups.get( entity );
 			if ( group == null ) {
 				throw failure( "the collection owner cannot be identified", sqm );
 			}
@@ -200,9 +242,43 @@ final class CollectionFetchScrollValidator {
 					uniqueKeys.add( naturalKey );
 				}
 			}
-			fixed = fixedColumns( spec.getWhereClauseRestrictions() );
+			fixed = fixedColumns( spec.getWhereClauseRestrictions(), parameters );
 			stable.addAll( fixed.keySet() );
 			addEntity( group, mapping, "owner" );
+		}
+
+		private void resolveResultGroup(DomainResult<?> result, SqmSelectableNode<?> selection) {
+			if ( result instanceof ArgumentDomainResult<?> argument ) {
+				resolveResultGroup( argument.getDomainResult(), selection );
+			}
+			else if ( result instanceof DynamicInstantiationResultImpl<?> resultInstantiation
+					&& selection instanceof SqmDynamicInstantiation<?> sqmInstantiation ) {
+				for ( int i = 0; i < resultInstantiation.getArgumentResults().size(); i++ ) {
+					resolveResultGroup( resultInstantiation.getArgumentResults().get( i ),
+							sqmInstantiation.getArguments().get( i ).getSelectableNode() );
+				}
+			}
+			else if ( result instanceof EntityResult<?> && selection instanceof SqmPath<?> path ) {
+				resultGroups.put( result, spec.getFromClause().findTableGroup( path.getNavigablePath() ) );
+			}
+		}
+
+		private boolean disjoint(Proof other) {
+			final var keys = new ArrayList<>( identifier.keySet() );
+			final var otherKeys = new ArrayList<>( other.identifier.keySet() );
+			if ( keys.size() != otherKeys.size() ) {
+				return false;
+			}
+			for ( int i = 0; i < keys.size(); i++ ) {
+				// Unequal numeric literals on any identifier component prove disjoint owner sets.
+				// Different parameters or strings under an unknown collation do not.
+				if ( fixed.get( keys.get( i ) ) instanceof LiteralValue a && a.value() instanceof Number x
+						&& other.fixed.get( otherKeys.get( i ) ) instanceof LiteralValue b && b.value() instanceof Number y
+						&& new BigDecimal( x.toString() ).compareTo( new BigDecimal( y.toString() ) ) != 0 ) {
+					return true;
+				}
+			}
+			return false;
 		}
 
 		private void addEntity(TableGroup group, EntityMappingType mapping, String role) {
@@ -210,19 +286,19 @@ final class CollectionFetchScrollValidator {
 			groupRoles.put( group, role );
 			columns( group, mapping.getIdentifierMapping() ).forEach( column -> {
 				stable.add( key( column ) );
+				columnSources.put( key( column ), group );
 				columnRoles.put( key( column ), role + ".{id}." + column.getColumnExpression() );
 			} );
 			mapping.forEachAttributeMapping( attribute -> {
 				if ( attribute instanceof ValuedModelPart ) {
 					columns( group, attribute ).forEach( column -> {
 						stable.add( key( column ) );
+						columnSources.putIfAbsent( key( column ), group );
 						columnRoles.putIfAbsent( key( column ), role + "." + attribute.getAttributeName() + "." + column.getColumnExpression() );
 					} );
 				}
 			} );
-			int joinIndex = 0;
 			for ( var join : group.getTableGroupJoins() ) {
-				final int index = joinIndex++;
 				final var joined = join.getJoinedGroup();
 				if ( !joined.isInitialized() ) {
 					continue;
@@ -257,9 +333,9 @@ final class CollectionFetchScrollValidator {
 					if ( !dependent[0] ) {
 						continue;
 					}
-					final var joinedRole = role + "." + toOne.getPartName() + "." + index;
+					final var joinedRole = role + "." + toOne.getPartName();
 					addEntity( joined, toOne.getEntityMappingType(), joinedRole );
-					dependencies.put( joinedRole, join );
+					dependencies.put( joined, join );
 					if ( join.getJoinType() == SqlAstJoinType.INNER ) {
 						collectEquivalences( join.getPredicate() );
 					}
@@ -340,8 +416,8 @@ final class CollectionFetchScrollValidator {
 				return null;
 			}
 			if ( result instanceof EntityResult<?> entity ) {
-				final var group = spec.getFromClause().findTableGroup( entity.getNavigablePath() );
-				return stableGroups.contains( group ) || group == null && result == primaryResult
+				final var group = resultGroups.get( entity );
+				return stableGroups.contains( group )
 						? null : "may vary within an owner and would be discarded";
 			}
 			final var positions = new BitSet();
@@ -361,27 +437,33 @@ final class CollectionFetchScrollValidator {
 		List<Object> resultSignatures(List<DomainResult<?>> results) {
 			final List<Object> signatures = new ArrayList<>();
 			for ( var result : results ) {
+				addResultSignature( result, signatures );
+			}
+			return signatures;
+		}
+
+		private void addResultSignature(DomainResult<?> result, List<Object> signatures) {
+			if ( result instanceof ArgumentDomainResult<?> argument ) {
+				addResultSignature( argument.getDomainResult(), signatures );
+			}
+			else if ( result instanceof DynamicInstantiationResultImpl<?> instantiation ) {
+				instantiation.getArgumentResults().forEach( argument -> addResultSignature( argument, signatures ) );
+			}
+			else if ( result instanceof EntityResult<?> ) {
+				signatures.add( groupSignature( resultGroups.get( result ) ) );
 				if ( result == primaryResult ) {
-					signatures.add( "owner" );
-					continue;
+					final Set<Object> fetched = new HashSet<>();
+					dependencies.keySet().stream().filter( TableGroup::isFetched )
+							.forEach( group -> fetched.add( groupSignature( group ) ) );
+					signatures.add( fetched );
 				}
-				if ( result instanceof EntityResult<?> entity ) {
-					final var role = groupRoles.get( spec.getFromClause().findTableGroup( entity.getNavigablePath() ) );
-					if ( role == null ) {
-						throw failure( "a set-operation entity projection cannot be resolved", sqm );
-					}
-					signatures.add( "entity:" + role );
-					continue;
-				}
+			}
+			else {
 				final var positions = new BitSet();
 				result.collectValueIndexesToCache( positions );
 				for ( var selection : spec.getSelectClause().getSqlSelections() ) {
 					if ( positions.get( selection.getValuesArrayPosition() ) ) {
-						final var signature = expressionSignature( selection.getExpression() );
-						if ( signature == null ) {
-							throw failure( "a set-operation projection cannot be shown constant across branches", sqm );
-						}
-						signatures.add( signature );
+						signatures.add( expressionSignature( selection.getExpression(), Map.of() ) );
 						positions.clear( selection.getValuesArrayPosition() );
 					}
 				}
@@ -389,61 +471,165 @@ final class CollectionFetchScrollValidator {
 					throw failure( "a set-operation projection cannot be resolved", sqm );
 				}
 			}
-			return signatures;
 		}
 
-		private Map<String, Object> dependencySignatures() {
-			final Map<String, Object> signatures = new HashMap<>();
-			dependencies.forEach( (role, join) -> signatures.put( role,
-					List.of( join.getJoinType(), predicateSignature( join.getPredicate() ) ) ) );
-			return signatures;
+		private Object groupSignature(TableGroup group) {
+			final var role = groupRoles.get( group );
+			if ( role == null ) {
+				throw failure( "a set-operation entity projection cannot be resolved", sqm );
+			}
+			final var dependency = dependencies.get( group );
+			if ( dependency == null || !resolvingGroups.add( group ) ) {
+				return role;
+			}
+			try {
+				return List.of( role, dependency.getJoinType(), predicateSignature( dependency.getPredicate(), Map.of() ) );
+			}
+			finally {
+				resolvingGroups.remove( group );
+			}
 		}
 
-		private Object predicateSignature(Predicate predicate) {
+		private Object predicateSignature(Predicate predicate, Map<String, Object> locals) {
 			if ( predicate == null || predicate.isEmpty() ) {
 				return List.of();
 			}
 			if ( predicate instanceof GroupedPredicate grouped ) {
-				return predicateSignature( grouped.getSubPredicate() );
+				return predicateSignature( grouped.getSubPredicate(), locals );
+			}
+			if ( predicate instanceof NegatedPredicate negated ) {
+				return List.of( "not", predicateSignature( negated.getPredicate(), locals ) );
 			}
 			if ( predicate instanceof Junction junction ) {
 				final List<Object> signature = new ArrayList<>();
 				signature.add( junction.getNature() );
-				junction.getPredicates().forEach( part -> signature.add( predicateSignature( part ) ) );
+				junction.getPredicates().forEach( part -> signature.add( predicateSignature( part, locals ) ) );
 				return signature;
 			}
 			if ( predicate instanceof ComparisonPredicate comparison ) {
-				final var left = expressionSignature( comparison.getLeftHandExpression() );
-				final var right = expressionSignature( comparison.getRightHandExpression() );
-				if ( left != null && right != null ) {
-					return List.of( comparison.getOperator(), left, right );
-				}
+				return List.of( comparison.getOperator(), expressionSignature( comparison.getLeftHandExpression(), locals ),
+						expressionSignature( comparison.getRightHandExpression(), locals ) );
 			}
-			throw failure( "a set-operation join cannot be shown equivalent across branches", sqm );
+			if ( predicate instanceof NullnessPredicate nullness ) {
+				return List.of( "nullness", nullness.isNegated(), expressionSignature( nullness.getExpression(), locals ) );
+			}
+			if ( predicate instanceof BooleanExpressionPredicate bool ) {
+				return List.of( "boolean", bool.isNegated(), expressionSignature( bool.getExpression(), locals ) );
+			}
+			if ( predicate instanceof BetweenPredicate between ) {
+				return List.of( "between", between.isNegated(), expressionSignature( between.getExpression(), locals ),
+						expressionSignature( between.getLowerBound(), locals ), expressionSignature( between.getUpperBound(), locals ) );
+			}
+			if ( predicate instanceof LikePredicate like ) {
+				return List.of( "like", like.isNegated(), like.isCaseSensitive(), expressionSignature( like.getMatchExpression(), locals ),
+						expressionSignature( like.getPattern(), locals ), expressionSignature( like.getEscapeCharacter(), locals ) );
+			}
+			if ( predicate instanceof InListPredicate inList ) {
+				return List.of( "in", inList.isNegated(), expressionSignature( inList.getTestExpression(), locals ),
+						inList.getListExpressions().stream().map( value -> expressionSignature( value, locals ) ).toList() );
+			}
+			throw failure( "a set-operation predicate cannot be shown equivalent across branches", sqm );
 		}
 
-		private Object expressionSignature(Expression expression) {
+		private Object expressionSignature(Expression expression, Map<String, Object> locals) {
+			if ( expression == null ) {
+				return List.of();
+			}
 			expression = unwrap( expression );
 			final var column = plainColumn( expression );
 			if ( column != null ) {
-				return columnRoles.get( key( column ) );
+				if ( locals.containsKey( column.getQualifier() ) ) {
+					return List.of( "local", locals.get( column.getQualifier() ), column.getColumnExpression() );
+				}
+				final var key = key( column );
+				if ( columnRoles.containsKey( key ) ) {
+					// Only compare joins which affect a selected value or a fetched entity.
+					return List.of( "column", columnRoles.get( key ), groupSignature( columnSources.get( key ) ) );
+				}
+				if ( fixed.containsKey( key ) ) {
+					return List.of( "fixed", fixed.get( key ) );
+				}
 			}
 			if ( expression instanceof Literal literal ) {
-				return java.util.Arrays.asList( "literal", literal.getLiteralValue() );
+				return new LiteralValue( literal.getLiteralValue() );
+			}
+			if ( expression instanceof JdbcParameter parameter ) {
+				return parameters.getOrDefault( parameter, parameter );
+			}
+			if ( expression instanceof Predicate predicate ) {
+				return predicateSignature( predicate, locals );
+			}
+			if ( expression instanceof CastTarget target ) {
+				return Arrays.asList( "cast-target", target.getJdbcMapping(), target.getLength(), target.getArrayLength(),
+						target.getPrecision(), target.getScale() );
+			}
+			if ( expression instanceof ExtractUnit unit ) {
+				return List.of( "extract-unit", unit.getUnit() );
+			}
+			final var tuple = SqlTupleContainer.getSqlTuple( expression );
+			if ( tuple != null ) {
+				return List.of( "tuple", tuple.getExpressions().stream().map( value -> expressionSignature( value, locals ) ).toList() );
+			}
+			if ( expression instanceof BinaryArithmeticExpression arithmetic ) {
+				return List.of( arithmetic.getOperator(), expressionSignature( arithmetic.getLeftHandOperand(), locals ),
+						expressionSignature( arithmetic.getRightHandOperand(), locals ) );
+			}
+			if ( expression instanceof UnaryOperation unary ) {
+				return List.of( unary.getOperator(), expressionSignature( unary.getOperand(), locals ) );
+			}
+			if ( expression instanceof CaseSearchedExpression searched ) {
+				final List<Object> signature = new ArrayList<>();
+				signature.add( "searched-case" );
+				for ( var fragment : searched.getWhenFragments() ) {
+					signature.add( List.of( predicateSignature( fragment.getPredicate(), locals ),
+							expressionSignature( fragment.getResult(), locals ) ) );
+				}
+				signature.add( expressionSignature( searched.getOtherwise(), locals ) );
+				return signature;
+			}
+			if ( expression instanceof CaseSimpleExpression simple ) {
+				final List<Object> signature = new ArrayList<>();
+				signature.add( "simple-case" );
+				signature.add( expressionSignature( simple.getFixture(), locals ) );
+				for ( var fragment : simple.getWhenFragments() ) {
+					signature.add( List.of( expressionSignature( fragment.getCheckValue(), locals ),
+							expressionSignature( fragment.getResult(), locals ) ) );
+				}
+				signature.add( expressionSignature( simple.getOtherwise(), locals ) );
+				return signature;
 			}
 			if ( expression instanceof FunctionExpression function && DETERMINISTIC_FUNCTIONS.contains( function.getFunctionName() ) ) {
 				final List<Object> signature = new ArrayList<>();
 				signature.add( function.getFunctionName() );
 				for ( var argument : function.getArguments() ) {
-					final var value = argument instanceof Expression argumentExpression ? expressionSignature( argumentExpression ) : null;
-					if ( value == null ) {
-						return null;
+					if ( !(argument instanceof Expression value) ) {
+						throw failure( "a set-operation function argument cannot be shown equivalent across branches", sqm );
 					}
-					signature.add( value );
+					signature.add( expressionSignature( value, locals ) );
 				}
 				return signature;
 			}
-			return null;
+			if ( expression instanceof SelectStatement subquery && collectionCountProblem( subquery ) == null ) {
+				final var countSpec = subquery.getQueryPart().getFirstQuerySpec();
+				final var root = countSpec.getFromClause().getRoots().get( 0 );
+				final Map<String, Object> countLocals = new HashMap<>( locals );
+				countLocals.put( root.getPrimaryTableReference().getIdentificationVariable(), "count-root" );
+				final var joins = root.getTableReferenceJoins();
+				for ( int i = 0; i < joins.size(); i++ ) {
+					countLocals.put( joins.get( i ).getJoinedTableReference().getIdentificationVariable(), List.of( "count-join", i ) );
+				}
+				final List<Object> signature = new ArrayList<>();
+				signature.add( "collection-count" );
+				signature.add( root.getModelPart() );
+				signature.add( root.getPrimaryTableReference().getTableId() );
+				for ( var join : joins ) {
+					signature.add( List.of( join.getJoinType(), join.getJoinedTableReference().getTableId(),
+							predicateSignature( join.getPredicate(), countLocals ) ) );
+				}
+				signature.add( predicateSignature( countSpec.getWhereClauseRestrictions(), countLocals ) );
+				return signature;
+			}
+			throw failure( "a set-operation projection cannot be shown constant across branches", sqm );
 		}
 
 		void order(QueryPart part) {
@@ -516,6 +702,9 @@ final class CollectionFetchScrollValidator {
 			if ( column != null ) {
 				return stable.contains( key( column ) ) || localAliases.contains( column.getQualifier() )
 						? null : "may vary within an owner";
+			}
+			if ( expression instanceof Predicate predicate ) {
+				return predicateProblem( predicate, localAliases );
 			}
 			if ( expression instanceof ColumnReference ) {
 				return "cannot be verified: formulas and custom SQL read expressions are not analyzed";
@@ -672,15 +861,15 @@ final class CollectionFetchScrollValidator {
 		return columns;
 	}
 
-	private static Map<ColumnKey, Object> fixedColumns(Predicate predicate) {
+	private static Map<ColumnKey, Object> fixedColumns(Predicate predicate, Map<JdbcParameter, Object> parameters) {
 		final Map<ColumnKey, Object> fixed = new HashMap<>();
 		if ( predicate instanceof GroupedPredicate grouped ) {
-			return fixedColumns( grouped.getSubPredicate() );
+			return fixedColumns( grouped.getSubPredicate(), parameters );
 		}
 		if ( predicate instanceof Junction junction ) {
 			boolean first = true;
 			for ( var part : junction.getPredicates() ) {
-				final var next = fixedColumns( part );
+				final var next = fixedColumns( part, parameters );
 				if ( first || junction.getNature() == Junction.Nature.CONJUNCTION ) {
 					fixed.putAll( next );
 				}
@@ -691,14 +880,14 @@ final class CollectionFetchScrollValidator {
 			}
 		}
 		else if ( predicate instanceof ComparisonPredicate comparison && comparison.getOperator() == ComparisonOperator.EQUAL ) {
-			fixedColumns( comparison.getLeftHandExpression(), comparison.getRightHandExpression(), fixed );
-			fixedColumns( comparison.getRightHandExpression(), comparison.getLeftHandExpression(), fixed );
+			fixedColumns( comparison.getLeftHandExpression(), comparison.getRightHandExpression(), fixed, parameters );
+			fixedColumns( comparison.getRightHandExpression(), comparison.getLeftHandExpression(), fixed, parameters );
 		}
 		else if ( predicate instanceof InListPredicate inList && !inList.isNegated() ) {
 			boolean first = true;
 			for ( var value : inList.getListExpressions() ) {
 				final Map<ColumnKey, Object> next = new HashMap<>();
-				fixedColumns( inList.getTestExpression(), value, next );
+				fixedColumns( inList.getTestExpression(), value, next, parameters );
 				if ( first ) {
 					fixed.putAll( next );
 				}
@@ -711,7 +900,7 @@ final class CollectionFetchScrollValidator {
 		return fixed;
 	}
 
-	private static void fixedColumns(Expression left, Expression right, Map<ColumnKey, Object> fixed) {
+	private static void fixedColumns(Expression left, Expression right, Map<ColumnKey, Object> fixed, Map<JdbcParameter, Object> parameters) {
 		final var leftParts = flatten( left );
 		final var rightParts = flatten( right );
 		if ( leftParts.size() == rightParts.size() ) {
@@ -719,7 +908,7 @@ final class CollectionFetchScrollValidator {
 				final var column = plainColumn( leftParts.get( i ) );
 				final var value = unwrap( rightParts.get( i ) );
 				if ( column != null && (value instanceof Literal || value instanceof JdbcParameter) ) {
-					fixed.put( key( column ), value instanceof Literal literal ? literal.getLiteralValue() : value );
+					fixed.put( key( column ), value instanceof Literal literal ? new LiteralValue( literal.getLiteralValue() ) : parameters.getOrDefault( value, value ) );
 				}
 			}
 		}
@@ -779,6 +968,9 @@ final class CollectionFetchScrollValidator {
 		}
 		final var parent = result.asFetchParent();
 		return parent != null && parent.containsCollectionFetches();
+	}
+
+	private record LiteralValue(Object value) {
 	}
 
 	private record ColumnKey(String qualifier, String column) {

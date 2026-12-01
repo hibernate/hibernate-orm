@@ -39,7 +39,8 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 @JiraKey("HHH-7779")
 public class JavaSeDataSourceBootstrapTest {
 	@ParameterizedTest
-	@ValueSource(strings = { AvailableSettings.JAKARTA_NON_JTA_DATASOURCE, AvailableSettings.DATASOURCE })
+	@ValueSource(strings = { AvailableSettings.JAKARTA_DATASOURCE, AvailableSettings.JAKARTA_NON_JTA_DATASOURCE, AvailableSettings.DATASOURCE })
+	@JiraKey("HHH-21323")
 	void testDataSourceInstance(String setting) throws Exception {
 		DataSource dataSource = new BaseDataSource( Environment.getProperties() ) {
 			@Override

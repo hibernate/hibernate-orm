@@ -28,6 +28,7 @@ import static org.hibernate.cfg.AvailableSettings.CLASS_CACHE_PREFIX;
 import static org.hibernate.cfg.AvailableSettings.COLLECTION_CACHE_PREFIX;
 import static org.hibernate.cfg.AvailableSettings.DATASOURCE;
 import static org.hibernate.cfg.AvailableSettings.DRIVER;
+import static org.hibernate.cfg.AvailableSettings.JAKARTA_DATASOURCE;
 import static org.hibernate.cfg.AvailableSettings.JAKARTA_JDBC_DRIVER;
 import static org.hibernate.cfg.AvailableSettings.JAKARTA_JDBC_PASSWORD;
 import static org.hibernate.cfg.AvailableSettings.JAKARTA_JDBC_URL;
@@ -490,6 +491,12 @@ final class JpaSettingsAssembler {
 				}
 			}
 
+			final Object suppliedDataSource = integrationSettingsCopy.remove( JAKARTA_DATASOURCE );
+			if ( suppliedDataSource != null ) {
+				applyDataSource( suppliedDataSource, null, integrationSettingsCopy, mergedSettings );
+				return;
+			}
+
 			if ( integrationSettingsCopy.containsKey( JAKARTA_JTA_DATASOURCE ) ) {
 				final Object dataSourceRef = integrationSettingsCopy.remove( JAKARTA_JTA_DATASOURCE );
 				if ( dataSourceRef != null ) {
@@ -626,6 +633,15 @@ final class JpaSettingsAssembler {
 			}
 		}
 
+		final Object configuredDataSource = coalesceSuppliedValues(
+				() -> configuration.get( DATASOURCE ),
+				() -> configuration.get( JAKARTA_DATASOURCE )
+		);
+		if ( configuredDataSource != null ) {
+			applyDataSource( configuredDataSource, null, integrationSettingsCopy, mergedSettings );
+			return;
+		}
+
 		if ( configuration.containsKey( URL ) ) {
 			final Object url = configuration.get( URL );
 			if ( url != null && !( url instanceof String stringUrl && isEmpty( stringUrl ) ) ) {
@@ -715,6 +731,7 @@ final class JpaSettingsAssembler {
 		cleanUpConfigKeys(
 				integrationSettingsCopy,
 				DATASOURCE,
+				JAKARTA_DATASOURCE,
 				JPA_JTA_DATASOURCE,
 				JAKARTA_JTA_DATASOURCE,
 				JPA_NON_JTA_DATASOURCE,
@@ -723,6 +740,12 @@ final class JpaSettingsAssembler {
 
 		// add under Hibernate's DATASOURCE setting where the ConnectionProvider will find it
 		mergedSettings.getConfigurationValues().put( DATASOURCE, dataSourceRef );
+		if ( dataSourceRef instanceof DataSource ) {
+			mergedSettings.getConfigurationValues().put( JAKARTA_DATASOURCE, dataSourceRef );
+		}
+		else {
+			mergedSettings.getConfigurationValues().remove( JAKARTA_DATASOURCE );
+		}
 	}
 
 	private void cleanUpConfigKeys(Map<?, ?> integrationSettingsCopy, MergedSettings mergedSettings, String... keys) {
@@ -742,8 +765,10 @@ final class JpaSettingsAssembler {
 	}
 
 	private void cleanUpConfigKeys(Map<?, ?> settings, String... keys) {
-		for ( String key : keys ) {
-			settings.remove( key );
+		if ( settings != null ) {
+			for ( String key : keys ) {
+				settings.remove( key );
+			}
 		}
 	}
 
@@ -784,6 +809,7 @@ final class JpaSettingsAssembler {
 				integrationSettingsCopy,
 				mergedSettings,
 				DATASOURCE,
+				JAKARTA_DATASOURCE,
 				JPA_JTA_DATASOURCE,
 				JAKARTA_JTA_DATASOURCE,
 				JPA_NON_JTA_DATASOURCE,

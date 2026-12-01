@@ -9,12 +9,15 @@ import org.hibernate.engine.jdbc.connections.internal.UserSuppliedConnectionProv
 import org.hibernate.jpa.HibernatePersistenceConfiguration;
 import org.hibernate.jpa.boot.internal.EntityManagerFactoryBuilderImpl;
 import org.hibernate.jpa.boot.spi.PersistenceConfigurationDescriptor;
+import org.hibernate.orm.test.jpa.connection.FakeDataSource;
 import org.hibernate.resource.transaction.backend.jdbc.internal.JdbcResourceLocalTransactionCoordinatorBuilderImpl;
 import org.hibernate.resource.transaction.backend.jta.internal.JtaTransactionCoordinatorBuilderImpl;
 
 import org.hibernate.testing.orm.junit.BaseUnitTest;
+import org.hibernate.testing.orm.junit.JiraKey;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import jakarta.persistence.PersistenceConfiguration;
@@ -35,9 +38,13 @@ import static org.hibernate.cfg.AvailableSettings.DIALECT;
 import static org.hibernate.cfg.AvailableSettings.DRIVER;
 import static org.hibernate.cfg.AvailableSettings.FLUSH_BEFORE_COMPLETION;
 import static org.hibernate.cfg.AvailableSettings.GENERATE_STATISTICS;
+import static org.hibernate.cfg.AvailableSettings.JAKARTA_DATASOURCE;
 import static org.hibernate.cfg.AvailableSettings.JAKARTA_HBM2DDL_DATABASE_ACTION;
+import static org.hibernate.cfg.AvailableSettings.JAKARTA_JDBC_DRIVER;
 import static org.hibernate.cfg.AvailableSettings.JAKARTA_JDBC_URL;
 import static org.hibernate.cfg.AvailableSettings.JAKARTA_JDBC_USER;
+import static org.hibernate.cfg.AvailableSettings.JAKARTA_JTA_DATASOURCE;
+import static org.hibernate.cfg.AvailableSettings.JAKARTA_NON_JTA_DATASOURCE;
 import static org.hibernate.cfg.AvailableSettings.JAKARTA_SHARED_CACHE_MODE;
 import static org.hibernate.cfg.AvailableSettings.JAKARTA_TRANSACTION_TYPE;
 import static org.hibernate.cfg.AvailableSettings.JAKARTA_VALIDATION_MODE;
@@ -51,6 +58,79 @@ import static org.hibernate.cfg.AvailableSettings.USER;
 /// @author Steve Ebersole
 @BaseUnitTest
 class JpaSettingsAssemblyTest {
+	@ParameterizedTest
+	@EnumSource(PersistenceUnitTransactionType.class)
+	@JiraKey("HHH-21323")
+	void standardDatasourceOverrideUsesConfiguredTransactionType(PersistenceUnitTransactionType transactionType) {
+		final var dataSource = new FakeDataSource();
+		final var configuration = configuration( false ).transactionType( transactionType )
+				.nonJtaDataSource( "java:comp/env/unused" );
+		final var overrides = Map.<String, Object>of(
+				JAKARTA_DATASOURCE, dataSource, JAKARTA_JDBC_URL, "jdbc:unused" );
+		final var builder = new EntityManagerFactoryBuilderImpl( new PersistenceConfigurationDescriptor( configuration ), overrides );
+		try {
+			assertThat( builder.getConfigurationValues() )
+					.containsEntry( DATASOURCE, dataSource ).containsEntry( JAKARTA_DATASOURCE, dataSource )
+					.containsEntry( transactionType == PersistenceUnitTransactionType.JTA
+							? JAKARTA_JTA_DATASOURCE : JAKARTA_NON_JTA_DATASOURCE, dataSource )
+					.doesNotContainKeys( URL, JAKARTA_JDBC_URL, DRIVER, JAKARTA_JDBC_DRIVER );
+			assertThat( overrides ).containsEntry( JAKARTA_DATASOURCE, dataSource )
+					.containsEntry( JAKARTA_JDBC_URL, "jdbc:unused" );
+		}
+		finally {
+			StandardServiceRegistryBuilder.destroy( builder.getStandardServiceRegistry() );
+		}
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = { false, true })
+	@JiraKey("HHH-21323")
+	void standardDatasourcePropertyOverridesJdbcProperties(boolean hibernateConfiguration) {
+		final var dataSource = new FakeDataSource();
+		final var builder = builder( configuration( hibernateConfiguration ).property( JAKARTA_DATASOURCE, dataSource ) );
+		try {
+			assertThat( builder.getConfigurationValues() )
+					.containsEntry( DATASOURCE, dataSource ).containsEntry( JAKARTA_NON_JTA_DATASOURCE, dataSource )
+					.doesNotContainKeys( URL, JAKARTA_JDBC_URL, DRIVER, JAKARTA_JDBC_DRIVER );
+		}
+		finally {
+			StandardServiceRegistryBuilder.destroy( builder.getStandardServiceRegistry() );
+		}
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { URL, JAKARTA_JDBC_URL })
+	@JiraKey("HHH-21323")
+	void jdbcOverrideRemovesStandardDatasourceProperty(String setting) {
+		final var configuration = configuration( false ).property( JAKARTA_DATASOURCE, new FakeDataSource() );
+		final var builder = new EntityManagerFactoryBuilderImpl(
+				new PersistenceConfigurationDescriptor( configuration ), Map.of( setting, "jdbc:override" ) );
+		try {
+			assertThat( builder.getConfigurationValues() ).containsEntry( URL, "jdbc:override" )
+					.doesNotContainKeys( DATASOURCE, JAKARTA_DATASOURCE );
+		}
+		finally {
+			StandardServiceRegistryBuilder.destroy( builder.getStandardServiceRegistry() );
+		}
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { DATASOURCE, JAKARTA_NON_JTA_DATASOURCE })
+	@JiraKey("HHH-21323")
+	void datasourceOverrideReplacesStandardDatasourceProperty(String setting) {
+		final var dataSource = new FakeDataSource();
+		final var configuration = configuration( false ).property( JAKARTA_DATASOURCE, new FakeDataSource() );
+		final var builder = new EntityManagerFactoryBuilderImpl(
+				new PersistenceConfigurationDescriptor( configuration ), Map.of( setting, dataSource ) );
+		try {
+			assertThat( builder.getConfigurationValues() )
+					.containsEntry( DATASOURCE, dataSource ).containsEntry( JAKARTA_DATASOURCE, dataSource );
+		}
+		finally {
+			StandardServiceRegistryBuilder.destroy( builder.getStandardServiceRegistry() );
+		}
+	}
+
 	@Test
 	void integrationOverridesAreCopiedAndAppliedAfterSpecializedResolution() {
 		final var configuration = configuration( false )

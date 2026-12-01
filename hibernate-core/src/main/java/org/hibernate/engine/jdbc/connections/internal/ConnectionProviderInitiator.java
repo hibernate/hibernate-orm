@@ -34,6 +34,7 @@ import static org.hibernate.cfg.JdbcSettings.CONNECTION_PROVIDER_DISABLES_AUTOCO
 import static org.hibernate.cfg.JdbcSettings.DATASOURCE;
 import static org.hibernate.cfg.JdbcSettings.DRIVER;
 import static org.hibernate.cfg.JdbcSettings.ISOLATION;
+import static org.hibernate.cfg.JdbcSettings.JAKARTA_DATASOURCE;
 import static org.hibernate.cfg.JdbcSettings.POOL_SIZE;
 import static org.hibernate.cfg.JdbcSettings.URL;
 import static org.hibernate.cfg.JdbcSettings.USER;
@@ -141,7 +142,8 @@ public class ConnectionProviderInitiator implements StandardServiceInitiator<Con
 
 	private ConnectionProvider instantiateConnectionProvider(
 			Map<String, Object> configurationValues, StrategySelector strategySelector, BeanContainer beanContainer) {
-		if ( configurationValues.containsKey( DATASOURCE ) ) {
+		if ( configurationValues.containsKey( DATASOURCE )
+				|| configurationValues.containsKey( JAKARTA_DATASOURCE ) ) {
 			return new DataSourceConnectionProvider();
 		}
 

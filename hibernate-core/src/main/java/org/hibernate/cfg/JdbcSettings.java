@@ -20,6 +20,17 @@ import org.hibernate.sql.spi.ParameterMarkerStrategy;
 public interface JdbcSettings extends C3p0Settings, AgroalSettings, HikariCPSettings {
 
 	/**
+	 * Supplies an instance of {@link javax.sql.DataSource}. The persistence
+	 * unit transaction type determines whether the datasource is used with
+	 * JTA or resource-local transactions.
+	 *
+	 * @see #JAKARTA_JTA_DATASOURCE
+	 * @see #JAKARTA_NON_JTA_DATASOURCE
+	 * @since 8.0
+	 */
+	String JAKARTA_DATASOURCE = "jakarta.persistence.dataSource";
+
+	/**
 	 * Specifies a JTA {@link javax.sql.DataSource} to use for Connections.
 	 * Hibernate allows either
 	 * <ul>
@@ -62,8 +73,8 @@ public interface JdbcSettings extends C3p0Settings, AgroalSettings, HikariCPSett
 	 * and {@link #JAKARTA_JDBC_PASSWORD} to specify how to connect to the database.
 	 * <p>
 	 * When connections are obtained from a {@link javax.sql.DataSource}, use
-	 * either {@link #JAKARTA_JTA_DATASOURCE} or {@link #JAKARTA_NON_JTA_DATASOURCE}
-	 * instead.
+	 * {@link #JAKARTA_DATASOURCE}, {@link #JAKARTA_JTA_DATASOURCE}, or
+	 * {@link #JAKARTA_NON_JTA_DATASOURCE} instead.
 	 * <p>
 	 * See section 8.2.1.9
 	 */
@@ -76,8 +87,8 @@ public interface JdbcSettings extends C3p0Settings, AgroalSettings, HikariCPSett
 	 * and {@link #JAKARTA_JDBC_PASSWORD} to specify how to connect to the database.
 	 * <p>
 	 * When connections are obtained from a {@link javax.sql.DataSource}, use
-	 * either {@link #JAKARTA_JTA_DATASOURCE} or {@link #JAKARTA_NON_JTA_DATASOURCE}
-	 * instead.
+	 * {@link #JAKARTA_DATASOURCE}, {@link #JAKARTA_JTA_DATASOURCE}, or
+	 * {@link #JAKARTA_NON_JTA_DATASOURCE} instead.
 	 * <p>
 	 * See section 8.2.1.9
 	 */
@@ -243,8 +254,9 @@ public interface JdbcSettings extends C3p0Settings, AgroalSettings, HikariCPSett
 	 * If this property is not explicitly set, a connection provider is chosen
 	 * automatically:
 	 * <ul>
-	 * <li>if {@link #JAKARTA_JTA_DATASOURCE} or {@link #JAKARTA_NON_JTA_DATASOURCE}
-	 *     is set, {@linkplain org.hibernate.engine.jdbc.connections.internal.DataSourceConnectionProvider
+	 * <li>if {@link #JAKARTA_DATASOURCE}, {@link #JAKARTA_JTA_DATASOURCE}, or
+	 *     {@link #JAKARTA_NON_JTA_DATASOURCE} is set,
+	 *     {@linkplain org.hibernate.engine.jdbc.connections.internal.DataSourceConnectionProvider
 	 *     a datasource-based implementation} is used;
 	 * <li>otherwise, a {@code ConnectionProvider} is loaded automatically as a
 	 *     {@linkplain java.util.ServiceLoader Java service};
@@ -632,9 +644,10 @@ public interface JdbcSettings extends C3p0Settings, AgroalSettings, HikariCPSett
 	/**
 	 * @see javax.sql.DataSource
 	 *
-	 * @deprecated The JPA-standard {@value #JAKARTA_JTA_DATASOURCE} or
-	 *             {@value #JAKARTA_NON_JTA_DATASOURCE} setting are now
-	 *             preferred.
+	 * @deprecated The JPA-standard {@value #JAKARTA_DATASOURCE},
+	 *             {@value #JAKARTA_NON_JTA_DATASOURCE}, or
+	 *             {@value #JAKARTA_JTA_DATASOURCE} settings
+	 *             are now preferred.
 	 */
 	@Deprecated
 	String DATASOURCE = "hibernate.connection.datasource";

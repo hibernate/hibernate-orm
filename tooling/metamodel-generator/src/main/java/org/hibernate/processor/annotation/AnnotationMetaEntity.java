@@ -4883,7 +4883,11 @@ public class AnnotationMetaEntity extends AnnotationMeta implements AnnotationMe
 					if ( !checkConstructorReturn( (DeclaredType) returnType, selection ) ) {
 						message( method, mirror, value,
 								"return type '" + returnType
-								+ "' of method has no constructor matching query selection list",
+								+ "' of method has no constructor matching query selection types "
+								+ selection.getSelectionItems().stream()
+										.map( item -> item == null || item.getJavaTypeName() == null
+												? "<unknown>" : item.getJavaTypeName() )
+										.toList(),
 								Diagnostic.Kind.ERROR );
 					}
 					yield true;

@@ -1478,7 +1478,7 @@ public class SessionImpl
 				pulseTransactionCoordinator();
 				checkTransactionNeededForUpdateOperation();
 				if ( persistenceContext.getCascadeLevel() > 0 ) {
-					throw new HibernateException( "Flush during cascade is dangerous" );
+					throw new HibernateException( "Cannot flush the Session while a cascade operation is in progress" );
 				}
 				eventListenerGroups.eventListenerGroup_FLUSH
 						.fireEventOnEachListener( new FlushEvent( this ),

@@ -30,7 +30,7 @@ final class CascadeWalker {
 			Cascade.traverseMetadata( context, propertySelection );
 		}
 		catch (RuntimeException | Error failure) {
-			context.traceFailure( failure );
+			context.attachFailurePath( failure );
 			throw failure;
 		}
 	}

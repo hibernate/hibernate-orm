@@ -56,8 +56,11 @@ import java.util.Properties;
  * This interface will eventually be deprecated.
  *
  * @author Michael Gloegl
+ *
+ * @deprecated Use {@link org.hibernate.usertype.AnnotationBasedUserType}.
  */
 @SPI({ USE, IMPLEMENT })
+@Deprecated(since = "8.1")
 public interface ParameterizedType {
 	/**
 	 * Called by Hibernate to pass the parameters

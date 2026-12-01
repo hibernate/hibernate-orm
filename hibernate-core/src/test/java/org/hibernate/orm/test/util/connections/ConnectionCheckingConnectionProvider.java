@@ -9,7 +9,9 @@ import javax.sql.DataSource;
 
 import jakarta.annotation.Nonnull;
 import org.hibernate.cfg.Environment;
-import org.hibernate.engine.jdbc.connections.internal.UserSuppliedConnectionProviderImpl;
+import org.hibernate.engine.jdbc.connections.spi.ConnectionProvider;
+import org.hibernate.service.UnknownUnwrapTypeException;
+import org.jspecify.annotations.NonNull;
 
 /**
  * A {@link org.hibernate.engine.jdbc.connections.spi.ConnectionProvider} implementation
@@ -18,7 +20,7 @@ import org.hibernate.engine.jdbc.connections.internal.UserSuppliedConnectionProv
  * This implementation is thread-safe, however state could be racy: make sure the scenarios
  * being tested have completed before assertions are verified.
  */
-public final class ConnectionCheckingConnectionProvider extends UserSuppliedConnectionProviderImpl {
+public final class ConnectionCheckingConnectionProvider implements ConnectionProvider {
 
 	private final DataSource dataSource = new BaseDataSource( Environment.getProperties() );
 
@@ -30,6 +32,21 @@ public final class ConnectionCheckingConnectionProvider extends UserSuppliedConn
 
 	//Using a Vector just to avoid synchronizing on a bag
 	private final Vector<CheckedConnection> openedConnections = new Vector<>();
+
+	@Override
+	public boolean supportsAggressiveRelease() {
+		return false;
+	}
+
+	@Override
+	public boolean isUnwrappableAs(@NonNull Class<?> unwrapType) {
+		return false;
+	}
+
+	@Override
+	public <T> T unwrap(@NonNull Class<T> unwrapType) {
+		throw new UnknownUnwrapTypeException( unwrapType );
+	}
 
 	@Override
 	@Nonnull

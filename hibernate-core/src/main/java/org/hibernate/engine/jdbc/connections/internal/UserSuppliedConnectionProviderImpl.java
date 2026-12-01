@@ -1,7 +1,6 @@
 package org.hibernate.engine.jdbc.connections.internal;
 
 import java.sql.Connection;
-import java.sql.SQLException;
 
 import jakarta.annotation.Nonnull;
 import org.hibernate.engine.jdbc.connections.spi.ConnectionProvider;
@@ -16,6 +15,15 @@ import org.hibernate.service.UnknownUnwrapTypeException;
  * @author Steve Ebersole
  */
 public class UserSuppliedConnectionProviderImpl implements ConnectionProvider {
+
+	private static final String APPLICATION_SUPPLIED_CONNECTION_ERROR =
+			"""
+			No source of JDBC connections \
+			(set 'jakarta.persistence.jdbc.url', 'jakarta.persistence.jtaDataSource', \
+			'jakarta.persistence.nonJtaDataSource', or 'hibernate.connection.provider_class', \
+			or supply a connection when opening the session)\
+			""";
+
 	@Override
 	public boolean isUnwrappableAs(@Nonnull Class<?> unwrapType) {
 		return unwrapType.isAssignableFrom( UserSuppliedConnectionProviderImpl.class );
@@ -33,13 +41,13 @@ public class UserSuppliedConnectionProviderImpl implements ConnectionProvider {
 
 	@Override
 	@Nonnull
-	public Connection getConnection() throws SQLException {
-		throw new UnsupportedOperationException( "The application must supply JDBC connections" );
+	public Connection getConnection() {
+		throw new UnsupportedOperationException( APPLICATION_SUPPLIED_CONNECTION_ERROR );
 	}
 
 	@Override
-	public void closeConnection(@Nonnull Connection connection) throws SQLException {
-		throw new UnsupportedOperationException( "The application must supply JDBC connections" );
+	public void closeConnection(@Nonnull Connection connection) {
+		throw new UnsupportedOperationException( APPLICATION_SUPPLIED_CONNECTION_ERROR );
 	}
 
 	@Override

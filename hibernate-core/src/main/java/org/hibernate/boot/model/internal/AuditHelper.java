@@ -74,47 +74,57 @@ public final class AuditHelper {
 			RootClass rootClass,
 			ClassDetails classDetails,
 			MetadataBuildingContext context) {
-		bindAuditTable( auditTable, rootClass, context );
+		bindAuditTable( auditTable, null, rootClass, context );
 		bindSecondaryAuditTables( auditTable, rootClass, classDetails, context );
 		bindSubclassAuditTables( auditTable, rootClass, context );
 	}
 
 	static void bindAuditTable(
 			@Nullable Audited.Table auditTable,
+			@Nullable Audited.CollectionTable collectionAuditTable,
 			Collection collection,
 			MetadataBuildingContext context) {
-		bindAuditTable( auditTable, (Stateful) collection, context );
+		bindAuditTable( auditTable, collectionAuditTable, (Stateful) collection, context );
 	}
 
 	private static void bindAuditTable(
 			@Nullable Audited.Table auditTable,
+			@Nullable Audited.CollectionTable collectionAuditTable,
 			Stateful auditable,
 			MetadataBuildingContext context) {
 		final var collector = context.getMetadataCollector();
 		final var table = auditable.getMainTable();
-		final String explicitAuditTableName;
+		final String explicitAuditTableName =
+				collectionAuditTable != null ? collectionAuditTable.name()
+						: auditable instanceof Collection || auditTable == null ? "" : auditTable.name();
 		final String auditSchema;
 		final String auditCatalog;
 		final String csIdColumnName;
 		final String modTypeColumnName;
 		if ( auditTable != null ) {
-			explicitAuditTableName = auditTable.name();
 			auditSchema = auditTable.schema();
 			auditCatalog = auditTable.catalog();
 			csIdColumnName = auditTable.changesetIdColumn();
 			modTypeColumnName = auditTable.modificationTypeColumn();
 		}
 		else {
-			explicitAuditTableName = "";
 			auditSchema = "";
 			auditCatalog = "";
 			csIdColumnName = DEFAULT_CHANGESET_ID_COLUMN_NAME;
 			modTypeColumnName = DEFAULT_MODIFICATION_TYPE_COLUMN_NAME;
 		}
+		final String schema =
+				collectionAuditTable != null && !isBlank( collectionAuditTable.schema() )
+						? collectionAuditTable.schema()
+						: !isBlank( auditSchema ) ? auditSchema : table.getSchema();
+		final String catalog =
+				collectionAuditTable != null && !isBlank( collectionAuditTable.catalog() )
+						? collectionAuditTable.catalog()
+						: !isBlank( auditCatalog ) ? auditCatalog : table.getCatalog();
 		final boolean hasExplicitAuditTableName = !isBlank( explicitAuditTableName );
 		final var auditLogTable = collector.addTable(
-				isBlank( auditSchema ) ? table.getSchema() : auditSchema,
-				isBlank( auditCatalog ) ? table.getCatalog() : auditCatalog,
+				schema,
+				catalog,
 				hasExplicitAuditTableName
 						? explicitAuditTableName
 						: collector.getLogicalTableName( table )

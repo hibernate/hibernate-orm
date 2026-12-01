@@ -2594,6 +2594,7 @@ public abstract class CollectionBinder {
 		if ( audited != null && !property.hasDirectAnnotationUsage( Audited.Excluded.class ) ) {
 			AuditHelper.bindAuditTable(
 					extract( Audited.Table.class, property, buildingContext ),
+					property.getDirectAnnotationUsage( Audited.CollectionTable.class ),
 					collection,
 					buildingContext
 			);

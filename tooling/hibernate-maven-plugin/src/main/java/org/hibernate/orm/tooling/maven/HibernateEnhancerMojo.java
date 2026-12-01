@@ -34,7 +34,7 @@ import org.hibernate.bytecode.enhance.spi.EnhancementOptions;
  * Maven mojo for performing build-time enhancement of entity objects.
  */
 @Mojo(name = "enhance", defaultPhase = LifecyclePhase.PROCESS_CLASSES,
-		requiresDependencyResolution = ResolutionScope.COMPILE)
+		requiresDependencyResolution = ResolutionScope.COMPILE, threadSafe = true)
 public class HibernateEnhancerMojo extends AbstractMojo {
 
 	record SourceEntry(File baseDir, File classFile) {}

@@ -555,7 +555,7 @@ public class SQLiteDialect extends Dialect implements CurrentTemporalSupport, Te
 	@Override
 	@SPI({ IMPLEMENT, SUPPLY })
 	public org.hibernate.dialect.schema.spi.SchemaCommentSupport getSchemaCommentSupport() {
-		return org.hibernate.dialect.schema.spi.SchemaCommentSupports.commentOn();
+		return org.hibernate.dialect.schema.spi.SchemaCommentSupports.none();
 	}
 
 	@Override

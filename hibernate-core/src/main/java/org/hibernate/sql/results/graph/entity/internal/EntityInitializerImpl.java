@@ -1617,6 +1617,18 @@ public class EntityInitializerImpl
 				.claimEntityHolderIfPossible( data.entityKey, instance, valuesSourceProcessingState, this );
 	}
 
+	private void registerLoadingEntityHolder(EntityInitializerData data) {
+		final var holder = data.entityHolder;
+		final var processingState = data.getRowProcessingState().getJdbcValuesSourceProcessingState();
+		processingState.registerLoadingEntityHolder( holder );
+		final var loadedValuesCollector = processingState.getLoadedValuesCollector();
+		if ( loadedValuesCollector != null ) {
+			// Use the navigable path of this initializer: the holder has
+			// no initializer when an initialized entity is being refreshed
+			loadedValuesCollector.registerEntity( getNavigablePath(), holder.getDescriptor(), holder.getEntityKey() );
+		}
+	}
+
 	protected void registerReloadedEntity(EntityInitializerData data) {
 		final var processingState = data.getRowProcessingState().getJdbcValuesSourceProcessingState();
 		final var loadedValuesCollector = processingState.getLoadedValuesCollector();
@@ -1728,8 +1740,7 @@ public class EntityInitializerImpl
 		final var resolvedEntityState = extractConcreteTypeStateValues( data );
 		final var entityIdentifier = entityKey.getIdentifier();
 
-		rowProcessingState.getJdbcValuesSourceProcessingState()
-				.registerLoadingEntityHolder( data.entityHolder, getNavigablePath() );
+		registerLoadingEntityHolder( data );
 		preLoad( data, resolvedEntityState );
 
 		final Object entityInstanceForNotify = data.entityInstanceForNotify;

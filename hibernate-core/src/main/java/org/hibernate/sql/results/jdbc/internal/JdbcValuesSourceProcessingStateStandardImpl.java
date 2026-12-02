@@ -92,27 +92,10 @@ public class JdbcValuesSourceProcessingStateStandardImpl implements JdbcValuesSo
 
 	@Override
 	public void registerLoadingEntityHolder(EntityHolder holder) {
-		registerLoadingEntityHolder( holder, null );
-	}
-
-	@Override
-	public void registerLoadingEntityHolder(EntityHolder holder, org.hibernate.spi.NavigablePath navigablePath) {
 		if ( loadingEntityHolders == null ) {
 			loadingEntityHolders = new ArrayList<>();
 		}
 		loadingEntityHolders.add( holder );
-
-		if ( loadedValuesCollector != null ) {
-			final var initializer = holder.getEntityInitializer();
-			final var pathToUse = initializer != null ? initializer.getNavigablePath() : navigablePath;
-			if ( pathToUse != null ) {
-				loadedValuesCollector.registerEntity(
-						pathToUse,
-						holder.getDescriptor(),
-						holder.getEntityKey()
-				);
-			}
-		}
 	}
 
 	@Override

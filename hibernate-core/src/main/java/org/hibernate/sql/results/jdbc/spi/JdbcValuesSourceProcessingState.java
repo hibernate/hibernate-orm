@@ -53,10 +53,6 @@ public interface JdbcValuesSourceProcessingState {
 
 	void registerLoadingEntityHolder(EntityHolder holder);
 
-	default void registerLoadingEntityHolder(EntityHolder holder, org.hibernate.spi.NavigablePath navigablePath) {
-		registerLoadingEntityHolder( holder );
-	}
-
 	List<EntityHolder> getLoadingEntityHolders();
 
 	void registerReloadedEntityHolder(EntityHolder holder);

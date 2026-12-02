@@ -2,6 +2,11 @@ package org.hibernate.dialect;
 
 import java.sql.SQLException;
 
+import jakarta.annotation.Nullable;
+import org.hibernate.JDBCException;
+import org.hibernate.exception.LockAcquisitionException;
+import org.hibernate.exception.SnapshotIsolationException;
+
 import static org.hibernate.jdbc.spi.JdbcExceptionHelper.extractErrorCode;
 
 import java.time.LocalDate;
@@ -1471,6 +1476,10 @@ public class SpannerDialect extends Dialect implements CurrentTemporalSupport, T
 	@SPI({ IMPLEMENT, SUPPLY })
 	public SQLExceptionConversionDelegate buildSQLExceptionConversionDelegate() {
 		return (sqlException, message, sql) -> {
+			final var concurrencyException = convertConcurrencyException( sqlException, message, sql );
+			if ( concurrencyException != null ) {
+				return concurrencyException;
+			}
 			final String sqlMessage = sqlException.getMessage();
 			if ( sqlMessage != null ) {
 				Matcher matcher = NOT_NULL_PATTERN.matcher( sqlMessage );
@@ -1509,6 +1518,22 @@ public class SpannerDialect extends Dialect implements CurrentTemporalSupport, T
 			}
 			return null;
 		};
+	}
+
+	static @Nullable JDBCException convertConcurrencyException(SQLException sqlException, String message, String sql) {
+		boolean aborted = false;
+		// SQLException's iterator includes both causes and chained JDBC exceptions.
+		for ( var cause : sqlException ) {
+			// Use the driver's specific type without a dependency on the Spanner client.
+			if ( cause.getClass().getName().equals(
+					"com.google.cloud.spanner.AbortedDueToConcurrentModificationException" ) ) {
+				return new SnapshotIsolationException( message, sqlException, sql );
+			}
+			if ( cause instanceof SQLException jdbcException && jdbcException.getErrorCode() == 10 ) {
+				aborted = true;
+			}
+		}
+		return aborted ? new LockAcquisitionException( message, sqlException, sql ) : null;
 	}
 
 	private String extractConstraintName(String name) {

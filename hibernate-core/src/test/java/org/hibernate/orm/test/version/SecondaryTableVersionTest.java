@@ -15,6 +15,7 @@ import jakarta.persistence.SecondaryTable;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 
+import org.hibernate.Hibernate;
 import org.hibernate.StaleObjectStateException;
 import org.hibernate.exception.SnapshotIsolationException;
 import org.hibernate.dialect.lock.internal.OptimisticEntityLockException;
@@ -233,6 +234,8 @@ class SecondaryTableVersionTest {
 	void testStaleCollectionUpdate(SessionFactoryScope scope) {
 		assertThrows( OptimisticLockException.class, () -> scope.inTransaction( session -> {
 			final var customer = session.find( Customer.class, 1L );
+			// Test the stale collection flush, rather than a snapshot conflict during lazy loading.
+			Hibernate.initialize( customer.tags );
 			scope.inTransaction( other -> other.find( Customer.class, 1L ).comment = "second" );
 			customer.tags.add( "stale" );
 			session.flush();

@@ -13,6 +13,8 @@ import org.hibernate.Locking;
 import org.hibernate.annotations.Cache;
 import org.hibernate.annotations.CacheConcurrencyStrategy;
 import org.hibernate.cfg.AvailableSettings;
+import org.hibernate.dialect.SpannerPostgreSQLDialect;
+import org.hibernate.dialect.lock.PessimisticLockStyle;
 import org.hibernate.query.Query;
 import org.hibernate.testing.orm.TransactionConcurrencyChecks;
 import org.hibernate.testing.orm.junit.EntityManagerFactoryScope;
@@ -32,6 +34,7 @@ import static jakarta.persistence.LockModeType.PESSIMISTIC_READ;
 import static jakarta.persistence.LockModeType.WRITE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 @Jpa(annotatedClasses = StatelessLockingTest.Lockable.class,
 		useCollectingStatementInspector = true,
@@ -128,6 +131,11 @@ class StatelessLockingTest {
 	@ParameterizedTest
 	@MethodSource("duplicateQueryModes")
 	void testDuplicateQueryResults(LockModeType mode, Locking.FollowOn strategy, EntityManagerFactoryScope scope) {
+		final var dialect = scope.getDialect();
+		assumeFalse( strategy == Locking.FollowOn.FORCE
+				&& dialect instanceof SpannerPostgreSQLDialect
+				&& dialect.getLockingSupport().getMetadata().getPessimisticLockStyle() == PessimisticLockStyle.NONE,
+				"The Spanner PostgreSQL emulator does not support explicit follow-on locking" );
 		try ( var agent = scope.getEntityManagerFactory().createEntityAgent() ) {
 			final var transaction = agent.getTransaction();
 			transaction.begin();

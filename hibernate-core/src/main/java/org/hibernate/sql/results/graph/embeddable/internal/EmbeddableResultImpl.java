@@ -88,13 +88,20 @@ public class EmbeddableResultImpl<T> extends AbstractFetchParent implements Embe
 		discriminatorFetch = creationState.visitEmbeddableDiscriminatorFetch( this, false );
 		final TableGroup ownerTableGroup =
 				fromClauseAccess.findTableGroup( NullnessUtil.castNonNull( navigablePath.getParent() ) );
-		collectionLoadingAttributes = collectionLoadingAttributes(
+		final var collectionAttributes = collectionLoadingAttributes(
 				modelPart,
 				ownerTableGroup,
 				creationState
 		);
 		final var aggregateNullIndicatorResult =
 				nullIndicatorResult( creationState, embeddableTableGroup, sqlAstCreationState );
+		final var fetches = creationState.visitFetches( this );
+		// Only load the collections, and use their key as null indicator, when the
+		// collections are fetched. A database snapshot fetches none of the attributes,
+		// so the embeddable must stay null instead of being instantiated without state.
+		collectionLoadingAttributes = containsCollectionFetch( fetches )
+				? collectionAttributes
+				: NO_COLLECTION_LOADING_ATTRIBUTES;
 		nullIndicatorResult = aggregateNullIndicatorResult == null && collectionLoadingAttributes.length > 0
 				? new CollectionKeyNullIndicatorResult(
 						collectionLoadingAttributes[0].collectionKeyResult(),
@@ -105,7 +112,7 @@ public class EmbeddableResultImpl<T> extends AbstractFetchParent implements Embe
 				)
 				: aggregateNullIndicatorResult;
 
-		resetFetches( withoutCollectionFetches( creationState.visitFetches( this ) ) );
+		resetFetches( withoutCollectionFetches( fetches ) );
 
 		// after-after-initialize :D
 		containsAnyNonScalars = determineIfContainedAnyScalars( getFetches() );
@@ -145,6 +152,15 @@ public class EmbeddableResultImpl<T> extends AbstractFetchParent implements Embe
 			}
 			return collectionLoadingAttributes.toArray( CollectionLoadingAttribute[]::new );
 		}
+	}
+
+	private static boolean containsCollectionFetch(org.hibernate.sql.results.graph.FetchList fetches) {
+		for ( var fetch : fetches ) {
+			if ( fetch.getFetchedMapping() instanceof PluralAttributeMapping ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	private org.hibernate.sql.results.graph.FetchList withoutCollectionFetches(org.hibernate.sql.results.graph.FetchList fetches) {

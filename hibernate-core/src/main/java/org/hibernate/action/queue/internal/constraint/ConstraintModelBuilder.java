@@ -903,7 +903,9 @@ public final class ConstraintModelBuilder {
 			));
 		}
 
-		addIfConstraint(fk, fk.getKeyPart(), fk.getTargetPart(), toOne.isNullable(), foreignKeys, seen, entityPersisters);
+		// Not toOne.isNullable(): an inverse side or a referencedColumnName makes it disagree with the key columns
+		final boolean nullable = areColumnsNullable( fk.getKeyPart() );
+		addIfConstraint(fk, fk.getKeyPart(), fk.getTargetPart(), nullable, foreignKeys, seen, entityPersisters);
 	}
 
 	private void addIfConstraint(

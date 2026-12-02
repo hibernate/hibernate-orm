@@ -122,6 +122,8 @@ public interface CommonBuilder {
 	/// @param tenantIdentifier The tenant identifier.
 	///
 	/// @return `this`, for method chaining
+	///
+	/// @see org.hibernate.SessionCreationOption.TenantId
 	@Nonnull
 	CommonBuilder tenantIdentifier(Object tenantIdentifier);
 
@@ -180,6 +182,8 @@ public interface CommonBuilder {
 	/// @see org.hibernate.cfg.BatchSettings#STATEMENT_BATCH_SIZE
 	///
 	/// @since 8.0
+	///
+	/// @see org.hibernate.SessionCreationOption.JdbcBatchSize
 	@Nonnull
 	CommonBuilder jdbcBatchSize(int batchSize);
 
@@ -223,6 +227,7 @@ public interface CommonBuilder {
 	 * the revisions effective at the given instant.
 	 *
 	 * @see org.hibernate.annotations.Temporal
+	 * @see org.hibernate.SessionCreationOption.EffectiveAt
 	 */
 	@Incubating(since = "8.0")
 	@Nonnull
@@ -239,6 +244,8 @@ public interface CommonBuilder {
 	 * changeset id supplier.
 	 *
 	 * @see org.hibernate.annotations.Temporal
+	 * @see org.hibernate.annotations.Audited
+	 * @see org.hibernate.SessionCreationOption.EffectiveChangeset
 	 */
 	@Incubating(since = "8.0")
 	@Nonnull

@@ -979,6 +979,10 @@ public class SpannerPostgreSQLDialect extends PostgreSQLDialect implements Curre
 	}
 
 	private @Nullable JDBCException handleConstraintViolatedException(SQLException sqlException, String message, String sql) {
+		final var concurrencyException = SpannerDialect.convertConcurrencyException( sqlException, message, sql );
+		if ( concurrencyException != null ) {
+			return concurrencyException;
+		}
 		if ( sqlException.getErrorCode() == 6 || ( message != null && isAlreadyExists( message ) ) ) {
 			return new ConstraintViolationException( message, sqlException, ConstraintViolationException.ConstraintKind.UNIQUE, null );
 		}

@@ -63,6 +63,8 @@ import org.hibernate.mapping.Table;
 import org.hibernate.metamodel.CollectionClassification;
 import org.hibernate.metamodel.mapping.AttributeMapping;
 import org.hibernate.metamodel.mapping.CollectionPart;
+import org.hibernate.metamodel.mapping.DiscriminatorConverter;
+import org.hibernate.metamodel.mapping.DiscriminatorValueDetails;
 import org.hibernate.metamodel.mapping.EmbeddableValuedModelPart;
 import org.hibernate.metamodel.mapping.ManagedMappingType;
 import org.hibernate.metamodel.mapping.PluralAttributeMapping;
@@ -72,6 +74,7 @@ import org.hibernate.metamodel.mapping.internal.EntityCollectionPart;
 import org.hibernate.metamodel.mapping.internal.InFlightCollectionMapping;
 import org.hibernate.metamodel.mapping.internal.MappingModelCreationProcess;
 import org.hibernate.metamodel.mapping.internal.PluralAttributeMappingImpl;
+import org.hibernate.metamodel.mapping.internal.UnifiedAnyDiscriminatorConverter;
 import org.hibernate.metamodel.model.domain.NavigableRole;
 import org.hibernate.metamodel.spi.RuntimeModelCreationContext;
 import org.hibernate.action.queue.spi.decompose.collection.CollectionMutationTarget;
@@ -681,23 +684,61 @@ public abstract class AbstractCollectionPersister
 		if ( resolveMappedBy( entityPersister, mappedByProperty )
 					instanceof DiscriminatedAssociationAttributeMapping anyMapping ) {
 			final var discriminatorMapping = anyMapping.getDiscriminatorMapping();
-			final var discriminatorValueDetails =
-					discriminatorMapping.getValueConverter()
-							.getDetailsForEntityName( ownerPersister.getEntityName() );
-			//noinspection unchecked
-			final String discriminatorLiteral =
-					discriminatorMapping.getUnderlyingJdbcMapping()
+			final var converter = discriminatorMapping.getValueConverter();
+			// The collection also belongs to instances of subclasses of the owner, and
+			// the @Any stores their own discriminator values, so accept all of them
+			final List<String> discriminatorLiterals = new ArrayList<>();
+			final List<String> entityNames = new ArrayList<>();
+			entityNames.add( ownerPersister.getEntityName() );
+			ownerPersister.getSubclassEntityNames().stream()
+					.filter( name -> !name.equals( ownerPersister.getEntityName() ) )
+					.sorted()
+					.forEach( entityNames::add );
+			for ( String entityName : entityNames ) {
+				final var discriminatorValueDetails = discriminatorValueDetails( converter, entityName );
+				if ( discriminatorValueDetails != null ) {
+					//noinspection unchecked
+					discriminatorLiterals.add( discriminatorMapping.getUnderlyingJdbcMapping()
 							.getJdbcLiteralFormatter().toJdbcLiteral(
 									discriminatorValueDetails.getValue(),
 									creationContext.getDialect(),
 									creationContext.getSessionFactory().getWrapperOptions()
-							);
+							) );
+				}
+			}
+			if ( discriminatorLiterals.isEmpty() ) {
+				// fails, as no discriminator value is mapped to the owner
+				converter.getDetailsForEntityName( ownerPersister.getEntityName() );
+			}
+			final String discriminatorColumn = discriminatorMapping.getSelectableName();
 			return getNonEmptyOrConjunctionIfBothNonEmpty( collectionBootDescriptor.getWhere(),
-					discriminatorMapping.getSelectableName() + "=" + discriminatorLiteral );
+					discriminatorLiterals.size() == 1
+							? discriminatorColumn + "=" + discriminatorLiterals.get( 0 )
+							: discriminatorColumn + " in (" + String.join( ",", discriminatorLiterals ) + ")" );
 		}
 		else {
 			return collectionBootDescriptor.getWhere();
 		}
+	}
+
+	/**
+	 * The discriminator value of an explicit mapping for the entity, or of the implicit
+	 * strategy, or {@code null} if there is neither.
+	 */
+	@Nullable
+	private static DiscriminatorValueDetails discriminatorValueDetails(
+			@Nonnull DiscriminatorConverter<?, ?> converter,
+			@Nonnull String entityName) {
+		final DiscriminatorValueDetails explicit = converter.fromValueDetails(
+				details -> entityName.equals( details.getIndicatedEntityName() ) ? details : null
+		);
+		if ( explicit != null ) {
+			return explicit;
+		}
+		return converter instanceof UnifiedAnyDiscriminatorConverter<?, ?> anyConverter
+					&& anyConverter.hasImplicitValueStrategy()
+				? converter.getDetailsForEntityName( entityName )
+				: null;
 	}
 
 	private void buildStaticWhereFragmentSensitiveSql() {

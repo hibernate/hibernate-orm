@@ -7,12 +7,15 @@ import java.util.List;
 import org.hibernate.LockMode;
 import org.hibernate.Timeouts;
 import org.hibernate.Locking;
+import org.hibernate.dialect.DatabaseVersion;
 import org.hibernate.dialect.Dialect;
+import org.hibernate.dialect.MySQLDialect;
 import org.hibernate.dialect.OracleDialect;
 import org.hibernate.dialect.PostgreSQLDialect;
 import org.hibernate.dialect.SQLServerDialect;
 import org.hibernate.dialect.SybaseASEDialect;
 import org.hibernate.dialect.SybaseDialect;
+import org.hibernate.dialect.sql.ast.internal.MySQLSqlAstTranslator;
 import org.hibernate.dialect.sql.ast.internal.OracleSqlAstTranslator;
 import org.hibernate.dialect.sql.ast.internal.SQLServerSqlAstTranslator;
 import org.hibernate.dialect.sql.ast.internal.SybaseASESqlAstTranslator;
@@ -25,6 +28,7 @@ import org.hibernate.metamodel.mapping.SelectableConsumer;
 import org.hibernate.metamodel.mapping.SelectableMapping;
 import org.hibernate.persister.entity.EntityPersister;
 import org.hibernate.query.IllegalQueryOperationException;
+import org.hibernate.query.SortDirection;
 import org.hibernate.query.common.FetchClauseType;
 import org.hibernate.query.internal.QueryOptionsImpl;
 import org.hibernate.query.sqm.SetOperator;
@@ -35,6 +39,7 @@ import org.hibernate.sql.ast.spi.query.cte.CteColumn;
 import org.hibernate.sql.ast.spi.query.cte.CteStatement;
 import org.hibernate.sql.ast.spi.query.cte.CteTable;
 import org.hibernate.sql.ast.spi.query.expression.QueryLiteral;
+import org.hibernate.sql.ast.spi.query.expression.SqlSelectionExpression;
 import org.hibernate.sql.ast.spi.query.from.NamedTableReference;
 import org.hibernate.sql.ast.spi.query.from.StandardTableGroup;
 import org.hibernate.sql.ast.spi.query.from.TableGroupProducer;
@@ -43,6 +48,7 @@ import org.hibernate.sql.ast.spi.query.predicate.ExistsPredicate;
 import org.hibernate.sql.ast.spi.query.select.QueryGroup;
 import org.hibernate.sql.ast.spi.query.select.QuerySpec;
 import org.hibernate.sql.ast.spi.query.select.SelectStatement;
+import org.hibernate.sql.ast.spi.query.select.SortSpecification;
 import org.hibernate.sql.exec.internal.JdbcSelectWithActions;
 import org.hibernate.sql.exec.spi.JdbcLockingApplication;
 import org.hibernate.sql.exec.spi.JdbcOperation;
@@ -50,10 +56,13 @@ import org.hibernate.sql.exec.spi.JdbcSelect;
 import org.hibernate.sql.results.graph.entity.EntityResult;
 import org.hibernate.sql.results.graph.internal.ImmutableFetchList;
 import org.hibernate.sql.results.internal.SqlSelectionImpl;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.type.BasicType;
 import org.hibernate.type.StandardBasicTypes;
 import org.hibernate.type.spi.TypeConfiguration;
 
+
+import org.hibernate.testing.orm.junit.FailureExpected;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -336,6 +345,37 @@ class LockingDecisionBaselineTest {
 		assertThatThrownBy( () -> translator.translate( null, options( Locking.FollowOn.DISALLOW ) ) )
 				.isInstanceOf( IllegalQueryOperationException.class )
 				.hasMessageContaining( "set operators" );
+	}
+
+	// ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+	// Window pagination: the row-numbered query spec is rendered inside a derived
+	// table and the locking clause belongs to the outer query
+
+	//
+	// Rendered today, and before this work as well:
+	// select * from (select 1 c0,rank() over(order by 1) rnk from work_item w for update of w) r_0_
+	//   where r_0_.rnk<=5 order by r_0_.rnk for update of w
+
+	@Test
+	@Jira( "https://hibernate.atlassian.net/browse/HHH-21339" )
+	@FailureExpected(reason = "The row-numbered query spec and the outer query both render the locking clause,"
+			+ " so it appears inside the derived table as well")
+	void mySqlWindowPaginationRendersOneLockingClause() {
+		final var fixture = new Fixture( new MySQLDialect( DatabaseVersion.make( 8, 4 ) ) );
+		final var querySpec = fixture.lockedRoot( true );
+		querySpec.addSortSpecification( new SortSpecification(
+				new SqlSelectionExpression( querySpec.getSelectClause().getSqlSelections().get( 0 ) ),
+				SortDirection.ASCENDING ) );
+		// MySQL has no FETCH ... WITH TIES, so the fetch is emulated with a window function
+		querySpec.setFetchClauseExpression( new QueryLiteral<>( 5, fixture.integerType ), FetchClauseType.ROWS_WITH_TIES );
+
+		final JdbcSelect operation = new MySQLSqlAstTranslator<JdbcSelect>(
+				fixture.request( new SelectStatement( querySpec ) ), (MySQLDialect) fixture.factory.getJdbcServices().getDialect() )
+				.translate( null, options( Locking.FollowOn.ALLOW ) );
+
+		final String sql = operation.getSqlString();
+		assertThat( sql.substring( sql.indexOf( '(' ), sql.lastIndexOf( ") r_0_" ) ) )
+				.as( "derived table in: %s", sql ).doesNotContain( "for update" );
 	}
 
 	// ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

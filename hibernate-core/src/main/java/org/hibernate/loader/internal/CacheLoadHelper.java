@@ -296,7 +296,7 @@ public class CacheLoadHelper {
 			}
 		}
 		else {
-			entity = subclassPersister.instantiate( entityId, source );
+			entity = source.instantiate( subclassPersister, entityId );
 		}
 
 		if ( isPersistentAttributeInterceptable( entity ) ) {

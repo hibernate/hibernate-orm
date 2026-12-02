@@ -41,11 +41,11 @@ public interface AuditLog extends AutoCloseable {
 	 * atChangeset()} to obtain a session that reads all audit
 	 * rows, including deletions.
 	 * <p>
-	 * Each owner snapshot has its own collection, resolved at
-	 * that snapshot's effective changeset. Collections belonging
-	 * to entities without history resolve to current state, even
-	 * when their elements are audited. A mapped collection does
-	 * not combine elements from different effective changesets.
+	 * Each collection is loaded at the same effective changeset
+	 * as its owning entity. Collections belonging to entities
+	 * without history resolve to current state, even when their
+	 * elements are audited. A mapped collection does not combine
+	 * elements from different effective changesets.
 	 * <p>
 	 * Usage:
 	 * <pre>

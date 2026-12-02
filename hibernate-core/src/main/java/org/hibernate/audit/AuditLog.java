@@ -34,12 +34,46 @@ public interface AuditLog extends AutoCloseable {
 	void close();
 
 	/**
-	 * A special changeset identifier that selects all
+	 * A special changeset identifier that allows access to all
 	 * historical revisions from an audit log table without
-	 * filtering. Pass this magic value to
+	 * restricting them to a single changeset. Pass this value to
 	 * {@link org.hibernate.SessionBuilder#atChangeset(Object)
-	 * atChangeset()} to obtain a session that reads all audit
-	 * rows, including deletions.
+	 * atChangeset()} to obtain a session whose queries read all
+	 * audit rows, including deletions. Query predicates, enabled
+	 * filters, and SQL restrictions still apply.
+	 * <p>
+	 * To access historical revisions, a query must be used.
+	 * Direct lookups by primary key or natural id, including
+	 * {@code find()}, {@code findMultiple()}, and
+	 * {@code getReference()}, always read current state.
+	 * <p>
+	 * A query may return distinct instances representing different
+	 * revisions of the same entity, with the same entity identifier.
+	 * Historical instances are read-only. Current entity instances
+	 * loaded in the same session are not made read-only by this
+	 * setting.
+	 * <p>
+	 * Entity graphs containing only audited entities are closed
+	 * within a given effective changeset.
+	 * <ul>
+	 * <li>A to-one association to an audited entity is always
+	 *     loaded at the effective changeset of the owning entity.
+	 * <li>Similarly, a collection is always loaded at the effective
+	 *     changeset as its owning entity. A mapped collection never
+	 *     combines elements from different effective changesets.
+	 * </ul>
+	 * <p>
+	 * Associations and collections belonging to entities without
+	 * history always resolve to current state, even when their
+	 * elements are audited entities.
+	 * <p>
+	 * Queries rooted at an entity annotated
+	 * {@link org.hibernate.annotations.Audited @Audited} select all
+	 * recorded revisions. Queries rooted at an entity annotated
+	 * {@link org.hibernate.annotations.Temporal @Temporal} select
+	 * only the current versions. A temporal entity reached through
+	 * an association from a historical entity is read at the owning
+	 * entity's effective changeset.
 	 * <p>
 	 * Usage:
 	 * <pre>

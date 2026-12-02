@@ -4316,6 +4316,16 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 				// If explicit column aliases were defined we should still use them when rendering the select clause
 				this.needsSelectAliases = columnAliases != null;
 			}
+			else if ( currentQueryPart != null
+					&& queryPartForRowNumbering instanceof QueryGroup
+					&& queryPartForRowNumbering != queryGroup ) {
+				// This query group is a part of the query group being row numbered, as a query spec
+				// can be. The row numbering applies to the enclosing group only, so this group
+				// renders its own order by and offset/fetch clauses. The select aliases stay as they
+				// are, because the enclosing group's row numbering refers to them.
+				this.queryPartForRowNumbering = null;
+				this.queryPartForRowNumberingClauseDepth = -1;
+			}
 			doRenderQueryGroup(
 					queryGroup,
 					queryPartForRowNumbering,

@@ -198,6 +198,9 @@ public interface SelectionQuery<R> extends TypedQuery<R>, Query<R> {
 	 * Order by the returned entity's complete identifier before collection
 	 * values and select only values constant for each owner, or use
 	 * {@link #getResultList()}.
+	 * Queries combining set operations with collection fetching cannot be
+	 * streamed or scrolled. Use {@link #getResultList()}, or fetch the
+	 * collections separately.
 	 *
 	 * @return The results as a {@link Stream}
 	 *
@@ -227,6 +230,9 @@ public interface SelectionQuery<R> extends TypedQuery<R>, Query<R> {
 	 * Order by the returned entity's complete identifier before collection
 	 * values and select only values constant for each owner, or use
 	 * {@link #getResultList()}.
+	 * Queries combining set operations with collection fetching cannot be
+	 * streamed or scrolled. Use {@link #getResultList()}, or fetch the
+	 * collections separately.
 	 *
 	 * @return The results as a {@link Stream}
 	 *

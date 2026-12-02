@@ -143,11 +143,16 @@ An embeddable selection before the owner is also rejected because its initialize
 Select the owner before the embeddable value, or use `getResultList()`.
 Scalar selections and constructors using only scalar values may precede the owner.
 
-Set operations are grouped across all branches, and additional projected values must agree for the same owner across branches.
-Branches with provably disjoint owner identifiers may project different values.
-Unused joins need not be identical across branches.
+Streaming and scrolling queries which combine set operations with collection fetches are not supported.
+This includes `union`, `intersect`, and `except`, with or without `all`, even if a particular query has safe ordering.
+Use `getResultList()`, or fetch the collections separately.
+Set operations without collection fetching remain supported for streaming and scrolling.
+
 A selected owner reached through an outer join may be null, including during backward scrolling.
-Grouping supplied by Hibernate's pagination and fetch-profile transformations remains supported.
+Values from the preserved side of a right or full join can vary between rows with the same null owner.
+Projections and ordering which can vary within this null-owner group are rejected.
+Right joins remain supported when predicates exclude the unmatched rows, or when the projected values and ordering are constant for each owner.
+For queries without set operations, grouping supplied by Hibernate's pagination and fetch-profile transformations remains supported.
 Unsupported expressions or query shapes are rejected instead of bypassing validation.
 Unknown functions, arbitrary subqueries, formulas, and custom SQL read expressions are not assumed deterministic.
 The exception identifies the offending ordering or projection item and distinguishes a value which may vary within an owner from an expression the check cannot verify.

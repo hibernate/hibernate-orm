@@ -51,6 +51,7 @@ class FlushCoordinatorCollectionGroupingTest {
 				Map.of(),
 				Map.of(),
 				Set.of(),
+				Set.of(),
 				Set.of()
 		);
 

@@ -22,6 +22,8 @@ import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.util.List;
 
+import jakarta.annotation.Nullable;
+
 /// @author Steve Ebersole
 public class EntityDeleteBindPlan implements BindPlan, OperationResultChecker {
 
@@ -95,6 +97,15 @@ public class EntityDeleteBindPlan implements BindPlan, OperationResultChecker {
 	@Override
 	public Object getEntityId() {
 		return identifier;
+	}
+
+	public EntityPersister getEntityPersister() {
+		return entityPersister;
+	}
+
+	/// The state loaded from the row, or `null` when the persistence context keeps none, as for a read-only entity.
+	public @Nullable Object[] getLoadedSnapshot() {
+		return loadedState;
 	}
 
 	@Override

@@ -12,7 +12,6 @@ import org.hibernate.engine.spi.FetchOptions;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.metamodel.mapping.JdbcMappingContainer;
 import org.hibernate.metamodel.mapping.PluralAttributeMapping;
-import org.hibernate.metamodel.mapping.internal.EntityCollectionPart;
 import org.hibernate.query.sqm.function.FunctionRenderer;
 import org.hibernate.query.sqm.function.SelfRenderingFunctionSqlAstExpression;
 import org.hibernate.query.sqm.function.SelfRenderingOrderedSetAggregateFunctionSqlAstExpression;
@@ -101,9 +100,7 @@ public class NestedCollectionFetch extends CollectionFetch {
 
 	private static boolean isSupported(PluralAttributeMapping attribute) {
 		return switch ( attribute.getMappedType().getCollectionSemantics().getCollectionClassification() ) {
-			case BAG, SET, ORDERED_SET, SORTED_SET, LIST ->
-					!( attribute.getElementDescriptor() instanceof EntityCollectionPart )
-							|| attribute.getCollectionDescriptor().isOneToMany();
+			case BAG, SET, ORDERED_SET, SORTED_SET, LIST -> true;
 			default -> false;
 		};
 	}
@@ -248,13 +245,19 @@ public class NestedCollectionFetch extends CollectionFetch {
 			TableGroup collectionTableGroup,
 			SqlAstCreationState creationState) {
 		final var orderByFragment = attribute.getOrderByFragment();
-		if ( orderByFragment == null ) {
+		final var manyToManyOrderByFragment = attribute.getManyToManyOrderByFragment();
+		if ( orderByFragment == null && manyToManyOrderByFragment == null ) {
 			// a list is ordered by its index column when it is read
 			return List.of();
 		}
 		else {
 			final var querySpec = new QuerySpec( false );
-			orderByFragment.apply( querySpec, collectionTableGroup, creationState );
+			if ( orderByFragment != null ) {
+				orderByFragment.apply( querySpec, collectionTableGroup, creationState );
+			}
+			if ( manyToManyOrderByFragment != null ) {
+				manyToManyOrderByFragment.apply( querySpec, collectionTableGroup, creationState );
+			}
 			return querySpec.getSortSpecifications();
 		}
 	}

@@ -105,8 +105,8 @@ public enum FetchMethod implements FetchOption {
 	 * be fetched at once without a cartesian product.
 	 * <p>
 	 * This fetching strategy is only available for element collections and
-	 * for one-to-many associations without a join table, mapped as a set,
-	 * bag, or list, and only when the {@linkplain org.hibernate.dialect.Dialect#supportsNestedCollectionFetch
+	 * for associations, mapped as a set, bag, or list, and only when the
+	 * {@linkplain org.hibernate.dialect.Dialect#supportsNestedCollectionFetch
 	 * dialect supports it}. Where it is not available, the collection is
 	 * fetched using a secondary select. Collections belonging to the elements
 	 * of the collection are never joined.

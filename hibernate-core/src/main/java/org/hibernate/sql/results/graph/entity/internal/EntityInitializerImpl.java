@@ -1617,7 +1617,8 @@ public class EntityInitializerImpl
 				.claimEntityHolderIfPossible( data.entityKey, instance, valuesSourceProcessingState, this );
 	}
 
-	private void registerLoadingEntityHolder(EntityInitializerData data) {
+	// Used by Hibernate Reactive
+	protected void registerLoadingEntityHolder(EntityInitializerData data) {
 		final var holder = data.entityHolder;
 		final var processingState = data.getRowProcessingState().getJdbcValuesSourceProcessingState();
 		processingState.registerLoadingEntityHolder( holder );

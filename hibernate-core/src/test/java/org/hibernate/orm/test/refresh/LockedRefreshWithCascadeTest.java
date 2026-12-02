@@ -8,12 +8,17 @@ import org.hibernate.CacheMode;
 import org.hibernate.LockMode;
 import org.hibernate.Locking;
 import org.hibernate.Session;
+import org.hibernate.Timeouts;
+import org.hibernate.dialect.SQLServerDialect;
 import org.hibernate.jpa.SpecHints;
 
+import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.JiraKey;
+import org.hibernate.testing.orm.junit.RequiresDialectFeature;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
+import org.hibernate.testing.orm.junit.SkipForDialect;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -391,6 +396,30 @@ public class LockedRefreshWithCascadeTest {
 
 			assertThat( refreshed ).isSameAs( folder );
 			assertThat( session.getCurrentLockMode( refreshed ) ).isEqualTo( LockMode.PESSIMISTIC_WRITE );
+		} );
+	}
+
+	@Test
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsSkipLocked.class)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsConcurrentTransactions.class)
+	@SkipForDialect(dialectClass = SQLServerDialect.class, reason = "READPAST does not reliably skip all locked rows")
+	public void testForcedFollowOnRefreshWithInitializedCascadedCollection(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			Folder folder = session.createQuery( "from Folder", Folder.class ).getSingleResult();
+			assertThat( folder.documents ).hasSize( 2 );
+
+			session.refresh( folder, LockModeType.PESSIMISTIC_WRITE, Locking.FollowOn.FORCE );
+
+			assertThat( session.getCurrentLockMode( folder ) ).isEqualTo( LockMode.PESSIMISTIC_WRITE );
+			// the row must be locked in the database, so a second transaction skips it
+			scope.inTransaction( reader -> {
+				List<Folder> unlocked = reader.createQuery( "from Folder", Folder.class )
+						.setLockMode( LockModeType.PESSIMISTIC_WRITE )
+						.setFollowOnStrategy( Locking.FollowOn.DISALLOW )
+						.setLockTimeout( Timeouts.SKIP_LOCKED )
+						.getResultList();
+				assertThat( unlocked ).isEmpty();
+			} );
 		} );
 	}
 

@@ -582,14 +582,16 @@ public class JpaMetamodelImpl implements JpaMetamodelImplementor, Serializable {
 				// We should add it to the collecting set of matching descriptors. It should
 				// be added aside from a few cases...
 
-				// If the managed type has a supertype and the java type is assignable from the super type,
-				// do not add the managed type as the supertype itself will get added and the initializers
-				// for entity mappings already handle loading subtypes - adding it would be redundant and
-				// lead to incorrect results
-				final var superType = managedType.getSuperType();
-				if ( superType == null
-						|| superType.getPersistenceType() != Type.PersistenceType.ENTITY
-						|| !javaType.isAssignableFrom( superType.getJavaType() ) ) {
+				// If the managed type has an entity supertype and the java type is assignable from that
+				// supertype, do not add the managed type as the supertype itself will get added and the
+				// initializers for entity mappings already handle loading subtypes - adding it would be
+				// redundant and lead to incorrect results. Mapped superclasses in between are skipped,
+				// since they do not get a query of their own.
+				var superType = managedType.getSuperType();
+				while ( superType != null && superType.getPersistenceType() != Type.PersistenceType.ENTITY ) {
+					superType = superType.getSuperType();
+				}
+				if ( superType == null || !javaType.isAssignableFrom( superType.getJavaType() ) ) {
 					final var entityDomainType = (EntityDomainType<?>) managedType;
 					if ( !javaType.isAssignableFrom( entityDomainType.getJavaType() ) ) {
 						throw new AssertionFailure( "Supertype mismatch: " + javaType.getTypeName()

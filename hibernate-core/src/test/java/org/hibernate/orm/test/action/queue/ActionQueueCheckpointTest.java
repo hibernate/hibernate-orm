@@ -83,6 +83,7 @@ public class ActionQueueCheckpointTest {
 								Map.of(),
 								Map.of(),
 								Set.of(),
+								Set.of(),
 								Set.of()
 						),
 						new PlanningOptions( false, false, false, false, PlanningOptions.UniqueCycleStrategy.FAIL ),

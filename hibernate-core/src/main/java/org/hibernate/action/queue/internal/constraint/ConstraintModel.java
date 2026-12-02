@@ -17,6 +17,7 @@ public record ConstraintModel(
 		Map<String, List<ForeignKey>> inboundForeignKeysByTable,
 		Map<String, List<ForeignKey>> outboundForeignKeysByTable,
 		java.util.Set<String> tablesWithCyclicForeignKeys,
+		java.util.Set<ForeignKey> foreignKeysOnCycles,
 		java.util.Set<String> selfReferentialTables) implements Serializable {
 
 	/// Get unique constraints for a specific table
@@ -61,6 +62,11 @@ public record ConstraintModel(
 		}
 
 		return tablesWithCyclicForeignKeys.contains( normalizeTableExpression( tableName ) );
+	}
+
+	/// Whether the target table of the foreign key reaches its key table, so that the foreign key is on a cycle.
+	public boolean isOnCycle(ForeignKey foreignKey) {
+		return foreignKeysOnCycles.contains( foreignKey );
 	}
 
 	public boolean hasSelfReferentialTable(String tableName) {

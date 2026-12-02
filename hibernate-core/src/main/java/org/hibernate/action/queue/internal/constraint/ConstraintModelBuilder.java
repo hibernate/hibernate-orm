@@ -13,6 +13,7 @@ import org.hibernate.mapping.Table;
 import org.hibernate.mapping.UniqueKey;
 import org.hibernate.metamodel.mapping.EmbeddableValuedModelPart;
 import org.hibernate.metamodel.mapping.EntityIdentifierMapping;
+import org.hibernate.metamodel.mapping.EntityMappingType;
 import org.hibernate.metamodel.mapping.ForeignKeyDescriptor;
 import org.hibernate.metamodel.mapping.ManagedMappingType;
 import org.hibernate.metamodel.mapping.PluralAttributeMapping;
@@ -80,6 +81,8 @@ public final class ConstraintModelBuilder {
 	private final PlanningOptions planningOptions;
 	private final MetadataImplementor bootModel;
 	private final List<ForeignKey> generatedIdentifierReferences = new ArrayList<>();
+	private final Map<SelectableKey, java.util.Set<EntityMappingType>> entityTypesByWrittenColumn = new HashMap<>();
+	private final java.util.Set<SelectableKey> columnsWrittenByCollections = new java.util.HashSet<>();
 
 	private ConstraintModelBuilder(PlanningOptions planningOptions, MetadataImplementor bootModel) {
 		this.bootModel = bootModel;
@@ -98,6 +101,7 @@ public final class ConstraintModelBuilder {
 		mappingModel.forEachEntityDescriptor( (descriptor) -> {
 			entityPersisters.put(descriptor.getEntityName(), descriptor);
 		} );
+		indexWrittenColumns( mappingModel );
 
 		// Second pass: collect foreign keys and unique constraints
 		mappingModel.forEachEntityDescriptor( (descriptor) -> {
@@ -135,6 +139,8 @@ public final class ConstraintModelBuilder {
 				outboundForeignKeysByTable
 		);
 
+		final var foreignKeysOnCycles = identifyForeignKeysOnCycles( reclassifiedForeignKeys, outboundForeignKeysByTable );
+
 		// Identify tables with self-referential associations
 		var selfReferentialTables = identifySelfReferentialTables( reclassifiedForeignKeys );
 		selfReferentialTables.addAll( identifySelfReferentialTables( generatedIdentifierReferences ) );
@@ -147,6 +153,7 @@ public final class ConstraintModelBuilder {
 				inboundForeignKeysByTable,
 				outboundForeignKeysByTable,
 				tablesWithCyclicForeignKeys,
+				foreignKeysOnCycles,
 				selfReferentialTables
 		);
 	}
@@ -546,13 +553,13 @@ public final class ConstraintModelBuilder {
 		// key FK (collection table -> owner)
 		final ForeignKeyDescriptor keyFk = attributeMapping.getKeyDescriptor();
 		final boolean keyNullable = areColumnsNullable(keyFk.getKeyPart());
-		addIfConstraint(keyFk, keyFk.getKeyPart(), keyFk.getTargetPart(), keyNullable, foreignKeys, seen, entityPersisters);
+		addIfConstraint(keyFk, keyFk.getKeyPart(), keyFk.getTargetPart(), keyNullable, java.util.Set.of(), foreignKeys, seen, entityPersisters);
 
 		// many-to-many join table has element FK too (collection table -> child)
 		if (attributeMapping.getElementDescriptor() instanceof ManyToManyCollectionPart m2m) {
 			final ForeignKeyDescriptor elementFk = m2m.getForeignKeyDescriptor();
 			final boolean inverseKeyNullable = areColumnsNullable(elementFk.getKeyPart());
-			addIfConstraint(elementFk, elementFk.getKeyPart(), elementFk.getTargetPart(), inverseKeyNullable, foreignKeys, seen, entityPersisters);
+			addIfConstraint(elementFk, elementFk.getKeyPart(), elementFk.getTargetPart(), inverseKeyNullable, java.util.Set.of(), foreignKeys, seen, entityPersisters);
 		}
 
 		collectCollectionTableUniqueConstraints(
@@ -905,7 +912,57 @@ public final class ConstraintModelBuilder {
 
 		// Not toOne.isNullable(): an inverse side or a referencedColumnName makes it disagree with the key columns
 		final boolean nullable = areColumnsNullable( fk.getKeyPart() );
-		addIfConstraint(fk, fk.getKeyPart(), fk.getTargetPart(), nullable, foreignKeys, seen, entityPersisters);
+		addIfConstraint(fk, fk.getKeyPart(), fk.getTargetPart(), nullable, nullKeyEntityNames( fk.getKeyPart() ), foreignKeys, seen, entityPersisters);
+	}
+
+	private void indexWrittenColumns(MappingMetamodelImplementor mappingModel) {
+		mappingModel.forEachEntityDescriptor( descriptor -> {
+			final SelectableConsumer writtenColumns = (index, selectable) -> entityTypesByWrittenColumn
+					.computeIfAbsent( selectableKey( selectable ), column -> new java.util.HashSet<>() )
+					.add( descriptor );
+			descriptor.getIdentifierMapping().forEachSelectable( writtenColumns );
+			descriptor.forEachAttributeMapping( attributeMapping -> {
+				if ( ForeignKeyValueExtractor.writesColumns( attributeMapping ) ) {
+					attributeMapping.forEachSelectable( writtenColumns );
+				}
+			} );
+		} );
+		mappingModel.forEachCollectionDescriptor( descriptor -> {
+			if ( !descriptor.isInverse() ) {
+				final SelectableConsumer writtenColumns =
+						(index, selectable) -> columnsWrittenByCollections.add( selectableKey( selectable ) );
+				descriptor.getAttributeMapping().getKeyDescriptor().getKeyPart().forEachSelectable( writtenColumns );
+				if ( descriptor.getAttributeMapping().getElementDescriptor() instanceof ManyToManyCollectionPart m2m ) {
+					m2m.getForeignKeyDescriptor().getKeyPart().forEachSelectable( writtenColumns );
+				}
+			}
+		} );
+	}
+
+	/// The entity types whose rows hold null in the key columns: the identifiers and attributes of one entity
+	/// hierarchy alone write these columns, and neither these types nor their subtypes map one of them. A type of
+	/// another hierarchy, which may share the rows through the same table, is never among them.
+	private java.util.Set<String> nullKeyEntityNames(SelectableMappings keyColumns) {
+		final java.util.Set<EntityMappingType> writers = new java.util.HashSet<>();
+		for ( int i = 0; i < keyColumns.getJdbcTypeCount(); i++ ) {
+			final SelectableKey column = selectableKey( keyColumns.getSelectable( i ) );
+			if ( columnsWrittenByCollections.contains( column ) ) {
+				return java.util.Set.of();
+			}
+			writers.addAll( entityTypesByWrittenColumn.getOrDefault( column, java.util.Set.of() ) );
+		}
+		if ( writers.isEmpty() ) {
+			return java.util.Set.of();
+		}
+		final EntityMappingType root = writers.iterator().next().getRootEntityDescriptor();
+		if ( writers.stream().anyMatch( writer -> writer.getRootEntityDescriptor() != root ) ) {
+			return java.util.Set.of();
+		}
+		final java.util.Set<String> entityNames = new java.util.HashSet<>();
+		Stream.concat( Stream.of( root ), root.getSubMappingTypes().stream() )
+				.filter( type -> writers.stream().noneMatch( writer -> writer.isTypeOrSuperType( type ) ) )
+				.forEach( type -> entityNames.add( type.getEntityName() ) );
+		return entityNames;
 	}
 
 	private void addIfConstraint(
@@ -913,6 +970,7 @@ public final class ConstraintModelBuilder {
 			SelectableMappings keySide,
 			SelectableMappings targetSide,
 			boolean nullable,
+			java.util.Set<String> nullKeyEntityNames,
 			List<ForeignKey> foreignKeys,
 			IdentityHashMap<ForeignKeyDescriptor, Boolean> seen,
 			Map<String, EntityPersister> entityPersisters) {
@@ -924,12 +982,12 @@ public final class ConstraintModelBuilder {
 		final var binding = bootModel == null || target == null ? null
 				: bootModel.getEntityBinding( target.getEntityName() );
 		if ( fk.hasConstraint() && ( binding == null || !binding.getRootClass().isAuxiliaryColumnInPrimaryKey() ) ) {
-			addConstraint( fk, keySide, targetSide, nullable, foreignKeys, entityPersisters );
+			addConstraint( fk, keySide, targetSide, nullable, nullKeyEntityNames, foreignKeys, entityPersisters );
 		}
 		else if ( targetPart instanceof EntityIdentifierMapping && target != null
 				&& target.getEntityPersister().getGenerator().generatedOnExecution() ) {
 			// Binding the reference still requires the identifier produced by the target insert.
-			addConstraint( fk, keySide, targetSide, nullable, generatedIdentifierReferences, entityPersisters );
+			addConstraint( fk, keySide, targetSide, nullable, nullKeyEntityNames, generatedIdentifierReferences, entityPersisters );
 		}
 	}
 
@@ -938,6 +996,7 @@ public final class ConstraintModelBuilder {
 			SelectableMappings keySide,
 			SelectableMappings targetSide,
 			boolean nullable,
+			java.util.Set<String> nullKeyEntityNames,
 			List<ForeignKey> foreignKeys,
 			Map<String, EntityPersister> entityPersisters) {
 		List<String> keyColumns = arrayList( fkDesc.getAssociationKey().columns().size() );
@@ -961,7 +1020,8 @@ public final class ConstraintModelBuilder {
 				targetType,
 				true,
 				nullable,
-				determineConstraintDeferrability( fkDesc )
+				determineConstraintDeferrability( fkDesc ),
+				nullKeyEntityNames
 		));
 	}
 
@@ -1025,7 +1085,8 @@ public final class ConstraintModelBuilder {
 					targetType,
 					foreignKey.isAssociation(),
 					foreignKey.nullable(),
-					foreignKey.deferrability()
+					foreignKey.deferrability(),
+					foreignKey.nullKeyEntityNames()
 			) );
 		}
 
@@ -1108,7 +1169,7 @@ public final class ConstraintModelBuilder {
 		final java.util.Set<String> tables = new java.util.HashSet<>();
 		for ( String table : inboundForeignKeysByTable.keySet() ) {
 			final String normalizedTable = normalizeTableExpression( table );
-			if ( reachesItself( normalizedTable, outboundForeignKeysByTable ) ) {
+			if ( reaches( normalizedTable, normalizedTable, outboundForeignKeysByTable ) ) {
 				tables.add( table );
 				tables.add( normalizedTable );
 			}
@@ -1116,16 +1177,31 @@ public final class ConstraintModelBuilder {
 		return tables;
 	}
 
-	private static boolean reachesItself(
-			String normalizedTable,
+	/// Identifies the foreign keys whose target table reaches their key table.
+	private static java.util.Set<ForeignKey> identifyForeignKeysOnCycles(
+			List<ForeignKey> foreignKeys,
+			Map<String, List<ForeignKey>> outboundForeignKeysByTable) {
+		final java.util.Set<ForeignKey> foreignKeysOnCycles =
+				java.util.Collections.newSetFromMap( new IdentityHashMap<>() );
+		for ( ForeignKey foreignKey : foreignKeys ) {
+			if ( reaches( foreignKey.normalizedTargetTable(), foreignKey.normalizedKeyTable(), outboundForeignKeysByTable ) ) {
+				foreignKeysOnCycles.add( foreignKey );
+			}
+		}
+		return foreignKeysOnCycles;
+	}
+
+	private static boolean reaches(
+			String normalizedFromTable,
+			String normalizedToTable,
 			Map<String, List<ForeignKey>> outboundForeignKeysByTable) {
 		final java.util.Set<String> reached = new java.util.HashSet<>();
 		final var pending = new java.util.ArrayDeque<String>();
-		pending.add( normalizedTable );
+		pending.add( normalizedFromTable );
 		while ( !pending.isEmpty() ) {
 			for ( ForeignKey outbound : outboundForeignKeysByTable.getOrDefault( pending.poll(), List.of() ) ) {
 				final String target = outbound.normalizedTargetTable();
-				if ( target.equals( normalizedTable ) ) {
+				if ( target.equals( normalizedToTable ) ) {
 					return true;
 				}
 				if ( reached.add( target ) ) {

@@ -671,8 +671,10 @@ public class LockingHelper {
 		if ( registrations != null ) {
 			registrations.forEach( (registration) -> {
 				final var pluralAttributeMapping = registration.collectionDescriptor();
-				if ( lockScope == PessimisticLockScope.FETCHED
-					|| pluralAttributeMapping.getSeparateCollectionTable() != null ) {
+				// The rows of a one-to-many collection are the rows of its elements,
+				// which are locked as fetched entities, so only a separate collection
+				// table needs to be locked here
+				if ( pluralAttributeMapping.getSeparateCollectionTable() != null ) {
 					final var attributeKeys = map.computeIfAbsent(
 							pluralAttributeMapping.findContainingEntityMapping(),
 							entityMappingType -> new HashMap<>()

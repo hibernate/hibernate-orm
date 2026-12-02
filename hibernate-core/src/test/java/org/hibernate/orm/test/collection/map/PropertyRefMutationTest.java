@@ -326,7 +326,7 @@ class PropertyRefMutationTest {
 			catalog.labels.put( item, "before" );
 			session.persist( catalog );
 			session.flush();
-			session.createNativeMutationQuery( "delete from catalog_labels" ).executeUpdate();
+			session.createNativeMutationQuery( "delete from catalog_labels where 1=1" ).executeUpdate();
 			catalog.labels.put( item, "after" );
 			// The key is read from an Item which exists, so this is an update of a
 			// collection row which is gone, and that is not an error

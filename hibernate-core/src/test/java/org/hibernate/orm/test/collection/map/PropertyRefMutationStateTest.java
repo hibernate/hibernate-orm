@@ -258,7 +258,7 @@ class PropertyRefMutationStateTest {
 				}
 				session.flush();
 				assertThat( counts.rows ).isEqualTo( 2 );
-				session.createNativeMutationQuery( "delete from RefOwner" ).executeUpdate();
+				session.createNativeMutationQuery( "delete from RefOwner where 1=1" ).executeUpdate();
 				session.createNativeMutationQuery( "delete from RefTarget where id=1" ).executeUpdate();
 				for ( int id = 3; id <= 4; id++ ) {
 					var owner = new Owner();

@@ -34,7 +34,7 @@ public interface AuditLog extends AutoCloseable {
 	void close();
 
 	/**
-	 * A special changeset identifier that selects all
+	 * A special changeset identifier that allows access to all
 	 * historical revisions from an audit log table without
 	 * restricting them to a single changeset. Pass this value to
 	 * {@link org.hibernate.SessionBuilder#atChangeset(Object)
@@ -42,11 +42,10 @@ public interface AuditLog extends AutoCloseable {
 	 * audit rows, including deletions. Query predicates, enabled
 	 * filters, and SQL restrictions still apply.
 	 * <p>
+	 * To access historical revisions, a query must be used.
 	 * Direct lookups by primary key or natural id, including
 	 * {@code find()}, {@code findMultiple()}, and
-	 * {@code getReference()}, read current state. To select
-	 * historical revisions, use a query or open a session at a
-	 * specific changeset.
+	 * {@code getReference()}, always read current state.
 	 * <p>
 	 * A query may return distinct instances representing different
 	 * revisions of the same entity, with the same entity identifier.
@@ -54,16 +53,19 @@ public interface AuditLog extends AutoCloseable {
 	 * loaded in the same session are not made read-only by this
 	 * setting.
 	 * <p>
-	 * To-one associations to entities with history are loaded at
-	 * the owning entity's effective changeset, whether loaded
-	 * lazily or fetched by a join.
+	 * Entity graphs containing only audited entities are closed
+	 * within a given effective changeset.
+	 * <ul>
+	 * <li>A to-one association to an audited entity is always
+	 *     loaded at the effective changeset of the owning entity.
+	 * <li>Similarly, a collection is always loaded at the effective
+	 *     changeset as its owning entity. A mapped collection never
+	 *     combines elements from different effective changesets.
+	 * </ul>
 	 * <p>
-	 * Each collection is loaded at the same effective changeset
-	 * as its owning entity. A mapped collection does not combine
-	 * elements from different effective changesets. Associations
-	 * and collections belonging to entities without history, or
-	 * otherwise loaded as current state, resolve to current state,
-	 * even when their targets or elements are audited.
+	 * Associations and collections belonging to entities without
+	 * history always resolve to current state, even when their
+	 * elements are audited entities.
 	 * <p>
 	 * Queries rooted at an entity annotated
 	 * {@link org.hibernate.annotations.Audited @Audited} select all

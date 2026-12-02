@@ -242,9 +242,9 @@ public class GraphBasedActionQueue implements ActionQueue {
 
 	private void addResolvedNonEarlyInsertAction(AbstractEntityInsertAction insert) {
 		ACTION_LOGGER.addingResolvedNonEarlyInsertAction();
-			if ( !insertions.contains( insert ) ) {
-				insertions.add( insert );
-		}
+		// never queued twice; only checked with assertions on since contains() is O(n)
+		assert !insertions.contains( insert );
+		insertions.add( insert );
 		makeEntityManagedAndResolveDependentActions(insert);
 	}
 

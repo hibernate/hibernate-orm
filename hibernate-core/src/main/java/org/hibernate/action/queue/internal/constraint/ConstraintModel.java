@@ -53,7 +53,7 @@ public record ConstraintModel(
 		return foreignKeys == null ? List.of() : foreignKeys;
 	}
 
-	/// Check if a table has cyclic foreign key relationships (bidirectional FKs).
+	/// Check if a table is on a foreign key cycle, that is whether it can reach itself by following foreign keys.
 	/// Useful for determining if DELETE operations need ordinal-based grouping.
 	public boolean hasTableCyclicForeignKeys(String tableName) {
 		if ( tablesWithCyclicForeignKeys.contains( tableName ) ) {

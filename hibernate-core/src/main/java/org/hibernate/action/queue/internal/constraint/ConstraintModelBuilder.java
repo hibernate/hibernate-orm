@@ -129,7 +129,7 @@ public final class ConstraintModelBuilder {
 		// Index foreign keys by key table (outbound FKs - FROM this table)
 		Map<String, List<ForeignKey>> outboundForeignKeysByTable = indexForeignKeysByKeyTable( reclassifiedForeignKeys );
 
-		// Identify tables with cyclic foreign key relationships (bidirectional FKs)
+		// Identify tables on a foreign key cycle, directly or through other tables
 		var tablesWithCyclicForeignKeys = identifyTablesWithCyclicForeignKeys(
 				inboundForeignKeysByTable,
 				outboundForeignKeysByTable
@@ -1095,9 +1095,9 @@ public final class ConstraintModelBuilder {
 		return tables;
 	}
 
-	/// Identifies tables that participate in cyclic foreign key relationships.
-	/// A table has cyclic FKs if it has bidirectional FK relationships - i.e., it has
-	/// an FK pointing to another table AND that table has an FK pointing back to it.
+	/// Identifies tables that participate in cyclic foreign key relationships, that is
+	/// tables which can reach themselves by following foreign keys, directly or through
+	/// other tables.
 	///
 	/// Example: Person table has FK to Address AND Address table has FK to Person.
 	/// When deleting entities from different cascade paths, batching their DELETEs
@@ -1106,29 +1106,33 @@ public final class ConstraintModelBuilder {
 			Map<String, List<ForeignKey>> inboundForeignKeysByTable,
 			Map<String, List<ForeignKey>> outboundForeignKeysByTable) {
 		final java.util.Set<String> tables = new java.util.HashSet<>();
+		for ( String table : inboundForeignKeysByTable.keySet() ) {
+			final String normalizedTable = normalizeTableExpression( table );
+			if ( reachesItself( normalizedTable, outboundForeignKeysByTable ) ) {
+				tables.add( table );
+				tables.add( normalizedTable );
+			}
+		}
+		return tables;
+	}
 
-		// For each table, check if it has bidirectional FK relationships
-		for (String table : inboundForeignKeysByTable.keySet()) {
-			List<ForeignKey> inboundFKs = inboundForeignKeysByTable.getOrDefault(table, List.of());
-			List<ForeignKey> outboundFKs = outboundForeignKeysByTable.getOrDefault(table, List.of());
-
-			// Check for bidirectional relationships
-			for (ForeignKey inbound : inboundFKs) {
-				String sourceTable = inbound.normalizedKeyTable();
-				for (ForeignKey outbound : outboundFKs) {
-					if (outbound.normalizedTargetTable().equals( sourceTable )) {
-						// Found bidirectional FK: table <-> sourceTable
-						tables.add(table);
-						tables.add(normalizeTableExpression( table ));
-						break;
-					}
+	private static boolean reachesItself(
+			String normalizedTable,
+			Map<String, List<ForeignKey>> outboundForeignKeysByTable) {
+		final java.util.Set<String> reached = new java.util.HashSet<>();
+		final var pending = new java.util.ArrayDeque<String>();
+		pending.add( normalizedTable );
+		while ( !pending.isEmpty() ) {
+			for ( ForeignKey outbound : outboundForeignKeysByTable.getOrDefault( pending.poll(), List.of() ) ) {
+				final String target = outbound.normalizedTargetTable();
+				if ( target.equals( normalizedTable ) ) {
+					return true;
 				}
-				if (tables.contains(table)) {
-					break;
+				if ( reached.add( target ) ) {
+					pending.add( target );
 				}
 			}
 		}
-
-		return tables;
+		return false;
 	}
 }

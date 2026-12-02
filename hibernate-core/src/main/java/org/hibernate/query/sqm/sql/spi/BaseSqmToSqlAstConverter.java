@@ -5693,6 +5693,11 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 					tableGroup instanceof PluralTableGroup pluralTableGroup
 							? pluralTableGroup.getElementTableGroup()
 							: tableGroup;
+			if ( elementTableGroup == null ) {
+				// The element of a basic collection is stored in the collection table,
+				// so its column is never shared between subclasses
+				return expression;
+			}
 			final var persister = (EntityPersister) elementTableGroup.getModelPart().getPartMappingType();
 			// Only need a case expression around the basic valued path for the parent treat expression
 			// if the column of the basic valued path is shared between subclasses

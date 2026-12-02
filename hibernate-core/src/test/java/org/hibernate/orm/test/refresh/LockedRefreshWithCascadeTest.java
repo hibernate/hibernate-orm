@@ -10,6 +10,7 @@ import org.hibernate.Locking;
 import org.hibernate.Session;
 import org.hibernate.Timeouts;
 import org.hibernate.dialect.SQLServerDialect;
+import org.hibernate.dialect.SybaseASEDialect;
 import org.hibernate.jpa.SpecHints;
 
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
@@ -403,6 +404,7 @@ public class LockedRefreshWithCascadeTest {
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsSkipLocked.class)
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsConcurrentTransactions.class)
 	@SkipForDialect(dialectClass = SQLServerDialect.class, reason = "READPAST does not reliably skip all locked rows")
+	@SkipForDialect(dialectClass = SybaseASEDialect.class, reason = "PESSIMISTIC_WRITE takes a shared holdlock, which readpast does not skip")
 	public void testForcedFollowOnRefreshWithInitializedCascadedCollection(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			Folder folder = session.createQuery( "from Folder", Folder.class ).getSingleResult();

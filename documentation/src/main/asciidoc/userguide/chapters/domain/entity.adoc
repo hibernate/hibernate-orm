@@ -57,7 +57,8 @@ This feature depends on:
 
 Hibernate _can_ persist a `final` entity class that does not implement any interface, but it is then not able to use proxies for lazily fetching to-one associations to that entity type, limiting options for performance tuning.
 
-The bytecode enhancer automatically makes any entity class non-`final`, along with all its methods.
+The bytecode enhancer automatically makes any entity class non-`final`, along with all its methods except `equals()` and `hashCode()`.
+A proxy does not intercept a `final` `equals()` or `hashCode()`, so an implementation that reads the identifier through its getter does not initialize the proxy.
 
 [[entity-pojo-final-fields]]
 ==== Prefer non-final persistent fields

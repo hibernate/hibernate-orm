@@ -2,6 +2,8 @@ package org.hibernate.bytecode.enhance.internal.bytebuddy;
 
 import static java.util.Collections.emptyList;
 import static net.bytebuddy.matcher.ElementMatchers.anyOf;
+import static net.bytebuddy.matcher.ElementMatchers.isEquals;
+import static net.bytebuddy.matcher.ElementMatchers.isHashCode;
 import static net.bytebuddy.matcher.ElementMatchers.nameStartsWith;
 import static net.bytebuddy.matcher.ElementMatchers.not;
 import static org.hibernate.bytecode.enhance.internal.BytecodeEnhancementLogging.ENHANCEMENT_LOGGER;
@@ -46,6 +48,9 @@ import net.bytebuddy.utility.OpenedClassReader;
 final class PersistentAttributeTransformer implements AsmVisitorWrapper.ForDeclaredMethods.MethodVisitorWrapper {
 
 	private static final Junction<MethodDescription> NOT_HIBERNATE_GENERATED = not( nameStartsWith( "$$_hibernate_" ) );
+	// A final equals() or hashCode() runs on an uninitialized proxy, so an identifier-based one does not initialize it
+	private static final Junction<MethodDescription> FINAL_REMOVABLE =
+			NOT_HIBERNATE_GENERATED.and( not( isEquals() ) ).and( not( isHashCode() ) );
 	private static final String IMMUTABLE_DESCRIPTOR = Type.getDescriptor( Immutable.class );
 	private static final Set<String> IMMUTABLE_BASIC_TYPES =
 			Set.of( String.class.getName(), BigDecimal.class.getName(), BigInteger.class.getName() );
@@ -288,7 +293,7 @@ final class PersistentAttributeTransformer implements AsmVisitorWrapper.ForDecla
 			builder = builder.visit(
 					new ModifierAdjustment()
 							.withTypeModifiers( REMOVE_FINAL_TYPE_MODIFIER )
-							.withMethodModifiers( NOT_HIBERNATE_GENERATED, REMOVE_FINAL_METHOD_MODIFIER )
+							.withMethodModifiers( FINAL_REMOVABLE, REMOVE_FINAL_METHOD_MODIFIER )
 			);
 		}
 

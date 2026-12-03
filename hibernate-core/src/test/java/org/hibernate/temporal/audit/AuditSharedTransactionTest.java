@@ -25,6 +25,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import static org.hibernate.testing.orm.junit.DialectContext.awaitTimestampTick;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -211,6 +212,9 @@ class AuditSharedTransactionTest {
 				child.persist( kept );
 				child.flush();
 				tx.commit();
+				// the changeset id is a timestamp, so give the next
+				// transaction a distinct one even on Sybase (1/300 s)
+				awaitTimestampTick();
 				tx = parent.beginTransaction();
 				child.find( SharedEntity.class, 7L ).name = "later";
 				child.flush();

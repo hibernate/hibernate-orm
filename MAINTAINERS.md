@@ -127,15 +127,17 @@ This job runs nightly tests that require Jenkins-specific infrastructure:
 
 See [nightly.Jenkinsfile](nightly.Jenkinsfile) for the job definition.
 
-### Release pipeline
+### Publishing workflow
 
-https://ci.hibernate.org/job/hibernate-orm-release/
+Use [Publish release or snapshot](https://github.com/hibernate/hibernate-orm/actions/workflows/publish.yml)
+to request a release, dry run, or snapshot. The project workflow submits the request
+and links to its deployment status. That status links to the publishing run in
+`hibernate/.github`. Scheduled releases and snapshots also start here and appear in the
+project's Actions history.
 
-This job takes care of releases. It is triggered manually.
-
-See [ci/release/Jenkinsfile](ci/release/Jenkinsfile) for the job definition.
-
-See [Releasing](#releasing) for more information.
+See [Releasing](#releasing) for the maintainer steps and the
+[shared publishing guide](https://github.com/hibernate/.github/blob/main/PUBLISHING.md)
+for the workflow design and App setup.
 
 ## <a id="releasing"></a> Releasing
 
@@ -147,29 +149,28 @@ If you're looking for information about how to release Hibernate ORM, read on.
 
 ### Automated releases
 
-On select maintenance branches (`6.2`, `6.4`, `7.0`, ...),
-micro releases (`x.y.1`, `x.y.2`, ...) are performed on weekends
-if, since the last release, commits were pushed with a message starting with `[HHH-` or `HHH-` --
-which is taken as "someone fixed something worthy of a Jira issue".
+On maintenance branches opted in to the
+[shared publishing configuration](https://github.com/hibernate/.github/blob/main/project-config.yml),
+the schedule in `hibernate/.github` runs micro releases on weekends when commits starting
+with `[HHH-` or `HHH-` have been pushed since the last release.
 
 Make sure to assign fix versions properly in Jira when merging pull requests.
+No announcements are expected for these releases.
 
-No announcements are expected for such releases:
-neither through X, blog posts, or email.
+The nightly snapshot schedule in `hibernate/.github` selects recently updated branches.
+Maintainers can also request a snapshot manually for a configured branch.
 
 ### Manual releases
 
-On `main` and some maintenance branches (`6.5`, ...),
-automated releases are disabled.
-
-You must perform releases by manually triggering a CI job.
+Use a manual release for `main`, for branches outside the release schedule,
+or when a release needs to go out before the next scheduled run.
 
 #### Preparing the release
 
 In any case, before the release:
 
 * Check that everything has been pushed to the upstream repository.
-* Check that the [CI jobs](#continuous-integration) for the branch you want to release are green:
+* Check that the [CI jobs](#ci) for the branch you want to release are green:
   * Check the [main CI workflow](https://github.com/hibernate/hibernate-orm/actions/workflows/ci.yml).
   * Check the [nightly CI workflow](https://github.com/hibernate/hibernate-orm/actions/workflows/nightly.yml).
     In particular to make sure that the build is reproducible.
@@ -194,19 +195,26 @@ In any case, before the release:
 
 #### Performing the release
 
-Trigger the CI release job to automatically publish artifacts and documentation...
+You need Maintain or Admin access to Hibernate ORM.
 
-* Do *not* mark the Jira Release as "released" or close issues,
-  the release job triggers Jira automation that does it for you.
-* Do *not* update the repository (in particular changelog.md and README.md), 
-  the release job does it for you.
-* Trigger the release on CI:
-  * Go to CI, to [the "hibernate-orm-release" CI job](https://ci.hibernate.org/job/hibernate-orm-release/).
-  * Click the "run" button (the green triangle on top of a clock, to the right) next to the branch you want to release.
-  * **Be careful** when filling the form with the build parameters.
-    Note only `RELEASE_VERSION` is absolutely necessary.
-  * Note that for new branches where the job has never run, the first run may not ask for parameters and thus may fail:
-    that's expected, just run it again.
+1. Open [Publish release or snapshot](https://github.com/hibernate/hibernate-orm/actions/workflows/publish.yml)
+   and click **Run workflow**. Select the target in GitHub’s **Branch** dropdown.
+2. Choose **Release**. Select **Dry run** for a rehearsal.
+   Supply the release version for `main` or a first release of a series.
+   You can leave it blank for a patch release on its matching numbered branch.
+   Add release highlights if needed.
+3. Open the request from the project's run summary and follow the link in
+   the deployment status to the publishing run in `hibernate/.github`.
+
+The release workflow updates the changelog and README and runs Jira release
+automation. Leave those updates to the workflow.
+
+To publish a snapshot, choose **Snapshot**, select the target branch, and leave
+the version and highlights empty.
+
+If a release fails after pushing its tag, keep the tag and check which
+destinations received the release before retrying. Follow the
+[shared recovery instructions](https://github.com/hibernate/.github/blob/main/PUBLISHING.md#release-recovery).
 
 After the job succeeds:
 
@@ -264,8 +272,9 @@ In any case:
 ### Setting up the maintenance branch
 
 Once the release series (e.g. 7.3) is branched out and goes into maintenance mode make sure to:
-* Enable automated releases (for that branch)
-  - Update [Jenkinsfile](ci/release/Jenkinsfile) and switch `RELEASE_ON_SCHEDULE` to `true`
+* Keep [publish.yml](.github/workflows/publish.yml) on the branch and configure its JDK in the
+  [shared publishing configuration](https://github.com/hibernate/.github/blob/main/project-config.yml).
+  To enable automated releases, set `release.scheduled: true` under that branch in the shared config.
 * Remove the nightly Jenkins job from that branch ([nightly.Jenkinsfile](nightly.Jenkinsfile))
 * Update GitHub workflows:
   - For [ci.yml](.github/workflows/ci.yml)

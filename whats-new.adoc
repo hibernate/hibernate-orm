@@ -28,7 +28,7 @@ Author author = session.find(graph, id);
 
 A fetch profile may request it too, using `@FetchOverride(mode = FetchMode.NESTED)` or `@FetchProfileOverride(mode = FetchMode.NESTED)`.
 
-This is currently supported on H2, PostgreSQL, MySQL, and MariaDB, for element collections and one-to-many associations without a join table.
+This is currently supported on H2, PostgreSQL, MySQL, and MariaDB, for element collections and one-to-many and many-to-many associations.
 See the link:{userGuideBase}#fetching-graph-method-nested[user guide] for details and limitations.
 
 [[to-one-association-restrictions]]

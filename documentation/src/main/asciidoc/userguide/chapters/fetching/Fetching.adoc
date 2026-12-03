@@ -566,12 +566,11 @@ Since the collection does not add rows to the result set, any number of collecti
 An explicit `join fetch` of the collection in the query takes precedence.
 A <<fetching-strategies-dynamic-fetching-profile,fetch profile>> may request it too, using `FetchMode.NESTED`.
 
-`NESTED` is currently supported on H2, PostgreSQL, MySQL, and MariaDB, for one-to-many associations and element collections of basic values or embeddables mapped as a `Set`, bag, or `List`.
+`NESTED` is currently supported on H2, PostgreSQL, MySQL, and MariaDB, for one-to-many and many-to-many associations and element collections of basic values or embeddables mapped as a `Set`, bag, or `List`.
 In the following situations, the collection is fetched using a secondary select instead:
 
 * the dialect does not support it, see `Dialect.supportsNestedCollectionFetch()`,
 * the collection is a `Map`, an id bag, or an array,
-* the collection has a join table, that is, a many-to-many association, or a one-to-many association without `@JoinColumn`,
 * a value read for the element has a SQL type without a reliable JSON representation, for example, a binary, LOB, UUID, JSON, array, or time zone aware type, or
 * the collection belongs to the element of another collection fetched using `NESTED`.
 

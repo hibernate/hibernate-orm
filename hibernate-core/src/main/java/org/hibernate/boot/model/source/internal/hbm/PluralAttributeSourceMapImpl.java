@@ -3,6 +3,7 @@ package org.hibernate.boot.model.source.internal.hbm;
 import org.hibernate.AssertionFailure;
 import org.hibernate.boot.jaxb.hbm.spi.JaxbHbmMapType;
 import org.hibernate.boot.model.source.spi.AttributeSourceContainer;
+import org.hibernate.boot.model.source.spi.Orderable;
 import org.hibernate.boot.model.source.spi.PluralAttributeIndexSource;
 import org.hibernate.boot.model.source.spi.PluralAttributeNature;
 import org.hibernate.boot.model.source.spi.Sortable;
@@ -10,8 +11,9 @@ import org.hibernate.internal.util.StringHelper;
 
 public class PluralAttributeSourceMapImpl
 		extends AbstractPluralAttributeSourceImpl
-		implements IndexedPluralAttributeSource, Sortable {
+		implements IndexedPluralAttributeSource, Orderable, Sortable {
 	private final String sorting;
+	private final String ordering;
 	private final PluralAttributeIndexSource indexSource;
 
 	private final String xmlNodeName;
@@ -24,6 +26,7 @@ public class PluralAttributeSourceMapImpl
 		this.xmlNodeName = jaxbMap.getNode();
 
 		this.sorting = interpretSorting( jaxbMap.getSort() );
+		this.ordering = jaxbMap.getOrderBy();
 
 		if (  jaxbMap.getMapKey() != null ) {
 			this.indexSource = new PluralAttributeMapKeySourceBasicImpl( sourceMappingDocument,  jaxbMap.getMapKey() );
@@ -111,5 +114,15 @@ public class PluralAttributeSourceMapImpl
 	@Override
 	public String getComparatorName() {
 		return sorting;
+	}
+
+	@Override
+	public boolean isOrdered() {
+		return StringHelper.isNotEmpty( ordering );
+	}
+
+	@Override
+	public String getOrder() {
+		return ordering;
 	}
 }

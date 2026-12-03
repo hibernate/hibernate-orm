@@ -63,6 +63,8 @@ import static org.hibernate.query.sqm.spi.SqmQuerySource.CRITERIA;
 import static org.hibernate.query.sqm.tree.spi.SqmCopyContext.noParamCopyContext;
 import static org.hibernate.query.sqm.tree.spi.SqmJoinType.FULL;
 import static org.hibernate.query.sqm.tree.spi.SqmJoinType.RIGHT;
+import static org.hibernate.query.sqm.tree.spi.expression.Compatibility.isWrapper;
+import static org.hibernate.query.sqm.tree.spi.expression.Compatibility.primitiveEquivalent;
 import static org.hibernate.query.sqm.tree.spi.jpa.ParameterCollector.collectParameters;
 
 /**
@@ -396,8 +398,10 @@ public class SqmSelectStatement<T> extends AbstractSqmSelectQuery<T>
 				checkSelectionIsJpaCompliant( selection );
 			}
 		}
-		getQuerySpec().getSelectClause()
-				.setSelection( (SqmSelectableNode<?>) getResultSelection( selections ) );
+		final var resultSelection = selections.length == 1 && isMatchingScalarSelection( selections[0] )
+				? selections[0]
+				: getResultSelection( selections );
+		getQuerySpec().getSelectClause().setSelection( (SqmSelectableNode<?>) resultSelection );
 		return this;
 	}
 
@@ -431,9 +435,25 @@ public class SqmSelectStatement<T> extends AbstractSqmSelectQuery<T>
 		else if ( resultType.isArray() ) {
 			return nodeBuilder().array( resultType, selections );
 		}
+		else if ( selections.size() == 1 && isMatchingScalarSelection( selections.get( 0 ) ) ) {
+			return (JpaSelection<?>) selections.get( 0 );
+		}
 		else {
 			return nodeBuilder().construct( resultType, selections );
 		}
+	}
+
+	private boolean isMatchingScalarSelection(Selection<?> selection) {
+		// Reuse a matching scalar value while preserving constructor projections for user-defined types.
+		final Class<T> resultType = getResultType();
+		final boolean wrapperResult = isWrapper( resultType );
+		if ( ( resultType == String.class || wrapperResult )
+				&& selection instanceof JpaSelection<?> jpaSelection
+				&& !jpaSelection.isCompoundSelection() ) {
+			final var selectionType = jpaSelection.getJavaTypeIfKnown();
+			return selectionType == resultType || wrapperResult && selectionType == primitiveEquivalent( resultType );
+		}
+		return false;
 	}
 
 	private void checkSelectionIsJpaCompliant(@Nonnull Selection<?> selection) {

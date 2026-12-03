@@ -94,7 +94,7 @@ class SqlAstTranslatorQueryGroupCollectorCharacterizationTests {
 	}
 
 	@Test
-	void injectedPendingRestrictionsAreDuplicatedByARowNumberedGroup() {
+	void injectedPendingRestrictionsAreConsumedOnceByARowNumberedGroup() {
 		final var fixture = new Fixture();
 		final var group = fixture.windowedGroup( true );
 		final var translator = fixture.translator( group );
@@ -102,9 +102,9 @@ class SqlAstTranslatorQueryGroupCollectorCharacterizationTests {
 
 		final var operation = translator.translate( null, new QueryOptionsImpl() );
 
-		assertThat( operation.getSqlString() ).contains( " where 7=? and 7=?" );
+		assertThat( operation.getSqlString() ).contains( " where 7=?" );
 		assertThat( new ArrayList<JdbcParameterBinder>( operation.getParameterBinders() ) )
-				.containsExactly( fixture.firstParameter, fixture.firstParameter );
+				.containsExactly( fixture.firstParameter );
 		assertThat( translator.groups ).hasSize( 2 ).allMatch( observation -> observation.pending() );
 		assertThat( translator.clauses ).hasSize( 2 ).allMatch( observation -> !observation.pending() );
 		assertThat( translator.pending() ).isFalse();
@@ -139,9 +139,9 @@ class SqlAstTranslatorQueryGroupCollectorCharacterizationTests {
 		final var operation = translator.translate( null, new QueryOptionsImpl() );
 
 		assertThat( operation.getSqlString() )
-				.contains( "cross apply", " where w.id=? and w.id=?" );
+				.contains( "cross apply", " where w.id=?" );
 		assertThat( new ArrayList<JdbcParameterBinder>( operation.getParameterBinders() ) )
-				.containsExactly( fixture.firstParameter, fixture.firstParameter );
+				.containsExactly( fixture.firstParameter );
 		assertThat( translator.groups ).hasSize( 2 ).allMatch( observation -> observation.pending() );
 		assertThat( translator.pending() ).isFalse();
 	}
@@ -173,15 +173,15 @@ class SqlAstTranslatorQueryGroupCollectorCharacterizationTests {
 		final var operation = translator.translate( null, new QueryOptionsImpl() );
 
 		assertThat( operation.getSqlString() )
-				.contains( "cross apply", "w.id=? and 1=? and w.id=? and 1=?" )
+				.contains( "cross apply", "w.id=? and 1=?" )
 				.endsWith( "derived_values(value)" );
 		assertThat( new ArrayList<JdbcParameterBinder>( operation.getParameterBinders() ) ).containsExactly(
-				fixture.firstParameter, fixture.secondParameter, fixture.firstParameter, fixture.secondParameter );
+				fixture.firstParameter, fixture.secondParameter );
 		assertThat( translator.pending() ).isFalse();
 	}
 
 	@Test
-	void aGroupVisitedInWhereSeesTheEnclosingFromPredicate() {
+	void aGroupVisitedInWhereDoesNotSeeTheDetachedEnclosingPredicate() {
 		final var fixture = new Fixture();
 		final var nested = fixture.windowedGroup( false );
 		final var outer = fixture.virtualRootQuery( fixture.comparison( "w.id", fixture.firstParameter ) );
@@ -190,11 +190,12 @@ class SqlAstTranslatorQueryGroupCollectorCharacterizationTests {
 
 		final var operation = translator.translate( null, new QueryOptionsImpl() );
 
-		assertThat( translator.groups ).hasSize( 2 ).allMatch( observation -> observation.pending()
+		assertThat( translator.groups ).hasSize( 2 ).allMatch( observation -> !observation.pending()
 				&& observation.parent() == outer && observation.clause() == Clause.WHERE );
-		assertThat( operation.getSqlString() ).contains( "where w.id=? and w.id=?" );
+		assertThat( operation.getSqlString() ).contains( "where (exists", ") and (w.id=?)" )
+				.doesNotContain( " where w.id=?" );
 		assertThat( new ArrayList<JdbcParameterBinder>( operation.getParameterBinders() ) ).containsExactly(
-				fixture.firstParameter, fixture.firstParameter, fixture.firstParameter );
+				fixture.firstParameter );
 		assertThat( translator.pending() ).isFalse();
 	}
 

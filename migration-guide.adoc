@@ -54,6 +54,94 @@ This section describes changes to contracts (classes, interfaces, methods, etc.)
 
 This section describes changes to contracts (classes, interfaces, methods, etc.) which are considered https://hibernate.org/community/compatibility-policy/#spi[SPI].
 
+[[sql-ast-translator-extension-contract]]
+=== SQL AST translator extension contract
+
+Dialect translators extending `AbstractSqlAstTranslator` customize SQL grammar
+through protected `render...` callbacks. Traversal visitors and scope owners
+are final. Do not replace traversal to manage clause, statement, query-part or
+parameter-mode stacks. Calling a callback's `super` implementation once renders
+the standard body in its current context; it does not repeat the enclosing
+visitor, CTE traversal, plan selection or returning orchestration.
+
+[cols="2,3,4",options="header"]
+|===
+|Previous extension point or access |Replacement |Context and compatibility
+|Overrides of walker `visit...` methods
+|Matching protected `render...` callback or rendering-support strategy
+|Walker visitors implemented by the base are final. Existing overriding
+ subclasses must migrate; this is a source and binary compatibility change.
+|`visitLikePredicate`
+|`renderLikePredicateExpression`
+|The existing `renderLikePredicate` callback keeps its separate purpose; do not
+ rename the walker override to that existing helper.
+|Protected non-final `visit...` helpers
+|The corresponding `render...` helper
+|Scope-owning entry points remain final. Rename overriding methods and calls;
+ consult the replacement's Javadoc for whether it inherits caller context.
+|Parameter visitation and optional-table update visitation
+|`renderParameter(JdbcParameter, SqlAstNodeRenderingMode)` and
+ `renderOptionalTableUpdate(OptionalTableUpdate)`
+|The final parameter entry passes the requested mode explicitly and restores
+ the caller mode;
+ optional-update rendering runs inside UPDATE. Use standard final helpers to
+ retain binder bookkeeping when replacing grammar.
+|Query-part and pagination visitation
+|`renderQuerySpec`, `renderQueryGroup`, standard query-part helpers and
+ `getPaginationRenderingSupport`
+|Query-part callbacks inherit caller context; standard helpers establish the
+ part's lifecycle. Pagination support selects a plan; the final visitor owns
+ execution. Preserve window-emulation re-entry and ordering.
+|Mutable clause/statement/query-part stack accessors
+|`withClause`, `getCurrentClause`, `isWithinClause`, `getCurrentQueryPart`,
+ `getParentQueryPart` and protected `getCurrentStatement`
+|Deprecated stack accessors remain live during the transition; their mutation
+ is not a supported extension technique. `getSqlBuffer()` remains an internal
+ mutable escape hatch, not a replacement for scoped APIs.
+|Insert and standard model-delete grammar
+|`renderInsertStatement(InsertSelectStatement, InsertConflictRenderingPlan)` and
+ `renderStandardTableDelete(TableDeleteStandard)`
+|Insert inherits caller context after conflict validation and CTE traversal;
+ model-delete runs inside DELETE. Returning orchestration stays outside both
+ bodies. Final target/source/conflict and delete-restriction helpers are reusable.
+|Derived-table and named-function grammar
+|Protected plan-aware `renderQueryPartTableReference`,
+ `renderValuesTableReference` and `renderNamedSetReturningFunction`
+|Derived context and plan validation precede customization. The existing public
+ named-function entry remains final and forwards its table identifier unchanged,
+ including null. Preserve argument modes, ordinality and alias ownership.
+|Trailing returning grammar
+|`renderReturningClause(List<ColumnReference>)` and final
+ `renderReturningColumnList(List<ColumnReference>)`
+|Only Clause plans invoke the callback, after the mutation body. The ordered
+ list is unmodifiable; nodes are borrowed. None and ChangeTable bypass it.
+ This hook does not add OUTPUT placement inside a mutation.
+|`hasWhere` overrides or access to additional restrictions
+|`renderWhereClause(Predicate, Predicate)`
+|`hasWhere` is final; overriding subclasses must migrate (a source and binary
+ compatibility break). The callback owns the complete clause inside WHERE;
+ arguments are nullable explicit and detached additional references, and may alias.
+ Do not retain, mutate or deduplicate them. `Predicate.combinePredicates` can
+ mutate an input conjunction and must not be used on these borrowed inputs.
+ Combined standard output is `(P) and (A)`, including for opaque fragments.
+ Adding a nonempty restriction to the same collector during rendering throws;
+ nested query specs have independent collectors. No getter is exposed.
+|Root table-group lock-mode access
+|Protected final `determineRootTableGroupLockMode(TableGroup)`
+|Registers a root when it is the locking target; it is not a pure getter.
+ Call once per actual root rendering. An override decorating standard root
+ rendering must not register the root separately.
+|===
+
+Private-to-protected widening can conflict with an existing provider helper
+with the same signature. Check names, parameter types, visibility and finality
+when rebuilding providers. Direct implementations of `SqlAstTranslator` do not
+inherit these base-class hooks: retain their existing public rendering
+contracts and provide the interface's scoped clause operations themselves.
+The hook batch adds no public interface signatures or function-renderer method
+requirements. Failed translation cannot be resumed; scope restoration does not
+roll back emitted SQL, binders, affected tables or lock-root registrations.
+
 [[persistence-context]]
 === Removed `PersistenceContext.reentrantSafeEntityEntries()`
 

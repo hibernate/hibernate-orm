@@ -290,12 +290,41 @@ import static org.hibernate.SPI.Role.USE;
 /// [org.hibernate.sql.ast.spi.translation.SqlAstTranslator] directly, normally
 /// on top of [org.hibernate.sql.ast.spi.AbstractSqlAstWalker].
 ///
-/// Prefer the focused `get...Support()` composition hooks when a difference can
-/// be expressed as selection of an immutable rendering plan. Override a
-/// protected rendering callback only when the database grammar cannot be
-/// represented by an existing support strategy. In either case, preserve the
-/// base class's stack and clause-management lifecycle; methods documented as
-/// owning that lifecycle should be entered through their `visit...` form.
+/// ## Extension contract
+///
+/// - Final `visit...` entry points and final standard helpers own traversal
+///   infrastructure: validation, stacks, flags, clause scopes and parameter
+///   modes. Enter child nodes through their visitors or `accept(this)` so that
+///   this lifecycle is preserved. Do not replace a scope owner with SQL output.
+/// - Protected, overridable `render...` callbacks provide grammar extension
+///   points. They inherit the context documented on the callback; for example,
+///   [#renderWhereClause(Predicate, Predicate)] runs inside WHERE, while the
+///   standard model-delete callback runs inside DELETE. Orchestration callbacks
+///   such as [#renderQuerySpec(QuerySpec)] and [#renderQueryGroup(QueryGroup)]
+///   inherit caller context before making that query part current. Reuse their
+///   final standard rendering paths to establish the query-part lifecycle.
+/// - Focused `get...Support()` hooks select immutable rendering plans without
+///   emitting SQL. Prefer these composition hooks when an existing plan can
+///   express the difference. Required plan validation precedes the associated
+///   grammar callback and cannot be bypassed by replacing its default body.
+/// - Protected final rendering utilities are callable standard operations,
+///   not override points. Some have bookkeeping side effects; for example,
+///   [#determineRootTableGroupLockMode(TableGroup)] registers a rendered root.
+///
+/// Call a grammar callback's `super` implementation once to decorate its
+/// standard body, or replace the grammar and preserve its requested semantics,
+/// binders, aliases and affected tables. Calling `super` does not re-enter the
+/// enclosing visitor or repeat its CTE, plan-selection or returning lifecycle.
+/// In particular, do not separately repeat root registration before delegating
+/// to standard root rendering.
+///
+/// Use scoped operations such as [#withClause(Clause, Runnable)] and
+/// `withParameterRenderingMode`, and read context through [#getCurrentClause()],
+/// [#getCurrentQueryPart()] and [#getCurrentStatement()]. Do not mutate the
+/// deprecated live stack accessors. Callback ASTs, predicate trees, requests
+/// and lists are borrowed for synchronous rendering; do not retain or mutate
+/// them. Scope owners restore their context on return or failure, but SQL,
+/// binders and other recorded side effects are not rolled back.
 ///
 /// Each instance translates exactly the [SqlAstTranslationRequest] supplied to
 /// its constructor and must not be cached or reused.
@@ -398,6 +427,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	// Column aliases that need to be injected
 	private List<String> columnAliases;
 	private Predicate additionalWherePredicate;
+	private boolean additionalWherePredicateClosed;
 	private Predicate lateralJoinPredicate;
 	// We must reset the queryPartForRowNumbering fields to null if a query part is visited that does not
 	// contribute to the row numbering i.e. if the query part is a sub-query in the where clause.
@@ -585,6 +615,12 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	}
 
 	protected final void addAdditionalWherePredicate(Predicate predicate) {
+		if ( predicate == null || predicate.isEmpty() ) {
+			return;
+		}
+		if ( additionalWherePredicateClosed ) {
+			throw new IllegalStateException( "Cannot add restrictions while the current WHERE clause is rendering" );
+		}
 		additionalWherePredicate = Predicate.combinePredicates( additionalWherePredicate, predicate );
 	}
 
@@ -1896,7 +1932,16 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		}
 	}
 
-	private void renderInsertStatement(
+	/// Renders the insert body in caller context, after conflict-plan validation
+	/// and CTE visitation, inside final returning orchestration. No INSERT scope
+	/// surrounds the complete body. Arguments are borrowed; do not retain or
+	/// mutate them. Override to replace grammar or call `super` once to decorate
+	/// the standard target/source/conflict or MERGE path. Preserve binders and
+	/// affected tables; do not append returning output here.
+	///
+	/// @since 8.0
+	@SPI(IMPLEMENT)
+	protected void renderInsertStatement(
 			InsertSelectStatement statement,
 			InsertConflictRenderingPlan conflictPlan) {
 		if ( conflictPlan instanceof InsertConflictRenderingPlan.Merge merge ) {
@@ -1907,18 +1952,23 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			return;
 		}
 
-		clauseStack.push( Clause.INSERT );
-		try {
+		renderInsertTarget( statement );
+		renderInsertSource( statement, conflictPlan );
+		renderConflictClause( statement, conflictPlan );
+	}
+
+	/// Renders the insert command, target and target columns inside INSERT,
+	/// including affected-table registration. Does not render source or returning
+	/// output. The statement is borrowed and remains unchanged.
+	///
+	/// @since 8.0
+	@SPI(USE)
+	protected final void renderInsertTarget(InsertSelectStatement statement) {
+		withClause( Clause.INSERT, () -> {
 			renderInsertCommand();
 			renderDmlTargetTableExpression( statement.getTargetTable() );
 			renderInsertTargetColumnList( statement.getTargetColumns() );
-		}
-		finally {
-			clauseStack.pop();
-		}
-
-		renderInsertSource( statement, conflictPlan );
-		renderConflictClause( statement, conflictPlan );
+		} );
 	}
 
 	private void renderInsertCommand() {
@@ -1945,7 +1995,13 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		return expression.getExpressionType().getSingleJdbcMapping().getJdbcType();
 	}
 
-	private void renderInsertSource(
+	/// Renders the source of a borrowed insert under an already validated conflict
+	/// plan, preserving source clause/mode scopes and proposed-row aliases.
+	/// Does not select plans, render the target or emit returning output.
+	///
+	/// @since 8.0
+	@SPI(USE)
+	protected final void renderInsertSource(
 			InsertSelectStatement statement,
 			InsertConflictRenderingPlan conflictPlan) {
 		if ( statement.getSourceSelectStatement() != null ) {
@@ -2005,9 +2061,8 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		}
 
 		appendSql( "merge into " );
-		clauseStack.push( Clause.MERGE );
-		renderNamedTableReference( statement.getTargetTable(), LockMode.NONE );
-		clauseStack.pop();
+		withClause( Clause.MERGE, () ->
+				renderNamedTableReference( statement.getTargetTable(), LockMode.NONE ) );
 		appendSql(" using " );
 
 		final List<ColumnReference> targetColumnReferences = statement.getTargetColumns();
@@ -2035,46 +2090,54 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			);
 		}
 		clauseStack.push( Clause.FROM );
-		derivedTableReference.accept( this );
-		appendSql( " on (" );
+		try {
+			derivedTableReference.accept( this );
+			appendSql( " on (" );
 
-		String separator = "";
-		for ( String constraintColumnName : conflictClause.getConstraintColumnNames() ) {
-			appendSql( separator );
-			appendSql( statement.getTargetTable().getIdentificationVariable() );
-			appendSql( '.' );
-			appendSql( constraintColumnName );
-			appendSql( "=excluded." );
-			appendSql( constraintColumnName );
-			separator = " and ";
-		}
-		appendSql( ')' );
+			String separator = "";
+			for ( String constraintColumnName : conflictClause.getConstraintColumnNames() ) {
+				appendSql( separator );
+				appendSql( statement.getTargetTable().getIdentificationVariable() );
+				appendSql( '.' );
+				appendSql( constraintColumnName );
+				appendSql( "=excluded." );
+				appendSql( constraintColumnName );
+				separator = " and ";
+			}
+			appendSql( ')' );
 
-		final List<Assignment> assignments = conflictClause.getAssignments();
-		if ( !assignments.isEmpty() ) {
-			appendSql( " when matched" );
-			renderMergeUpdateClause( assignments, conflictClause.getPredicate() );
-		}
+			final List<Assignment> assignments = conflictClause.getAssignments();
+			if ( !assignments.isEmpty() ) {
+				appendSql( " when matched" );
+				renderMergeUpdateClause( assignments, conflictClause.getPredicate() );
+			}
 
-		appendSql( " when not matched then insert " );
-		char separatorChar = OPEN_PARENTHESIS;
-		for ( ColumnReference targetColumnReference : targetColumnReferences ) {
-			appendSql( separatorChar );
-			appendSql( targetColumnReference.getColumnExpression() );
-			separatorChar = COMMA_SEPARATOR_CHAR;
+			appendSql( " when not matched then insert " );
+			char separatorChar = OPEN_PARENTHESIS;
+			for ( ColumnReference targetColumnReference : targetColumnReferences ) {
+				appendSql( separatorChar );
+				appendSql( targetColumnReference.getColumnExpression() );
+				separatorChar = COMMA_SEPARATOR_CHAR;
+			}
 		}
-		clauseStack.pop();
+		finally {
+			clauseStack.pop();
+		}
 
 		clauseStack.push( Clause.VALUES );
-		appendSql( ") values " );
-		separatorChar = OPEN_PARENTHESIS;
-		for ( ColumnReference targetColumnReference : targetColumnReferences ) {
-			appendSql( separatorChar );
-			appendSql( "excluded." );
-			appendSql( targetColumnReference.getColumnExpression() );
-			separatorChar = COMMA_SEPARATOR_CHAR;
+		try {
+			appendSql( ") values " );
+			char separatorChar = OPEN_PARENTHESIS;
+			for ( ColumnReference targetColumnReference : targetColumnReferences ) {
+				appendSql( separatorChar );
+				appendSql( "excluded." );
+				appendSql( targetColumnReference.getColumnExpression() );
+				separatorChar = COMMA_SEPARATOR_CHAR;
+			}
 		}
-		clauseStack.pop();
+		finally {
+			clauseStack.pop();
+		}
 
 		appendSql( ')' );
 
@@ -2620,7 +2683,13 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		return nonNullTargetsEligible;
 	}
 
-	private void renderConflictClause(
+	/// Renders conflict grammar for a borrowed statement and validated plan,
+	/// preserving CONFLICT, SET and predicate scopes. Does not reselect the plan
+	/// or emit returning output. Neither argument may be retained or mutated.
+	///
+	/// @since 8.0
+	@SPI(USE)
+	protected final void renderConflictClause(
 			InsertSelectStatement statement,
 			InsertConflictRenderingPlan conflictPlan) {
 		if ( conflictPlan instanceof InsertConflictRenderingPlan.None
@@ -2834,7 +2903,15 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		}
 	}
 
-	private void renderReturningClause(List<ColumnReference> returningColumns) {
+	/// Renders the complete trailing returning clause, including leading space
+	/// and keyword, after the mutation body has unwound its scopes. Invoked once
+	/// only for a Clause plan; no synthetic clause scope is established.
+	/// The nonempty ordered list is unmodifiable and its columns are borrowed.
+	/// Override grammar or call `super` once; preserve requested result order.
+	///
+	/// @since 8.0
+	@SPI(IMPLEMENT)
+	protected void renderReturningClause(List<ColumnReference> returningColumns) {
 		appendSql( " returning " );
 		renderReturningColumnList( returningColumns );
 	}
@@ -2849,7 +2926,13 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		appendSql( " table (" );
 	}
 
-	private void renderReturningColumnList(List<ColumnReference> returningColumns) {
+	/// Renders borrowed returning columns as unqualified expressions in supplied
+	/// order, comma-separated, without keyword, whitespace prefix or parentheses.
+	/// Empty input emits nothing. Does not establish scope or select a plan.
+	///
+	/// @since 8.0
+	@SPI(USE)
+	protected final void renderReturningColumnList(List<ColumnReference> returningColumns) {
 		String separator = "";
 		for ( ColumnReference returningColumn : returningColumns ) {
 			appendSql( separator );
@@ -4384,7 +4467,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			appendSql( WHITESPACE );
 			appendSql( queryGroupAlias );
 			if ( additionalWherePredicate != null && !additionalWherePredicate.isEmpty() ) {
-				visitWhereClause( additionalWherePredicate );
+				visitWhereClause( null );
 			}
 		}
 		if ( needsParenthesis ) {
@@ -4526,8 +4609,10 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		final int queryPartForRowNumberingClauseDepth = this.queryPartForRowNumberingClauseDepth;
 		final boolean needsSelectAliases = this.needsSelectAliases;
 		final Predicate additionalWherePredicate = this.additionalWherePredicate;
+		final boolean additionalWherePredicateClosed = this.additionalWherePredicateClosed;
 		try {
 			this.additionalWherePredicate = null;
+			this.additionalWherePredicateClosed = false;
 			// See the field documentation of queryPartForRowNumbering etc. for an explanation about this
 			// In addition, we also reset the row numbering if the currently row numbered query part is a query group
 			// which means this query spec is a part of that query group.
@@ -4569,6 +4654,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			this.queryPartForRowNumberingClauseDepth = queryPartForRowNumberingClauseDepth;
 			this.needsSelectAliases = needsSelectAliases;
 			this.additionalWherePredicate = additionalWherePredicate;
+			this.additionalWherePredicateClosed = additionalWherePredicateClosed;
 		}
 	}
 
@@ -4646,34 +4732,60 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	}
 
 	protected final void visitWhereClause(Predicate whereClauseRestrictions) {
-		if ( hasWhere( whereClauseRestrictions ) ) {
-			final Predicate additionalWherePredicate = this.additionalWherePredicate;
-			appendSql( " where " );
-
-			clauseStack.push( Clause.WHERE );
-			try {
-				if ( whereClauseRestrictions != null && !whereClauseRestrictions.isEmpty() ) {
-					whereClauseRestrictions.accept( this );
-					if ( additionalWherePredicate != null ) {
-						appendSql( " and " );
-						this.additionalWherePredicate = null;
-						additionalWherePredicate.accept( this );
-					}
-				}
-				else if ( additionalWherePredicate != null ) {
-					this.additionalWherePredicate = null;
-					additionalWherePredicate.accept( this );
-				}
-			}
-			finally {
-				clauseStack.pop();
-			}
+		final Predicate restrictions = nonemptyPredicate( whereClauseRestrictions );
+		final Predicate additionalRestrictions = nonemptyPredicate( additionalWherePredicate );
+		additionalWherePredicate = null;
+		if ( restrictions == null && additionalRestrictions == null ) {
+			return;
+		}
+		final boolean wasClosed = additionalWherePredicateClosed;
+		additionalWherePredicateClosed = true;
+		try {
+			withClause( Clause.WHERE, () -> renderWhereClause( restrictions, additionalRestrictions ) );
+		}
+		finally {
+			additionalWherePredicateClosed = wasClosed;
 		}
 	}
 
-	protected boolean hasWhere(Predicate whereClauseRestrictions) {
-		return whereClauseRestrictions != null && !whereClauseRestrictions.isEmpty()
-			|| additionalWherePredicate != null;
+	private static Predicate nonemptyPredicate(Predicate predicate) {
+		return predicate == null || predicate.isEmpty() ? null : predicate;
+	}
+
+	/// Renders the complete WHERE clause, including leading space and keyword,
+	/// inside WHERE with caller statement/query-part and parameter mode intact.
+	/// At least one argument is non-null; absent or empty restrictions are null.
+	/// Both trees are borrowed and may be the same object: do not retain, mutate
+	/// or deduplicate them. In particular, do not use
+	/// [Predicate#combinePredicates(Predicate, Predicate)], which can mutate the
+	/// first argument. Render each argument's role once, preserving grouping and
+	/// binder order. The additional value is detached before this call; additions
+	/// to this collector are rejected while rendering, but nested query specs
+	/// have independent collectors. Override grammar or call `super` once.
+	///
+	/// @since 8.0
+	@SPI(IMPLEMENT)
+	protected void renderWhereClause(Predicate restrictions, Predicate additionalRestrictions) {
+		appendSql( " where " );
+		if ( restrictions != null && additionalRestrictions != null ) {
+			appendSql( OPEN_PARENTHESIS );
+			restrictions.accept( this );
+			appendSql( ") and (" );
+			additionalRestrictions.accept( this );
+			appendSql( CLOSE_PARENTHESIS );
+		}
+		else {
+			( restrictions == null ? additionalRestrictions : restrictions ).accept( this );
+		}
+	}
+
+	/// Inspects explicit and pending restrictions without consuming them.
+	///
+	/// @since 8.0
+	@SPI(USE)
+	protected final boolean hasWhere(Predicate whereClauseRestrictions) {
+		return nonemptyPredicate( whereClauseRestrictions ) != null
+				|| nonemptyPredicate( additionalWherePredicate ) != null;
 	}
 
 	protected Expression resolveAliasedExpression(Expression expression) {
@@ -7308,7 +7420,16 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 				&& namedTableReference.getTableId().startsWith( "(select" );
 	}
 
-	private LockMode determineRootTableGroupLockMode(TableGroup tableGroup) {
+	/// Registers a rendered root with the current locking strategy when this is
+	/// the locking target, and returns its effective lock mode, otherwise NONE.
+	/// This is not a pure getter: call once per actual root rendering. A callback
+	/// decorating standard rendering must not register the same root separately.
+	/// The borrowed group is not retained; registration is not rolled back on
+	/// failure. This operation does not select a replacement locking policy.
+	///
+	/// @since 8.0
+	@SPI(USE)
+	protected final LockMode determineRootTableGroupLockMode(TableGroup tableGroup) {
 		if ( lockingClauseStrategy != null ) {
 			if ( getCurrentQueryPart() == lockingTarget ) {
 				if ( lockingClauseStrategy.registerRoot( tableGroup ) ) {
@@ -7548,7 +7669,16 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		} );
 	}
 
-	private void renderQueryPartTableReference(
+	/// Renders a borrowed query-part reference under a validated plan and final
+	/// derived-table context. Inherits the enclosing clause/query part and
+	/// applicable parameter mode; owns prefix, parentheses and reference/column
+	/// aliases. Traverse the contained statement through its final entry point.
+	/// Do not retain or mutate arguments. Override grammar or call `super` once
+	/// to render the standard reference and each alias exactly once.
+	///
+	/// @since 8.0
+	@SPI(IMPLEMENT)
+	protected void renderQueryPartTableReference(
 			QueryPartTableReference tableReference,
 			DerivedTableRenderingPlan.QueryPart plan) {
 		if ( plan.tablePrefix() ) {
@@ -7574,7 +7704,15 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		}
 	}
 
-	private void renderValuesTableReference(
+	/// Renders a borrowed values reference under a validated plan and final
+	/// derived-table context. Inherits enclosing clause/query-part and parameter
+	/// mode; owns VALUES versus SELECT/UNION grammar, parentheses and aliases.
+	/// No synthetic query part is established. Do not retain or mutate arguments.
+	/// Override grammar or call `super` once for the complete standard reference.
+	///
+	/// @since 8.0
+	@SPI(IMPLEMENT)
+	protected void renderValuesTableReference(
 			ValuesTableReference tableReference,
 			DerivedTableRenderingPlan.Values plan) {
 		if ( plan.renderingStyle() == ValuesTableRenderingStyle.SELECT_UNION
@@ -7643,19 +7781,19 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		if ( plan == null ) {
 			throw new IllegalStateException( "Set-returning-function rendering plan must not be null" );
 		}
+		validateNamedSetReturningFunctionPlan( functionName, request, plan );
 		renderNamedSetReturningFunction(
 				functionName,
 				sqlAstArguments,
 				argumentRenderingMode,
 				request,
-				plan
+				plan,
+				tableIdentifierVariable
 		);
 	}
 
-	private void renderNamedSetReturningFunction(
+	private static void validateNamedSetReturningFunctionPlan(
 			String functionName,
-			List<? extends SqlAstNode> sqlAstArguments,
-			SqlAstNodeRenderingMode argumentRenderingMode,
 			SetReturningFunctionRenderingRequest request,
 			SetReturningFunctionRenderingPlan plan) {
 		if ( plan instanceof SetReturningFunctionRenderingPlan.Native nativePlan ) {
@@ -7663,19 +7801,53 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 					&& nativePlan.ordinality() == SetReturningFunctionRenderingPlan.Native.Ordinality.NONE ) {
 				throw new IllegalStateException( "Native plan does not render requested ordinality" );
 			}
-			renderSimpleNamedFunction( functionName, sqlAstArguments, argumentRenderingMode );
-			if ( nativePlan.ordinality()
-					== SetReturningFunctionRenderingPlan.Native.Ordinality.WITH_ORDINALITY ) {
-				if ( !request.ordinalityRequested() ) {
-					throw new IllegalStateException( "Native with-ordinality plan requires requested ordinality" );
-			}
-				appendSql( " with ordinality" );
+			if ( !request.ordinalityRequested()
+					&& nativePlan.ordinality() == SetReturningFunctionRenderingPlan.Native.Ordinality.WITH_ORDINALITY ) {
+				throw new IllegalStateException( "Native with-ordinality plan requires requested ordinality" );
 			}
 		}
 		else if ( plan instanceof SetReturningFunctionRenderingPlan.TableWrapped ) {
 			if ( request.ordinalityRequested() ) {
 				throw new IllegalStateException( "Table-wrapped plan does not render requested ordinality" );
 			}
+		}
+		else if ( plan instanceof SetReturningFunctionRenderingPlan.DerivedOrdinality ) {
+			if ( !request.ordinalityRequested() || request.ordinalityColumnName() == null ) {
+				throw new IllegalStateException( "Derived-ordinality plan requires requested ordinality" );
+			}
+		}
+		else {
+			throw new UnsupportedOperationException(
+					"Database does not support the requested ordinality for named set-returning function '"
+							+ functionName + "'" );
+		}
+	}
+
+	/// Renders a named set-returning invocation after final request/plan validation,
+	/// in caller clause/query-part context. Arguments and plan are borrowed;
+	/// do not retain or mutate them. The table identifier is forwarded unchanged,
+	/// including null. Own invocation/ordinality grammar and internal emulation
+	/// aliases, but not the outer function-table alias. Render arguments under
+	/// their supplied mode, not a global body-wide mode. Override grammar or
+	/// call `super` once for standard rendering without repeating validation.
+	///
+	/// @since 8.0
+	@SPI(IMPLEMENT)
+	protected void renderNamedSetReturningFunction(
+			String functionName,
+			List<? extends SqlAstNode> sqlAstArguments,
+			SqlAstNodeRenderingMode argumentRenderingMode,
+			SetReturningFunctionRenderingRequest request,
+			SetReturningFunctionRenderingPlan plan,
+			String tableIdentifierVariable) {
+		if ( plan instanceof SetReturningFunctionRenderingPlan.Native nativePlan ) {
+			renderSimpleNamedFunction( functionName, sqlAstArguments, argumentRenderingMode );
+			if ( nativePlan.ordinality()
+					== SetReturningFunctionRenderingPlan.Native.Ordinality.WITH_ORDINALITY ) {
+				appendSql( " with ordinality" );
+			}
+		}
+		else if ( plan instanceof SetReturningFunctionRenderingPlan.TableWrapped ) {
 			renderSetReturningFunctionInvocation(
 					functionName,
 					sqlAstArguments,
@@ -7684,9 +7856,6 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			);
 		}
 		else if ( plan instanceof SetReturningFunctionRenderingPlan.DerivedOrdinality derivedPlan ) {
-			if ( !request.ordinalityRequested() || request.ordinalityColumnName() == null ) {
-				throw new IllegalStateException( "Derived-ordinality plan requires requested ordinality" );
-			}
 			if ( derivedPlan.lateral() ) {
 				appendSql( "lateral " );
 			}
@@ -7734,7 +7903,13 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		}
 	}
 
-	private void renderSimpleNamedFunction(String functionName, List<? extends SqlAstNode> sqlAstArguments, SqlAstNodeRenderingMode argumentRenderingMode) {
+	/// Renders a standard function invocation with each borrowed argument rendered
+	/// under the supplied mode. Does not change the parameter mode for the whole
+	/// body, establish a clause, or select an ordinality plan.
+	///
+	/// @since 8.0
+	@SPI(USE)
+	protected final void renderSimpleNamedFunction(String functionName, List<? extends SqlAstNode> sqlAstArguments, SqlAstNodeRenderingMode argumentRenderingMode) {
 		appendSql( functionName );
 		appendSql( '(' );
 		if ( !sqlAstArguments.isEmpty() ) {
@@ -11312,68 +11487,87 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 				MutationKind.DELETE,
 				ReturningMutationSource.MODEL,
 				List.of(),
-				() -> renderStandardTableDelete( tableDelete )
+				() -> withClause( Clause.DELETE, () -> renderStandardTableDelete( tableDelete ) )
 		);
 	}
 
-	private void renderStandardTableDelete(TableDeleteStandard tableDelete) {
-		clauseStack.push( Clause.DELETE );
-		try {
-			applySqlComment( tableDelete.getMutationComment() );
+	/// Renders a borrowed standard model-delete body inside DELETE, inheriting
+	/// caller statement/query-part and parameter mode without a synthetic query
+	/// part. Own comment, target and restrictions; returning orchestration stays
+	/// outside DELETE. Override grammar or call `super` once, preserving binders,
+	/// tenant/optimistic-lock semantics and affected-table registration.
+	///
+	/// @since 8.0
+	@SPI(IMPLEMENT)
+	protected void renderStandardTableDelete(TableDeleteStandard tableDelete) {
+		renderStandardTableDeleteTarget( tableDelete );
+		renderStandardTableDeleteRestrictions( tableDelete );
+	}
 
-			sqlBuffer.append( "delete from " );
-			appendSql( tableDelete.getMutatingTable().getTableName() );
-			registerAffectedTable( tableDelete.getMutatingTable().getTableName() );
+	/// Renders the comment and delete target, and registers its affected table.
+	/// Inherits DELETE; emits no restrictions. The argument is borrowed.
+	///
+	/// @since 8.0
+	@SPI(USE)
+	protected final void renderStandardTableDeleteTarget(TableDeleteStandard tableDelete) {
+		applySqlComment( tableDelete.getMutationComment() );
 
-			clauseStack.push( Clause.WHERE );
-			try {
-				sqlBuffer.append( " where " );
+		sqlBuffer.append( "delete from " );
+		appendSql( tableDelete.getMutatingTable().getTableName() );
+		registerAffectedTable( tableDelete.getMutatingTable().getTableName() );
+	}
 
-				tableDelete.forEachKeyBinding( (columnPosition, columnValueBinding) -> {
-					sqlBuffer.append( columnValueBinding.getColumnReference().getColumnExpression() );
-					sqlBuffer.append( "=" );
-					columnValueBinding.getValueExpression().accept( this );
+	/// Renders the complete standard model-delete restrictions inside WHERE,
+	/// preserving key/optimistic-lock binder order, null handling, tenant
+	/// customization and where-fragment grouping. Does not consume the query
+	/// additional-predicate collector. The argument is borrowed.
+	///
+	/// @since 8.0
+	@SPI(USE)
+	protected final void renderStandardTableDeleteRestrictions(TableDeleteStandard tableDelete) {
+		withClause( Clause.WHERE, () -> renderStandardTableDeleteRestrictionsBody( tableDelete ) );
+	}
 
-					if ( columnPosition < tableDelete.getNumberOfKeyBindings() - 1 ) {
+	private void renderStandardTableDeleteRestrictionsBody(TableDeleteStandard tableDelete) {
+		sqlBuffer.append( " where " );
+
+		tableDelete.forEachKeyBinding( (columnPosition, columnValueBinding) -> {
+			sqlBuffer.append( columnValueBinding.getColumnReference().getColumnExpression() );
+			sqlBuffer.append( "=" );
+			columnValueBinding.getValueExpression().accept( this );
+
+			if ( columnPosition < tableDelete.getNumberOfKeyBindings() - 1 ) {
+				sqlBuffer.append( " and " );
+			}
+		} );
+
+		if ( tableDelete.getNumberOfOptimisticLockBindings() > 0 ) {
+			sqlBuffer.append( " and " );
+
+			tableDelete.forEachOptimisticLockBinding( (columnPosition, columnValueBinding) -> {
+				if ( renderTenantRestriction( columnValueBinding, null ) ) {
+					if ( columnPosition < tableDelete.getNumberOfOptimisticLockBindings() - 1 ) {
 						sqlBuffer.append( " and " );
 					}
-				} );
+					return;
+				}
+				sqlBuffer.append( columnValueBinding.getColumnReference().getColumnExpression() );
+				if ( columnValueBinding.getValueExpression() == null ) {
+					sqlBuffer.append( " is null" );
+				}
+				else {
+					sqlBuffer.append( "=" );
+					columnValueBinding.getValueExpression().accept( this );
+				}
 
-				if ( tableDelete.getNumberOfOptimisticLockBindings() > 0 ) {
+				if ( columnPosition < tableDelete.getNumberOfOptimisticLockBindings() - 1 ) {
 					sqlBuffer.append( " and " );
-
-					tableDelete.forEachOptimisticLockBinding( (columnPosition, columnValueBinding) -> {
-						if ( renderTenantRestriction( columnValueBinding, null ) ) {
-							if ( columnPosition < tableDelete.getNumberOfOptimisticLockBindings() - 1 ) {
-								sqlBuffer.append( " and " );
-							}
-							return;
-						}
-						sqlBuffer.append( columnValueBinding.getColumnReference().getColumnExpression() );
-						if ( columnValueBinding.getValueExpression() == null ) {
-							sqlBuffer.append( " is null" );
-						}
-						else {
-							sqlBuffer.append( "=" );
-							columnValueBinding.getValueExpression().accept( this );
-						}
-
-						if ( columnPosition < tableDelete.getNumberOfOptimisticLockBindings() - 1 ) {
-							sqlBuffer.append( " and " );
-						}
-					} );
 				}
-
-				if ( tableDelete.getWhereFragment() != null ) {
-					sqlBuffer.append( " and (" ).append( tableDelete.getWhereFragment() ).append( ")" );
-				}
-			}
-			finally {
-				clauseStack.pop();
-			}
+			} );
 		}
-		finally {
-			clauseStack.pop();
+
+		if ( tableDelete.getWhereFragment() != null ) {
+			sqlBuffer.append( " and (" ).append( tableDelete.getWhereFragment() ).append( ")" );
 		}
 	}
 

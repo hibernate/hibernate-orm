@@ -41,17 +41,15 @@ import static org.mockito.Mockito.mock;
 class SqlAstTranslatorQueryGroupCollectorHqlTests {
 
 	@Test
-	void hqlApplyOnPredicateIsDuplicatedInsideThePaginatedGroup(SessionFactoryScope scope) {
+	void hqlApplyOnPredicateIsConsumedOnceInsideThePaginatedGroup(SessionFactoryScope scope) {
 		scope.inSession( session -> {
 			final JdbcSelect operation = translate( session.unwrap( SessionImplementor.class ), true );
 
 			assertThat( operation.getSqlString() )
 					.contains( "cross apply", "rnk<=2" )
-					.containsPattern( "where (\\w+\\.id)=\\? and \\1=\\?" );
-			assertThat( operation.getParameterBinders() ).hasSize( 2 );
-			assertThat( operation.getParameterBinders().get( 0 ) )
-					.isSameAs( operation.getParameterBinders().get( 1 ) );
-			assertThat( operation.getSqlString().chars().filter( character -> character == '?' ).count() ).isEqualTo( 2 );
+					.containsPattern( "where \\w+\\.id=\\?" );
+			assertThat( operation.getParameterBinders() ).hasSize( 1 );
+			assertThat( operation.getSqlString().chars().filter( character -> character == '?' ).count() ).isEqualTo( 1 );
 		} );
 	}
 
@@ -66,9 +64,9 @@ class SqlAstTranslatorQueryGroupCollectorHqlTests {
 	void hqlApplyPredicateRetainsTheAliasDeclaredOutsideItsWrapper(SessionFactoryScope scope) {
 		scope.inSession( session -> {
 			final String sql = translate( session.unwrap( SessionImplementor.class ), true, true ).getSqlString();
-			final var matcher = Pattern.compile( "where (\\w+)\\.(\\w+)=\\? and \\1\\.\\2=\\?" ).matcher( sql );
+			final var matcher = Pattern.compile( "where (\\w+)\\.(\\w+)=\\?" ).matcher( sql );
 
-			assertThat( matcher.find() ).as( "duplicated reference to the derived result: %s", sql ).isTrue();
+			assertThat( matcher.find() ).as( "reference to the derived result: %s", sql ).isTrue();
 			final String alias = matcher.group( 1 );
 			assertThat( sql.lastIndexOf( " " + alias + "(" + matcher.group( 2 ) + ")" ) )
 					.as( "the derived table alias is declared outside the wrapper containing its WHERE" )

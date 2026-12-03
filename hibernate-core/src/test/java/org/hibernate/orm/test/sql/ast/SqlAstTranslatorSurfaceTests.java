@@ -240,7 +240,7 @@ public class SqlAstTranslatorSurfaceTests {
 		assertPrivateMethod( "renderRootTableGroup", TableGroup.class, List.class );
 		assertPrivateMethod( "renderDmlTargetTableGroup", TableGroup.class );
 		assertPrivateMethod( "hasNestedTableGroupsToRender", List.class );
-		assertPrivateMethod( "determineRootTableGroupLockMode", TableGroup.class );
+		assertFinalMethod( "determineRootTableGroupLockMode", TableGroup.class );
 		assertFinalMethod( "needsLocking", QuerySpec.class );
 
 		final TableGroup tableGroup = mock( TableGroup.class );

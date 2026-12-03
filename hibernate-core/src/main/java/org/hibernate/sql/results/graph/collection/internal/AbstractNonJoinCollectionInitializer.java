@@ -92,8 +92,9 @@ public abstract class AbstractNonJoinCollectionInitializer<Data extends Abstract
 								assert owner != null;
 								existing.setOwner( owner );
 							}
-							if ( ownerInitialized && !existing.wasInitialized() ) {
-								// The collection was created by the initializer which initializes the owner
+							if ( isEager && hasLocalFetchOptions() && !existing.wasInitialized() ) {
+								// An existing wrapper may still need the options of this eager fetch,
+								// even if the owner remains RESOLVED to initialize a lazy basic attribute.
 								addBatchLoadableCollection( existing, session );
 								addNonLazyCollection( data, existing );
 							}

@@ -1,6 +1,7 @@
 package org.hibernate.dialect.lock.internal;
 
 import jakarta.persistence.PessimisticLockScope;
+import org.hibernate.metamodel.mapping.CollectionPart;
 import org.hibernate.metamodel.mapping.PluralAttributeMapping;
 import org.hibernate.metamodel.mapping.internal.BasicValuedCollectionPart;
 import org.hibernate.spi.NavigablePath;
@@ -91,7 +92,26 @@ public abstract class AbstractLockingClauseStrategy implements LockingClauseStra
 	}
 
 	protected boolean isRootForLocking(TableGroup joinedGroup) {
-		return rootsForLocking.contains( joinedGroup.getNavigablePath() );
+		if ( rootsForLocking.contains( joinedGroup.getNavigablePath() ) ) {
+			return true;
+		}
+		else {
+			final var elementPath = sharedElementPath( joinedGroup );
+			return elementPath != null && rootsForLocking.contains( elementPath );
+		}
+	}
+
+	/// The elements of a one-to-many collection are read from the table group
+	/// of the collection itself, but are selected, loaded, and fetched from
+	/// under the element path, which therefore also needs to be tracked.
+	///
+	/// @return the element path, or `null` if the table group is not a
+	///         one-to-many collection
+	private static NavigablePath sharedElementPath(TableGroup tableGroup) {
+		return tableGroup.getModelPart() instanceof PluralAttributeMapping attributeMapping
+			&& attributeMapping.getCollectionDescriptor().isOneToMany()
+				? tableGroup.getNavigablePath().append( CollectionPart.Nature.ELEMENT.getName() )
+				: null;
 	}
 
 	protected boolean isLhsLocked(TableGroup joinedGroup) {
@@ -107,7 +127,18 @@ public abstract class AbstractLockingClauseStrategy implements LockingClauseStra
 		if ( pathsToLock == null ) {
 			pathsToLock = new HashSet<>();
 		}
-		pathsToLock.add( join.getNavigablePath() );
+		final var joinedGroup = join.getJoinedGroup();
+		final var elementPath = sharedElementPath( joinedGroup );
+		if ( elementPath == null ) {
+			pathsToLock.add( join.getNavigablePath() );
+		}
+		else {
+			// the collection itself is only loaded when it is fetched
+			if ( joinedGroup.isFetched() ) {
+				pathsToLock.add( join.getNavigablePath() );
+			}
+			pathsToLock.add( elementPath );
+		}
 	}
 
 	@Override

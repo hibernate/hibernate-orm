@@ -96,14 +96,6 @@ public class JdbcValuesSourceProcessingStateStandardImpl implements JdbcValuesSo
 			loadingEntityHolders = new ArrayList<>();
 		}
 		loadingEntityHolders.add( holder );
-
-		if ( loadedValuesCollector != null ) {
-			loadedValuesCollector.registerEntity(
-					holder.getEntityInitializer().getNavigablePath(),
-					holder.getDescriptor(),
-					holder.getEntityKey()
-			);
-		}
 	}
 
 	@Override

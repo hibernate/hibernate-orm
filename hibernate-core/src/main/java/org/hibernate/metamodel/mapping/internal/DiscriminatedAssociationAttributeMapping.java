@@ -303,6 +303,16 @@ public class DiscriminatedAssociationAttributeMapping
 			cacheKey.addValue( null );
 			cacheKey.addHashCode( 0 );
 		}
+		else if ( value instanceof AnyType.ObjectTypeCacheEntry snapshot ) {
+			// the value comes from a database snapshot, which holds the entity name and the identifier
+			final var concreteMappingType =
+					sessionFactory.getMappingMetamodel().getEntityDescriptor( snapshot.getEntityName() );
+			final Object discriminator =
+					discriminatorMapping.getModelPart()
+							.resolveDiscriminatorForEntityType( concreteMappingType );
+			discriminatorMapping.getDiscriminatorMapping().addToCacheKey( cacheKey, discriminator, session );
+			concreteMappingType.getIdentifierMapping().addToCacheKey( cacheKey, snapshot.getId(), session );
+		}
 		else {
 			final var concreteMappingType = determineConcreteType( value, session );
 

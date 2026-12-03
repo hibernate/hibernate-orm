@@ -115,6 +115,7 @@ public class SQLServerRowVersionTest {
 				() -> scope.inTransaction( s -> s.merge( detached ) ) );
 	}
 
+	//tag::domain-version-rowversion-mapping-example[]
 	@Entity(name = "Thing")
 	@Table(name = "rowversion_thing")
 	public static class Thing {
@@ -128,4 +129,5 @@ public class SQLServerRowVersionTest {
 
 		String name;
 	}
+	//end::domain-version-rowversion-mapping-example[]
 }

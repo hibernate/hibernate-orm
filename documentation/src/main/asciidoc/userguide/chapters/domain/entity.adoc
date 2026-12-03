@@ -181,6 +181,25 @@ The generator must match the database's actual generation events and version sem
 Force-increment requests need compatible generation behavior; automatic update generation alone does not establish that support.
 See <<mapping-generated,generated properties>> and <<mapping-generated-Generated,`@Generated`>> for general generation contracts, and <<locking-LockMode,lock modes>> for explicit force-increment requests.
 
+[[domain-version-rowversion]]
+===== Database row versions
+
+Some databases maintain a binary row version automatically, assigning a new value whenever a row is inserted or updated.
+Examples are `rowversion` on SQL Server and `timestamp` on Sybase ASE.
+Map such a column as a `byte[]` version attribute generated on `INSERT` and `UPDATE`.
+
+[[domain-version-rowversion-mapping-example]]
+.SQL Server `rowversion` version mapping
+====
+[source,java,indent=0]
+----
+include::{domain-entity-core-test-base}/version/sqlserver/SQLServerRowVersionTest.java[tags=domain-version-rowversion-mapping-example]
+----
+====
+
+Hibernate never writes the column.
+It reads the new value back after each insert and update, and uses it in the version check of the next update or delete.
+
 [[domain-version-initial-values]]
 ===== Initial values and detached state
 

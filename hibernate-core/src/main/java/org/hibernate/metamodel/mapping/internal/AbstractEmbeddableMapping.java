@@ -682,6 +682,12 @@ public abstract class AbstractEmbeddableMapping implements EmbeddableMappingType
 				attributeMappings.get( i ).addToCacheKey( cacheKey, null, session );
 			}
 		}
+		else if ( value instanceof Object[] state ) {
+			// the value comes from a database snapshot, which holds the state of the attributes
+			for ( int i = 0; i < size; i++ ) {
+				attributeMappings.get( i ).addToCacheKey( cacheKey, state[i], session );
+			}
+		}
 		else {
 			for ( int i = 0; i < size; i++ ) {
 				final var attributeMapping = attributeMappings.get( i );

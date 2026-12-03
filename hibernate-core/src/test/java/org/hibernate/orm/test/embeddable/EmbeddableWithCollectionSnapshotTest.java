@@ -3,6 +3,8 @@ package org.hibernate.orm.test.embeddable;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.hibernate.persister.entity.EntityPersister;
+
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.SessionFactory;
@@ -33,6 +35,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DomainModel(
 		annotatedClasses = {
 				EmbeddableWithCollectionSnapshotTest.Organization.class,
+				EmbeddableWithCollectionSnapshotTest.Plan.class,
 				EmbeddableWithCollectionSnapshotTest.Product.class,
 				EmbeddableWithCollectionSnapshotTest.Job.class
 		}
@@ -48,11 +51,7 @@ public class EmbeddableWithCollectionSnapshotTest {
 
 	@Test
 	public void testPersistReferenceToDetachedEntity(SessionFactoryScope scope) {
-		final Organization organization = new Organization( 1L );
-		organization.subscription.limitQuantity = 3;
-		organization.subscription.canInviteUsers = true;
-		organization.subscription.products.add( new Product( 1L, "pro" ) );
-		scope.inTransaction( session -> session.persist( organization ) );
+		final Organization organization = persistOrganization( scope );
 
 		scope.inTransaction( session -> session.persist( new Job( 1L, organization ) ) );
 
@@ -63,6 +62,42 @@ public class EmbeddableWithCollectionSnapshotTest {
 			assertThat( job.organization.subscription.canInviteUsers ).isTrue();
 			assertThat( job.organization.subscription.products ).hasSize( 1 );
 		} );
+	}
+
+	@Test
+	public void testSnapshotHoldsEmbeddedState(SessionFactoryScope scope) {
+		persistOrganization( scope );
+
+		scope.inTransaction( session -> {
+			final EntityPersister persister =
+					session.getFactory().getMappingMetamodel().getEntityDescriptor( Organization.class );
+			final Object[] snapshot =
+					session.getPersistenceContextInternal().getDatabaseSnapshot( 1L, persister );
+			final int subscriptionIndex = persister.findAttributeMapping( "subscription" ).getStateArrayPosition();
+			// the basic values and the foreign key of the plan, but no collection
+			assertThat( (Object[]) snapshot[subscriptionIndex] ).containsExactlyInAnyOrder( true, 3, 1L, null );
+
+			final Organization organization = session.find( Organization.class, 1L );
+			assertThat( persister.findModified( snapshot, persister.getValues( organization ), organization, session ) )
+					.isNull();
+
+			organization.subscription.limitQuantity = 4;
+			assertThat( persister.findModified( snapshot, persister.getValues( organization ), organization, session ) )
+					.containsExactly( subscriptionIndex );
+		} );
+	}
+
+	private static Organization persistOrganization(SessionFactoryScope scope) {
+		final Organization organization = new Organization( 1L );
+		organization.subscription.limitQuantity = 3;
+		organization.subscription.canInviteUsers = true;
+		organization.subscription.products.add( new Product( 1L, "pro" ) );
+		organization.subscription.plan = new Plan( 1L );
+		scope.inTransaction( session -> {
+			session.persist( organization.subscription.plan );
+			session.persist( organization );
+		} );
+		return organization;
 	}
 
 	@Entity(name = "Organization")
@@ -93,6 +128,23 @@ public class EmbeddableWithCollectionSnapshotTest {
 		@OneToMany(cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
 		@JoinColumn(name = "organization_id", nullable = false)
 		List<Product> products = new ArrayList<>();
+
+		@ManyToOne(fetch = FetchType.LAZY)
+		Plan plan;
+	}
+
+	@Entity(name = "Plan")
+	@Table(name = "subscription_plan")
+	public static class Plan {
+		@Id
+		Long id;
+
+		public Plan() {
+		}
+
+		public Plan(Long id) {
+			this.id = id;
+		}
 	}
 
 	@Entity(name = "Product")

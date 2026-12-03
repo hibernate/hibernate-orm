@@ -53,6 +53,8 @@ jobs:
       #
       # --- Label-triggered entries (PR only) ---
       # tidb and informix are only included when the PR has the corresponding label.
+      # Nightly JDK versions are included with the 'jdk' label (all) or
+      # 'jdk-<version>' labels (specific versions).
       #
       # --- JDKs ---
       # We generally build with JDK 25, but our baseline is Java 17,

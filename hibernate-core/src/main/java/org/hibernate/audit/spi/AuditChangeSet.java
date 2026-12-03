@@ -153,7 +153,7 @@ public class AuditChangeSet<E, C> {
 	///
 	/// The change stores the original snapshot captured before flush replaces it.
 	/// Consumers compare that snapshot with the collection wrapper's final state
-	/// to produce row-level ADD and DEL audit mutations.
+	/// to produce row-level audit mutations.
 	///
 	/// @param collection the collection wrapper whose final state will be audited
 	/// @param ownerId the collection owner identifier

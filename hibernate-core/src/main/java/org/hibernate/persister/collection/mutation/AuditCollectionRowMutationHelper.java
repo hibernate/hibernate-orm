@@ -16,6 +16,8 @@ import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.metamodel.mapping.PluralAttributeMapping;
 import org.hibernate.metamodel.mapping.SelectableMapping;
 
+import static org.hibernate.persister.collection.mutation.AuditCollectionHelper.isIndexedElementCollection;
+
 /**
  * Binds collection row values for audit table mutations.
  */
@@ -63,7 +65,7 @@ final class AuditCollectionRowMutationHelper {
 			throw new IllegalArgumentException( "null key for collection: " + mutationTarget.getRolePath() );
 		}
 
-		decomposeRowIdentity(
+		decomposeRowValues(
 				collection,
 				key,
 				rowValue,
@@ -91,8 +93,8 @@ final class AuditCollectionRowMutationHelper {
 	}
 
 	/**
-	 * Bind values for a REVEND UPDATE WHERE clause - same identity columns
-	 * as the INSERT, but with {@link ParameterUsage#RESTRICT}.
+	 * Bind values for a REVEND UPDATE WHERE clause. Indexed element collections
+	 * match only the slot, so a changed value still closes the previous version.
 	 */
 	void bindRestrictValues(
 			@Nonnull PersistentCollection<?> collection,
@@ -101,7 +103,7 @@ final class AuditCollectionRowMutationHelper {
 			int rowPosition,
 			@Nonnull SharedSessionContractImplementor session,
 			@Nonnull JdbcValueBindings jdbcValueBindings) {
-		decomposeRowIdentity(
+		decomposeRowValues(
 				collection,
 				key,
 				rowValue,
@@ -113,10 +115,9 @@ final class AuditCollectionRowMutationHelper {
 	}
 
 	/**
-	 * Decompose the collection row's identity columns (key + identifier/index + element)
-	 * into JDBC value bindings with the given {@link ParameterUsage}.
+	 * Bind all row values for inserts, or the row identity for validity updates.
 	 */
-	private void decomposeRowIdentity(
+	private void decomposeRowValues(
 			@Nonnull PersistentCollection<?> collection,
 			@Nonnull Object key,
 			@Nonnull Object rowValue,
@@ -156,15 +157,17 @@ final class AuditCollectionRowMutationHelper {
 			}
 		}
 
-		attributeMapping.getElementDescriptor().decompose(
-				resolveElement( collection, rowValue ),
-				0,
-				elementColumnIsSettable,
-				jdbcValueBindings,
-				(valueIndex, settable, bindings, jdbcValue, mapping) ->
-						bindSettableValue( valueIndex, settable, bindings, jdbcValue, mapping, parameterUsage ),
-				session
-		);
+		if ( parameterUsage == ParameterUsage.SET || !isIndexedElementCollection( attributeMapping ) ) {
+			attributeMapping.getElementDescriptor().decompose(
+					resolveElement( collection, rowValue ),
+					0,
+					elementColumnIsSettable,
+					jdbcValueBindings,
+					(valueIndex, settable, bindings, jdbcValue, mapping) ->
+							bindSettableValue( valueIndex, settable, bindings, jdbcValue, mapping, parameterUsage ),
+					session
+			);
+		}
 	}
 
 	private void bindValue(

@@ -30,6 +30,8 @@ import org.hibernate.persister.entity.mutation.EntityAuditSupport;
 import org.hibernate.sql.model.MutationOperationGroup;
 import org.hibernate.type.Type;
 
+import static org.hibernate.persister.collection.mutation.AuditCollectionHelper.isIndexedElementCollection;
+
 /// Shared diffing, execution, and binding support for audited collection row mutations.
 ///
 /// Like [EntityAuditSupport], this type keeps audit operation construction
@@ -46,8 +48,8 @@ import org.hibernate.type.Type;
 /// - Row identity is delegated to `AuditCollectionRowMutationHelper` so keyed,
 /// indexed, identifier, element, and one-to-many join-column shapes bind
 /// consistently.
-/// - Validity-strategy transaction-end updates use the same row identity as
-/// audit inserts and restrict on `REVEND is null`.
+/// - Validity-strategy transaction-end updates match the collection row identity
+/// and restrict on `REVEND is null`. Indexed element values are not part of that identity.
 /// - Owner entity `MOD` audit changes are resolved here as logical audit
 /// changes, not by teaching collection coordinators about graph execution.
 ///
@@ -155,7 +157,7 @@ public class CollectionAuditSupport {
 
 	/// Resolve the owning entity change implied by an audited collection change.
 	///
-	/// Collection audit rows record the row-level ADD/DEL changes, while the
+	/// Collection audit rows record the row-level changes, while the
 	/// owning entity receives a MOD audit row so revision queries can see that the
 	/// association changed. The collection key can refer to a unique property of the owner.
 	/// If the owner cannot be resolved, no owner MOD change is produced; the
@@ -351,9 +353,9 @@ public class CollectionAuditSupport {
 	///
 	/// Indexed collections compare by index/key, while unindexed collections match
 	/// by element type equality and consume matched snapshot entries. The resulting
-	/// ADD/DEL changes intentionally describe audit rows, not SQL DML operations;
-	/// replacements are represented as both a DEL of the old row and an ADD of
-	/// the new row.
+	/// changes describe audit rows, independently of SQL DML operations. Indexed
+	/// element collections record MOD for changed slot values; other replacements
+	/// are represented as both a DEL of the old row and an ADD of the new row.
 	@Nonnull
 	private List<AuditCollectionChange> computeCollectionChanges(
 			@Nonnull PersistentCollection<?> collection,
@@ -379,6 +381,7 @@ public class CollectionAuditSupport {
 			@Nonnull Type elementType) {
 		final List<AuditCollectionChange> changes = new ArrayList<>();
 		final var currentMap = (Map<?, ?>) collection;
+		final boolean indexedElements = isIndexedElementCollection( collectionDescriptor.getAttributeMapping() );
 
 		final var entries = collection.entries( collectionDescriptor );
 		int i = 0;
@@ -387,7 +390,8 @@ public class CollectionAuditSupport {
 			if ( entry.getValue() != null ) {
 				final Object snapshotValue = snapshot.get( entry.getKey() );
 				if ( snapshotValue == null || !elementType.isSame( entry.getValue(), snapshotValue ) ) {
-					changes.add( new AuditCollectionChange( entry, i, ModificationType.ADD ) );
+					changes.add( new AuditCollectionChange( entry, i,
+							snapshotValue != null && indexedElements ? ModificationType.MOD : ModificationType.ADD ) );
 				}
 			}
 			i++;
@@ -396,7 +400,7 @@ public class CollectionAuditSupport {
 		for ( var entry : snapshot.entrySet() ) {
 			if ( entry.getValue() != null ) {
 				final Object currentValue = currentMap.get( entry.getKey() );
-				if ( currentValue == null || !elementType.isSame( entry.getValue(), currentValue ) ) {
+				if ( currentValue == null || !indexedElements && !elementType.isSame( entry.getValue(), currentValue ) ) {
 					changes.add( new AuditCollectionChange( entry, i++, ModificationType.DEL ) );
 				}
 			}
@@ -414,6 +418,7 @@ public class CollectionAuditSupport {
 		final List<AuditCollectionChange> changes = new ArrayList<>();
 		final List<?> snapshotList = snapshot instanceof List<?> list ? list : null;
 		final int snapshotSize = snapshotList != null ? snapshotList.size() : Array.getLength( snapshot );
+		final boolean indexedElements = isIndexedElementCollection( collectionDescriptor.getAttributeMapping() );
 
 		final var entries = collection.entries( collectionDescriptor );
 		int i = 0;
@@ -422,9 +427,10 @@ public class CollectionAuditSupport {
 			final Object old = i < snapshotSize ? ( snapshotList != null ? snapshotList.get( i ) : Array.get( snapshot, i ) ) : null;
 			final boolean same = current != null && old != null && elementType.isSame( current, old );
 			if ( current != null && !same ) {
-				changes.add( new AuditCollectionChange( current, i, ModificationType.ADD ) );
+				changes.add( new AuditCollectionChange( current, i,
+						old != null && indexedElements ? ModificationType.MOD : ModificationType.ADD ) );
 			}
-			if ( old != null && !same ) {
+			if ( old != null && !same && ( current == null || !indexedElements ) ) {
 				changes.add( new AuditCollectionChange( old, i, ModificationType.DEL ) );
 			}
 			i++;

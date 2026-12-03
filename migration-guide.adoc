@@ -208,6 +208,13 @@ It holds the state which the previous changeset left the entity with, even when 
 It holds the position of the entity in an audited `@OneToMany` list or map, which was previously null.
 With the default audit strategy, no audit row records the removal of an entity which has no audit row, for example, an entity created before it was audited.
 
+[[audit-indexed-element-collection]]
+=== Audit rows of an element collection with an order column or map key
+
+When the value at an existing index of an audited `@ElementCollection` list or array with an `@OrderColumn`, or at an existing key of an audited `@ElementCollection` map, is changed, a single audit row with modification type `MOD` now records the new value.
+Previously, the change was recorded by an audit row with type `DEL` holding the old value and an audit row with type `ADD` holding the new value.
+A query which reads such an audit table directly must expect rows with type `MOD`, and no longer finds the old value in a row written by the changeset which replaced it.
+
 [[on-delete-on-entity-class]]
 === `@OnDelete` on an entity class which is not a `JOINED` subclass
 

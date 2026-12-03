@@ -202,17 +202,16 @@ class AuditElementCollectionTest {
 			assertThat( e.strings ).containsExactly( "beta", "gamma" );
 		}
 
-		// Verify DEL audit rows store both index and element value
+		// Both existing slots change value, so each receives a single MOD row.
 		scope.inSession( session -> {
-			var delRows = session.createNativeQuery(
-					"select strings, strings_ORDER from ListEntity_strings_AUD"
-					+ " where REVTYPE = 2 order by strings_ORDER", Tuple.class
-			).getResultList();
-			assertThat( delRows ).hasSizeGreaterThanOrEqualTo( 1 );
-			assertThat( delRows ).anySatisfy( row -> {
-				assertThat( row.get( "strings" ) ).isEqualTo( "alpha" );
-				assertThat( ((Number) row.get( "strings_ORDER" )).intValue() ).isEqualTo( 0 );
-			} );
+			var rows = session.createNativeQuery(
+					"select strings, strings_ORDER, REVTYPE from ListEntity_strings_AUD"
+					+ " where REV = :rev order by strings_ORDER", Tuple.class
+			).setParameter( "rev", revListMod ).getResultList();
+			assertThat( rows ).hasSize( 2 );
+			assertThat( rows ).extracting( row -> row.get( "strings" ) ).containsExactly( "beta", "gamma" );
+			assertThat( rows ).allSatisfy( row ->
+					assertThat( ((Number) row.get( "REVTYPE" )).intValue() ).isEqualTo( 1 ) );
 		} );
 	}
 
@@ -243,21 +242,25 @@ class AuditElementCollectionTest {
 					.hasSize( 2 );
 		}
 
-		// Verify DEL audit rows store both key and value
+		// A changed value at an existing key records MOD, a removed key DEL, and a new key ADD.
 		scope.inSession( session -> {
-			var delRows = session.createNativeQuery(
-					"select strings_KEY, strings from MapEntity_strings_AUD"
-					+ " where REVTYPE = 2 order by strings_KEY", Tuple.class
-			).getResultList();
-			// key1 value update -> DEL old + ADD new
-			assertThat( delRows ).anySatisfy( row -> {
+			var rows = session.createNativeQuery(
+					"select strings_KEY, strings, REVTYPE from MapEntity_strings_AUD"
+					+ " where REV = :rev order by strings_KEY", Tuple.class
+			).setParameter( "rev", revMapMod ).getResultList();
+			assertThat( rows ).hasSize( 3 );
+			assertThat( rows ).satisfiesExactly( row -> {
 				assertThat( row.get( "strings_KEY" ) ).isEqualTo( "key1" );
-				assertThat( row.get( "strings" ) ).isEqualTo( "value1" );
-			} );
-			// key2 removal -> DEL with full entry
-			assertThat( delRows ).anySatisfy( row -> {
+				assertThat( row.get( "strings" ) ).isEqualTo( "updated1" );
+				assertThat( ((Number) row.get( "REVTYPE" )).intValue() ).isEqualTo( 1 );
+			}, row -> {
 				assertThat( row.get( "strings_KEY" ) ).isEqualTo( "key2" );
 				assertThat( row.get( "strings" ) ).isEqualTo( "value2" );
+				assertThat( ((Number) row.get( "REVTYPE" )).intValue() ).isEqualTo( 2 );
+			}, row -> {
+				assertThat( row.get( "strings_KEY" ) ).isEqualTo( "key3" );
+				assertThat( row.get( "strings" ) ).isEqualTo( "value3" );
+				assertThat( ((Number) row.get( "REVTYPE" )).intValue() ).isEqualTo( 0 );
 			} );
 		} );
 	}
@@ -329,6 +332,15 @@ class AuditElementCollectionTest {
 					+ " where REV = " + revArrMod + " order by strings_ORDER, REVTYPE", Tuple.class
 			).getResultList();
 			assertThat( rev2Rows ).noneMatch( row -> "beta".equals( row.get( "strings" ) ) );
+			assertThat( rev2Rows ).satisfiesExactly( row -> {
+				assertThat( row.get( "strings" ) ).isEqualTo( "gamma" );
+				assertThat( ((Number) row.get( "strings_ORDER" )).intValue() ).isZero();
+				assertThat( ((Number) row.get( "REVTYPE" )).intValue() ).isEqualTo( 1 );
+			}, row -> {
+				assertThat( row.get( "strings" ) ).isEqualTo( "delta" );
+				assertThat( ((Number) row.get( "strings_ORDER" )).intValue() ).isEqualTo( 2 );
+				assertThat( ((Number) row.get( "REVTYPE" )).intValue() ).isZero();
+			} );
 		} );
 	}
 

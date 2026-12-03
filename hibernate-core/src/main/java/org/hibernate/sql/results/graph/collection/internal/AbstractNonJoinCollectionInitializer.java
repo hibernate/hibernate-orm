@@ -57,9 +57,11 @@ public abstract class AbstractNonJoinCollectionInitializer<Data extends Abstract
 				// An owner which is already initialized is initialized by some other initializer,
 				// in this row or in a previous row, so the value produced here is never assigned
 				// to it. It doesn't make sense to create the collection, eager or lazy, unless
-				// it must be initialized according to the options of this fetch.
+				// it must be initialized according to the options of this fetch, or its elements
+				// are read from the current row.
 				final boolean ownerInitialized = owningEntityData.getState() == State.INITIALIZED;
-				if ( ownerInitialized && !( isEager && hasLocalFetchOptions() && owner != null ) ) {
+				if ( ownerInitialized && !readsCollectionFromRow()
+						&& !( isEager && hasLocalFetchOptions() && owner != null ) ) {
 					data.setState( State.MISSING );
 				}
 				else {
@@ -131,6 +133,14 @@ public abstract class AbstractNonJoinCollectionInitializer<Data extends Abstract
 				}
 			}
 		}
+	}
+
+	/**
+	 * Whether the elements of the collection are read from the current row, so
+	 * that the collection is resolved even if its owner is already initialized.
+	 */
+	protected boolean readsCollectionFromRow() {
+		return false;
 	}
 
 	protected void resolveInstance(Object instance, Data data, boolean isEager) {

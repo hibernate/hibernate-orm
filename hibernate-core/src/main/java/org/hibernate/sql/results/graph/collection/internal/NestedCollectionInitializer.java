@@ -151,6 +151,11 @@ public class NestedCollectionInitializer
 	}
 
 	@Override
+	protected boolean readsCollectionFromRow() {
+		return true;
+	}
+
+	@Override
 	public void resolveInstance(NestedCollectionInitializerData data) {
 		resolveInstance( data, false );
 		final var collection = data.getCollectionInstance();

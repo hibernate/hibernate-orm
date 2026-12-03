@@ -197,11 +197,12 @@ public class SQLServerSqlAstTranslator<T extends JdbcOperation> extends SqlAstTr
 	@Override
 	protected void renderEmptyOrderBy() {
 		// Always need an order by clause: https://blog.jooq.org/2014/05/13/sql-server-trick-circumvent-missing-order-by-clause/
-		if ( getCurrentQueryPart() instanceof QueryGroup ) {
+		if ( getCurrentQueryPart() instanceof QueryGroup && getCurrentClause() != Clause.OVER ) {
 			// SQL Server requires set operation ordering to reference the select list.
 			appendSql( "order by 1" );
 		}
 		else {
+			// Window ordering does not allow ordinal select-item references.
 			appendSql( "order by (select 0)" );
 		}
 	}

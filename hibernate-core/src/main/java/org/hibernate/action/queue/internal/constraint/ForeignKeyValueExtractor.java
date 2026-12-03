@@ -24,6 +24,7 @@ import org.hibernate.metamodel.mapping.SelectableMapping;
 import org.hibernate.metamodel.mapping.SelectableMappings;
 import org.hibernate.metamodel.mapping.internal.ToOneAttributeMapping;
 import org.hibernate.persister.entity.EntityPersister;
+import org.hibernate.persister.entity.mutation.EntityTableMapping;
 import org.hibernate.type.descriptor.java.JavaType;
 
 import static org.hibernate.action.queue.internal.constraint.ConstraintModel.normalizeIdentifier;
@@ -59,7 +60,7 @@ public class ForeignKeyValueExtractor {
 			final boolean resolved;
 			if ( !foreignKey.isAssociation() ) {
 				// a secondary or subclass table references the row of the same entity in another table
-				resolved = addIdentifierValues( bindPlan, javaTypes, values );
+				resolved = addIdentifierValues( bindPlan, foreignKey.keyColumns(), javaTypes, values );
 			}
 			else if ( foreignKey.nullKeyEntityNames().contains( bindPlan.getEntityPersister().getEntityName() ) ) {
 				resolved = true;
@@ -86,7 +87,7 @@ public class ForeignKeyValueExtractor {
 				return null;
 			}
 			final boolean resolved = foreignKey.targetType() == ForeignKey.TargetType.PRIMARY_KEY
-					? addIdentifierValues( bindPlan, javaTypes, values )
+					? addIdentifierValues( bindPlan, foreignKey.targetColumns(), javaTypes, values )
 					: addColumnValues( bindPlan, foreignKey.targetColumns(), javaTypes, values );
 			if ( !resolved ) {
 				return null;
@@ -116,19 +117,26 @@ public class ForeignKeyValueExtractor {
 
 	private boolean addIdentifierValues(
 			EntityDeleteBindPlan bindPlan,
+			SelectableMappings columns,
 			List<JavaType<Object>> javaTypes,
 			Set<List<Object>> values) {
 		final Object id = bindPlan.getEntityId();
 		if ( id == null ) {
 			return false;
 		}
-		final List<ColumnValue> columnValues = new ArrayList<>();
-		bindPlan.getEntityPersister().getIdentifierMapping().breakDownJdbcValues(
-				id,
-				(valueIndex, value, selectable) -> columnValues.add( new ColumnValue( value, javaType( selectable ) ) ),
-				session
-		);
-		return addValues( columnValues, javaTypes, values );
+		// by column name: another entity mapping the table may order its identifier differently
+		final Map<ColumnKey, ColumnValue> valuesByColumn = new HashMap<>();
+		for ( EntityTableMapping tableMapping : bindPlan.getEntityPersister().getTableMappings() ) {
+			tableMapping.getKeyMapping().breakDownKeyJdbcValues(
+					id,
+					(value, keyColumn) -> valuesByColumn.put(
+							ColumnKey.from( keyColumn ),
+							new ColumnValue( value, javaType( keyColumn ) )
+					),
+					session
+			);
+		}
+		return addValues( columnValues( valuesByColumn, columns ), javaTypes, values );
 	}
 
 	private boolean addColumnValues(
@@ -141,16 +149,22 @@ public class ForeignKeyValueExtractor {
 		if ( loadedState == null || bindPlan.getEntityId() == null || hidesAssociations( bindPlan ) ) {
 			return false;
 		}
-		final Map<ColumnKey, ColumnValue> valuesByColumn = valuesByColumn( bindPlan, loadedState );
+		return addValues( columnValues( valuesByColumn( bindPlan, loadedState ), columns ), javaTypes, values );
+	}
+
+	/// The values of the columns in their order, or `null` when one is unknown or conflicting.
+	private static @Nullable List<ColumnValue> columnValues(
+			Map<ColumnKey, ColumnValue> valuesByColumn,
+			SelectableMappings columns) {
 		final List<ColumnValue> columnValues = new ArrayList<>( columns.getJdbcTypeCount() );
 		for ( int i = 0; i < columns.getJdbcTypeCount(); i++ ) {
 			final ColumnValue columnValue = valuesByColumn.get( ColumnKey.from( columns.getSelectable( i ) ) );
 			if ( columnValue == null || columnValue == CONFLICTING ) {
-				return false;
+				return null;
 			}
 			columnValues.add( columnValue );
 		}
-		return addValues( columnValues, javaTypes, values );
+		return columnValues;
 	}
 
 	/// The values of the columns the row's identifier and attributes write. Columns whose value is unknown are
@@ -214,10 +228,10 @@ public class ForeignKeyValueExtractor {
 	}
 
 	private static boolean addValues(
-			List<ColumnValue> columnValues,
+			@Nullable List<ColumnValue> columnValues,
 			List<JavaType<Object>> javaTypes,
 			Set<List<Object>> values) {
-		if ( columnValues.size() != javaTypes.size() ) {
+		if ( columnValues == null || columnValues.size() != javaTypes.size() ) {
 			return false;
 		}
 		for ( ColumnValue columnValue : columnValues ) {

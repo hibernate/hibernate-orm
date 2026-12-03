@@ -64,6 +64,7 @@ public class OracleOsonJdbcType extends OracleJsonJdbcType {
 			return super.getBinder( javaType );
 		}
 
+		final var utf8Binder = super.getBinder( javaType );
 		return new BasicBinder<>( javaType, this ) {
 
 			private <T> byte[] toOson(T value, JavaType<T> javaType, WrapperOptions options) throws Exception {
@@ -97,12 +98,7 @@ public class OracleOsonJdbcType extends OracleJsonJdbcType {
 					throws SQLException {
 				try {
 					if ( useUtf8( options ) ) {
-						final String json = OracleOsonJdbcType.this.toString(
-								value,
-								getJavaType(),
-								options
-						);
-						st.setBytes( index, json.getBytes( StandardCharsets.UTF_8 ) );
+						utf8Binder.bind( st, value, index, options );
 					}
 					else {
 						st.setObject( index, toOson( value, getJavaType(), options ), OracleType.JSON );
@@ -118,12 +114,7 @@ public class OracleOsonJdbcType extends OracleJsonJdbcType {
 					throws SQLException {
 				try {
 					if ( useUtf8( options ) ) {
-						final String json = OracleOsonJdbcType.this.toString(
-								value,
-								getJavaType(),
-								options
-						);
-						st.setBytes( name, json.getBytes( StandardCharsets.UTF_8 ) );
+						utf8Binder.bind( st, value, name, options );
 					}
 					else {
 						st.setObject( name, toOson( value, getJavaType(), options ), OracleType.JSON );

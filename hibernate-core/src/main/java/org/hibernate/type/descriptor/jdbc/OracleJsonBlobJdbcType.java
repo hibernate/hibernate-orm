@@ -1,5 +1,6 @@
 package org.hibernate.type.descriptor.jdbc;
 
+import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.sql.CallableStatement;
 import java.sql.PreparedStatement;
@@ -70,7 +71,14 @@ public class OracleJsonBlobJdbcType extends JsonJdbcType {
 						getJavaType(),
 						options
 				);
-				st.setBytes( index, json.getBytes( StandardCharsets.UTF_8 ) );
+				final byte[] bytes = json.getBytes( StandardCharsets.UTF_8 );
+				// Larger setBytes values use stream binding, which Oracle cannot use in JSON comparisons.
+				if ( bytes.length > 32767 ) {
+					st.setBlob( index, new ByteArrayInputStream( bytes ) );
+				}
+				else {
+					st.setBytes( index, bytes );
+				}
 			}
 
 			@Override
@@ -81,7 +89,14 @@ public class OracleJsonBlobJdbcType extends JsonJdbcType {
 						getJavaType(),
 						options
 				);
-				st.setBytes( name, json.getBytes( StandardCharsets.UTF_8 ) );
+				final byte[] bytes = json.getBytes( StandardCharsets.UTF_8 );
+				// Larger setBytes values use stream binding, which Oracle cannot use in JSON comparisons.
+				if ( bytes.length > 32767 ) {
+					st.setBlob( name, new ByteArrayInputStream( bytes ) );
+				}
+				else {
+					st.setBytes( name, bytes );
+				}
 			}
 		};
 	}

@@ -1,10 +1,13 @@
 package org.hibernate.sql.results.jdbc.internal;
 
+import java.util.Arrays;
+import java.util.BitSet;
 import java.util.List;
 
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.sql.results.jdbc.spi.JdbcValuesMapping;
 import org.hibernate.sql.results.jdbc.spi.RowProcessingState;
+import org.hibernate.type.descriptor.java.MutabilityPlan;
 
 /**
  * An {@link AbstractJdbcValues} implementation for cases where we had a cache hit.
@@ -16,6 +19,11 @@ public class JdbcValuesCacheHit extends AbstractJdbcValues {
 	private final int numberOfRows;
 	private final JdbcValuesMapping resolvedMapping;
 	private final int[] valueIndexesToCacheIndexes;
+	private final boolean singleValue;
+	private final MutabilityPlan<Object>[] mutableValuePlans;
+	private final Object[] currentRowJdbcValues;
+	private final BitSet initializedIndexes;
+	private int copiedRowPosition = -1;
 	private final boolean cacheCompatible;
 	private final int offset;
 	private final int resultCount;
@@ -40,6 +48,32 @@ public class JdbcValuesCacheHit extends AbstractJdbcValues {
 			this.cacheCompatible = true;
 			this.valueIndexesToCacheIndexes = resolvedMapping.getValueIndexesToCacheIndexes();
 		}
+		int cachedRowSize = 0;
+		if ( valueIndexesToCacheIndexes != null ) {
+			for ( int cacheIndex : valueIndexesToCacheIndexes ) {
+				cachedRowSize = Math.max( cachedRowSize, cacheIndex + 1 );
+			}
+		}
+		// A single cached value may itself be an Object[], such as a String[].
+		this.singleValue = cachedRowSize == 1;
+		this.mutableValuePlans = resolveMutableValuePlans( resolvedMapping );
+		this.currentRowJdbcValues = mutableValuePlans == null ? null : new Object[mutableValuePlans.length];
+		this.initializedIndexes = mutableValuePlans == null ? null : new BitSet( mutableValuePlans.length );
+	}
+
+	@SuppressWarnings("unchecked")
+	private static MutabilityPlan<Object>[] resolveMutableValuePlans(JdbcValuesMapping mapping) {
+		MutabilityPlan<Object>[] plans = null;
+		for ( var selection : mapping.getSqlSelections() ) {
+			final var plan = selection.getJdbcJavaType().getMutabilityPlan();
+			if ( plan.isMutable() ) {
+				if ( plans == null ) {
+					plans = new MutabilityPlan[mapping.getRowSize()];
+				}
+				plans[selection.getValuesArrayPosition()] = (MutabilityPlan<Object>) plan;
+			}
+		}
+		return plans;
 	}
 
 	/**
@@ -210,23 +244,42 @@ public class JdbcValuesCacheHit extends AbstractJdbcValues {
 			return null;
 		}
 		final Object row = cachedResults.get( position + offset );
-		if ( row instanceof Object[] array ) {
-			return array[valueIndexesToCacheIndexes[valueIndex]];
+		final int cacheIndex = valueIndexesToCacheIndexes == null
+				? valueIndex
+				: valueIndexesToCacheIndexes[valueIndex];
+		final Object value = singleValue ? row : ( (Object[]) row )[cacheIndex];
+		if ( value == null || mutableValuePlans == null || mutableValuePlans[valueIndex] == null ) {
+			return value;
 		}
-		else {
-			assert valueIndexesToCacheIndexes[valueIndex] == 0;
-			return row;
+		if ( copiedRowPosition != position ) {
+			clearRow();
+			copiedRowPosition = position;
 		}
+		if ( !initializedIndexes.get( valueIndex ) ) {
+			// Isolate the cached value before an assembler or converter can expose it.
+			currentRowJdbcValues[valueIndex] = mutableValuePlans[valueIndex].deepCopy( value );
+			initializedIndexes.set( valueIndex );
+		}
+		return currentRowJdbcValues[valueIndex];
 	}
 
 	@Override
 	public void finishUp(SharedSessionContractImplementor session) {
 		cachedResults = null;
+		clearRow();
 	}
 
 	@Override
 	public void finishRowProcessing(RowProcessingState rowProcessingState, boolean wasAdded) {
-		// No-op
+		clearRow();
+	}
+
+	private void clearRow() {
+		if ( copiedRowPosition != -1 ) {
+			initializedIndexes.clear();
+			Arrays.fill( currentRowJdbcValues, null );
+			copiedRowPosition = -1;
+		}
 	}
 
 	@Override

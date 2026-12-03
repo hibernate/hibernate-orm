@@ -19,8 +19,7 @@ import org.hibernate.sql.results.caching.internal.QueryCachePutManager;
 import org.hibernate.sql.results.caching.internal.QueryCachePutManagerEnabledImpl;
 import org.hibernate.sql.results.jdbc.spi.JdbcValuesMapping;
 import org.hibernate.sql.results.jdbc.spi.RowProcessingState;
-
-import static java.util.Arrays.copyOf;
+import org.hibernate.type.descriptor.java.MutabilityPlan;
 
 /**
  * {@link AbstractJdbcValues} implementation for a JDBC {@link ResultSet} as the source
@@ -40,6 +39,7 @@ public class JdbcValuesResultSetImpl extends AbstractJdbcValues {
 	private final SqlSelection[] sqlSelections;
 	private final BitSet initializedIndexes;
 	private final Object[] currentRowJdbcValues;
+	private final Object[] cacheRowJdbcValues;
 	private final int[] valueIndexesToCacheIndexes;
 	// Is only meaningful if valueIndexesToCacheIndexes is not null
 	// Contains the size of the row to cache, or if the value is negative,
@@ -77,6 +77,7 @@ public class JdbcValuesResultSetImpl extends AbstractJdbcValues {
 		}
 		this.initializedIndexes = new BitSet( rowSize );
 		this.currentRowJdbcValues = new Object[rowSize];
+		this.cacheRowJdbcValues = queryCachePutManager == null ? null : new Object[rowSize];
 		if ( queryCachePutManager == null ) {
 			this.valueIndexesToCacheIndexes = null;
 			this.rowToCacheSize = -1;
@@ -344,27 +345,44 @@ public class JdbcValuesResultSetImpl extends AbstractJdbcValues {
 			}
 			final Object objectToCache;
 			if ( valueIndexesToCacheIndexes == null ) {
-				objectToCache = copyOf( currentRowJdbcValues, currentRowJdbcValues.length );
+				final var rowToCache = new Object[currentRowJdbcValues.length];
+				for ( int i = 0; i < rowToCache.length; i++ ) {
+					rowToCache[i] = initializedIndexes.get( i ) ? cacheRowJdbcValues[i] : null;
+				}
+				objectToCache = rowToCache;
 			}
 			else if ( rowToCacheSize < 1 ) {
 				if ( !wasAdded ) {
 					// skip adding duplicate objects
 					return;
 				}
-				objectToCache = currentRowJdbcValues[-rowToCacheSize];
+				objectToCache = cacheRowJdbcValues[-rowToCacheSize];
 			}
 			else {
 				final var rowToCache = new Object[rowToCacheSize];
 				for ( int i = 0; i < valueIndexesToCacheIndexes.length; i++ ) {
 					final int cacheIndex = valueIndexesToCacheIndexes[i];
 					if ( cacheIndex != -1 ) {
-						rowToCache[cacheIndex] = initializedIndexes.get( i ) ? currentRowJdbcValues[i] : null;
+						rowToCache[cacheIndex] = initializedIndexes.get( i ) ? cacheRowJdbcValues[i] : null;
 					}
 				}
 				objectToCache = rowToCache;
 			}
 			queryCachePutManager.registerJdbcRow( objectToCache );
 		}
+	}
+
+	@SuppressWarnings("unchecked")
+	private Object copyValueForCache(int valueIndex) {
+		final Object value = currentRowJdbcValues[valueIndex];
+		if ( value == null ) {
+			return null;
+		}
+		// Take the snapshot before an assembler or converter can modify the
+		// extracted value or expose it to application code.
+		final var mutabilityPlan = (MutabilityPlan<Object>)
+				sqlSelections[valueIndex].getJdbcJavaType().getMutabilityPlan();
+		return mutabilityPlan.deepCopy( value );
 	}
 
 	@Override
@@ -379,6 +397,11 @@ public class JdbcValuesResultSetImpl extends AbstractJdbcValues {
 						index,
 						executionContext.getSession()
 				);
+				if ( cacheRowJdbcValues != null
+						&& ( valueIndexesToCacheIndexes == null
+								|| valueIndexesToCacheIndexes[valueIndex] != -1 ) ) {
+					cacheRowJdbcValues[valueIndex] = copyValueForCache( valueIndex );
+				}
 			}
 			catch ( SQLException e ) {
 				// do not want to wrap in ExecutionException here

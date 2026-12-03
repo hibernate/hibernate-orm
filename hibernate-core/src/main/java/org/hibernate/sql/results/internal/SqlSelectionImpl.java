@@ -108,6 +108,17 @@ public class SqlSelectionImpl implements SqlSelection, SqlExpressionAccess {
 	}
 
 	@Override
+	public JavaType<?> getJdbcJavaType() {
+		final var expressionType = getExpressionType();
+		final var jdbcMapping = expressionType == null
+				? JavaObjectType.INSTANCE
+				: expressionType.getSingleJdbcMapping();
+		return jdbcJavaType == null || jdbcMapping.getMappedJavaType() == jdbcJavaType
+				? jdbcMapping.getJdbcJavaType()
+				: jdbcJavaType;
+	}
+
+	@Override
 	public int getJdbcResultSetIndex() {
 		return jdbcPosition;
 	}

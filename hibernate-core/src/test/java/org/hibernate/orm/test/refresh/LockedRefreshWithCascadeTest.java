@@ -379,6 +379,8 @@ public class LockedRefreshWithCascadeTest {
 	}
 
 	@Test
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsSelectLocking.class,
+			comment = "A forced follow-on lock acquires nothing when the dialect has no pessimistic locking")
 	public void testRefreshSessionWithFollowOnLockForce(SessionFactoryScope scope) {
 		Long folderId = scope.fromTransaction( session -> {
 			Folder folder = session.createQuery( "from Folder", Folder.class ).getSingleResult();

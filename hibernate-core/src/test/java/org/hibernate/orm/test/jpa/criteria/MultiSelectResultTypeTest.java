@@ -105,6 +105,43 @@ public class MultiSelectResultTypeTest {
 	}
 
 	@Test
+	public void testSingleStringMultiselect(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var cb = session.getCriteriaBuilder();
+			final var query = cb.createQuery( String.class );
+			final var name = query.from( TestEntity.class ).<String>get( "name" );
+			query.multiselect( name );
+
+			assertThat( query.getSelection() ).isSameAs( name );
+			assertThat( session.createQuery( query ).getSingleResult() ).isEqualTo( "a" );
+		} );
+	}
+
+	@Test
+	public void testSingleIntegerMultiselect(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var cb = session.getCriteriaBuilder();
+			final var query = cb.createQuery( Integer.class );
+			final var id = query.from( TestEntity.class ).<Integer>get( "id" );
+			query.multiselect( List.of( id ) );
+
+			assertThat( query.getSelection() ).isSameAs( id );
+			assertThat( session.createQuery( query ).getSingleResult() ).isEqualTo( 1 );
+		} );
+	}
+
+	@Test
+	public void testSingleUserDefinedMultiselect(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var cb = session.getCriteriaBuilder();
+			final var query = cb.createQuery( TestEntity.class );
+			query.multiselect( query.from( TestEntity.class ) );
+
+			assertThat( session.createQuery( query ).getSingleResult().name ).isEqualTo( "copy of a" );
+		} );
+	}
+
+	@Test
 	public void testValidateSelectItemAgainstArrayComponentType(SessionFactoryScope scope) {
 		scope.inTransaction(
 				entityManager -> {
@@ -155,6 +192,10 @@ public class MultiSelectResultTypeTest {
 		public TestEntity(Integer id, String name) {
 			this.id = id;
 			this.name = name;
+		}
+
+		public TestEntity(TestEntity original) {
+			this( original.id, "copy of " + original.name );
 		}
 	}
 }

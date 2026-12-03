@@ -5,7 +5,6 @@ import java.util.Map;
 
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.cfg.AvailableSettings;
-import org.hibernate.dialect.OracleDialect;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.Jira;
@@ -14,8 +13,6 @@ import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.Setting;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
-import org.hibernate.testing.orm.junit.SkipForDialect;
-import org.hibernate.testing.orm.junit.VersionMatchMode;
 import org.hibernate.type.SqlTypes;
 
 import jakarta.persistence.AttributeOverride;
@@ -71,8 +68,6 @@ class AggregateParameterBindingTest {
 	}
 
 	@Test
-	@SkipForDialect(dialectClass = OracleDialect.class, majorVersion = 21,
-			reason = "Oracle 21c does not support direct JSON equality comparisons (ORA-40796)")
 	void singleMemberPredicateAndAssignment(SessionFactoryScope scope) {
 		scope.inTransaction( session -> assertEquals( 1, session.createQuery(
 				"from SingleAggregateParameterHolder h where h.address=:value", SingleHolder.class )
@@ -84,8 +79,6 @@ class AggregateParameterBindingTest {
 	}
 
 	@Test
-	@SkipForDialect(dialectClass = OracleDialect.class, majorVersion = 21,
-			reason = "Oracle 21c does not support direct JSON equality comparisons (ORA-40796)")
 	void multiMemberPredicates(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			for ( var predicate : List.of( "h.aggregate=:value", ":value=h.aggregate" ) ) {
@@ -98,8 +91,6 @@ class AggregateParameterBindingTest {
 	}
 
 	@Test
-	@SkipForDialect(dialectClass = OracleDialect.class, majorVersion = 21, versionMatchMode = VersionMatchMode.SAME_OR_OLDER,
-			reason = "Oracle 19c BLOB and 21c JSON values do not support direct IN comparisons")
 	void aggregateListParameter(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			final var query = session.createQuery(
@@ -111,8 +102,6 @@ class AggregateParameterBindingTest {
 	}
 
 	@Test
-	@SkipForDialect(dialectClass = OracleDialect.class, majorVersion = 21, versionMatchMode = VersionMatchMode.SAME_OR_NEWER,
-			reason = "Oracle 21c+ rejects JSON equality with a parameter also used in an IS NULL predicate (ORA-40796)")
 	void nullableParameter(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			final var query = session.createQuery(
@@ -124,8 +113,6 @@ class AggregateParameterBindingTest {
 	}
 
 	@Test
-	@SkipForDialect(dialectClass = OracleDialect.class, majorVersion = 21, versionMatchMode = VersionMatchMode.SAME_OR_NEWER,
-			reason = "Oracle 21c+ rejects JSON equality with a parameter also used in an IS NULL predicate (ORA-40796)")
 	void nullableJsonMapParameter(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			final var query = session.createQuery(
@@ -137,8 +124,6 @@ class AggregateParameterBindingTest {
 	}
 
 	@Test
-	@SkipForDialect(dialectClass = OracleDialect.class, majorVersion = 21,
-			reason = "Oracle 21c does not support direct JSON equality comparisons (ORA-40796)")
 	void positionalParameter(SessionFactoryScope scope) {
 		scope.inTransaction( session -> assertEquals( 1L, session.createQuery(
 				"from AggregateParameterHolder h where h.aggregate=?1", Holder.class )
@@ -146,8 +131,6 @@ class AggregateParameterBindingTest {
 	}
 
 	@Test
-	@SkipForDialect(dialectClass = OracleDialect.class, majorVersion = 21,
-			reason = "Oracle 21c does not support direct JSON equality comparisons (ORA-40796)")
 	void criteriaParameter(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			final var builder = session.getCriteriaBuilder();
@@ -160,8 +143,6 @@ class AggregateParameterBindingTest {
 	}
 
 	@Test
-	@SkipForDialect(dialectClass = OracleDialect.class, majorVersion = 21,
-			reason = "Oracle 21c does not support direct JSON equality comparisons (ORA-40796)")
 	void reusedCriteriaParameter(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			final var builder = session.getCriteriaBuilder();
@@ -179,8 +160,6 @@ class AggregateParameterBindingTest {
 	}
 
 	@Test
-	@SkipForDialect(dialectClass = OracleDialect.class, majorVersion = 21,
-			reason = "Oracle 21c does not support direct JSON equality comparisons (ORA-40796)")
 	void reusedAggregateAndFlattenedParameter(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			for ( var predicate : List.of(
@@ -195,8 +174,6 @@ class AggregateParameterBindingTest {
 	}
 
 	@Test
-	@SkipForDialect(dialectClass = OracleDialect.class, majorVersion = 21,
-			reason = "Oracle 21c does not support direct JSON equality comparisons (ORA-40796)")
 	void reusedDifferentAggregateMappings(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			for ( var predicate : List.of(

@@ -290,6 +290,8 @@ public class UpdateDecomposer extends AbstractDecomposer<EntityUpdateAction>
 				generatedValuesCollector,
 				entityEntry
 		).forInPlaceUpdate();
+		// the tables of the entity are not necessarily written in the order their operations are emitted
+		final var completion = new EntityMutationCompletion( postUpdateHandling );
 
 		final var versionMapping = entityPersister.getVersionMapping();
 		if ( versionMapping != null ) {
@@ -312,7 +314,8 @@ public class UpdateDecomposer extends AbstractDecomposer<EntityUpdateAction>
 						context,
 						additionalOperations::add
 				);
-				emitTailOperations( forceIncrementOperation, additionalOperations, postUpdateHandling, ordinalBase, operationConsumer );
+				completion.registerOperation( forceIncrementOperation );
+				emitTailOperations( forceIncrementOperation, additionalOperations, completion, ordinalBase, operationConsumer );
 				return;
 			}
 		}
@@ -445,6 +448,7 @@ public class UpdateDecomposer extends AbstractDecomposer<EntityUpdateAction>
 					origin,
 					shapeKey
 			);
+			completion.registerOperation( op );
 
 			if ( previousOperation != null ) {
 				operationConsumer.accept( previousOperation );
@@ -458,7 +462,7 @@ public class UpdateDecomposer extends AbstractDecomposer<EntityUpdateAction>
 				additionalOperations::add
 		);
 
-		emitTailOperations( previousOperation, additionalOperations, postUpdateHandling, ordinalBase, operationConsumer );
+		emitTailOperations( previousOperation, additionalOperations, completion, ordinalBase, operationConsumer );
 	}
 
 	private FilteredUpdateCache.Key filteredUpdateKey(
@@ -524,33 +528,27 @@ public class UpdateDecomposer extends AbstractDecomposer<EntityUpdateAction>
 	private void emitTailOperations(
 			FlushOperation previousOperation,
 			List<FlushOperation> additionalOperations,
-			PostExecutionCallback postExecutionCallback,
+			EntityMutationCompletion completion,
 			int ordinalBase,
 			Consumer<FlushOperation> operationConsumer) {
-		if ( additionalOperations.isEmpty() ) {
-			if ( previousOperation != null ) {
-				previousOperation.setPostExecutionCallback( postExecutionCallback );
-				operationConsumer.accept( previousOperation );
-			}
-			else {
-				operationConsumer.accept( DecompositionSupport.createNoOpCallbackCarrier(
-						entityPersister.getIdentifierTableDescriptor(),
-						ordinalBase * 1_000,
-						postExecutionCallback
-				) );
-			}
-			return;
-		}
-
 		if ( previousOperation != null ) {
 			operationConsumer.accept( previousOperation );
 		}
-		for ( int i = 0; i < additionalOperations.size() - 1; i++ ) {
-			operationConsumer.accept( additionalOperations.get( i ) );
+		for ( var additionalOperation : additionalOperations ) {
+			completion.registerOperation( additionalOperation );
+			operationConsumer.accept( additionalOperation );
 		}
-		final FlushOperation lastOperation = additionalOperations.get( additionalOperations.size() - 1 );
-		lastOperation.setPostExecutionCallback( postExecutionCallback );
-		operationConsumer.accept( lastOperation );
+		if ( completion.getOperationCount() == 0 ) {
+			// nothing is written, but the update must still be completed
+			final var carrier = DecompositionSupport.createNoOpCallbackCarrier(
+					entityPersister.getIdentifierTableDescriptor(),
+					ordinalBase * 1_000,
+					null
+			);
+			completion.registerOperation( carrier );
+			operationConsumer.accept( carrier );
+		}
+		completion.seal();
 	}
 
 	private boolean hasOnlyInversePluralDirtiness(EntityUpdateAction action) {

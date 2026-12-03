@@ -10,6 +10,7 @@ import javax.cache.Cache;
 import javax.cache.CacheManager;
 import javax.cache.Caching;
 import javax.cache.configuration.MutableConfiguration;
+import javax.cache.configuration.OptionalFeature;
 import javax.cache.spi.CachingProvider;
 
 import jakarta.annotation.Nonnull;
@@ -107,14 +108,29 @@ public class JCacheRegionFactory extends RegionFactoryTemplate {
 						regionName,
 						ConfigSettings.MISSING_CACHE_STRATEGY, MissingCacheStrategy.CREATE.getExternalRepresentation()
 				);
-				return cacheManager.createCache( regionName, new MutableConfiguration<>() );
+				return cacheManager.createCache( regionName, missingCacheConfiguration() );
 			case CREATE:
-				return cacheManager.createCache( regionName, new MutableConfiguration<>() );
+				return cacheManager.createCache( regionName, missingCacheConfiguration() );
 			case FAIL:
 				throw new CacheException( "On-the-fly creation of JCache Cache objects is not supported [" + regionName + "]" );
 			default:
 				throw new IllegalStateException( "Unsupported missing cache strategy: " + missingCacheStrategy );
 		}
+	}
+
+	/**
+	 * The configuration of a cache created on the fly for a region with no
+	 * configured cache. Cached state is held in disassembled form and is never
+	 * handed directly to the application, so we ask for store-by-reference
+	 * where the provider supports it, avoiding a serialization round trip on
+	 * every put and get.
+	 */
+	private MutableConfiguration<Object, Object> missingCacheConfiguration() {
+		final var configuration = new MutableConfiguration<>();
+		if ( cacheManager.getCachingProvider().isSupported( OptionalFeature.STORE_BY_REFERENCE ) ) {
+			configuration.setStoreByValue( false );
+		}
+		return configuration;
 	}
 
 	protected boolean cacheExists(String unqualifiedRegionName, SessionFactoryImplementor sessionFactory) {

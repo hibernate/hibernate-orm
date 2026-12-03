@@ -31,6 +31,8 @@ import org.hibernate.type.StandardBasicTypes;
 import org.hibernate.type.spi.TypeConfiguration;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
@@ -44,7 +46,39 @@ import static org.mockito.Mockito.when;
 /// the one being row-numbered, because the row-numbering wrapper applies it.
 /// The condition must be about that query part: a nested query group which is
 /// not row-numbered itself still renders its own clause.
+///
+/// @author Steve Ebersole
 class SqlAstTranslatorNestedPaginationTests {
+
+	@ParameterizedTest
+	@ValueSource(ints = { 0, 1, 2 })
+	void sqlServerUnorderedNestedGroupUsesWindowOrdering(int offset) {
+		final var nested = new QueryGroup( false, SetOperator.UNION_ALL, List.of(
+				querySpec( false, "archived_item", "a" ), querySpec( false, "purged_item", "p" ) ) );
+		nested.setOffsetClauseExpression( literal( offset ) );
+		nested.setFetchClauseExpression( literal( 1 ), FetchClauseType.ROWS_ONLY );
+		final var root = new QueryGroup( true, SetOperator.UNION_ALL, List.of(
+				querySpec( false, "work_item", "w" ), nested ) );
+
+		final String sql = translate( new SQLServerDialect(), new SelectStatement( root ) );
+
+		assertThat( sql ).contains( "row_number() over(order by (select 0)) rn" )
+				.contains( "where r_0_.rn<=" + offset + "+1 and r_0_.rn>" + offset )
+				.doesNotContain( "over(order by 1)" );
+	}
+
+	@Test
+	void sqlServerUnorderedRootGroupKeepsOrdinalOffsetFetchOrdering() {
+		final var root = new QueryGroup( true, SetOperator.UNION_ALL, List.of(
+				querySpec( false, "work_item", "w" ), querySpec( false, "archived_item", "a" ) ) );
+		root.setOffsetClauseExpression( literal( 1 ) );
+		root.setFetchClauseExpression( literal( 2 ), FetchClauseType.ROWS_ONLY );
+
+		final String sql = translate( new SQLServerDialect(), new SelectStatement( root ) );
+
+		assertThat( sql ).endsWith( "order by 1 offset 1 rows fetch first 2 rows only" )
+				.doesNotContain( "row_number()" );
+	}
 
 	/// The outer group fetches with ties, which SQL Server emulates with row
 	/// numbering; the nested group fetches rows only, which SQL Server also

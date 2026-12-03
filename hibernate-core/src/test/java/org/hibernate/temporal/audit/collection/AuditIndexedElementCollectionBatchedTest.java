@@ -1,0 +1,14 @@
+package org.hibernate.temporal.audit.collection;
+
+import org.hibernate.testing.orm.junit.ServiceRegistry;
+import org.hibernate.testing.orm.junit.Setting;
+
+import static org.hibernate.cfg.BatchSettings.STATEMENT_BATCH_SIZE;
+import static org.hibernate.cfg.StateManagementSettings.CHANGESET_ID_SUPPLIER;
+
+@ServiceRegistry(settings = {
+		@Setting(name = STATEMENT_BATCH_SIZE, value = "10"),
+		@Setting(name = CHANGESET_ID_SUPPLIER, value = AuditIndexedElementCollectionTest.CHANGESET_IDS)
+})
+class AuditIndexedElementCollectionBatchedTest extends AuditIndexedElementCollectionTest {
+}

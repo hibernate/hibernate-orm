@@ -52,24 +52,15 @@ public abstract class AbstractNonJoinCollectionInitializer<Data extends Abstract
 			if ( data.getState() == State.KEY_RESOLVED ) {
 				assert owningEntityInitializer != null;
 				final var rowProcessingState = data.getRowProcessingState();
-				// We can avoid processing further if the parent is already initialized,
-				// as the value produced by this initializer will never be used anyway.
 				final var owningEntityData = owningEntityInitializer.getData( rowProcessingState );
-				if ( owningEntityData.getState() == State.INITIALIZED ) {
-					// It doesn't matter if it's eager or lazy, the collection object can not be referred to,
-					// so it doesn't make sense to create or initialize it
-					if ( isEager && hasLocalFetchOptions() ) {
-						final Object targetInstance = owningEntityInitializer.getTargetInstance( owningEntityData );
-						if ( targetInstance == null ) {
-							data.setState( State.MISSING );
-						}
-						else {
-							resolveInstance( getInitializedPart().getValue( targetInstance ), data, true );
-						}
-					}
-					else {
-						data.setState( State.MISSING );
-					}
+				final Object owner = owningEntityInitializer.getTargetInstance( owningEntityData );
+				// An owner which is already initialized is initialized by some other initializer,
+				// in this row or in a previous row, so the value produced here is never assigned
+				// to it. It doesn't make sense to create the collection, eager or lazy, unless
+				// it must be initialized according to the options of this fetch.
+				final boolean ownerInitialized = owningEntityData.getState() == State.INITIALIZED;
+				if ( ownerInitialized && !( isEager && hasLocalFetchOptions() && owner != null ) ) {
+					data.setState( State.MISSING );
 				}
 				else {
 					// This initializer is done initializing, since this is only invoked for delayed or select initializers
@@ -80,6 +71,8 @@ public abstract class AbstractNonJoinCollectionInitializer<Data extends Abstract
 					final var collectionKey = data.collectionKey;
 					assert collectionKey != null;
 
+					// The collection is resolved by its key, and never read from the owner, since
+					// an owner claimed by another initializer in this row is not yet hydrated
 					final var loadingEntry =
 							persistenceContext.getLoadContexts()
 									.findLoadingCollectionEntry( collectionKey );
@@ -87,9 +80,8 @@ public abstract class AbstractNonJoinCollectionInitializer<Data extends Abstract
 						final var collectionInstance = loadingEntry.getCollectionInstance();
 						data.setCollectionInstance( collectionInstance );
 						if ( collectionInstance.getOwner() == null ) {
-							assert owningEntityInitializer.getTargetInstance( owningEntityData ) != null;
-							collectionInstance.setOwner(
-									owningEntityInitializer.getTargetInstance( owningEntityData ) );
+							assert owner != null;
+							collectionInstance.setOwner( owner );
 						}
 					}
 					else {
@@ -97,8 +89,14 @@ public abstract class AbstractNonJoinCollectionInitializer<Data extends Abstract
 						if ( existing != null ) {
 							data.setCollectionInstance( existing );
 							if ( existing.getOwner() == null ) {
-								assert owningEntityInitializer.getTargetInstance( owningEntityData ) != null;
-								existing.setOwner( owningEntityInitializer.getTargetInstance( owningEntityData ) );
+								assert owner != null;
+								existing.setOwner( owner );
+							}
+							if ( isEager && hasLocalFetchOptions() && !existing.wasInitialized() ) {
+								// An existing wrapper may still need the options of this eager fetch,
+								// even if the owner remains RESOLVED to initialize a lazy basic attribute.
+								addBatchLoadableCollection( existing, session );
+								addNonLazyCollection( data, existing );
 							}
 						}
 						else {
@@ -108,9 +106,8 @@ public abstract class AbstractNonJoinCollectionInitializer<Data extends Abstract
 									persister.getCollectionSemantics()
 											.instantiateWrapper( key, persister, session );
 							data.setCollectionInstance( collection );
-							final Object targetInstance = owningEntityInitializer.getTargetInstance( owningEntityData );
-							assert targetInstance != null;
-							collection.setOwner( targetInstance );
+							assert owner != null;
+							collection.setOwner( owner );
 							withFetchOptions(
 									session,
 									() -> {
@@ -212,7 +209,11 @@ public abstract class AbstractNonJoinCollectionInitializer<Data extends Abstract
 					data.getRowProcessingState().getSession(),
 					() -> {
 						for ( var collection : nonLazyCollections ) {
-							collection.forceInitialization();
+							// A collection which is also join fetched by some other initializer
+							// is initialized when the loading of the collections is finished
+							if ( !collection.isInitializing() ) {
+								collection.forceInitialization();
+							}
 						}
 						return null;
 					}

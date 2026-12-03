@@ -681,19 +681,32 @@ public abstract class AbstractCollectionPersister
 		if ( resolveMappedBy( entityPersister, mappedByProperty )
 					instanceof DiscriminatedAssociationAttributeMapping anyMapping ) {
 			final var discriminatorMapping = anyMapping.getDiscriminatorMapping();
-			final var discriminatorValueDetails =
-					discriminatorMapping.getValueConverter()
-							.getDetailsForEntityName( ownerPersister.getEntityName() );
-			//noinspection unchecked
-			final String discriminatorLiteral =
-					discriminatorMapping.getUnderlyingJdbcMapping()
+			final var converter = discriminatorMapping.getValueConverter();
+			// The collection also belongs to instances of subclasses of the owner, and
+			// the @Any stores their own discriminator values, so accept all of them
+			final List<String> discriminatorLiterals = new ArrayList<>();
+			for ( String entityName : ownerPersister.getSubclassEntityNames() ) {
+				final var discriminatorValueDetails = converter.findDetailsForEntityName( entityName );
+				if ( discriminatorValueDetails != null ) {
+					//noinspection unchecked
+					discriminatorLiterals.add( discriminatorMapping.getUnderlyingJdbcMapping()
 							.getJdbcLiteralFormatter().toJdbcLiteral(
 									discriminatorValueDetails.getValue(),
 									creationContext.getDialect(),
 									creationContext.getSessionFactory().getWrapperOptions()
-							);
+							) );
+				}
+			}
+			if ( discriminatorLiterals.isEmpty() ) {
+				throw new MappingException( "No discriminator value of the @Any association '" + mappedByProperty
+						+ "' is mapped to the owner '" + ownerPersister.getEntityName()
+						+ "' of the collection '" + navigableRole.getFullPath() + "' or to any of its subclasses" );
+			}
+			final String discriminatorColumn = discriminatorMapping.getSelectableName();
 			return getNonEmptyOrConjunctionIfBothNonEmpty( collectionBootDescriptor.getWhere(),
-					discriminatorMapping.getSelectableName() + "=" + discriminatorLiteral );
+					discriminatorLiterals.size() == 1
+							? discriminatorColumn + "=" + discriminatorLiterals.get( 0 )
+							: discriminatorColumn + " in (" + String.join( ",", discriminatorLiterals ) + ")" );
 		}
 		else {
 			return collectionBootDescriptor.getWhere();

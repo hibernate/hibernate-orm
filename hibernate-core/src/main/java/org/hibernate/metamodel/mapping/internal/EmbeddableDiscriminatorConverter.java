@@ -88,11 +88,17 @@ public class EmbeddableDiscriminatorConverter<O, R> extends DiscriminatorConvert
 	@Nonnull
 	@Override
 	public DiscriminatorValueDetails getDetailsForEntityName(@Nonnull String embeddableClassName) {
-		final var valueDetails = embeddableClassNameToDetailsMap.get( embeddableClassName );
+		final var valueDetails = findDetailsForEntityName( embeddableClassName );
 		if ( valueDetails != null ) {
 			return valueDetails;
 		}
 		throw new AssertionFailure( "Unrecognized embeddable class: " + embeddableClassName );
+	}
+
+	@Nullable
+	@Override
+	public DiscriminatorValueDetails findDetailsForEntityName(@Nonnull String embeddableClassName) {
+		return embeddableClassNameToDetailsMap.get( embeddableClassName );
 	}
 
 	@Override

@@ -90,6 +90,13 @@ public abstract class DiscriminatorConverter<O,R> implements BasicValueConverter
 	@Nonnull
 	public abstract DiscriminatorValueDetails getDetailsForEntityName(@Nonnull String entityName);
 
+	/**
+	 * The details of the discriminator value for the given entity name, or {@code null}
+	 * if no value is mapped to it.
+	 */
+	@Nullable
+	public abstract DiscriminatorValueDetails findDetailsForEntityName(@Nonnull String entityName);
+
 	@Nonnull
 	@Override
 	public String toString() {

@@ -146,8 +146,8 @@ public class SqlExceptionHelper {
 				SQLException currentException = sqlException;
 				while ( currentException != null ) {
 					if ( !isDuplicate( currentException, sqlException ) ) {
-						ERROR_LOG.logErrorCodes( sqlException.getErrorCode(), sqlException.getSQLState() );
-						ERROR_LOG.warn( sqlException.getMessage() );
+						ERROR_LOG.logErrorCodes( currentException.getErrorCode(), currentException.getSQLState() );
+						ERROR_LOG.warn( currentException.getMessage() );
 					}
 					currentException = currentException.getNextException();
 				}

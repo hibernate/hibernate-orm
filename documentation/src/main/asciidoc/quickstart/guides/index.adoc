@@ -6,7 +6,7 @@ include::{root-project-dir}/.asciidoctorconfig.adoc[]
 
 = Getting Started with Hibernate
 :description: Quick start guide for Hibernate ORM
-:toc2:
+:toc: left
 :toclevels: 3
 :sectanchors:
 :docinfo:

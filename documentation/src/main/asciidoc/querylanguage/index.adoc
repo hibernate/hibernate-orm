@@ -9,7 +9,7 @@ include::{root-project-dir}/.asciidoctorconfig.adoc[]
 :extrasdir: extras
 
 = A Guide to Hibernate Query Language
-:toc2:
+:toc: left
 :toclevels: 3
 :sectanchors:
 

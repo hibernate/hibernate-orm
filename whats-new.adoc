@@ -1,6 +1,6 @@
 :version: 8.1
 = What's New in {version}
-:toc2:
+:toc: left
 :sectanchors:
 :toclevels: 4
 :docsBase: https://docs.jboss.org/hibernate/orm

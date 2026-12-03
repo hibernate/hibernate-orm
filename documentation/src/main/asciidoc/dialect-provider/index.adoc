@@ -8,7 +8,7 @@ include::{root-project-dir}/.asciidoctorconfig.adoc[]
 
 
 = Dialect Provider Guide
-:toc2:
+:toc: left
 :toclevels: 3
 :sectanchors:
 

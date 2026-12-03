@@ -1,7 +1,7 @@
 :version: 8.1
 
 = {version} Migration Guide
-:toc2:
+:toc: left
 :sectanchors:
 :toclevels: 4
 :docsBase: https://docs.jboss.org/hibernate/orm

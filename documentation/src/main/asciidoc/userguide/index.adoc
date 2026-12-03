@@ -4,7 +4,7 @@ include::{root-project-dir}/.asciidoctorconfig.adoc[]
 :html-meta-canonical-link: https://docs.hibernate.org/stable/orm/userguide/html_single/
 
 = Hibernate ORM User Guide
-:toc2:
+:toc: left
 :toclevels: 3
 :sectanchors:
 :version-selector-enabled: true

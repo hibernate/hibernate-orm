@@ -5,7 +5,7 @@ include::{root-project-dir}/.asciidoctorconfig.adoc[]
 
 
 = Dialects
-:toc2:
+:toc: left
 :toclevels: 1
 :sectanchors:
 

@@ -80,6 +80,7 @@ public abstract class AbstractPersistentCollection<E> implements Serializable, P
 	private @Nullable Serializable storedSnapshot;
 
 	private String sessionFactoryUuid;
+	private String sessionFactoryName;
 	private boolean allowLoadOutsideTransaction;
 	private @Nullable Object temporalIdentifier;
 
@@ -334,8 +335,12 @@ public abstract class AbstractPersistentCollection<E> implements Serializable, P
 			throwLazyInitializationException( "SessionFactory UUID not known; cannot create temporary session for loading" );
 		}
 
-		return (SharedSessionContractImplementor)
-				SessionFactoryRegistry.INSTANCE.getSessionFactory( sessionFactoryUuid ).openStatelessSession();
+		final var factory =
+				SessionFactoryRegistry.INSTANCE.findSessionFactory( sessionFactoryUuid, sessionFactoryName );
+		if ( factory == null ) {
+			throwLazyInitializationException( "originating SessionFactory not found; cannot create temporary session for loading" );
+		}
+		return (SharedSessionContractImplementor) factory.openStatelessSession();
 	}
 
 	protected Boolean readIndexExistence(final Object index) {
@@ -811,6 +816,7 @@ public abstract class AbstractPersistentCollection<E> implements Serializable, P
 
 			if ( allowLoadOutsideTransaction && sessionFactoryUuid == null ) {
 				sessionFactoryUuid = factory.getUuid();
+				sessionFactoryName = factory.getName();
 			}
 		}
 	}

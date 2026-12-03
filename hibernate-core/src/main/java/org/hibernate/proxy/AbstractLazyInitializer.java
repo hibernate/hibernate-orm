@@ -207,10 +207,14 @@ public abstract class AbstractLazyInitializer implements LazyInitializer {
 				throw new LazyInitializationException( "Could not initialize proxy ["
 						+ entityName + "#" + id + "] - no session" );
 			}
+			final var factory =
+					SessionFactoryRegistry.INSTANCE.findSessionFactory( sessionFactoryUuid, sessionFactoryName );
+			if ( factory == null ) {
+				throw new LazyInitializationException( "Could not initialize proxy ["
+						+ entityName + "#" + id + "] - originating SessionFactory not found" );
+			}
 			try {
-				final var session =
-						SessionFactoryRegistry.INSTANCE.getSessionFactory( sessionFactoryUuid )
-								.openSession();
+				final var session = factory.openSession();
 				session.getPersistenceContext().setDefaultReadOnly( true );
 				session.setHibernateFlushMode( FlushMode.MANUAL );
 

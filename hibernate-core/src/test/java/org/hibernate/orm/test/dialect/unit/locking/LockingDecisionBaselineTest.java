@@ -435,37 +435,51 @@ class LockingDecisionBaselineTest {
 	// Sybase locks through table hints, which every branch of a set operation carries
 
 	@ParameterizedTest
-	@CsvSource(delimiter = '|', textBlock = """
-			PESSIMISTIC_READ  | select 1 from work_item w holdlock union all select 1 from archived_item a holdlock
-			PESSIMISTIC_WRITE | select 1 from work_item w holdlock union all select 1 from archived_item a holdlock
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21242")
+	@CsvSource(textBlock = """
+			PESSIMISTIC_READ, ALLOW
+			PESSIMISTIC_READ, FORCE
+			PESSIMISTIC_WRITE, ALLOW
+			PESSIMISTIC_WRITE, FORCE
 			""")
-	void sybaseAseSetOperationLockHints(LockMode lockMode, String expected) {
+	void sybaseAseSetOperationLockHints(LockMode lockMode, Locking.FollowOn followOn) {
 		final var fixture = new Fixture( new SybaseASEDialect() );
 		final var options = new QueryOptionsImpl();
-		options.getLockOptions().setLockMode( lockMode );
+		options.getLockOptions().setLockMode( lockMode ).setFollowOnStrategy( followOn );
 
-		final JdbcSelect operation = new SybaseASESqlAstTranslator<JdbcSelect>(
-				fixture.request( fixture.lockedUnionOfEntities() ) ).translate( null, options );
+		final var operation = new SybaseASESqlAstTranslator<JdbcSelect>(
+				fixture.request( fixture.lockedUnionOfEntities() )
+		).translate( null, options );
 
-		assertThat( operation.getSqlString() ).isEqualTo( expected );
+		assertThat( operation.getSqlString() ).isEqualTo(
+				"select 1 from work_item w holdlock union all select 1 from archived_item a holdlock"
+		);
 		assertThat( operation.getLockingApplication() ).isEqualTo( JdbcLockingApplication.RENDERED );
+		assertThat( operation.getLoadedValuesCollectorFactory() ).isNull();
 	}
 
 	@ParameterizedTest
-	@CsvSource(delimiter = '|', textBlock = """
-			PESSIMISTIC_READ  | select 1 from work_item w holdlock union all select 1 from archived_item a holdlock
-			PESSIMISTIC_WRITE | select 1 from work_item w holdlock union all select 1 from archived_item a holdlock
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21242")
+	@CsvSource(textBlock = """
+			PESSIMISTIC_READ, ALLOW
+			PESSIMISTIC_READ, FORCE
+			PESSIMISTIC_WRITE, ALLOW
+			PESSIMISTIC_WRITE, FORCE
 			""")
-	void sybaseSetOperationLockHints(LockMode lockMode, String expected) {
+	void sybaseSetOperationLockHints(LockMode lockMode, Locking.FollowOn followOn) {
 		final var fixture = new Fixture( new SybaseDialect() );
 		final var options = new QueryOptionsImpl();
-		options.getLockOptions().setLockMode( lockMode );
+		options.getLockOptions().setLockMode( lockMode ).setFollowOnStrategy( followOn );
 
-		final JdbcSelect operation = new SybaseSqlAstTranslator<JdbcSelect>(
-				fixture.request( fixture.lockedUnionOfEntities() ) ).translate( null, options );
+		final var operation = new SybaseSqlAstTranslator<JdbcSelect>(
+				fixture.request( fixture.lockedUnionOfEntities() )
+		).translate( null, options );
 
-		assertThat( operation.getSqlString() ).isEqualTo( expected );
+		assertThat( operation.getSqlString() ).isEqualTo(
+				"select 1 from work_item w holdlock union all select 1 from archived_item a holdlock"
+		);
 		assertThat( operation.getLockingApplication() ).isEqualTo( JdbcLockingApplication.RENDERED );
+		assertThat( operation.getLoadedValuesCollectorFactory() ).isNull();
 	}
 
 	@Test
@@ -505,12 +519,17 @@ class LockingDecisionBaselineTest {
 	// ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 	// Sybase ASE locking set query: each arm becomes the locking target in turn
 
-	@Test
-	void sybaseAseLockingSetQueryRestoresItsTarget() {
+	@ParameterizedTest
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21242")
+	@EnumSource(value = Locking.FollowOn.class, names = { "ALLOW", "FORCE" })
+	void sybaseAseLockingSetQueryRestoresItsTarget(Locking.FollowOn followOn) {
 		final var fixture = new Fixture( new SybaseASEDialect() );
 		final var translator = new RecordingSybaseASE<>( fixture.request( fixture.lockedUnion() ) );
 		final var options = new QueryOptionsImpl();
-		options.getLockOptions().setLockMode( LockMode.PESSIMISTIC_READ ).setTimeout( Timeouts.SKIP_LOCKED );
+		options.getLockOptions()
+				.setLockMode( LockMode.PESSIMISTIC_READ )
+				.setFollowOnStrategy( followOn )
+				.setTimeout( Timeouts.SKIP_LOCKED );
 
 		final JdbcSelect operation = translator.translate( null, options );
 

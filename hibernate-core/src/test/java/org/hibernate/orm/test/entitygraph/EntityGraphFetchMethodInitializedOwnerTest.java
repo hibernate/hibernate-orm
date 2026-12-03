@@ -56,6 +56,10 @@ class EntityGraphFetchMethodInitializedOwnerTest {
 			"from Employee e left join fetch e.manager m left join fetch m.skills left join fetch e.mentor"
 					+ " where e.id in :ids order by e.id";
 
+	private static final String EMPLOYEES_AND_MENTOR_SKILLS =
+			"from Employee e left join fetch e.manager left join fetch e.mentor m left join fetch m.skills"
+					+ " where e.id in :ids order by e.id";
+
 	@BeforeEach
 	void prepareData(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
@@ -238,6 +242,48 @@ class EntityGraphFetchMethodInitializedOwnerTest {
 			assertThat( employee.mentor.skills ).extracting( skill -> skill.name ).containsExactly( "Java" );
 		} );
 		scope.getCollectingStatementInspector().assertExecutedCount( 1 );
+	}
+
+	@Test
+	void collectionAlsoJoinFetchedForOwnerInitializedByPreviousRow(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var employees = employees( session, EMPLOYEES_AND_MANAGER_SKILLS, "mentor", "skills" );
+
+			assertSkillsInitialized( employees );
+		} );
+		scope.getCollectingStatementInspector().assertExecutedCount( 1 );
+	}
+
+	@Test
+	void collectionJoinFetchedLaterInSameRow(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var employee = employee( session, EMPLOYEES_AND_MENTOR_SKILLS, "manager", "skills" );
+
+			assertThat( employee.mentor ).isSameAs( employee.manager );
+			assertThat( Hibernate.isInitialized( employee.manager.skills ) ).isTrue();
+			assertThat( employee.manager.skills ).extracting( skill -> skill.name ).containsExactly( "Java" );
+		} );
+		scope.getCollectingStatementInspector().assertExecutedCount( 1 );
+	}
+
+	@Test
+	void collectionJoinFetchedInLaterRow(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var employees = employees( session, EMPLOYEES_AND_MENTOR_SKILLS, "manager", "skills" );
+
+			assertSkillsInitialized( employees );
+		} );
+		scope.getCollectingStatementInspector().assertExecutedCount( 1 );
+	}
+
+	private static void assertSkillsInitialized(List<Employee> employees) {
+		for ( var employee : employees ) {
+			for ( var person : List.of( employee.manager, employee.mentor ) ) {
+				assertThat( Hibernate.isInitialized( person.skills ) ).isTrue();
+				assertThat( person.skills ).extracting( skill -> skill.name )
+						.containsExactly( person.id == 1L ? "Java" : "SQL" );
+			}
+		}
 	}
 
 	/**

@@ -208,7 +208,11 @@ public abstract class AbstractNonJoinCollectionInitializer<Data extends Abstract
 					data.getRowProcessingState().getSession(),
 					() -> {
 						for ( var collection : nonLazyCollections ) {
-							collection.forceInitialization();
+							// A collection which is also join fetched by some other initializer
+							// is initialized when the loading of the collections is finished
+							if ( !collection.isInitializing() ) {
+								collection.forceInitialization();
+							}
 						}
 						return null;
 					}

@@ -31,22 +31,22 @@ class DynamicInsertWritableGeneratedTest {
 			final var thing = new Thing( 1L, null );
 			session.persist( thing );
 			session.flush();
-			assertThat( thing.enabled ).isTrue();
+			assertThat( thing.status ).isEqualTo( "new" );
 		} );
 		scope.inTransaction( session ->
-				assertThat( session.find( Thing.class, 1L ).enabled ).isTrue() );
+				assertThat( session.find( Thing.class, 1L ).status ).isEqualTo( "new" ) );
 	}
 
 	@Test
 	void assignedValueIsInserted(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
-			final var thing = new Thing( 2L, false );
+			final var thing = new Thing( 2L, "old" );
 			session.persist( thing );
 			session.flush();
-			assertThat( thing.enabled ).isFalse();
+			assertThat( thing.status ).isEqualTo( "old" );
 		} );
 		scope.inTransaction( session ->
-				assertThat( session.find( Thing.class, 2L ).enabled ).isFalse() );
+				assertThat( session.find( Thing.class, 2L ).status ).isEqualTo( "old" ) );
 	}
 
 	@AfterEach
@@ -61,16 +61,16 @@ class DynamicInsertWritableGeneratedTest {
 		Long id;
 
 		@Column(nullable = false)
-		@ColumnDefault("true")
+		@ColumnDefault("'new'")
 		@Generated(writable = true)
-		Boolean enabled;
+		String status;
 
 		Thing() {
 		}
 
-		Thing(Long id, Boolean enabled) {
+		Thing(Long id, String status) {
 			this.id = id;
-			this.enabled = enabled;
+			this.status = status;
 		}
 	}
 }

@@ -42,6 +42,7 @@ import org.hibernate.sql.results.graph.DomainResultCreationState;
 import org.hibernate.sql.results.graph.Fetch;
 import org.hibernate.sql.results.graph.FetchParent;
 import org.hibernate.sql.results.graph.Fetchable;
+import org.hibernate.sql.results.graph.entity.internal.DiscriminatedEntitySnapshotResult;
 import org.hibernate.type.AnyType;
 import org.hibernate.type.descriptor.java.JavaType;
 import org.hibernate.type.descriptor.java.MutabilityPlan;
@@ -169,6 +170,33 @@ public class DiscriminatedAssociationAttributeMapping
 				tableGroup,
 				resultVariable,
 				creationState
+		);
+	}
+
+	@Override
+	public <T> DomainResult<T> createSnapshotDomainResult(
+			NavigablePath navigablePath,
+			TableGroup parentTableGroup,
+			String resultVariable,
+			DomainResultCreationState creationState) {
+		// the snapshot holds the discriminator and the key, not the associated entity
+		final var discriminatorPart = getDiscriminatorMapping();
+		final var keyPart = getKeyPart();
+		//noinspection unchecked
+		return (DomainResult<T>) new DiscriminatedEntitySnapshotResult(
+				this,
+				discriminatorPart.createDomainResult(
+						navigablePath.append( discriminatorPart.getPartName() ),
+						parentTableGroup,
+						null,
+						creationState
+				),
+				keyPart.createDomainResult(
+						navigablePath.append( keyPart.getPartName() ),
+						parentTableGroup,
+						null,
+						creationState
+				)
 		);
 	}
 

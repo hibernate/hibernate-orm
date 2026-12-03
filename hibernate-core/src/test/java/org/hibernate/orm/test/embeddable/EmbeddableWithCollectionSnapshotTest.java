@@ -14,6 +14,8 @@ import org.junit.jupiter.api.Test;
 
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
+import jakarta.persistence.DiscriminatorColumn;
+import jakarta.persistence.DiscriminatorValue;
 import jakarta.persistence.Embeddable;
 import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
@@ -37,7 +39,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 				EmbeddableWithCollectionSnapshotTest.Organization.class,
 				EmbeddableWithCollectionSnapshotTest.Plan.class,
 				EmbeddableWithCollectionSnapshotTest.Product.class,
-				EmbeddableWithCollectionSnapshotTest.Job.class
+				EmbeddableWithCollectionSnapshotTest.Job.class,
+				EmbeddableWithCollectionSnapshotTest.Club.class,
+				EmbeddableWithCollectionSnapshotTest.Membership.class,
+				EmbeddableWithCollectionSnapshotTest.PaidMembership.class,
+				EmbeddableWithCollectionSnapshotTest.Perk.class,
+				EmbeddableWithCollectionSnapshotTest.Event.class
 		}
 )
 @SessionFactory
@@ -84,6 +91,27 @@ public class EmbeddableWithCollectionSnapshotTest {
 			organization.subscription.limitQuantity = 4;
 			assertThat( persister.findModified( snapshot, persister.getValues( organization ), organization, session ) )
 					.containsExactly( subscriptionIndex );
+		} );
+	}
+
+	@Test
+	public void testPersistReferenceToDetachedEntityWithPolymorphicEmbeddable(SessionFactoryScope scope) {
+		final Club club = new Club( 1L );
+		final PaidMembership membership = new PaidMembership();
+		membership.limitQuantity = 3;
+		membership.seats = 10;
+		membership.perks.add( new Perk( 1L, "lounge" ) );
+		club.membership = membership;
+		scope.inTransaction( session -> session.persist( club ) );
+
+		scope.inTransaction( session -> session.persist( new Event( 1L, club ) ) );
+
+		scope.inTransaction( session -> {
+			final Event event = session.find( Event.class, 1L );
+			assertThat( event.club.membership ).isInstanceOf( PaidMembership.class );
+			assertThat( event.club.membership.limitQuantity ).isEqualTo( 3 );
+			assertThat( ( (PaidMembership) event.club.membership ).seats ).isEqualTo( 10 );
+			assertThat( event.club.membership.perks ).hasSize( 1 );
 		} );
 	}
 
@@ -180,6 +208,77 @@ public class EmbeddableWithCollectionSnapshotTest {
 		public Job(Long id, Organization organization) {
 			this.id = id;
 			this.organization = organization;
+		}
+	}
+
+	@Entity(name = "Club")
+	@Table(name = "club")
+	public static class Club {
+		@Id
+		Long id;
+
+		@Embedded
+		Membership membership;
+
+		public Club() {
+		}
+
+		public Club(Long id) {
+			this.id = id;
+		}
+	}
+
+	@Embeddable
+	@DiscriminatorValue("base")
+	@DiscriminatorColumn(name = "membership_type")
+	public static class Membership {
+		@Column(name = "limit_quantity")
+		int limitQuantity;
+
+		@OneToMany(cascade = CascadeType.ALL)
+		@JoinColumn(name = "club_id")
+		List<Perk> perks = new ArrayList<>();
+	}
+
+	@Embeddable
+	@DiscriminatorValue("paid")
+	public static class PaidMembership extends Membership {
+		Integer seats;
+	}
+
+	@Entity(name = "Perk")
+	@Table(name = "club_perk")
+	public static class Perk {
+		@Id
+		Long id;
+
+		String name;
+
+		public Perk() {
+		}
+
+		public Perk(Long id, String name) {
+			this.id = id;
+			this.name = name;
+		}
+	}
+
+	@Entity(name = "Event")
+	@Table(name = "club_event")
+	public static class Event {
+		@Id
+		Long id;
+
+		@ManyToOne(optional = false)
+		@JoinColumn(name = "club_id", nullable = false)
+		Club club;
+
+		public Event() {
+		}
+
+		public Event(Long id, Club club) {
+			this.id = id;
+			this.club = club;
 		}
 	}
 }

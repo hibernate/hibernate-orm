@@ -156,7 +156,8 @@ public class EmbeddableResultImpl<T> extends AbstractFetchParent implements Embe
 
 	private static boolean containsCollectionFetch(org.hibernate.sql.results.graph.FetchList fetches) {
 		for ( var fetch : fetches ) {
-			if ( fetch.getFetchedMapping() instanceof PluralAttributeMapping ) {
+			final var attributeMapping = fetch.getFetchedMapping().asAttributeMapping();
+			if ( attributeMapping != null && attributeMapping.asPluralAttributeMapping() != null ) {
 				return true;
 			}
 		}

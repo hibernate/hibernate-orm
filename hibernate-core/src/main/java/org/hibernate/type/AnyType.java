@@ -495,7 +495,7 @@ public class AnyType extends AbstractType implements CompositeType, AssociationT
 		final String entityName;
 		final Object id;
 
-		ObjectTypeCacheEntry(String entityName, Object id) {
+		public ObjectTypeCacheEntry(String entityName, Object id) {
 			this.entityName = entityName;
 			this.id = id;
 		}

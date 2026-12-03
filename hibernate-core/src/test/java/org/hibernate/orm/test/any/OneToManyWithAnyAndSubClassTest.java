@@ -39,7 +39,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 				OneToManyWithAnyAndSubClassTest.Characteristic.class,
 				OneToManyWithAnyAndSubClassTest.Vehicle.class,
 				OneToManyWithAnyAndSubClassTest.Car.class,
-				OneToManyWithAnyAndSubClassTest.Feature.class
+				OneToManyWithAnyAndSubClassTest.Feature.class,
+				OneToManyWithAnyAndSubClassTest.Account.class,
+				OneToManyWithAnyAndSubClassTest.CheckingAccount.class,
+				OneToManyWithAnyAndSubClassTest.SavingsAccount.class,
+				OneToManyWithAnyAndSubClassTest.Note.class
 		}
 )
 @SessionFactory
@@ -94,6 +98,28 @@ public class OneToManyWithAnyAndSubClassTest {
 			assertThat( session.find( Vehicle.class, 1L ).features )
 					.extracting( f -> f.name )
 					.containsExactly( "wheels" );
+		} );
+	}
+
+	@Test
+	public void testAbstractOwnerWithValuesOnlyOnSubclasses(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final CheckingAccount checking = new CheckingAccount( 1L );
+			final SavingsAccount savings = new SavingsAccount( 2L );
+			session.persist( checking );
+			session.persist( savings );
+			session.persist( new Note( 1L, "overdrawn", checking ) );
+			session.persist( new Note( 2L, "interest", savings ) );
+			session.persist( new Note( 3L, "closed", savings ) );
+		} );
+
+		scope.inTransaction( session -> {
+			assertThat( session.find( CheckingAccount.class, 1L ).notes )
+					.extracting( n -> n.text )
+					.containsExactly( "overdrawn" );
+			assertThat( session.find( SavingsAccount.class, 2L ).notes )
+					.extracting( n -> n.text )
+					.containsExactlyInAnyOrder( "interest", "closed" );
 		} );
 	}
 
@@ -207,6 +233,69 @@ public class OneToManyWithAnyAndSubClassTest {
 		public Feature(Long id, String name, Vehicle target) {
 			this.id = id;
 			this.name = name;
+			this.target = target;
+		}
+	}
+
+	@Entity(name = "Account")
+	@Table(name = "T_ACCOUNT")
+	public abstract static class Account {
+		@Id
+		Long id;
+
+		@OneToMany(mappedBy = "target")
+		Set<Note> notes = new HashSet<>();
+
+		public Account() {
+		}
+
+		public Account(Long id) {
+			this.id = id;
+		}
+	}
+
+	@Entity(name = "CheckingAccount")
+	public static class CheckingAccount extends Account {
+		public CheckingAccount() {
+		}
+
+		public CheckingAccount(Long id) {
+			super( id );
+		}
+	}
+
+	@Entity(name = "SavingsAccount")
+	public static class SavingsAccount extends Account {
+		public SavingsAccount() {
+		}
+
+		public SavingsAccount(Long id) {
+			super( id );
+		}
+	}
+
+	@Entity(name = "Note")
+	@Table(name = "T_NOTE")
+	public static class Note {
+		@Id
+		Long id;
+
+		String text;
+
+		@Any(fetch = FetchType.LAZY)
+		@AnyKeyJavaClass(Long.class)
+		@AnyDiscriminatorValue(entity = CheckingAccount.class, discriminator = "C")
+		@AnyDiscriminatorValue(entity = SavingsAccount.class, discriminator = "S")
+		@JoinColumn(name = "TARGET_ID")
+		@Column(name = "TARGET_ROLE")
+		Account target;
+
+		public Note() {
+		}
+
+		public Note(Long id, String text, Account target) {
+			this.id = id;
+			this.text = text;
 			this.target = target;
 		}
 	}

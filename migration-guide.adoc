@@ -55,6 +55,16 @@ This section describes changes to contracts (classes, interfaces, methods, etc.)
 This section describes changes to contracts (classes, interfaces, methods, etc.) which are considered https://hibernate.org/community/compatibility-policy/#spi[SPI].
 
 [[sql-ast-translator-extension-contract]]
+=== Forced follow-on locking with legacy Sybase dialects
+
+With `SybaseLegacyDialect`, `SybaseASELegacyDialect`, and `SybaseAnywhereDialect`,
+`Locking.FollowOn.FORCE` now suppresses lock hints in the primary query while
+preserving the targets collected for follow-on locking. Previously, the primary
+query could still contain `holdlock` despite reporting follow-on locking.
+This correction also applies to joined tables and legacy ASE query-group wrappers.
+The current `SybaseDialect` and `SybaseASEDialect` continue to use their direct
+locking policy for FORCE.
+
 === SQL AST translator extension contract
 
 Dialect translators extending `AbstractSqlAstTranslator` customize SQL grammar

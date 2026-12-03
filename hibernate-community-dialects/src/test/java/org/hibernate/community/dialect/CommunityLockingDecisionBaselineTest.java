@@ -2,6 +2,7 @@ package org.hibernate.community.dialect;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Stream;
 
 import org.hibernate.LockMode;
 import org.hibernate.Locking;
@@ -22,8 +23,12 @@ import org.hibernate.sql.ast.spi.creation.SqlAliasBaseConstant;
 import org.hibernate.sql.ast.spi.Statement;
 import org.hibernate.sql.ast.spi.query.expression.QueryLiteral;
 import org.hibernate.sql.ast.spi.query.from.NamedTableReference;
+import org.hibernate.sql.ast.spi.query.from.SqlAstJoinType;
 import org.hibernate.sql.ast.spi.query.from.StandardTableGroup;
+import org.hibernate.sql.ast.spi.query.from.TableGroupJoin;
 import org.hibernate.sql.ast.spi.query.from.TableGroupProducer;
+import org.hibernate.sql.ast.spi.query.from.TableReferenceJoin;
+import org.hibernate.sql.ast.spi.query.predicate.SqlFragmentPredicate;
 import org.hibernate.sql.ast.spi.query.select.QueryGroup;
 import org.hibernate.sql.ast.spi.query.select.QuerySpec;
 import org.hibernate.sql.ast.spi.query.select.SelectStatement;
@@ -39,9 +44,14 @@ import org.hibernate.type.StandardBasicTypes;
 import org.hibernate.type.spi.TypeConfiguration;
 
 
+import org.hibernate.testing.orm.junit.Jira;
+
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -271,6 +281,172 @@ class CommunityLockingDecisionBaselineTest {
 		assertThat( operation.getSqlString() ).doesNotContainIgnoringCase( "locking" );
 		assertThat( operation.getLockingApplication() ).isEqualTo( JdbcLockingApplication.NONE );
 		assertThat( operation.getLoadedValuesCollectorFactory() ).isNull();
+	}
+
+	// ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+	// Legacy Sybase variants honor FORCE without locking the primary query.
+
+	static Stream<Arguments> sybaseForcedFollowOnProfiles() {
+		return Stream.concat(
+				sybaseDirectHintForcedFollowOnProfiles(),
+				Stream.of( LockMode.PESSIMISTIC_READ, LockMode.PESSIMISTIC_WRITE )
+						.map( lockMode -> Arguments.of(
+								new SybaseAnywhereDialect( DatabaseVersion.make( 10 ) ),
+								lockMode
+						) )
+		);
+	}
+
+	static Stream<Arguments> sybaseDirectHintForcedFollowOnProfiles() {
+		return Stream.of(
+				new SybaseLegacyDialect(),
+				new SybaseASELegacyDialect(),
+				new SybaseASELegacyDialect( DatabaseVersion.make( 15, 7 ) ),
+				new SybaseAnywhereDialect( DatabaseVersion.make( 9 ) )
+		).flatMap( dialect -> Stream.of( LockMode.PESSIMISTIC_READ, LockMode.PESSIMISTIC_WRITE )
+				.map( lockMode -> Arguments.of( dialect, lockMode ) ) );
+	}
+
+	@ParameterizedTest
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21242")
+	@MethodSource("sybaseForcedFollowOnProfiles")
+	void sybaseLegacySetOperationWithForceAttachesFollowOnLocking(Dialect dialect, LockMode lockMode) {
+		final var fixture = new Fixture( dialect );
+		final var options = options( Locking.FollowOn.FORCE );
+		options.getLockOptions().setLockMode( lockMode );
+		final var operation = dialect.getSqlAstTranslatorFactory()
+				.buildTranslator( fixture.request( fixture.lockedUnion() ) )
+				.translate( null, options );
+
+		assertThat( operation.getLockingApplication() ).isEqualTo( JdbcLockingApplication.FOLLOW_ON );
+		assertThat( operation.getLoadedValuesCollectorFactory() ).isNotNull();
+		final var collector = operation.getLoadedValuesCollectorFactory().build();
+		collector.registerEntity( WORK_ITEM, null, null );
+		assertThat( collector.getCollectedEntities() )
+				.extracting( registration -> registration.navigablePath() )
+				.containsExactly( WORK_ITEM );
+	}
+
+	@ParameterizedTest
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21242")
+	@MethodSource("sybaseDirectHintForcedFollowOnProfiles")
+	void sybaseLegacyAllowKeepsDirectLocking(Dialect dialect, LockMode lockMode) {
+		final var fixture = new Fixture( dialect );
+		final var options = options( Locking.FollowOn.ALLOW );
+		options.getLockOptions().setLockMode( lockMode );
+		final var operation = dialect.getSqlAstTranslatorFactory()
+				.buildTranslator( fixture.request( new SelectStatement( fixture.lockedRoot() ) ) )
+				.translate( null, options );
+
+		assertThat( operation.getSqlString() )
+				.startsWith( "select 1 from work_item w" )
+				.isNotEqualTo( "select 1 from work_item w" );
+		assertThat( operation.getLockingApplication() ).isEqualTo( JdbcLockingApplication.RENDERED );
+		assertThat( operation.getLoadedValuesCollectorFactory() ).isNull();
+	}
+
+	@ParameterizedTest
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21242")
+	@MethodSource("sybaseForcedFollowOnProfiles")
+	void sybaseLegacyForcedFollowOnPreservesJoinedTargets(Dialect dialect, LockMode lockMode) {
+		final var fixture = new Fixture( dialect );
+		final var query = fixture.lockedRoot();
+		final var root = (StandardTableGroup) query.getFromClause().getRoots().get( 0 );
+		root.addTableReferenceJoin( new TableReferenceJoin(
+				true,
+				new NamedTableReference( "work_item_details", "wd" ),
+				new SqlFragmentPredicate( "w.id=wd.id" )
+		) );
+		final var relatedPath = WORK_ITEM.append( "related" );
+		final var related = fixture.querySpec( false, "related_item", "r", relatedPath, relatedPath );
+		root.addTableGroupJoin( new TableGroupJoin(
+				relatedPath,
+				SqlAstJoinType.INNER,
+				related.getFromClause().getRoots().get( 0 ),
+				new SqlFragmentPredicate( "w.related_id=r.id" )
+		) );
+		query.applyRootPathForLocking( relatedPath );
+		final EntityResult<?> result = mock( EntityResult.class );
+		when( result.getNavigablePath() ).thenReturn( relatedPath );
+		when( result.getFetches() ).thenReturn( ImmutableFetchList.EMPTY );
+		query.applyDomainResultForLocking( result );
+		final var options = options( Locking.FollowOn.FORCE );
+		options.getLockOptions().setLockMode( lockMode );
+		final var operation = dialect.getSqlAstTranslatorFactory()
+				.buildTranslator( fixture.request( new SelectStatement( query ) ) )
+				.translate( null, options );
+
+		assertThat( operation.getSqlString() )
+				.contains( "work_item_details wd", "related_item r" )
+				.doesNotContain( "holdlock", "readpast", "for update" );
+		assertThat( operation.getLockingApplication() ).isEqualTo( JdbcLockingApplication.FOLLOW_ON );
+		assertThat( operation.getLoadedValuesCollectorFactory() ).isNotNull();
+		final var collector = operation.getLoadedValuesCollectorFactory().build();
+		collector.registerEntity( WORK_ITEM, null, null );
+		collector.registerEntity( relatedPath, null, null );
+		assertThat( collector.getCollectedEntities() )
+				.extracting( registration -> registration.navigablePath() )
+				.containsExactly( WORK_ITEM, relatedPath );
+	}
+
+	@ParameterizedTest
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21242")
+	@MethodSource("sybaseDirectHintForcedFollowOnProfiles")
+	void sybaseLegacyForcedFollowOnOmitsDirectLockHints(Dialect dialect, LockMode lockMode) {
+		final var fixture = new Fixture( dialect );
+		final var options = options( Locking.FollowOn.FORCE );
+		options.getLockOptions().setLockMode( lockMode );
+		final var operation = dialect.getSqlAstTranslatorFactory()
+				.buildTranslator( fixture.request( fixture.lockedUnion() ) )
+				.translate( null, options );
+
+		assertThat( operation.getSqlString() ).isEqualTo(
+				"select 1 from work_item w union all select 1 from archived_item a"
+		);
+	}
+
+	@ParameterizedTest
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21242")
+	@EnumSource(value = LockMode.class, names = { "PESSIMISTIC_READ", "PESSIMISTIC_WRITE" })
+	void sybaseAnywhere10ForcedFollowOnOmitsDirectLocks(LockMode lockMode) {
+		final var dialect = new SybaseAnywhereDialect( DatabaseVersion.make( 10 ) );
+		final var fixture = new Fixture( dialect );
+		final var options = options( Locking.FollowOn.FORCE );
+		options.getLockOptions().setLockMode( lockMode );
+		final var operation = dialect.getSqlAstTranslatorFactory()
+				.buildTranslator( fixture.request( fixture.lockedUnion() ) )
+				.translate( null, options );
+
+		assertThat( operation.getSqlString() ).isEqualTo(
+				"select 1 from work_item w union all select 1 from archived_item a"
+		);
+	}
+
+	@ParameterizedTest
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21242")
+	@CsvSource({ "11, 0", "15, 7" })
+	void sybaseAseLegacyForcedFollowOnSurvivesSetOperationWrapper(int major, int minor) {
+		final var dialect = new SybaseASELegacyDialect( DatabaseVersion.make( major, minor ) );
+		final var fixture = new Fixture( dialect );
+		final var statement = fixture.lockedUnion();
+		statement.getQueryPart().setFetchClauseExpression(
+				new QueryLiteral<>( 5, fixture.integerType ),
+				FetchClauseType.ROWS_ONLY
+		);
+		final var operation = dialect.getSqlAstTranslatorFactory()
+				.buildTranslator( fixture.request( statement ) )
+				.translate( null, options( Locking.FollowOn.FORCE ) );
+
+		assertThat( operation.getLockingApplication() ).isEqualTo( JdbcLockingApplication.FOLLOW_ON );
+		assertThat( operation.getLoadedValuesCollectorFactory() ).isNotNull();
+		final var collector = operation.getLoadedValuesCollectorFactory().build();
+		collector.registerEntity( WORK_ITEM, null, null );
+		assertThat( collector.getCollectedEntities() )
+				.extracting( registration -> registration.navigablePath() )
+				.containsExactly( WORK_ITEM );
+		assertThat( operation.getSqlString() ).isEqualTo(
+				"select top 5 * from (select 1 from work_item w union all select 1 from archived_item a) grp_(c0)"
+		);
 	}
 
 	// ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

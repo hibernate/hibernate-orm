@@ -5,6 +5,7 @@ import jakarta.annotation.Nonnull;
 import java.util.Locale;
 
 import jakarta.annotation.Nullable;
+import org.hibernate.dialect.Dialect;
 import org.hibernate.mapping.Column;
 import org.hibernate.mapping.Selectable;
 import org.hibernate.metamodel.mapping.ColumnValueTransformer;
@@ -14,6 +15,8 @@ import org.hibernate.metamodel.mapping.SelectablePath;
 import org.hibernate.metamodel.spi.RuntimeModelCreationContext;
 
 import static org.hibernate.internal.util.NullnessUtil.castNonNull;
+import static org.hibernate.sql.Template.TEMPLATE;
+import static org.hibernate.sql.Template.renderTransformerReadFragment;
 
 /**
  * @author Christian Beikov
@@ -207,7 +210,7 @@ public class SelectableMappingImpl extends SqlTypedMappingImpl implements Select
 				containingTableExpression,
 				columnExpression,
 				selectablePath,
-				selectable.getCustomReadExpression(),
+				customReadExpression( selectable, null, dialect ),
 				selectable.getWriteExpr( jdbcMapping, dialect,
 						creationContext.getBootModel() ),
 				valueTransformer,
@@ -224,6 +227,37 @@ public class SelectableMappingImpl extends SqlTypedMappingImpl implements Select
 				selectable.isFormula(),
 				jdbcMapping
 		);
+	}
+
+	/**
+	 * The custom read expression of the given selectable, with references to the
+	 * column qualified by the {@linkplain org.hibernate.sql.Template#TEMPLATE
+	 * placeholder} for the table alias, just as for a basic attribute of an entity.
+	 * An expression which already contains the placeholder, for example, the read
+	 * expression of a column belonging to an aggregate, is returned unchanged.
+	 *
+	 * @param columnExpression the column the read expression should refer to,
+	 *                         when it differs from the column of the selectable,
+	 *                         for example, the key column of a joined subclass
+	 *                         table, or {@code null} for the column itself
+	 */
+	static @Nullable String customReadExpression(
+			Selectable selectable,
+			@Nullable String columnExpression,
+			Dialect dialect) {
+		final String customReadExpression = selectable.getCustomReadExpression();
+		if ( selectable instanceof Column column
+				&& customReadExpression != null
+				&& !customReadExpression.contains( TEMPLATE ) ) {
+			final String columnName = column.getQuotedName( dialect );
+			final String template = renderTransformerReadFragment( customReadExpression, dialect, columnName );
+			return columnExpression == null
+					? template
+					: template.replace( TEMPLATE + '.' + columnName, TEMPLATE + '.' + columnExpression );
+		}
+		else {
+			return customReadExpression;
+		}
 	}
 
 	@Override

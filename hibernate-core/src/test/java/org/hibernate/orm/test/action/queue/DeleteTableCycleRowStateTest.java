@@ -18,9 +18,11 @@ import org.junit.jupiter.api.Test;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;
 import jakarta.persistence.Embedded;
+import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
+import jakarta.persistence.JoinColumns;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
@@ -46,6 +48,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 		DeleteTableCycleRowStateTest.RootedChild.class,
 		DeleteTableCycleRowStateTest.PlainChild.class,
 		DeleteTableCycleRowStateTest.LinkChild.class,
+		DeleteTableCycleRowStateTest.PairRoot.class,
+		DeleteTableCycleRowStateTest.PairAlias.class,
+		DeleteTableCycleRowStateTest.PairChild.class,
 		DeleteTableCycleRowStateTest.Hub.class
 })
 @SessionFactory
@@ -271,6 +276,24 @@ public class DeleteTableCycleRowStateTest {
 		scope.inTransaction( session -> assertThat( session.find( Root.class, 1L ) ).isNull() );
 	}
 
+	@Test
+	void removesARootThroughAnotherEntityOrderingItsKeyColumnsDifferently(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final PairRoot root = new PairRoot( new PairId( 1L, 2L ) );
+			session.persist( root );
+			session.persist( new PairChild( 3L, root ) );
+		} );
+
+		scope.inTransaction( session -> {
+			final PairAlias root = session.find( PairAlias.class, new SwappedId( 2L, 1L ) );
+			final PairChild child = session.find( PairChild.class, 3L );
+			session.remove( root );
+			session.remove( child );
+		} );
+
+		scope.inTransaction( session -> assertThat( session.find( PairRoot.class, new PairId( 1L, 2L ) ) ).isNull() );
+	}
+
 	@Entity(name = "Root")
 	@Table(name = "row_state_root")
 	@FilterDef(name = "visibleRoots", applyToLoadByKey = true)
@@ -471,6 +494,60 @@ public class DeleteTableCycleRowStateTest {
 		}
 	}
 
+	@Embeddable
+	public record PairId(@Column(name = "id_a") Long a, @Column(name = "id_b") Long b) {
+	}
+
+	@Embeddable
+	public record SwappedId(@Column(name = "id_b") Long b, @Column(name = "id_a") Long a) {
+	}
+
+	@Entity(name = "PairRoot")
+	@Table(name = "row_state_pair_root")
+	public static class PairRoot {
+		@EmbeddedId
+		PairId id;
+
+		@ManyToOne(fetch = LAZY)
+		Hub hub;
+
+		PairRoot() {
+		}
+
+		PairRoot(PairId id) {
+			this.id = id;
+		}
+	}
+
+	@Entity(name = "PairAlias")
+	@Table(name = "row_state_pair_root")
+	public static class PairAlias {
+		@EmbeddedId
+		SwappedId id;
+	}
+
+	@Entity(name = "PairChild")
+	@Table(name = "row_state_pair_child")
+	public static class PairChild {
+		@Id
+		Long id;
+
+		@ManyToOne(fetch = LAZY)
+		@JoinColumns({
+				@JoinColumn(name = "root_a", referencedColumnName = "id_a"),
+				@JoinColumn(name = "root_b", referencedColumnName = "id_b")
+		})
+		PairRoot root;
+
+		PairChild() {
+		}
+
+		PairChild(Long id, PairRoot root) {
+			this.id = id;
+			this.root = root;
+		}
+	}
+
 	@Entity(name = "Hub")
 	@Table(name = "row_state_hub")
 	public static class Hub {
@@ -497,5 +574,8 @@ public class DeleteTableCycleRowStateTest {
 
 		@ManyToOne(fetch = LAZY)
 		LinkChild linkChild;
+
+		@ManyToOne(fetch = LAZY)
+		PairChild pairChild;
 	}
 }

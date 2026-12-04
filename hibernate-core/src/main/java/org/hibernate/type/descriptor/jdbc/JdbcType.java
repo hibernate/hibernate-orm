@@ -352,6 +352,8 @@ public interface JdbcType extends Serializable {
 			case DOUBLE -> CastType.DOUBLE;
 			case CHAR, NCHAR, VARCHAR, NVARCHAR, LONGVARCHAR, LONGNVARCHAR -> CastType.STRING;
 			case CLOB -> CastType.CLOB;
+			case NCLOB -> CastType.NCLOB;
+			case BLOB -> CastType.BLOB;
 			case BOOLEAN -> CastType.BOOLEAN;
 			case DECIMAL, NUMERIC -> CastType.FIXED;
 			case DATE -> CastType.DATE;

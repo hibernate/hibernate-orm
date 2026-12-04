@@ -7,6 +7,7 @@ import java.sql.CallableStatement;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
 
+import org.hibernate.Incubating;
 import org.hibernate.SPI;
 
 import static org.hibernate.SPI.Role.IMPLEMENT;
@@ -39,6 +40,28 @@ public interface ValueBinder<X> {
 			@Nullable X value,
 			int index,
 			@Nonnull WrapperOptions options) throws SQLException;
+
+	/// Bind a value to a prepared statement by index, taking the context of the parameter
+	/// in the SQL statement into account.
+	///
+	/// A binder may use the context to choose a more efficient way to bind a value,
+	/// when a database restricts how a value may be bound depending on where the parameter occurs.
+	/// The default implementation ignores the context.
+	///
+	/// @param context The context of the parameter; callers which don't know the context
+	/// must pass [ParameterContext#OTHER]
+	///
+	/// @throws SQLException Indicates a JDBC error occurred.
+	/// @since 8.0
+	@Incubating(since = "8.0")
+	default void bind(
+			@Nonnull PreparedStatement st,
+			@Nullable X value,
+			int index,
+			@Nonnull WrapperOptions options,
+			@Nonnull ParameterContext context) throws SQLException {
+		bind( st, value, index, options );
+	}
 
 	/**
 	 * Bind a value to a callable statement by name

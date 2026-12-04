@@ -2,6 +2,7 @@ package org.hibernate.engine.jdbc.proxy;
 
 import org.hibernate.Internal;
 
+import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.sql.Clob;
 import java.sql.NClob;
@@ -24,6 +25,23 @@ public class SerializableNClobProxy extends SerializableClobProxy {
 	 */
 	protected SerializableNClobProxy(Clob clob) {
 		super( clob );
+	}
+
+	/**
+	 * Access to the wrapped NClob reference
+	 *
+	 * @return The wrapped NClob reference
+	 */
+	public NClob getWrappedNClob() {
+		return (NClob) getWrappedClob();
+	}
+
+	@Override
+	public Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
+		if ( "getWrappedNClob".equals( method.getName() ) ) {
+			return getWrappedNClob();
+		}
+		return super.invoke( proxy, method, args );
 	}
 
 	/**

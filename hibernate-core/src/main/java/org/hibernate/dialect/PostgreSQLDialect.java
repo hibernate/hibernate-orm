@@ -162,6 +162,12 @@ import java.util.Date;
 import java.util.List;
 import java.util.TimeZone;
 
+import org.hibernate.engine.config.spi.ConfigurationService;
+import org.hibernate.engine.config.spi.StandardConverters;
+import org.hibernate.sql.results.jdbc.internal.PostgreSQLColumnArraysNestedRowFormat;
+import org.hibernate.sql.results.jdbc.spi.NestedRowFormat;
+
+import static org.hibernate.cfg.DialectSpecificSettings.POSTGRESQL_NESTED_BINARY_ARRAYS;
 import static java.lang.Integer.parseInt;
 import static org.hibernate.SPI.Role.IMPLEMENT;
 import static org.hibernate.SPI.Role.SUPPLY;
@@ -289,6 +295,7 @@ public class PostgreSQLDialect extends Dialect implements CurrentTemporalSupport
 	protected final PostgreSQLDriverKind driverKind;
 	private final ParameterMarkerStrategy parameterRenderer;
 	private final boolean supportsMerge;
+	private boolean nestedBinaryArrays;
 
 	@SPI( IMPLEMENT )
 	public PostgreSQLDialect() {
@@ -1424,6 +1431,8 @@ public class PostgreSQLDialect extends Dialect implements CurrentTemporalSupport
 	@Override
 	@SPI({ IMPLEMENT, SUPPLY })
 	public void contributeTypes(TypeContributions typeContributions, ServiceRegistry serviceRegistry) {
+		nestedBinaryArrays = serviceRegistry.requireService( ConfigurationService.class )
+				.getSetting( POSTGRESQL_NESTED_BINARY_ARRAYS, StandardConverters.BOOLEAN, false );
 		super.contributeTypes(typeContributions, serviceRegistry);
 		contributePostgreSQLTypes(typeContributions, serviceRegistry);
 	}
@@ -1596,6 +1605,11 @@ public class PostgreSQLDialect extends Dialect implements CurrentTemporalSupport
 	@Override
 	public boolean supportsNestedCollectionFetch() {
 		return true;
+	}
+
+	@Override
+	public @Nullable NestedRowFormat getNestedRowFormat() {
+		return nestedBinaryArrays ? PostgreSQLColumnArraysNestedRowFormat.INSTANCE : super.getNestedRowFormat();
 	}
 
 	@Override

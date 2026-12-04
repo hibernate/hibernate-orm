@@ -93,6 +93,15 @@ An audit row of an entity is no longer written from the state of an entity insta
 
 This section describes changes in behavior that applications should be aware of.
 
+[[size-function-argument]]
+=== Collection-valued arguments to `size()`
+
+The argument of `size()` must be a collection-valued path, such as `parent.children`.
+Hibernate now rejects entity-valued and other single-valued arguments with a semantic error.
+In particular, an alias declared by `join parent.children child` refers to an individual child,
+so `size(child)` is invalid. Use `size(parent.children)` for the collection's cardinality,
+or `count(child)` to count the joined rows after applying the query's restrictions.
+
 [[collection-audit-tables]]
 === Audit tables for element collections and join tables
 

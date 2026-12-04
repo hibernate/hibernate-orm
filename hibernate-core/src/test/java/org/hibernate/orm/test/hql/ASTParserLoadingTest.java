@@ -1709,11 +1709,11 @@ public class ASTParserLoadingTest {
 	@JiraKey(value = "HHH-1830")
 	@SkipForDialect(dialectClass = DerbyDialect.class,
 			reason = "Derby doesn't see that the subquery is functionally dependent")
-	public void testAggregatedJoinAlias(SessionFactoryScope scope) {
+	public void testCollectionSizeWithJoin(SessionFactoryScope scope) {
 		scope.inTransaction(
 				session -> {
 					session.createQuery(
-									"select p.id, size( descendants ) " +
+									"select p.id, size( p.offspring ) " +
 									"from Animal p " +
 									"left outer join p.offspring descendants " +
 									"group by p.id", Object[].class )
@@ -1723,11 +1723,10 @@ public class ASTParserLoadingTest {
 	}
 
 	@Test
-	@FailureExpected(jiraKey = "HHH-14533")
 	@JiraKey(value = "HHH-14533")
 	@SkipForDialect(dialectClass = DerbyDialect.class,
 			reason = "Derby doesn't see that the subquery is functionally dependent")
-	public void testAggregatedJoinAlias2(SessionFactoryScope scope) {
+	public void testCountOfRestrictedJoin(SessionFactoryScope scope) {
 		Map<Long, Set> descendants = new HashMap<>();
 		scope.inTransaction(
 				session -> {
@@ -1779,7 +1778,7 @@ public class ASTParserLoadingTest {
 					assertThat( results.size() ).isEqualTo( 14 );
 
 					List<Object[]> results2 = session.createQuery(
-									"select p.id, size( descendants ) " +
+									"select p.id, size( p.offspring ) " +
 									"from Animal p " +
 									"left outer join p.offspring descendants " +
 									"group by p.id order by p.id", Object[].class )
@@ -1803,7 +1802,7 @@ public class ASTParserLoadingTest {
 
 					// The following query results will depend on #intValue
 					results2 = session.createQuery(
-									"select p.id, size( descendants ) " +
+									"select p.id, count( descendants ) " +
 									"from Animal p " +
 									"left outer join p.offspring descendants " +
 									"where descendants.intValue > 1 " +
@@ -1811,13 +1810,13 @@ public class ASTParserLoadingTest {
 							.list();
 
 					// Expect results for ids:        				4, 6, 8, 10, 12
-					// Expected size(descendants.initValue > 1):    1, 1, 2,  1,  2
+					// Expected count(descendants.intValue > 1):    1, 1, 2,  1,  2
 					assertThat( results2.size() ).isEqualTo( 5 );
-					assertThat( results2.get( 0 )[1] ).isEqualTo( 1 );
-					assertThat( results2.get( 1 )[1] ).isEqualTo( 1 );
-					assertThat( results2.get( 2 )[1] ).isEqualTo( 2 );
-					assertThat( results2.get( 3 )[1] ).isEqualTo( 1 );
-					assertThat( results2.get( 4 )[1] ).isEqualTo( 2 );
+					assertThat( results2.get( 0 )[1] ).isEqualTo( 1L );
+					assertThat( results2.get( 1 )[1] ).isEqualTo( 1L );
+					assertThat( results2.get( 2 )[1] ).isEqualTo( 2L );
+					assertThat( results2.get( 3 )[1] ).isEqualTo( 1L );
+					assertThat( results2.get( 4 )[1] ).isEqualTo( 2L );
 				}
 		);
 	}

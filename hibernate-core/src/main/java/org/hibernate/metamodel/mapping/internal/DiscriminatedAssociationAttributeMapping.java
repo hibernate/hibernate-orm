@@ -42,6 +42,7 @@ import org.hibernate.sql.results.graph.DomainResultCreationState;
 import org.hibernate.sql.results.graph.Fetch;
 import org.hibernate.sql.results.graph.FetchParent;
 import org.hibernate.sql.results.graph.Fetchable;
+import org.hibernate.sql.results.graph.entity.internal.DiscriminatedEntitySnapshotResult;
 import org.hibernate.type.AnyType;
 import org.hibernate.type.descriptor.java.JavaType;
 import org.hibernate.type.descriptor.java.MutabilityPlan;
@@ -173,6 +174,33 @@ public class DiscriminatedAssociationAttributeMapping
 	}
 
 	@Override
+	public <T> DomainResult<T> createSnapshotDomainResult(
+			NavigablePath navigablePath,
+			TableGroup parentTableGroup,
+			String resultVariable,
+			DomainResultCreationState creationState) {
+		// the snapshot holds the discriminator and the key, not the associated entity
+		final var discriminatorPart = getDiscriminatorMapping();
+		final var keyPart = getKeyPart();
+		//noinspection unchecked
+		return (DomainResult<T>) new DiscriminatedEntitySnapshotResult(
+				this,
+				discriminatorPart.createDomainResult(
+						navigablePath.append( discriminatorPart.getPartName() ),
+						parentTableGroup,
+						null,
+						creationState
+				),
+				keyPart.createDomainResult(
+						navigablePath.append( keyPart.getPartName() ),
+						parentTableGroup,
+						null,
+						creationState
+				)
+		);
+	}
+
+	@Override
 	public void applySqlSelections(@Nonnull NavigablePath navigablePath, @Nonnull TableGroup tableGroup, @Nonnull DomainResultCreationState creationState) {
 		discriminatorMapping.getDiscriminatorMapping().applySqlSelections( navigablePath, tableGroup, creationState );
 		discriminatorMapping.getKeyPart().applySqlSelections( navigablePath, tableGroup, creationState );
@@ -277,15 +305,41 @@ public class DiscriminatedAssociationAttributeMapping
 		}
 		else {
 			final var concreteMappingType = determineConcreteType( value, session );
-
-			final Object discriminator =
-					discriminatorMapping.getModelPart()
-							.resolveDiscriminatorForEntityType( concreteMappingType );
-			discriminatorMapping.getDiscriminatorMapping().addToCacheKey( cacheKey, discriminator, session );
-
 			final var identifierMapping = concreteMappingType.getIdentifierMapping();
-			identifierMapping.addToCacheKey( cacheKey, identifierMapping.getIdentifier( value ), session );
+			addEntityToCacheKey( cacheKey, concreteMappingType, identifierMapping.getIdentifier( value ), session );
 		}
+	}
+
+	@Override
+	public void addSnapshotToCacheKey(@Nonnull MutableCacheKeyBuilder cacheKey, @Nullable Object snapshot, @Nullable SharedSessionContractImplementor session) {
+		if ( snapshot == null ) {
+			addToCacheKey( cacheKey, null, session );
+		}
+		else {
+			// the snapshot holds the entity name and the identifier, see DiscriminatedEntitySnapshotResult
+			final var cacheEntry = (AnyType.ObjectTypeCacheEntry) snapshot;
+			final var concreteMappingType =
+					sessionFactory.getMappingMetamodel().getEntityDescriptor( cacheEntry.getEntityName() );
+			addEntityToCacheKey( cacheKey, concreteMappingType, cacheEntry.getId(), session );
+		}
+	}
+
+	private void addEntityToCacheKey(
+			MutableCacheKeyBuilder cacheKey,
+			EntityMappingType concreteMappingType,
+			Object identifier,
+			@Nullable SharedSessionContractImplementor session) {
+		final Object discriminator =
+				discriminatorMapping.getModelPart()
+						.resolveDiscriminatorForEntityType( concreteMappingType );
+		discriminatorMapping.getDiscriminatorMapping().addToCacheKey( cacheKey, discriminator, session );
+		concreteMappingType.getIdentifierMapping().addToCacheKey( cacheKey, identifier, session );
+	}
+
+	@Override
+	public boolean isSnapshotUsableAsDomainValue() {
+		// the snapshot holds the entity name and the identifier, not the entity
+		return false;
 	}
 
 	private EntityMappingType determineConcreteType(Object entity, @Nullable SharedSessionContractImplementor session) {

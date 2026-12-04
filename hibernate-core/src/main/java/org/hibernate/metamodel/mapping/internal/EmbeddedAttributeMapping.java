@@ -2,14 +2,17 @@ package org.hibernate.metamodel.mapping.internal;
 
 import jakarta.annotation.Nonnull;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
 import org.hibernate.AssertionFailure;
+import org.hibernate.cache.MutableCacheKeyBuilder;
 import org.hibernate.engine.FetchStyle;
 import org.hibernate.engine.FetchTiming;
+import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.metamodel.mapping.AttributeMetadata;
 import org.hibernate.metamodel.mapping.EmbeddableMappingType;
 import org.hibernate.metamodel.mapping.EmbeddableValuedModelPart;
@@ -44,6 +47,7 @@ import org.hibernate.sql.results.graph.embeddable.internal.AggregateEmbeddableFe
 import org.hibernate.sql.results.graph.embeddable.internal.AggregateEmbeddableResultImpl;
 import org.hibernate.sql.results.graph.embeddable.internal.EmbeddableFetchImpl;
 import org.hibernate.sql.results.graph.embeddable.internal.EmbeddableResultImpl;
+import org.hibernate.sql.results.graph.embeddable.internal.EmbeddableSnapshotResult;
 
 import jakarta.annotation.Nullable;
 
@@ -222,6 +226,73 @@ public class EmbeddedAttributeMapping
 				resultVariable,
 				creationState
 		);
+	}
+
+	@Override
+	public <T> DomainResult<T> createSnapshotDomainResult(
+			NavigablePath navigablePath,
+			TableGroup parentTableGroup,
+			String resultVariable,
+			DomainResultCreationState creationState) {
+		if ( isSnapshotUsableAsDomainValue() ) {
+			return createDomainResult( navigablePath, parentTableGroup, resultVariable, creationState );
+		}
+		// Register the table group of the embeddable, like EmbeddableResultImpl does, since
+		// nested results, such as the key of an association to an entity with an embedded id
+		// or a nested polymorphic embeddable, look it up by its navigable path
+		final var sqlAstCreationState = creationState.getSqlAstCreationState();
+		final var tableGroup = sqlAstCreationState.getFromClauseAccess().resolveTableGroup(
+				navigablePath,
+				np -> {
+					final var tableGroupJoin = createTableGroupJoin(
+							np,
+							parentTableGroup,
+							resultVariable,
+							null,
+							SqlAstJoinType.INNER,
+							true,
+							false,
+							sqlAstCreationState
+					);
+					parentTableGroup.addTableGroupJoin( tableGroupJoin );
+					return tableGroupJoin.getJoinedGroup();
+				}
+		);
+		final List<DomainResult<?>> attributeResults =
+				new ArrayList<>( embeddableMappingType.getNumberOfAttributeMappings() );
+		embeddableMappingType.forEachAttributeMapping( attributeMapping -> attributeResults.add(
+				attributeMapping.createSnapshotDomainResult(
+						navigablePath.append( attributeMapping.getAttributeName() ),
+						tableGroup,
+						null,
+						creationState
+				)
+		) );
+		//noinspection unchecked
+		return (DomainResult<T>) new EmbeddableSnapshotResult( attributeResults );
+	}
+
+	@Override
+	public boolean isSnapshotUsableAsDomainValue() {
+		// the snapshot of an aggregate or a polymorphic embeddable is its domain value,
+		// otherwise it holds the snapshots of the attributes, see createSnapshotDomainResult()
+		return embeddableMappingType.shouldSelectAggregateMapping() || embeddableMappingType.isPolymorphic();
+	}
+
+	@Override
+	public void addSnapshotToCacheKey(@Nonnull MutableCacheKeyBuilder cacheKey, @Nullable Object snapshot, @Nullable SharedSessionContractImplementor session) {
+		if ( isSnapshotUsableAsDomainValue() ) {
+			addToCacheKey( cacheKey, snapshot, session );
+		}
+		else {
+			// the snapshot holds the snapshots of the attributes, see EmbeddableSnapshotResult
+			final var state = (Object[]) snapshot;
+			final int size = embeddableMappingType.getNumberOfAttributeMappings();
+			for ( int i = 0; i < size; i++ ) {
+				embeddableMappingType.getAttributeMapping( i )
+						.addSnapshotToCacheKey( cacheKey, state == null ? null : state[i], session );
+			}
+		}
 	}
 
 	@Override

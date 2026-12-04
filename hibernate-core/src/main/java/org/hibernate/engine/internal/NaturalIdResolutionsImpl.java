@@ -470,6 +470,20 @@ public class NaturalIdResolutionsImpl implements NaturalIdResolutions, Serializa
 
 	@Override
 	public void removeSharedResolution(Object id, Object naturalId, EntityMappingType entityDescriptor, boolean delayToAfterTransactionCompletion) {
+		removeSharedResolution( id, naturalId, false, entityDescriptor, delayToAfterTransactionCompletion );
+	}
+
+	@Override
+	public void removeSharedResolutionFromSnapshot(Object id, Object naturalIdSnapshot, EntityMappingType entityDescriptor, boolean delayToAfterTransactionCompletion) {
+		removeSharedResolution( id, naturalIdSnapshot, true, entityDescriptor, delayToAfterTransactionCompletion );
+	}
+
+	private void removeSharedResolution(
+			Object id,
+			Object naturalId,
+			boolean naturalIdFromSnapshot,
+			EntityMappingType entityDescriptor,
+			boolean delayToAfterTransactionCompletion) {
 		final var naturalIdMapping = entityDescriptor.getNaturalIdMapping();
 		if ( naturalIdMapping != null ) {
 			final var cacheAccess = naturalIdMapping.getCacheAccess();
@@ -481,7 +495,10 @@ public class NaturalIdResolutionsImpl implements NaturalIdResolutions, Serializa
 
 				final var session = session();
 				final var persister = locatePersisterForKey( entityDescriptor.getEntityPersister() );
-				final Object naturalIdCacheKey = cacheAccess.generateCacheKey( naturalId, persister, session );
+				final Object naturalIdCacheKey =
+						naturalIdFromSnapshot
+								? cacheAccess.generateCacheKeyFromSnapshot( naturalId, persister, session )
+								: cacheAccess.generateCacheKey( naturalId, persister, session );
 				if ( delayToAfterTransactionCompletion ) {
 					session.asEventSource().getActionQueue().registerCallback(
 							(success, sess) -> {

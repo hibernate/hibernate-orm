@@ -50,6 +50,15 @@ public class SimpleCacheKeysFactory implements CacheKeysFactory {
 
 	@Override
 	@Nonnull
+	public Object createNaturalIdKeyFromSnapshot(
+			@Nonnull Object naturalIdSnapshot,
+			@Nonnull EntityPersister persister,
+			@Nonnull SharedSessionContractImplementor session) {
+		return NaturalIdCacheKey.fromSnapshot( naturalIdSnapshot, persister, null, session );
+	}
+
+	@Override
+	@Nonnull
 	public Object getEntityId(@Nonnull Object cacheKey) {
 		return cacheKey;
 	}

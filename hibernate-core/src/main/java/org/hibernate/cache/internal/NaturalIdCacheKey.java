@@ -36,10 +36,39 @@ public class NaturalIdCacheKey implements Serializable {
 			EntityPersister persister,
 			String entityName,
 			SharedSessionContractImplementor session) {
-		final var builder = new NaturalIdCacheKeyBuilder( entityName, session.getTenantIdentifier(), persister );
-		addTenantIdToCacheKey( session, builder );
+		final var builder = createBuilder( persister, entityName, session );
 		persister.getNaturalIdMapping().addToCacheKey( builder, naturalIdValues, session );
 		return builder.build();
+	}
+
+	/**
+	 * Create the key of a natural id held by a database snapshot of the entity,
+	 * see {@link org.hibernate.metamodel.mapping.Bindable#addSnapshotToCacheKey}.
+	 */
+	public static NaturalIdCacheKey fromSnapshot(
+			Object naturalIdSnapshot,
+			EntityPersister persister,
+			String entityName,
+			SharedSessionContractImplementor session) {
+		final var builder = createBuilder( persister, entityName, session );
+		persister.getNaturalIdMapping().addSnapshotToCacheKey( builder, naturalIdSnapshot, session );
+		return builder.build();
+	}
+
+	public static NaturalIdCacheKey fromSnapshot(
+			Object naturalIdSnapshot,
+			EntityPersister persister,
+			SharedSessionContractImplementor session) {
+		return fromSnapshot( naturalIdSnapshot, persister, persister.getRootEntityName(), session );
+	}
+
+	private static NaturalIdCacheKeyBuilder createBuilder(
+			EntityPersister persister,
+			String entityName,
+			SharedSessionContractImplementor session) {
+		final var builder = new NaturalIdCacheKeyBuilder( entityName, session.getTenantIdentifier(), persister );
+		addTenantIdToCacheKey( session, builder );
+		return builder;
 	}
 
 	private static void addTenantIdToCacheKey(SharedSessionContractImplementor session, NaturalIdCacheKeyBuilder builder) {

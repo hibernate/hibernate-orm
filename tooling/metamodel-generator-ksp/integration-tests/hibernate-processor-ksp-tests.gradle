@@ -1,0 +1,37 @@
+plugins {
+	// no local.code-quality: its Java formatting would include the KSP-generated sources
+	id "local.java-module"
+
+	alias( libs.plugins.kotlin.jvm )
+	alias( libs.plugins.kotlin.jpa )
+	alias( libs.plugins.kotlin.allopen )
+	alias( libs.plugins.ksp )
+}
+
+description = 'Kotlin entities and repositories processed by Hibernate Processor through KSP'
+
+allOpen {
+	annotations( 'jakarta.persistence.Entity', 'jakarta.persistence.MappedSuperclass', 'jakarta.persistence.Embeddable' )
+}
+
+ksp {
+	// KSP does not see the effect of compiler plugins: the processor needs to know which classes allopen opens
+	arg( 'allOpenAnnotations', 'jakarta.persistence.Entity,jakarta.persistence.MappedSuperclass,jakarta.persistence.Embeddable' )
+}
+
+dependencies {
+	ksp project( ':hibernate-processor-ksp' )
+	implementation project( ':hibernate-core' )
+	implementation libs.jakarta.data
+}
+
+// JDK 17 is a baseline (see .github/workflows/ci.yml)
+tasks.withType( JavaCompile ).configureEach {
+	options.release = 17
+}
+
+kotlin {
+	compilerOptions {
+		jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
+	}
+}

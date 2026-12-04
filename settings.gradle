@@ -158,6 +158,14 @@ include 'metamodel-generator'
 project(':metamodel-generator').projectDir = new File(rootProject.projectDir, "tooling/metamodel-generator")
 project(':metamodel-generator').name = 'hibernate-processor'
 
+include 'metamodel-generator-ksp'
+project(':metamodel-generator-ksp').projectDir = new File(rootProject.projectDir, "tooling/metamodel-generator-ksp")
+project(':metamodel-generator-ksp').name = 'hibernate-processor-ksp'
+
+include 'metamodel-generator-ksp-tests'
+project(':metamodel-generator-ksp-tests').projectDir = new File(rootProject.projectDir, "tooling/metamodel-generator-ksp/integration-tests")
+project(':metamodel-generator-ksp-tests').name = 'hibernate-processor-ksp-tests'
+
 include 'hibernate-gradle-plugin'
 project(':hibernate-gradle-plugin').projectDir = new File(rootProject.projectDir, "tooling/hibernate-gradle-plugin")
 

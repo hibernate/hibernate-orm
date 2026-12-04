@@ -80,6 +80,41 @@ Use `testAnnotationProcessor` for test sources requiring processing. Annotation 
 and enhancement have independent configuration; enabling one does not enable the other.
 The Java processor configuration shown here does not by itself configure Kotlin annotation processing.
 
+[[tooling-gradle-modelgen-ksp]]
+===== Kotlin and KSP
+
+In Kotlin projects, `org.hibernate.orm:hibernate-processor-ksp` runs <<tooling-modelgen>> as a
+https://kotlinlang.org/docs/ksp-overview.html[KSP] symbol processor, instead of through kapt.
+It generates the same Java sources kapt would, under `build/generated/ksp/main/java`.
+
+[source,kotlin,subs="attributes+"]
+----
+plugins {
+    kotlin("jvm") version "2.4.21"
+    kotlin("plugin.jpa") version "2.4.21"
+    kotlin("plugin.allopen") version "2.4.21"
+    id("com.google.devtools.ksp") version "2.3.15"
+}
+
+allOpen {
+    annotations("jakarta.persistence.Entity", "jakarta.persistence.MappedSuperclass", "jakarta.persistence.Embeddable")
+}
+
+ksp {
+    arg("allOpenAnnotations", "jakarta.persistence.Entity,jakarta.persistence.MappedSuperclass,jakarta.persistence.Embeddable")
+}
+
+dependencies {
+    ksp("org.hibernate.orm:hibernate-processor-ksp:{fullVersion}")
+}
+----
+
+All processor options are passed with `ksp { arg(...) }`. KSP processes the Kotlin sources as
+written, before compiler plugins such as `allopen` take effect, so the annotations configured for
+`allopen` (or a preset such as `plugin.spring`) must be repeated in the `allOpenAnnotations` option.
+Otherwise the signatures of generated repository implementations may not match the class files
+the Kotlin compiler produces. `persistence.xml` and `orm.xml` are not read under KSP.
+
 [[tooling-gradle-reveng]]
 ==== Reverse engineering
 

@@ -1,0 +1,18 @@
+plugins {
+	id "local.publishing-java-module"
+}
+
+description = 'Runs Hibernate Processor as a Kotlin Symbol Processor (KSP)'
+
+dependencies {
+	api project( ':hibernate-processor' )
+	compileOnly libs.ksp.api
+	compileOnly libs.kotlin.stdlib
+
+	testImplementation libs.ksp.api
+	testImplementation libs.ksp.aaEmbeddable
+	testImplementation libs.ksp.commonDeps
+	testImplementation libs.kotlin.stdlib
+	testImplementation libs.kotlinx.coroutines
+	testImplementation libs.jakarta.data
+}

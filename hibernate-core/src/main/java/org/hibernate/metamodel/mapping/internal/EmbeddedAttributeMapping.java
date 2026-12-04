@@ -9,10 +9,8 @@ import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
 import org.hibernate.AssertionFailure;
-import org.hibernate.cache.MutableCacheKeyBuilder;
 import org.hibernate.engine.FetchStyle;
 import org.hibernate.engine.FetchTiming;
-import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.metamodel.mapping.AttributeMetadata;
 import org.hibernate.metamodel.mapping.EmbeddableMappingType;
 import org.hibernate.metamodel.mapping.EmbeddableValuedModelPart;
@@ -234,7 +232,7 @@ public class EmbeddedAttributeMapping
 			TableGroup parentTableGroup,
 			String resultVariable,
 			DomainResultCreationState creationState) {
-		if ( isSnapshotUsableAsDomainValue() ) {
+		if ( embeddableMappingType.shouldSelectAggregateMapping() || embeddableMappingType.isPolymorphic() ) {
 			return createDomainResult( navigablePath, parentTableGroup, resultVariable, creationState );
 		}
 		// Register the table group of the embeddable, like EmbeddableResultImpl does, since
@@ -270,29 +268,6 @@ public class EmbeddedAttributeMapping
 		) );
 		//noinspection unchecked
 		return (DomainResult<T>) new EmbeddableSnapshotResult( attributeResults );
-	}
-
-	@Override
-	public boolean isSnapshotUsableAsDomainValue() {
-		// the snapshot of an aggregate or a polymorphic embeddable is its domain value,
-		// otherwise it holds the snapshots of the attributes, see createSnapshotDomainResult()
-		return embeddableMappingType.shouldSelectAggregateMapping() || embeddableMappingType.isPolymorphic();
-	}
-
-	@Override
-	public void addSnapshotToCacheKey(@Nonnull MutableCacheKeyBuilder cacheKey, @Nullable Object snapshot, @Nullable SharedSessionContractImplementor session) {
-		if ( isSnapshotUsableAsDomainValue() ) {
-			addToCacheKey( cacheKey, snapshot, session );
-		}
-		else {
-			// the snapshot holds the snapshots of the attributes, see EmbeddableSnapshotResult
-			final var state = (Object[]) snapshot;
-			final int size = embeddableMappingType.getNumberOfAttributeMappings();
-			for ( int i = 0; i < size; i++ ) {
-				embeddableMappingType.getAttributeMapping( i )
-						.addSnapshotToCacheKey( cacheKey, state == null ? null : state[i], session );
-			}
-		}
 	}
 
 	@Override

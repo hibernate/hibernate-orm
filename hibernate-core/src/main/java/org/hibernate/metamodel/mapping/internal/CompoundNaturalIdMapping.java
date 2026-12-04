@@ -19,8 +19,6 @@ import org.hibernate.metamodel.mapping.AttributeMapping;
 import org.hibernate.metamodel.mapping.EntityMappingType;
 import org.hibernate.metamodel.mapping.JdbcMapping;
 import org.hibernate.metamodel.mapping.MappingType;
-import org.hibernate.metamodel.mapping.ModelPart;
-import org.hibernate.metamodel.mapping.NaturalIdMapping;
 import org.hibernate.metamodel.mapping.SelectableConsumer;
 import org.hibernate.metamodel.mapping.SingularAttributeMapping;
 import org.hibernate.accessor.AccessorFactory;
@@ -30,17 +28,7 @@ import org.hibernate.property.access.spi.PropertyValueAccessor;
 import org.hibernate.spi.NavigablePath;
 import org.hibernate.sql.ast.spi.query.select.SqlSelection;
 import org.hibernate.sql.ast.spi.query.from.TableGroup;
-import org.hibernate.sql.results.graph.AssemblerCreationState;
-import org.hibernate.sql.results.graph.DomainResult;
-import org.hibernate.sql.results.graph.DomainResultAssembler;
 import org.hibernate.sql.results.graph.DomainResultCreationState;
-import org.hibernate.sql.results.graph.Fetch;
-import org.hibernate.sql.results.graph.FetchParent;
-import org.hibernate.sql.results.graph.Fetchable;
-import org.hibernate.sql.results.graph.FetchableContainer;
-import org.hibernate.sql.results.graph.Initializer;
-import org.hibernate.sql.results.graph.InitializerParent;
-import org.hibernate.sql.results.jdbc.spi.RowProcessingState;
 import org.hibernate.type.descriptor.java.JavaType;
 
 import java.lang.reflect.Method;
@@ -50,7 +38,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.BiConsumer;
-import java.util.function.Consumer;
 import java.util.function.Function;
 
 import static org.hibernate.internal.util.NullnessUtil.castNonNull;
@@ -62,18 +49,13 @@ import static java.util.Collections.emptyMap;
 /**
  * Multi-attribute NaturalIdMapping implementation
  */
-public class CompoundNaturalIdMapping extends AbstractNaturalIdMapping implements MappingType, FetchableContainer {
+public class CompoundNaturalIdMapping extends AbstractNaturalIdMapping implements MappingType {
 
 	private final List<SingularAttributeMapping> attributes;
 	private final ValueNormalizer valueNormalizer;
 
 	@SuppressWarnings("NullAway.Init") // Assigned during mapping model initialization.
 	private List<JdbcMapping> jdbcMappings;
-	/*
-		This value is used to determine the size of the array used to create the ImmutableFetchList (see org.hibernate.sql.results.graph.internal.ImmutableFetchList#Builder)
-		The Fetch is inserted into the array at a position corresponding to its Fetchable key value.
-	 */
-	private final int maxFetchableKeyIndex;
 
 	private final SessionFactoryImplementor sessionFactory;
 
@@ -85,14 +67,6 @@ public class CompoundNaturalIdMapping extends AbstractNaturalIdMapping implement
 		super( declaringType, isMutable( attributes ) );
 		this.valueNormalizer = createValueNormalizer( naturalIdClass, attributes, creationProcess );
 		this.attributes = attributes;
-
-		int maxIndex = 0;
-		for ( var attribute : attributes ) {
-			if ( attribute.getFetchableKey() > maxIndex ) {
-				maxIndex = attribute.getFetchableKey();
-			}
-		}
-		this.maxFetchableKeyIndex = maxIndex + 1;
 
 		creationProcess.registerInitializationCallback(
 				"Determine compound natural-id JDBC mappings ( " + declaringType.getEntityName() + ")",
@@ -317,29 +291,6 @@ public class CompoundNaturalIdMapping extends AbstractNaturalIdMapping implement
 	// ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 	// ModelPart
 
-	@Nonnull
-	@Override
-	public <T> DomainResult<T> createDomainResult(@Nonnull NavigablePath navigablePath, @Nonnull TableGroup tableGroup, @Nullable String resultVariable, @Nonnull DomainResultCreationState creationState) {
-		assert navigablePath.getLocalName().equals( NaturalIdMapping.PART_NAME );
-
-		final var objectArrayJavaType =
-				creationState.getSqlAstCreationState().getCreationContext()
-						.getTypeConfiguration().getJavaTypeRegistry()
-						.resolveDescriptor( Object[].class );
-
-		// register the table group under `...{natural-id}` as well
-		creationState.getSqlAstCreationState().getFromClauseAccess()
-				.resolveTableGroup( navigablePath, np -> tableGroup );
-
-		return (DomainResult<T>) new DomainResultImpl(
-				navigablePath,
-				this,
-				objectArrayJavaType,
-				resultVariable,
-				creationState
-		);
-	}
-
 	@Override
 	public void applySqlSelections(@Nonnull NavigablePath navigablePath, @Nonnull TableGroup tableGroup, @Nonnull DomainResultCreationState creationState) {
 		for ( int i = 0; i < attributes.size(); i++ ) {
@@ -459,24 +410,6 @@ public class CompoundNaturalIdMapping extends AbstractNaturalIdMapping implement
 	}
 
 	@Override
-	public void addSnapshotToCacheKey(@Nonnull MutableCacheKeyBuilder cacheKey, @Nullable Object snapshot, @Nullable SharedSessionContractImplementor session) {
-		if ( snapshot == null ) {
-			for ( int i = 0; i < attributes.size(); i++ ) {
-				attributes.get( i ).addSnapshotToCacheKey( cacheKey, null, session );
-			}
-		}
-		else if ( snapshot instanceof Object[] values ) {
-			assert values.length == attributes.size();
-			for ( int i = 0; i < attributes.size(); i++ ) {
-				attributes.get( i ).addSnapshotToCacheKey( cacheKey, values[i], session );
-			}
-		}
-		else {
-			throw new AssertionFailure( "Unexpected snapshot" );
-		}
-	}
-
-	@Override
 	public <X, Y> int forEachDisassembledJdbcValue(
 			@Nullable Object value,
 			int offset,
@@ -544,185 +477,6 @@ public class CompoundNaturalIdMapping extends AbstractNaturalIdMapping implement
 			throw new AssertionFailure( "Unexpected value" );
 		}
 		return span;
-	}
-
-	@Override
-	public int getNumberOfFetchables() {
-		return attributes.size();
-	}
-
-	@Override
-	public Fetchable getFetchable(int position) {
-		return attributes.get( position );
-	}
-
-	@Nullable
-	@Override
-	public ModelPart findSubPart(@Nonnull String name, @Nullable EntityMappingType treatTargetType) {
-		for ( int i = 0; i < attributes.size(); i++ ) {
-			if ( name.equals( attributes.get( i ).getAttributeName() ) ) {
-				return attributes.get( i );
-			}
-		}
-		return null;
-	}
-
-	@Override
-	public void forEachSubPart(@Nonnull IndexedConsumer<ModelPart> consumer, @Nullable EntityMappingType treatTarget) {
-		for ( int i = 0; i < attributes.size(); i++ ) {
-			consumer.accept( i, attributes.get( i ) );
-		}
-	}
-
-	@Override
-	public void visitSubParts(@Nonnull Consumer<ModelPart> consumer, @Nullable EntityMappingType treatTargetType) {
-		attributes.forEach( consumer );
-	}
-
-	@Override
-	public int getNumberOfFetchableKeys() {
-		return maxFetchableKeyIndex;
-	}
-
-	public static class DomainResultImpl implements DomainResult<Object[]>, FetchParent {
-		private final NavigablePath navigablePath;
-		private final CompoundNaturalIdMapping naturalIdMapping;
-		private final JavaType<Object[]> arrayJtd;
-
-		private final org.hibernate.sql.results.graph.FetchList fetches;
-		private final boolean hasJoinFetches;
-		private final boolean containsCollectionFetches;
-
-		@Nullable private final String resultVariable;
-
-		public DomainResultImpl(
-				NavigablePath navigablePath,
-				CompoundNaturalIdMapping naturalIdMapping,
-				JavaType<Object[]> arrayJtd,
-				@Nullable String resultVariable,
-				DomainResultCreationState creationState) {
-			this.navigablePath = navigablePath;
-			this.naturalIdMapping = naturalIdMapping;
-			this.arrayJtd = arrayJtd;
-			this.resultVariable = resultVariable;
-			this.fetches = creationState.visitFetches( this );
-			this.hasJoinFetches = this.fetches.hasJoinFetches();
-			this.containsCollectionFetches = this.fetches.containsCollectionFetches();
-		}
-
-		// ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-		// DomainResult
-
-		@Nullable
-	@Override
-		public String getResultVariable() {
-			return resultVariable;
-		}
-
-		@Override
-		public DomainResultAssembler<Object[]> createResultAssembler(
-				InitializerParent<?> parent,
-				AssemblerCreationState creationState) {
-			return new AssemblerImpl( fetches, arrayJtd, creationState );
-		}
-
-		@Override
-		public JavaType<Object[]> getResultJavaType() {
-			return arrayJtd;
-		}
-
-
-		// ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-		// FetchParent
-
-		@Override
-		public Initializer<?> createInitializer(InitializerParent<?> parent, AssemblerCreationState creationState) {
-			throw new UnsupportedOperationException( "Compound natural id mappings should not use an initializer" );
-		}
-
-		@Override
-		public FetchableContainer getReferencedMappingContainer() {
-			return getReferencedMappingType();
-		}
-
-		@Override
-		public FetchableContainer getReferencedMappingType() {
-			return naturalIdMapping;
-		}
-
-		@Override
-		public NavigablePath getNavigablePath() {
-			return navigablePath;
-		}
-
-		@Override
-		public org.hibernate.sql.results.graph.FetchList getFetches() {
-			return fetches;
-		}
-
-		@Override
-		public Fetch findFetch(Fetchable fetchable) {
-			assert fetchable != null;
-			return fetches.get( fetchable );
-		}
-
-		@Override
-		public boolean hasJoinFetches() {
-			return hasJoinFetches;
-		}
-
-		@Override
-		public boolean containsCollectionFetches() {
-			return containsCollectionFetches;
-		}
-	}
-
-	private static class AssemblerImpl implements DomainResultAssembler<Object[]> {
-		private final JavaType<Object[]> jtd;
-		private final DomainResultAssembler<?>[] subAssemblers;
-
-		private AssemblerImpl(org.hibernate.sql.results.graph.FetchList fetches, JavaType<Object[]> jtd, AssemblerCreationState creationState) {
-			this.jtd = jtd;
-			this.subAssemblers = new DomainResultAssembler[fetches.size()];
-			int i = 0;
-			for ( Fetch fetch : fetches ) {
-				subAssemblers[i++] = fetch.createAssembler( null, creationState );
-			}
-		}
-
-		@Nonnull
-	@Override
-		public Object[] assemble(RowProcessingState rowProcessingState) {
-			final var result = new Object[subAssemblers.length];
-			for ( int i = 0; i < subAssemblers.length; i++ ) {
-				result[i] = subAssemblers[i].assemble( rowProcessingState );
-			}
-			return result;
-		}
-
-		@Override
-		public void resolveState(RowProcessingState rowProcessingState) {
-			for ( var subAssembler : subAssemblers ) {
-				subAssembler.resolveState( rowProcessingState );
-			}
-		}
-
-		@Override
-		public <X> void forEachResultAssembler(BiConsumer<Initializer<?>, X> consumer, X arg) {
-			for ( var subAssembler : subAssemblers ) {
-				final var initializer = subAssembler.getInitializer();
-				// In case of natural id mapping selection every initializer is a "result initializer",
-				// regardless of what Initializer#isResultInitializer reports
-				if ( initializer != null ) {
-					consumer.accept( initializer, arg );
-				}
-			}
-		}
-
-		@Override
-		public JavaType<Object[]> getAssembledJavaType() {
-			return jtd;
-		}
 	}
 
 	interface ValueNormalizer {

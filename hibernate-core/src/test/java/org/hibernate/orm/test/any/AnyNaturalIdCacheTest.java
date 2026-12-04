@@ -32,8 +32,8 @@ import jakarta.persistence.Table;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * The natural-ID cache key of a reattached entity is built from its database snapshot,
- * also when the natural ID is an embeddable holding an {@link Any @Any}.
+ * Removing a detached entity invalidates its natural-ID cache entry, also when the
+ * natural ID is an embeddable holding an {@link Any @Any}.
  */
 @ServiceRegistry(settings = @Setting(name = AvailableSettings.USE_SECOND_LEVEL_CACHE, value = "true"))
 @DomainModel(
@@ -183,19 +183,19 @@ public class AnyNaturalIdCacheTest {
 		final EntityPersister persister = persister( session, entity.getClass() );
 		final var naturalIdMapping = persister.requireNaturalIdMapping();
 		final Object naturalId = naturalIdMapping.extractNaturalIdFromEntity( entity );
-		final Object naturalIdSnapshot = naturalIdMapping.extractNaturalIdFromEntityState(
-				session.getPersistenceContextInternal().getDatabaseSnapshot( id, persister )
-		);
+		final var persistenceContext = session.getPersistenceContextInternal();
+		persistenceContext.getNaturalIdResolutions().removeLocalResolution( id, naturalId, persister );
+		final Object naturalIdSnapshot = persistenceContext.getNaturalIdSnapshot( id, persister );
 
 		final Object defaultKey = DefaultCacheKeysFactory.staticCreateNaturalIdKey( naturalId, persister, session );
 		final Object defaultSnapshotKey =
-				DefaultCacheKeysFactory.staticCreateNaturalIdKeyFromSnapshot( naturalIdSnapshot, persister, session );
+				DefaultCacheKeysFactory.staticCreateNaturalIdKey( naturalIdSnapshot, persister, session );
 		assertThat( defaultSnapshotKey ).isEqualTo( defaultKey );
 		assertThat( defaultSnapshotKey.hashCode() ).isEqualTo( defaultKey.hashCode() );
 
 		final Object simpleKey = SimpleCacheKeysFactory.INSTANCE.createNaturalIdKey( naturalId, persister, session );
 		final Object simpleSnapshotKey =
-				SimpleCacheKeysFactory.INSTANCE.createNaturalIdKeyFromSnapshot( naturalIdSnapshot, persister, session );
+				SimpleCacheKeysFactory.INSTANCE.createNaturalIdKey( naturalIdSnapshot, persister, session );
 		assertThat( simpleSnapshotKey ).isEqualTo( simpleKey );
 		assertThat( simpleSnapshotKey.hashCode() ).isEqualTo( simpleKey.hashCode() );
 	}

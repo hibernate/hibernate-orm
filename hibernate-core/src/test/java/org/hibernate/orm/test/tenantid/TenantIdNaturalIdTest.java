@@ -34,7 +34,6 @@ import static org.hibernate.binder.internal.TenantIdBinder.FILTER_NAME;
 import static org.hibernate.binder.internal.TenantIdBinder.PARAMETER_NAME;
 import static org.hibernate.cfg.MultiTenancySettings.MULTI_TENANT_IDENTIFIER_RESOLVER;
 import static org.hibernate.cfg.MultiTenancySettings.MULTI_TENANT_RLS_ENABLED;
-import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -157,7 +156,9 @@ class TenantIdNaturalIdTest {
 				assertNull( session.bySimpleNaturalId( MutableItem.class ).getReference( "secret" ) );
 			}
 			else {
-				assertArrayEquals( new Object[] { "secret" }, (Object[]) snapshot );
+				assertEquals( "secret", snapshot );
+				assertEquals( "secret", context.getNaturalIdResolutions().findCachedNaturalIdById( 1L, persister ) );
+				assertEquals( "secret", context.getNaturalIdSnapshot( 1L, persister ) );
 			}
 		} );
 	}

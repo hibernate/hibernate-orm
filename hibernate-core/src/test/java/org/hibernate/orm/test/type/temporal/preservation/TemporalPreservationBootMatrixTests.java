@@ -70,8 +70,9 @@ class TemporalPreservationBootMatrixTests {
 
 	/// Direct JDBC access alone assesses and rejects nothing. For the types
 	/// without an offset or a zone it selects the same JDBC types and column
-	/// types as temporal preservation does; for the others, temporal
-	/// preservation may add a second column, which direct JDBC access never does.
+	/// types as temporal preservation does, except for dialect-specific
+	/// preservation carriers. For types with an offset or zone, preservation
+	/// may add a second column, which direct JDBC access never does.
 	@Test
 	@DisabledIfSystemProperty(
 			named = "hibernate.type.temporal_preservation",
@@ -89,6 +90,12 @@ class TemporalPreservationBootMatrixTests {
 		assertThat( direct ).allSatisfy( cell -> assertThat( cell.jdbcType() ).doesNotContain( "+" ) );
 		for ( int i = 0; i < direct.size(); i++ ) {
 			final String javaClass = direct.get( i ).javaClass();
+			if ( javaClass.equals( "LocalDateTime" ) && direct.get( i ).dialect().equals( "DB2Dialect" ) ) {
+				assertThat( direct.get( i ).jdbcType() ).isEqualTo( "TimestampJdbcType" );
+				assertThat( preserving.get( i ).jdbcType() ).isEqualTo( "DB2LocalDateTimeAsTextJdbcType" );
+				assertThat( direct.get( i ).columnType() ).isEqualTo( preserving.get( i ).columnType() );
+				continue;
+			}
 			// where the offset or zone is stored is decided differently with preservation enabled
 			// and a LocalTime on Oracle is exchanged with the driver differently
 			if ( !javaClass.equals( "OffsetTime" )

@@ -715,6 +715,12 @@ public class MySQLDialect extends Dialect implements CurrentTemporalSupport, Tem
 		functionFactory.format_dateFormat();
 		functionFactory.makedateMaketime();
 		functionFactory.localtimeLocaltimestamp();
+		// The generic registration uses bare localtimestamp, whose precision is
+		// only seconds on MySQL. Database-generated versions need microseconds.
+		functionRegistry.patternDescriptorBuilder( "local_datetime", getCurrentTemporalSupport().currentLocalTimestamp() )
+				.setInvariantType( basicTypeRegistry.resolve( StandardBasicTypes.LOCAL_DATE_TIME ) )
+				.setExactArgumentCount( 0 )
+				.register();
 
 		// pi() produces a value with 7 digits unless we're explicit
 		functionRegistry.patternDescriptorBuilder( "pi", "cast(pi() as double)" )

@@ -1077,7 +1077,6 @@ It autimatically _flattens_ the collection.
 |===
 | Function | Applies to | Purpose | JPA standard
 
-| `size()` | Any collection | The size of a collection | ✔
 | `element()` | Any collection | The element of a set or list | ✖
 | `index()` | Lists | The index of a list element | ✔
 | `key()` | Maps | The key of a map entry | ✔
@@ -1093,6 +1092,7 @@ They're interpreted as referring to the collection as a whole.
 |===
 | Function | Applies to | Purpose | JPA standard
 
+| `size()` | Any collection | The size of a collection | ✔
 | `elements()` | Any collection | The elements of a set or list, collectively | ✖
 | `indices()` | Lists | The indexes of a list, collectively | ✖
 | `keys()` | Maps | The keys of a map, collectively | ✖
@@ -1128,7 +1128,7 @@ This query has an implicit subquery:
 select title from Book where 'hibernate' in elements(tags)
 ----
 
-NOTE: It never makes sense to apply the functions `elements()`, `indices()`, `keys()`, or `values()` to an identification variable or single-valued path expression.
+NOTE: It never makes sense to apply the functions `size()`, `elements()`, `indices()`, `keys()`, or `values()` to an identification variable or single-valued path expression.
 These functions must be applied to a reference to a many-valued path expression.
 
 [discrete]

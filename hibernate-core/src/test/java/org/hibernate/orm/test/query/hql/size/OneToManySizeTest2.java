@@ -31,32 +31,32 @@ public class OneToManySizeTest2 {
 		scope.inTransaction(
 				(session) -> {
 					List<Teacher> teachers = session.createQuery(
-							"select distinct teacher from Teacher teacher join teacher.students students where size(students) > 2",
+							"select distinct teacher from Teacher teacher join teacher.students students where size(teacher.students) > 2",
 							Teacher.class
 					).getResultList();
 					assertEquals( 0, teachers.size() );
 
 					teachers = session.createQuery(
-							"select distinct teacher from Teacher teacher join teacher.students students where size(students) > 1",
+							"select distinct teacher from Teacher teacher join teacher.students students where size(teacher.students) > 1",
 							Teacher.class
 					).getResultList();
 					assertEquals( 1, teachers.size() );
 
 					teachers = session.createQuery(
-							"select distinct teacher from Teacher teacher join teacher.students students where size(students) > 0",
+							"select distinct teacher from Teacher teacher join teacher.students students where size(teacher.students) > 0",
 							Teacher.class
 					).getResultList();
 					assertEquals( 2, teachers.size() );
 
 					teachers = session.createQuery(
-							"select distinct teacher from Teacher teacher join teacher.students students where size(students) > -1",
+							"select distinct teacher from Teacher teacher join teacher.students students where size(teacher.students) > -1",
 							Teacher.class
 					).getResultList();
 					assertEquals( 2, teachers.size() );
 
 					// Using "left join" includes the teacher with no students in the results.
 					teachers = session.createQuery(
-							"select distinct teacher from Teacher teacher left join teacher.students students where size(students) > -1",
+							"select distinct teacher from Teacher teacher left join teacher.students students where size(teacher.students) > -1",
 							Teacher.class
 					).getResultList();
 					assertEquals( 3, teachers.size() );
@@ -69,20 +69,20 @@ public class OneToManySizeTest2 {
 		scope.inTransaction(
 				(session) -> {
 					List<Teacher> teachers = session.createQuery(
-							"select distinct teacher from Teacher teacher left join fetch teacher.students join teacher.students students where size(students) > 2",
+							"select distinct teacher from Teacher teacher left join fetch teacher.students join teacher.students students where size(teacher.students) > 2",
 							Teacher.class
 					).getResultList();
 					assertEquals( 0, teachers.size() );
 
 					teachers = session.createQuery(
-							"select distinct teacher from Teacher teacher left join fetch teacher.students join teacher.students students where size(students) > 1",
+							"select distinct teacher from Teacher teacher left join fetch teacher.students join teacher.students students where size(teacher.students) > 1",
 							Teacher.class
 					).getResultList();
 					assertEquals( 1, teachers.size() );
 					assertTrue( Hibernate.isInitialized( teachers.get( 0 ).getStudents() ) );
 
 					teachers = session.createQuery(
-							"select distinct teacher from Teacher teacher left join fetch teacher.students join teacher.students students where size(students) > 0",
+							"select distinct teacher from Teacher teacher left join fetch teacher.students join teacher.students students where size(teacher.students) > 0",
 							Teacher.class
 					).getResultList();
 					assertEquals( 2, teachers.size() );
@@ -91,7 +91,7 @@ public class OneToManySizeTest2 {
 
 					// Using "join" (instead of "left join") removes the teacher with no students from the results.
 					teachers = session.createQuery(
-							"select distinct teacher from Teacher teacher left join fetch teacher.students join teacher.students students where size(students) > -1",
+							"select distinct teacher from Teacher teacher left join fetch teacher.students join teacher.students students where size(teacher.students) > -1",
 							Teacher.class
 					).getResultList();
 					assertEquals( 2, teachers.size() );
@@ -100,7 +100,7 @@ public class OneToManySizeTest2 {
 
 					// Using "left join" includes the teacher with no students in the results.
 					teachers = session.createQuery(
-							"select distinct teacher from Teacher teacher left join fetch teacher.students left join teacher.students students where size(students) > -1",
+							"select distinct teacher from Teacher teacher left join fetch teacher.students left join teacher.students students where size(teacher.students) > -1",
 							Teacher.class
 					).getResultList();
 					assertEquals( 3, teachers.size() );

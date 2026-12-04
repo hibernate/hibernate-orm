@@ -34,7 +34,7 @@ public class SizeAttributeReferenceTest {
 	public void controlGroup(SessionFactoryScope scope) {
 		scope.inTransaction(
 				session -> {
-					session.createQuery( "from EntityWithAttributeNamedSize e join e.children c where size(c) > 1",
+					session.createQuery( "from EntityWithAttributeNamedSize e join e.children c where size(e.children) > 1",
 							EntityWithAttributeNamedSize.class ).list();
 				}
 		);

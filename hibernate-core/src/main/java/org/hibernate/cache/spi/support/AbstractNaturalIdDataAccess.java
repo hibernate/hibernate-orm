@@ -37,15 +37,6 @@ public abstract class AbstractNaturalIdDataAccess extends AbstractCachedDomainDa
 
 	@Override
 	@Nonnull
-	public Object generateCacheKeyFromSnapshot(
-			@Nonnull Object naturalIdSnapshot,
-			@Nonnull EntityPersister persister,
-			@Nonnull SharedSessionContractImplementor session) {
-		return keysFactory.createNaturalIdKeyFromSnapshot( naturalIdSnapshot, persister, session );
-	}
-
-	@Override
-	@Nonnull
 	public Object getNaturalIdValues(@Nonnull Object cacheKey) {
 		return keysFactory.getNaturalIdValues( cacheKey );
 	}

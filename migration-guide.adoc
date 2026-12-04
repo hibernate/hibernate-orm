@@ -84,14 +84,6 @@ An audit row of an entity is no longer written from the state of an entity insta
 `SharedSessionContractImplementor.getCurrentChangesetContext()`, `ChangelogSupplier.ChangesetContext`, `ChangelogSupplier.generateContext()`, and `ChangelogSupplier.registerLegacyContext()` have been removed; use `getCurrentChangesetIdentifier()` to obtain the changeset identifier.
 `ChangelogSupplier.generateIdentifier()` registers the changelog with the transaction's `AuditWorkQueue`.
 
-[[natural-id-snapshot-cache-key-spi]]
-=== Natural-id cache keys built from a database snapshot
-
-When a detached entity with a mutable natural id is reattached, the cache key of the natural id it has in the database is built from a database snapshot of the entity.
-The snapshot of an embeddable or an `@Any` attribute is not its domain value, so it is added to the key by the new `Bindable.addSnapshotToCacheKey()`, and the key is created by the new `NaturalIdDataAccess.generateCacheKeyFromSnapshot()` and `CacheKeysFactory.createNaturalIdKeyFromSnapshot()`.
-These methods delegate to `generateCacheKey()` and `createNaturalIdKey()` by default, which only works for natural ids whose snapshot is their domain value.
-Custom implementations of `CacheKeysFactory` and `NaturalIdDataAccess` which do not extend `DefaultCacheKeysFactory`, `SimpleCacheKeysFactory` or `AbstractNaturalIdDataAccess` should implement them, using `NaturalIdCacheKey.fromSnapshot()` or `Bindable.addSnapshotToCacheKey()`.
-
 // ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 // Changes in Behavior
 // ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

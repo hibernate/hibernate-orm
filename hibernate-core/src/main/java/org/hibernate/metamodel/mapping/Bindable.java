@@ -86,27 +86,6 @@ public interface Bindable extends JdbcMappingContainer {
 	void addToCacheKey(@Nonnull MutableCacheKeyBuilder cacheKey, @Nullable Object value, @Nullable SharedSessionContractImplementor session);
 
 	/**
-	 * Add to the MutableCacheKey the values of a database snapshot of this part, which is the representation
-	 * produced by {@link org.hibernate.sql.results.graph.DatabaseSnapshotContributor#createSnapshotDomainResult}.
-	 * For a {@link NaturalIdMapping}, it is the natural id which
-	 * {@link NaturalIdMapping#extractNaturalIdFromEntityState} extracts from a database snapshot of the entity.
-	 * The values and the hashCode added are the same as {@link #addToCacheKey} adds for the equivalent domain
-	 * value, and no associated entity is loaded.
-	 * <p>
-	 * By default, the snapshot is handled as a domain value, which works for the parts whose snapshot
-	 * holds the domain value, and for those whose {@code addToCacheKey} also accepts their snapshot.
-	 *
-	 * @param cacheKey the MutableCacheKey used to add the disassembled value and the hashCode
-	 * @param snapshot the database snapshot of the value
-	 * @param session the SharedSessionContractImplementor
-	 *
-	 * @since 8.1
-	 */
-	default void addSnapshotToCacheKey(@Nonnull MutableCacheKeyBuilder cacheKey, @Nullable Object snapshot, @Nullable SharedSessionContractImplementor session) {
-		addToCacheKey( cacheKey, snapshot, session );
-	}
-
-	/**
 	 * Visit each constituent JDBC value over the result from {@link #disassemble}.
 	 * <p>
 	 * Given the example in {@link #disassemble}, this results in the consumer being

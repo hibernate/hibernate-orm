@@ -1,6 +1,6 @@
 package org.hibernate.orm.test.any;
 
-import java.util.concurrent.atomic.AtomicInteger;
+import java.io.Serializable;
 
 import org.hibernate.cache.internal.DefaultCacheKeysFactory;
 import org.hibernate.cache.spi.CacheKeysFactory;
@@ -25,9 +25,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * A custom {@link CacheKeysFactory} creates the natural-ID cache key of a reattached entity
- * from its database snapshot, when the natural ID is an embeddable holding an {@code @Any}.
- * Uses {@code nonstrict-read-write}, whose natural-ID access inherits the snapshot key from
- * {@link org.hibernate.cache.spi.support.AbstractNaturalIdDataAccess}.
+ * from its domain value, when the natural ID is an embeddable holding an {@code @Any}.
+ * Uses {@code nonstrict-read-write} to exercise {@link org.hibernate.cache.spi.support.AbstractNaturalIdDataAccess}.
  */
 @ServiceRegistry(settings = {
 		@Setting(name = AvailableSettings.USE_SECOND_LEVEL_CACHE, value = "true"),
@@ -81,10 +80,8 @@ public class AnyNaturalIdCustomCacheKeysFactoryTest {
 		changedKey.target = detached.key.target;
 		detached.key = changedKey;
 
-		CustomCacheKeysFactory.SNAPSHOT_KEYS.set( 0 );
 		scope.inTransaction( session -> session.remove( detached ) );
 
-		assertThat( CustomCacheKeysFactory.SNAPSHOT_KEYS.get() ).isPositive();
 		scope.inTransaction( session -> {
 			assertThat( session.find( AnyNaturalIdCacheTest.Owner.class, 1L ) ).isNull();
 			assertThat( cachedId( session, persister, keyInDatabase ) ).isNull();
@@ -105,9 +102,9 @@ public class AnyNaturalIdCustomCacheKeysFactoryTest {
 		}
 	}
 
-	public static class CustomCacheKeysFactory implements CacheKeysFactory {
-		static final AtomicInteger SNAPSHOT_KEYS = new AtomicInteger();
+	private record CustomKey(Object value) implements Serializable {}
 
+	public static class CustomCacheKeysFactory implements CacheKeysFactory {
 		@Override
 		public Object createCollectionKey(
 				Object id,
@@ -131,16 +128,8 @@ public class AnyNaturalIdCustomCacheKeysFactoryTest {
 				Object naturalIdValues,
 				EntityPersister persister,
 				SharedSessionContractImplementor session) {
-			return DefaultCacheKeysFactory.staticCreateNaturalIdKey( naturalIdValues, persister, session );
-		}
-
-		@Override
-		public Object createNaturalIdKeyFromSnapshot(
-				Object naturalIdSnapshot,
-				EntityPersister persister,
-				SharedSessionContractImplementor session) {
-			SNAPSHOT_KEYS.incrementAndGet();
-			return DefaultCacheKeysFactory.staticCreateNaturalIdKeyFromSnapshot( naturalIdSnapshot, persister, session );
+			assertThat( naturalIdValues ).isInstanceOf( AnyNaturalIdCacheTest.OwnerKey.class );
+			return new CustomKey( DefaultCacheKeysFactory.staticCreateNaturalIdKey( naturalIdValues, persister, session ) );
 		}
 
 		@Override
@@ -155,7 +144,7 @@ public class AnyNaturalIdCustomCacheKeysFactoryTest {
 
 		@Override
 		public Object getNaturalIdValues(Object cacheKey) {
-			return DefaultCacheKeysFactory.INSTANCE.getNaturalIdValues( cacheKey );
+			return DefaultCacheKeysFactory.INSTANCE.getNaturalIdValues( ( (CustomKey) cacheKey ).value() );
 		}
 	}
 }

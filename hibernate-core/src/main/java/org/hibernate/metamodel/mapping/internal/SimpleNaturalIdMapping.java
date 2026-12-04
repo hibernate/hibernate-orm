@@ -30,7 +30,6 @@ import org.hibernate.metamodel.mapping.SingularAttributeMapping;
 import org.hibernate.spi.NavigablePath;
 import org.hibernate.sql.ast.spi.query.select.SqlSelection;
 import org.hibernate.sql.ast.spi.query.from.TableGroup;
-import org.hibernate.sql.results.graph.DomainResult;
 import org.hibernate.sql.results.graph.DomainResultCreationState;
 import org.hibernate.type.descriptor.java.JavaType;
 
@@ -198,16 +197,6 @@ public class SimpleNaturalIdMapping extends AbstractNaturalIdMapping
 		return attribute.getJavaType();
 	}
 
-	@Nonnull
-	@Override
-	public <T> DomainResult<T> createDomainResult(
-			@Nonnull NavigablePath navigablePath,
-			@Nonnull TableGroup tableGroup,
-			@Nullable String resultVariable,
-			@Nonnull DomainResultCreationState creationState) {
-		return attribute.createDomainResult( navigablePath, tableGroup, resultVariable, creationState );
-	}
-
 	@Override
 	public void applySqlSelections(
 			@Nonnull NavigablePath navigablePath,
@@ -267,11 +256,6 @@ public class SimpleNaturalIdMapping extends AbstractNaturalIdMapping
 	@Override
 	public void addToCacheKey(@Nonnull MutableCacheKeyBuilder cacheKey, @Nullable Object value, @Nullable SharedSessionContractImplementor session) {
 		attribute.addToCacheKey( cacheKey, value, session );
-	}
-
-	@Override
-	public void addSnapshotToCacheKey(@Nonnull MutableCacheKeyBuilder cacheKey, @Nullable Object snapshot, @Nullable SharedSessionContractImplementor session) {
-		attribute.addSnapshotToCacheKey( cacheKey, snapshot, session );
 	}
 
 	@Override

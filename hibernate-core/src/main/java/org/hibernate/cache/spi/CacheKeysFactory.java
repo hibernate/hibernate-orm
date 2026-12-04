@@ -34,27 +34,6 @@ public interface CacheKeysFactory {
 			@Nonnull EntityPersister persister,
 			@Nonnull SharedSessionContractImplementor session);
 
-	/**
-	 * Create the key of a natural id held by a database snapshot of the entity, as
-	 * {@link #createNaturalIdKey} does for the natural id held by the entity. The key
-	 * must be equal to the one {@code createNaturalIdKey} creates for the same natural id.
-	 * <p>
-	 * By default, this delegates to {@code createNaturalIdKey}, which only works for natural
-	 * ids whose database snapshot holds their domain value. A factory which creates keys
-	 * with {@link org.hibernate.metamodel.mapping.Bindable#addToCacheKey} should override it
-	 * and use {@link org.hibernate.metamodel.mapping.Bindable#addSnapshotToCacheKey}.
-	 *
-	 * @param naturalIdSnapshot the natural id held by a database snapshot
-	 * @since 8.1
-	 */
-	@Nonnull
-	default Object createNaturalIdKeyFromSnapshot(
-			@Nonnull Object naturalIdSnapshot,
-			@Nonnull EntityPersister persister,
-			@Nonnull SharedSessionContractImplementor session) {
-		return createNaturalIdKey( naturalIdSnapshot, persister, session );
-	}
-
 	@Nonnull
 	Object getEntityId(@Nonnull Object cacheKey);
 

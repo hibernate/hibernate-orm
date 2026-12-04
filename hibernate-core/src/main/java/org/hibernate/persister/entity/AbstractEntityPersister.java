@@ -5100,12 +5100,11 @@ public abstract class AbstractEntityPersister
 				final var naturalIdResolutions = persistenceContext.getNaturalIdResolutions();
 				final Object id = castNonNull( getIdentifier( entity, session ) );
 
-				// for reattachment of mutable natural-ids, we absolutely positively have to grab the snapshot from the
-				// database, because we have no other way to know if the state changed while detached.
-				final Object[] entitySnapshot = persistenceContext.getDatabaseSnapshot( id, this );
-				final Object naturalIdSnapshot = naturalIdMapping.extractNaturalIdFromEntityState( entitySnapshot );
-
-				naturalIdResolutions.removeSharedResolutionFromSnapshot( id, naturalIdSnapshot, this, false );
+				if ( naturalIdMapping.getCacheAccess() != null ) {
+					// The natural id may have changed while detached, so evict the database value.
+					final Object naturalIdSnapshot = persistenceContext.getNaturalIdSnapshot( id, this );
+					naturalIdResolutions.removeSharedResolution( id, naturalIdSnapshot, this, false );
+				}
 				final Object naturalId = naturalIdMapping.extractNaturalIdFromEntity( entity );
 				naturalIdResolutions.manageLocalResolution( id, naturalId, this, CachedNaturalIdValueSource.UPDATE );
 			}

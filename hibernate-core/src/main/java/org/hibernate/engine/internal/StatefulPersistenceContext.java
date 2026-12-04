@@ -360,7 +360,7 @@ class StatefulPersistenceContext implements PersistenceContext {
 			return cachedValue;
 		}
 		// check to see if the natural id is mutable/immutable
-		else if ( persister.hasImmutableNaturalId() || !isNaturalIdSnapshotUsableAsDomainValue( persister ) ) {
+		else if ( persister.hasImmutableNaturalId() || !hasOnlyBasicNaturalIdAttributes( persister ) ) {
 			// an immutable natural-id is not retrieved during a normal database-snapshot operation,
 			// and the database snapshot of some natural ids does not hold their domain value, which
 			// the cached resolutions hold, so it must not be returned or cached in their place
@@ -371,25 +371,22 @@ class StatefulPersistenceContext implements PersistenceContext {
 		else {
 			// for a mutable natural id there is a likelihood that the information will already be
 			// snapshot-cached.
-			final int[] props = persister.getNaturalIdentifierProperties();
 			final Object[] entitySnapshot = getDatabaseSnapshot( id, persister );
 			if ( entitySnapshot == NO_ROW || entitySnapshot == null ) {
 				return null;
 			}
 			else {
-				final Object[] naturalIdSnapshotSubSet = new Object[ props.length ];
-				for ( int i = 0; i < props.length; i++ ) {
-					naturalIdSnapshotSubSet[i] = entitySnapshot[ props[i] ];
-				}
-				naturalIdResolutions.cacheResolutionFromLoad( id, naturalIdSnapshotSubSet, persister );
-				return naturalIdSnapshotSubSet;
+				final Object naturalIdSnapshot =
+						persister.requireNaturalIdMapping().extractNaturalIdFromEntityState( entitySnapshot );
+				naturalIdResolutions.cacheResolutionFromLoad( id, naturalIdSnapshot, persister );
+				return naturalIdSnapshot;
 			}
 		}
 	}
 
-	private static boolean isNaturalIdSnapshotUsableAsDomainValue(EntityPersister persister) {
+	private static boolean hasOnlyBasicNaturalIdAttributes(EntityPersister persister) {
 		for ( var attribute : persister.requireNaturalIdMapping().getNaturalIdAttributes() ) {
-			if ( !attribute.isSnapshotUsableAsDomainValue() ) {
+			if ( attribute.asBasicValuedModelPart() == null ) {
 				return false;
 			}
 		}

@@ -97,6 +97,7 @@ class SecondaryTableVersionTest {
 
 	@ParameterizedTest
 	@ValueSource(booleans = { false, true })
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsConcurrentTransactions.class)
 	void testStaleUpdate(boolean primaryTable, SessionFactoryScope scope) {
 		assertThrows( OptimisticLockException.class, () -> scope.inTransaction( session -> {
 			final var customer = session.find( Customer.class, 1L );
@@ -133,6 +134,7 @@ class SecondaryTableVersionTest {
 	}
 
 	@Test
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsConcurrentTransactions.class)
 	void testStaleDelete(SessionFactoryScope scope) {
 		assertThrows( OptimisticLockException.class, () -> scope.inTransaction( session -> {
 			final var customer = session.find( Customer.class, 1L );
@@ -206,6 +208,7 @@ class SecondaryTableVersionTest {
 			"OPTIMISTIC", "OPTIMISTIC_FORCE_INCREMENT", "PESSIMISTIC_READ",
 			"PESSIMISTIC_WRITE", "PESSIMISTIC_FORCE_INCREMENT"
 	})
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsConcurrentTransactions.class)
 	void testStaleLock(LockModeType lockMode, SessionFactoryScope scope) {
 		assertThatThrownBy( () -> scope.inTransaction( session -> {
 			final var customer = session.find( Customer.class, 1L );
@@ -231,6 +234,7 @@ class SecondaryTableVersionTest {
 	}
 
 	@Test
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsConcurrentTransactions.class)
 	void testStaleCollectionUpdate(SessionFactoryScope scope) {
 		assertThrows( OptimisticLockException.class, () -> scope.inTransaction( session -> {
 			final var customer = session.find( Customer.class, 1L );

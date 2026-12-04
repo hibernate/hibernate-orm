@@ -17,8 +17,10 @@ import org.hibernate.dialect.SpannerPostgreSQLDialect;
 import org.hibernate.dialect.lock.PessimisticLockStyle;
 import org.hibernate.query.Query;
 import org.hibernate.testing.orm.TransactionConcurrencyChecks;
+import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.EntityManagerFactoryScope;
 import org.hibernate.testing.orm.junit.Jpa;
+import org.hibernate.testing.orm.junit.RequiresDialectFeature;
 import org.hibernate.testing.orm.junit.Setting;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -130,6 +132,7 @@ class StatelessLockingTest {
 
 	@ParameterizedTest
 	@MethodSource("duplicateQueryModes")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsSelectLocking.class)
 	void testDuplicateQueryResults(LockModeType mode, Locking.FollowOn strategy, EntityManagerFactoryScope scope) {
 		final var dialect = scope.getDialect();
 		assumeFalse( strategy == Locking.FollowOn.FORCE

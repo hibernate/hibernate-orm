@@ -30,9 +30,9 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /// Characterizes how the Firebird and Altibase translators dispatch a JDBC
-/// parameter under each requested rendering mode, so that moving their
-/// customization from `visitParameter` to a rendering callback can be shown to
-/// preserve it.
+/// parameter under each requested rendering mode. Firebird's customization
+/// moves from `visitParameter` to a rendering callback; Altibase retains its
+/// 8.0 base parameter dispatch without a SELECT-specific parameter override.
 ///
 /// The cast is replaced by a marker which records the rendering mode in
 /// effect when the cast is rendered and then renders its argument in that
@@ -42,10 +42,9 @@ import static org.mockito.Mockito.when;
 ///
 /// The expectations record what the translators do today, including casts
 /// that nest twice: Firebird casts a function argument again when the
-/// requested mode already asks for a cast, and Altibase casts again whenever
-/// the nested parameter is rendered in the SELECT clause, which a wrapped
-/// parameter always is. Whether those double casts are intended is not
-/// decided here.
+/// requested mode already asks for a cast. Altibase uses the standard cast
+/// for a wrapped parameter's SELECT expression. Whether Firebird's double
+/// casts are intended is not decided here.
 ///
 /// The inline modes are not covered: they need parameter bindings, which exist
 /// only during a full translation.
@@ -90,12 +89,12 @@ class ParameterRenderingCharacterizationTest {
 
 	@ParameterizedTest
 	@CsvSource(delimiter = '|', textBlock = """
-			DEFAULT             | cast[DEFAULT](?)
-			NO_PLAIN_PARAMETER  | cast[DEFAULT](cast[DEFAULT](?))
-			NO_UNTYPED          | cast[DEFAULT](cast[DEFAULT](?))
-			WRAP_ALL_PARAMETERS | (select cast[DEFAULT](cast[DEFAULT](?)) from dual)
+			DEFAULT             | ?
+			NO_PLAIN_PARAMETER  | cast[DEFAULT](?)
+			NO_UNTYPED          | cast[DEFAULT](?)
+			WRAP_ALL_PARAMETERS | (select cast[DEFAULT](?) from dual)
 			""")
-	void altibaseCastsAPlainParameterInTheSelectClause(SqlAstNodeRenderingMode mode, String expected) {
+	void altibaseRendersAParameterInTheSelectClauseAsTheBaseDoes(SqlAstNodeRenderingMode mode, String expected) {
 		final var fixture = new Fixture( new AltibaseDialect() );
 		final var translator = new RecordingAltibase<>( fixture.request() );
 
@@ -109,7 +108,7 @@ class ParameterRenderingCharacterizationTest {
 			DEFAULT             | ?
 			NO_PLAIN_PARAMETER  | cast[DEFAULT](?)
 			NO_UNTYPED          | cast[DEFAULT](?)
-			WRAP_ALL_PARAMETERS | (select cast[DEFAULT](cast[DEFAULT](?)) from dual)
+			WRAP_ALL_PARAMETERS | (select cast[DEFAULT](?) from dual)
 			""")
 	void altibaseRendersAParameterOutsideTheSelectClauseAsTheBaseDoes(SqlAstNodeRenderingMode mode, String expected) {
 		final var fixture = new Fixture( new AltibaseDialect() );

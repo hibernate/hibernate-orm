@@ -75,7 +75,6 @@ import org.hibernate.dialect.function.array.SpannerPostgreSQLArrayRemoveIndexFun
 import org.hibernate.dialect.function.SpannerPostgreSQLRegexpLikeFunction;
 import org.hibernate.dialect.function.SpannerPostgreSQLTruncFunction;
 import org.hibernate.dialect.lock.PessimisticLockStyle;
-import org.hibernate.dialect.lock.internal.NoLockingSupport;
 import org.hibernate.dialect.lock.internal.LockingSupportSimple;
 import org.hibernate.dialect.lock.spi.ConnectionLockTimeoutStrategy;
 import org.hibernate.dialect.lock.spi.LockTimeoutType;
@@ -140,7 +139,6 @@ import org.hibernate.type.spi.TypeConfiguration;
 import java.sql.SQLException;
 import java.sql.Types;
 import java.time.Instant;
-import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.OffsetTime;
@@ -223,17 +221,8 @@ public class SpannerPostgreSQLDialect extends PostgreSQLDialect implements Curre
 	// This workaround that is only intended for testing, and should not be used for primary key
 	// values in production.
 	private static final String USE_INTEGER_FOR_PRIMARY_KEY = "hibernate.dialect.spanner.use_integer_for_primary_key";
-	private static final String USE_EMULATOR = "hibernate.dialect.spanner.use_emulator";
 
 	private boolean useIntegerForPrimaryKey;
-	private boolean useEmulator;
-
-	private static final LockingSupport EMULATOR_LOCKING_SUPPORT = new NoLockingSupport() {
-		@Override
-		public org.hibernate.dialect.lock.spi.TransactionConcurrencyResolver getTransactionConcurrencyResolver() {
-			return new org.hibernate.dialect.lock.internal.SpannerTransactionConcurrencyResolver( true, false );
-		}
-	};
 
 	private final LockingSupport SPANNER_LOCKING_SUPPORT = new LockingSupportSimple(
 			PessimisticLockStyle.CLAUSE,
@@ -450,7 +439,7 @@ public class SpannerPostgreSQLDialect extends PostgreSQLDialect implements Curre
 
 	@Override
 	public LockingSupport getLockingSupport() {
-		return useEmulator ? EMULATOR_LOCKING_SUPPORT : SPANNER_LOCKING_SUPPORT;
+		return SPANNER_LOCKING_SUPPORT;
 	}
 
 	@Override
@@ -516,12 +505,6 @@ public class SpannerPostgreSQLDialect extends PostgreSQLDialect implements Curre
 
 		this.useIntegerForPrimaryKey = configurationService.getSetting(
 				USE_INTEGER_FOR_PRIMARY_KEY,
-				StandardConverters.BOOLEAN,
-				false
-		);
-
-		this.useEmulator = configurationService.getSetting(
-				USE_EMULATOR,
 				StandardConverters.BOOLEAN,
 				false
 		);

@@ -90,6 +90,14 @@ public class DefaultCacheKeysFactory implements CacheKeysFactory {
 	}
 
 	@Nonnull
+	public static Object staticCreateNaturalIdKeyFromSnapshot(
+			@Nonnull Object naturalIdSnapshot,
+			@Nonnull EntityPersister persister,
+			@Nonnull SharedSessionContractImplementor session) {
+		return NaturalIdCacheKey.fromSnapshot( naturalIdSnapshot, persister, session );
+	}
+
+	@Nonnull
 	public static Object staticGetEntityId(@Nonnull Object cacheKeyObject) {
 		if ( cacheKeyObject instanceof BasicCacheKeyImplementation basicCacheKey ) {
 			return basicCacheKey.id;
@@ -139,6 +147,15 @@ public class DefaultCacheKeysFactory implements CacheKeysFactory {
 			@Nonnull EntityPersister persister,
 			@Nonnull SharedSessionContractImplementor session) {
 		return staticCreateNaturalIdKey( naturalIdValues, persister, session );
+	}
+
+	@Override
+	@Nonnull
+	public Object createNaturalIdKeyFromSnapshot(
+			@Nonnull Object naturalIdSnapshot,
+			@Nonnull EntityPersister persister,
+			@Nonnull SharedSessionContractImplementor session) {
+		return staticCreateNaturalIdKeyFromSnapshot( naturalIdSnapshot, persister, session );
 	}
 
 	@Override

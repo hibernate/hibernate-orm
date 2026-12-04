@@ -76,6 +76,19 @@ public interface NaturalIdResolutions {
 	}
 
 	/**
+	 * Removes any cross-reference from the L2 cache, for a natural id held by a database snapshot
+	 * of the entity, see {@link org.hibernate.metamodel.mapping.Bindable#addSnapshotToCacheKey}.
+	 * <p>
+	 * By default, this delegates to {@link #removeSharedResolution(Object, Object, EntityMappingType, boolean)},
+	 * which only works for natural ids whose database snapshot holds their domain value.
+	 *
+	 * @since 8.1
+	 */
+	default void removeSharedResolutionFromSnapshot(Object id, Object naturalIdSnapshot, EntityMappingType entityDescriptor, boolean delayToAfterTransactionCompletion) {
+		removeSharedResolution( id, naturalIdSnapshot, entityDescriptor, delayToAfterTransactionCompletion );
+	}
+
+	/**
 	 * Find the cached natural-id for the given identifier
 	 *
 	 * @return The cross-referenced natural-id values or {@code null}

@@ -5105,7 +5105,7 @@ public abstract class AbstractEntityPersister
 				final Object[] entitySnapshot = persistenceContext.getDatabaseSnapshot( id, this );
 				final Object naturalIdSnapshot = naturalIdMapping.extractNaturalIdFromEntityState( entitySnapshot );
 
-				naturalIdResolutions.removeSharedResolution( id, naturalIdSnapshot, this, false );
+				naturalIdResolutions.removeSharedResolutionFromSnapshot( id, naturalIdSnapshot, this, false );
 				final Object naturalId = naturalIdMapping.extractNaturalIdFromEntity( entity );
 				naturalIdResolutions.manageLocalResolution( id, naturalId, this, CachedNaturalIdValueSource.UPDATE );
 			}

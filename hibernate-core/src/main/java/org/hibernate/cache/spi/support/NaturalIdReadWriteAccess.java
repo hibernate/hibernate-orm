@@ -63,6 +63,15 @@ public class NaturalIdReadWriteAccess extends AbstractReadWriteAccess implements
 
 	@Override
 	@Nonnull
+	public Object generateCacheKeyFromSnapshot(
+			@Nonnull Object naturalIdSnapshot,
+			@Nonnull EntityPersister rootEntityDescriptor,
+			@Nonnull SharedSessionContractImplementor session) {
+		return keysFactory.createNaturalIdKeyFromSnapshot( naturalIdSnapshot, rootEntityDescriptor, session );
+	}
+
+	@Override
+	@Nonnull
 	public Object getNaturalIdValues(@Nonnull Object cacheKey) {
 		return keysFactory.getNaturalIdValues( cacheKey );
 	}

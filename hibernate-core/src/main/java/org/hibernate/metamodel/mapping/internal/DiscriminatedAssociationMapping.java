@@ -677,6 +677,10 @@ public class DiscriminatedAssociationMapping implements MappingType, FetchOption
 			);
 		}
 		else {
+			// the discriminator and the key are columns of the given table group, and their
+			// fetches look it up by this path, which a loader may not have registered
+			creationState.getSqlAstCreationState().getFromClauseAccess()
+					.resolveTableGroup( navigablePath, np -> tableGroup );
 			return new DiscriminatedEntityResult<>(
 					navigablePath,
 					baseAssociationJtd,

@@ -360,8 +360,10 @@ class StatefulPersistenceContext implements PersistenceContext {
 			return cachedValue;
 		}
 		// check to see if the natural id is mutable/immutable
-		else if ( persister.hasImmutableNaturalId() ) {
-			// an immutable natural-id is not retrieved during a normal database-snapshot operation...
+		else if ( persister.hasImmutableNaturalId() || !isNaturalIdSnapshotUsableAsDomainValue( persister ) ) {
+			// an immutable natural-id is not retrieved during a normal database-snapshot operation,
+			// and the database snapshot of some natural ids does not hold their domain value, which
+			// the cached resolutions hold, so it must not be returned or cached in their place
 			final Object naturalIdFromDb = persister.getNaturalIdentifierSnapshot( id, session );
 			naturalIdResolutions.cacheResolutionFromLoad( id, naturalIdFromDb, persister );
 			return naturalIdFromDb;
@@ -383,6 +385,15 @@ class StatefulPersistenceContext implements PersistenceContext {
 				return naturalIdSnapshotSubSet;
 			}
 		}
+	}
+
+	private static boolean isNaturalIdSnapshotUsableAsDomainValue(EntityPersister persister) {
+		for ( var attribute : persister.requireNaturalIdMapping().getNaturalIdAttributes() ) {
+			if ( !attribute.isSnapshotUsableAsDomainValue() ) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	private EntityPersister locateProperPersister(EntityPersister persister) {

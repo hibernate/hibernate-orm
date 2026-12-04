@@ -459,6 +459,24 @@ public class CompoundNaturalIdMapping extends AbstractNaturalIdMapping implement
 	}
 
 	@Override
+	public void addSnapshotToCacheKey(@Nonnull MutableCacheKeyBuilder cacheKey, @Nullable Object snapshot, @Nullable SharedSessionContractImplementor session) {
+		if ( snapshot == null ) {
+			for ( int i = 0; i < attributes.size(); i++ ) {
+				attributes.get( i ).addSnapshotToCacheKey( cacheKey, null, session );
+			}
+		}
+		else if ( snapshot instanceof Object[] values ) {
+			assert values.length == attributes.size();
+			for ( int i = 0; i < attributes.size(); i++ ) {
+				attributes.get( i ).addSnapshotToCacheKey( cacheKey, values[i], session );
+			}
+		}
+		else {
+			throw new AssertionFailure( "Unexpected snapshot" );
+		}
+	}
+
+	@Override
 	public <X, Y> int forEachDisassembledJdbcValue(
 			@Nullable Object value,
 			int offset,

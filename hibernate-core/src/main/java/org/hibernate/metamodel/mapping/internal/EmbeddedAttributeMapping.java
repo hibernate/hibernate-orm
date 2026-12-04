@@ -232,7 +232,7 @@ public class EmbeddedAttributeMapping
 			TableGroup parentTableGroup,
 			String resultVariable,
 			DomainResultCreationState creationState) {
-		if ( embeddableMappingType.shouldSelectAggregateMapping() || embeddableMappingType.isPolymorphic() ) {
+		if ( embeddableMappingType.shouldSelectAggregateMapping() ) {
 			return createDomainResult( navigablePath, parentTableGroup, resultVariable, creationState );
 		}
 		// Register the table group of the embeddable, like EmbeddableResultImpl does, since
@@ -266,8 +266,16 @@ public class EmbeddedAttributeMapping
 						creationState
 				)
 		) );
+		final var discriminatorMapping = embeddableMappingType.getDiscriminatorMapping();
+		final DomainResult<Class<?>> discriminatorResult = discriminatorMapping == null ? null
+				: discriminatorMapping.createDomainResult(
+						navigablePath.append( discriminatorMapping.getPartName() ),
+						tableGroup,
+						null,
+						creationState
+				);
 		//noinspection unchecked
-		return (DomainResult<T>) new EmbeddableSnapshotResult( attributeResults );
+		return (DomainResult<T>) new EmbeddableSnapshotResult( attributeResults, discriminatorResult, embeddableMappingType );
 	}
 
 	@Override

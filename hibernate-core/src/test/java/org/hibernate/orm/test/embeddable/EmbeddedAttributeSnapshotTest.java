@@ -80,6 +80,7 @@ public class EmbeddedAttributeSnapshotTest {
 	}
 
 	@Test
+	@JiraKey("HHH-21357")
 	public void testSnapshotOfPolymorphicEmbeddableNestedInEmbeddable(SessionFactoryScope scope) {
 		scope.inTransaction( session -> session.persist( new Shelf( 1L, new Outer( "top", new SubInner( "red", 3 ) ) ) ) );
 
@@ -87,6 +88,48 @@ public class EmbeddedAttributeSnapshotTest {
 			final Object[] snapshot = snapshot( session, Shelf.class, 1L );
 			final Object[] outer = (Object[]) snapshot[attributeIndex( session, Shelf.class, "outer" )];
 			assertThat( outer ).hasSize( 2 ).contains( "top" );
+			assertThat( (Object[]) outer[0] ).containsExactly( "red", 3, SubInner.class );
+
+			final var persister = session.getFactory().getMappingMetamodel().getEntityDescriptor( Shelf.class );
+			final Shelf shelf = session.find( Shelf.class, 1L );
+			assertThat( persister.findModified( snapshot, persister.getValues( shelf ), shelf, session ) ).isNull();
+			((SubInner) shelf.outer.inner).thickness = 4;
+			assertThat( persister.findModified( snapshot, persister.getValues( shelf ), shelf, session ) )
+					.containsExactly( attributeIndex( session, Shelf.class, "outer" ) );
+		} );
+	}
+
+	@Test
+	@JiraKey("HHH-21357")
+	public void testSnapshotDetectsPolymorphicSubtypeChange(SessionFactoryScope scope) {
+		scope.inTransaction( session -> session.persist( new Shelf( 1L, new Outer( "top", new SubInner( "red", null ) ) ) ) );
+		scope.inTransaction( session -> {
+			final var persister = session.getFactory().getMappingMetamodel().getEntityDescriptor( Shelf.class );
+			final Object[] snapshot = snapshot( session, Shelf.class, 1L );
+			final int outerIndex = attributeIndex( session, Shelf.class, "outer" );
+			assertThat( (Object[]) ((Object[]) snapshot[outerIndex])[0] )
+					.containsExactly( "red", null, SubInner.class );
+			final Shelf shelf = session.find( Shelf.class, 1L );
+			assertThat( persister.findModified( snapshot, persister.getValues( shelf ), shelf, session ) ).isNull();
+			// The values are unchanged, but the concrete subtype is different.
+			shelf.outer.inner = new Inner( "red" );
+			assertThat( persister.findModified( snapshot, persister.getValues( shelf ), shelf, session ) )
+					.containsExactly( outerIndex );
+		} );
+	}
+
+	@Test
+	@JiraKey("HHH-21357")
+	public void testSnapshotIgnoresAttributesOfOtherSubtype(SessionFactoryScope scope) {
+		scope.inTransaction( session -> session.persist( new Shelf( 1L, new Outer( "top", new Inner( "red" ) ) ) ) );
+		scope.inTransaction( session -> session.createNativeMutationQuery( "update SNAPSHOT_SHELF set thickness=7 where id=1" ).executeUpdate() );
+		scope.inTransaction( session -> {
+			final var persister = session.getFactory().getMappingMetamodel().getEntityDescriptor( Shelf.class );
+			final Object[] snapshot = snapshot( session, Shelf.class, 1L );
+			final Object[] outer = (Object[]) snapshot[attributeIndex( session, Shelf.class, "outer" )];
+			assertThat( (Object[]) outer[0] ).containsExactly( "red", null, Inner.class );
+			final Shelf shelf = session.find( Shelf.class, 1L );
+			assertThat( persister.findModified( snapshot, persister.getValues( shelf ), shelf, session ) ).isNull();
 		} );
 	}
 

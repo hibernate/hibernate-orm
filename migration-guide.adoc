@@ -105,6 +105,19 @@ and `@Audited.CollectionTable` may override the schema and catalog.
 Applications affected by the previous table-name collision must adjust their audit tables and queries to use separate collection audit tables.
 
 [[timezone-storage-property-access]]
+=== Oracle JSON comparisons
+
+Whole-JSON equality, inequality, null-safe distinctness, and list membership on Oracle
+now use structural JSON comparison via `json_equal`.
+In particular, Oracle 19c JSON stored as BLOB is no longer compared as serialized bytes:
+object member order, insignificant whitespace, and equivalent numeric representations
+no longer make otherwise equal JSON documents unequal. Array element order remains significant.
+
+SQL `NULL` retains SQL three-valued comparison semantics and is distinct from a JSON document
+containing JSON `null`. Duplicate object keys have no deterministic equality guarantee.
+Invalid non-null JSON raises a database error when evaluated by the comparison.
+No schema or data migration is required. Ordering and subquery membership are outside this change.
+
 === Timezone column storage with property access
 
 `@TimeZoneStorage(COLUMN)` on property-access attributes now maps and persists both the temporal value and UTC offset.

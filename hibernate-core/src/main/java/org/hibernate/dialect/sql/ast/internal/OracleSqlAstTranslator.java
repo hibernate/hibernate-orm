@@ -52,6 +52,7 @@ import org.hibernate.sql.ast.spi.query.from.TableGroup;
 import org.hibernate.sql.ast.spi.query.from.UnionTableGroup;
 import org.hibernate.sql.ast.spi.query.insert.InsertSelectStatement;
 import org.hibernate.sql.ast.spi.query.predicate.InArrayPredicate;
+import org.hibernate.sql.ast.spi.query.predicate.InListPredicate;
 import org.hibernate.sql.ast.spi.query.predicate.InSubQueryPredicate;
 import org.hibernate.sql.ast.spi.query.predicate.Predicate;
 import org.hibernate.sql.ast.spi.query.select.QueryGroup;
@@ -415,6 +416,13 @@ public class OracleSqlAstTranslator<T extends JdbcOperation> extends SqlAstTrans
 
 	@Override
 	protected void renderComparison(Expression lhs, ComparisonOperator operator, Expression rhs) {
+		if ( ( isJsonExpression( lhs ) || isJsonExpression( rhs ) )
+				&& ( operator == ComparisonOperator.EQUAL || operator == ComparisonOperator.NOT_EQUAL
+						|| operator == ComparisonOperator.DISTINCT_FROM
+						|| operator == ComparisonOperator.NOT_DISTINCT_FROM ) ) {
+			renderJsonComparison( lhs, operator, rhs );
+			return;
+		}
 		final JdbcMappingContainer lhsExpressionType = lhs.getExpressionType();
 		if ( lhsExpressionType == null || lhsExpressionType.getJdbcTypeCount() != 1 ) {
 			renderComparisonEmulateDecode( lhs, operator, rhs );
@@ -545,6 +553,60 @@ public class OracleSqlAstTranslator<T extends JdbcOperation> extends SqlAstTrans
 				renderComparisonEmulateDecode( lhs, operator, rhs );
 				break;
 		}
+	}
+
+	private static boolean isJsonExpression(Expression expression) {
+		final var type = expression.getExpressionType();
+		return type != null && type.getJdbcTypeCount() == 1
+				&& type.getSingleJdbcMapping().getJdbcType().isJson();
+	}
+
+	private static Expression unwrapSingleElementTuple(Expression expression) {
+		final var tuple = SqlTupleContainer.getSqlTuple( expression );
+		return tuple != null && tuple.getExpressions().size() == 1
+				? tuple.getExpressions().get( 0 )
+				: expression;
+	}
+
+	private void renderJsonComparison(Expression lhs, ComparisonOperator operator, Expression rhs) {
+		final boolean nullSafe = operator == ComparisonOperator.DISTINCT_FROM
+				|| operator == ComparisonOperator.NOT_DISTINCT_FROM;
+		appendSql( "case when " );
+		if ( nullSafe ) {
+			lhs.accept( this );
+			appendSql( " is null and " );
+			rhs.accept( this );
+			appendSql( " is null then 1 when " );
+		}
+		lhs.accept( this );
+		appendSql( " is null or " );
+		rhs.accept( this );
+		appendSql( nullSafe ? " is null then 0 when json_equal(" : " is null then null when json_equal(" );
+		lhs.accept( this );
+		appendSql( ',' );
+		rhs.accept( this );
+		appendSql( " error on error) then 1 else 0 end=" );
+		appendSql( operator == ComparisonOperator.EQUAL || operator == ComparisonOperator.NOT_DISTINCT_FROM
+				? '1' : '0' );
+	}
+
+	@Override
+	public void visitInListPredicate(InListPredicate predicate) {
+		final var lhs = unwrapSingleElementTuple( predicate.getTestExpression() );
+		if ( !isJsonExpression( lhs ) || predicate.getListExpressions().isEmpty() ) {
+			super.visitInListPredicate( predicate );
+			return;
+		}
+		final var operator = predicate.isNegated() ? ComparisonOperator.NOT_EQUAL : ComparisonOperator.EQUAL;
+		final String junction = predicate.isNegated() ? " and " : " or ";
+		appendSql( OPEN_PARENTHESIS );
+		String separator = "";
+		for ( var expression : predicate.getListExpressions() ) {
+			appendSql( separator );
+			renderJsonComparison( lhs, operator, unwrapSingleElementTuple( expression ) );
+			separator = junction;
+		}
+		appendSql( CLOSE_PARENTHESIS );
 	}
 
 	@Override

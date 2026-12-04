@@ -1,0 +1,207 @@
+= Temporal preservation probe cleanup: working specification
+
+Status:: Approved by Steve on 2026-12-04; implementation authorized.
+Direction approval:: Steve approved the cleanup direction in this chat on 2026-12-04 and requested this specification.
+Source baseline:: `185cbbac0cd6851c10d0b993f8b62cda2f387215`, branch `temporal-preservation-2`.
+Scope:: HHH-21087 temporary probe removal, preservation of unique regression scenarios, and permanent non-UTC Db2 verification.
+
+== 1. Objective and boundaries
+
+Remove exploratory tests which report observations without asserting expected behavior, along with their special output handling and temporary CI configuration. Preserve meaningful checks of the production routes adopted by this branch as ordinary failing regression tests. Retain a focused Db2 job whose server is demonstrably not at UTC.
+
+No production mapping, descriptor, SQL-rendering, supported-domain, precision, callable-support, or public API change is included. In particular:
+
+* Do not qualify new HANA, Spanner, Spanner PostgreSQL, or Sybase preservation routes from exploratory output.
+* Do not introduce alternate Db2 text wrappers or a replacement Oracle carrier.
+* Do not widen historical date ranges or define sub-nanosecond or reduced-column-precision semantics.
+* Do not assert transaction-wide stability of a database clock merely because a probe measured it.
+* Do not expand aggregate, OUT/INOUT, or Db2 LocalDateTime callable support.
+* Do not incorporate the unrelated old-branch regression backlog into this cleanup.
+
+If a new assertion exposes a production defect or contradicts this specification, retain the failing evidence and return to Steve with the proposed deviation before changing production behavior or weakening the assertion.
+
+== 2. Source inventory and interpretation
+
+All Java names in the mapping tables below are under `hibernate-core/src/test/java/org/hibernate/orm/test/type/temporal/preservation/`, unless stated otherwise. Method names without a class prefix belong to the probe named in that table.
+
+The baseline sources are:
+
+* `ZzCarrierProbe.java`: `db2CurrentUtc()`, `db2LocalDateTimeAsText()`, `db2LocalDateTimeAsTextRound2()`, and `oracleInstantAsUtcTimestamp()`.
+* `ZzDialectCarrierProbe.java`: `probe()`/`run()`/`probe(Class, List, String, boolean)` and its raw/literal reads, carrier variants, and digest.
+* `ZzHanaRawProbe.java`: `run()`, `reads()`, `writes()`, the two value kinds, six write routes, and four read routes.
+
+Most exceptions are caught and printed; dynamic tests have empty bodies. Successful probe tasks therefore do not certify their reported routes. The mapping below is a disposition of scenario families, including helpers and data vectors, rather than a claim that those probes were regression tests.
+
+Disposition codes:
+
+* EXISTING: retain the identified permanent assertions; extend their sample or environment coverage where specified.
+* NEW: add the specified failing assertions against the adopted production route.
+* EVIDENCE: retain the source pin, route/vector inventory, rationale, and any recoverable observed results in a characterization record. This is not executable coverage or provider qualification.
+* REMOVE: diagnostic formatting, discovery machinery, or a redundant exploration with no independent assertion contract.
+
+Before deletion, implementation must record every family below in `design/working/temporal-preservation-probe-disposition.adoc`, with final test class/method references and evidence locations. Any newly discovered unlisted family must receive an explicit disposition; it must not disappear through bulk deletion.
+
+== 3. Probe-to-test mapping
+
+=== 3.1 Db2 current UTC probe
+
+[cols="1,3,5",options="header"]
+|===
+|ID |Probe scenario |Permanent owner / disposition
+|D1 |Server timezone, version, and current timestamp |NEW `DB2CurrentInstantTests`: validate the non-UTC requirement when requested; include actual server/driver/offset information in failure diagnostics. Routine inventory printing is REMOVE.
+|D2 |`current timestamp - current timezone` read as an instant |NEW `DB2CurrentInstantTests.currentInstantUsesUtcFields`: exercise Hibernate's production current-instant expression and UTC extraction; compare with a bounded JVM clock observation and independently selected Db2 UTC fields. EXISTING `TemporalPreservationSessionZoneTests.currentInstantOfAQueryIsTheCurrentInstant` remains.
+|D3 |Generated UTC row versus JVM-bound row; comparisons with current instant |NEW `DB2CurrentInstantTests.generatedAndBoundInstantsShareTheSameBasis`: both rows must fall in the specified current-instant interval; an independently seeded outside row must not. EXISTING `generatedTimestampIsTheCurrentInstant`, `generatedVersionIsTheCurrentInstant`, and `storedInstantIsComparedWithTheCurrentInstant` remain in `TemporalPreservationSessionZoneTests`.
+|D4 |Bare local current timestamp and precision-12 variants compared with UTC expressions |EVIDENCE for alternative expressions. Only the expression actually selected by the production Dialect receives acceptance assertions. A local-time negative control must distinguish local and UTC fields on the non-UTC job without requiring a particular clock precision.
+|D5 |Statement/transaction clock stability after a sleep |EVIDENCE; remove the sleep and stability report. No new transaction-clock contract.
+|===
+
+=== 3.2 Db2 initial text probe and round two
+
+[cols="1,3,5",options="header"]
+|===
+|ID |Probe scenario |Permanent owner / disposition
+|T1 |Calendar boundaries, DST gap/overlap, ordinary and upper-bound LocalDateTime values |EXISTING `TemporalPreservationStorageTests.Db2DateTimes.localDateTime` and range-rejection tests. NEW `DB2TemporalPreservationJdbcTests` adds nine-digit samples and independent writer/reader connections; see section 4.
+|T2 |Spaced, dashed, ISO, unwrapped, single-cast, `timestamp(...)`, and `timestamp_format(...)` alternatives |EVIDENCE for all alternatives. NEW tests exercise only production `DB2LocalDateTimeAsTextJdbcType`'s nested VARCHAR/TIMESTAMP cast and server-formatted text extraction. Do not copy exploratory wrapper alternatives into the permanent test matrix.
+|T3 |Raw timestamp `getString`, typed `getObject(LocalDateTime)`, IBM `DBTimestamp` setters/getters, and locale-dependent raw formatting |EVIDENCE for rejected/unused driver paths. EXISTING `Db2DateTimes.nativeQueryReadsTheColumnAsText` protects raw timestamp rejection. NEW production-carrier tests repeat representative successful values with the locales in section 4; assert value preservation rather than vendor raw-string spelling.
+|T4 |Parameter metadata requested before the first bind |NEW `DB2TemporalPreservationJdbcTests.describedParametersPreserveLocalDateTime`: actual metadata must describe the inner parameter as a character type; binding and reading through the production descriptor must remain exact.
+|T5 |One statement reused for different values, JDBC batch, SQL NULL through text binding |NEW `reusedAndBatchedParametersPreserveValuesAndNulls`: distinguish every row and exercise non-null -> null -> different non-null transitions in both reused single execution and batch execution. Use the production binder's null path, not only hand-written `setNull` calls.
+|T6 |Equality, BETWEEN, IN, ranges/date arithmetic, YEAR, COALESCE, nested query, MAX, CASE, projection, UPDATE |NEW `parametersPreserveValuesInSqlExpressions`, with the finite template matrix in section 4. EXISTING storage tests retain ORM equality/inline-literal checks. Include ORM-generated predicate/assignment coverage so correct hand-written SQL cannot conceal missing production wrappers.
+|T7 |Described null parameter in IS NULL and equality |NEW parameter-context tests: IS NULL is true for a null parameter, equality with null matches no rows, and a non-null rebind still works. No raw-driver null API compatibility promise is added.
+|T8 |Native rows, end-of-day `24:00:00` |EXISTING `Db2DateTimes.endOfDayIsReadAsTheStartOfTheNext`; retain an independent SQL seed. NEW upper-bound guard case must reject a normalized result outside the declared LocalDateTime range instead of silently admitting it.
+|T9 |Malformed text: invalid calendar date, non-date text, empty text; valid 24:00 text |NEW parser-focused assertions using the production descriptor: invalid inputs raise `TemporalPreservationException`; valid zero-fraction end-of-day text normalizes to the next day. Do not classify valid 24:00 text as malformed merely because Java cannot construct that time directly.
+|T10 |TIMESTAMP(12) values with twelve fractional digits and TIMESTAMP(6) reduction/midnight carry |EVIDENCE for physical precision characterization; no new rounding, truncation, or lossless extraction claim. Permanent exact-value tests use nine-digit columns and representable Java values.
+|T11 |Unwrapped and wrapped callable parameters and procedure creation |EVIDENCE for the attempted JDBC routes. NEW descriptor-focused refusal tests cover named binding/null binding and indexed/named extraction where the current descriptor explicitly refuses them. No success expectation for Db2 LocalDateTime calls. Existing `TemporalPreservationProcedureTests` is not credited with this Db2 coverage: it does not run on Db2.
+|===
+
+=== 3.3 Oracle UTC timestamp probe
+
+[cols="1,3,5",options="header"]
+|===
+|ID |Probe scenario |Permanent owner / disposition
+|O1 |Plain TIMESTAMP composite key and foreign key |NEW `OracleTemporalPreservationJdbcTests.utcTimestampSupportsKeyLookupAcrossEnvironments`: plain TIMESTAMP(9) key/reference DDL succeeds; stored values, parameter lookup, and foreign-key reference remain correct through the production UTC descriptor. Retain the ORM history route check in `TemporalPreservationSessionZoneTests.timestampsOfTemporalTablesAndSoftDeletesAreTheCurrentInstant`.
+|O2 |WITH TIME ZONE / WITH LOCAL TIME ZONE primary keys, unique constraints, alternate local-time-zone carrier |EVIDENCE; no permanent assertions about rejected alternative DDL or exact vendor errors. The acceptance contract concerns the selected plain-timestamp carrier.
+|O3 |Writer JVM/session zone crossed with reader JVM/session zone; server text, typed read, lookup by extracted value |NEW `utcTimestampIsIndependentOfWriterAndReaderZones`, using the production `OracleInstantAtUtcJdbcType`, independent committed connections/factories, server-formatted UTC fields, descriptor extraction, and parameter lookup. Do not treat a setObject(LocalDateTime) experiment alone as ORM acceptance.
+|O4 |Year 1, pre-cutover dates, 1582 gap, and pre-1883 local-offset vectors |Supported vectors from section 4 become NEW coverage; dates outside the current Oracle preservation interval are EVIDENCE plus EXISTING range-refusal controls. Do not silently widen the interval to accommodate probe samples.
+|O5 |UTC-generation alternatives, skew, generated/bound rows, comparisons with system time |EXISTING session-zone tests own production generation/current-instant comparisons and stored history/soft-delete values. Extend their independently written/read Oracle cases where needed. Unselected expression/type-metadata alternatives are EVIDENCE.
+|===
+
+=== 3.4 General dialect and HANA raw probes
+
+[cols="1,3,5",options="header"]
+|ID |Probe scenario |Permanent owner / disposition
+|U1 |Unassessed HANA, Spanner, Spanner PostgreSQL, Sybase preservation routes |NEW explicit real-Dialect offline refusal cases in `TemporalPreservationOfflineBootTests`: seven Java Time types, metadata access disabled, counted connection attempts, expected unknown-preservation refusal and role/type diagnostics. Include disabled-mode baseline controls; an unrelated mapping/driver failure must not count as the expected refusal.
+|U2 |CockroachDB carrier exploration |EXISTING shared storage, time-zone, offset/representation, and session-zone tests now cover the adopted CockroachDB preservation paths. Add representative missing finite-boundary or changed-reader-zone vectors to those owners; do not retain the full raw carrier sweep.
+|U3 |All general-probe carrier variants: LocalDate, LocalTime, LocalDateTime, Instant default/JDBC-timestamp/direct-Instant/offset-date-time, OffsetTime default/local-time, OffsetDateTime, ZonedDateTime |EVIDENCE for disabled-mode/direct-versus-java.sql characterization. Preserve the exact route and vector inventory, including native SQL seeds and the changed-reader-JVM comparison. Unsupported/alternate routes do not acquire successful-preservation assertions.
+|H1 |HANA LocalDate and LocalDateTime, historical/DST/Kathmandu-transition vectors, literal epoch-day check |EVIDENCE for the raw driver investigation, with each sample and the independent database oracle identified. U1 owns the current preservation refusal contract; raw exploration does not qualify HANA.
+|H2 |HANA six write routes: untyped/typed setObject, raw/converted/cast setString, java.sql binding; storage and parameter lookup |EVIDENCE with all six routes listed separately. Do not freeze observed driver corruption as desirable behavior or assume that a text workaround was adopted.
+|H3 |HANA four read routes: typed getObject, raw getString, server-formatted text, java.sql getters; native seeds and null rows |EVIDENCE with all four routes and SQL-null transitions listed separately. No callable or production extraction extension.
+|U4 |Version/carrier inventories, printed exceptions, success counts, capped anomaly lists, empty DynamicTest bodies |REMOVE execution/reporting machinery. Preserve recoverable historical observations as evidence with their provenance and limits, never as green regression results.
+|===
+
+== 4. Required observable behavior of permanent tests
+
+=== 4.1 Shared fixture rules
+
+* Use current production descriptors and actual ORM mapping selection where relevant. Manual JDBC tests supplement ORM checks; they do not substitute for selection/rendering coverage.
+* Writers commit before independent readers run. Reader connections must be physically different from writer connections; do not infer this from opening a second Hibernate Session. For environment-dependent driver initialization, use independently configured factories/providers and freshly acquired connections opened after selecting the JVM zone.
+* These are in-process environment changes, not separate-JVM evidence. Do not claim that the broader cross-process backlog is closed.
+* Hold the physical connection while setting, exercising, and restoring a database session timezone. Restore its original timezone, not a guessed global default. Retain the recent helper connection-holding fix.
+* Restore JVM timezone and locale in finally blocks, close all test-owned connections/factories, roll back failed work, and remove owned tables/procedures. Do not use an additional Session.doWork call on a potentially different connection as proof of cleanup.
+* Use deterministic fixture rows with distinct identifiers and decoys. Compare stored values against independently constructed SQL literals/server formatting and database-seeded rows, so symmetric binder/extractor errors cannot satisfy the tests.
+* Unexpected SQL, metadata, setup, extraction, or assertion errors fail the owning test. Infrastructure absence is reported as incomplete verification; catch-and-print and empty dynamic success cases are prohibited.
+* Tests assert values and relevant JDBC type families, not exact driver type-name spelling or unsupported-route error numbers.
+* New Java files use imported names, Markdown Javadoc, and `@author Steve Ebersole`.
+
+=== 4.2 Db2 LocalDateTime cases
+
+Required writer and reader JVM zones are UTC, America/New_York, and Asia/Kathmandu, with all nine writer/reader combinations for the adopted carrier. Use TIMESTAMP(9) for exact nanosecond checks; the descriptor's write expression still casts through its existing TIMESTAMP(12) expression. Include:
+
+* `0001-01-01T00:00`, `1582-10-04T12:00`, `1582-10-10T12:00`, `1582-10-15T00:00`, `1883-11-18T12:00`, `1970-01-01T00:00`.
+* `2021-03-14T02:30:00.123456789`, `2021-11-07T01:30`, `2021-12-31T23:59:59.999999999`, and `9999-12-31T23:59:59.999999999`.
+* Null, valid zero-fraction 24:00 native text, and independently seeded ordinary values.
+
+Locale checks use Locale.ROOT, `th-TH-u-nu-thai`, and `ar-SA` for a bounded subset containing a historical value, the DST gap with nine fractional digits, and null. They exercise the production text route rather than demand that rejected raw getters have locale-independent output.
+
+The described-parameter tests request parameter metadata before the first binding on each prepared statement, then reuse that statement. For batch checks, add distinct non-null/null/non-null rows and verify every row separately after execution. A positive batch update count alone is insufficient.
+
+The finite SQL-context matrix is equality, BETWEEN, IN, bounded range plus date arithmetic, YEAR with equality, COALESCE, a nested query containing the comparison, a scalar MAX subquery, CASE, scalar projection, and UPDATE of an existing row. Null predicates include IS NULL and equality with a null parameter. Each template has a known expected value/row set; count expectations must not be derived using the same bound parameter route under test. UPDATE must affect the intended row and be independently read back, replacing the probe's zero-row update.
+
+Retain ORM-generated equality, BETWEEN, IN, scalar selection, and update-assignment checks against the mapped attribute. Low-level metadata/context tests must obtain their write/read expressions and binder/extractor from the selected production descriptor rather than maintain an independent copy of the nested-cast workaround.
+
+=== 4.3 Db2 current instant and server precondition
+
+Proposed fixture: `DB2CurrentInstantTests`, qualified for DB2Dialect without subclasses. The dedicated job passes `-Dhibernate.test.db2.require_non_utc=true` into the test JVM. Its precondition reads the offset through the same test connection configuration and fails when the offset is zero or cannot be determined. Ordinary Db2 runs permit UTC; the dedicated job must never silently skip its distinguishing assertion.
+
+The adopted current-instant query, a generated timestamp row, and a JVM-bound Instant must agree in UTC. Allow the existing session-zone suite's five-minute clock tolerance for comparisons to the JVM, bracket observations before and after the database operation, and do not use sleeps or require identical values across separate statements. Independently seed an out-of-window row. On the dedicated job, a local-time control must show the nonzero server offset rather than accidentally accepting UTC setup.
+
+Existing generation/version/current-instant comparison methods in `TemporalPreservationSessionZoneTests` remain permanent owners. The new fixture supplies explicit Db2 environment validation and independent current-basis controls, not a duplicate copy of the whole shared suite.
+
+=== 4.4 Oracle UTC timestamp cases
+
+Use the same three writer/reader JVM zones. Independently vary writer and reader database session zones over UTC, America/New_York, and Asia/Kathmandu. The required physical storage/key sample set includes the admitted lower bound `1582-10-15T00:00:00Z`, `1883-11-18T12:00:00Z`, the epoch, both instants of the New York overlap, a nine-digit fractional modern instant, and `9999-12-31T23:59:59.999999999Z`.
+
+For every environment combination, assert exact Instant extraction, server-formatted UTC fields, equality lookup by both original and extracted values, and a working reference to the plain TIMESTAMP(9) key. Verify that ORM history mapping uses the intended plain-timestamp UTC route. Keep baseline tests of Oracle's ordinary native aware timestamp mappings unchanged.
+
+Assertions about physical UTC storage must not rely solely on reading through the same Java descriptor used to write. No assertions admit year 1 or the cutover gap on the preservation-enabled Oracle route.
+
+=== 4.5 Unsupported routes and characterization record
+
+Offline refusal cases use the actual HANA, Spanner, Spanner PostgreSQL, and Sybase Dialects with explicit offline version/configuration where required. Cover LocalDate, LocalTime, LocalDateTime, Instant, OffsetTime, OffsetDateTime, and ZonedDateTime. Assert the preservation refusal, relevant mapping role/type, and zero attempted JDBC connections; a matching disabled-mode fixture must distinguish unsupported preservation from an unrelated inability to build the mapping. If a current default is already qualified or the disabled baseline is unsupported, record the actual result and revise the proposed case before claiming acceptance; do not force all providers into an inaccurate expected matrix.
+
+The disposition record must identify all raw HANA/general-dialect routes, their data vectors and independent oracles, source commit/path, whether the route was adopted, and any persisted reports used. Record server, driver, JVM, architecture, and options when known. Mark missing results as unavailable. Source inventory alone is not runtime evidence; prior probe task success is not a pass count. Git history retains the executable exploratory source at the pinned baseline, so the record need not duplicate the probe implementations.
+
+== 5. Permanent CI and scaffolding changes
+
+[cols="3,5",options="header"]
+|===
+|Current surface |Required result
+|Three Zz probe classes |Delete after all section 3 dispositions are recorded and required replacement assertions exist.
+|`hibernate-core/hibernate-core.gradle` output listener |Remove TP-PROBE output forwarding. Keep the normal temporalPreservation profile unchanged.
+|`.github/workflows/ci.yml` temporary matrix row |Replace with `Temporal preservation - db2 non-UTC`, rdbms `db2_non_utc`, existing Db2 runner class, and 120-minute timeout. No exploratory tests or temporary labels.
+|`ci/db-params.sh` db2_tz branch |Rename to db2_non_utc; keep the ordinary `-Pdb=db2` JDBC configuration and Db2 container identity.
+|`db.sh` db2_tz startup |Replace with a permanent db2_non_utc startup path using Asia/Kathmandu. Preserve required instance timezone propagation/restart, but replace swallowed critical startup/configuration failures with explicit failure. Verify the running database's nonzero offset, not only the container's date command.
+|`docker-compose/probe/db2-tz/docker-compose.yaml` |Move to `docker-compose/latest/db2-non-utc/docker-compose.yaml`; keep the pinned Db2 version and existing resource/security requirements. Do not update images as part of cleanup. Remove the old probe-only path.
+|`ci/build.sh` temporary dispatch |Replace with permanent focused db2_non_utc dispatch, propagating the environment precondition to the test JVM. It runs only DB2CurrentInstantTests, DB2TemporalPreservationJdbcTests, and TemporalPreservationSessionZoneTests with `-PtemporalPreservation`; preserve caller arguments and return the test command's exit status. Do not run the ordinary whole suite on this non-UTC server.
+|===
+
+The dedicated job must discover and execute its applicable tests, and report the source revision, database offset/version and driver identity through normal test diagnostics/reports. It must not become green through zero discovery, all skips, or an ignored timezone setup failure. The old db2_tz key is internal probe scaffolding; no compatibility alias is required.
+
+== 6. Acceptance criteria
+
+. Every scenario family D1-D5, T1-T11, O1-O5, U1-U4, and H1-H3 has a final disposition entry with actual permanent method references or explicitly identified characterization evidence. Existing assertions credited as owners have been inspected, not inferred from filenames.
+. New tests fail on incorrect values, unexpected metadata/setup/SQL errors, broken null transitions, or wrong parameter-context results. No new observational-only tests, swallowed exceptions, or dynamic tests with empty bodies remain.
+. Db2 production-carrier tests demonstrate metadata-before-bind, reuse, batch/null transitions, expression contexts, independent physical connections and JVM zones, and admitted nine-digit values. Existing range/native-extraction refusals remain enforced.
+. Oracle tests demonstrate the selected plain-timestamp UTC storage/key route across independent environments without admitting unsupported historical dates.
+. Real-Dialect refusal controls preserve the current unsupported-provider boundary with counted zero connection attempts. No new support is inferred from raw success or from a synthetic descriptor contribution.
+. The permanent non-UTC Db2 job verifies a nonzero running-server offset and executes assertion-based tests. A UTC/missing-offset setup with the required flag fails; a failing Gradle invocation produces a failing job.
+. Active Java, Gradle, shell, workflow and compose configuration contains no references to the removed Zz classes, TP-PROBE forwarding, temporary probe dispatch or old compose path. Historical names may remain only in the disposition/specification evidence.
+. Supported mappings, descriptors, compatibility behavior, normal CI profiles, and unrelated working-tree files remain unchanged. Any required production correction returns for a specification revision/approval.
+. Verification records distinguish executed passes, expected provider exclusions, missing infrastructure and pending CI. The change is not declared fully verified while a required live-provider gate is missing.
+
+== 7. Proposed verification scope
+
+Implementation records the resulting commit/tree, JDK/driver/server versions, server offset, class selection, commands, discovered/executed/skipped counts, and report locations. Reuse checks only while their source/configuration assumptions remain valid.
+
+[cols="2,4,4",options="header"]
+|Gate |Scope |Required evidence
+|Static and discovery |Diff/format checks; shell syntax for changed scripts; workflow/compose parsing and rendered configuration; reference scan; focused CI command/discovery checks |No stale active probe references; permanent selectors discover tests; dispatch preserves arguments and nonzero exit status. Render compose without starting containers when possible.
+|Offline/H2 |Existing boot matrix/offline boot tests plus new unassessed-Dialect controls and descriptor parser/refusal cases; relevant shared preservation tests |Expected refusals have zero attempted connections and correct causes. H2/shared controls still pass. A negative precondition/control must demonstrate that a deliberately invalid setup cannot report success.
+|Db2 ordinary server |New Db2 fixtures, existing Db2DateTimes, session-zone, procedure/refusal and relevant mapping tests, ordinary profile and preservation profile where applicable |Actual adopted descriptor behavior under described parameters, batching and independent environments. Provider-gated cases execute rather than only compile.
+|Db2 non-UTC |Permanent focused CI command on the Asia/Kathmandu Db2 instance |Nonzero database offset and all applicable new/shared assertions pass. As a negative control, running the required-non-UTC guard against ordinary UTC Db2 must fail. Do not substitute a JVM-zone change for this gate.
+|Oracle |New Oracle fixture plus existing storage, time-zone and session-zone/generation/history tests |Execute against available Oracle 19c and a current 23+/26ai CI/Test Pilot environment, recording exact versions. Both cover the selected carrier; do not claim all historical Oracle versions from one local run.
+|CockroachDB |Existing shared storage, representation, time-zone/session-zone tests and any retained vector additions |Adopted CockroachDB route assertions execute, replacing rather than retaining its obsolete unassessed-dialect sweep.
+|MariaDB isolation regression |The previous three preservation classes followed by the three affected history classes, explicit ordering and five initial pooled connections |No reintroduction of the recently fixed connection/session-timezone leak. This targeted run is sufficient unless broader evidence justifies repeating the 6,449-test replay.
+|CI completion |Normal preservation jobs and the new focused non-UTC job after cleanup |Job/report completion on the final source revision. New live-provider tests added to normal core discovery are visible in reports; unsupported raw HANA/Spanner/Sybase sweeps are gone.
+|===
+
+Live HANA, Spanner, and Sybase raw-driver exploration is not required for this cleanup because no production route is being qualified there; offline refusal validation and truthful evidence retention are required. Provider availability may move a required run to CI, but does not turn an unexecuted gate into a pass. No new CI credentials, external messages, image upgrades, or new provider services are part of this specification.
+
+== 8. Implementation sequence and approval boundary
+
+. After approval, create the disposition record with pinned source/evidence references and final test owners.
+. Add/extend permanent assertions first. Verify their applicable provider gates and useful negative controls before deleting their source scenarios.
+. Convert the non-UTC Db2 environment and focused dispatch, including the failing-setup guard.
+. Remove the three probes and output forwarding; scan all active references and validate the final discovery/CI configuration.
+. Complete verification and report any remaining CI gates explicitly. Do not commit, push or dispatch additional external work unless separately authorized or already covered by Steve's instructions.
+
+This specification makes no claim of new execution results. The known completed MariaDB investigation belongs to the prior source baseline. Steve explicitly approved this specification on 2026-12-04. Execution evidence and any pending provider gates are recorded separately in the disposition record.

@@ -1,4 +1,4 @@
-# TEMPORARY: a Db2 server which is not at UTC, for the temporal preservation probes
+# Db2 instance with a non-UTC timezone for current-instant regression tests
 services:
   db2:
     image: ${DB2_IMAGE:-icr.io/db2_community/db2:12.1.5.0@sha256:2de8151713c261843868c5c3411b57be6ae79d99d70a5b3022337836776bfda6}

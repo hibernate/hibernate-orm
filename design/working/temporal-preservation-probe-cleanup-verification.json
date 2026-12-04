@@ -1,0 +1,125 @@
+{
+  "base_commit": "185cbbac0cd6851c10d0b993f8b62cda2f387215",
+  "state": "Probe cleanup prepared for HHH-21087 commit; full provider acceptance pending",
+  "environment": {
+    "java": "Temurin 25+36",
+    "gradle": "9.9.3",
+    "host": "macOS ARM",
+    "servers": {
+      "Oracle": "23.26.1",
+      "CockroachDB": "26.3.5 aarch64",
+      "MariaDB": "13.0.2"
+    },
+    "declared_jdbc_dependency_versions": {
+      "H2": "2.5.252",
+      "Oracle": "23.26.4.0.0",
+      "MariaDB": "4.0.0",
+      "Db2": "12.1.5.0"
+    }
+  },
+  "runs": [
+    {
+      "name": "Final H2 preservation package and formatting",
+      "tests": 157,
+      "skipped": 20,
+      "failures": 0,
+      "errors": 0,
+      "log": "/tmp/pr13990-cleanup-package-h2.log",
+      "reports": "/tmp/pr13990-cleanup-package-h2-results"
+    },
+    {
+      "name": "Oracle independent environments and shared controls",
+      "tests": 30,
+      "skipped": 6,
+      "failures": 0,
+      "errors": 0,
+      "log": "/tmp/pr13990-cleanup-oracle.log",
+      "reports": "/tmp/pr13990-cleanup-oracle-results",
+      "limit": "Run preceded Cockroach-only addition and unused Db2 selection-render helper addition; Oracle executed paths unchanged afterward."
+    },
+    {
+      "name": "Cockroach carriers and fresh-reader control",
+      "tests": 42,
+      "skipped": 7,
+      "failures": 0,
+      "errors": 0,
+      "log": "/tmp/pr13990-cleanup-cockroach.log",
+      "reports": "/tmp/pr13990-cleanup-cockroach-results"
+    },
+    {
+      "name": "MariaDB ordered five-connection isolation regression",
+      "tests": 47,
+      "skipped": 7,
+      "failures": 0,
+      "errors": 0,
+      "log": "/tmp/pr13990-cleanup-maria.log",
+      "reports": "/tmp/pr13990-cleanup-maria-results"
+    }
+  ],
+  "static_controls": [
+    "git diff --check",
+    "shell syntax",
+    "workflow/compose YAML parsing",
+    "compose config rendering",
+    "active probe reference scan",
+    "CI dispatch preserves arguments and exit 37",
+    "ordinary dispatch retains ciCheck",
+    "deliberate H2 non-UTC task fails before tests",
+    "startup harness: nonzero offset succeeds; zero/invalid/missing offset fails; six critical failure injections propagate"
+  ],
+  "pending": [
+    "Db2 ordinary and preservation profiles on working infrastructure",
+    "Db2 non-UTC positive and live UTC-negative guard",
+    "Oracle 19c",
+    "Normal preservation CI jobs and dedicated non-UTC job on final implementation revision"
+  ],
+  "db2_infrastructure_attempt": "Cached linux/amd64 image failed instance startup SQL1042C/SQL1032N on ARM host; /tmp/pr13990-db2-startup.log; no test qualification claimed",
+  "source_sha256": {
+    ".github/workflows/ci.yml": "3edc548cd5a107e2175e9328d73d5933f00cbdfb9ba19be9daaa84802053dc23",
+    "ci/build.sh": "a3101f51e6136be69a5a3b7532441d43977148b1d5d3c64d6e6572bd40b50d05",
+    "ci/db-params.sh": "fb520b251237f2e981aee918526fb875e88c8b010572557a4b449679ca5823a6",
+    "db.sh": "1087a95e542e2cb427aaa0a4047806bedb4ae29ee4a45df1a12923b51acc3e11",
+    "docker-compose/latest/db2-non-utc/docker-compose.yaml": "f0df10afe124e539f6a9bc8bead77e97442a132d74032fa2dc3d29303662323c",
+    "docker-compose/probe/db2-tz/docker-compose.yaml": null,
+    "hibernate-core/hibernate-core.gradle": "e4fe4e3dc6f8dd7ebf0cafa2d50a165565e6af20084128d3c1c12815135d5bd7",
+    "hibernate-core/src/test/java/org/hibernate/orm/test/type/temporal/preservation/DB2CurrentInstantTests.java": "f1ec9eaf7aaf147777621a89bf1e89f19f73dd28887b368e32e148424222c4d8",
+    "hibernate-core/src/test/java/org/hibernate/orm/test/type/temporal/preservation/DB2TemporalPreservationJdbcTests.java": "02f2612b6cbfcab20f6b55feebc877c465a156e807ce7f21cb2a394f312c4c34",
+    "hibernate-core/src/test/java/org/hibernate/orm/test/type/temporal/preservation/OracleTemporalPreservationJdbcTests.java": "6d5647d4b968b2d9bcd3645f2104e6e7057e52852a4861e4ce47da8ceeddea68",
+    "hibernate-core/src/test/java/org/hibernate/orm/test/type/temporal/preservation/TemporalPreservationJdbcSupport.java": "dd741e688a531a23c5d930074a495c2a3f1ddeb8f7ef47ccf1aeef778f5f79f2",
+    "hibernate-core/src/test/java/org/hibernate/orm/test/type/temporal/preservation/TemporalPreservationOfflineBootTests.java": "5334679699f0815b8f4af5dfe0ecd964a972637b344724da033b519b4480dd22",
+    "hibernate-core/src/test/java/org/hibernate/orm/test/type/temporal/preservation/TemporalPreservationStorageTests.java": "9fc49adf27e841e9187bfc312f876c914f92154494149817eadd173219ad21bc",
+    "hibernate-core/src/test/java/org/hibernate/orm/test/type/temporal/preservation/ZzCarrierProbe.java": null,
+    "hibernate-core/src/test/java/org/hibernate/orm/test/type/temporal/preservation/ZzDialectCarrierProbe.java": null,
+    "hibernate-core/src/test/java/org/hibernate/orm/test/type/temporal/preservation/ZzHanaRawProbe.java": null
+  },
+  "cleanup": "All three investigation containers removed; existing user containers preserved",
+  "commit_preparation": {
+    "change": "Added method-level HHH-21087 Jira annotations required by repository AGENTS.md; behavioral test bodies unchanged.",
+    "required_checks": [
+      ":hibernate-core:spotlessApply",
+      ":hibernate-core:formatChecks",
+      ":sourceHeadersCheck"
+    ],
+    "log": "/tmp/pr13990-probe-cleanup-final-precommit-checks.log",
+    "status": "passed",
+    "behavioral_verification_limit": "Prior runtime runs preceded the Jira annotation-only changes. No behavioral tests were repeated for that metadata-only change."
+  },
+  "precommit_source_sha256": {
+    ".github/workflows/ci.yml": "3edc548cd5a107e2175e9328d73d5933f00cbdfb9ba19be9daaa84802053dc23",
+    "ci/build.sh": "a3101f51e6136be69a5a3b7532441d43977148b1d5d3c64d6e6572bd40b50d05",
+    "ci/db-params.sh": "fb520b251237f2e981aee918526fb875e88c8b010572557a4b449679ca5823a6",
+    "db.sh": "1087a95e542e2cb427aaa0a4047806bedb4ae29ee4a45df1a12923b51acc3e11",
+    "docker-compose/latest/db2-non-utc/docker-compose.yaml": "f0df10afe124e539f6a9bc8bead77e97442a132d74032fa2dc3d29303662323c",
+    "docker-compose/probe/db2-tz/docker-compose.yaml": null,
+    "hibernate-core/hibernate-core.gradle": "e4fe4e3dc6f8dd7ebf0cafa2d50a165565e6af20084128d3c1c12815135d5bd7",
+    "hibernate-core/src/test/java/org/hibernate/orm/test/type/temporal/preservation/DB2CurrentInstantTests.java": "ae650fd949079c8eaba01418f90681a384f1836ce42cb3421ab10e333db4d351",
+    "hibernate-core/src/test/java/org/hibernate/orm/test/type/temporal/preservation/DB2TemporalPreservationJdbcTests.java": "0ca3c88e1bad75d9581318671aaa3e33ee1dcd0533837a54a183b3ab43f62233",
+    "hibernate-core/src/test/java/org/hibernate/orm/test/type/temporal/preservation/OracleTemporalPreservationJdbcTests.java": "cb06da4c3655b490fc6782dfeca86d920b5235b9f43399fd1c117f146bef7249",
+    "hibernate-core/src/test/java/org/hibernate/orm/test/type/temporal/preservation/TemporalPreservationJdbcSupport.java": "dd741e688a531a23c5d930074a495c2a3f1ddeb8f7ef47ccf1aeef778f5f79f2",
+    "hibernate-core/src/test/java/org/hibernate/orm/test/type/temporal/preservation/TemporalPreservationOfflineBootTests.java": "2061d34b1aec36ad3409c7ea288240a0e9d6a89c16425e1f46b4579855095085",
+    "hibernate-core/src/test/java/org/hibernate/orm/test/type/temporal/preservation/TemporalPreservationStorageTests.java": "b1c4e2900ec568d399742b77365bffbfa1d8f343562ccc1346b2cd2d6d80f520",
+    "hibernate-core/src/test/java/org/hibernate/orm/test/type/temporal/preservation/ZzCarrierProbe.java": null,
+    "hibernate-core/src/test/java/org/hibernate/orm/test/type/temporal/preservation/ZzDialectCarrierProbe.java": null,
+    "hibernate-core/src/test/java/org/hibernate/orm/test/type/temporal/preservation/ZzHanaRawProbe.java": null
+  }
+}

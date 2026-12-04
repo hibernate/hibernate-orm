@@ -113,7 +113,7 @@ jobs:
           { "name": "Temporal preservation - db2", "rdbms": "db2", "timeout": 120,
             "gradle-args": "-PtemporalPreservation",
             "runs-on": "runs-on/fleet=linux-standard/env=ibm" },
-          { "name": "TEMPORARY probe - db2 away from UTC", "rdbms": "db2_tz",
+          { "name": "Temporal preservation - db2 non-UTC", "rdbms": "db2_non_utc", "timeout": 120,
             "runs-on": "runs-on/fleet=linux-standard/env=ibm" },
           { "name": "Persistence TCK - postgresql", "rdbms": "postgresql",
             "build-script": "ci/build-tck-github.sh",

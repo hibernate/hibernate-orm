@@ -9,6 +9,17 @@ import org.hibernate.dialect.type.internal.OracleLocalTimeJdbcType;
 import java.time.LocalTime;
 import java.lang.reflect.Proxy;
 import java.sql.PreparedStatement;
+import java.sql.CallableStatement;
+import java.util.stream.Stream;
+import org.hibernate.dialect.Dialect;
+import org.hibernate.dialect.HANADialect;
+import org.hibernate.dialect.SpannerDialect;
+import org.hibernate.dialect.SpannerPostgreSQLDialect;
+import org.hibernate.dialect.SybaseASEDialect;
+import org.hibernate.type.descriptor.java.LocalDateTimeJavaType;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import java.sql.Types;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -50,6 +61,7 @@ import org.hibernate.type.descriptor.jdbc.DateJdbcType;
 import org.hibernate.type.descriptor.jdbc.internal.TemporalPreservationGuard;
 
 import org.hibernate.testing.orm.junit.DialectContext;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.RequiresDialect;
 import org.hibernate.testing.util.ServiceRegistryUtil;
 import org.junit.jupiter.api.AfterEach;
@@ -68,6 +80,77 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 ///
 /// @author Steve Ebersole
 class TemporalPreservationOfflineBootTests {
+	static Stream<Arguments> unassessedMappings() {
+		return Stream.of( HANADialect.class, SpannerDialect.class, SpannerPostgreSQLDialect.class, SybaseASEDialect.class )
+				.flatMap( dialect -> TemporalPreservationBootMatrix.JAVA_TIME_CLASSES.stream()
+						.map( javaType -> Arguments.of( dialect, javaType, TemporalPreservationBootMatrix.ENTITIES.get( javaType ) ) ) );
+	}
+
+	@ParameterizedTest(name = "{0}: {1}")
+	@MethodSource("unassessedMappings")
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21087")
+	void unassessedDialectsDoNotAcquireConnections(Class<? extends Dialect> dialect, Class<?> javaType, Class<?> entity) {
+		for ( boolean enabled : new boolean[] { false, true } ) {
+			final var builder = ServiceRegistryUtil.serviceRegistryBuilder();
+			builder.applySetting( JdbcSettings.DIALECT, dialect );
+			builder.applySetting( JdbcSettings.ALLOW_METADATA_ON_BOOT, false );
+			builder.applySetting( JdbcSettings.CONNECTION_PROVIDER, new NoConnections() );
+			builder.applySetting( MappingSettings.TEMPORAL_PRESERVATION, enabled );
+			builder.applySetting( "hibernate.hbm2ddl.auto", "none" );
+			try ( var registry = builder.build() ) {
+				final var assertion = assertThatCode( () -> new MetadataSources( registry ).addAnnotatedClass( entity )
+						.buildMetadata().buildSessionFactory().close() );
+				if ( enabled ) {
+					assertion.isInstanceOf( MappingException.class )
+							.hasStackTraceContaining( "theValue" )
+							.hasStackTraceContaining( javaType.getSimpleName() )
+							.hasStackTraceContaining( "has not been established" );
+				}
+				else {
+					assertion.doesNotThrowAnyException();
+				}
+			}
+			assertThat( NoConnections.ATTEMPTS.get() ).isZero();
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21087")
+	void db2TextParserRejectsMalformedValues() {
+		for ( String text : List.of( "2021-02-30 10:00:00.000000000", "not a timestamp", "" ) ) {
+			assertThatThrownBy( () -> DB2LocalDateTimeAsTextJdbcType.parse( text ) )
+					.isInstanceOf( TemporalPreservationException.class );
+		}
+		assertThat( DB2LocalDateTimeAsTextJdbcType.parse( "2021-03-14 24:00:00.000000000" ) )
+				.isEqualTo( LocalDateTime.of( 2021, 3, 15, 0, 0 ) );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21087")
+	void db2TextCarrierRefusesUnsupportedCallableAccess() {
+		final var call = (CallableStatement) Proxy.newProxyInstance( getClass().getClassLoader(),
+				new Class<?>[] { CallableStatement.class }, (proxy, method, arguments) -> {
+					throw new AssertionError( "Driver must not be called: " + method.getName() );
+				} );
+		final var type = DB2LocalDateTimeAsTextJdbcType.INSTANCE;
+		for ( LocalDateTime value : new LocalDateTime[] { null, LocalDateTime.of( 2021, 3, 14, 2, 30 ) } ) {
+			assertThatThrownBy( () -> type.getBinder( LocalDateTimeJavaType.INSTANCE ).bind( call, value, "p", null ) )
+					.isInstanceOf( TemporalPreservationException.class ).hasMessageContaining( "has not been established" );
+		}
+		assertThatThrownBy( () -> type.getExtractor( LocalDateTimeJavaType.INSTANCE ).extract( call, 1, null ) )
+				.isInstanceOf( TemporalPreservationException.class ).hasMessageContaining( "has not been established" );
+		assertThatThrownBy( () -> type.getExtractor( LocalDateTimeJavaType.INSTANCE ).extract( call, "p", null ) )
+				.isInstanceOf( TemporalPreservationException.class ).hasMessageContaining( "has not been established" );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21087")
+	void db2NonUtcRequirementCannotSilentlyAcceptUtc() {
+		assertThatThrownBy( () -> DB2CurrentInstantTests.requireNonUtc( 0, true, "negative UTC control" ) )
+				.isInstanceOf( AssertionError.class ).hasMessageContaining( "Non-UTC Db2 environment required" );
+		DB2CurrentInstantTests.requireNonUtc( 54500, true, "Kathmandu" );
+		DB2CurrentInstantTests.requireNonUtc( 0, false, "ordinary UTC run" );
+	}
 	@BeforeEach
 	void forgetConnectionAttempts() {
 		NoConnections.ATTEMPTS.set( 0 );

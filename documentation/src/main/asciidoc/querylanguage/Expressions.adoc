@@ -1142,10 +1142,6 @@ The `size()` function returns the number of elements of a collection or to-many 
 select name, size(books) from Author
 ----
 
-The argument must be a collection-valued path, such as `author.books`.
-An alias declared by `join author.books book` refers to an individual book, so `size(book)` is invalid.
-To count the joined rows, possibly restricted by a `where` clause, use `count(book)`.
-
 [[set-functions]]
 [discrete]
 ===== Set or list elements

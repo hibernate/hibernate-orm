@@ -5,7 +5,7 @@ DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" >/dev/null 2>&1 && pwd )"
 source "$DIR/db-params.sh"
 
 if [ "$dbParam" != '' ]; then
-  bash $DIR/../db.sh $dbParam
+  bash "$DIR/../db.sh" "$dbParam" || exit $?
   # Copy the jConnect driver out of the docker container to use it for the build
   if [ "$RDBMS" == "sybase" ]; then
     if command -v docker > /dev/null; then

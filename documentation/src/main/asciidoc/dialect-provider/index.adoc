@@ -1154,16 +1154,17 @@ include::{provider-fixture-main-dir}/ExampleDialect.java[tags=sql-ast-translator
 ----
 
 Override a focused strategy first when the variation is declarative. Supply a
-translator subclass only when rendering requires structural behavior or
+translator subclass only when rendering requires SQL grammar, structural behavior or
 control flow which the focused strategies cannot express. A custom translator
 must still honor every applicable strategy supplied by its Dialect.
 
-For a JDBC driver whose command language is fundamentally different from SQL,
-the factory may instead return a direct `SqlAstTranslator` implementation. Use
-`AbstractSqlAstWalker` as the structural traversal base and own the command
-representation explicitly. This is appropriate, for example, for a document
-database exposed through a JDBC driver; the generated command text need only be
-understood by that driver.
+The factory may also return a provider's own implementation of
+`SqlAstTranslator`, owning traversal and command rendering completely.
+Extending `AbstractSqlAstTranslator` is optional. A direct implementation may
+use `AbstractSqlAstWalker` for structural traversal, or implement traversal
+itself. This option also accommodates JDBC drivers whose command language is
+fundamentally different from SQL, such as a document database exposed through
+a JDBC driver; the generated command text need only be understood by that driver.
 
 [source,java,indent=0]
 ----
@@ -1208,6 +1209,153 @@ parameter interpretation from an ordinary JDBC parameter. Both methods are
 final provider operations, not override points. To append an expression to a
 `SelectClause` without constructing an internal selection implementation, call
 `addSqlSelection(Expression)`.
+
+[[dialect-provider-translator-extension-contract]]
+=== Translator implementation contracts
+
+A provider may implement `SqlAstTranslator` directly or extend
+`AbstractSqlAstTranslator`. Both implement the public translator contract;
+the protected callbacks and final traversal methods described below belong to
+`AbstractSqlAstTranslator` and do not constrain a direct implementation's
+internal design.
+
+==== Implementing `SqlAstTranslator` directly
+
+A direct implementation owns traversal, rendering state, parameter binding and
+executable-operation construction. It supplies the interface's clause operations:
+`getCurrentClause()` returns null outside a clause, and
+`withClause(Clause, Runnable)` establishes the requested clause for the renderer
+and restores the caller's clause in `finally`. Third-party function renderers
+can use these operations without depending on a particular translator base class.
+The direct-implementation example above illustrates this approach.
+
+==== Extending `AbstractSqlAstTranslator`
+
+In `AbstractSqlAstTranslator`, final `visit...` entry points own traversal and
+infrastructure such as clause, statement, query-part and parameter-mode state.
+Customize SQL through the corresponding protected `render...` callback, or
+prefer a focused rendering-support strategy when it can select the required
+immutable plan. A callback's Javadoc defines the context it receives. In
+particular, `renderQuerySpec` and `renderQueryGroup` inherit caller context;
+their final standard helpers establish the query-part lifecycle.
+
+Override a callback to replace its grammar, or call `super` once to decorate
+the standard body. That call does not repeat the enclosing visitor's plan
+validation, CTE traversal or returning orchestration. Reuse final grammar
+helpers to preserve parameter binding and restriction handling. Do not register
+a locking root separately when decorating standard root rendering:
+`determineRootTableGroupLockMode` also registers that root.
+
+The protected hooks include insert statements, standard model-table deletes,
+named set-returning functions, query-part and values table references,
+trailing returning clauses, and complete WHERE clauses. Preserve the selected
+conflict, derived-table, function and returning plans. The returning callback
+receives an ordered, unmodifiable list of borrowed columns; it is invoked only
+for a trailing Clause plan, after the mutation body. It does not provide an
+in-body OUTPUT placement hook.
+
+`renderWhereClause(Predicate, Predicate)` runs inside WHERE and receives the
+explicit restriction and a detached snapshot of additional restrictions. Both
+arguments are nullable and may refer to the same predicate. They are borrowed:
+do not retain, mutate or deduplicate them, or use a combining utility that can
+mutate an input conjunction. The standard combined rendering is `(P) and (A)`
+to preserve the meaning of opaque SQL fragments. Collect additional predicates
+before WHERE rendering; adding a nonempty predicate to that same collector
+during rendering throws `IllegalStateException`. Nested query specs save and
+reset the collector, then restore the caller's state. Query groups retain the
+existing inherited collector behavior; this contract does not repair predicate
+alias placement or diagnose every unconsumed restriction.
+
+Use `getCurrentClause`, `isWithinClause`, `withClause`, `getCurrentQueryPart`,
+`getParentQueryPart` and protected `getCurrentStatement` to inspect or establish
+context. The deprecated stack accessors remain live during migration, but
+mutating those stacks is unsupported.
+
+Translators are single-use. Exception handling restores scoped infrastructure;
+it does not roll back SQL, parameter binders, affected tables or locking-root
+registrations. Do not resume a failed translation.
+
+==== Migrating existing translators
+
+Finalized traversal methods and scope owners, including `hasWhere`, are source
+and binary compatibility changes for subclasses that override them. Rebuild
+custom translators using the following replacements. Direct implementations of
+`SqlAstTranslator` instead need to supply the interface's new clause operations,
+as described above.
+
+[cols="2,3,4",options="header"]
+|===
+|Previous extension point or access |Replacement |Context and compatibility
+|Overrides of walker `visit...` methods
+|Matching protected `render...` callback or rendering-support strategy
+|Walker visitors implemented by the base are final. Existing overriding
+ subclasses must migrate; this is a source and binary compatibility change.
+|`visitLikePredicate`
+|`renderLikePredicateExpression`
+|The existing `renderLikePredicate` callback keeps its separate purpose; do not
+ rename the walker override to that existing helper.
+|Protected non-final `visit...` helpers
+|The corresponding `render...` helper
+|Scope-owning entry points remain final. Rename overriding methods and calls;
+ consult the replacement's Javadoc for whether it inherits caller context.
+|Parameter visitation and optional-table update visitation
+|`renderParameter(JdbcParameter, SqlAstNodeRenderingMode)` and
+ `renderOptionalTableUpdate(OptionalTableUpdate)`
+|The final parameter entry passes the requested mode explicitly and restores
+ the caller mode;
+ optional-update rendering runs inside UPDATE. Use standard final helpers to
+ retain binder bookkeeping when replacing grammar.
+|Query-part and pagination visitation
+|`renderQuerySpec`, `renderQueryGroup`, standard query-part helpers and
+ `getPaginationRenderingSupport`
+|Query-part callbacks inherit caller context; standard helpers establish the
+ part's lifecycle. Pagination support selects a plan; the final visitor owns
+ execution. Preserve window-emulation re-entry and ordering.
+|Mutable clause/statement/query-part stack accessors
+|`withClause`, `getCurrentClause`, `isWithinClause`, `getCurrentQueryPart`,
+ `getParentQueryPart` and protected `getCurrentStatement`
+|Deprecated stack accessors remain live during the transition; their mutation
+ is not a supported extension technique. `getSqlBuffer()` remains an internal
+ mutable escape hatch, not a replacement for scoped APIs.
+|Insert and standard model-delete grammar
+|`renderInsertStatement(InsertSelectStatement, InsertConflictRenderingPlan)` and
+ `renderStandardTableDelete(TableDeleteStandard)`
+|Insert inherits caller context after conflict validation and CTE traversal;
+ model-delete runs inside DELETE. Returning orchestration stays outside both
+ bodies. Final target/source/conflict and delete-restriction helpers are reusable.
+|Derived-table and named-function grammar
+|Protected plan-aware `renderQueryPartTableReference`,
+ `renderValuesTableReference` and `renderNamedSetReturningFunction`
+|Derived context and plan validation precede customization. The existing public
+ named-function entry remains final and forwards its table identifier unchanged,
+ including null. Preserve argument modes, ordinality and alias ownership.
+|Trailing returning grammar
+|`renderReturningClause(List<ColumnReference>)` and final
+ `renderReturningColumnList(List<ColumnReference>)`
+|Only Clause plans invoke the callback, after the mutation body. The ordered
+ list is unmodifiable; nodes are borrowed. None and ChangeTable bypass it.
+ This hook does not add OUTPUT placement inside a mutation.
+|`hasWhere` overrides or access to additional restrictions
+|`renderWhereClause(Predicate, Predicate)`
+|`hasWhere` is final; overriding subclasses must migrate (a source and binary
+ compatibility break). The callback owns the complete clause inside WHERE;
+ arguments are nullable explicit and detached additional references, and may alias.
+ Do not retain, mutate or deduplicate them. `Predicate.combinePredicates` can
+ mutate an input conjunction and must not be used on these borrowed inputs.
+ Combined standard output is `(P) and (A)`, including for opaque fragments.
+ Adding a nonempty restriction to the same collector during rendering throws;
+ nested query specs have independent collectors. No getter is exposed.
+|Root table-group lock-mode access
+|Protected final `determineRootTableGroupLockMode(TableGroup)`
+|Registers a root when it is the locking target; it is not a pure getter.
+ Call once per actual root rendering. An override decorating standard root
+ rendering must not register the root separately.
+|===
+
+Private-to-protected widening can conflict with an existing provider helper
+with the same signature. Check names, parameter types, visibility and finality
+when rebuilding providers. The protected-hook additions introduce no new
+function-renderer method requirements.
 
 === Provider expressions and full-MERGE translators
 

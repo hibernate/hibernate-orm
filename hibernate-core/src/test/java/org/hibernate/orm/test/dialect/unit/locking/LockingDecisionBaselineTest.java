@@ -105,6 +105,29 @@ class LockingDecisionBaselineTest {
 	// Finding 1: strategy built from the first query spec visited
 
 	@Test
+	void replacementBodyCanRequestLockingWithoutStandardTargetTraversal() {
+		final var fixture = new Fixture( new PostgreSQLDialect() );
+		final var translator = new PostgreSQLSqlAstTranslator<JdbcSelect>(
+				fixture.request( new SelectStatement( fixture.lockedRoot( true ) ) ) ) {
+			@Override
+			protected void renderQuerySpec(QuerySpec querySpec) {
+				assertThat( getLockingClauseStrategy() ).isNull();
+				appendSql( "select 1" );
+				renderForUpdateClause( querySpec );
+				final var strategy = getLockingClauseStrategy();
+				assertThat( strategy ).isNotNull();
+				assertThat( strategy.getPathsToLock() ).isEmpty();
+			}
+		};
+
+		final JdbcSelect operation = translator.translate( null, options( Locking.FollowOn.ALLOW ) );
+
+		assertThat( operation.getSqlString() ).matches( "select 1 for (?:no key )?update" );
+		assertThat( operation.getLockingApplication() ).isEqualTo( JdbcLockingApplication.RENDERED );
+		assertThat( operation.getLoadedValuesCollectorFactory() ).isNull();
+	}
+
+	@Test
 	void controlWithoutCteNamesTheLockTarget() {
 		final var fixture = new Fixture( new PostgreSQLDialect() );
 		final var translator = new RecordingPostgres<>( fixture.request( new SelectStatement( fixture.lockedRoot( true ) ) ) );

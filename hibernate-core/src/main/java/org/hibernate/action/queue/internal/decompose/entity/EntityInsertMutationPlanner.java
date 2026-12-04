@@ -350,21 +350,16 @@ class EntityInsertMutationPlanner {
 					if ( needsValueBinding( onExecutionGenerator, dialect ) ) {
 						attributeInclusions[attribute.getStateArrayPosition()] = true;
 					}
-					handleValueGeneration( attribute, builder, onExecutionGenerator, INSERT, dialect );
+					handleValueGeneration( attribute, builder, onExecutionGenerator, dialect );
 				}
 				else if ( attributeInclusions[attribute.getStateArrayPosition()] ) {
 					attribute.forEachInsertable( builder );
 				}
-				else {
-					if ( isValueGenerated( generator ) ) {
-						if ( session != null && generator.generatedBeforeExecution( object, session ) ) {
-							attributeInclusions[attribute.getStateArrayPosition()] = true;
-							attribute.forEachInsertable( builder );
-						}
-						else if ( isValueGenerationInSql( generator, dialect ) ) {
-							handleValueGeneration( attribute, builder, (OnExecutionGenerator) generator, dialect );
-						}
-					}
+				else if ( isValueGenerated( generator )
+						&& session != null
+						&& generator.generatedBeforeExecution( object, session ) ) {
+					attributeInclusions[attribute.getStateArrayPosition()] = true;
+					attribute.forEachInsertable( builder );
 				}
 			}
 		} );
@@ -508,53 +503,22 @@ class EntityInsertMutationPlanner {
 			AssigningTableMutationBuilder<?> builder,
 			OnExecutionGenerator generator,
 			Dialect dialect) {
-		handleValueGeneration( attributeMapping, builder, generator, null, dialect );
-	}
-
-	private static void handleValueGeneration(
-			AttributeMapping attributeMapping,
-			AssigningTableMutationBuilder<?> builder,
-			OnExecutionGenerator generator,
-			org.hibernate.generator.EventType eventType,
-			Dialect dialect) {
-		if ( eventType != null ) {
-			final String[] columnValues = generator.getReferencedColumnValues( dialect, eventType );
-			final boolean[] columnInclusions = generator.getColumnInclusions( dialect, eventType );
-			attributeMapping.forEachSelectable( (j, mapping) -> {
-				if ( columnInclusions == null || columnInclusions[j] ) {
-					final String columnValue =
-							columnValues != null && columnValues[j] != null
-									? columnValues[j]
-									: "?";
-					builder.addColumnAssignment( mapping, columnValue );
-				}
-			} );
-		}
-		else {
-			final boolean writePropertyValue = generator.writePropertyValue();
-			final String[] columnValues =
-					writePropertyValue
-							? null
-							: generator.getReferencedColumnValues( dialect );
-			attributeMapping.forEachSelectable( (j, mapping) -> {
-				if ( writePropertyValue ) {
-					builder.addColumnAssignment( mapping );
-				}
-				else {
-					builder.addColumnAssignment( mapping, columnValues[j] );
-				}
-			} );
-		}
+		final String[] columnValues = generator.getReferencedColumnValues( dialect, INSERT );
+		final boolean[] columnInclusions = generator.getColumnInclusions( dialect, INSERT );
+		attributeMapping.forEachSelectable( (j, mapping) -> {
+			if ( columnInclusions == null || columnInclusions[j] ) {
+				final String columnValue =
+						columnValues != null && columnValues[j] != null
+								? columnValues[j]
+								: "?";
+				builder.addColumnAssignment( mapping, columnValue );
+			}
+		} );
 	}
 
 	private static boolean isValueGenerated(Generator generator) {
 		return generator != null
 			&& generator.generatesOnInsert()
 			&& generator.generatedOnExecution();
-	}
-
-	private static boolean isValueGenerationInSql(Generator generator, Dialect dialect) {
-		assert isValueGenerated( generator );
-		return ( (OnExecutionGenerator) generator ).referenceColumnsInSql( dialect );
 	}
 }

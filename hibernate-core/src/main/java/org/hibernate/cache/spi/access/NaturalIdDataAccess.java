@@ -50,6 +50,28 @@ public interface NaturalIdDataAccess extends CachedDomainDataAccess {
 			@Nonnull SharedSessionContractImplementor session);
 
 	/**
+	 * Generate the key of a natural id held by a database snapshot of the entity, as
+	 * {@link #generateCacheKey} does for the natural id held by the entity. The key is
+	 * equal to the one {@code generateCacheKey} generates for the same natural id.
+	 * <p>
+	 * By default, this delegates to {@code generateCacheKey}, which only works for natural
+	 * ids whose database snapshot holds their domain value.
+	 *
+	 * @param naturalIdSnapshot the natural id held by a database snapshot
+	 * @param rootEntityDescriptor the persister of the element being cached
+	 *
+	 * @return a key which can be used to identify an element unequivocally on this same region
+	 * @since 8.1
+	 */
+	@Nonnull
+	default Object generateCacheKeyFromSnapshot(
+			@Nonnull Object naturalIdSnapshot,
+			@Nonnull EntityPersister rootEntityDescriptor,
+			@Nonnull SharedSessionContractImplementor session) {
+		return generateCacheKey( naturalIdSnapshot, rootEntityDescriptor, session );
+	}
+
+	/**
 	 * Performs reverse operation to {@link #generateCacheKey}, returning
 	 * the original naturalIdValues.
 	 * @param cacheKey key returned from {@link #generateCacheKey}

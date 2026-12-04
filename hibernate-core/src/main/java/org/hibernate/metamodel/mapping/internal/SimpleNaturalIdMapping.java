@@ -270,6 +270,11 @@ public class SimpleNaturalIdMapping extends AbstractNaturalIdMapping
 	}
 
 	@Override
+	public void addSnapshotToCacheKey(@Nonnull MutableCacheKeyBuilder cacheKey, @Nullable Object snapshot, @Nullable SharedSessionContractImplementor session) {
+		attribute.addSnapshotToCacheKey( cacheKey, snapshot, session );
+	}
+
+	@Override
 	public <X, Y> int breakDownJdbcValues(
 			@Nullable Object domainValue,
 			int offset,

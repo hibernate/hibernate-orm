@@ -303,27 +303,43 @@ public class DiscriminatedAssociationAttributeMapping
 			cacheKey.addValue( null );
 			cacheKey.addHashCode( 0 );
 		}
-		else if ( value instanceof AnyType.ObjectTypeCacheEntry snapshot ) {
-			// the value comes from a database snapshot, which holds the entity name and the identifier
-			final var concreteMappingType =
-					sessionFactory.getMappingMetamodel().getEntityDescriptor( snapshot.getEntityName() );
-			final Object discriminator =
-					discriminatorMapping.getModelPart()
-							.resolveDiscriminatorForEntityType( concreteMappingType );
-			discriminatorMapping.getDiscriminatorMapping().addToCacheKey( cacheKey, discriminator, session );
-			concreteMappingType.getIdentifierMapping().addToCacheKey( cacheKey, snapshot.getId(), session );
-		}
 		else {
 			final var concreteMappingType = determineConcreteType( value, session );
-
-			final Object discriminator =
-					discriminatorMapping.getModelPart()
-							.resolveDiscriminatorForEntityType( concreteMappingType );
-			discriminatorMapping.getDiscriminatorMapping().addToCacheKey( cacheKey, discriminator, session );
-
 			final var identifierMapping = concreteMappingType.getIdentifierMapping();
-			identifierMapping.addToCacheKey( cacheKey, identifierMapping.getIdentifier( value ), session );
+			addEntityToCacheKey( cacheKey, concreteMappingType, identifierMapping.getIdentifier( value ), session );
 		}
+	}
+
+	@Override
+	public void addSnapshotToCacheKey(@Nonnull MutableCacheKeyBuilder cacheKey, @Nullable Object snapshot, @Nullable SharedSessionContractImplementor session) {
+		if ( snapshot == null ) {
+			addToCacheKey( cacheKey, null, session );
+		}
+		else {
+			// the snapshot holds the entity name and the identifier, see DiscriminatedEntitySnapshotResult
+			final var cacheEntry = (AnyType.ObjectTypeCacheEntry) snapshot;
+			final var concreteMappingType =
+					sessionFactory.getMappingMetamodel().getEntityDescriptor( cacheEntry.getEntityName() );
+			addEntityToCacheKey( cacheKey, concreteMappingType, cacheEntry.getId(), session );
+		}
+	}
+
+	private void addEntityToCacheKey(
+			MutableCacheKeyBuilder cacheKey,
+			EntityMappingType concreteMappingType,
+			Object identifier,
+			@Nullable SharedSessionContractImplementor session) {
+		final Object discriminator =
+				discriminatorMapping.getModelPart()
+						.resolveDiscriminatorForEntityType( concreteMappingType );
+		discriminatorMapping.getDiscriminatorMapping().addToCacheKey( cacheKey, discriminator, session );
+		concreteMappingType.getIdentifierMapping().addToCacheKey( cacheKey, identifier, session );
+	}
+
+	@Override
+	public boolean isSnapshotUsableAsDomainValue() {
+		// the snapshot holds the entity name and the identifier, not the entity
+		return false;
 	}
 
 	private EntityMappingType determineConcreteType(Object entity, @Nullable SharedSessionContractImplementor session) {

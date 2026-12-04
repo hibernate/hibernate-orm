@@ -122,6 +122,8 @@ jobs:
           { "name": "Temporal preservation - db2", "rdbms": "db2", "timeout": 120,
             "gradle-args": "-PtemporalPreservation",
             "runner-property": "RUNNER_DB_DB2" },
+          { "name": "Temporal preservation - db2 non-UTC", "rdbms": "db2_non_utc", "timeout": 120,
+            "runner-property": "RUNNER_DB_DB2" },
           { "name": "Persistence TCK - postgresql", "rdbms": "postgresql",
             "build-script": "ci/build-tck-github.sh",
             "runner-property": "RUNNER_TCK" },

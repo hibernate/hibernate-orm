@@ -1,6 +1,7 @@
 package org.hibernate.orm.test.type.temporal.preservation;
 
 import java.math.BigDecimal;
+import java.sql.Connection;
 import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -26,12 +27,14 @@ import org.hibernate.dialect.CockroachDialect;
 import org.hibernate.dialect.PostgresPlusDialect;
 import org.hibernate.dialect.SQLServerDialect;
 import org.hibernate.dialect.type.internal.StandardTemporalPreservations;
+import org.hibernate.type.descriptor.java.LocalDateTimeJavaType;
 import org.hibernate.orm.test.type.temporal.preservation.TemporalPreservationBootMatrix.WithInstant;
 import org.hibernate.orm.test.type.temporal.preservation.TemporalPreservationBootMatrix.WithLocalDate;
 import org.hibernate.orm.test.type.temporal.preservation.TemporalPreservationBootMatrix.WithLocalDateTime;
 import org.hibernate.orm.test.type.temporal.preservation.TemporalPreservationBootMatrix.WithLocalTime;
 
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.RequiresDialect;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.SessionFactory;
@@ -284,6 +287,39 @@ class TemporalPreservationStorageTests {
 		}
 
 		@Test
+		@Jira("https://hibernate.atlassian.net/browse/HHH-21087")
+		void localDateTimeSurvivesAnIndependentReaderZone(SessionFactoryScope scope) {
+			final int id = IDS.incrementAndGet();
+			final var value = LocalDateTime.of( 2024, 3, 10, 2, 30, 0, 123_456_000 );
+			final var writer = new Connection[1];
+			TemporalPreservationJdbcSupport.inConnection( "UTC", null, (connection, options) -> {
+				writer[0] = connection;
+				try ( var statement = connection.prepareStatement( "insert into tp_local_date_time (id,theValue) values (?,?)" ) ) {
+					statement.setInt( 1, id );
+					final var type = scope.getSessionFactory().getTypeConfiguration().getBasicTypeForJavaType( LocalDateTime.class ).getJdbcType();
+					type.getBinder( LocalDateTimeJavaType.INSTANCE ).bind( statement, value, 2, options );
+					assertThat( statement.executeUpdate() ).isEqualTo( 1 );
+				}
+			} );
+			TemporalPreservationJdbcSupport.inConnection( "Pacific/Chatham", null, (connection, options) -> {
+				assertThat( connection ).isNotSameAs( writer[0] );
+				assertThat( TemporalPreservationJdbcSupport.scalar(
+						connection,
+						"select count(*) from tp_local_date_time where id=" + id + " and theValue="
+								+ TemporalPreservationSql.dateTimeLiteral( dialect( scope ), DATE_TIME.format( value ) )
+				) ).isEqualTo( "1" );
+				try ( var statement = connection.prepareStatement( "select theValue from tp_local_date_time where id=?" ) ) {
+					statement.setInt( 1, id );
+					try ( var result = statement.executeQuery() ) {
+						assertThat( result.next() ).isTrue();
+						final var type = scope.getSessionFactory().getTypeConfiguration().getBasicTypeForJavaType( LocalDateTime.class ).getJdbcType();
+						assertThat( type.getExtractor( LocalDateTimeJavaType.INSTANCE ).extract( result, 1, options ) ).isEqualTo( value );
+					}
+				}
+			} );
+		}
+
+		@Test
 		void localDateTimeOutsideRangeIsRejected(SessionFactoryScope scope) {
 			final LocalDate first = firstDay( scope );
 			assertRejected( scope, WithLocalDateTime.class, first.atStartOfDay().minusSeconds( 1 ) );
@@ -375,6 +411,17 @@ class TemporalPreservationStorageTests {
 					"select e.theValue from WithLocalDateTime e where e.id = :id",
 					LocalDateTime.class
 			).setParameter( "id", id ).getSingleResult() ).isEqualTo( LocalDateTime.of( 2022, 1, 1, 0, 0 ) ) );
+		}
+
+		@Test
+		@Jira("https://hibernate.atlassian.net/browse/HHH-21087")
+		void upperEndOfDayIsOutsideTheSupportedRange(SessionFactoryScope scope) {
+			final int id = IDS.incrementAndGet();
+			scope.inTransaction( session -> session.createNativeMutationQuery(
+					"insert into tp_local_date_time (id, theValue) values (" + id + ", timestamp '9999-12-31 24:00:00')" ).executeUpdate() );
+			assertThatThrownBy( () -> scope.inTransaction( session -> session.createSelectionQuery(
+					"select e.theValue from WithLocalDateTime e where e.id=:id", LocalDateTime.class )
+					.setParameter( "id", id ).getSingleResult() ) ).isInstanceOf( TemporalPreservationException.class );
 		}
 
 		/// A native query is not rewritten. The driver would hand over a

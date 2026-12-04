@@ -1,6 +1,7 @@
 package org.hibernate.temporal;
 
 import org.hibernate.annotations.Temporal;
+import org.hibernate.Session;
 import org.hibernate.cfg.StateManagementSettings;
 
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
@@ -19,6 +20,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 
 import java.time.Instant;
+import java.util.ArrayList;
 
 import static org.hibernate.testing.orm.junit.DialectContext.awaitTimestampTick;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -59,8 +61,29 @@ class TemporalEntityHistoryIdentityIdTest {
 		);
 		try (var session = scope.getSessionFactory().withOptions().asOf( instant ).open()) {
 			session.inTransaction(
-					tx -> assertEquals( "hello", session.find( IdentityTemporalEntity.class, entity.id ).text )
+					tx -> assertEquals( "hello", session.find( IdentityTemporalEntity.class, entity.id ).text,
+							() -> "History at " + instant + ": " + historyRows( session, entity.id ) )
 			);
 		}
+	}
+
+	private static String historyRows(Session session, Long id) {
+		// Read the physical table directly: an as-of query would apply the
+		// very interval predicate whose result we are trying to diagnose.
+		return session.doReturningWork( connection -> {
+			try ( var statement = connection.prepareStatement(
+					"select text, effective_from, effective_to from IdentityTemporalEntity_history"
+							+ " where id=? order by effective_from" ) ) {
+				statement.setLong( 1, id );
+				try ( var results = statement.executeQuery() ) {
+					final var rows = new ArrayList<String>();
+					while ( results.next() ) {
+						rows.add( results.getString( 1 ) + " [" + results.getString( 2 )
+								+ ", " + results.getString( 3 ) + ")" );
+					}
+					return rows.toString();
+				}
+			}
+		} );
 	}
 }

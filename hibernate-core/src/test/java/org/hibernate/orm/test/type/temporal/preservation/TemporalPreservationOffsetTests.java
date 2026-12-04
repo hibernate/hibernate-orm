@@ -50,6 +50,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.hibernate.resource.jdbc.spi.PhysicalConnectionHandlingMode.DELAYED_ACQUISITION_AND_HOLD;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /// Verifies against a live database what temporal preservation stores for an
@@ -587,7 +588,10 @@ class TemporalPreservationOffsetTests {
 			String databaseSessionZone,
 			Consumer<Session> action) {
 		final Dialect dialect = factory.getJdbcServices().getDialect();
-		final var sessionBuilder = factory.withOptions();
+		// The session time zone belongs to the physical connection. Keep it
+		// for both the checks and the reset, even with aggressive release.
+		final var sessionBuilder = factory.withOptions()
+				.connectionHandlingMode( DELAYED_ACQUISITION_AND_HOLD );
 		if ( sessionJdbcZone != null ) {
 			sessionBuilder.jdbcTimeZone( TimeZone.getTimeZone( sessionJdbcZone ) );
 		}

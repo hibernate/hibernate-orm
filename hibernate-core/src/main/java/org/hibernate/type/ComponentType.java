@@ -331,7 +331,7 @@ public class ComponentType extends AbstractType
 		// null value and empty components are considered equivalent
 		final var context = session.getFactory().getRuntimeMetamodels();
 		int loc = 0;
-		for ( int i = 0; i < propertySpan; i++ ) {
+		for ( int i = 0; i < propertyTypes.length; i++ ) {
 			final int len = propertyTypes[i].getColumnSpan( context );
 			final var subcheckable = new boolean[len];
 			System.arraycopy( checkable, loc, subcheckable, 0, len );
@@ -415,6 +415,9 @@ public class ComponentType extends AbstractType
 		else {
 			final var embeddableMappingType = embeddableTypeDescriptor();
 			if ( embeddableMappingType.isPolymorphic() ) {
+				if ( i == propertySpan ) {
+					return component.getClass();
+				}
 				final var concreteEmbeddableType =
 						embeddableMappingType.findSubtypeBySubclass( component.getClass().getName() );
 				return concreteEmbeddableType.declaresAttribute( i )

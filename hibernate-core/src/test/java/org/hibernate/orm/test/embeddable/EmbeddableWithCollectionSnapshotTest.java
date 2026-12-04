@@ -47,7 +47,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 				EmbeddableWithCollectionSnapshotTest.Event.class
 		}
 )
-@SessionFactory
+@SessionFactory(useCollectingStatementObserver = true)
 @JiraKey("HHH-21328")
 public class EmbeddableWithCollectionSnapshotTest {
 
@@ -91,6 +91,34 @@ public class EmbeddableWithCollectionSnapshotTest {
 			organization.subscription.limitQuantity = 4;
 			assertThat( persister.findModified( snapshot, persister.getValues( organization ), organization, session ) )
 					.containsExactly( subscriptionIndex );
+		} );
+	}
+
+	@Test
+	@JiraKey("HHH-21357")
+	public void testPolymorphicSnapshotDoesNotLoadCollection(SessionFactoryScope scope) {
+		final Club club = new Club( 1L );
+		final PaidMembership membership = new PaidMembership();
+		membership.limitQuantity = 3;
+		membership.seats = 10;
+		membership.plan = new Plan( 1L );
+		membership.perks.add( new Perk( 1L, "lounge" ) );
+		club.membership = membership;
+		scope.inTransaction( session -> {
+			session.persist( membership.plan );
+			session.persist( club );
+		} );
+
+		scope.inTransaction( session -> {
+			final var observer = scope.getCollectingStatementObserver();
+			observer.clear();
+			final var persister = session.getFactory().getMappingMetamodel().getEntityDescriptor( Club.class );
+			final Object[] snapshot = session.getPersistenceContextInternal().getDatabaseSnapshot( 1L, persister );
+			final int membershipIndex = persister.findAttributeMapping( "membership" ).getStateArrayPosition();
+			assertThat( (Object[]) snapshot[membershipIndex] ).containsExactly( 3, null, 1L, 10, PaidMembership.class );
+			observer.assertQueries().hasSize( 1 );
+			observer.assertQuery( 0 ).doesNotContain( "club_perk" );
+			assertThat( persister.findModified( snapshot, persister.getValues( club ), club, session ) ).isNull();
 		} );
 	}
 
@@ -244,6 +272,9 @@ public class EmbeddableWithCollectionSnapshotTest {
 	@DiscriminatorValue("paid")
 	public static class PaidMembership extends Membership {
 		Integer seats;
+
+		@ManyToOne(fetch = FetchType.LAZY)
+		Plan plan;
 	}
 
 	@Entity(name = "Perk")

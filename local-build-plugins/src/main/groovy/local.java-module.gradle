@@ -338,8 +338,34 @@ tasks.register( "ciCheck" ) {
     dependsOn tasks.check
 }
 
+def ciCompileTask = tasks.register( "ciCompile" ) {
+    // Task used by the CI build which compiles everything once and shares the build cache with the test jobs
+    group = "build"
+    description = "Compiles all source sets"
+}
+sourceSets.configureEach { sourceSet ->
+    ciCompileTask.configure { dependsOn sourceSet.classesTaskName }
+}
+
+tasks.register( "ciDatabaseCheck" ) {
+    // Task used by CI builds testing a database other than the default:
+    // runs only the tests which use the database selected with -Pdb.
+    // Modules whose tests don't use that database override the dependencies.
+    group = "verification"
+    description = "Runs the tests which use the database selected with -Pdb"
+    dependsOn tasks.test
+}
+
+if ( project.hasProperty( "skipDatabaseTests" ) ) {
+    // Used by the CI job which runs every check except the database tests,
+    // which run in the database jobs (ciDatabaseCheck)
+    gradle.taskGraph.whenReady {
+        tasks.ciDatabaseCheck.taskDependencies.getDependencies( null ).each { it.enabled = false }
+    }
+}
+
 gradle.taskGraph.whenReady {
-    if ( it.hasTask( tasks.ciCheck ) ) {
+    if ( it.hasTask( tasks.ciCheck ) || it.hasTask( tasks.ciDatabaseCheck ) || it.hasTask( tasks.ciCompile ) ) {
         // These are already enforced by the formatChecks task
         if (tasks.findByName('spotlessApply') != null) {
             tasks.spotlessApply.enabled = false

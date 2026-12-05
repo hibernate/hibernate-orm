@@ -67,9 +67,12 @@ It is generally triggered on push or pull request.
 See [.github/workflows/ci.yml](.github/workflows/ci.yml)
 and [.github/workflows/build.yml](.github/workflows/build.yml) for the workflow definitions.
 
-The initial build compiles sources (no tests, no documentation).
-A documentation job (`releasePrepare`: docs rendering and publishing checks)
-and the test matrix entries then run in parallel. Test matrix entries include:
+The initial build compiles all source sets (`ciCompile`: no tests, no documentation).
+A checks job and the test matrix entries then run in parallel.
+The checks job runs everything except the database tests and format checks:
+tests of modules which don't use the database, plugin integration tests, static analysis,
+and `releasePrepare` (docs rendering and publishing checks).
+Test matrix entries include:
 
 * Multiple JDK versions (baseline build check, LTS releases, latest GA with preview features)
 * Multiple database vendors, including label-triggered databases on PRs
@@ -77,6 +80,12 @@ and the test matrix entries then run in parallel. Test matrix entries include:
 * Oracle Test Pilot databases
 * Persistence TCK and Data TCK
 * Static code analysis (format checks)
+
+Database entries, `h2` included, run only the tests which use the selected database (`ciDatabaseCheck`,
+selected with `CI_TASK=ciDatabaseCheck` in `ci/build.sh`).
+JDK entries run all checks (`ciCheck`) on their JDK.
+A module whose tests don't use the database selected with `-Pdb` opts out
+by overriding the dependencies of its `ciDatabaseCheck` task.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md#building-from-source)
 for information about how to execute similar builds from the commandline.

@@ -34,7 +34,7 @@ concurrency:
 jobs:
 
   # --- Main build + test matrix (reusable workflow) ---
-  # Initial build compiles sources; the docs job and test matrix entries run in parallel after.
+  # Initial build compiles sources; the checks job and test matrix entries run in parallel after.
 
   build:
     # Skip push builds on forks for the main branch;
@@ -62,7 +62,7 @@ jobs:
       # We also verify that the project compiles with JDK 17 (JDK 17 build).
       matrix-json: >-
         [
-          { "name": "h2" },
+          { "name": "h2", "rdbms": "h2" },
           { "name": "hsqldb", "rdbms": "hsqldb" },
           { "name": "mysql", "rdbms": "mysql" },
           { "name": "mariadb", "rdbms": "mariadb" },
@@ -85,7 +85,7 @@ jobs:
           { "name": "JDK", "java-test-version": "17",
             "runs-on": "runs-on/fleet=linux-standard/env=commonhaus" },
           { "name": "JDK 17 build", "java-build-version": "17",
-            "gradle-args": "-PskipErrorProne=true -x test",
+            "ci-task": "ciCompile", "gradle-args": "-PskipErrorProne=true",
             "runs-on": "runs-on/fleet=linux-standard/env=commonhaus" },
           { "name": "Persistence TCK - postgresql", "rdbms": "postgresql",
             "build-script": "ci/build-tck-github.sh",

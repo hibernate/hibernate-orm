@@ -1,6 +1,6 @@
 # See MAINTAINERS.md for details about all available CI jobs.
 #
-# Reusable workflow: compile once, then run the test matrix and the docs job in parallel.
+# Reusable workflow: compile once, then run the test matrix and the checks job in parallel.
 # Called by ci.yml (before-merge entries) and nightly.yml (after-merge entries).
 #
 # --- Caching strategy ---
@@ -22,7 +22,7 @@
 #
 # 2. Build cache tarball (artifact):
 #    The initial build uploads ~/.gradle/caches/build-cache-1 as an artifact.
-#    Test (including TCK), docs and OTP jobs download and extract it to skip recompilation.
+#    Test (including TCK), checks and OTP jobs download and extract it to skip recompilation.
 #    This is ephemeral (retention-days: 1) and scoped to the current workflow run.
 #
 # Why not persist the Gradle build cache across runs (like Search does with
@@ -42,7 +42,7 @@ on:
   workflow_call:
     inputs:
       initial-build-runs-on:
-        description: 'Runner label for the initial build and docs jobs'
+        description: 'Runner label for the initial build and checks jobs'
         type: string
         required: false
         default: 'ubuntu-latest'
@@ -75,7 +75,7 @@ env:
 permissions: { }
 
 jobs:
-  # Compile-only build: compiles all sources, but does NOT run tests or render documentation.
+  # Compile-only build (ciCompile): compiles all source sets, but does NOT run tests or render documentation.
   # Shares its local Gradle build cache as a tarball artifact
   # so that downstream jobs can skip recompilation.
   build:
@@ -129,14 +129,12 @@ jobs:
           restore-keys: |
             gradle-${{ runner.os }}-
 
-      # Integration tests are excluded too: the Maven plugin's integration tests depend on
-      # publishToMavenLocal, which would put Javadoc and jars on this job's critical path.
       - name: Run build script
         run: |
           read -ra common_gradle_args <<< "$COMMON_GRADLE_ARGS"
-          ./ci/build-github.sh "${common_gradle_args[@]}" -x test -x integrationTest
+          ./ci/build-github.sh "${common_gradle_args[@]}"
         env:
-          RDBMS: h2
+          CI_TASK: ciCompile
           POPULATE_REMOTE_GRADLE_CACHE: ${{ github.event_name != 'pull_request' && github.repository == 'hibernate/hibernate-orm' && 'true' || 'false' }}
           DEVELOCITY_ACCESS_KEY: "${{ secrets.DEVELOCITY_ACCESS_KEY }}"
 
@@ -158,11 +156,13 @@ jobs:
       - name: Omit produced artifacts from build cache
         run: ./ci/before-cache.sh
 
-  # Documentation and release checks (releasePrepare): renders all documentation,
-  # including aggregated Javadoc, and checks that artifacts can be published.
-  # Runs in parallel with the test matrix, so that tests don't wait for doc rendering.
-  docs:
-    name: Documentation
+  # Every check except the database tests and formatting checks, which run in their own jobs:
+  # tests of modules which don't use the database, plugin integration tests, static analysis,
+  # and release checks (releasePrepare), which render all documentation, including aggregated Javadoc,
+  # and check that artifacts can be published.
+  # Runs in parallel with the test matrix.
+  checks:
+    name: Checks and documentation
     needs: build
     runs-on: >-
       ${{
@@ -212,7 +212,7 @@ jobs:
       - name: Run build script
         run: |
           read -ra common_gradle_args <<< "$COMMON_GRADLE_ARGS"
-          ./ci/build-github.sh "${common_gradle_args[@]}" -x test
+          ./ci/build-github.sh "${common_gradle_args[@]}" -PskipDatabaseTests -x formatChecks -x spotlessCheck
         env:
           RDBMS: h2
           RELEASE_PREPARE: "true"
@@ -223,7 +223,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: "${{ github.event_name == 'pull_request' && !cancelled() }}"
         with:
-          name: build-scan-data-docs
+          name: build-scan-data-checks
           path: ~/.gradle/build-scan-data
       - name: Upload docs preview
         uses: hibernate/.github/actions/build-docs-preview@709cd8c0127dfa8918b6845cf476e72d2c2a04a8 # main
@@ -238,7 +238,8 @@ jobs:
         run: ./ci/before-cache.sh
 
   # Matrix-driven test jobs. Each entry downloads the build cache tarball from the
-  # initial build and runs the full test suite against a specific database or JDK.
+  # initial build. Entries with "rdbms" run only the tests which use that database (ciDatabaseCheck);
+  # entries without (JDK entries) run all checks (ciCheck) on their JDK.
   test:
     name: >-
       ${{ matrix.name
@@ -402,6 +403,7 @@ jobs:
         env:
           BUILD_SCRIPT: ${{ matrix.build-script || 'ci/build-github.sh' }}
           RDBMS: ${{ matrix.rdbms || '' }}
+          CI_TASK: ${{ matrix.ci-task || matrix.rdbms && 'ciDatabaseCheck' || '' }}
           DB_VERSION: ${{ steps.db_version.outputs.dbVersion || '' }}
           JAVA_TEST_VERSION: ${{ matrix.java-test-version || '' }}
           JAVA_BUILD_VERSION: ${{ matrix.java-build-version || '' }}
@@ -501,6 +503,7 @@ jobs:
       - name: Run build script
         env:
           RDBMS: ${{ matrix.rdbms }}
+          CI_TASK: ciDatabaseCheck
           RUNID: ${{ github.run_number }}
           TESTPILOT_CONNECTION_STRING_SUFFIX: ${{ steps.create_database.outputs.connection_string_suffix }}
           TESTPILOT_PASSWORD: ${{ steps.create_database.outputs.database_password }}

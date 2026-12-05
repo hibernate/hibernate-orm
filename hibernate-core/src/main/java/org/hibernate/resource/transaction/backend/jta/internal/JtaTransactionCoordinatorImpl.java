@@ -390,6 +390,14 @@ public class JtaTransactionCoordinatorImpl implements TransactionCoordinator, Sy
 				failure = completionFailure( failure, e );
 			}
 		}
+		if ( failure == null ) {
+			try {
+				transactionCoordinatorOwner.beforeTransactionCommit();
+			}
+			catch (RuntimeException e) {
+				failure = completionFailure( null, e );
+			}
+		}
 		if ( failure != null ) {
 			throw failure;
 		}

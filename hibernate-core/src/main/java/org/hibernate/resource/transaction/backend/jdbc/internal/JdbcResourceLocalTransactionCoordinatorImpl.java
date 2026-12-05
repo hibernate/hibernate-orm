@@ -182,6 +182,7 @@ public class JdbcResourceLocalTransactionCoordinatorImpl implements TransactionC
 			for ( var transactionObserver : observers() ) {
 				transactionObserver.beforeCompletion();
 			}
+			transactionCoordinatorOwner.beforeTransactionCommit();
 		}
 		catch (RuntimeException e) {
 			if ( physicalTransactionDelegate != null ) {

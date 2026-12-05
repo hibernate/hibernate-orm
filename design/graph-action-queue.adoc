@@ -76,10 +76,6 @@ cycle.
 `org.hibernate.action.queue.internal.exec`::
 Execution of planned flush steps.
 
-`org.hibernate.action.queue.internal.audit`::
-Graph-native audit change collection and materialization of audit flush
-operations.
-
 `org.hibernate.persister.state.spi`::
 State-management contracts.  The root `StateManagement` contract describes the
 mapping model.  `StateManagementGraphIntegration` supplies graph queue mutation
@@ -504,10 +500,10 @@ per-row checks.
 
 === Audit
 
-Audit support is graph-native but transaction-oriented.
 Audit contributors collect logical entity and collection changes during flush.
-The graph audit collector merges those changes and materializes audit
-`FlushOperation` instances at transaction completion.
+Both action queues record those changes in the transaction owner's shared
+`AuditWorkQueue`, which merges them using `AuditChangeSet` and writes audit rows
+before the transaction commits.
 
 Important rules:
 
@@ -517,29 +513,25 @@ Important rules:
   participate in batching.
 * Whole-collection audit changes belong in `contributeCollectionChange`, not in
   row-level insert augmentation.
-* The collector is responsible for merging and materializing final audit work.
+* The shared work queue is responsible for merging and writing final audit work.
 
-==== Graph-Native Materialization
+==== Shared audit work
 
-The graph queue does not enqueue legacy audit work units and does not route audit
-state through the legacy `AuditWorkQueue`.
-Instead, entity and collection audit contributors emit callback-carrier
+Entity and collection audit contributors emit callback-carrier
 `FlushOperation` instances during normal decomposition.
 Those carriers run with the normal flush plan and record logical changes in the
-transaction-scoped `GraphAuditMutationCollector`.
+shared `AuditWorkQueue`.
 
-The materialization flow is:
+The recording and execution flow is:
 
 [source]
 ----
 AuditEntityMutationPlanContributor / AuditCollectionMutationPlanContributor
   -> callback carrier FlushOperation
-  -> GraphAuditMutationCollector
+  -> transaction owner's AuditWorkQueue
        -> AuditChangeSet
-       -> EntityAuditSupport / CollectionAuditSupport plans
-       -> GraphAuditMutationPlans bind plans
-       -> audit FlushOperation instances
-       -> PlanStepExecutor
+       -> EntityAuditSupport / CollectionAuditSupport
+       -> JDBC mutation executor
 ----
 
 `AuditChangeSet` is the queue-independent merged representation of audited
@@ -547,61 +539,28 @@ changes.
 It records the final logical entity or collection changes for the transaction so
 that repeated updates, delete-after-insert, and collection deltas may be folded
 before SQL is generated.
-The collector consumes the merged changes at
-`GraphBasedActionQueue.beforeTransactionCompletion()`.
+The transaction owner writes the merged changes in `beforeTransactionCommit()`,
+after ordinary completion callbacks and all participating sessions have flushed,
+but before connection release and physical commit.
+`EntityAuditSupport` and `CollectionAuditSupport` execute the audit inserts and
+validity-strategy updates through the JDBC mutation executor, preserving batching
+across collection owners.
 
-At materialization time the collector resolves the transaction changeset context
-from the session.
-For a scalar `ChangesetIdentifierSupplier`, this is just the current changeset
-identifier.
-For `ChangelogSupplier`, the session caches a full
-`ChangelogSupplier.ChangesetContext`, including:
+Audit writers obtain the changeset identifier from
+`SharedSessionContractImplementor.getCurrentChangesetIdentifier()`.
+When a changelog entity is configured, `ChangelogSupplier.generateIdentifier()`
+persists and flushes it in a shared child session, reads its identifier, and
+registers the changelog and child session directly with `AuditWorkQueue`.
+The session caches the identifier; the work queue retains the changelog and child
+session.
 
-* the changeset identifier stored in audit rows,
-* the persisted changelog entity,
-* the child session used for deferred changelog collection work.
-
-This context is captured before audit `FlushOperation` instances are created.
-The resulting audit bind plans carry the resolved changeset identifier
-explicitly.
-They should not call `getCurrentChangesetIdentifier()` during bind execution.
-That avoids the legacy inversion where resolving the id called back into the
-action queue to register changelog state.
-
-`GraphAuditMutationPlans` adapts the queue-agnostic plans exposed by
-`EntityAuditSupport` and `CollectionAuditSupport` into graph queue
-`BindPlan`/`OperationResultChecker` implementations.
-The persister-side audit support owns the reusable mutation-operation shape:
-
-* entity audit-row inserts,
-* entity transaction-end updates,
-* collection audit-row inserts,
-* collection transaction-end updates.
-
-The collector owns graph queue packaging:
-
-* choose which merged changes need which plans,
-* create one audit `FlushOperation` per row-level audit write,
-* assign stable audit operation ordinals,
-* execute the operations through `PlanStepExecutor`,
-* invoke changeset listener callbacks,
-* populate `@Changelog.ModifiedEntities`,
-* flush the changelog child session when needed.
-
-Audit operations are materialized after normal flush work has executed, so they
-generally do not need full dependency graph construction.
-There are no entity/collection cycles left to resolve in audit tables; the main
-remaining execution concern is batching compatible statements.
-Therefore graph-native audit materialization creates ordinary `FlushOperation`
-instances and executes them through `PlanStepExecutor` for grouping and JDBC
-batching, rather than feeding them back through the full graph builder/planner.
-
-Callback carriers are intentionally separate from audit writes.
-During normal flush they only collect logical audit intent.
-During before-transaction completion the collector turns the merged intent into
-actual JDBC mutations.
-This keeps audit merging transaction-scoped while still preserving graph queue
-batching for the final audit-table SQL.
+The work queue notifies entity-tracking listeners after all entity and collection
+audit writes, including the final JDBC batch, have completed.
+It then populates `@Changelog.ModifiedEntities` and flushes the changelog child
+session when that property is configured.
+The audit and history work queues clear their pending work after execution.
+The transaction owner's session reset also clears them on transaction completion,
+including rollback.
 
 == Graph Construction
 

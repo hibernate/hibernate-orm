@@ -50,6 +50,7 @@ import org.hibernate.persister.entity.mutation.EntityAuditSupport;
 import org.hibernate.persister.entity.mutation.HistoryRevisionWriter;
 import org.hibernate.persister.entity.mutation.EntityMutationTarget;
 import org.hibernate.persister.entity.mutation.InsertCoordinator;
+import org.hibernate.persister.entity.mutation.RowLocator;
 import org.hibernate.persister.entity.mutation.UpdateCoordinator;
 import org.hibernate.persister.filter.FilterAliasGenerator;
 import org.hibernate.persister.filter.internal.TableGroupFilterAliasGenerator;
@@ -1053,6 +1054,18 @@ public interface EntityPersister extends EntityMappingType, EntityMutationTarget
 	@Nullable
 	default TenantIdLoader getTenantIdLoader() {
 		return null;
+	}
+
+	/// Locates the row of an instance of this entity in each of its tables,
+	/// and in each of its auxiliary tables, when the row is updated or
+	/// deleted, by restrictions which apply in addition to the identifier
+	/// of the instance.
+	///
+	/// @since 8.0
+	@Incubating(since = "8.0")
+	@Nonnull
+	default RowLocator getRowLocator() {
+		return RowLocator.create( this, restrictions -> {} );
 	}
 
 	@Nullable

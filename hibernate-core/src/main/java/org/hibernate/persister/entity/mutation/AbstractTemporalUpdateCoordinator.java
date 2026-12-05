@@ -3,7 +3,6 @@ package org.hibernate.persister.entity.mutation;
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 
-import java.util.List;
 
 import org.hibernate.Internal;
 import org.hibernate.engine.jdbc.mutation.JdbcValueBindings;
@@ -38,24 +37,27 @@ abstract class AbstractTemporalUpdateCoordinator extends AbstractMutationCoordin
 	}
 
 	/**
-	 * @param partitionKeys the partition key of the row, or {@code null} for
-	 *                      a parameter for each of its columns
+	 * @param rowLocation the location of the row, or {@code null} for
+	 *                    a parameter for each of its key columns
 	 */
 	@Nonnull
 	private MutationOperationGroup buildEndingUpdateGroup(
 			@Nonnull EntityTableMapping tableMapping,
 			@Nonnull TemporalMapping temporalMapping,
-			@Nullable List<PartitionKeyValue> partitionKeys) {
+			@Nullable RowLocation rowLocation) {
 		final var tableUpdateBuilder =
 				new TableUpdateBuilderStandard<>( entityPersister(), tableMapping, factory() );
 
 		applyKeyRestriction( null, entityPersister(), tableUpdateBuilder, tableMapping );
 		applyTemporalEnding( tableUpdateBuilder, temporalMapping );
-		// the table has the partition key columns of the identifier table
-		applyPartitionKeyRestriction( tableUpdateBuilder, entityPersister().getIdentifierTableMapping().getTableName(),
-				partitionKeys, TableMapping::getUpdateDetails );
 		applyOptimisticLocking( tableUpdateBuilder );
-		applyTenantRestriction( tableUpdateBuilder );
+		// the row locator restricts the update to the row whose period of validity has not ended
+		entityPersister().getRowLocator().applyRestrictions(
+				tableMapping.getTableName(),
+				tableUpdateBuilder,
+				rowLocation,
+				TableMapping::getUpdateDetails
+		);
 
 		return createMutationOperationGroup( tableUpdateBuilder );
 	}
@@ -79,7 +81,7 @@ abstract class AbstractTemporalUpdateCoordinator extends AbstractMutationCoordin
 	}
 
 	/**
-	 * @param state the state of the row which is ended, from which its partition key
+	 * @param state the state of the row which is ended, from which its location
 	 *              is taken: its loaded state, or its current state if there is no
 	 *              snapshot, as in a stateless session
 	 */
@@ -95,28 +97,31 @@ abstract class AbstractTemporalUpdateCoordinator extends AbstractMutationCoordin
 			@Nonnull String temporalTableName,
 			@Nonnull OperationResultChecker resultChecker) {
 		final var persister = entityPersister();
-		final var partitionKeys = PartitionKeyValue.fromState( persister, state, session );
-		// a null or unknown partition key cannot be bound to the static statement
-		final boolean dynamicPartitionKey = PartitionKeyValue.needsDynamicRestriction( persister, partitionKeys );
-		final var endUpdateGroup = dynamicPartitionKey
+		final var rowLocation = persister.getRowLocator().locate( state, session );
+		// a null or unknown key column cannot be bound to the static statement
+		final boolean dynamicRowLocation = rowLocation.needsDynamicRestriction();
+		final var endUpdateGroup = dynamicRowLocation
 				? buildEndingUpdateGroup(
 						(EntityTableMapping) staticEndUpdateGroup.getSingleOperation().getTableDetails(),
-						temporalMapping, partitionKeys )
+						temporalMapping, rowLocation )
 				: staticEndUpdateGroup;
 		final var mutationExecutor =
-				mutationExecutorService.createExecutor( resolveBatchKeyAccess( dynamicPartitionKey, session ),
+				mutationExecutorService.createExecutor( resolveBatchKeyAccess( dynamicRowLocation, session ),
 						endUpdateGroup, session );
 		try {
 			final var jdbcValueBindings = mutationExecutor.getJdbcValueBindings();
-			bindTenantRestriction( session, jdbcValueBindings, endUpdateGroup );
 			for ( int i = 0; i < endUpdateGroup.getNumberOfOperations(); i++ ) {
 				breakDownKeyJdbcValues( id, rowId, session, jdbcValueBindings,
 						(EntityTableMapping) endUpdateGroup.getOperation( i ).getTableDetails() );
 			}
 
 			bindVersionRestriction( oldVersion, jdbcValueBindings, temporalTableName );
-			PartitionKeyValue.bindRestrictions( partitionKeys, persister.getIdentifierTableMapping().getTableName(),
-					jdbcValueBindings, endUpdateGroup.getSingleOperation() );
+			persister.getRowLocator().bindRestrictions(
+					rowLocation,
+					jdbcValueBindings,
+					endUpdateGroup.getSingleOperation(),
+					session
+			);
 
 			if ( TemporalMutationHelper.isUsingParameters( session ) ) {
 				jdbcValueBindings.bindValue(

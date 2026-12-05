@@ -13,13 +13,13 @@ import jakarta.annotation.Nullable;
 
 import org.hibernate.Internal;
 import org.hibernate.engine.jdbc.batch.internal.BasicBatchKey;
-import org.hibernate.engine.jdbc.mutation.JdbcValueBindings;
 import org.hibernate.engine.jdbc.mutation.ParameterUsage;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.metamodel.mapping.SelectableMapping;
 import org.hibernate.metamodel.mapping.TemporalMapping;
 import org.hibernate.persister.entity.EntityPersister;
+import org.hibernate.sql.ast.spi.model.builder.RestrictedTableMutationBuilder;
 import org.hibernate.sql.SimpleSelect;
 import org.hibernate.sql.ast.spi.model.ColumnValueBinding;
 import org.hibernate.sql.ast.spi.model.ColumnValueParameterList;
@@ -110,17 +110,17 @@ public final class HistoryRevisionWriter extends AbstractAuxiliaryRowWriter {
 
 	/// Ends the open revision, if there is one.
 	///
-	/// @param partitionKeys the partition key of the open revision, as far as it is known
+	/// @param rowLocation the location of the open revision, as far as it is known
 	public void endRevision(
 			@Nonnull Object id,
-			@Nonnull List<PartitionKeyValue> partitionKeys,
+			@Nonnull RowLocation rowLocation,
 			@Nonnull SharedSessionContractImplementor session) {
-		// a null or unknown partition key cannot be bound to the static statement
-		final boolean dynamic = PartitionKeyValue.needsDynamicRestriction( entityPersister(), partitionKeys );
-		final var group = dynamic ? buildEndGroup( partitionKeys ) : endGroup;
+		// a null or unknown key column cannot be bound to the static statement
+		final boolean dynamic = rowLocation.needsDynamicRestriction();
+		final var group = dynamic ? buildEndGroup( rowLocation ) : endGroup;
 		execute( group, dynamic ? null : endBatchKey, session, bindings -> {
 			bindKey( id, bindings, historyTableMapping, session );
-			bindPartitionKeys( partitionKeys, bindings, group );
+			rowLocator().bindRestrictions( rowLocation, bindings, group.getSingleOperation(), session );
 			if ( isUsingParameters( session ) ) {
 				bindings.bindValue(
 						session.getCurrentChangesetIdentifier(),
@@ -153,18 +153,18 @@ public final class HistoryRevisionWriter extends AbstractAuxiliaryRowWriter {
 	/// a new revision.
 	///
 	/// @param columns columns of the current row which belong to no attribute
-	/// @param partitionKeys the partition key of the open revision, as far as it is known
+	/// @param rowLocation the location of the open revision, as far as it is known
 	public void refreshRevision(
 			@Nonnull Object id,
 			@Nonnull BitSet attributes,
 			@Nonnull Collection<SelectableMapping> columns,
-			@Nonnull List<PartitionKeyValue> partitionKeys,
+			@Nonnull RowLocation rowLocation,
 			@Nonnull SharedSessionContractImplementor session) {
 		final var copied = (BitSet) attributes.clone();
 		copied.or( generatedOnUpdate );
 		final MutationOperationGroup group;
-		if ( PartitionKeyValue.needsDynamicRestriction( entityPersister(), partitionKeys ) ) {
-			group = buildRefreshGroup( copied, columns, partitionKeys );
+		if ( rowLocation.needsDynamicRestriction() ) {
+			group = buildRefreshGroup( copied, columns, rowLocation );
 		}
 		else {
 			final Set<String> columnNames = new HashSet<>();
@@ -177,22 +177,36 @@ public final class HistoryRevisionWriter extends AbstractAuxiliaryRowWriter {
 		if ( group.getNumberOfOperations() > 0 ) {
 			execute( group, null, session, bindings -> {
 				bindKey( id, bindings, historyTableMapping, session );
-				bindPartitionKeys( partitionKeys, bindings, group );
+				rowLocator().bindRestrictions( rowLocation, bindings, group.getSingleOperation(), session );
 			} );
 		}
 	}
 
-	private void bindPartitionKeys(List<PartitionKeyValue> partitionKeys, JdbcValueBindings bindings, MutationOperationGroup group) {
-		// the history table has the partition key columns of the table for current data
-		PartitionKeyValue.bindRestrictions( partitionKeys, currentTableMapping.getTableName(), bindings, group.getSingleOperation() );
+	/// Locates the open revision of an instance in the history table.
+	@Nonnull
+	private RowLocator rowLocator() {
+		return entityPersister().getRowLocator();
 	}
 
-	/// @param partitionKeys the partition key of the revision, or `null` for
-	///                      a parameter for each of its columns
-	private MutationOperationGroup buildEndGroup(@Nullable List<PartitionKeyValue> partitionKeys) {
-		final var builder = createRevisionEndBuilder( entityPersister(), historyTableMapping, MutationType.UPDATE );
+	/// Restricts a statement to the open revision of an instance.
+	private void applyOpenRevisionRestrictions(
+			@Nonnull RestrictedTableMutationBuilder<?, ?> builder,
+			@Nullable RowLocation rowLocation) {
 		applyKeyRestriction( null, entityPersister(), builder, historyTableMapping );
-		applyPartitionKeyRestriction( builder, currentTableMapping.getTableName(), partitionKeys, TableMapping::getUpdateDetails );
+		rowLocator().applyRestrictions(
+				historyTableMapping.getTableName(),
+				builder,
+				rowLocation,
+				TableMapping::getUpdateDetails
+		);
+	}
+
+	/// @param rowLocation the location of the revision, or `null` for
+	///                    a parameter for each of its key columns
+	@Nonnull
+	private MutationOperationGroup buildEndGroup(@Nullable RowLocation rowLocation) {
+		final var builder = createRevisionEndBuilder( entityPersister(), historyTableMapping, MutationType.UPDATE );
+		applyOpenRevisionRestrictions( builder, rowLocation );
 		return createOperationGroup( MutationType.UPDATE, List.of( builder.buildMutation() ) );
 	}
 
@@ -207,11 +221,13 @@ public final class HistoryRevisionWriter extends AbstractAuxiliaryRowWriter {
 		) ) );
 	}
 
-	/// @param partitionKeys the partition key of the revision, or `null` for
-	///                      a parameter for each of its columns
+	/// @param rowLocation the location of the revision, or `null` for
+	///                    a parameter for each of its key columns
+	@Nonnull
 	private MutationOperationGroup buildRefreshGroup(
-			BitSet attributes, Collection<SelectableMapping> otherColumns,
-			@Nullable List<PartitionKeyValue> partitionKeys) {
+			@Nonnull BitSet attributes,
+			@Nonnull Collection<SelectableMapping> otherColumns,
+			@Nullable RowLocation rowLocation) {
 		final var builder =
 				new TableUpdateBuilderStandard<MutationOperation>( entityPersister(), historyTableMapping, factory() );
 		final Set<String> columns = new HashSet<>();
@@ -227,9 +243,7 @@ public final class HistoryRevisionWriter extends AbstractAuxiliaryRowWriter {
 		if ( columns.isEmpty() ) {
 			return noOperations( MutationType.UPDATE, entityPersister() );
 		}
-		applyKeyRestriction( null, entityPersister(), builder, historyTableMapping );
-		builder.addNullRestriction( temporalMapping.getEndingColumnMapping() );
-		applyPartitionKeyRestriction( builder, currentTableMapping.getTableName(), partitionKeys, TableMapping::getUpdateDetails );
+		applyOpenRevisionRestrictions( builder, rowLocation );
 		return createOperationGroup( MutationType.UPDATE, List.of( builder.buildMutation() ) );
 	}
 

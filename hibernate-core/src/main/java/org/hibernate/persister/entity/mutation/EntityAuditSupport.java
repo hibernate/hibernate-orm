@@ -1,7 +1,9 @@
 package org.hibernate.persister.entity.mutation;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Function;
 
 import jakarta.annotation.Nonnull;
@@ -29,6 +31,7 @@ import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
 import org.hibernate.sql.model.MutationOperationGroup;
 import org.hibernate.sql.spi.mutation.MutationOperation;
 import org.hibernate.sql.spi.mutation.MutationType;
+import org.hibernate.sql.spi.mutation.TableMapping;
 
 /// Writes the audit rows of an entity to its audit log tables.
 ///
@@ -59,6 +62,11 @@ public class EntityAuditSupport extends AbstractAuxiliaryRowWriter {
 
 	private final AuditMapping auditMapping;
 	private final List<AuditTable> auditTables = new ArrayList<>();
+	/// Locates the latest audit row of an instance in each audit log table.
+	private final RowLocator rowLocator;
+	/// An entity change carries no entity state, so the key columns which an
+	/// audit log table copies are not compared.
+	private final RowLocation rowLocation;
 	private final boolean[] auditedPropertyMask;
 	/// The function which yields the changeset identifier, if it is a timestamp
 	/// taken from the database, and so not bound as a parameter.
@@ -87,17 +95,21 @@ public class EntityAuditSupport extends AbstractAuxiliaryRowWriter {
 			if ( !currentTable.isInverse() ) {
 				final String currentTableName = currentTable.getTableName();
 				auditTables.add( new AuditTable( currentTableName,
-						createAuxiliaryTableMapping( currentTable, auditMapping.resolveTableName( currentTableName ) ) ) );
+						createAuxiliaryTableMapping( currentTable,
+								auditMapping.resolveTableName( currentTableName ) ) ) );
 			}
 		}
+		rowLocator = entityPersister.getRowLocator();
+		rowLocation = rowLocator.unknownLocation();
 		auditedPropertyMask = new boolean[entityPersister.getPropertySpan()];
 		for ( int i = 0; i < auditedPropertyMask.length; i++ ) {
 			auditedPropertyMask[i] = !entityPersister.isPropertyAuditedExcluded( i );
 		}
 		final var dialect = factory.getJdbcServices().getDialect();
-		currentTimestampFunctionName = factory.getChangesetCoordinator().useServerTimestamp( dialect )
-				? dialect.getCurrentTemporalSupport().currentTimestamp()
-				: null;
+		currentTimestampFunctionName =
+				factory.getChangesetCoordinator().useServerTimestamp( dialect )
+						? dialect.getCurrentTemporalSupport().currentTimestamp()
+						: null;
 		final String entityName = entityPersister.getEntityName();
 		copyBatchKey = new BasicBatchKey( entityName + "#AUDIT_COPY" );
 		removalBatchKey = new BasicBatchKey( entityName + "#AUDIT_REMOVAL" );
@@ -134,7 +146,8 @@ public class EntityAuditSupport extends AbstractAuxiliaryRowWriter {
 				final String tableName = auditTable.mapping.getTableName();
 				bindChangesetId( changesetId, bindings, tableName,
 						auditMapping.getChangesetIdMapping( auditTable.currentTableName ) );
-				final var modificationTypeMapping = auditMapping.getModificationTypeMapping( auditTable.currentTableName );
+				final var modificationTypeMapping =
+						auditMapping.getModificationTypeMapping( auditTable.currentTableName );
 				if ( modificationTypeMapping != null ) {
 					bindings.bindValue( modificationType, tableName,
 							modificationTypeMapping.getSelectionExpression(), ParameterUsage.SET );
@@ -164,6 +177,7 @@ public class EntityAuditSupport extends AbstractAuxiliaryRowWriter {
 								bindKey( id, bindings, auditTable.mapping, session );
 							}
 						}
+						rowLocator.bindRestrictions( rowLocation, bindings, endGroup::getOperation, session );
 					},
 					(statementDetails, affectedRowCount, batchPosition) ->
 							verifyTransactionEndOutcome( affectedRowCount, modificationType, entityName, id )
@@ -204,7 +218,8 @@ public class EntityAuditSupport extends AbstractAuxiliaryRowWriter {
 			final Function<MutatingTableReference, List<ColumnValueBinding>> assignments = target -> {
 				final List<ColumnValueBinding> bindings = new ArrayList<>( 2 );
 				bindings.add( changesetIdBinding( target, changesetIdMapping ) );
-				final var modificationTypeMapping = auditMapping.getModificationTypeMapping( currentTableName );
+				final var modificationTypeMapping =
+						auditMapping.getModificationTypeMapping( currentTableName );
 				if ( modificationTypeMapping != null ) {
 					bindings.add( parameterBinding( target, modificationTypeMapping ) );
 				}
@@ -244,23 +259,31 @@ public class EntityAuditSupport extends AbstractAuxiliaryRowWriter {
 
 	@Nullable
 	private MutationOperationGroup buildEndGroup() {
-		final List<TableMutation<?>> mutations = new ArrayList<>();
+		final Map<String, TableUpdateBuilderStandard<MutationOperation>> builders = new LinkedHashMap<>();
 		for ( var auditTable : auditTables ) {
-			final var invalidatingMapping = auditMapping.getInvalidatingChangesetIdMapping( auditTable.currentTableName );
+			final var invalidatingMapping =
+					auditMapping.getInvalidatingChangesetIdMapping( auditTable.currentTableName );
 			if ( invalidatingMapping != null ) {
 				final var builder =
-						new TableUpdateBuilderStandard<MutationOperation>( entityPersister(), auditTable.mapping, factory() );
+						new TableUpdateBuilderStandard<>( entityPersister(), auditTable.mapping, factory() );
 				builder.addColumnAssignment( invalidatingMapping,
 						currentTimestampFunctionName == null ? "?" : currentTimestampFunctionName );
-				auditTable.mapping.getKeyMapping().forEachKeyColumn( (position, key) -> builder.addKeyRestrictionBinding( key ) );
-				// only the audit row which is not yet invalidated
-				builder.addNonKeyRestriction( new ColumnValueBinding(
-						new ColumnReference( builder.getMutatingTable(), invalidatingMapping ),
-						new ColumnWriteFragment( null, List.of(), invalidatingMapping )
-				) );
-				mutations.add( builder.buildMutation() );
+				auditTable.mapping.getKeyMapping()
+						.forEachKeyColumn( (position, key) -> builder.addKeyRestrictionBinding( key ) );
+				builders.put( auditTable.mapping.getTableName(), builder );
 			}
 		}
-		return mutations.isEmpty() ? null : createOperationGroup( MutationType.UPDATE, mutations );
+		if ( builders.isEmpty() ) {
+			return null;
+		}
+		else {
+			// only the audit row which is not yet invalidated
+			rowLocator.applyRestrictions( builders::get, rowLocation, TableMapping::getUpdateDetails );
+			final List<TableMutation<?>> mutations = new ArrayList<>( builders.size() );
+			for ( var builder : builders.values() ) {
+				mutations.add( builder.buildMutation() );
+			}
+			return createOperationGroup( MutationType.UPDATE, mutations );
+		}
 	}
 }

@@ -163,7 +163,7 @@ public class UpdateCoordinatorStandard extends AbstractMutationCoordinator imple
 	}
 
 	private @Nullable Object[] getLoadedState(@Nonnull Object id, @Nonnull SharedSessionContractImplementor session) {
-		return entityPersister.hasPartitionedSelectionMapping()
+		return entityPersister.getRowLocator().hasKeyRestrictions()
 				? session.getPersistenceContextInternal()
 				.getEntityHolder( session.generateEntityKey( id, entityPersister ) ).getEntityEntry().getLoadedState()
 				: null;
@@ -287,9 +287,8 @@ public class UpdateCoordinatorStandard extends AbstractMutationCoordinator imple
 		forceDynamicUpdate |= filteredAssociations.isActive();
 		values = filteredAssociations.physicalState( values );
 		incomingOldValues = filteredAssociations.physicalState( incomingOldValues );
-		// a null or unknown partition key cannot be bound to the static statement
-		final boolean dynamicPartitionKey = PartitionKeyValue.needsDynamicRestriction( entityPersister(),
-				partitionKeys( values, incomingOldValues, session ), this::isRestrictedByPartitionKey );
+		// a null or unknown key column cannot be bound to the static statement
+		final boolean dynamicRowLocation = locateRow( values, incomingOldValues, session ).needsDynamicRestriction();
 
 		return performUpdate(
 				entity,
@@ -303,33 +302,32 @@ public class UpdateCoordinatorStandard extends AbstractMutationCoordinator imple
 				versionMapping,
 				dirtyAttributeIndexes,
 				attributeUpdateability,
-				forceDynamicUpdate || databaseDirtinessCheck || dynamicPartitionKey,
+				forceDynamicUpdate || databaseDirtinessCheck || dynamicRowLocation,
 				databaseDirtinessCheck,
 				temporalExcludedUpdate,
 				filteredAssociations,
-				cacheFilteredUpdate && !dynamicPartitionKey
+				cacheFilteredUpdate && !dynamicRowLocation
 		);
 	}
 
 	/**
-	 * Whether the row which is updated is restricted by the partition key
-	 * columns of the given attribute.
+	 * Locates the row which is updated.
 	 */
-	protected boolean isRestrictedByPartitionKey(@Nonnull AttributeMapping attribute) {
-		return true;
+	@Nonnull
+	protected RowLocator rowLocator() {
+		return entityPersister().getRowLocator();
 	}
 
 	/**
-	 * The partition key of the row which is updated. There is no snapshot
+	 * The location of the row which is updated. There is no snapshot
 	 * when called from {@code StatelessSession.update()}.
 	 */
 	@Nonnull
-	private List<PartitionKeyValue> partitionKeys(
+	private RowLocation locateRow(
 			@Nullable Object[] values,
 			@Nullable Object[] oldValues,
 			@Nonnull SharedSessionContractImplementor session) {
-		return PartitionKeyValue.fromState( entityPersister(), oldValues == null ? values : oldValues,
-				this::isRestrictedByPartitionKey, session );
+		return rowLocator().locate( oldValues == null ? values : oldValues, session );
 	}
 
 	@Nullable
@@ -621,19 +619,18 @@ public class UpdateCoordinatorStandard extends AbstractMutationCoordinator imple
 			boolean batching,
 			@Nullable Object[] loadedState,
 			@Nonnull SharedSessionContractImplementor session) {
-		// a read-only entity has no loaded state, so its partition key is unknown
-		final var partitionKeys = PartitionKeyValue.fromState( entityPersister(), loadedState, session );
-		final boolean dynamicPartitionKey =
-				PartitionKeyValue.needsDynamicRestriction( entityPersister(), partitionKeys );
-		final var versionUpdateGroup = castNonNull( dynamicPartitionKey
-				? buildVersionUpdateGroup( partitionKeys )
+		// a read-only entity has no loaded state, so the location of its row is unknown
+		final var rowLocation = entityPersister().getRowLocator().locate( loadedState, session );
+		final boolean dynamicRowLocation = rowLocation.needsDynamicRestriction();
+		final var versionUpdateGroup = castNonNull( dynamicRowLocation
+				? buildVersionUpdateGroup( rowLocation )
 				: this.versionUpdateGroup );
 
 		final var mutatingTableDetails =
 				(EntityTableMapping) versionUpdateGroup.getSingleOperation().getTableDetails();
 
 		final var mutationExecutor =
-				updateVersionExecutor( session, versionUpdateGroup, dynamicPartitionKey, batching );
+				updateVersionExecutor( session, versionUpdateGroup, dynamicRowLocation, batching );
 
 		final var versionMapping = entityPersister().getVersionMapping();
 
@@ -645,9 +642,12 @@ public class UpdateCoordinatorStandard extends AbstractMutationCoordinator imple
 				ParameterUsage.SET
 		);
 
-		PartitionKeyValue.bindRestrictions( partitionKeys, mutationExecutor.getJdbcValueBindings(),
-				versionUpdateGroup::getOperation );
-		bindTenantRestriction( session, mutationExecutor.getJdbcValueBindings(), versionUpdateGroup );
+		entityPersister().getRowLocator().bindRestrictions(
+				rowLocation,
+				mutationExecutor.getJdbcValueBindings(),
+				versionUpdateGroup::getOperation,
+				session
+		);
 
 		// restrict the key
 		mutatingTableDetails.getKeyMapping().breakDownKeyJdbcValues(
@@ -991,9 +991,12 @@ public class UpdateCoordinatorStandard extends AbstractMutationCoordinator imple
 				(position, attribute) -> AttributeAnalysis.DirtynessStatus.CONSIDER_LIKE_DIRTY,
 				session
 		);
-		PartitionKeyValue.bindRestrictions( partitionKeys( values, oldValues, session ),
-				mutationExecutor.getJdbcValueBindings(), staticUpdateGroup::getOperation );
-		bindTenantRestriction( session, mutationExecutor.getJdbcValueBindings(), staticUpdateGroup );
+		rowLocator().bindRestrictions(
+				locateRow( values, oldValues, session ),
+				mutationExecutor.getJdbcValueBindings(),
+				staticUpdateGroup::getOperation,
+				session
+		);
 
 		try {
 			return mutationExecutor.execute(
@@ -1281,9 +1284,12 @@ public class UpdateCoordinatorStandard extends AbstractMutationCoordinator imple
 								: AttributeAnalysis.DirtynessStatus.NOT_DIRTY,
 				session
 		);
-		PartitionKeyValue.bindRestrictions( partitionKeys( values, oldValues, session ),
-				mutationExecutor.getJdbcValueBindings(), dynamicUpdateGroup::getOperation );
-		bindTenantRestriction( session, mutationExecutor.getJdbcValueBindings(), dynamicUpdateGroup );
+		rowLocator().bindRestrictions(
+				locateRow( values, oldValues, session ),
+				mutationExecutor.getJdbcValueBindings(),
+				dynamicUpdateGroup::getOperation,
+				session
+		);
 
 		try {
 			return mutationExecutor.execute(
@@ -1413,7 +1419,7 @@ public class UpdateCoordinatorStandard extends AbstractMutationCoordinator imple
 				rowId,
 				updateGroupBuilder,
 				oldValues,
-				partitionKeys( valuesAnalysis.getValues(), oldValues, session ),
+				locateRow( valuesAnalysis.getValues(), oldValues, session ),
 				valuesAnalysis,
 				(position, attribute) -> valuesAnalysis.getAttributeAnalyses().get( position ).getDirtynessStatus(),
 				session
@@ -1443,7 +1449,7 @@ public class UpdateCoordinatorStandard extends AbstractMutationCoordinator imple
 			@Nullable Object rowId,
 			@Nonnull MutationGroupBuilder updateGroupBuilder,
 			@Nullable Object[] oldValues,
-			@Nullable List<PartitionKeyValue> partitionKeys,
+			@Nullable RowLocation rowLocation,
 			@Nonnull UpdateValuesAnalysisImpl updateValuesAnalysis,
 			@Nonnull DirtinessChecker dirtinessChecker,
 			@Nullable SharedSessionContractImplementor session) {
@@ -1514,22 +1520,18 @@ public class UpdateCoordinatorStandard extends AbstractMutationCoordinator imple
 			}
 		} );
 
+		final var rowLocator = rowLocator();
 		updateGroupBuilder.forEachTableMutationBuilder( (builder) -> {
 			final var tableMapping = (EntityTableMapping) builder.getMutatingTable().getTableMapping();
 			final var tableUpdateBuilder = (TableUpdateBuilder<?>) builder;
 			applyKeyRestriction( rowId, persister, tableUpdateBuilder, tableMapping );
-			if ( persister.hasPartitionedSelectionMapping() ) {
-				final String tableName = tableMapping.getTableName();
-				PartitionKeyValue.addRestrictions( persister,
-						name -> tableName.equals( name ) ? tableUpdateBuilder : null,
-						partitionKeys, TableMapping::getUpdateDetails, this::isRestrictedByPartitionKey );
-			}
-			applyTableUpdateRestrictions( tableUpdateBuilder );
+			rowLocator.applyRestrictions(
+					tableMapping.getTableName(),
+					tableUpdateBuilder,
+					rowLocation,
+					TableMapping::getUpdateDetails
+			);
 		} );
-	}
-
-	void applyTableUpdateRestrictions(@Nonnull TableUpdateBuilder<?> builder) {
-		applyTenantRestriction( builder );
 	}
 
 	private static void applyAttributeLockingDetails(
@@ -2068,7 +2070,7 @@ public class UpdateCoordinatorStandard extends AbstractMutationCoordinator imple
 				updateGroupBuilder,
 				// oldValues
 				null,
-				// a parameter for each partition key column
+				// a parameter for each key column of the row
 				null,
 				valuesAnalysis,
 				(position, attribute) -> valuesAnalysis.getAttributeAnalyses().get( position ).getDirtynessStatus(),
@@ -2089,11 +2091,11 @@ public class UpdateCoordinatorStandard extends AbstractMutationCoordinator imple
 	}
 
 	/**
-	 * @param partitionKeys the partition key of the row, or {@code null} for
-	 *                      a parameter for each of its columns
+	 * @param rowLocation the location of the row, or {@code null} for
+	 *                    a parameter for each of its key columns
 	 */
 	@Nullable
-	private MutationOperationGroup buildVersionUpdateGroup(@Nullable List<PartitionKeyValue> partitionKeys) {
+	private MutationOperationGroup buildVersionUpdateGroup(@Nullable RowLocation rowLocation) {
 		final var versionMapping = entityPersister().getVersionMapping();
 		if ( versionMapping == null ) {
 			return null;
@@ -2117,9 +2119,12 @@ public class UpdateCoordinatorStandard extends AbstractMutationCoordinator imple
 			updateBuilder.addKeyRestrictionsLeniently( versionTableMapping.getKeyMapping() );
 
 			applyVersionOptimisticLocking( updateBuilder );
-			applyPartitionKeyRestriction( updateBuilder, versionTableMapping.getTableName(), partitionKeys,
-					tableMapping -> updateDetails );
-			applyTableUpdateRestrictions( updateBuilder );
+			entityPersister().getRowLocator().applyRestrictions(
+					versionTableMapping.getTableName(),
+					updateBuilder,
+					rowLocation,
+					tableMapping -> updateDetails
+			);
 
 			//noinspection resource
 			final var jdbcMutation = factory()

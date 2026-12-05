@@ -27,11 +27,12 @@ public class TemporalMutationHelper {
 
 	/// A revision created and removed in one changeset has no period of validity.
 	/// Delete its open row. For an older revision, set the end of the period.
+	/// The caller restricts the statement to the open row.
 	@Internal
 	public static RestrictedTableMutationBuilder<?, ?> createRevisionEndBuilder(
 			@Nonnull EntityPersister persister, @Nonnull TableMapping table, @Nonnull MutationType type) {
 		if ( type == MutationType.DELETE ) {
-			return createCurrentRevisionDeleteBuilder( persister, table );
+			return new TableDeleteBuilderStandard( persister, table, persister.getFactory() );
 		}
 		assert type == MutationType.UPDATE;
 		final var builder = new TableUpdateBuilderStandard<>( persister, table, persister.getFactory() );
@@ -39,18 +40,12 @@ public class TemporalMutationHelper {
 		return builder;
 	}
 
-	static TableDeleteBuilderStandard createCurrentRevisionDeleteBuilder(
-			@Nonnull EntityPersister persister, @Nonnull TableMapping table) {
-		final var builder = new TableDeleteBuilderStandard( persister, table, persister.getFactory() );
-		builder.addNullRestriction( persister.getTemporalMapping().getEndingColumnMapping() );
-		return builder;
-	}
-
+	/// Sets the end of the period of validity of a row. The caller restricts
+	/// the update to the row whose period of validity has not ended.
 	static void applyTemporalEnding(@Nonnull TableUpdateBuilder<?> builder, @Nonnull TemporalMapping temporalMapping) {
 		final var endingColumn = temporalMapping.getEndingColumnMapping();
 		final var columnReference = new ColumnReference( builder.getMutatingTable(), endingColumn );
 		builder.addValueColumn( temporalMapping.createEndingValueBinding( columnReference ) );
-		builder.addNullRestriction( endingColumn );
 	}
 
 	public static boolean isUsingParameters(@Nonnull SharedSessionContractImplementor session) {

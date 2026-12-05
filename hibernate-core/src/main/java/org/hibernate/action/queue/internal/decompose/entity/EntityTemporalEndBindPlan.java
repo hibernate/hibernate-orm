@@ -17,7 +17,6 @@ import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.metamodel.mapping.TemporalMapping;
 import org.hibernate.persister.entity.EntityPersister;
-import org.hibernate.persister.entity.mutation.PartitionKeyValue;
 import org.hibernate.persister.entity.mutation.TemporalMutationHelper;
 import org.hibernate.sql.spi.mutation.MutationType;
 import org.hibernate.sql.spi.mutation.TableMapping.MutationDetails;
@@ -76,7 +75,6 @@ public class EntityTemporalEndBindPlan implements BindPlan, OperationResultCheck
 			FlushOperation flushOperation,
 			SharedSessionContractImplementor session) {
 		TenantIdHelper.validateIdentifierTenant( identifier, entityPersister, session );
-		TenantIdHelper.bindTenantRestriction( entityPersister, flushOperation.getJdbcOperation(), valueBindings, session );
 		if ( mutationDetails.getMutationType() == MutationType.UPDATE ) {
 			bindTemporalEndingValue( valueBindings, session );
 		}
@@ -89,9 +87,13 @@ public class EntityTemporalEndBindPlan implements BindPlan, OperationResultCheck
 			bindNonVersionOptimisticLockRestrictions( valueBindings, session );
 		}
 
-		PartitionKeyValue.bindRestrictions(
-				PartitionKeyValue.fromState( entityPersister, loadedState, session ),
-				tableDescriptor.name(), valueBindings, flushOperation.getJdbcOperation()
+		final var rowLocator = entityPersister.getRowLocator();
+		rowLocator.bindRestrictions(
+				rowLocator.locate( loadedState, session ),
+				tableDescriptor.name(),
+				valueBindings,
+				flushOperation.getJdbcOperation(),
+				session
 		);
 	}
 

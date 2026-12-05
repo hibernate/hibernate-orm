@@ -9,13 +9,11 @@ import org.hibernate.action.internal.AbstractEntityInsertAction;
 import org.hibernate.action.internal.EntityDeleteAction;
 import org.hibernate.action.internal.EntityUpdateAction;
 import org.hibernate.action.queue.spi.decompose.DecompositionContext;
-import org.hibernate.action.queue.spi.meta.EntityTableDescriptor;
 import org.hibernate.action.queue.spi.plan.FlushOperation;
 import org.hibernate.engine.spi.EntityEntry;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.persister.entity.EntityPersister;
 import org.hibernate.sql.ast.spi.model.TableMutation;
-import org.hibernate.sql.ast.spi.model.builder.TableUpdateBuilder;
 
 import static org.hibernate.persister.entity.mutation.TemporalMutationHelper.isRevisionFromCurrentTransaction;
 
@@ -69,10 +67,6 @@ public interface EntityMutationPlanContributor {
 			UpdateContext context,
 			Consumer<FlushOperation> operationConsumer) {
 		return false;
-	}
-
-	/// Restricts a regular table update to the row managed by this contributor.
-	default void applyUpdateRestriction(EntityTableDescriptor table, TableUpdateBuilder<?> builder) {
 	}
 
 	/// Optionally replaces the mutation plan for a logical entity delete.

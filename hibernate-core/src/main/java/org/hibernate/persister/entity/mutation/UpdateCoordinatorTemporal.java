@@ -12,7 +12,6 @@ import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.generator.values.GeneratedValues;
 import org.hibernate.metamodel.mapping.TemporalMapping;
 import org.hibernate.persister.entity.EntityPersister;
-import org.hibernate.sql.ast.spi.model.builder.TableUpdateBuilder;
 import org.hibernate.sql.model.MutationOperationGroup;
 
 import static org.hibernate.internal.util.NullnessUtil.castNonNull;
@@ -39,16 +38,8 @@ public class UpdateCoordinatorTemporal extends AbstractTemporalUpdateCoordinator
 		this.temporalMapping = castNonNull( entityPersister.getTemporalMapping() );
 		this.endingUpdateGroup = buildEndingUpdateGroup( entityPersister.getIdentifierTableMapping(), temporalMapping );
 		this.batchKey = new BasicBatchKey( entityPersister.getEntityName() + "#TEMPORAL_UPDATE" );
-		this.inPlaceUpdateCoordinator = new UpdateCoordinatorStandard( entityPersister, factory ) {
-			@Override
-			void applyTableUpdateRestrictions(@Nonnull TableUpdateBuilder<?> builder) {
-				super.applyTableUpdateRestrictions( builder );
-				final var ending = temporalMapping.getEndingColumnMapping();
-				if ( builder.getMutatingTable().getTableName().equals( entityPersister.physicalTableNameForMutation( ending ) ) ) {
-					builder.addNullRestriction( ending );
-				}
-			}
-		};
+		// the row locator restricts the update to the row whose period of validity has not ended
+		this.inPlaceUpdateCoordinator = new UpdateCoordinatorStandard( entityPersister, factory );
 	}
 
 	@Nullable

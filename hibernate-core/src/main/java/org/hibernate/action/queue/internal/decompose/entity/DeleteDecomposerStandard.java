@@ -1,7 +1,9 @@
 package org.hibernate.action.queue.internal.decompose.entity;
 
+import jakarta.annotation.Nonnull;
+import jakarta.annotation.Nullable;
+
 import org.hibernate.engine.internal.FilteredAssociationState;
-import org.hibernate.engine.internal.TenantIdHelper;
 import org.hibernate.action.queue.spi.decompose.entity.EntityMutationPlanContributor;
 import org.hibernate.action.queue.spi.decompose.entity.PreDeleteHandling;
 import org.hibernate.action.queue.spi.decompose.entity.PostDeleteHandling;
@@ -27,7 +29,7 @@ import org.hibernate.engine.internal.CacheHelper.CacheLock;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.persister.entity.EntityPersister;
-import org.hibernate.persister.entity.mutation.PartitionKeyValue;
+import org.hibernate.persister.entity.mutation.RowLocation;
 import org.hibernate.sql.spi.mutation.MutationOperation;
 
 import java.util.ArrayList;
@@ -81,7 +83,7 @@ public class DeleteDecomposerStandard extends AbstractDecomposer<EntityDeleteAct
 		super( entityPersister, sessionFactory );
 
 		this.mutationPlanContributor = mutationPlanContributor;
-		this.customDeleteTables = entityPersister.hasPartitionedSelectionMapping()
+		this.customDeleteTables = entityPersister.getRowLocator().hasKeyRestrictions()
 				? stream( entityPersister.getTableDescriptors() )
 						.filter( table -> !table.cascadeDeleteEnabled() && table.deleteDetails().getCustomSql() != null )
 						.map( TableDescriptor::name )
@@ -167,18 +169,18 @@ public class DeleteDecomposerStandard extends AbstractDecomposer<EntityDeleteAct
 		final Object[] loadedState = filteredState == null ? originalLoadedState
 				: filteredState.physicalState( originalLoadedState, entityPersister );
 		// the current state of a read-only entity, which has no snapshot, may differ from
-		// its persistent state, so its partition key is unknown
-		final var partitionKeys =
-				PartitionKeyValue.forDelete( entityPersister, identifier, loadedState, customDeleteTables, session );
+		// its persistent state, so the location of its row is unknown
+		final var rowLocation = entityPersister.getRowLocator()
+				.locateForDelete( identifier, loadedState, customDeleteTables, session );
 		final Object rowId = entityEntry != null ? entityEntry.getRowId() : null;
 
 		// Decide between static and dynamic delete operations (matches AbstractDeleteCoordinator pattern)
 		// Use dynamic if:
 		// - IMPLIED optimistic locking (ALL/DIRTY) AND we have loadedState
-		// - the partition key is null, or its value is unknown
+		// - a key column of the row is null, or its value is unknown
 		// - OR rowId is null but entityPersister has rowId mapping
 		if ( (isImpliedOptimisticLocking && loadedState != null)
-				|| PartitionKeyValue.needsDynamicRestriction( entityPersister, partitionKeys )
+				|| rowLocation.needsDynamicRestriction()
 				|| (rowId == null && entityPersister.hasRowId()) ) {
 			final var previousOperation = decomposeDynamicDelete(
 					ordinalBase,
@@ -188,7 +190,7 @@ public class DeleteDecomposerStandard extends AbstractDecomposer<EntityDeleteAct
 					version,
 					state,
 					loadedState,
-					partitionKeys,
+					rowLocation,
 					getUpdatedAttributeIndexesForDeletedEntity( decompositionContext, action ),
 					definedOptimisticLockStyle,
 					postDeleteHandling,
@@ -206,7 +208,7 @@ public class DeleteDecomposerStandard extends AbstractDecomposer<EntityDeleteAct
 					version,
 					state,
 					loadedState,
-					partitionKeys,
+					rowLocation,
 					getUpdatedAttributeIndexesForDeletedEntity( decompositionContext, action ),
 					definedOptimisticLockStyle,
 					postDeleteHandling,
@@ -301,7 +303,7 @@ public class DeleteDecomposerStandard extends AbstractDecomposer<EntityDeleteAct
 			Object version,
 			Object[] state,
 			Object[] loadedState,
-			List<PartitionKeyValue> partitionKeys,
+			@Nonnull RowLocation rowLocation,
 			int[] sameFlushUpdatedAttributeIndexes,
 			OptimisticLockStyle optimisticLockStyle,
 			PostDeleteHandling postDeleteHandling,
@@ -309,7 +311,7 @@ public class DeleteDecomposerStandard extends AbstractDecomposer<EntityDeleteAct
 			Consumer<FlushOperation> operationConsumer) {
 		final boolean applyVersion = instance != null;
 		final var dynamicMutations = generateMutations(
-				rowId, loadedState, partitionKeys, sameFlushUpdatedAttributeIndexes, applyVersion, session
+				rowId, loadedState, rowLocation, sameFlushUpdatedAttributeIndexes, applyVersion, session
 		);
 
 		int localOrd = 0;
@@ -330,7 +332,7 @@ public class DeleteDecomposerStandard extends AbstractDecomposer<EntityDeleteAct
 							version,
 							state,
 							loadedState,
-							partitionKeys,
+							rowLocation,
 							sameFlushUpdatedAttributeIndexes,
 							applyVersion ? optimisticLockStyle : OptimisticLockStyle.NONE
 					),
@@ -357,7 +359,7 @@ public class DeleteDecomposerStandard extends AbstractDecomposer<EntityDeleteAct
 			Object version,
 			Object[] state,
 			Object[] loadedState,
-			List<PartitionKeyValue> partitionKeys,
+			@Nonnull RowLocation rowLocation,
 			int[] sameFlushUpdatedAttributeIndexes,
 			OptimisticLockStyle optimisticLockStyle,
 			PostDeleteHandling postDeleteHandling,
@@ -398,7 +400,7 @@ public class DeleteDecomposerStandard extends AbstractDecomposer<EntityDeleteAct
 							applyVersion ? version : null,
 							applyVersion ? state : null,
 							applyVersion ? loadedState : null,
-							partitionKeys,
+							rowLocation,
 							applyVersion ? sameFlushUpdatedAttributeIndexes : null,
 							applyVersion ? optimisticLockStyle : OptimisticLockStyle.NONE
 					),
@@ -500,7 +502,7 @@ public class DeleteDecomposerStandard extends AbstractDecomposer<EntityDeleteAct
 	protected Map<String, TableDelete> generateMutations(
 			Object rowId,
 			Object[] loadedState,
-			List<PartitionKeyValue> partitionKeys,
+			@Nullable RowLocation rowLocation,
 			int[] sameFlushUpdatedAttributeIndexes,
 			boolean applyVersion,
 			SharedSessionContractImplementor session) {
@@ -518,7 +520,7 @@ public class DeleteDecomposerStandard extends AbstractDecomposer<EntityDeleteAct
 				deleteBuilders,
 				rowId,
 				loadedState,
-				partitionKeys,
+				rowLocation,
 				sameFlushUpdatedAttributeIndexes,
 				applyVersion,
 				session
@@ -555,10 +557,11 @@ public class DeleteDecomposerStandard extends AbstractDecomposer<EntityDeleteAct
 			Map<String, TableDeleteBuilder> tableDeleteBuilders,
 			Object rowId,
 			Object[] loadedState,
-			List<PartitionKeyValue> partitionKeys,
+			@Nullable RowLocation rowLocation,
 			int[] sameFlushUpdatedAttributeIndexes,
 			boolean applyVersion,
 			SharedSessionContractImplementor session) {
+		final var rowLocator = entityPersister.getRowLocator();
 		tableDeleteBuilders.forEach( (name, builder) -> {
 			// Apply key restrictions for all tables
 			applyKeyRestriction( builder, rowId );
@@ -576,12 +579,9 @@ public class DeleteDecomposerStandard extends AbstractDecomposer<EntityDeleteAct
 					sameFlushUpdatedAttributeIndexes,
 					session
 			);
-			if ( entityPersister.hasPartitionedSelectionMapping() ) {
-				PartitionKeyValue.addRestrictions( entityPersister, tableDeleteBuilders::get, partitionKeys,
-						TableMapping::getDeleteDetails );
-			}
+			rowLocator.applyKeyRestrictions( tableDeleteBuilders::get, rowLocation, TableMapping::getDeleteDetails );
 		}
-		tableDeleteBuilders.values().forEach( builder -> TenantIdHelper.applyTenantRestriction( entityPersister, builder ) );
+		rowLocator.applyFixedRestrictions( tableDeleteBuilders::get );
 	}
 
 	private void applyKeyRestriction(TableDeleteBuilder builder, Object rowId) {

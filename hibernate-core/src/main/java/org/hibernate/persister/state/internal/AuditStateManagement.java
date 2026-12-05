@@ -45,6 +45,7 @@ import org.hibernate.persister.entity.mutation.InsertCoordinatorAudit;
 import org.hibernate.persister.entity.mutation.MergeCoordinatorAudit;
 import org.hibernate.persister.entity.mutation.UpdateCoordinator;
 import org.hibernate.persister.entity.mutation.UpdateCoordinatorAudit;
+import org.hibernate.persister.state.spi.RowRestrictionCollector;
 import org.hibernate.persister.state.spi.StateManagement;
 import org.hibernate.persister.state.spi.StateManagementGraphIntegration;
 import org.hibernate.persister.state.spi.StateManagementLegacyIntegration;
@@ -55,6 +56,7 @@ import jakarta.annotation.Nullable;
 import static org.hibernate.boot.model.internal.AuditHelper.MODIFICATION_TYPE;
 import static org.hibernate.boot.model.internal.AuditHelper.INVALIDATING_CHANGESET_ID;
 import static org.hibernate.boot.model.internal.AuditHelper.CHANGESET_ID;
+import static org.hibernate.internal.util.NullnessUtil.castNonNull;
 import static org.hibernate.metamodel.mapping.internal.MappingModelCreationHelper.getTableIdentifierExpression;
 import static org.hibernate.persister.state.internal.AbstractStateManagement.resolveMutationTarget;
 
@@ -92,6 +94,23 @@ public class AuditStateManagement implements StateManagement, StateManagementLeg
 	@Override
 	public StateManagementLegacyIntegration getLegacyIntegration() {
 		return this;
+	}
+
+	@Override
+	public void contributeRowRestrictions(
+			@Nonnull EntityPersister persister,
+			@Nonnull RowRestrictionCollector restrictions) {
+		final var auditMapping = castNonNull( persister.getAuditMapping() );
+		for ( var table : persister.getTableMappings() ) {
+			if ( !table.isInverse() ) {
+				final String tableName = table.getTableName();
+				final var invalidatingMapping = auditMapping.getInvalidatingChangesetIdMapping( tableName );
+				if ( invalidatingMapping != null ) {
+					// the latest audit row of an instance is the row which is not yet invalidated
+					restrictions.addAuxiliaryNullRestriction( tableName, invalidatingMapping );
+				}
+			}
+		}
 	}
 
 	@Nonnull

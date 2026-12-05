@@ -15,7 +15,6 @@ import org.hibernate.sql.ast.internal.model.builder.TableDeleteBuilderSkipped;
 import org.hibernate.sql.ast.spi.model.builder.TableDeleteBuilderStandard;
 
 import java.util.HashSet;
-import java.util.List;
 import java.util.Set;
 
 /**
@@ -30,7 +29,7 @@ public class DeleteCoordinatorStandard extends AbstractDeleteCoordinator {
 	public DeleteCoordinatorStandard(@Nonnull EntityPersister entityPersister, @Nonnull SessionFactoryImplementor factory) {
 		super( entityPersister, factory );
 		customDeleteTables = new HashSet<>();
-		if ( entityPersister.hasPartitionedSelectionMapping() ) {
+		if ( entityPersister.getRowLocator().hasKeyRestrictions() ) {
 			entityPersister.forEachMutableTable( tableMapping -> {
 				if ( !tableMapping.isCascadeDeleteEnabled() && tableMapping.getDeleteDetails().getCustomSql() != null ) {
 					customDeleteTables.add( tableMapping.getTableName() );
@@ -41,11 +40,11 @@ public class DeleteCoordinatorStandard extends AbstractDeleteCoordinator {
 
 	@Nonnull
 	@Override
-	protected List<PartitionKeyValue> resolvePartitionKeys(
+	protected RowLocation locateRow(
 			@Nonnull Object id,
 			@Nullable Object[] state,
 			@Nonnull SharedSessionContractImplementor session) {
-		return PartitionKeyValue.forDelete( entityPersister(), id, state, customDeleteTables, session );
+		return entityPersister().getRowLocator().locateForDelete( id, state, customDeleteTables, session );
 	}
 
 	@Nonnull
@@ -53,7 +52,7 @@ public class DeleteCoordinatorStandard extends AbstractDeleteCoordinator {
 	protected MutationOperationGroup generateOperationGroup(
 			@Nullable Object rowId,
 			@Nullable Object[] loadedState,
-			@Nullable List<PartitionKeyValue> partitionKeys,
+			@Nullable RowLocation rowLocation,
 			boolean applyVersion,
 			@Nullable SharedSessionContractImplementor session) {
 		final var deleteGroupBuilder = new MutationGroupBuilder( MutationType.DELETE, entityPersister() );
@@ -61,25 +60,21 @@ public class DeleteCoordinatorStandard extends AbstractDeleteCoordinator {
 		entityPersister().forEachMutableTableReverse( tableMapping ->
 				deleteGroupBuilder.addTableDetailsBuilder( tableMapping.isCascadeDeleteEnabled()
 						? new TableDeleteBuilderSkipped( tableMapping )
-						: createTableDeleteBuilder( tableMapping ) ) );
+						: new TableDeleteBuilderStandard( entityPersister(), tableMapping, factory() ) ) );
 
-		applyTableDeleteDetails( deleteGroupBuilder, rowId, loadedState, partitionKeys, applyVersion, session );
+		applyTableDeleteDetails( deleteGroupBuilder, rowId, loadedState, rowLocation, applyVersion, session );
 
 		return createOperationGroup( null, deleteGroupBuilder.buildMutationGroup() );
-	}
-
-	@Nonnull
-	TableDeleteBuilder createTableDeleteBuilder(@Nonnull EntityTableMapping tableMapping) {
-		return new TableDeleteBuilderStandard( entityPersister(), tableMapping, factory() );
 	}
 
 	private void applyTableDeleteDetails(
 			@Nonnull MutationGroupBuilder deleteGroupBuilder,
 			@Nullable Object rowId,
 			@Nullable Object[] loadedState,
-			@Nullable List<PartitionKeyValue> partitionKeys,
+			@Nullable RowLocation rowLocation,
 			boolean applyVersion,
 			@Nullable SharedSessionContractImplementor session) {
+		final var rowLocator = entityPersister().getRowLocator();
 		// first, the table key column(s)
 		deleteGroupBuilder.forEachTableMutationBuilder( builder ->
 				applyKeyRestriction( rowId, entityPersister(), (TableDeleteBuilder) builder,
@@ -93,11 +88,13 @@ public class DeleteCoordinatorStandard extends AbstractDeleteCoordinator {
 					loadedState,
 					session
 			);
-			applyPartitionKeyRestriction( deleteGroupBuilder::findTableDetailsBuilder, partitionKeys,
-					TableMapping::getDeleteDetails );
+			rowLocator.applyKeyRestrictions(
+					deleteGroupBuilder::findTableDetailsBuilder,
+					rowLocation,
+					TableMapping::getDeleteDetails
+			);
 		}
-		deleteGroupBuilder.forEachTableMutationBuilder( builder ->
-				applyTenantRestriction( (TableDeleteBuilder) builder ) );
+		rowLocator.applyFixedRestrictions( deleteGroupBuilder::findTableDetailsBuilder );
 	}
 
 }

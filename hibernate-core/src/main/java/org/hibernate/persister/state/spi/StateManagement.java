@@ -75,6 +75,32 @@ public interface StateManagement {
 			@Nonnull Collection bootDescriptor,
 			@Nonnull AuxiliaryMappingCreationContext creationContext);
 
+	/// Contributes the restrictions by which an `UPDATE` or `DELETE` locates
+	/// the row of an instance of the given entity, in addition to the identifier
+	/// of the instance. The restrictions are applied by both action queues to
+	/// every statement which updates or deletes the row.
+	///
+	/// A state management strategy which keeps more than one row for a given
+	/// identifier in a table of the entity should contribute the restrictions
+	/// which distinguish the current row of an instance. A strategy which
+	/// maintains rows of an auxiliary table, such as a history table or an
+	/// audit log table, should contribute the restrictions which distinguish
+	/// the row it updates there.
+	///
+	/// This method is called after the mapping model of the entity is created.
+	///
+	/// @param persister the entity, which might be a subclass of the entity
+	///                  to which this strategy was assigned
+	/// @param restrictions collects the restrictions
+	///
+	/// @see org.hibernate.persister.entity.mutation.RowLocator
+	///
+	/// @since 8.0
+	default void contributeRowRestrictions(
+			@Nonnull EntityPersister persister,
+			@Nonnull RowRestrictionCollector restrictions) {
+	}
+
 	/// Provides the graph action-queue integration for this state-management
 	/// strategy.
 	///

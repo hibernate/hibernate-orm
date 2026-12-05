@@ -71,8 +71,8 @@ public class UpdateCoordinatorHistory implements UpdateCoordinator {
 				id,
 				!entityPersister.excludedFromTemporalVersioning( dirtyAttributeIndexes, hasDirtyCollection ),
 				dirtyAttributeIndexes,
-				// the open revision has the partition key of the row before the update
-				PartitionKeyValue.fromState( entityPersister, incomingOldValues == null ? values : incomingOldValues, session ),
+				// the open revision has the key columns of the row before the update
+				entityPersister.getRowLocator().locate( incomingOldValues == null ? values : incomingOldValues, session ),
 				revisionWriter,
 				session
 		);

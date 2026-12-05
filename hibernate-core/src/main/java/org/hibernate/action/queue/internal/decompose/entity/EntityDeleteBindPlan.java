@@ -16,12 +16,12 @@ import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.metamodel.mapping.AttributeMapping;
 import org.hibernate.metamodel.mapping.ModelPart.JdbcValueBiConsumer;
 import org.hibernate.persister.entity.EntityPersister;
-import org.hibernate.persister.entity.mutation.PartitionKeyValue;
+import org.hibernate.persister.entity.mutation.RowLocation;
 
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
-import java.util.List;
 
+import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 
 /// @author Steve Ebersole
@@ -63,7 +63,7 @@ public class EntityDeleteBindPlan implements BindPlan, OperationResultChecker {
 	private final Object version;
 	private final Object[] state;
 	private final Object[] loadedState;
-	private final List<PartitionKeyValue> partitionKeys;
+	private final RowLocation rowLocation;
 	private final int[] sameFlushUpdatedAttributeIndexes;
 	private final OptimisticLockStyle effectiveOptLockStyle;
 
@@ -79,7 +79,7 @@ public class EntityDeleteBindPlan implements BindPlan, OperationResultChecker {
 			Object version,
 			Object[] state,
 			Object[] loadedState,
-			List<PartitionKeyValue> partitionKeys,
+			@Nonnull RowLocation rowLocation,
 			int[] sameFlushUpdatedAttributeIndexes,
 			OptimisticLockStyle effectiveOptLockStyle) {
 		this.tableDescriptor = tableDescriptor;
@@ -89,7 +89,7 @@ public class EntityDeleteBindPlan implements BindPlan, OperationResultChecker {
 		this.version = version;
 		this.state = state;
 		this.loadedState = loadedState;
-		this.partitionKeys = partitionKeys;
+		this.rowLocation = rowLocation;
 		this.sameFlushUpdatedAttributeIndexes = sameFlushUpdatedAttributeIndexes;
 		this.effectiveOptLockStyle = effectiveOptLockStyle;
 	}
@@ -121,7 +121,6 @@ public class EntityDeleteBindPlan implements BindPlan, OperationResultChecker {
 			FlushOperation flushOperation,
 			SharedSessionContractImplementor session) {
 		TenantIdHelper.validateIdentifierTenant( identifier, entityPersister, session );
-		TenantIdHelper.bindTenantRestriction( entityPersister, flushOperation.getJdbcOperation(), valueBindings, session );
 
 
 		// Bind the identifier for the WHERE clause
@@ -139,8 +138,12 @@ public class EntityDeleteBindPlan implements BindPlan, OperationResultChecker {
 			applyNonVersionOptLocking( valueBindings, session );
 		}
 
-		PartitionKeyValue.bindRestrictions(
-				partitionKeys, tableDescriptor.name(), valueBindings, flushOperation.getJdbcOperation()
+		entityPersister.getRowLocator().bindRestrictions(
+				rowLocation,
+				tableDescriptor.name(),
+				valueBindings,
+				flushOperation.getJdbcOperation(),
+				session
 		);
 	}
 

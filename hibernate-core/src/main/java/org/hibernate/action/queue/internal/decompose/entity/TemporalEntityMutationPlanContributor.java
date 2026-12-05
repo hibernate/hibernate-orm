@@ -11,18 +11,15 @@ import org.hibernate.action.queue.spi.meta.TableDescriptorAsTableMapping;
 import org.hibernate.action.queue.spi.plan.FlushOperation;
 import org.hibernate.dialect.identity.spi.IdentityColumnSupport.IdentityInsertCommands;
 import org.hibernate.engine.OptimisticLockStyle;
-import org.hibernate.engine.internal.TenantIdHelper;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.generator.BeforeExecutionGenerator;
 import org.hibernate.metamodel.mapping.TemporalMapping;
 import org.hibernate.persister.entity.EntityPersister;
-import org.hibernate.persister.entity.mutation.PartitionKeyValue;
 import org.hibernate.sql.spi.mutation.MutationOperation;
 import org.hibernate.sql.spi.mutation.MutationType;
 import org.hibernate.sql.spi.mutation.TableMapping;
 import org.hibernate.sql.ast.spi.model.builder.RestrictedTableMutationBuilder;
-import org.hibernate.sql.ast.spi.model.builder.TableUpdateBuilder;
 
 import static org.hibernate.action.queue.internal.decompose.entity.DecompositionHelper.initializeStateForRevisionInsert;
 import static org.hibernate.action.queue.internal.decompose.entity.DecompositionHelper.isIncludedInOptimisticLock;
@@ -59,14 +56,6 @@ public class TemporalEntityMutationPlanContributor implements EntityMutationPlan
 		this.unversionedStaticEndOperation = staticLockStyle.isVersion()
 				? buildEndOperation( MutationType.UPDATE, null, null, OptimisticLockStyle.NONE, null )
 				: staticEndOperation;
-	}
-
-	@Override
-	public void applyUpdateRestriction(EntityTableDescriptor table, TableUpdateBuilder<?> builder) {
-		final var ending = temporalMapping.getEndingColumnMapping();
-		if ( table.name().equals( entityPersister.physicalTableNameForMutation( ending ) ) ) {
-			builder.addNullRestriction( ending );
-		}
 	}
 
 	@Override
@@ -290,7 +279,7 @@ public class TemporalEntityMutationPlanContributor implements EntityMutationPlan
 			OptimisticLockStyle effectiveOptLockStyle,
 			SharedSessionContractImplementor session) {
 		if ( rowId != null || effectiveOptLockStyle.isAllOrDirty()
-				|| entityPersister.hasPartitionedSelectionMapping() && loadedState != null ) {
+				|| entityPersister.getRowLocator().hasKeyRestrictions() && loadedState != null ) {
 			return buildEndOperation( MutationType.UPDATE, rowId, loadedState, effectiveOptLockStyle, session );
 		}
 		return effectiveOptLockStyle.isVersion() ? staticEndOperation : unversionedStaticEndOperation;
@@ -327,8 +316,15 @@ public class TemporalEntityMutationPlanContributor implements EntityMutationPlan
 			addVersionRestriction( builder, tableDescriptor );
 		}
 		addNonVersionOptimisticLockRestrictions( builder, tableDescriptor, loadedState, effectiveOptLockStyle, session );
-		addPartitionedSelectionRestrictions( builder, tableDescriptor, loadedState, session );
-		TenantIdHelper.applyTenantRestriction( entityPersister, builder );
+		// The row locator restricts the statement to the row whose period of validity
+		// has not ended. The key columns of a row with no loaded state are unknown.
+		final var rowLocator = entityPersister.getRowLocator();
+		rowLocator.applyRestrictions(
+				tableDescriptor.name(),
+				builder,
+				rowLocator.locate( loadedState, session ),
+				TableMapping::getUpdateDetails
+		);
 
 		return builder.buildMutation().createMutationOperation( null, sessionFactory );
 	}
@@ -353,19 +349,6 @@ public class TemporalEntityMutationPlanContributor implements EntityMutationPlan
 				&& entityPersister.optimisticLockStyle().isVersion()
 				&& tableDescriptor.name().equals( entityPersister.physicalTableNameForMutation( versionMapping ) ) ) {
 			builder.addOptimisticLockRestriction( versionMapping );
-		}
-	}
-
-	private void addPartitionedSelectionRestrictions(
-			RestrictedTableMutationBuilder<?, ?> builder,
-			EntityTableDescriptor tableDescriptor,
-			Object[] loadedState,
-			SharedSessionContractImplementor session) {
-		if ( loadedState != null && entityPersister.hasPartitionedSelectionMapping() ) {
-			PartitionKeyValue.addRestrictions( entityPersister,
-					table -> tableDescriptor.name().equals( table ) ? builder : null,
-					PartitionKeyValue.fromState( entityPersister, loadedState, session ),
-					TableMapping::getUpdateDetails );
 		}
 	}
 

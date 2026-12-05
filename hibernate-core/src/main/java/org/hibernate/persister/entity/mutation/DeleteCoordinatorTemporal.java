@@ -12,15 +12,12 @@ import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.metamodel.mapping.TemporalMapping;
 import org.hibernate.persister.entity.EntityPersister;
 import org.hibernate.sql.model.MutationOperationGroup;
-import org.hibernate.sql.ast.spi.model.builder.TableDeleteBuilder;
 import org.hibernate.sql.ast.spi.model.builder.TableUpdateBuilderStandard;
 import org.hibernate.sql.spi.mutation.TableMapping;
 
-import java.util.List;
 
 import static org.hibernate.internal.util.NullnessUtil.castNonNull;
 import static org.hibernate.persister.entity.mutation.TemporalMutationHelper.applyTemporalEnding;
-import static org.hibernate.persister.entity.mutation.TemporalMutationHelper.createCurrentRevisionDeleteBuilder;
 import static org.hibernate.persister.entity.mutation.TemporalMutationHelper.isRevisionFromCurrentTransaction;
 
 /**
@@ -38,16 +35,9 @@ public class DeleteCoordinatorTemporal extends AbstractDeleteCoordinator {
 	public DeleteCoordinatorTemporal(@Nonnull EntityPersister entityPersister, @Nonnull SessionFactoryImplementor factory) {
 		super( entityPersister, factory );
 		this.temporalMapping = castNonNull( entityPersister.getTemporalMapping() );
+		// the row locator restricts the delete to the row whose period of validity has not ended
 		this.currentRevisionDelete = new DeleteCoordinatorStandard( entityPersister, factory ) {
 			private final BasicBatchKey deleteKey = new BasicBatchKey( entityPersister.getEntityName() + "#TEMPORAL_DELETE" );
-
-			@Override
-			@Nonnull
-			TableDeleteBuilder createTableDeleteBuilder(@Nonnull EntityTableMapping tableMapping) {
-				return tableMapping.isIdentifierTable()
-						? createCurrentRevisionDeleteBuilder( entityPersister(), tableMapping )
-						: super.createTableDeleteBuilder( tableMapping );
-			}
 
 			@Override
 			public BasicBatchKey getBatchKey() {
@@ -74,12 +64,12 @@ public class DeleteCoordinatorTemporal extends AbstractDeleteCoordinator {
 	protected void applyStaticDeleteTableDetails(
 			@Nonnull Object id,
 			@Nullable Object rowId,
-			@Nonnull List<PartitionKeyValue> partitionKeys,
+			@Nonnull RowLocation rowLocation,
 			@Nullable Object version,
 			boolean applyVersion,
 			@Nonnull MutationExecutor mutationExecutor,
 			@Nonnull SharedSessionContractImplementor session) {
-		super.applyStaticDeleteTableDetails( id, rowId, partitionKeys, version, applyVersion, mutationExecutor, session );
+		super.applyStaticDeleteTableDetails( id, rowId, rowLocation, version, applyVersion, mutationExecutor, session );
 		bindTemporalEndingValue( session, mutationExecutor.getJdbcValueBindings() );
 	}
 
@@ -88,13 +78,13 @@ public class DeleteCoordinatorTemporal extends AbstractDeleteCoordinator {
 			@Nonnull Object id,
 			@Nullable Object rowId,
 			@Nullable Object[] loadedState,
-			@Nonnull List<PartitionKeyValue> partitionKeys,
+			@Nonnull RowLocation rowLocation,
 			@Nullable Object version,
 			@Nonnull MutationExecutor mutationExecutor,
 			@Nonnull MutationOperationGroup operationGroup,
 			@Nonnull SharedSessionContractImplementor session) {
 		super.applyDynamicDeleteTableDetails(
-				id, rowId, loadedState, partitionKeys, version, mutationExecutor, operationGroup, session );
+				id, rowId, loadedState, rowLocation, version, mutationExecutor, operationGroup, session );
 		bindTemporalEndingValue( session, mutationExecutor.getJdbcValueBindings() );
 	}
 
@@ -116,7 +106,7 @@ public class DeleteCoordinatorTemporal extends AbstractDeleteCoordinator {
 	protected MutationOperationGroup generateOperationGroup(
 			@Nullable Object rowId,
 			@Nullable Object[] loadedState,
-			@Nullable List<PartitionKeyValue> partitionKeys,
+			@Nullable RowLocation rowLocation,
 			boolean applyVersion,
 			@Nullable SharedSessionContractImplementor session) {
 		final var rootTableMapping = entityPersister().getIdentifierTableMapping();
@@ -124,9 +114,6 @@ public class DeleteCoordinatorTemporal extends AbstractDeleteCoordinator {
 
 		applyKeyRestriction( rowId, entityPersister(), tableUpdateBuilder, rootTableMapping );
 		applyTemporalEnding( tableUpdateBuilder, entityPersister().getTemporalMapping() );
-		// only the partition key columns of the root table restrict the update
-		applyPartitionKeyRestriction( tableMutationBuilderResolver( tableUpdateBuilder ), partitionKeys,
-				TableMapping::getUpdateDetails );
 		if ( applyVersion ) {
 			applyOptimisticLocking(
 					entityPersister().optimisticLockStyle(),
@@ -135,7 +122,13 @@ public class DeleteCoordinatorTemporal extends AbstractDeleteCoordinator {
 					session
 			);
 		}
-		applyTenantRestriction( tableUpdateBuilder );
+		// only the restrictions on the root table restrict the update, which
+		// include the restriction to the row whose period of validity has not ended
+		entityPersister().getRowLocator().applyRestrictions(
+				tableMutationBuilderResolver( tableUpdateBuilder ),
+				rowLocation,
+				TableMapping::getUpdateDetails
+		);
 
 		return createMutationOperationGroup( tableUpdateBuilder );
 	}

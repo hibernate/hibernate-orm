@@ -1,5 +1,7 @@
 package org.hibernate.dialect;
 
+import org.hibernate.dialect.encryption.spi.EncryptionSupport;
+import org.hibernate.dialect.encryption.internal.NativeEncryptionSupport;
 import org.hibernate.dialect.sql.ast.spi.ArithmeticSupport;
 import org.hibernate.dialect.temporaltype.spi.CurrentTimestampSelection;
 
@@ -378,6 +380,11 @@ public class OracleDialect extends Dialect implements CurrentTemporalSupport, Te
 
 	public boolean isExtended() {
 		return extended;
+	}
+
+	@Override
+	public EncryptionSupport getEncryptionSupport() {
+		return NativeEncryptionSupport.ORACLE;
 	}
 
 	public boolean isApplicationContinuity() {

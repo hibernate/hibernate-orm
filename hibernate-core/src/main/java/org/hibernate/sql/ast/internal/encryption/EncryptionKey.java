@@ -1,0 +1,94 @@
+package org.hibernate.sql.ast.internal.encryption;
+
+import java.security.GeneralSecurityException;
+import java.util.Arrays;
+import java.util.Base64;
+import java.util.Map;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+
+import org.hibernate.AssertionFailure;
+import org.hibernate.MappingException;
+import org.hibernate.dialect.encryption.spi.EncryptionSupport.KeyMaterial;
+
+import static java.nio.charset.StandardCharsets.US_ASCII;
+import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_KEY;
+
+/// The configured encryption key, validated and decoded once at boot, along
+/// with the [key material][KeyMaterial] derived from it.
+public final class EncryptionKey {
+	private static final String MAC_KEY_INFO = "org.hibernate.encryption.mac";
+	private static final int HMAC_BLOCK_SIZE = 64;
+
+	private final String text;
+	private final byte[] bytes;
+	private final byte[] macKey;
+	private final byte[] macInnerKey;
+	private final byte[] macOuterKey;
+
+	private EncryptionKey(String text, byte[] bytes) {
+		this.text = text;
+		this.bytes = bytes;
+		this.macKey = hmacSha256( bytes, MAC_KEY_INFO.getBytes( US_ASCII ) );
+		this.macInnerKey = pad( macKey, (byte) 0x36 );
+		this.macOuterKey = pad( macKey, (byte) 0x5c );
+	}
+
+	public static EncryptionKey fromSettings(Map<String, Object> settings) {
+		if ( settings.get( ENCRYPTION_KEY ) instanceof String key && key.length() == 44 ) {
+			try {
+				final byte[] bytes = Base64.getDecoder().decode( key );
+				if ( bytes.length == 32 ) {
+					return new EncryptionKey( key, bytes );
+				}
+			}
+			catch (IllegalArgumentException ignored) {
+				// Do not include the key or the decoder exception in diagnostics.
+			}
+		}
+		throw new MappingException( "@Encrypted requires '" + ENCRYPTION_KEY
+				+ "' to contain a Base64-encoded random 32-byte key" );
+	}
+
+	/// The Base64 text of the key
+	String text() {
+		return text;
+	}
+
+	/// The given binary key material
+	byte[] bytes(KeyMaterial material) {
+		return switch ( material ) {
+			case KEY -> bytes;
+			case MAC_KEY -> macKey;
+			case MAC_INNER_KEY -> macInnerKey;
+			case MAC_OUTER_KEY -> macOuterKey;
+			case BASE64_KEY -> throw new IllegalArgumentException( "The Base64 key is text" );
+		};
+	}
+
+	private static byte[] hmacSha256(byte[] key, byte[] message) {
+		try {
+			final var mac = Mac.getInstance( "HmacSHA256" );
+			mac.init( new SecretKeySpec( key, "HmacSHA256" ) );
+			return mac.doFinal( message );
+		}
+		catch (GeneralSecurityException e) {
+			// Every Java platform supports HmacSHA256.
+			throw new AssertionFailure( "HmacSHA256 is unavailable", e );
+		}
+	}
+
+	/// The key padded to the block size of HMAC-SHA256, XORed with the given pad
+	private static byte[] pad(byte[] key, byte pad) {
+		final byte[] padded = Arrays.copyOf( key, HMAC_BLOCK_SIZE );
+		for ( int i = 0; i < padded.length; i++ ) {
+			padded[i] ^= pad;
+		}
+		return padded;
+	}
+
+	@Override
+	public String toString() {
+		return "EncryptionKey[****]";
+	}
+}

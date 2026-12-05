@@ -387,6 +387,12 @@ public interface HibernateAnnotations {
 			EnumSet.of( Kind.METHOD, Kind.FIELD ),
 			false
 	);
+	CompleteAnnotationDescriptor<Encrypted, EncryptedAnnotation> ENCRYPTED = new CompleteAnnotationDescriptor<>(
+			Encrypted.class,
+			EncryptedAnnotation.class,
+			EnumSet.of( Kind.FIELD, Kind.METHOD ),
+			false
+	);
 	CompleteAnnotationDescriptor<Fetch, FetchAnnotation> FETCH = new CompleteAnnotationDescriptor<>(
 			Fetch.class,
 			FetchAnnotation.class,

@@ -13,6 +13,7 @@ import org.hibernate.LockOptions;
 import org.hibernate.Locking;
 import org.hibernate.SPI;
 import org.hibernate.Timeouts;
+import org.hibernate.sql.ast.internal.TransformedColumnsQuery;
 import org.hibernate.sql.ast.spi.query.SqlAstTreeHelper;
 import org.hibernate.sql.spi.StringBuilderDialectSqlAppender;
 import org.hibernate.temporal.TemporalTableStrategy;
@@ -426,6 +427,8 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	private int queryPartForRowNumberingClauseDepth = -1;
 	private int queryPartForRowNumberingAliasCounter;
 	private int queryGroupAliasCounter;
+	private int transformedColumnsQueryCounter;
+	private TransformedColumnsQuery transformedColumnsQuery;
 	// This field is used to remember the index of the most recently rendered top level with clause element in the sqlBuffer.
 	// See #visitCteContainer for details about the usage.
 	private int topLevelWithClauseIndex;
@@ -1213,8 +1216,9 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 
 	protected void renderColumnWrite(@Nonnull ColumnValueBinding selectionBinding) {
 		final var columnWriteFragment = selectionBinding.getValueExpression();
-		if ( columnWriteFragment.getExpressionType().getJdbcType()
-				.isWriteExpressionTyped( getDialect() ) ) {
+		// A value transformer determines the type of the value written
+		if ( selectionBinding.getColumnReference().getValueTransformer() != null
+				|| columnWriteFragment.getExpressionType().getJdbcType().isWriteExpressionTyped( getDialect() ) ) {
 			columnWriteFragment.accept( this );
 		}
 		else {
@@ -1308,6 +1312,9 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	private void visitInsertStatement(
 			InsertSelectStatement statement,
 			InsertConflictRenderingPlan conflictPlan) {
+		if ( statement.getConflictClause() != null && hasValueTransformer( statement.getTargetColumns() ) ) {
+			throw new UnsupportedOperationException( "Conflict clauses are not supported for transformed columns" );
+		}
 		try {
 			statementStack.push( statement );
 			visitCteContainer( statement );
@@ -1756,7 +1763,23 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			Assignable assignable,
 			@Nullable ColumnReference columnReference,
 			Expression expression) {
-		expression.accept( this );
+		if ( columnReference != null ) {
+			transformWrite( columnReference, expression ).accept( this );
+		}
+		else if ( hasValueTransformer( assignable.getColumnReferences() ) ) {
+			final var tuple = getSqlTuple( expression );
+			if ( tuple == null ) {
+				throw new UnsupportedOperationException( "A tuple assignment to transformed columns requires individual value expressions" );
+			}
+			final List<Expression> values = new ArrayList<>();
+			for ( int i = 0; i < tuple.getExpressions().size(); i++ ) {
+				values.add( transformWrite( assignable.getColumnReferences().get( i ), tuple.getExpressions().get( i ) ) );
+			}
+			new SqlTuple( values, tuple.getExpressionType() ).accept( this );
+		}
+		else {
+			expression.accept( this );
+		}
 	}
 
 	protected final void renderSetAssignmentEmulateJoin(Assignment assignment, UpdateStatement statement) {
@@ -2003,6 +2026,10 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	protected final void renderInsertSource(
 			InsertSelectStatement statement,
 			InsertConflictRenderingPlan conflictPlan) {
+		if ( hasValueTransformer( statement.getTargetColumns() ) ) {
+			renderTransformedInsertSource( statement );
+			return;
+		}
 		if ( statement.getSourceSelectStatement() != null ) {
 			if ( conflictPlan instanceof InsertConflictRenderingPlan.OnDuplicateKey onDuplicateKey
 					&& onDuplicateKey.valuesRowReferenceStyle() != ValuesRowReferenceStyle.IMPLICIT_EXCLUDED ) {
@@ -2019,6 +2046,55 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 				renderProposedRowAlias( statement.getTargetColumns() );
 			}
 		}
+	}
+
+	private void renderTransformedInsertSource(InsertSelectStatement statement) {
+		final var columns = statement.getTargetColumns();
+		if ( statement.getSourceSelectStatement() == null ) {
+			final List<Values> values = new ArrayList<>();
+			for ( var row : statement.getValuesList() ) {
+				final List<Expression> expressions = new ArrayList<>();
+				for ( int i = 0; i < columns.size(); i++ ) {
+					expressions.add( transformWrite( columns.get( i ), row.getExpressions().get( i ) ) );
+				}
+				values.add( new Values( expressions ) );
+			}
+			visitValuesList( values );
+		}
+		else {
+			// Transform after DISTINCT, grouping, and set operations have evaluated
+			// the source values. A randomized transformation, such as encryption,
+			// must not affect duplicate removal.
+			final List<String> aliases = new ArrayList<>();
+			appendSql( "select " );
+			for ( int i = 0; i < columns.size(); i++ ) {
+				if ( i > 0 ) {
+					appendSql( ',' );
+				}
+				final String alias = "c" + i;
+				aliases.add( alias );
+				final var column = columns.get( i );
+				transformWrite( column, new ColumnReference( "src_", alias, false, null, column.getJdbcMapping() ) )
+						.accept( this );
+			}
+			appendSql( " from " );
+			renderQueryPartTableReferenceWithSelectListAliases( new QueryPartTableReference(
+					new SelectStatement( statement.getSourceSelectStatement() ), "src_", aliases, false, sessionFactory ) );
+		}
+	}
+
+	private static boolean hasValueTransformer(List<ColumnReference> columns) {
+		for ( var column : columns ) {
+			if ( column.getValueTransformer() != null ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private static Expression transformWrite(ColumnReference column, Expression value) {
+		final var transformer = column.getValueTransformer();
+		return transformer == null ? value : transformer.write( value );
 	}
 
 	private void renderInsertSelectSourceWithProposedRowAlias(InsertSelectStatement statement) {
@@ -4623,6 +4699,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		final int queryPartForRowNumberingClauseDepth = this.queryPartForRowNumberingClauseDepth;
 		final boolean needsSelectAliases = this.needsSelectAliases;
 		final var additionalWherePredicate = this.additionalWherePredicate;
+		final var previousTransformedColumnsQuery = transformedColumnsQuery;
 		final boolean additionalWherePredicateClosed = this.additionalWherePredicateClosed;
 		try {
 			this.additionalWherePredicate = null;
@@ -4644,6 +4721,13 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 					queryPartForRowNumbering
 			);
 			queryPartStack.push( querySpec );
+			final var query = TransformedColumnsQuery.create( querySpec,
+					"tc_" + transformedColumnsQueryCounter + '_', previousTransformedColumnsQuery, sessionFactory );
+			if ( query != null ) {
+				transformedColumnsQueryCounter++;
+				prepareTransformedColumnsSource( query.getSource(), querySpec );
+				transformedColumnsQuery = query;
+			}
 			if ( queryGroupAlias != null ) {
 				appendSql( OPEN_PARENTHESIS );
 			}
@@ -4668,6 +4752,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			this.queryPartForRowNumberingClauseDepth = queryPartForRowNumberingClauseDepth;
 			this.needsSelectAliases = needsSelectAliases;
 			this.additionalWherePredicate = additionalWherePredicate;
+			this.transformedColumnsQuery = previousTransformedColumnsQuery;
 			this.additionalWherePredicateClosed = additionalWherePredicateClosed;
 		}
 	}
@@ -4734,6 +4819,18 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		return SelectItemReferenceStrategy.EXPRESSION;
 	}
 
+	/// Prepares the derived table which reads the
+	/// [transformed columns][ColumnReference#getValueTransformer] of the given
+	/// query before grouping or duplicate elimination.
+	///
+	/// @param source the query of the derived table
+	/// @param querySpec the query which reads the derived table
+	///
+	/// @since 8.1
+	@Incubating(since = "8.1")
+	protected void prepareTransformedColumnsSource(QuerySpec source, QuerySpec querySpec) {
+	}
+
 	private boolean hasDuplicateSelectItems(QuerySpec querySpec) {
 		final var sqlSelections = querySpec.getSelectClause().getSqlSelections();
 		final var map = new IdentityHashMap<Expression, Boolean>( sqlSelections.size() );
@@ -4746,6 +4843,10 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	}
 
 	protected final void visitWhereClause(Predicate whereClauseRestrictions) {
+		if ( transformedColumnsQuery != null && transformedColumnsQuery.getQuerySpec() == queryPartStack.getCurrent() ) {
+			// The original restrictions are evaluated inside the projection of transformed columns.
+			return;
+		}
 		final var restrictions = nonemptyPredicate( whereClauseRestrictions );
 		final var additionalRestrictions = nonemptyPredicate( additionalWherePredicate );
 		additionalWherePredicate = null;
@@ -7029,6 +7130,18 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 
 	@Override
 	public final void visitFromClause(FromClause fromClause) {
+		if ( transformedColumnsQuery != null && transformedColumnsQuery.getQuerySpec() == queryPartStack.getCurrent() ) {
+			final var query = transformedColumnsQuery;
+			transformedColumnsQuery = query.getParent();
+			try {
+				appendSql( " from " );
+				renderQueryPartTableReferenceWithSelectListAliases( query.getTableReference( sessionFactory ) );
+			}
+			finally {
+				transformedColumnsQuery = query;
+			}
+			return;
+		}
 		if ( hasFrom( fromClause ) ) {
 			appendSql( " from " );
 			renderFromClauseSpaces( fromClause );
@@ -8922,7 +9035,18 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	}
 
 	protected void renderColumnReference(ColumnReference columnReference) {
-		if ( currentValuesRowReferenceStyle == ValuesRowReferenceStyle.VALUES_FUNCTION
+		if ( transformedColumnsQuery != null ) {
+			final var reference = transformedColumnsQuery.resolveColumn( columnReference );
+			if ( reference != null ) {
+				reference.appendColumnForWrite( this );
+				return;
+			}
+		}
+		final var transformer = columnReference.getValueTransformer();
+		if ( transformer != null ) {
+			transformer.read( columnReference.withoutValueTransformer() ).accept( this );
+		}
+		else if ( currentValuesRowReferenceStyle == ValuesRowReferenceStyle.VALUES_FUNCTION
 				&& "excluded".equals( columnReference.getQualifier() )
 				&& statementStack.getCurrent() instanceof InsertSelectStatement insertStatement
 				&& insertStatement.getSourceSelectStatement() == null ) {
@@ -9080,7 +9204,10 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		final var requestedMode = parameterRenderingMode;
 		parameterRenderingMode = SqlAstNodeRenderingMode.DEFAULT;
 		try {
-			renderParameter( jdbcParameter, requestedMode );
+			renderParameter( jdbcParameter,
+					jdbcParameter.getParameterBinder().isSessionBound()
+							? withoutInlining( requestedMode )
+							: requestedMode );
 		}
 		finally {
 			parameterRenderingMode = requestedMode;
@@ -9102,6 +9229,15 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	///
 	/// @param jdbcParameter the parameter to render
 	/// @param requestedMode the rendering mode requested for the parameter
+	/// The value of a [session-bound][JdbcParameterBinder#isSessionBound]
+	/// parameter is not known until execution, so it cannot be inlined.
+	private static SqlAstNodeRenderingMode withoutInlining(SqlAstNodeRenderingMode mode) {
+		return switch ( mode ) {
+			case INLINE_PARAMETERS, INLINE_ALL_PARAMETERS -> SqlAstNodeRenderingMode.DEFAULT;
+			default -> mode;
+		};
+	}
+
 	protected void renderParameter(JdbcParameter jdbcParameter, SqlAstNodeRenderingMode requestedMode) {
 		switch ( requestedMode ) {
 			case NO_UNTYPED:
@@ -11379,7 +11515,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 					if ( renderTenantRestriction( columnValueBinding, null ) ) {
 						return;
 					}
-					sqlBuffer.append( columnValueBinding.getColumnReference().getColumnExpression() );
+					renderOptimisticLockColumn( columnValueBinding.getColumnReference() );
 					if ( columnValueBinding.getValueExpression() == null
 							|| columnValueBinding.getValueExpression().getFragment() == null ) {
 						sqlBuffer.append( " is null" );
@@ -11394,6 +11530,30 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		}
 		finally {
 			clauseStack.pop();
+		}
+	}
+
+	private void renderOptimisticLockColumn(ColumnReference column) {
+		if ( column.getValueTransformer() != null ) {
+			renderColumnRead( column, null );
+		}
+		else {
+			appendSql( column.getColumnExpression() );
+		}
+	}
+
+	/// Renders the value read from the given column, qualified by the given
+	/// qualifier, applying any [value transformer][ColumnReference#getValueTransformer].
+	///
+	/// @since 8.1
+	@Incubating(since = "8.1")
+	protected final void renderColumnRead(ColumnReference column, @Nullable String qualifier) {
+		final var transformer = column.getValueTransformer();
+		if ( transformer != null ) {
+			transformer.read( column.withoutValueTransformer( qualifier ) ).accept( this );
+		}
+		else {
+			column.appendReadExpression( this, qualifier );
 		}
 	}
 
@@ -11508,7 +11668,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 					}
 					return;
 				}
-				sqlBuffer.append( columnValueBinding.getColumnReference().getColumnExpression() );
+				renderOptimisticLockColumn( columnValueBinding.getColumnReference() );
 				if ( columnValueBinding.getValueExpression() == null ) {
 					sqlBuffer.append( " is null" );
 				}

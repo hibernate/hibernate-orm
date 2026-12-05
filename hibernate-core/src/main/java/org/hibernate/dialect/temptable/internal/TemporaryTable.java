@@ -295,7 +295,9 @@ public class TemporaryTable implements TemporaryTableDescriptor, Exportable, Con
 										temporaryTableColumn.getSize(),
 										// We have to set the identity column after the root table insert
 										identityColumn || isExternallyGenerated,
-										!identityColumn && !isExternallyGenerated
+										!identityColumn && !isExternallyGenerated,
+										temporaryTableColumn.getSqlTypeCode(),
+										temporaryTableColumn.getValueTransformer()
 								) );
 							}
 					);
@@ -315,7 +317,10 @@ public class TemporaryTable implements TemporaryTableDescriptor, Exportable, Con
 													temporaryTableColumn.getSqlTypeDefinition(),
 													temporaryTableColumn.getSize(),
 													// We have to set the identity column after the root table insert
-													discriminator.isNullable()
+													discriminator.isNullable(),
+													false,
+													temporaryTableColumn.getSqlTypeCode(),
+													temporaryTableColumn.getValueTransformer()
 											)
 									);
 								}
@@ -367,7 +372,10 @@ public class TemporaryTable implements TemporaryTableDescriptor, Exportable, Con
 										temporaryTableColumn.getJdbcMapping(),
 										temporaryTableColumn.getSqlTypeDefinition(),
 										temporaryTableColumn.getSize(),
-										temporaryTableColumn.isNullable()
+										temporaryTableColumn.isNullable(),
+										false,
+										temporaryTableColumn.getSqlTypeCode(),
+										temporaryTableColumn.getValueTransformer()
 								) );
 							}
 						}
@@ -453,7 +461,13 @@ public class TemporaryTable implements TemporaryTableDescriptor, Exportable, Con
 							selectable.getSqlType( metadata ),
 							selectable.getColumnSize( dialect, metadata ),
 							// Treat regular temporary table columns as nullable for simplicity
-							true
+							true,
+							false,
+							// A transformed column stores values of its own SQL type
+							selectable.getValueTransformer() == null
+									? selectable.getType().getJdbcType().getDdlTypeCode()
+									: selectable.getSqlTypeCode( metadata ),
+							selectable.getValueTransformer()
 					)
 			)
 		);

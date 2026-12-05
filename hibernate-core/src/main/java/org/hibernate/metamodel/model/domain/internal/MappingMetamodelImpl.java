@@ -107,6 +107,8 @@ public class MappingMetamodelImpl
 
 	private ConstraintModel constraintModel;
 
+	private boolean hasColumnValueTransformers;
+
 	// ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 	// DomainMetamodel
 
@@ -144,6 +146,7 @@ public class MappingMetamodelImpl
 
 	public void finishInitialization(RuntimeModelCreationContext context) {
 		final var bootModel = context.getBootModel();
+		hasColumnValueTransformers = hasColumnValueTransformers( bootModel );
 		bootModel.visitRegisteredComponents( Component::prepareForMappingModel );
 		bootModel.getMappedSuperclassMappingsCopy()
 				.forEach( MappedSuperclass::prepareForMappingModel );
@@ -238,6 +241,22 @@ public class MappingMetamodelImpl
 				bootModel.getNamedEntityGraphs().values(),
 				context
 		);
+	}
+
+	private static boolean hasColumnValueTransformers(MetadataImplementor bootModel) {
+		for ( var table : bootModel.collectTableMappings() ) {
+			for ( var column : table.getColumns() ) {
+				if ( column.getValueTransformer() != null ) {
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	@Override
+	public boolean hasColumnValueTransformers() {
+		return hasColumnValueTransformers;
 	}
 
 	private void registerEmbeddableMappingType(MetadataImplementor bootModel) {

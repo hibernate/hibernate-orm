@@ -8,6 +8,7 @@ import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 
 import org.hibernate.EntityNameResolver;
+import org.hibernate.Incubating;
 import org.hibernate.metamodel.MappingMetamodel;
 import org.hibernate.query.spi.QueryParameterBindingTypeResolver;
 
@@ -56,5 +57,14 @@ public interface MappingMetamodelImplementor extends MappingMetamodel, QueryPara
 		final var collectionRoles = new ArrayList<String>();
 		forEachCollectionDescriptor( collectionPersister -> collectionRoles.add( collectionPersister.getRole() ) );
 		return collectionRoles.toArray( String[]::new );
+	}
+
+	/// Whether any column of the mapping model has a
+	/// [value transformer][org.hibernate.metamodel.mapping.ColumnValueTransformer].
+	///
+	/// @since 8.1
+	@Incubating(since = "8.1")
+	default boolean hasColumnValueTransformers() {
+		return true;
 	}
 }

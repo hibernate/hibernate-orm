@@ -1,0 +1,51 @@
+package org.hibernate.dialect.encryption.spi;
+
+import java.util.List;
+
+import org.hibernate.Incubating;
+import org.hibernate.SPI;
+
+import static org.hibernate.type.SqlTypes.LONG32VARBINARY;
+
+/**
+ * Native SQL encryption patterns: {@code ?1} is the value, and {@code ?2},
+ * {@code ?3}, and so on are the {@linkplain #getKeyMaterial() key material}.
+ * A pattern may refer to each of them more than once.
+ */
+@Incubating(since = "8.1")
+@SPI({ SPI.Role.USE, SPI.Role.IMPLEMENT, SPI.Role.SUPPLY })
+public interface EncryptionSupport {
+
+	/**
+	 * Material derived from the configured key, each bound to a parameter of a pattern.
+	 */
+	enum KeyMaterial {
+		/** The configured key, as Base64 text. */
+		BASE64_KEY,
+		/** The 32 bytes of the configured key. */
+		KEY,
+		/**
+		 * A 32-byte HMAC-SHA256 key: the HMAC-SHA256 of the ASCII bytes of
+		 * {@code org.hibernate.encryption.mac}, keyed by the configured key.
+		 */
+		MAC_KEY,
+		/** The {@link #MAC_KEY} padded to 64 bytes and XORed with {@code 0x36}, the inner pad of HMAC. */
+		MAC_INNER_KEY,
+		/** The {@link #MAC_KEY} padded to 64 bytes and XORed with {@code 0x5c}, the outer pad of HMAC. */
+		MAC_OUTER_KEY
+	}
+
+	/** The {@linkplain org.hibernate.type.SqlTypes SQL type code} of the column storing the ciphertext. */
+	default int getColumnTypeCode() {
+		return LONG32VARBINARY;
+	}
+
+	String encryptPattern(boolean binary);
+
+	String decryptPattern(boolean binary);
+
+	/** The key material bound to the parameters {@code ?2}, {@code ?3}, and so on, in order. */
+	default List<KeyMaterial> getKeyMaterial() {
+		return List.of( KeyMaterial.BASE64_KEY );
+	}
+}

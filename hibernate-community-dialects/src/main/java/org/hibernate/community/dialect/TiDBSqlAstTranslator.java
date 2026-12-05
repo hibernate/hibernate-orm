@@ -25,6 +25,7 @@ import org.hibernate.sql.ast.spi.query.expression.Summarization;
 import org.hibernate.sql.ast.spi.query.from.NamedTableReference;
 import org.hibernate.sql.ast.spi.query.insert.InsertSelectStatement;
 import org.hibernate.sql.ast.spi.query.predicate.LikePredicate;
+import org.hibernate.dialect.sql.ast.internal.MySQLSqlAstTranslator;
 import org.hibernate.sql.ast.spi.query.select.QuerySpec;
 import org.hibernate.sql.ast.spi.query.update.UpdateStatement;
 import org.hibernate.sql.exec.spi.JdbcOperation;
@@ -157,6 +158,11 @@ public class TiDBSqlAstTranslator<T extends JdbcOperation> extends SqlAstTransla
 	@Override
 	protected DerivedTableRenderingSupport getDerivedTableRenderingSupport() {
 		return StandardDerivedTableRenderingSupport.QUERY_AND_VALUES_SELECT_LIST;
+	}
+
+	@Override
+	protected void prepareTransformedColumnsSource(QuerySpec source, QuerySpec querySpec) {
+		MySQLSqlAstTranslator.preventDerivedTableMerge( source, querySpec, getSessionFactory() );
 	}
 
 	@Override

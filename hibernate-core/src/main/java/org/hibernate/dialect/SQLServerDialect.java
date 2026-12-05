@@ -1,5 +1,7 @@
 package org.hibernate.dialect;
 
+import org.hibernate.dialect.encryption.internal.NativeEncryptionSupport;
+import org.hibernate.dialect.encryption.spi.EncryptionSupport;
 import org.hibernate.dialect.identifier.spi.KeywordRegistration;
 
 import org.hibernate.dialect.temporaltype.spi.CurrentTimestampSelection;
@@ -671,6 +673,12 @@ public class SQLServerDialect extends AbstractTransactSQLDialect implements Curr
 	@SPI({ IMPLEMENT, SUPPLY })
 	public AggregateSupport getAggregateSupport() {
 		return SQLServerAggregateSupport.valueOf( this );
+	}
+
+	@Override
+	@SPI({ IMPLEMENT, SUPPLY })
+	public EncryptionSupport getEncryptionSupport() {
+		return getVersion().isSameOrAfter( 14 ) ? NativeEncryptionSupport.SQL_SERVER : null;
 	}
 
 	@Override

@@ -1,6 +1,7 @@
 package org.hibernate.dialect.sql.ast.internal;
 
 import org.hibernate.dialect.sql.ast.spi.SqlAstTranslatorWithOnDuplicateKeyUpdate;
+import java.math.BigInteger;
 import java.util.ArrayDeque;
 import java.util.List;
 
@@ -15,6 +16,7 @@ import org.hibernate.dialect.sql.ast.spi.PaginationRenderingSupport;
 import org.hibernate.dialect.sql.ast.spi.SelectItemReferenceStrategy;
 import org.hibernate.dialect.sql.ast.spi.StandardDerivedTableRenderingSupport;
 import org.hibernate.dialect.sql.ast.spi.StandardInsertConflictRenderingSupport;
+import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.query.common.FetchClauseType;
 import org.hibernate.query.sqm.ComparisonOperator;
 import org.hibernate.sql.ast.spi.translation.Clause;
@@ -24,6 +26,7 @@ import org.hibernate.sql.ast.spi.query.delete.DeleteStatement;
 import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
 import org.hibernate.sql.ast.spi.query.expression.Expression;
 import org.hibernate.sql.ast.spi.query.expression.Literal;
+import org.hibernate.sql.ast.spi.query.expression.QueryLiteral;
 import org.hibernate.sql.ast.spi.query.expression.Summarization;
 import org.hibernate.sql.ast.spi.query.from.NamedTableReference;
 import org.hibernate.sql.ast.spi.query.insert.InsertSelectStatement;
@@ -192,6 +195,24 @@ public class MySQLSqlAstTranslator<T extends JdbcOperation> extends SqlAstTransl
 	@Override
 	protected DerivedTableRenderingSupport getDerivedTableRenderingSupport() {
 		return StandardDerivedTableRenderingSupport.MYSQL_8;
+	}
+
+	@Override
+	protected void prepareTransformedColumnsSource(QuerySpec source, QuerySpec querySpec) {
+		preventDerivedTableMerge( source, querySpec, getSessionFactory() );
+	}
+
+	/// MySQL loses references to columns of a derived table which are used only
+	/// in the `having` clause when it merges the derived table into the outer
+	/// query. An unlimited `limit` prevents the merge.
+	public static void preventDerivedTableMerge(
+			QuerySpec source, QuerySpec querySpec, SessionFactoryImplementor factory) {
+		if ( querySpec.getHavingClauseRestrictions() != null ) {
+			source.setFetchClauseExpression(
+					new QueryLiteral<>( new BigInteger( "18446744073709551615" ),
+							factory.getTypeConfiguration().getBasicTypeForJavaType( BigInteger.class ) ),
+					FetchClauseType.ROWS_ONLY );
+		}
 	}
 
 	@Override

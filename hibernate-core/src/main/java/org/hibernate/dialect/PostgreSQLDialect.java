@@ -1,5 +1,7 @@
 package org.hibernate.dialect;
 
+import org.hibernate.dialect.encryption.internal.NativeEncryptionSupport;
+import org.hibernate.dialect.encryption.spi.EncryptionSupport;
 import org.hibernate.dialect.sql.ast.spi.ArithmeticSupport;
 import org.hibernate.dialect.temporaltype.spi.TemporalValueSemantics;
 
@@ -1253,6 +1255,12 @@ public class PostgreSQLDialect extends Dialect implements CurrentTemporalSupport
 	@SPI({ IMPLEMENT, SUPPLY })
 	public AggregateSupport getAggregateSupport() {
 		return PostgreSQLAggregateSupport.valueOf( this );
+	}
+
+	@Override
+	@SPI({ IMPLEMENT, SUPPLY })
+	public EncryptionSupport getEncryptionSupport() {
+		return NativeEncryptionSupport.POSTGRESQL;
 	}
 
 	@Override

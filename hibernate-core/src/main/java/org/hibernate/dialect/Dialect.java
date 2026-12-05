@@ -1,6 +1,6 @@
 package org.hibernate.dialect;
 
-
+import org.hibernate.dialect.encryption.spi.EncryptionSupport;
 import org.hibernate.dialect.sql.ast.spi.ArithmeticSupport;
 import org.hibernate.dialect.type.spi.DdlTypeBuilder;
 import org.hibernate.dialect.type.spi.DirectJavaTimeJdbcSupport;
@@ -3106,6 +3106,19 @@ public abstract class Dialect implements ConversionContext, AlterTableSupport,
 	public AggregateSupport getAggregateSupport() {
 		return AggregateSupports.standard();
 	}
+
+	/// Supply the native encryption of [org.hibernate.annotations.Encrypted]
+	/// attributes for this dialect.
+	///
+	/// @return this dialect's encryption support, or `null` if unsupported
+	/// @see EncryptionSupport
+	/// @since 8.1
+	@Incubating(since = "8.1")
+	@SPI({ USE, IMPLEMENT, SUPPLY })
+	public @Nullable EncryptionSupport getEncryptionSupport() {
+		return null;
+	}
+
 
 	/// Whether mapped aggregate structures may be represented as database
 	/// user-defined types.

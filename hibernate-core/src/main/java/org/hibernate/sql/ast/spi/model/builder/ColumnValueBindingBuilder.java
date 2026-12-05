@@ -1,5 +1,6 @@
 package org.hibernate.sql.ast.spi.model.builder;
 
+import java.util.List;
 import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -95,6 +96,13 @@ public final class ColumnValueBindingBuilder {
 			ParameterUsage parameterUsage,
 			Consumer<Object> parameterConsumer) {
 		final JdbcType jdbcType = selectableMapping.getJdbcMapping().getJdbcType();
+		final var valueTransformer = selectableMapping.getValueTransformer();
+		if ( valueTransformer != null && parameterUsage == ParameterUsage.SET ) {
+			final var parameter = new ColumnValueParameter( columnReference, parameterUsage );
+			parameterConsumer.accept( parameter );
+			return new ColumnWriteFragment( List.of( parameter ), selectableMapping,
+					valueTransformer.write( parameter ) );
+		}
 		final EmbeddableMappingType aggregateMappingType =
 				jdbcType instanceof AggregateJdbcType aggregateJdbcType
 						? aggregateJdbcType.getEmbeddableMappingType()

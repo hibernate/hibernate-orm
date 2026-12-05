@@ -3,9 +3,12 @@ package org.hibernate.orm.test.pc;
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EntityAgent;
+import jakarta.persistence.EntityManager;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import org.hibernate.CacheMode;
+import org.hibernate.FlushMode;
 import org.hibernate.HibernateException;
 import org.hibernate.Interceptor;
 import org.hibernate.ReadOnlyMode;
@@ -19,6 +22,7 @@ import org.hibernate.engine.spi.SessionImplementor;
 import org.hibernate.engine.spi.StatelessSessionImplementor;
 import org.hibernate.testing.jdbc.CollectingStatementObserver;
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
@@ -36,6 +40,102 @@ import static org.junit.jupiter.api.Assertions.fail;
  */
 @ServiceRegistry
 public class EntityHandlerOptionTests {
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21361")
+	@DomainModel(annotatedClasses = EntityHandlerOptionTests.TestEntity.class)
+	@SessionFactory
+	void testHibernateFlushModeOption(SessionFactoryScope factoryScope) {
+		try ( var session = factoryScope.getSessionFactory().openSession() ) {
+			for ( var flushMode : FlushMode.values() ) {
+				session.addOption( flushMode );
+				assertThat( session.getHibernateFlushMode() ).isEqualTo( flushMode );
+				assertThat( session.getOptions() ).filteredOn( FlushMode.class::isInstance )
+						.containsExactly( flushMode );
+				assertThat( session.getLoadQueryInfluencers().getCustomOption( FlushMode.class ) ).isNull();
+			}
+		}
+	}
+
+	@Test
+	@DomainModel(annotatedClasses = EntityHandlerOptionTests.TestEntity.class)
+	@SessionFactory
+	void testCustomOptionsSession(SessionFactoryScope factoryScope) {
+		var sf = factoryScope.getSessionFactory();
+		var initial = new CustomOption( "initial" );
+		var replacement = new CustomOption( "replacement" );
+		var creationOnly = new CreationOnlyOption();
+
+		try ( var session = sf.createEntityManager();
+				var other = sf.createEntityManager( initial, creationOnly ) ) {
+			var influencers = session.unwrap( SessionImplementor.class ).getLoadQueryInfluencers();
+			var otherInfluencers = other.unwrap( SessionImplementor.class ).getLoadQueryInfluencers();
+			assertThat( influencers.getCustomOption( CustomOption.class ) ).isNull();
+			assertThat( other.getOptions() ).contains( initial );
+
+			session.addOption( initial );
+			assertThat( influencers.getCustomOption( CustomOption.class ) ).isSameAs( initial );
+			session.addOption( replacement );
+			assertThat( influencers.getCustomOption( CustomOption.class ) ).isSameAs( replacement );
+			assertThat( session.getOptions() ).contains( replacement ).doesNotContain( initial );
+			session.getOptions().clear();
+			assertThat( session.getOptions() ).contains( replacement );
+
+			assertThat( otherInfluencers.getCustomOption( CustomOption.class ) ).isSameAs( initial );
+			other.addOption( replacement );
+			assertThat( otherInfluencers.getCustomOption( CustomOption.class ) ).isSameAs( replacement );
+			assertThat( otherInfluencers.getCustomOption( CreationOnlyOption.class ) ).isSameAs( creationOnly );
+			assertThat( other.getOptions() ).contains( replacement ).doesNotContain( initial );
+
+			session.addOption( CacheMode.IGNORE );
+			assertThat( session.getCacheMode() ).isEqualTo( CacheMode.IGNORE );
+			assertThat( influencers.getCustomOption( CacheMode.class ) ).isNull();
+			assertThat( influencers.getCustomOption( EntityManager.Option.class ) ).isSameAs( replacement );
+		}
+	}
+
+	@Test
+	@DomainModel(annotatedClasses = EntityHandlerOptionTests.TestEntity.class)
+	@SessionFactory
+	void testCustomOptionsStateless(SessionFactoryScope factoryScope) {
+		var sf = factoryScope.getSessionFactory();
+		var initial = new CustomOption( "initial" );
+		var replacement = new CustomOption( "replacement" );
+		var creationOnly = new CreationOnlyOption();
+
+		try ( var session = sf.createEntityAgent();
+				var other = sf.createEntityAgent( initial, creationOnly ) ) {
+			var influencers = session.unwrap( StatelessSessionImplementor.class ).getLoadQueryInfluencers();
+			var otherInfluencers = other.unwrap( StatelessSessionImplementor.class ).getLoadQueryInfluencers();
+			assertThat( influencers.getCustomOption( CustomOption.class ) ).isNull();
+			assertThat( other.getOptions() ).contains( initial );
+
+			session.addOption( initial );
+			assertThat( influencers.getCustomOption( CustomOption.class ) ).isSameAs( initial );
+			session.addOption( replacement );
+			assertThat( influencers.getCustomOption( CustomOption.class ) ).isSameAs( replacement );
+			assertThat( session.getOptions() ).contains( replacement ).doesNotContain( initial );
+			session.getOptions().clear();
+			assertThat( session.getOptions() ).contains( replacement );
+
+			assertThat( otherInfluencers.getCustomOption( CustomOption.class ) ).isSameAs( initial );
+			other.addOption( replacement );
+			assertThat( otherInfluencers.getCustomOption( CustomOption.class ) ).isSameAs( replacement );
+			assertThat( otherInfluencers.getCustomOption( CreationOnlyOption.class ) ).isSameAs( creationOnly );
+			assertThat( other.getOptions() ).contains( replacement ).doesNotContain( initial );
+
+			session.addOption( CacheMode.IGNORE );
+			assertThat( session.getCacheMode() ).isEqualTo( CacheMode.IGNORE );
+			assertThat( influencers.getCustomOption( CacheMode.class ) ).isNull();
+			assertThat( influencers.getCustomOption( EntityAgent.Option.class ) ).isSameAs( replacement );
+		}
+	}
+
+	private record CustomOption(String value) implements EntityManager.Option, EntityAgent.Option {
+	}
+
+	private record CreationOnlyOption() implements EntityManager.CreationOption, EntityAgent.CreationOption {
+	}
+
 	@Test
 	@DomainModel(annotatedClasses = EntityHandlerOptionTests.TestEntity.class)
 	@SessionFactory

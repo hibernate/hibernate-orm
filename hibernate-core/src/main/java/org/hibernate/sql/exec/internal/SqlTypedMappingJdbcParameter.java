@@ -1,5 +1,6 @@
 package org.hibernate.sql.exec.internal;
 
+import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 import org.hibernate.metamodel.mapping.SqlTypedMapping;
 import org.hibernate.sql.ast.spi.query.expression.SqlTypedExpression;
@@ -11,12 +12,12 @@ public class SqlTypedMappingJdbcParameter extends AbstractJdbcParameter implemen
 
 	private final SqlTypedMapping sqlTypedMapping;
 
-	public SqlTypedMappingJdbcParameter(SqlTypedMapping sqlTypedMapping) {
+	public SqlTypedMappingJdbcParameter(@Nonnull SqlTypedMapping sqlTypedMapping) {
 		super( sqlTypedMapping.getJdbcMapping() );
 		this.sqlTypedMapping = sqlTypedMapping;
 	}
 
-	public SqlTypedMappingJdbcParameter(SqlTypedMapping sqlTypedMapping, @Nullable Integer parameterId) {
+	public SqlTypedMappingJdbcParameter(@Nonnull SqlTypedMapping sqlTypedMapping, @Nullable Integer parameterId) {
 		super( sqlTypedMapping.getJdbcMapping(), parameterId );
 		this.sqlTypedMapping = sqlTypedMapping;
 	}

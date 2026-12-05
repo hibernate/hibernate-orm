@@ -2,6 +2,7 @@ package org.hibernate.dialect.sql.ast.spi;
 
 import java.util.Locale;
 
+import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 import jakarta.persistence.criteria.Nulls;
 import org.hibernate.AssertionFailure;
@@ -22,32 +23,24 @@ import org.hibernate.dialect.lock.spi.OuterJoinLockingType;
 import org.hibernate.dialect.function.array.DdlTypeHelper;
 import org.hibernate.dialect.function.spi.ExpressionCoercionSupport;
 import org.hibernate.dialect.function.spi.WindowFunctionSupport;
-import org.hibernate.dialect.lock.spi.LockingSupport;
 import org.hibernate.dialect.lock.internal.TableLockHintRendererSupport;
 import org.hibernate.dialect.lock.internal.NonNullLockTargetChecker;
 import org.hibernate.dialect.sql.ast.internal.CorrelationChecker;
 import org.hibernate.dialect.sql.ast.internal.NestedOrTargetTableCorrelationVisitor;
-import org.hibernate.engine.jdbc.Size;
 import org.hibernate.engine.jdbc.spi.JdbcServices;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.internal.util.MathHelper;
 import org.hibernate.internal.util.QuotingHelper;
 import org.hibernate.internal.util.StringHelper;
-import org.hibernate.internal.util.collections.CollectionHelper;
 import org.hibernate.spi.Stack;
 import org.hibernate.spi.StandardStack;
 import org.hibernate.metamodel.mapping.AttributeMapping;
 import org.hibernate.metamodel.mapping.BasicValuedMapping;
 import org.hibernate.metamodel.mapping.CollectionPart;
-import org.hibernate.metamodel.mapping.EmbeddableMappingType;
 import org.hibernate.metamodel.mapping.EntityVersionMapping;
 import org.hibernate.metamodel.mapping.EmbeddableValuedModelPart;
-import org.hibernate.metamodel.mapping.EntityMappingType;
-import org.hibernate.metamodel.mapping.EntityRowIdMapping;
-import org.hibernate.metamodel.mapping.JdbcMapping;
 import org.hibernate.metamodel.mapping.JdbcMappingContainer;
 import org.hibernate.metamodel.mapping.MappingModelExpressible;
-import org.hibernate.metamodel.mapping.ModelPartContainer;
 import org.hibernate.metamodel.mapping.SqlTypedMapping;
 import org.hibernate.metamodel.model.domain.ReturnableType;
 import org.hibernate.persister.entity.EntityPersister;
@@ -69,7 +62,6 @@ import org.hibernate.query.sqm.function.FunctionRenderer;
 import org.hibernate.query.sqm.function.MultipatternSqmFunctionDescriptor;
 import org.hibernate.query.sqm.function.SelfRenderingAggregateFunctionSqlAstExpression;
 import org.hibernate.query.sqm.function.SelfRenderingFunctionSqlAstExpression;
-import org.hibernate.query.sqm.function.SqmFunctionDescriptor;
 import org.hibernate.query.sqm.sql.internal.SqmParameterInterpretation;
 import org.hibernate.sql.ast.spi.query.PathInterpretation;
 import org.hibernate.query.sqm.tree.spi.expression.Conversion;
@@ -77,7 +69,6 @@ import org.hibernate.sql.ast.spi.query.SetReturningFunctionType;
 import org.hibernate.spi.NavigablePath;
 import org.hibernate.sql.Template;
 import org.hibernate.sql.ast.spi.SqlAstNode;
-import org.hibernate.sql.ast.spi.SqlAstWalker;
 import org.hibernate.sql.ast.spi.Statement;
 import org.hibernate.sql.ast.spi.analysis.AggregateFunctionChecker;
 import org.hibernate.sql.ast.spi.translation.Clause;
@@ -89,14 +80,12 @@ import org.hibernate.sql.ast.internal.ParameterMarkerStrategyStandard;
 import org.hibernate.sql.ast.internal.TableGroupHelper;
 import org.hibernate.sql.ast.spi.query.AbstractUpdateOrDeleteStatement;
 import org.hibernate.sql.ast.spi.query.MutationStatement;
-import org.hibernate.sql.ast.spi.query.cte.CteColumn;
 import org.hibernate.sql.ast.spi.query.cte.CteContainer;
 import org.hibernate.sql.ast.spi.query.cte.CteMaterialization;
 import org.hibernate.sql.ast.spi.query.cte.CteObject;
 import org.hibernate.sql.ast.spi.query.cte.CteSearchClauseKind;
 import org.hibernate.sql.ast.spi.query.cte.CteStatement;
 import org.hibernate.sql.ast.spi.query.cte.CteTableGroup;
-import org.hibernate.sql.ast.spi.query.cte.SearchClauseSpecification;
 import org.hibernate.sql.ast.spi.query.cte.SelfRenderingCteObject;
 import org.hibernate.sql.ast.spi.query.delete.DeleteStatement;
 import org.hibernate.sql.ast.spi.query.expression.AggregateColumnWriteExpression;
@@ -186,6 +175,7 @@ import org.hibernate.sql.ast.spi.query.update.Assignable;
 import org.hibernate.sql.ast.spi.query.update.Assignment;
 import org.hibernate.sql.ast.spi.query.update.UpdateStatement;
 import org.hibernate.sql.exec.ExecutionException;
+import org.hibernate.sql.exec.internal.FilterJdbcParameter;
 import org.hibernate.sql.exec.internal.JdbcParameterBindingImpl;
 import org.hibernate.sql.exec.internal.LimitJdbcParameter;
 import org.hibernate.sql.exec.internal.OffsetJdbcParameter;
@@ -209,7 +199,6 @@ import org.hibernate.sql.spi.ParameterMarkerStrategy;
 import org.hibernate.sql.spi.SqlAppender;
 import org.hibernate.sql.ast.spi.model.ColumnValueBinding;
 import org.hibernate.sql.ast.spi.model.TenantIdColumnValueBinding;
-import org.hibernate.sql.ast.spi.model.ColumnValueParameter;
 import org.hibernate.sql.ast.spi.model.ColumnWriteFragment;
 import org.hibernate.sql.ast.spi.model.LogicalTableUpdate;
 import org.hibernate.sql.ast.spi.model.TableMutation;
@@ -242,7 +231,6 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -251,6 +239,7 @@ import java.util.function.Function;
 
 import static java.util.Collections.emptyList;
 import static org.hibernate.internal.util.StringHelper.isNotEmpty;
+import static org.hibernate.internal.util.collections.CollectionHelper.isEmpty;
 import static org.hibernate.persister.entity.DiscriminatorHelper.jdbcLiteral;
 import static org.hibernate.query.common.TemporalUnit.DAY;
 import static org.hibernate.query.common.TemporalUnit.MONTH;
@@ -462,9 +451,9 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	protected AbstractSqlAstTranslator(SqlAstTranslationRequest<? extends Statement, T> request) {
 		this.translationRequest = request;
 		this.sessionFactory = request.sessionFactory();
-		final Statement statement = request.statement();
-		final SessionFactoryImplementor sessionFactory = request.sessionFactory();
-		final JdbcServices jdbcServices = sessionFactory.getJdbcServices();
+		final var statement = request.statement();
+		final var sessionFactory = request.sessionFactory();
+		final var jdbcServices = sessionFactory.getJdbcServices();
 		this.dialect = jdbcServices.getDialect();
 		this.cteSupport = dialect.getCteSupport();
 		this.mutationSyntaxSupport = dialect.getMutationSyntaxSupport();
@@ -615,13 +604,12 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	}
 
 	protected final void addAdditionalWherePredicate(Predicate predicate) {
-		if ( predicate == null || predicate.isEmpty() ) {
-			return;
+		if ( predicate != null && !predicate.isEmpty() ) {
+			if ( additionalWherePredicateClosed ) {
+				throw new IllegalStateException( "Cannot add restrictions while the current WHERE clause is rendering" );
+			}
+			additionalWherePredicate = Predicate.combinePredicates( additionalWherePredicate, predicate );
 		}
-		if ( additionalWherePredicateClosed ) {
-			throw new IllegalStateException( "Cannot add restrictions while the current WHERE clause is rendering" );
-		}
-		additionalWherePredicate = Predicate.combinePredicates( additionalWherePredicate, predicate );
 	}
 
 	@Override
@@ -710,7 +698,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		}
 		else {
 			// If the binding has no explicit type, fall back to the SQL AST parameter's expression type.
-			final JdbcMapping bindType = binding.getBindType() == null
+			final var bindType = binding.getBindType() == null
 					? parameter.getExpressionType().getSingleJdbcMapping()
 					: binding.getBindType();
 			//noinspection unchecked
@@ -812,9 +800,8 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		}
 		else if ( expression instanceof FunctionExpression functionExpression ) {
 			if ( "concat".equals( functionExpression.getFunctionName() ) ) {
-				final List<? extends SqlAstNode> arguments = functionExpression.getArguments();
-				final StringBuilder sb = new StringBuilder();
-				for ( SqlAstNode argument : arguments ) {
+				final var sb = new StringBuilder();
+				for ( var argument : functionExpression.getArguments() ) {
 					final Object argumentLiteral = interpretExpression( (Expression) argument, jdbcParameterBindings );
 					if ( argumentLiteral == null ) {
 						return null;
@@ -830,24 +817,23 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	protected void renderExpressionAsLiteral(Expression expression, JdbcParameterBindings jdbcParameterBindings) {
 		if ( expression instanceof Literal ) {
 			expression.accept( this );
-			return;
 		}
 		else if ( expression instanceof JdbcParameter parameter ) {
 			if ( jdbcParameterBindings == null ) {
 				throw new IllegalArgumentException( "Can't interpret expression because no parameter bindings are available" );
 			}
 			renderAsLiteral( parameter, getParameterBindValue( parameter ) );
-			return;
 		}
 		else if ( expression instanceof SqmParameterInterpretation parameterInterpretation ) {
 			if ( jdbcParameterBindings == null ) {
 				throw new IllegalArgumentException( "Can't interpret expression because no parameter bindings are available" );
 			}
-			final JdbcParameter parameter = (JdbcParameter) parameterInterpretation.getResolvedExpression();
+			final var parameter = (JdbcParameter) parameterInterpretation.getResolvedExpression();
 			renderAsLiteral( parameter, getParameterBindValue( parameter ) );
-			return;
 		}
-		throw new UnsupportedOperationException( "Can't render expression as literal: " + expression );
+		else {
+			throw new UnsupportedOperationException( "Can't render expression as literal: " + expression );
+		}
 	}
 
 	protected Object getParameterBindValue(JdbcParameter parameter) {
@@ -881,6 +867,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		return clauseStack.findCurrentFirst( AbstractSqlAstTranslator::matchOverOrWithinGroupClauses ) != null;
 	}
 
+	@Nullable
 	private static Boolean matchOverOrWithinGroupClauses(final Clause clause) {
 		return switch (clause) {
 			case OVER, WITHIN_GROUP -> Boolean.TRUE;
@@ -987,15 +974,15 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	public final T translate(JdbcParameterBindings jdbcParameterBindings, QueryOptions queryOptions) {
 		try {
 			this.jdbcParameterBindings = jdbcParameterBindings;
-			final Statement statement = statementStack.pop();
+			final var statement = statementStack.pop();
 			if ( statement instanceof TableMutation<?> tableMutation ) {
 				return translateTableMutation( tableMutation );
 			}
 			else {
-				this.lockOptions = queryOptions.getLockOptions().makeCopy();
-				this.limit = queryOptions.getLimit().makeCopy();
-				this.scrollExecution = queryOptions.isScrollExecution();
-				final JdbcOperation jdbcOperation = getJdbcOperation( statement );
+				lockOptions = queryOptions.getLockOptions().makeCopy();
+				limit = queryOptions.getLimit().makeCopy();
+				scrollExecution = queryOptions.isScrollExecution();
+				final var jdbcOperation = getJdbcOperation( statement );
 				//noinspection unchecked
 				return (T) jdbcOperation;
 			}
@@ -1025,21 +1012,21 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 
 	private JdbcOperationQueryMutation translateDelete(DeleteStatement sqlAst) {
 		visitDeleteStatement( sqlAst );
-
 		return queryMutationBuilder().build();
 	}
 
+	@Nonnull
 	private JdbcOperationQueryMutation translateUpdate(UpdateStatement sqlAst) {
 		visitUpdateStatement( sqlAst );
-
 		return queryMutationBuilder().build();
 	}
 
+	@Nonnull
 	private JdbcOperationQueryMutation translateInsert(InsertSelectStatement sqlAst) {
-		final InsertConflictRenderingPlan conflictPlan = determineInsertConflictPlan( sqlAst );
+		final var conflictPlan = determineInsertConflictPlan( sqlAst );
 		visitInsertStatement( sqlAst, conflictPlan );
 
-		final JdbcOperations.QueryMutationBuilder builder = queryMutationBuilder();
+		final var builder = queryMutationBuilder();
 		if ( conflictPlan instanceof InsertConflictRenderingPlan.ConstraintViolation ) {
 			builder.uniqueConstraintNameThatMayFail( determineUniqueConstraintNameThatMayFail( sqlAst ) );
 		}
@@ -1062,7 +1049,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	}
 
 	protected String determineUniqueConstraintNameThatMayFail(InsertSelectStatement sqlAst) {
-		final ConflictClause conflictClause = sqlAst.getConflictClause();
+		final var conflictClause = sqlAst.getConflictClause();
 		assert conflictClause != null;
 		if ( sqlAst.getSourceSelectStatement() != null && !isFetchFirstRowOnly( sqlAst.getSourceSelectStatement() )
 				|| sqlAst.getValuesList().size() > 1 ) {
@@ -1075,7 +1062,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		logDomainResultGraph( selectStatement.getDomainResultDescriptors() );
 		logSqlAst( selectStatement );
 
-		final PaginationRenderingPlan paginationPlan =
+		final var paginationPlan =
 				determinePaginationRenderingPlan( selectStatement.getQueryPart() );
 		if ( hasLimit() && !( paginationPlan instanceof PaginationRenderingPlan.None ) ) {
 			prepareLimitOffsetParameters();
@@ -1104,17 +1091,17 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 					getSessionFactory().getJdbcValuesMappingProducerProvider().buildMappingProducer( selectStatement, getSessionFactory() ),
 					lockingTarget.getFromClause().getRoots().get( 0 ).getSourceAlias() ) );
 		}
-		final JdbcSelect jdbcSelect = selectBuilder.build();
+		final var jdbcSelect = selectBuilder.build();
 
 		if ( !needsLocking() ) {
 			return jdbcSelect;
 		}
 
-		final LockingSupport lockingSupport = getDialect().getLockingSupport();
-		final LockingSupport.Metadata lockingSupportMetadata = lockingSupport.getMetadata();
+		final var lockingSupport = getDialect().getLockingSupport();
+		final var lockingSupportMetadata = lockingSupport.getMetadata();
 		// the decision recorded while rendering; resolved here only when the locking
 		// target was never rendered through the standard path
-		final LockStrategy lockStrategy = resolveLockingDecision();
+		final var lockStrategy = resolveLockingDecision();
 		if ( lockStrategy == LockStrategy.FOLLOW_ON ) {
 			LockingHelper.validateFollowOnLocking( lockOptions );
 			LockingHelper.validateFollowOnLockingResults( selectStatement, lockingTarget, lockingClauseStrategy );
@@ -1134,16 +1121,18 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	private JdbcPaginationApplication getJdbcPaginationApplication(
 			SelectStatement selectStatement,
 			PaginationRenderingPlan paginationPlan) {
-		final QueryPart queryPart = selectStatement.getQueryPart();
+		final var queryPart = selectStatement.getQueryPart();
 		final boolean hasPagination = hasLimit()
 				|| queryPart.getOffsetClauseExpression() != null
 				|| queryPart.getFetchClauseExpression() != null;
-		if ( !hasPagination ) {
+		if ( hasPagination ) {
+			return paginationPlan instanceof PaginationRenderingPlan.None
+					? JdbcPaginationApplication.JDBC
+					: JdbcPaginationApplication.RENDERED;
+		}
+		else {
 			return JdbcPaginationApplication.NONE;
 		}
-		return paginationPlan instanceof PaginationRenderingPlan.None
-				? JdbcPaginationApplication.JDBC
-				: JdbcPaginationApplication.RENDERED;
 	}
 
 	private SqlAstTranslationRequest.Select selectRequest() {
@@ -1163,7 +1152,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			}
 		}
 		else {
-			final Expression offsetClauseExpression = sqlAstSelect.getQueryPart().getOffsetClauseExpression();
+			final var offsetClauseExpression = sqlAstSelect.getQueryPart().getOffsetClauseExpression();
 			if ( offsetClauseExpression != null && requiresJdbcRowsToSkip( paginationPlan ) ) {
 				return interpretExpression( offsetClauseExpression, jdbcParameterBindings );
 			}
@@ -1183,7 +1172,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			}
 		}
 		else {
-			final Expression fetchClauseExpression = sqlAstSelect.getQueryPart().getFetchClauseExpression();
+			final var fetchClauseExpression = sqlAstSelect.getQueryPart().getFetchClauseExpression();
 			if ( fetchClauseExpression != null && requiresJdbcMaxRows( paginationPlan ) ) {
 				final Number fetchCount = interpretExpression( fetchClauseExpression, jdbcParameterBindings );
 				return rowsToSkip + fetchCount.intValue();
@@ -1194,9 +1183,9 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 
 	private static boolean requiresJdbcRowsToSkip(PaginationRenderingPlan paginationPlan) {
 		return paginationPlan instanceof PaginationRenderingPlan.Top top && top.addOffset()
-				|| paginationPlan instanceof PaginationRenderingPlan.First
-				|| paginationPlan instanceof PaginationRenderingPlan.FetchPlusOffset
-				|| paginationPlan instanceof PaginationRenderingPlan.None;
+			|| paginationPlan instanceof PaginationRenderingPlan.First
+			|| paginationPlan instanceof PaginationRenderingPlan.FetchPlusOffset
+			|| paginationPlan instanceof PaginationRenderingPlan.None;
 	}
 
 	private static boolean requiresJdbcMaxRows(PaginationRenderingPlan paginationPlan) {
@@ -1204,7 +1193,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	}
 
 	private void prepareLimitOffsetParameters() {
-		final Limit limit = getLimit();
+		final var limit = getLimit();
 		if ( limit.getFirstRow() != null ) {
 			setOffsetParameter( JdbcParameterFactory.queryOffset( sessionFactory.getTypeConfiguration() ) );
 		}
@@ -1222,19 +1211,20 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		}
 	}
 
-	protected void renderColumnWrite(ColumnValueBinding selectionBinding) {
-		final ColumnWriteFragment valueExpression = selectionBinding.getValueExpression();
-		if ( valueExpression.getExpressionType().getJdbcType().isWriteExpressionTyped( getDialect() ) ) {
-			valueExpression.accept( this );
+	protected void renderColumnWrite(@Nonnull ColumnValueBinding selectionBinding) {
+		final var columnWriteFragment = selectionBinding.getValueExpression();
+		if ( columnWriteFragment.getExpressionType().getJdbcType()
+				.isWriteExpressionTyped( getDialect() ) ) {
+			columnWriteFragment.accept( this );
 		}
 		else {
-			renderCasted( valueExpression );
+			renderCasted( columnWriteFragment );
 		}
 	}
 
 	@Override
 	public final void visitSelectStatement(SelectStatement statement) {
-		final SqlAstNodeRenderingMode oldParameterRenderingMode = getParameterRenderingMode();
+		final var oldParameterRenderingMode = getParameterRenderingMode();
 		try {
 			statementStack.push( statement );
 			parameterRenderingMode = currentDerivedTableRenderingContext != null
@@ -1334,7 +1324,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	}
 
 	protected void renderDeleteStatementOnly(DeleteStatement statement) {
-		final DeleteRenderingPlan plan = determineDeleteRenderingPlan(
+		final var plan = determineDeleteRenderingPlan(
 				new DeleteRenderingRequestImpl(
 						hasNonTrivialFromClause( statement.getFromClause() ),
 						!statement.getReturningColumns().isEmpty(),
@@ -1363,12 +1353,13 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		return StandardQueryMutationRenderingSupport.STANDARD;
 	}
 
+	@Nonnull
 	private DeleteRenderingPlan determineDeleteRenderingPlan(DeleteRenderingRequest request) {
-		final QueryMutationRenderingSupport support = getQueryMutationRenderingSupport();
+		final var support = getQueryMutationRenderingSupport();
 		if ( support == null ) {
 			throw new IllegalStateException( "Query mutation rendering support must not be null" );
 		}
-		final DeleteRenderingPlan plan = support.determineDeletePlan( request );
+		final var plan = support.determineDeletePlan( request );
 		if ( plan == null ) {
 			throw new IllegalStateException( "Delete rendering plan must not be null" );
 		}
@@ -1416,7 +1407,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	}
 
 	protected void renderUpdateStatementOnly(UpdateStatement statement) {
-		final UpdateRenderingPlan plan = determineUpdateRenderingPlan(
+		final var plan = determineUpdateRenderingPlan(
 				new UpdateRenderingRequestImpl(
 						hasNonTrivialFromClause( statement.getFromClause() ),
 						!statement.getReturningColumns().isEmpty(),
@@ -1443,12 +1434,13 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		}
 	}
 
+	@Nonnull
 	private UpdateRenderingPlan determineUpdateRenderingPlan(UpdateRenderingRequest request) {
-		final QueryMutationRenderingSupport support = getQueryMutationRenderingSupport();
+		final var support = getQueryMutationRenderingSupport();
 		if ( support == null ) {
 			throw new IllegalStateException( "Query mutation rendering support must not be null" );
 		}
-		final UpdateRenderingPlan plan = support.determineUpdatePlan( request );
+		final var plan = support.determineUpdatePlan( request );
 		if ( plan == null ) {
 			throw new IllegalStateException( "Update rendering plan must not be null" );
 		}
@@ -1520,14 +1512,14 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		appendSql(" set");
 
 		boolean first = true;
-		for (Assignment assignment : statement.getAssignments()) {
+		for ( var assignment : statement.getAssignments() ) {
 			if (!first) {
 				appendSql(',');
 			}
 			first = false;
 			appendSql(' ');
 
-			final List<ColumnReference> columnReferences = assignment.getAssignable().getColumnReferences();
+			final var columnReferences = assignment.getAssignable().getColumnReferences();
 			for (int i = 0; i < columnReferences.size(); i++) {
 				if (i > 0) {
 					appendSql(',');
@@ -1541,16 +1533,17 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		}
 	}
 
+	@Nonnull
 	private QuerySpec createScalarSubquery(UpdateStatement statement, Assignment assignment) {
-		final QuerySpec inlineView = new QuerySpec(false);
-		final SelectClause selectClause = inlineView.getSelectClause();
+		final var inlineView = new QuerySpec(false);
+		final var selectClause = inlineView.getSelectClause();
 
-		final Expression assignedValue = assignment.getAssignedValue();
+		final var assignedValue = assignment.getAssignedValue();
 		selectClause.addSqlSelection(new SqlSelectionImpl(assignedValue));
 
-		for (TableGroup root : statement.getFromClause().getRoots()) {
-			if (statement.getTargetTable() == root.getPrimaryTableReference()) {
-				final TableGroup dmlTargetTableGroup = new StandardTableGroup(
+		for ( var root : statement.getFromClause().getRoots() ) {
+			if ( statement.getTargetTable() == root.getPrimaryTableReference() ) {
+				final var dmlTargetTableGroup = new StandardTableGroup(
 						true,
 						new NavigablePath("dual"),
 						null,
@@ -1559,13 +1552,14 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 								getSessionFactory().getJdbcServices().getDialect()
 										.getSingleRowTableSupport().getTableExpression(), "d_"),
 						null,
-						getSessionFactory());
+						getSessionFactory()
+				);
 				inlineView.getFromClause().addRoot(dmlTargetTableGroup);
-				dmlTargetTableGroup.getTableReferenceJoins().addAll(root.getTableReferenceJoins());
-				for (TableGroupJoin tableGroupJoin : root.getTableGroupJoins()) {
+				dmlTargetTableGroup.getTableReferenceJoins().addAll( root.getTableReferenceJoins() );
+				for ( var tableGroupJoin : root.getTableGroupJoins() ) {
 					dmlTargetTableGroup.addTableGroupJoin(tableGroupJoin);
 				}
-				for (TableGroupJoin tableGroupJoin : root.getNestedTableGroupJoins()) {
+				for ( var tableGroupJoin : root.getNestedTableGroupJoins() ) {
 					dmlTargetTableGroup.addNestedTableGroupJoin(tableGroupJoin);
 				}
 			}
@@ -1616,26 +1610,28 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 
 	protected static boolean hasNonTrivialFromClause(FromClause fromClause) {
 		return fromClause != null && !fromClause.getRoots().isEmpty()
-				&& ( fromClause.getRoots().size() > 1 || fromClause.getRoots().get( 0 ).hasRealJoins() );
+			&& ( fromClause.getRoots().size() > 1 || fromClause.getRoots().get( 0 ).hasRealJoins() );
 	}
 
+	@Nonnull
 	private Predicate determineWhereClauseRestrictionWithJoinEmulation(AbstractUpdateOrDeleteStatement statement) {
 		return determineWhereClauseRestrictionWithJoinEmulation( statement, null );
 	}
 
+	@Nonnull
 	private Predicate determineWhereClauseRestrictionWithJoinEmulation(
 			AbstractUpdateOrDeleteStatement statement,
 			String dmlTargetAlias) {
-		final QuerySpec querySpec = new QuerySpec( false );
+		final var querySpec = new QuerySpec( false );
 		querySpec.getSelectClause().addSqlSelection(
 				new SqlSelectionImpl( new QueryLiteral<>( 1, getIntegerType() ) )
 		);
 		querySpec.applyPredicate( statement.getRestriction() );
 
 		if ( dialect.getSubquerySupport().supports( MUTATION_JOIN ) ) {
-			for ( TableGroup root : statement.getFromClause().getRoots() ) {
+			for ( var root : statement.getFromClause().getRoots() ) {
 				if ( root.getPrimaryTableReference() == statement.getTargetTable() ) {
-					final TableGroup dmlTargetTableGroup = new StandardTableGroup(
+					final var dmlTargetTableGroup = new StandardTableGroup(
 							true,
 							new NavigablePath( "dual" ),
 							null,
@@ -1646,10 +1642,10 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 					);
 					querySpec.getFromClause().addRoot( dmlTargetTableGroup );
 					dmlTargetTableGroup.getTableReferenceJoins().addAll( root.getTableReferenceJoins() );
-					for ( TableGroupJoin tableGroupJoin : root.getTableGroupJoins() ) {
+					for ( var tableGroupJoin : root.getTableGroupJoins() ) {
 						dmlTargetTableGroup.addTableGroupJoin( tableGroupJoin );
 					}
-					for ( TableGroupJoin tableGroupJoin : root.getNestedTableGroupJoins() ) {
+					for ( var tableGroupJoin : root.getNestedTableGroupJoins() ) {
 						dmlTargetTableGroup.addNestedTableGroupJoin( tableGroupJoin );
 					}
 				}
@@ -1660,9 +1656,9 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		}
 		else {
 			assert dmlTargetAlias != null;
-			final TableGroup dmlTargetTableGroup = statement.getFromClause().getRoots().get( 0 );
+			final var dmlTargetTableGroup = statement.getFromClause().getRoots().get( 0 );
 			assert dmlTargetTableGroup.getPrimaryTableReference() == statement.getTargetTable();
-			for ( TableGroup root : statement.getFromClause().getRoots() ) {
+			for ( var root : statement.getFromClause().getRoots() ) {
 				querySpec.getFromClause().addRoot( root );
 			}
 			querySpec.applyPredicate(
@@ -1683,7 +1679,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		char separator = ' ';
 		clauseStack.push( Clause.SET );
 		try {
-			for ( Assignment assignment : assignments ) {
+			for ( var assignment : assignments ) {
 				appendSql( separator );
 				separator = COMMA_SEPARATOR_CHAR;
 				visitSetAssignment( assignment );
@@ -1695,7 +1691,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	}
 
 	protected final void visitSetAssignment(Assignment assignment) {
-		final Assignable assignable = assignment.getAssignable();
+		final var assignable = assignment.getAssignable();
 		if ( assignable instanceof PathInterpretation<?> pathInterpretation ) {
 			final String affectedTableName = pathInterpretation.getAffectedTableName();
 			if ( affectedTableName != null ) {
@@ -1706,14 +1702,14 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	}
 
 	@SPI(IMPLEMENT)
-	protected void renderSetAssignment(Assignment assignment) {
-		final Assignable assignable = assignment.getAssignable();
-		final List<ColumnReference> columnReferences = assignable.getColumnReferences();
-		final Expression assignedValue = assignment.getAssignedValue();
+	protected void renderSetAssignment(@Nonnull Assignment assignment) {
+		final var assignable = assignment.getAssignable();
+		final var columnReferences = assignable.getColumnReferences();
+		final var assignedValue = assignment.getAssignedValue();
 		if ( columnReferences.size() == 1 ) {
 			renderAssignmentColumn( columnReferences.get( 0 ) );
 			appendSql( '=' );
-			final SqlTuple sqlTuple = getSqlTuple( assignedValue );
+			final var sqlTuple = getSqlTuple( assignedValue );
 			if ( sqlTuple != null ) {
 				assert sqlTuple.getExpressions().size() == 1;
 				renderAssignmentValue( assignable, columnReferences.get( 0 ), sqlTuple.getExpressions().get( 0 ) );
@@ -1724,7 +1720,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		}
 		else if ( assignedValue instanceof SelectStatement ) {
 			char separator = OPEN_PARENTHESIS;
-			for ( ColumnReference columnReference : columnReferences ) {
+			for ( var columnReference : columnReferences ) {
 				appendSql( separator );
 				renderAssignmentColumn( columnReference );
 				separator = COMMA_SEPARATOR_CHAR;
@@ -1732,9 +1728,8 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			appendSql( ")=" );
 			renderAssignmentValue( assignable, null, assignedValue );
 		}
-		else {
-			assert assignedValue instanceof SqlTupleContainer;
-			final List<? extends Expression> expressions = ( (SqlTupleContainer) assignedValue ).getSqlTuple().getExpressions();
+		else if ( assignedValue instanceof SqlTupleContainer sqlTuple ) {
+			final var expressions = sqlTuple.getSqlTuple().getExpressions();
 			renderAssignmentColumn( columnReferences.get( 0 ) );
 			appendSql( '=' );
 			renderAssignmentValue( assignable, columnReferences.get( 0 ), expressions.get( 0 ) );
@@ -1744,6 +1739,9 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 				appendSql( '=' );
 				renderAssignmentValue( assignable, columnReferences.get( i ), expressions.get( i ) );
 			}
+		}
+		else {
+			throw new AssertionFailure( "Unrecognized assigned value" );
 		}
 	}
 
@@ -1768,13 +1766,13 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 					"Correlated set-assignment rendering requires a target-aliased scalar-subquery plan"
 			);
 		}
-		final List<ColumnReference> columnReferences = assignment.getAssignable().getColumnReferences();
+		final var columnReferences = assignment.getAssignable().getColumnReferences();
 		final Expression valueExpression;
 		if ( columnReferences.size() == 1 ) {
 			renderAssignmentColumn( columnReferences.get( 0 ) );
 			appendSql( '=' );
-			final Expression assignedValue = assignment.getAssignedValue();
-			final SqlTuple sqlTuple = getSqlTuple( assignedValue );
+			final var assignedValue = assignment.getAssignedValue();
+			final var sqlTuple = getSqlTuple( assignedValue );
 			if ( sqlTuple != null ) {
 				assert sqlTuple.getExpressions().size() == 1;
 				valueExpression = sqlTuple.getExpressions().get( 0 );
@@ -1785,7 +1783,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		}
 		else {
 			char separator = OPEN_PARENTHESIS;
-			for ( ColumnReference columnReference : columnReferences ) {
+			for ( var columnReference : columnReferences ) {
 				appendSql( separator );
 				renderAssignmentColumn( columnReference );
 				separator = COMMA_SEPARATOR_CHAR;
@@ -1794,10 +1792,10 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			valueExpression = assignment.getAssignedValue();
 		}
 
-		final QuerySpec querySpec = new QuerySpec( false, 1 );
-		final TableGroup dmlTargetTableGroup = statement.getFromClause().getRoots().get( 0 );
+		final var querySpec = new QuerySpec( false, 1 );
+		final var dmlTargetTableGroup = statement.getFromClause().getRoots().get( 0 );
 		assert dmlTargetTableGroup.getPrimaryTableReference() == statement.getTargetTable();
-		for ( TableGroup root : statement.getFromClause().getRoots() ) {
+		for ( var root : statement.getFromClause().getRoots() ) {
 			querySpec.getFromClause().addRoot( root );
 		}
 		querySpec.getSelectClause().addSqlSelection( new SqlSelectionImpl( valueExpression ) );
@@ -1814,9 +1812,10 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 
 	protected boolean isStruct(JdbcMappingContainer expressionType) {
 		if ( expressionType instanceof EmbeddableValuedModelPart embeddableValuedModelPart ) {
-			final EmbeddableMappingType embeddableMappingType = embeddableValuedModelPart.getEmbeddableTypeDescriptor();
-			return embeddableMappingType.getAggregateMapping() != null
-				&& embeddableMappingType.getAggregateMapping().getJdbcMapping().getJdbcType()
+			final var embeddableMappingType = embeddableValuedModelPart.getEmbeddableTypeDescriptor();
+			final var aggregateMapping = embeddableMappingType.getAggregateMapping();
+			return aggregateMapping != null
+				&& aggregateMapping.getJdbcMapping().getJdbcType()
 						.getDefaultSqlTypeCode() == SqlTypes.STRUCT;
 		}
 		else if ( expressionType instanceof BasicValuedMapping basicValuedMapping ) {
@@ -1853,21 +1852,21 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	}
 
 	private InsertConflictRenderingPlan determineInsertConflictPlan(InsertSelectStatement statement) {
-		final ConflictClause conflictClause = statement.getConflictClause();
-		final InsertConflictAction action = conflictClause == null
+		final var conflictClause = statement.getConflictClause();
+		final var action = conflictClause == null
 				? InsertConflictAction.NONE
 				: conflictClause.isDoNothing() ? InsertConflictAction.DO_NOTHING : InsertConflictAction.DO_UPDATE;
-		final InsertConflictRenderingRequest request = new InsertConflictRenderingRequestImpl(
+		final var request = new InsertConflictRenderingRequestImpl(
 				action,
 				conflictClause == null ? null : conflictClause.getConstraintName(),
 				conflictClause != null && !conflictClause.getConstraintColumnNames().isEmpty(),
 				conflictClause == null ? null : conflictClause.getPredicate()
 		);
-		final InsertConflictRenderingSupport support = getInsertConflictRenderingSupport();
+		final var support = getInsertConflictRenderingSupport();
 		if ( support == null ) {
 			throw new IllegalStateException( "Insert-conflict rendering support must not be null" );
 		}
-		final InsertConflictRenderingPlan plan = support.determinePlan( request );
+		final var plan = support.determinePlan( request );
 		if ( plan == null ) {
 			throw new IllegalStateException( "Insert-conflict rendering plan must not be null" );
 		}
@@ -1977,7 +1976,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 
 	private void renderInsertTargetColumnList(List<ColumnReference> targetColumns) {
 		char separator = OPEN_PARENTHESIS;
-		for ( ColumnReference targetColumn : targetColumns ) {
+		for ( var targetColumn : targetColumns ) {
 			appendSql( separator );
 			appendSql( targetColumn.getColumnExpression() );
 			separator = COMMA_SEPARATOR_CHAR;
@@ -2023,9 +2022,9 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	}
 
 	private void renderInsertSelectSourceWithProposedRowAlias(InsertSelectStatement statement) {
-		final List<ColumnReference> targetColumns = statement.getTargetColumns();
-		final List<String> columnNames = new ArrayList<>( targetColumns.size() );
-		for ( ColumnReference targetColumn : targetColumns ) {
+		final var targetColumns = statement.getTargetColumns();
+		final var columnNames = new ArrayList<String>( targetColumns.size() );
+		for ( var targetColumn : targetColumns ) {
 			columnNames.add( targetColumn.getColumnExpression() );
 		}
 		appendSql( "select * from " );
@@ -2043,7 +2042,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	private void renderProposedRowAlias(List<ColumnReference> targetColumns) {
 		appendSql( " as excluded" );
 		char separator = OPEN_PARENTHESIS;
-		for ( ColumnReference targetColumn : targetColumns ) {
+		for ( var targetColumn : targetColumns ) {
 			appendSql( separator );
 			appendSql( targetColumn.getColumnExpression() );
 			separator = COMMA_SEPARATOR_CHAR;
@@ -2052,9 +2051,8 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	}
 
 	protected final void renderInsertStatementAsMerge(InsertSelectStatement statement) {
-		assert statement.getConflictClause() != null;
-
-		final ConflictClause conflictClause = statement.getConflictClause();
+		final var conflictClause = statement.getConflictClause();
+		assert conflictClause != null;
 		final String constraintName = conflictClause.getConstraintName();
 		if ( constraintName != null ) {
 			throw new IllegalQueryOperationException( "Dialect does not support constraint name in conflict clause" );
@@ -2065,9 +2063,9 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 				renderNamedTableReference( statement.getTargetTable(), LockMode.NONE ) );
 		appendSql(" using " );
 
-		final List<ColumnReference> targetColumnReferences = statement.getTargetColumns();
-		final List<String> columnNames = new ArrayList<>( targetColumnReferences.size() );
-		for ( ColumnReference targetColumnReference : targetColumnReferences ) {
+		final var targetColumnReferences = statement.getTargetColumns();
+		final var columnNames = new ArrayList<String>( targetColumnReferences.size() );
+		for ( var targetColumnReference : targetColumnReferences ) {
 			columnNames.add( targetColumnReference.getColumnExpression() );
 		}
 
@@ -2106,7 +2104,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			}
 			appendSql( ')' );
 
-			final List<Assignment> assignments = conflictClause.getAssignments();
+			final var assignments = conflictClause.getAssignments();
 			if ( !assignments.isEmpty() ) {
 				appendSql( " when matched" );
 				renderMergeUpdateClause( assignments, conflictClause.getPredicate() );
@@ -2114,7 +2112,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 
 			appendSql( " when not matched then insert " );
 			char separatorChar = OPEN_PARENTHESIS;
-			for ( ColumnReference targetColumnReference : targetColumnReferences ) {
+			for ( var targetColumnReference : targetColumnReferences ) {
 				appendSql( separatorChar );
 				appendSql( targetColumnReference.getColumnExpression() );
 				separatorChar = COMMA_SEPARATOR_CHAR;
@@ -2128,7 +2126,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		try {
 			appendSql( ") values " );
 			char separatorChar = OPEN_PARENTHESIS;
-			for ( ColumnReference targetColumnReference : targetColumnReferences ) {
+			for ( var targetColumnReference : targetColumnReferences ) {
 				appendSql( separatorChar );
 				appendSql( "excluded." );
 				appendSql( targetColumnReference.getColumnExpression() );
@@ -2151,16 +2149,16 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		appendSql( " as t" );
 		clauseStack.pop();
 
-		final QueryPartTableReference inlineView = updateSourceAsSubquery( statement, false );
+		final var inlineView = updateSourceAsSubquery( statement, false );
 		appendSql( " using " );
 		clauseStack.push( Clause.FROM );
 		visitQueryPartTableReference( inlineView );
 		clauseStack.pop();
 		appendSql( " on " );
-		final TableGroup dmlTargetTableGroup = statement.getFromClause().getRoots().get( 0 );
+		final var dmlTargetTableGroup = statement.getFromClause().getRoots().get( 0 );
 		assert dmlTargetTableGroup.getPrimaryTableReference() == statement.getTargetTable();
-		final EntityMappingType entityMappingType = dmlTargetTableGroup.getModelPart().asEntityMappingType();
-		final EntityRowIdMapping rowIdMapping = entityMappingType == null ? null : entityMappingType.getRowIdMapping();
+		final var entityMappingType = dmlTargetTableGroup.getModelPart().asEntityMappingType();
+		final var rowIdMapping = entityMappingType == null ? null : entityMappingType.getRowIdMapping();
 		final String rowIdExpression = dialect.getRowIdSupport().resolveExpression( null );
 		if ( rowIdMapping != null ) {
 			appendSql( "t." );
@@ -2180,8 +2178,8 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		appendSql( " when matched then update set" );
 		char separator = ' ';
 		int column = 0;
-		for ( Assignment assignment : statement.getAssignments() ) {
-			final List<ColumnReference> columnReferences = assignment.getAssignable().getColumnReferences();
+		for ( var assignment : statement.getAssignments() ) {
+			final var columnReferences = assignment.getAssignable().getColumnReferences();
 			for ( int j = 0; j < columnReferences.size(); j++ ) {
 				appendSql( separator );
 				columnReferences.get( j ).appendColumnForWrite( this, "t" );
@@ -2194,19 +2192,19 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	}
 
 	private QueryPartTableReference updateSourceAsSubquery(UpdateStatement statement, boolean correlated) {
-		final QuerySpec inlineView = new QuerySpec( !correlated );
-		final SelectClause selectClause = inlineView.getSelectClause();
-		final List<Assignment> assignments = statement.getAssignments();
-		final List<String> columnNames = new ArrayList<>( assignments.size() );
-		for ( Assignment assignment : assignments ) {
-			final List<ColumnReference> columnReferences = assignment.getAssignable().getColumnReferences();
-			final Expression assignedValue = assignment.getAssignedValue();
+		final var inlineView = new QuerySpec( !correlated );
+		final var selectClause = inlineView.getSelectClause();
+		final var assignments = statement.getAssignments();
+		final var columnNames = new ArrayList<String>( assignments.size() );
+		for ( var assignment : assignments ) {
+			final var columnReferences = assignment.getAssignable().getColumnReferences();
+			final var assignedValue = assignment.getAssignedValue();
 			if ( columnReferences.size() == 1 ) {
 				selectClause.addSqlSelection( new SqlSelectionImpl( assignedValue ) );
 				columnNames.add( "c" + columnNames.size() );
 			}
 			else if ( assignedValue instanceof SqlTuple sqlTuple ) {
-				final List<? extends Expression> expressions = sqlTuple.getExpressions();
+				final var expressions = sqlTuple.getExpressions();
 				for ( int i = 0; i < columnReferences.size(); i++ ) {
 					selectClause.addSqlSelection( new SqlSelectionImpl( expressions.get( i ) ) );
 					columnNames.add( "c" + columnNames.size() );
@@ -2217,10 +2215,10 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			}
 		}
 		if ( !correlated ) {
-			final TableGroup dmlTargetTableGroup = statement.getFromClause().getRoots().get( 0 );
+			final var dmlTargetTableGroup = statement.getFromClause().getRoots().get( 0 );
 			assert dmlTargetTableGroup.getPrimaryTableReference() == statement.getTargetTable();
-			final EntityMappingType entityMappingType = dmlTargetTableGroup.getModelPart().asEntityMappingType();
-			final EntityRowIdMapping rowIdMapping =
+			final var entityMappingType = dmlTargetTableGroup.getModelPart().asEntityMappingType();
+			final var rowIdMapping =
 					entityMappingType == null ? null : entityMappingType.getRowIdMapping();
 			final String rowIdExpression = dialect.getRowIdSupport().resolveExpression( null );
 			if ( rowIdMapping != null ) {
@@ -2254,9 +2252,9 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		}
 
 		if ( correlated ) {
-			for ( TableGroup root : statement.getFromClause().getRoots() ) {
+			for ( var root : statement.getFromClause().getRoots() ) {
 				if ( statement.getTargetTable() == root.getPrimaryTableReference() ) {
-					final TableGroup dmlTargetTableGroup = new StandardTableGroup(
+					final var dmlTargetTableGroup = new StandardTableGroup(
 							true,
 							new NavigablePath( "dual" ),
 							null,
@@ -2267,10 +2265,10 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 					);
 					inlineView.getFromClause().addRoot( dmlTargetTableGroup );
 					dmlTargetTableGroup.getTableReferenceJoins().addAll( root.getTableReferenceJoins() );
-					for ( TableGroupJoin tableGroupJoin : root.getTableGroupJoins() ) {
+					for ( var tableGroupJoin : root.getTableGroupJoins() ) {
 						dmlTargetTableGroup.addTableGroupJoin( tableGroupJoin );
 					}
-					for ( TableGroupJoin tableGroupJoin : root.getNestedTableGroupJoins() ) {
+					for ( var tableGroupJoin : root.getNestedTableGroupJoins() ) {
 						dmlTargetTableGroup.addNestedTableGroupJoin( tableGroupJoin );
 					}
 				}
@@ -2280,7 +2278,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			}
 		}
 		else {
-			for ( TableGroup root : statement.getFromClause().getRoots() ) {
+			for ( var root : statement.getFromClause().getRoots() ) {
 				inlineView.getFromClause().addRoot( root );
 			}
 		}
@@ -2297,10 +2295,10 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 
 	protected final void renderUpdateStatementAsInlineView(UpdateStatement statement) {
 		appendSql( "update " );
-		final Stack<Clause> clauseStack = getClauseStack();
+		final var clauseStack = getClauseStack();
 		try {
 			clauseStack.push( Clause.UPDATE );
-			final QueryPartTableReference inlineView = updateSourceAsInlineView( statement );
+			final var inlineView = updateSourceAsInlineView( statement );
 			visitQueryPartTableReference( inlineView );
 			appendSql( " set" );
 			char separator = ' ';
@@ -2324,9 +2322,9 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		char separator = '(';
 		try {
 			clauseStack.push( Clause.SET );
-			for ( Assignment assignment : statement.getAssignments() ) {
-				final List<ColumnReference> columnReferences = assignment.getAssignable().getColumnReferences();
-				for ( ColumnReference columnReference : columnReferences ) {
+			for ( var assignment : statement.getAssignments() ) {
+				final var columnReferences = assignment.getAssignable().getColumnReferences();
+				for ( var columnReference : columnReferences ) {
 					appendSql( separator );
 					separator = COMMA_SEPARATOR_CHAR;
 					columnReference.appendColumnForWrite( this, null );
@@ -2343,13 +2341,13 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	}
 
 	private QueryPartTableReference updateSourceAsInlineView(UpdateStatement statement) {
-		final QuerySpec inlineView = new QuerySpec( true );
-		final SelectClause selectClause = inlineView.getSelectClause();
-		final List<Assignment> assignments = statement.getAssignments();
-		final List<String> columnNames = new ArrayList<>( assignments.size() );
-		for ( Assignment assignment : assignments ) {
-			final List<ColumnReference> columnReferences = assignment.getAssignable().getColumnReferences();
-			final Expression assignedValue = assignment.getAssignedValue();
+		final var inlineView = new QuerySpec( true );
+		final var selectClause = inlineView.getSelectClause();
+		final var assignments = statement.getAssignments();
+		final var columnNames = new ArrayList<String>( assignments.size() );
+		for ( var assignment : assignments ) {
+			final var columnReferences = assignment.getAssignable().getColumnReferences();
+			final var assignedValue = assignment.getAssignedValue();
 			if ( columnReferences.size() == 1 ) {
 				selectClause.addSqlSelection( new SqlSelectionImpl( columnReferences.get( 0 ) ) );
 				selectClause.addSqlSelection( new SqlSelectionImpl( assignedValue ) );
@@ -2357,7 +2355,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 				columnNames.add( "c" + columnNames.size() );
 			}
 			else if ( assignedValue instanceof SqlTuple tuple ) {
-				final List<? extends Expression> expressions = tuple.getExpressions();
+				final var expressions = tuple.getExpressions();
 				for ( int i = 0; i < columnReferences.size(); i++ ) {
 					selectClause.addSqlSelection( new SqlSelectionImpl( columnReferences.get( i ) ) );
 					selectClause.addSqlSelection( new SqlSelectionImpl( expressions.get( i ) ) );
@@ -2369,7 +2367,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 				throw new IllegalQueryOperationException( "Unsupported tuple assignment in update query with joins." );
 			}
 		}
-		for ( TableGroup root : statement.getFromClause().getRoots() ) {
+		for ( var root : statement.getFromClause().getRoots() ) {
 			inlineView.getFromClause().addRoot( root );
 		}
 		inlineView.applyPredicate( statement.getRestriction() );
@@ -2416,7 +2414,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 
 	protected final void renderValuesListStandard(List<Values> valuesList) {
 		appendSql("values");
-		final Stack<Clause> clauseStack = getClauseStack();
+		final var clauseStack = getClauseStack();
 		try {
 			clauseStack.push( Clause.VALUES );
 			for ( int i = 0; i < valuesList.size(); i++ ) {
@@ -2424,7 +2422,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 					appendSql( COMMA_SEPARATOR_CHAR );
 				}
 				appendSql( " (" );
-				final List<Expression> expressions = valuesList.get( i ).getExpressions();
+				final var expressions = valuesList.get( i ).getExpressions();
 				for ( int j = 0; j < expressions.size(); j++ ) {
 					if ( j != 0 ) {
 						appendSql( COMMA_SEPARATOR_CHAR );
@@ -2441,7 +2439,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 
 	protected final void renderValuesListAsSelectUnion(List<Values> valuesList) {
 		String separator = "";
-		final Stack<Clause> clauseStack = getClauseStack();
+		final var clauseStack = getClauseStack();
 		try {
 			clauseStack.push( Clause.VALUES );
 			for ( int i = 0; i < valuesList.size(); i++ ) {
@@ -2521,28 +2519,21 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	}
 
 	protected final LockMode getEffectiveLockMode() {
-		if ( lockOptions == null ) {
-			return LockMode.NONE;
-		}
-		else {
-			final QueryPart currentQueryPart = queryPartStack.getCurrent();
-			if ( currentQueryPart == null || !currentQueryPart.isRoot() ) {
-				return LockMode.NONE;
-			}
-		}
-		return lockOptions.getLockMode();
-	}
-
-	protected final LockMode getEffectiveLockMode(String alias) {
 		return queryPartStack.getCurrent() == null || lockOptions == null
 				? LockMode.NONE
 				: lockOptions.getLockMode();
 	}
 
-	/// @deprecated Ignores both arguments. Use [#getEffectiveLockMode(String)].
+	/// @deprecated Ignores argument. Use [#getEffectiveLockMode()].
+	@Deprecated(since = "8.0", forRemoval = true)
+	protected final LockMode getEffectiveLockMode(String alias) {
+		return getEffectiveLockMode();
+	}
+
+	/// @deprecated Ignores both arguments. Use [#getEffectiveLockMode()].
 	@Deprecated(since = "8.0", forRemoval = true)
 	protected final LockMode getEffectiveLockMode(String alias, boolean isRoot) {
-		return lockOptions == null ? LockMode.NONE : lockOptions.getLockMode();
+		return getEffectiveLockMode();
 	}
 
 	protected final int getEffectiveLockTimeout(LockMode lockMode) {
@@ -2578,89 +2569,99 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		if ( followOnStrategy == Locking.FollowOn.FORCE ) {
 			return LockStrategy.FOLLOW_ON;
 		}
-
 		// A locking clause cannot be combined with a set operation. This uses the
 		// follow-on setting as requested: every branch of a set operation is
 		// non-root, so it must precede the replacement below.
-		if ( isWithinQueryGroup() ) {
+		else if ( isWithinQueryGroup() ) {
 			if ( followOnStrategy == Locking.FollowOn.DISALLOW ) {
 				throw new IllegalQueryOperationException( "Locking with set operators is not supported" );
 			}
-			return followOnStrategy == Locking.FollowOn.IGNORE ? LockStrategy.NONE : LockStrategy.FOLLOW_ON;
+			return followOnStrategy == Locking.FollowOn.IGNORE
+					? LockStrategy.NONE
+					: LockStrategy.FOLLOW_ON;
 		}
+		else {
+			if ( !querySpec.isRoot() ) {
+				followOnStrategy = Locking.FollowOn.ALLOW;
+			}
 
-		if ( !querySpec.isRoot() ) {
-			followOnStrategy = Locking.FollowOn.ALLOW;
+			var strategy = LockStrategy.CLAUSE;
+
+			if ( !querySpec.getGroupByClauseExpressions().isEmpty() ) {
+				switch ( followOnStrategy ) {
+					case DISALLOW ->
+							throw new IllegalQueryOperationException( "Locking with GROUP BY is not supported" );
+					case IGNORE -> {
+						return LockStrategy.NONE;
+					}
+					default -> strategy = LockStrategy.FOLLOW_ON;
+				}
+			}
+
+			if ( querySpec.getHavingClauseRestrictions() != null ) {
+				switch ( followOnStrategy ) {
+					case DISALLOW ->
+							throw new IllegalQueryOperationException( "Locking with HAVING is not supported" );
+					case IGNORE -> {
+						return LockStrategy.NONE;
+					}
+					default -> strategy = LockStrategy.FOLLOW_ON;
+				}
+			}
+
+			if ( querySpec.getSelectClause().isDistinct() ) {
+				switch ( followOnStrategy ) {
+					case DISALLOW ->
+							throw new IllegalQueryOperationException( "Locking with DISTINCT is not supported" );
+					case IGNORE -> {
+						return LockStrategy.NONE;
+					}
+					default -> strategy = LockStrategy.FOLLOW_ON;
+				}
+			}
+
+			final var lockingMetadata = dialect.getLockingSupport().getMetadata();
+			if ( lockingClauseStrategy != null
+					&& lockingClauseStrategy.containsJoins()
+					&& !lockingMetadata.supportsInnerJoins() ) {
+				switch ( followOnStrategy ) {
+					case DISALLOW -> throw new IllegalQueryOperationException( "Locking with joins is not supported" );
+					case IGNORE -> {
+						return LockStrategy.NONE;
+					}
+					default -> strategy = LockStrategy.FOLLOW_ON;
+				}
+			}
+
+			final var outerJoinLocking = lockingMetadata.getOuterJoinLockingType();
+			if ( lockingClauseStrategy != null
+					&& lockingClauseStrategy.containsOuterJoins()
+					&& ( outerJoinLocking == OuterJoinLockingType.UNSUPPORTED
+						|| outerJoinLocking == OuterJoinLockingType.NON_NULL_TARGETS && !canLockNonNullTargets( querySpec ) ) ) {
+				switch ( followOnStrategy ) {
+					case DISALLOW -> throw new IllegalQueryOperationException(
+							"Locking with OUTER joins is not supported" );
+					case IGNORE -> {
+						return LockStrategy.NONE;
+					}
+					default -> strategy = LockStrategy.FOLLOW_ON;
+				}
+			}
+
+			if ( hasAggregateFunctions( querySpec ) ) {
+				switch ( followOnStrategy ) {
+					case DISALLOW -> throw new IllegalQueryOperationException(
+							"Locking with aggregate functions is not supported" );
+					case IGNORE -> {
+						return LockStrategy.NONE;
+					}
+					default -> strategy = LockStrategy.FOLLOW_ON;
+				}
+			}
+
+			return strategy;
+
 		}
-
-		LockStrategy strategy = LockStrategy.CLAUSE;
-
-		if ( !querySpec.getGroupByClauseExpressions().isEmpty() ) {
-			if ( followOnStrategy == Locking.FollowOn.DISALLOW ) {
-				throw new IllegalQueryOperationException( "Locking with GROUP BY is not supported" );
-			}
-			else if ( followOnStrategy == Locking.FollowOn.IGNORE ) {
-				return LockStrategy.NONE;
-			}
-			strategy = LockStrategy.FOLLOW_ON;
-		}
-
-		if ( querySpec.getHavingClauseRestrictions() != null ) {
-			if ( followOnStrategy == Locking.FollowOn.DISALLOW ) {
-				throw new IllegalQueryOperationException( "Locking with HAVING is not supported" );
-			}
-			else if ( followOnStrategy == Locking.FollowOn.IGNORE ) {
-				return LockStrategy.NONE;
-			}
-			strategy = LockStrategy.FOLLOW_ON;
-		}
-
-		if ( querySpec.getSelectClause().isDistinct() ) {
-			if ( followOnStrategy == Locking.FollowOn.DISALLOW ) {
-				throw new IllegalQueryOperationException( "Locking with DISTINCT is not supported" );
-			}
-			else if ( followOnStrategy == Locking.FollowOn.IGNORE ) {
-				return LockStrategy.NONE;
-			}
-			strategy = LockStrategy.FOLLOW_ON;
-		}
-
-		final var lockingMetadata = dialect.getLockingSupport().getMetadata();
-		if ( lockingClauseStrategy != null && lockingClauseStrategy.containsJoins()
-				&& !lockingMetadata.supportsInnerJoins() ) {
-			if ( followOnStrategy == Locking.FollowOn.DISALLOW ) {
-				throw new IllegalQueryOperationException( "Locking with joins is not supported" );
-			}
-			else if ( followOnStrategy == Locking.FollowOn.IGNORE ) {
-				return LockStrategy.NONE;
-			}
-			strategy = LockStrategy.FOLLOW_ON;
-		}
-
-		final var outerJoinLocking = lockingMetadata.getOuterJoinLockingType();
-		if ( lockingClauseStrategy != null && lockingClauseStrategy.containsOuterJoins()
-				&& (outerJoinLocking == OuterJoinLockingType.UNSUPPORTED
-						|| outerJoinLocking == OuterJoinLockingType.NON_NULL_TARGETS && !canLockNonNullTargets( querySpec )) ) {
-			if ( followOnStrategy == Locking.FollowOn.DISALLOW ) {
-				throw new IllegalQueryOperationException( "Locking with OUTER joins is not supported" );
-			}
-			else if ( followOnStrategy == Locking.FollowOn.IGNORE ) {
-				return LockStrategy.NONE;
-			}
-			strategy = LockStrategy.FOLLOW_ON;
-		}
-
-		if ( hasAggregateFunctions( querySpec ) ) {
-			if ( followOnStrategy == Locking.FollowOn.DISALLOW ) {
-				throw new IllegalQueryOperationException( "Locking with aggregate functions is not supported" );
-			}
-			else if ( followOnStrategy == Locking.FollowOn.IGNORE ) {
-				return LockStrategy.NONE;
-			}
-			strategy = LockStrategy.FOLLOW_ON;
-		}
-
-		return strategy;
 	}
 
 	/// Clause rendering happens with an active statement stack, while plan
@@ -2675,9 +2676,12 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			nonNullTargetsEligible = lockOptions != null
 					&& getTranslationRequest().statement() instanceof SelectStatement statement
 					&& NonNullLockTargetChecker.canApply(
-							querySpec, statement, lockingClauseStrategy.getPathsToLock(), lockOptions.getLockScope(),
+							querySpec, statement,
+							lockingClauseStrategy.getPathsToLock(),
+							lockOptions.getLockScope(),
 							lockOptions.getLockMode() == LockMode.PESSIMISTIC_READ
-									? metadata.getReadRowLockStrategy() : metadata.getWriteRowLockStrategy(),
+									? metadata.getReadRowLockStrategy()
+									: metadata.getWriteRowLockStrategy(),
 							hasLimit() );
 		}
 		return nonNullTargetsEligible;
@@ -2696,7 +2700,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 				|| conflictPlan instanceof InsertConflictRenderingPlan.ConstraintViolation ) {
 			return;
 		}
-		final ConflictClause conflictClause = statement.getConflictClause();
+		final var conflictClause = statement.getConflictClause();
 		assert conflictClause != null;
 		if ( conflictPlan instanceof InsertConflictRenderingPlan.Standard ) {
 			renderStandardConflictClause( conflictClause );
@@ -2727,7 +2731,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 				}
 				appendSql( ')' );
 			}
-			final List<Assignment> assignments = conflictClause.getAssignments();
+			final var assignments = conflictClause.getAssignments();
 			if ( assignments.isEmpty() ) {
 				appendSql( " do nothing" );
 			}
@@ -2735,7 +2739,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 				appendSql( " do update" );
 				renderSetClause( assignments );
 
-				final Predicate predicate = conflictClause.getPredicate();
+				final var predicate = conflictClause.getPredicate();
 				if ( predicate != null ) {
 					clauseStack.push( Clause.WHERE );
 					try {
@@ -2754,15 +2758,15 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	}
 
 	protected final void renderOnDuplicateKeyConflictClause(
-			InsertSelectStatement statement,
-			ConflictClause conflictClause,
-			InsertConflictRenderingPlan.OnDuplicateKey plan) {
-		final ValuesRowReferenceStyle previousStyle = currentValuesRowReferenceStyle;
+			@Nonnull InsertSelectStatement statement,
+			@Nonnull ConflictClause conflictClause,
+			@Nonnull InsertConflictRenderingPlan.OnDuplicateKey plan) {
+		final var previousStyle = currentValuesRowReferenceStyle;
 		currentValuesRowReferenceStyle = plan.valuesRowReferenceStyle();
 		clauseStack.push( Clause.CONFLICT );
 		try {
 			appendSql( " on duplicate key update" );
-			final List<Assignment> assignments = conflictClause.getAssignments();
+			final var assignments = conflictClause.getAssignments();
 			if ( assignments.isEmpty() ) {
 				clauseStack.push( Clause.SET );
 				try {
@@ -2770,7 +2774,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 						appendSql( " nothing " );
 					}
 					else {
-						final ColumnReference columnReference = statement.getTargetColumns().get( 0 );
+						final var columnReference = statement.getTargetColumns().get( 0 );
 						appendSql( ' ' );
 						appendSql( columnReference.getColumnExpression() );
 						appendSql( '=' );
@@ -2791,55 +2795,65 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		}
 	}
 
-	private void renderPredicatedSetAssignments(List<Assignment> assignments, Predicate predicate) {
+	private void renderPredicatedSetAssignments(@Nonnull List<Assignment> assignments, @Nullable Predicate predicate) {
 		char separator = ' ';
 		try {
 			clauseStack.push( Clause.SET );
-			for ( Assignment assignment : assignments ) {
+			for ( var assignment : assignments ) {
 				appendSql( separator );
 				separator = COMMA_SEPARATOR_CHAR;
 				if ( predicate == null ) {
 					visitSetAssignment( assignment );
 				}
 				else {
-					final Assignable assignable = assignment.getAssignable();
-					final Expression assignedValue = assignment.getAssignedValue();
-					final Expression expression;
-					if ( assignable.getColumnReferences().size() == 1 ) {
-						expression = new CaseSearchedExpression(
-								(MappingModelExpressible) assignedValue.getExpressionType(),
-								List.of( new CaseSearchedExpression.WhenFragment( predicate, assignedValue ) ),
-								assignable.getColumnReferences().get( 0 )
-						);
-					}
-					else {
-						assert assignedValue instanceof SqlTupleContainer;
-						final List<? extends Expression> expressions =
-								( (SqlTupleContainer) assignedValue ).getSqlTuple().getExpressions();
-						final List<Expression> tupleExpressions = new ArrayList<>( expressions.size() );
-						for ( int i = 0; i < expressions.size(); i++ ) {
-							tupleExpressions.add(
-									new CaseSearchedExpression(
-											(MappingModelExpressible<?>) expressions.get( i ).getExpressionType(),
-											List.of( new CaseSearchedExpression.WhenFragment(
-													predicate,
-													expressions.get( i )
-											) ),
-											assignable.getColumnReferences().get( i )
-									)
-							);
-						}
-						expression = new SqlTuple(
-								tupleExpressions,
-								(MappingModelExpressible) assignedValue.getExpressionType()
-						);
-					}
-					visitSetAssignment( new Assignment( assignable, expression ) );
+					final var assignable = assignment.getAssignable();
+					final var assignedValue = assignment.getAssignedValue();
+					final var expressionType =
+							(MappingModelExpressible<?>)
+									assignedValue.getExpressionType();
+					visitSetAssignment( new Assignment( assignable,
+							tupleExpression( predicate, assignable, expressionType, assignedValue ) ) );
 				}
 			}
 		}
 		finally {
 			clauseStack.pop();
+		}
+	}
+
+	@Nonnull
+	private static Expression tupleExpression(
+			@Nonnull Predicate predicate,
+			@Nonnull Assignable assignable,
+			MappingModelExpressible<?> expressionType,
+			Expression assignedValue
+	) {
+		if ( assignable.getColumnReferences().size() == 1 ) {
+			return new CaseSearchedExpression(
+					expressionType,
+					List.of( new CaseSearchedExpression.WhenFragment( predicate, assignedValue ) ),
+					assignable.getColumnReferences().get( 0 )
+			);
+		}
+		else if ( assignedValue instanceof SqlTupleContainer sqlTuple ) {
+			final var expressions = sqlTuple.getSqlTuple().getExpressions();
+			final var tupleExpressions = new ArrayList<Expression>( expressions.size() );
+			for ( int i = 0; i < expressions.size(); i++ ) {
+				tupleExpressions.add(
+						new CaseSearchedExpression(
+								(MappingModelExpressible<?>) expressions.get( i ).getExpressionType(),
+								List.of( new CaseSearchedExpression.WhenFragment(
+										predicate,
+										expressions.get( i )
+								) ),
+								assignable.getColumnReferences().get( i )
+						)
+				);
+			}
+			return new SqlTuple( tupleExpressions, expressionType );
+		}
+		else {
+			throw new AssertionFailure( "Unrecognized tuple expression" );
 		}
 	}
 
@@ -2862,16 +2876,16 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		final List<ColumnReference> immutableReturningColumns = returningColumns == null
 				? List.of()
 				: List.copyOf( returningColumns );
-		final ReturningRenderingRequest request = new ReturningRenderingRequestImpl(
+		final var request = new ReturningRenderingRequestImpl(
 				mutationKind,
 				source,
 				immutableReturningColumns
 		);
-		final ReturningRenderingSupport support = getReturningRenderingSupport();
+		final var support = getReturningRenderingSupport();
 		if ( support == null ) {
 			throw new IllegalStateException( "Returning rendering support must not be null" );
 		}
-		final ReturningRenderingPlan plan = support.determinePlan( request );
+		final var plan = support.determinePlan( request );
 		if ( plan == null ) {
 			throw new IllegalStateException( "Returning rendering plan must not be null" );
 		}
@@ -2934,7 +2948,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	@SPI(USE)
 	protected final void renderReturningColumnList(List<ColumnReference> returningColumns) {
 		String separator = "";
-		for ( ColumnReference returningColumn : returningColumns ) {
+		for ( var returningColumn : returningColumns ) {
 			appendSql( separator );
 			appendSql( returningColumn.getColumnExpression() );
 			separator = COMMA_SEPARATOR;
@@ -2971,12 +2985,12 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	}
 
 	private void renderCteContainer(CteContainer cteContainer) {
-		final Collection<CteStatement> originalCteStatements = cteContainer.getCteStatements().values();
+		final var originalCteStatements = cteContainer.getCteStatements().values();
 		final Collection<CteStatement> cteStatements;
 		// If CTE inlining is needed, collect all recursive CTEs, since these can't be inlined
 		if ( needsCteInlining() && !originalCteStatements.isEmpty() ) {
 			cteStatements = new ArrayList<>( originalCteStatements.size() );
-			for ( CteStatement cteStatement : originalCteStatements ) {
+			for ( var cteStatement : originalCteStatements ) {
 				if ( (getCteSupport().supportsWithClause() || cteStatement.isRecursive())
 						&& !cteStatement.isInlinable() ) {
 					cteStatements.add( cteStatement );
@@ -2986,7 +3000,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		else {
 			cteStatements = originalCteStatements;
 		}
-		final Collection<CteObject> cteObjects = cteContainer.getCteObjects().values();
+		final var cteObjects = cteContainer.getCteObjects().values();
 		if ( cteStatements.isEmpty() && cteObjects.isEmpty() ) {
 			return;
 		}
@@ -3033,11 +3047,11 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		String mainSeparator = "";
 		if ( isTopLevel ) {
 			topLevelWithClauseIndex = sqlBuffer.length();
-			for ( CteObject cte : cteObjects ) {
+			for ( var cte : cteObjects ) {
 				visitCteObject( cte );
 				topLevelWithClauseIndex = sqlBuffer.length();
 			}
-			for ( CteStatement cte : cteStatements ) {
+			for ( var cte : cteStatements ) {
 				appendSql( mainSeparator );
 				visitCteStatement( cte );
 				mainSeparator = COMMA_SEPARATOR;
@@ -3083,11 +3097,11 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 				// This is the case when there is an existing CTE, so we need a comma for the CTE that are about to render
 				mainSeparator = COMMA_SEPARATOR;
 			}
-			for ( CteObject cte : cteObjects ) {
+			for ( var cte : cteObjects ) {
 				visitCteObject( cte );
 				topLevelWithClauseIndex = sqlBuffer.length();
 			}
-			for ( CteStatement cte : cteStatements ) {
+			for ( var cte : cteStatements ) {
 				appendSql( mainSeparator );
 				visitCteStatement( cte );
 				mainSeparator = COMMA_SEPARATOR;
@@ -3101,10 +3115,10 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			sqlBuffer.append( temporaryRest );
 		}
 		else {
-			for ( CteObject cte : cteObjects ) {
+			for ( var cte : cteObjects ) {
 				visitCteObject( cte );
 			}
-			for ( CteStatement cte : cteStatements ) {
+			for ( var cte : cteStatements ) {
 				appendSql( mainSeparator );
 				visitCteStatement( cte );
 				mainSeparator = COMMA_SEPARATOR;
@@ -3148,7 +3162,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	}
 
 	private boolean isRecursive(Collection<CteStatement> cteStatements) {
-		for ( CteStatement cteStatement : cteStatements ) {
+		for ( var cteStatement : cteStatements ) {
 			if ( cteStatement.isRecursive() ) {
 				return true;
 			}
@@ -3157,7 +3171,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	}
 
 	private List<String> determineCteColumnNames(CteStatement cte) {
-		final List<String> columnNames = new ArrayList<>();
+		final var columnNames = new ArrayList<String>();
 		if ( cte.getCteTable().getCteColumns() == null ) {
 			cte.getCteTable().getTableGroupProducer().visitSubParts(
 					modelPart -> modelPart.forEachSelectable(
@@ -3168,7 +3182,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			);
 		}
 		else {
-			for ( CteColumn cteColumn : cte.getCteTable().getCteColumns() ) {
+			for ( var cteColumn : cte.getCteTable().getCteColumns() ) {
 				columnNames.add( cteColumn.getColumnExpression() );
 			}
 		}
@@ -3191,7 +3205,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	}
 
 	private void renderCteColumns(CteStatement cte) {
-		final List<String> columnNames = determineCteColumnNames( cte );
+		final var columnNames = determineCteColumnNames( cte );
 		boolean first = true;
 		for ( String columnName : columnNames ) {
 			if ( first ) {
@@ -3208,7 +3222,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		String baseName = "depth";
 		OUTER: for ( int tries = 0; tries < 5; tries++ ) {
 			final String name = tries == 0 ? baseName : (baseName + "_" + tries);
-			for ( CteColumn cteColumn : cte.getCteTable().getCteColumns() ) {
+			for ( var cteColumn : cte.getCteTable().getCteColumns() ) {
 				if ( name.equals( cteColumn.getColumnExpression() ) ) {
 					continue OUTER;
 				}
@@ -3229,14 +3243,14 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	}
 
 	protected String determineCyclePathColumnName(CteStatement cte) {
-		final CteColumn cyclePathColumn = cte.getCyclePathColumn();
+		final var cyclePathColumn = cte.getCyclePathColumn();
 		if ( cyclePathColumn != null ) {
 			return cyclePathColumn.getColumnExpression();
 		}
 		String baseName = "path";
 		OUTER: for ( int tries = 0; tries < 5; tries++ ) {
 			final String name = tries == 0 ? baseName : (baseName + "_" + tries);
-			for ( CteColumn cteColumn : cte.getCteTable().getCteColumns() ) {
+			for ( var cteColumn : cte.getCteTable().getCteColumns() ) {
 				if ( name.equals( cteColumn.getColumnExpression() ) ) {
 					continue OUTER;
 				}
@@ -3269,14 +3283,14 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	}
 
 	private void visitCteDefinition(CteStatement cte) {
-		final CteStatement oldCteStatement = currentCteStatement;
+		final var oldCteStatement = currentCteStatement;
 		currentCteStatement = cte;
-		final CteStatement oldCteSelectHintPending = cteSelectHintPending;
+		final var oldCteSelectHintPending = cteSelectHintPending;
 		cteSelectHintPending = cte;
-		final Limit oldLimit = limit;
+		final var oldLimit = limit;
 		limit = null;
 		final boolean oldNeedsSelectAliases = needsSelectAliases;
-		final List<String> oldColumnAliases = columnAliases;
+		final var oldColumnAliases = columnAliases;
 		if ( !getCteSupport().supportsCteHeaderColumnList() ) {
 			needsSelectAliases = true;
 			columnAliases = determineCteColumnNames( cte );
@@ -3311,7 +3325,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			}
 			if ( !getCteSupport().supportsWithClauseInSubquery() && isInSubquery() ) {
 				final String cteName = tableGroup.getPrimaryTableReference().getTableId();
-				final CteContainer cteOwner = statementStack.findCurrentFirstWithParameter( cteName, AbstractSqlAstTranslator::matchCteContainerByStatement );
+				final var cteOwner = statementStack.findCurrentFirstWithParameter( cteName, AbstractSqlAstTranslator::matchCteContainerByStatement );
 				// If the CTE is owned by the root statement, it will be rendered as CTE, so we can refer to it
 				return cteOwner != statementStack.getRoot() && !cteOwner.getCteStatement( cteName ).isRecursive();
 			}
@@ -3348,12 +3362,12 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			}
 			appendSql( " first by " );
 			separator = "";
-			for ( SearchClauseSpecification searchBySpecification : cte.getSearchBySpecifications() ) {
+			for ( var searchBySpecification : cte.getSearchBySpecifications() ) {
 				appendSql( separator );
 				appendSql( searchBySpecification.getCteColumn().getColumnExpression() );
-				final SortDirection sortOrder = searchBySpecification.getSortOrder();
+				final var sortOrder = searchBySpecification.getSortOrder();
 				if ( sortOrder != null ) {
-					Nulls nullPrecedence = searchBySpecification.getNullPrecedence();
+					var nullPrecedence = searchBySpecification.getNullPrecedence();
 					if ( nullPrecedence == null || nullPrecedence == Nulls.NONE ) {
 						nullPrecedence = sessionFactory.getSessionFactoryOptions().getDefaultNullPrecedence();
 					}
@@ -3395,7 +3409,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		if ( cte.getCycleMarkColumn() != null ) {
 			appendSql( " cycle " );
 			separator = "";
-			for ( CteColumn cycleColumn : cte.getCycleColumns() ) {
+			for ( var cycleColumn : cte.getCycleColumns() ) {
 				appendSql( separator );
 				appendSql( cycleColumn.getColumnExpression() );
 				separator = COMMA_SEPARATOR;
@@ -3443,7 +3457,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 						emulateCycleClauseWithString( selectClause );
 					}
 					if ( !getCteSupport().supports( CteSupport.RecursiveFeature.CYCLE ) && isInRecursiveQueryPart() ) {
-						final ColumnReference cycleColumnReference = new ColumnReference(
+						final var cycleColumnReference = new ColumnReference(
 								findTableReferenceByTableId( currentCteStatement.getCteTable().getTableExpression() ),
 								currentCteStatement.getCycleMarkColumn().getColumnExpression(),
 								false,
@@ -3477,15 +3491,15 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	}
 
 	protected void emulateSearchClauseOrderWithRowAndArray(SelectClause selectClause) {
-		final BasicType<Integer> integerType = getIntegerType();
+		final var integerType = getIntegerType();
 
 		if ( isInRecursiveQueryPart() ) {
-			final TableReference recursiveTableReference = findTableReferenceByTableId(
+			final var recursiveTableReference = findTableReferenceByTableId(
 					currentCteStatement.getCteTable().getTableExpression()
 			);
 			if ( currentCteStatement.getSearchClauseKind() == CteSearchClauseKind.BREADTH_FIRST ) {
 				final String depthColumnName = determineDepthColumnName( currentCteStatement );
-				final ColumnReference depthColumnReference = new ColumnReference(
+				final var depthColumnReference = new ColumnReference(
 						recursiveTableReference,
 						depthColumnName,
 						false,
@@ -3498,7 +3512,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 				appendSql( "row(" );
 				visitColumnReference( depthColumnReference );
 
-				for ( SearchClauseSpecification searchBySpecification : currentCteStatement.getSearchBySpecifications() ) {
+				for ( var searchBySpecification : currentCteStatement.getSearchBySpecifications() ) {
 					if ( searchBySpecification.getSortOrder() == SortDirection.DESCENDING ) {
 						throw new IllegalArgumentException( "Can't emulate search clause for descending search specifications" );
 					}
@@ -3508,7 +3522,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 					final int selectionIndex = currentCteStatement.getCteTable()
 							.getCteColumns()
 							.indexOf( searchBySpecification.getCteColumn() );
-					final SqlSelection sqlSelection = selectClause.getSqlSelections().get( selectionIndex );
+					final var sqlSelection = selectClause.getSqlSelections().get( selectionIndex );
 					appendSql( COMMA_SEPARATOR );
 					sqlSelection.accept( this );
 				}
@@ -3530,7 +3544,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 					appendSql( "row(" );
 				}
 				String separator = NO_SEPARATOR;
-				for ( SearchClauseSpecification searchBySpecification : currentCteStatement.getSearchBySpecifications() ) {
+				for ( var searchBySpecification : currentCteStatement.getSearchBySpecifications() ) {
 					if ( searchBySpecification.getSortOrder() == SortDirection.DESCENDING ) {
 						throw new IllegalArgumentException( "Can't emulate search clause for descending search specifications" );
 					}
@@ -3540,7 +3554,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 					final int selectionIndex = currentCteStatement.getCteTable()
 							.getCteColumns()
 							.indexOf( searchBySpecification.getCteColumn() );
-					final SqlSelection sqlSelection = selectClause.getSqlSelections().get( selectionIndex );
+					final var sqlSelection = selectClause.getSqlSelections().get( selectionIndex );
 					appendSql( separator );
 					sqlSelection.accept( this );
 					separator = COMMA_SEPARATOR;
@@ -3557,7 +3571,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 				appendSql( COMMA_SEPARATOR );
 				appendSql( "row(0" );
 
-				for ( SearchClauseSpecification searchBySpecification : currentCteStatement.getSearchBySpecifications() ) {
+				for ( var searchBySpecification : currentCteStatement.getSearchBySpecifications() ) {
 					if ( searchBySpecification.getSortOrder() == SortDirection.DESCENDING ) {
 						throw new IllegalArgumentException( "Can't emulate search clause for descending search specifications" );
 					}
@@ -3567,7 +3581,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 					final int selectionIndex = currentCteStatement.getCteTable()
 							.getCteColumns()
 							.indexOf( searchBySpecification.getCteColumn() );
-					final SqlSelection sqlSelection = selectClause.getSqlSelections().get( selectionIndex );
+					final var sqlSelection = selectClause.getSqlSelections().get( selectionIndex );
 					appendSql( COMMA_SEPARATOR );
 					sqlSelection.accept( this );
 				}
@@ -3579,7 +3593,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 					appendSql( "row(" );
 				}
 				String separator = NO_SEPARATOR;
-				for ( SearchClauseSpecification searchBySpecification : currentCteStatement.getSearchBySpecifications() ) {
+				for ( var searchBySpecification : currentCteStatement.getSearchBySpecifications() ) {
 					if ( searchBySpecification.getSortOrder() == SortDirection.DESCENDING ) {
 						throw new IllegalArgumentException( "Can't emulate search clause for descending search specifications" );
 					}
@@ -3589,7 +3603,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 					final int selectionIndex = currentCteStatement.getCteTable()
 							.getCteColumns()
 							.indexOf( searchBySpecification.getCteColumn() );
-					final SqlSelection sqlSelection = selectClause.getSqlSelections().get( selectionIndex );
+					final var sqlSelection = selectClause.getSqlSelections().get( selectionIndex );
 					appendSql( separator );
 					sqlSelection.accept( this );
 					separator = COMMA_SEPARATOR;
@@ -3613,21 +3627,21 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	 * The mappings are implemented in {@link #wrapRowComponentAsOrderPreservingConcatArgument(Expression)}.
 	 */
 	private void emulateSearchClauseOrderWithString(SelectClause selectClause) {
-		final FunctionRenderer concat = findSelfRenderingFunction( "concat", 2 );
-		final FunctionRenderer coalesce = findSelfRenderingFunction( "coalesce", 2 );
-		final BasicType<String> stringType = getStringType();
-		final BasicType<Integer> integerType = getIntegerType();
+		final var concat = findSelfRenderingFunction( "concat", 2 );
+		final var coalesce = findSelfRenderingFunction( "coalesce", 2 );
+		final var stringType = getStringType();
+		final var integerType = getIntegerType();
 		// Shift by 1 bit instead of multiplying by 2
-		final List<SqlAstNode> arguments = new ArrayList<>( currentCteStatement.getSearchBySpecifications().size() << 1 );
-		final Expression nullSeparator = createNullSeparator();
+		final var arguments = new ArrayList<SqlAstNode>( currentCteStatement.getSearchBySpecifications().size() << 1 );
+		final var nullSeparator = createNullSeparator();
 
 		if ( isInRecursiveQueryPart() ) {
-			final TableReference recursiveTableReference = findTableReferenceByTableId(
+			final var recursiveTableReference = findTableReferenceByTableId(
 					currentCteStatement.getCteTable().getTableExpression()
 			);
 			if ( currentCteStatement.getSearchClauseKind() == CteSearchClauseKind.BREADTH_FIRST ) {
 				final String depthColumnName = determineDepthColumnName( currentCteStatement );
-				final ColumnReference depthColumnReference = new ColumnReference(
+				final var depthColumnReference = new ColumnReference(
 						recursiveTableReference,
 						depthColumnName,
 						false,
@@ -3640,7 +3654,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 
 				arguments.add( lpad( castToString( depthColumnReference ), 10, "0" ) );
 				arguments.add( nullSeparator );
-				for ( SearchClauseSpecification searchBySpecification : currentCteStatement.getSearchBySpecifications() ) {
+				for ( var searchBySpecification : currentCteStatement.getSearchBySpecifications() ) {
 					if ( searchBySpecification.getSortOrder() == SortDirection.DESCENDING ) {
 						throw new IllegalArgumentException( "Can't emulate search clause for descending search specifications" );
 					}
@@ -3650,7 +3664,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 					final int selectionIndex = currentCteStatement.getCteTable()
 							.getCteColumns()
 							.indexOf( searchBySpecification.getCteColumn() );
-					final Expression selectionExpression = selectClause.getSqlSelections().get( selectionIndex )
+					final var selectionExpression = selectClause.getSqlSelections().get( selectionIndex )
 							.getExpression();
 					arguments.add(
 							new SelfRenderingFunctionSqlAstExpression<>(
@@ -3678,7 +3692,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 								currentCteStatement.getSearchColumn().getJdbcMapping()
 						)
 				);
-				for ( SearchClauseSpecification searchBySpecification : currentCteStatement.getSearchBySpecifications() ) {
+				for ( var searchBySpecification : currentCteStatement.getSearchBySpecifications() ) {
 					if ( searchBySpecification.getSortOrder() == SortDirection.DESCENDING ) {
 						throw new IllegalArgumentException( "Can't emulate search clause for descending search specifications" );
 					}
@@ -3688,7 +3702,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 					final int selectionIndex = currentCteStatement.getCteTable()
 							.getCteColumns()
 							.indexOf( searchBySpecification.getCteColumn() );
-					final Expression selectionExpression = selectClause.getSqlSelections().get( selectionIndex )
+					final var selectionExpression = selectClause.getSqlSelections().get( selectionIndex )
 							.getExpression();
 					arguments.add(
 							new SelfRenderingFunctionSqlAstExpression<>(
@@ -3717,7 +3731,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 				arguments.add( new QueryLiteral<>( StringHelper.repeat( '0', 10 ), stringType ) );
 				arguments.add( nullSeparator );
 				columnSizeEstimate += 11;
-				for ( SearchClauseSpecification searchBySpecification : currentCteStatement.getSearchBySpecifications() ) {
+				for ( var searchBySpecification : currentCteStatement.getSearchBySpecifications() ) {
 					if ( searchBySpecification.getSortOrder() == SortDirection.DESCENDING ) {
 						throw new IllegalArgumentException( "Can't emulate search clause for descending search specifications" );
 					}
@@ -3727,7 +3741,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 					final int selectionIndex = currentCteStatement.getCteTable()
 							.getCteColumns()
 							.indexOf( searchBySpecification.getCteColumn() );
-					final Expression selectionExpression = selectClause.getSqlSelections().get( selectionIndex )
+					final var selectionExpression = selectClause.getSqlSelections().get( selectionIndex )
 							.getExpression();
 					arguments.add(
 							new SelfRenderingFunctionSqlAstExpression<>(
@@ -3756,7 +3770,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 				);
 			}
 			else {
-				for ( SearchClauseSpecification searchBySpecification : currentCteStatement.getSearchBySpecifications() ) {
+				for ( var searchBySpecification : currentCteStatement.getSearchBySpecifications() ) {
 					if ( searchBySpecification.getSortOrder() == SortDirection.DESCENDING ) {
 						throw new IllegalArgumentException( "Can't emulate search clause for descending search specifications" );
 					}
@@ -3766,7 +3780,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 					final int selectionIndex = currentCteStatement.getCteTable()
 							.getCteColumns()
 							.indexOf( searchBySpecification.getCteColumn() );
-					final Expression selectionExpression = selectClause.getSqlSelections().get( selectionIndex )
+					final var selectionExpression = selectClause.getSqlSelections().get( selectionIndex )
 							.getExpression();
 					arguments.add(
 							new SelfRenderingFunctionSqlAstExpression<>(
@@ -3809,11 +3823,11 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 
 	protected void emulateCycleClauseWithRowAndArray(SelectClause selectClause) {
 		if ( isInRecursiveQueryPart() ) {
-			final TableReference recursiveTableReference = findTableReferenceByTableId(
+			final var recursiveTableReference = findTableReferenceByTableId(
 					currentCteStatement.getCteTable().getTableExpression()
 			);
 			final String cyclePathColumnName = determineCyclePathColumnName( currentCteStatement );
-			final ColumnReference cyclePathColumnReference = new ColumnReference(
+			final var cyclePathColumnReference = new ColumnReference(
 					recursiveTableReference,
 					cyclePathColumnName,
 					false,
@@ -3834,11 +3848,11 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 				if ( currentCteStatement.getCycleColumns().size() > 1 ) {
 					appendSql( "row(" );
 					String separator = NO_SEPARATOR;
-					for ( CteColumn cycleColumn : currentCteStatement.getCycleColumns() ) {
+					for ( var cycleColumn : currentCteStatement.getCycleColumns() ) {
 						final int selectionIndex = currentCteStatement.getCteTable()
 								.getCteColumns()
 								.indexOf( cycleColumn );
-						final SqlSelection sqlSelection = selectClause.getSqlSelections().get( selectionIndex );
+						final var sqlSelection = selectClause.getSqlSelections().get( selectionIndex );
 						appendSql( separator );
 						sqlSelection.accept( this );
 						separator = COMMA_SEPARATOR;
@@ -3849,7 +3863,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 					final int selectionIndex = currentCteStatement.getCteTable()
 							.getCteColumns()
 							.indexOf( currentCteStatement.getCycleColumns().get( 0 ) );
-					final SqlSelection sqlSelection = selectClause.getSqlSelections().get( selectionIndex );
+					final var sqlSelection = selectClause.getSqlSelections().get( selectionIndex );
 					sqlSelection.accept( this );
 				}
 				if ( arrayContainsFunction == null ) {
@@ -3873,11 +3887,11 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 				appendSql( "row(" );
 			}
 			String separator = NO_SEPARATOR;
-			for ( CteColumn cycleColumn : currentCteStatement.getCycleColumns() ) {
+			for ( var cycleColumn : currentCteStatement.getCycleColumns() ) {
 				final int selectionIndex = currentCteStatement.getCteTable()
 						.getCteColumns()
 						.indexOf( cycleColumn );
-				final SqlSelection sqlSelection = selectClause.getSqlSelections().get( selectionIndex );
+				final var sqlSelection = selectClause.getSqlSelections().get( selectionIndex );
 				appendSql( separator );
 				sqlSelection.accept( this );
 				separator = COMMA_SEPARATOR;
@@ -3900,11 +3914,11 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 				appendSql( "row(" );
 			}
 			String separator = NO_SEPARATOR;
-			for ( CteColumn cycleColumn : currentCteStatement.getCycleColumns() ) {
+			for ( var cycleColumn : currentCteStatement.getCycleColumns() ) {
 				final int selectionIndex = currentCteStatement.getCteTable()
 						.getCteColumns()
 						.indexOf( cycleColumn );
-				final SqlSelection sqlSelection = selectClause.getSqlSelections().get( selectionIndex );
+				final var sqlSelection = selectClause.getSqlSelections().get( selectionIndex );
 				appendSql( separator );
 				sqlSelection.accept( this );
 				separator = COMMA_SEPARATOR;
@@ -3925,8 +3939,8 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	}
 
 	private Expression createNullSeparator() {
-		final FunctionRenderer chr = findSelfRenderingFunction( "chr", 1 );
-		final BasicType<String> stringType = getStringType();
+		final var chr = findSelfRenderingFunction( "chr", 1 );
+		final var stringType = getStringType();
 		return new SelfRenderingFunctionSqlAstExpression<>(
 				"chr",
 				chr,
@@ -3947,30 +3961,30 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	 * The mappings are implemented in {@link #wrapRowComponentAsEqualityPreservingConcatArgument(Expression)}.
 	 */
 	private void emulateCycleClauseWithString(SelectClause selectClause) {
-		final FunctionRenderer concat = findSelfRenderingFunction( "concat", 2 );
-		final FunctionRenderer coalesce = findSelfRenderingFunction( "coalesce", 2 );
-		final BasicType<String> stringType = getStringType();
+		final var concat = findSelfRenderingFunction( "concat", 2 );
+		final var coalesce = findSelfRenderingFunction( "coalesce", 2 );
+		final var stringType = getStringType();
 		// Shift by 2 bit instead of multiplying by 4
-		final List<SqlAstNode> arguments = new ArrayList<>( currentCteStatement.getCycleColumns().size() << 2 );
-		final Expression nullSeparator = createNullSeparator();
+		final var arguments = new ArrayList<SqlAstNode>( currentCteStatement.getCycleColumns().size() << 2 );
+		final var nullSeparator = createNullSeparator();
 
 		if ( isInRecursiveQueryPart() ) {
-			final TableReference recursiveTableReference = findTableReferenceByTableId(
+			final var recursiveTableReference = findTableReferenceByTableId(
 					currentCteStatement.getCteTable().getTableExpression()
 			);
 			final String cyclePathColumnName = determineCyclePathColumnName( currentCteStatement );
-			final ColumnReference cyclePathColumnReference = new ColumnReference(
+			final var cyclePathColumnReference = new ColumnReference(
 					recursiveTableReference,
 					cyclePathColumnName,
 					false,
 					null,
 					stringType
 			);
-			for ( CteColumn cycleColumn : currentCteStatement.getCycleColumns() ) {
+			for ( var cycleColumn : currentCteStatement.getCycleColumns() ) {
 				final int selectionIndex = currentCteStatement.getCteTable()
 						.getCteColumns()
 						.indexOf( cycleColumn );
-				final Expression selectionExpression = selectClause.getSqlSelections().get( selectionIndex )
+				final var selectionExpression = selectClause.getSqlSelections().get( selectionIndex )
 						.getExpression();
 				arguments.add( nullSeparator );
 				arguments.add(
@@ -4024,11 +4038,11 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 
 			// Cycle path
 			int columnSizeEstimate = 1;
-			for ( CteColumn cycleColumn : currentCteStatement.getCycleColumns() ) {
+			for ( var cycleColumn : currentCteStatement.getCycleColumns() ) {
 				final int selectionIndex = currentCteStatement.getCteTable()
 						.getCteColumns()
 						.indexOf( cycleColumn );
-				final Expression selectionExpression = selectClause.getSqlSelections().get( selectionIndex )
+				final var selectionExpression = selectClause.getSqlSelections().get( selectionIndex )
 						.getExpression();
 				arguments.add( nullSeparator );
 				arguments.add(
@@ -4061,8 +4075,8 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	}
 
 	protected void renderStringContainsExactlyPredicate(Expression haystack, Expression needle) {
-		final FunctionRenderer position = findSelfRenderingFunction( "position", 2 );
-		final BasicType<String> stringType = getStringType();
+		final var position = findSelfRenderingFunction( "position", 2 );
+		final var stringType = getStringType();
 		new SelfRenderingFunctionSqlAstExpression<>(
 				"position",
 				position,
@@ -4084,7 +4098,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	 * This is because the translation from the types to strings is not guaranteed to result in the same ordering.
 	 */
 	private SqlAstNode wrapRowComponentAsOrderPreservingConcatArgument(Expression expression) {
-		final JdbcMapping jdbcMapping = expression.getExpressionType().getSingleJdbcMapping();
+		final var jdbcMapping = expression.getExpressionType().getSingleJdbcMapping();
 		return switch ( jdbcMapping.getCastType() ) {
 			case STRING -> expression;
 			case BOOLEAN, INTEGER_BOOLEAN, TF_BOOLEAN, YN_BOOLEAN -> castToString( expression );
@@ -4117,7 +4131,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	}
 
 	private int wrapRowComponentAsOrderPreservingConcatArgumentSizeEstimate(Expression expression) {
-		final JdbcMapping jdbcMapping = expression.getExpressionType().getSingleJdbcMapping();
+		final var jdbcMapping = expression.getExpressionType().getSingleJdbcMapping();
 		switch ( jdbcMapping.getCastType() ) {
 			case STRING:
 				if ( expression.getExpressionType() instanceof SqlTypedMapping sqlTypedMapping ) {
@@ -4160,7 +4174,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	 * This is because the translation from the types to strings is not guaranteed to preserve equality.
 	 */
 	private SqlAstNode wrapRowComponentAsEqualityPreservingConcatArgument(Expression expression) {
-		final JdbcMapping jdbcMapping = expression.getExpressionType().getSingleJdbcMapping();
+		final var jdbcMapping = expression.getExpressionType().getSingleJdbcMapping();
 		switch ( jdbcMapping.getCastType() ) {
 			case STRING:
 				return expression;
@@ -4182,7 +4196,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 					return castToString( expression );
 				}
 				// Should we maybe always cast instead? Not sure what is faster/better...
-				final BasicType<String> stringType = getStringType();
+				final var stringType = getStringType();
 				return new SelfRenderingFunctionSqlAstExpression<>(
 						"concat",
 						findSelfRenderingFunction( "concat", 2 ),
@@ -4204,7 +4218,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	}
 
 	private int wrapRowComponentAsEqualityPreservingConcatArgumentSizeEstimate(Expression expression) {
-		final JdbcMapping jdbcMapping = expression.getExpressionType().getSingleJdbcMapping();
+		final var jdbcMapping = expression.getExpressionType().getSingleJdbcMapping();
 		switch ( jdbcMapping.getCastType() ) {
 			case STRING:
 				if ( expression.getExpressionType() instanceof SqlTypedMapping sqlTypedMapping ) {
@@ -4255,8 +4269,8 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	}
 
 	private Expression lpad(Expression expression, int stringLength, String padString) {
-		final BasicType<String> stringType = getStringType();
-		final FunctionRenderer lpad = findSelfRenderingFunction( "lpad", 3 );
+		final var stringType = getStringType();
+		final var lpad = findSelfRenderingFunction( "lpad", 3 );
 		return new SelfRenderingFunctionSqlAstExpression<>(
 				"lpad",
 				lpad,
@@ -4269,10 +4283,10 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	}
 
 	private FunctionRenderer findSelfRenderingFunction(String functionName, int argumentCount) {
-		final SqmFunctionDescriptor functionDescriptor =
+		final var functionDescriptor =
 				sessionFactory.getQueryEngine().getSqmFunctionRegistry()
 						.findFunctionDescriptor( functionName );
-		final SqmFunctionDescriptor sqmFunctionDescriptor =
+		final var sqmFunctionDescriptor =
 				functionDescriptor instanceof MultipatternSqmFunctionDescriptor multiPatternFunction
 						? multiPatternFunction.getFunction( argumentCount )
 						: functionDescriptor;
@@ -4283,10 +4297,10 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	 * Casts a number expression to a string with the given precision and scale.
 	 */
 	protected Expression castNumberToString(Expression expression, int precision, int scale) {
-		final BasicType<String> stringType = getStringType();
-		final FunctionRenderer concat = findSelfRenderingFunction( "concat", 2 );
+		final var stringType = getStringType();
+		final var concat = findSelfRenderingFunction( "concat", 2 );
 
-		final CaseSearchedExpression signExpression = new CaseSearchedExpression( stringType );
+		final var signExpression = new CaseSearchedExpression( stringType );
 		signExpression.when(
 				new ComparisonPredicate(
 						expression,
@@ -4310,7 +4324,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	}
 
 	private Expression castToString(SqlAstNode node) {
-		final BasicType<String> stringType = getStringType();
+		final var stringType = getStringType();
 		return new SelfRenderingFunctionSqlAstExpression<>(
 				"cast",
 				castFunction(),
@@ -4321,7 +4335,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	}
 
 	private TableReference findTableReferenceByTableId(String tableExpression) {
-		final QuerySpec currentQuerySpec = (QuerySpec) getCurrentQueryPart();
+		final var currentQuerySpec = (QuerySpec) getCurrentQueryPart();
 		return currentQuerySpec.getFromClause().queryTableReferences(
 				tableReference -> {
 					if ( tableExpression.equals( tableReference.getTableId() ) ) {
@@ -4364,8 +4378,8 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	/// Render the standard form of a query group, including its order-by and
 	/// offset/fetch clauses. Does not call [#renderQueryGroup(QueryGroup)].
 	protected final void renderStandardQueryGroup(QueryGroup queryGroup) {
-		final PaginationRenderingRequest paginationRequest = createPaginationRenderingRequest( queryGroup );
-		final PaginationRenderingPlan paginationPlan = determinePaginationRenderingPlan( paginationRequest );
+		final var paginationRequest = createPaginationRenderingRequest( queryGroup );
+		final var paginationPlan = determinePaginationRenderingPlan( paginationRequest );
 		if ( paginationPlan instanceof PaginationRenderingPlan.Window window
 				&& !paginationRequest.isRowNumberingCurrentQueryPart()
 				&& ( paginationRequest.hasOffset() || paginationRequest.hasFetch() ) ) {
@@ -4385,14 +4399,14 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	}
 
 	private void doRenderQueryGroup(QueryGroup queryGroup, boolean renderOrderByAndOffsetFetchClause) {
-		final QueryPart queryPartForRowNumbering = this.queryPartForRowNumbering;
+		final var queryPartForRowNumbering = this.queryPartForRowNumbering;
 		final int queryPartForRowNumberingClauseDepth = this.queryPartForRowNumberingClauseDepth;
 		final boolean needsSelectAliases = this.needsSelectAliases;
 		// the query group is pushed part-way through the nested rendering below
 		final int queryPartStackDepth = queryPartStack.depth();
 		try {
 			// See the field documentation of queryPartForRowNumbering etc. for an explanation about this
-			final QueryPart currentQueryPart = queryPartStack.getCurrent();
+			final var currentQueryPart = queryPartStack.getCurrent();
 			if ( currentQueryPart != null && queryPartForRowNumberingClauseDepth != clauseStack.depth() ) {
 				this.queryPartForRowNumbering = null;
 				this.queryPartForRowNumberingClauseDepth = -1;
@@ -4499,11 +4513,11 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			appendSql( "select " );
 			appendSql( queryGroupAlias );
 			appendSql( ".* " );
-			final SelectClause firstSelectClause = queryGroup.getFirstQuerySpec().getSelectClause();
+			final var firstSelectClause = queryGroup.getFirstQuerySpec().getSelectClause();
 			final int sqlSelectionsSize = firstSelectClause.getSqlSelections().size();
 			// We need this synthetic select clause to properly render the ORDER BY within the OVER clause
 			// of the row numbering functions
-			final SelectClause syntheticSelectClause = new SelectClause( sqlSelectionsSize );
+			final var syntheticSelectClause = new SelectClause( sqlSelectionsSize );
 			for ( int i = 0; i < sqlSelectionsSize; i++ ) {
 				syntheticSelectClause.addSqlSelection(
 						new SqlSelectionImpl(
@@ -4590,8 +4604,8 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	/// clauses through [#renderQueryClauses(QuerySpec)] and then its locking
 	/// clause. Does not call [#renderQuerySpec(QuerySpec)].
 	protected final void renderStandardQuerySpec(QuerySpec querySpec) {
-		final PaginationRenderingRequest paginationRequest = createPaginationRenderingRequest( querySpec );
-		final PaginationRenderingPlan paginationPlan = determinePaginationRenderingPlan( paginationRequest );
+		final var paginationRequest = createPaginationRenderingRequest( querySpec );
+		final var paginationPlan = determinePaginationRenderingPlan( paginationRequest );
 		if ( paginationPlan instanceof PaginationRenderingPlan.Window window
 				&& !paginationRequest.isRowNumberingCurrentQueryPart()
 				&& ( paginationRequest.hasOffset() || paginationRequest.hasFetch() ) ) {
@@ -4605,10 +4619,10 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			lockingClauseStrategy = dialect.getLockingClauseStrategy( querySpec, lockOptions );
 		}
 
-		final QueryPart queryPartForRowNumbering = this.queryPartForRowNumbering;
+		final var queryPartForRowNumbering = this.queryPartForRowNumbering;
 		final int queryPartForRowNumberingClauseDepth = this.queryPartForRowNumberingClauseDepth;
 		final boolean needsSelectAliases = this.needsSelectAliases;
-		final Predicate additionalWherePredicate = this.additionalWherePredicate;
+		final var additionalWherePredicate = this.additionalWherePredicate;
 		final boolean additionalWherePredicateClosed = this.additionalWherePredicateClosed;
 		try {
 			this.additionalWherePredicate = null;
@@ -4617,7 +4631,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			// In addition, we also reset the row numbering if the currently row numbered query part is a query group
 			// which means this query spec is a part of that query group.
 			// We want the row numbering to happen on the query group level, not on the query spec level, so we reset
-			final QueryPart currentQueryPart = queryPartStack.getCurrent();
+			final var currentQueryPart = queryPartStack.getCurrent();
 			if ( currentQueryPart != null
 					&& ( queryPartForRowNumbering instanceof QueryGroup
 							|| queryPartForRowNumberingClauseDepth != clauseStack.depth() ) ) {
@@ -4721,8 +4735,8 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	}
 
 	private boolean hasDuplicateSelectItems(QuerySpec querySpec) {
-		final List<SqlSelection> sqlSelections = querySpec.getSelectClause().getSqlSelections();
-		final Map<Expression, Boolean> map = new IdentityHashMap<>( sqlSelections.size() );
+		final var sqlSelections = querySpec.getSelectClause().getSqlSelections();
+		final var map = new IdentityHashMap<Expression, Boolean>( sqlSelections.size() );
 		for ( int i = 0; i < sqlSelections.size(); i++ ) {
 			if ( map.put( sqlSelections.get( i ).getExpression(), Boolean.TRUE ) != null ) {
 				return true;
@@ -4732,8 +4746,8 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	}
 
 	protected final void visitWhereClause(Predicate whereClauseRestrictions) {
-		final Predicate restrictions = nonemptyPredicate( whereClauseRestrictions );
-		final Predicate additionalRestrictions = nonemptyPredicate( additionalWherePredicate );
+		final var restrictions = nonemptyPredicate( whereClauseRestrictions );
+		final var additionalRestrictions = nonemptyPredicate( additionalWherePredicate );
 		additionalWherePredicate = null;
 		if ( restrictions == null && additionalRestrictions == null ) {
 			return;
@@ -4890,19 +4904,19 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			Function<Expression, Expression> resolveAliasExpression,
 			boolean inlineParametersOfAliasedExpressions) {
 		String separator = "";
-		for ( Expression partitionExpression : partitionExpressions ) {
-			final SqlTuple sqlTuple = getSqlTuple( partitionExpression );
+		for ( var partitionExpression : partitionExpressions ) {
+			final var sqlTuple = getSqlTuple( partitionExpression );
 			if ( sqlTuple != null ) {
-				for ( Expression e : sqlTuple.getExpressions() ) {
+				for ( var e : sqlTuple.getExpressions() ) {
 					appendSql( separator );
-					final Expression resolved = resolveAliasExpression.apply( e );
+					final var resolved = resolveAliasExpression.apply( e );
 					renderPartitionItem( resolved, inlineParametersOfAliasedExpressions && resolved != e );
 					separator = COMMA_SEPARATOR;
 				}
 			}
 			else {
 				appendSql( separator );
-				final Expression resolved = resolveAliasExpression.apply( partitionExpression );
+				final var resolved = resolveAliasExpression.apply( partitionExpression );
 				renderPartitionItem(
 						resolved,
 						inlineParametersOfAliasedExpressions && resolved != partitionExpression
@@ -4914,7 +4928,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 
 	private void renderPartitionItem(Expression expression, boolean inlineParameters) {
 		if ( inlineParameters ) {
-			final SqlAstNodeRenderingMode original = parameterRenderingMode;
+			final var original = parameterRenderingMode;
 			try {
 				parameterRenderingMode = SqlAstNodeRenderingMode.INLINE_ALL_PARAMETERS;
 				renderPartitionItem( expression );
@@ -4944,7 +4958,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	}
 
 	protected final void visitHavingClause(QuerySpec querySpec) {
-		final Predicate havingClauseRestrictions = querySpec.getHavingClauseRestrictions();
+		final var havingClauseRestrictions = querySpec.getHavingClauseRestrictions();
 		if ( havingClauseRestrictions != null && !havingClauseRestrictions.isEmpty() ) {
 			appendSql( " having " );
 
@@ -4984,7 +4998,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			clauseStack.push( Clause.ORDER );
 			try {
 				String separator = NO_SEPARATOR;
-				for ( SortSpecification sortSpecification : sortSpecifications ) {
+				for ( var sortSpecification : sortSpecifications ) {
 					appendSql( separator );
 					visitSortSpecification( sortSpecification );
 					separator = COMMA_SEPARATOR;
@@ -5026,8 +5040,8 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			lhsExpressions = getSqlTuple( lhsSelections.get( 0 ).getExpression() ).getExpressions();
 		}
 		else {
-			final List<Expression> list = new ArrayList<>( rhsExpressions.size() );
-			for ( SqlSelection lhsSelection : lhsSelections ) {
+			final var list = new ArrayList<Expression>( rhsExpressions.size() );
+			for ( var lhsSelection : lhsSelections ) {
 				list.addAll( getSqlTuple( lhsSelection.getExpression() ).getExpressions() );
 			}
 			lhsExpressions = list;
@@ -5242,7 +5256,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			ComparisonOperator operator) {
 		appendSql( OPEN_PARENTHESIS );
 		String separator = NO_SEPARATOR;
-		for ( SqlSelection lhsExpression : lhsExpressions ) {
+		for ( var lhsExpression : lhsExpressions ) {
 			appendSql( separator );
 			lhsExpression.getExpression().accept( this );
 			separator = COMMA_SEPARATOR;
@@ -5395,14 +5409,14 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 
 	@Override
 	public final void visitSortSpecification(SortSpecification sortSpecification) {
-		final Expression sortExpression = sortSpecification.getSortExpression();
-		final Nulls nullPrecedence = sortSpecification.getNullPrecedence();
-		final SortDirection sortOrder = sortSpecification.getSortOrder();
+		final var sortExpression = sortSpecification.getSortExpression();
+		final var nullPrecedence = sortSpecification.getNullPrecedence();
+		final var sortOrder = sortSpecification.getSortOrder();
 		final boolean ignoreCase = sortSpecification.isIgnoreCase();
-		final SqlTuple sqlTuple = getSqlTuple( sortExpression );
+		final var sqlTuple = getSqlTuple( sortExpression );
 		if ( sqlTuple != null ) {
 			String separator = NO_SEPARATOR;
-			for ( Expression expression : sqlTuple.getExpressions() ) {
+			for ( var expression : sqlTuple.getExpressions() ) {
 				appendSql( separator );
 				renderSortSpecification( expression, sortOrder, nullPrecedence, ignoreCase );
 				separator = COMMA_SEPARATOR;
@@ -5496,11 +5510,11 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	}
 
 	private PaginationRenderingPlan determinePaginationRenderingPlan(PaginationRenderingRequest request) {
-		final PaginationRenderingSupport support = getPaginationRenderingSupport();
+		final var support = getPaginationRenderingSupport();
 		if ( support == null ) {
 			throw new IllegalStateException( "Pagination rendering support must not be null" );
 		}
-		final PaginationRenderingPlan plan = support.determinePlan( request );
+		final var plan = support.determinePlan( request );
 		if ( plan == null ) {
 			throw new IllegalStateException( "Pagination rendering plan must not be null" );
 		}
@@ -5513,7 +5527,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		final boolean hasFetch;
 		final FetchClauseType fetchClauseType;
 		if ( usesQueryOptionsLimit ) {
-			final Limit limit = getLimit();
+			final var limit = getLimit();
 			hasOffset = limit.getFirstRow() != null;
 			hasFetch = limit.getMaxRows() != null;
 			fetchClauseType = FetchClauseType.ROWS_ONLY;
@@ -5523,7 +5537,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			hasFetch = queryPart.getFetchClauseExpression() != null;
 			fetchClauseType = queryPart.getFetchClauseType();
 		}
-		final QueryPart currentQueryPart = queryPartStack.getCurrent();
+		final var currentQueryPart = queryPartStack.getCurrent();
 		final boolean nestedInQueryGroup = currentQueryPart == queryPart
 				? queryPartStack.depth() > 1 && queryPartStack.peek( 1 ) instanceof QueryGroup
 				: currentQueryPart instanceof QueryGroup;
@@ -5551,12 +5565,12 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 
 	@Override
 	public final void visitOffsetFetchClause(QueryPart queryPart) {
-		final PaginationRenderingRequest request = createPaginationRenderingRequest( queryPart );
+		final var request = createPaginationRenderingRequest( queryPart );
 		validatePagination( request );
 		if ( request.isRowNumberingCurrentQueryPart() ) {
 			return;
 		}
-		final PaginationRenderingPlan plan = determinePaginationRenderingPlan( request );
+		final var plan = determinePaginationRenderingPlan( request );
 		if ( plan instanceof PaginationRenderingPlan.OffsetFetch offsetFetch ) {
 			renderOffsetFetchClause( queryPart, offsetFetch );
 		}
@@ -5575,7 +5589,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	}
 
 	private void validatePagination(PaginationRenderingRequest request) {
-		final PaginationRenderingSupport support = getPaginationRenderingSupport();
+		final var support = getPaginationRenderingSupport();
 		if ( support == null ) {
 			throw new IllegalStateException( "Pagination rendering support must not be null" );
 		}
@@ -5589,12 +5603,12 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		}
 		if ( plan.renderZeroOffsetIfAbsent() ) {
 			final boolean usesQueryOptionsLimit = queryPart.isRoot() && hasLimit();
-			final Expression offsetExpression = usesQueryOptionsLimit
+			final var offsetExpression = usesQueryOptionsLimit
 					? getOffsetParameter()
 					: queryPart.getOffsetClauseExpression();
 			if ( offsetExpression == null ) {
 				appendSql( " offset 0 rows" );
-				final Expression fetchExpression = usesQueryOptionsLimit
+				final var fetchExpression = usesQueryOptionsLimit
 						? getLimitParameter()
 						: queryPart.getFetchClauseExpression();
 				if ( fetchExpression != null ) {
@@ -5735,7 +5749,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			if ( needsParenthesis ) {
 				appendSql( OPEN_PARENTHESIS );
 			}
-			final Stack<Clause> clauseStack = getClauseStack();
+			final var clauseStack = getClauseStack();
 			withClause( Clause.FETCH, () -> {
 				if ( addOffset && offsetExpression != null ) {
 					renderFetchPlusOffsetExpression( fetchExpression, offsetExpression, 0 );
@@ -5781,7 +5795,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			FetchClauseType fetchClauseType) {
 		if ( fetchExpression != null ) {
 			appendSql( "top " );
-			final Stack<Clause> clauseStack = getClauseStack();
+			final var clauseStack = getClauseStack();
 			withClause( Clause.FETCH, () -> {
 				renderFetchExpression( fetchExpression );
 			} );
@@ -5839,12 +5853,12 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 				appendSql( fetchCount.intValue() + offsetCount.intValue() + offset );
 			}
 			else {
-				final JdbcParameter offsetParameter = (JdbcParameter) offsetClauseExpression;
+				final var offsetParameter = (JdbcParameter) offsetClauseExpression;
 				final int offsetValue = offset + fetchCount.intValue();
 				final int parameterPosition = addParameterBinder(
 						offsetParameter,
 						(statement, startPosition, jdbcParameterBindings, executionContext) -> {
-							final JdbcParameterBinding binding = jdbcParameterBindings.getBinding( offsetParameter );
+							final var binding = jdbcParameterBindings.getBinding( offsetParameter );
 							if ( binding == null ) {
 								throw new ExecutionException( "JDBC parameter value not bound - " + offsetParameter );
 							}
@@ -5862,9 +5876,9 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			}
 		}
 		else {
-			final JdbcParameter offsetParameter = (JdbcParameter) offsetClauseExpression;
-			final JdbcParameter fetchParameter = (JdbcParameter) fetchClauseExpression;
-			final FetchPlusOffsetParameterBinder fetchBinder = new FetchPlusOffsetParameterBinder(
+			final var offsetParameter = (JdbcParameter) offsetClauseExpression;
+			final var fetchParameter = (JdbcParameter) fetchClauseExpression;
+			final var fetchBinder = new FetchPlusOffsetParameterBinder(
 					offsetParameter,
 					fetchParameter,
 					offset
@@ -5900,7 +5914,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 				bindValue = executionContext.getQueryOptions().getEffectiveLimit().getMaxRows();
 			}
 			else {
-				final JdbcParameterBinding binding = jdbcParameterBindings.getBinding( fetchParameter );
+				final var binding = jdbcParameterBindings.getBinding( fetchParameter );
 				if ( binding == null ) {
 					throw new ExecutionException( "JDBC parameter value not bound - " + fetchParameter );
 				}
@@ -5911,7 +5925,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 				offsetValue = executionContext.getQueryOptions().getEffectiveLimit().getFirstRow();
 			}
 			else {
-				final JdbcParameterBinding binding = jdbcParameterBindings.getBinding( offsetParameter );
+				final var binding = jdbcParameterBindings.getBinding( offsetParameter );
 				if ( binding == null ) {
 					throw new ExecutionException( "JDBC parameter value not bound - " + offsetParameter );
 				}
@@ -5938,7 +5952,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	}
 
 	protected void renderFirstSkipClause(Expression offsetExpression, Expression fetchExpression) {
-		final Stack<Clause> clauseStack = getClauseStack();
+		final var clauseStack = getClauseStack();
 		if ( fetchExpression != null ) {
 			appendSql( "first " );
 			withClause( Clause.FETCH, () -> {
@@ -5966,7 +5980,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	}
 
 	protected void renderSkipFirstClause(Expression offsetExpression, Expression fetchExpression) {
-		final Stack<Clause> clauseStack = getClauseStack();
+		final var clauseStack = getClauseStack();
 		if ( offsetExpression != null ) {
 			appendSql( "skip " );
 			withClause( Clause.OFFSET, () -> {
@@ -5994,7 +6008,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	}
 
 	protected void renderFirstClause(Expression offsetExpression, Expression fetchExpression) {
-		final Stack<Clause> clauseStack = getClauseStack();
+		final var clauseStack = getClauseStack();
 		if ( fetchExpression != null ) {
 			appendSql( "first " );
 			withClause( Clause.FETCH, () -> {
@@ -6051,7 +6065,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 
 	protected void renderCombinedLimitClause(Expression offsetExpression, Expression fetchExpression) {
 		if ( offsetExpression != null ) {
-			final Stack<Clause> clauseStack = getClauseStack();
+			final var clauseStack = getClauseStack();
 			appendSql( " limit " );
 			withClause( Clause.OFFSET, () -> {
 				renderOffsetExpression( offsetExpression );
@@ -6067,7 +6081,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			}
 		}
 		else if ( fetchExpression != null ) {
-			final Stack<Clause> clauseStack = getClauseStack();
+			final var clauseStack = getClauseStack();
 			appendSql( " limit " );
 			withClause( Clause.FETCH, () -> {
 				renderFetchExpression( fetchExpression );
@@ -6097,7 +6111,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			appendSql( Integer.MAX_VALUE );
 		}
 		if ( offsetExpression != null ) {
-			final Stack<Clause> clauseStack = getClauseStack();
+			final var clauseStack = getClauseStack();
 			appendSql( " offset " );
 			withClause( Clause.OFFSET, () -> {
 				renderOffsetExpression( offsetExpression );
@@ -6107,7 +6121,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 
 	protected void assertRowsOnlyFetchClauseType(QueryPart queryPart) {
 		if ( !queryPart.isRoot() || !hasLimit() ) {
-			final FetchClauseType fetchClauseType = queryPart.getFetchClauseType();
+			final var fetchClauseType = queryPart.getFetchClauseType();
 			if ( fetchClauseType != null && fetchClauseType != FetchClauseType.ROWS_ONLY ) {
 				throw new IllegalArgumentException( "Can't emulate fetch clause type: " + fetchClauseType );
 			}
@@ -6180,7 +6194,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			}
 			else {
 				int size = 0;
-				for ( SqlSelection sqlSelection : queryPart.getFirstQuerySpec().getSelectClause().getSqlSelections() ) {
+				for ( var sqlSelection : queryPart.getFirstQuerySpec().getSelectClause().getSqlSelections() ) {
 					size += sqlSelection.getExpressionType().getJdbcTypeCount();
 				}
 				String separator = "";
@@ -6197,7 +6211,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			appendSql( WHITESPACE );
 			appendSql( alias );
 			appendSql( " where " );
-			final Stack<Clause> clauseStack = getClauseStack();
+			final var clauseStack = getClauseStack();
 			withClause( Clause.WHERE, () -> {
 				if ( emulateFetchClause && fetchExpression != null ) {
 					switch ( fetchClauseType ) {
@@ -6296,7 +6310,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	/// Renders the pending additional WHERE predicate, if any, as a further
 	/// conjunct of the predicate being rendered, and consumes it.
 	private void renderPendingAdditionalWherePredicateAsConjunct() {
-		final Predicate additionalWherePredicate = this.additionalWherePredicate;
+		final var additionalWherePredicate = this.additionalWherePredicate;
 		if ( additionalWherePredicate != null && !additionalWherePredicate.isEmpty() ) {
 			this.additionalWherePredicate = null;
 			appendSql( " and " );
@@ -6311,7 +6325,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	}
 
 	protected final void withRowNumbering(QueryPart queryPart, boolean needsSelectAliases, Runnable r) {
-		final QueryPart queryPartForRowNumbering = this.queryPartForRowNumbering;
+		final var queryPartForRowNumbering = this.queryPartForRowNumbering;
 		final int queryPartForRowNumberingClauseDepth = this.queryPartForRowNumberingClauseDepth;
 		final boolean originalNeedsSelectAliases = this.needsSelectAliases;
 		try {
@@ -6351,7 +6365,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		consumeLateralJoinPredicate();
 		appendSql( "select " );
 		if ( cteSelectHintPending != null ) {
-			final CteStatement cte = cteSelectHintPending;
+			final var cte = cteSelectHintPending;
 			cteSelectHintPending = null;
 			renderCteSelectHint( cte );
 		}
@@ -6375,7 +6389,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		if ( !( queryPartStack.getCurrent() instanceof QuerySpec querySpec ) ) {
 			return;
 		}
-		final PaginationRenderingPlan plan = determinePaginationRenderingPlan( querySpec );
+		final var plan = determinePaginationRenderingPlan( querySpec );
 		if ( plan instanceof PaginationRenderingPlan.Top top ) {
 			renderTopClause( querySpec, top.addOffset(), top.parenthesize() );
 		}
@@ -6401,9 +6415,9 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	}
 
 	private void renderSelectItemsStandard(SelectClause selectClause) {
-		final List<SqlSelection> sqlSelections = selectClause.getSqlSelections();
+		final var sqlSelections = selectClause.getSqlSelections();
 		final int size = sqlSelections.size();
-		final SelectItemReferenceStrategy referenceStrategy = getGroupBySelectItemReferenceStrategy();
+		final var referenceStrategy = getGroupBySelectItemReferenceStrategy();
 		// When the dialect needs to render the aliased expression and there are aliased group by items,
 		// we need to inline parameters as the database would otherwise not be able to match the group by item
 		// to the select item, ultimately leading to a query error
@@ -6414,7 +6428,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		else {
 			selectItemsToInline = null;
 		}
-		final SqlAstNodeRenderingMode original = parameterRenderingMode;
+		final var original = parameterRenderingMode;
 		final SqlAstNodeRenderingMode defaultRenderingMode;
 		if ( getStatement() instanceof InsertSelectStatement && clauseStack.depth() == 1 && queryPartStack.depth() == 1 ) {
 			// Databases support inferring parameter types for simple insert-select statements
@@ -6427,7 +6441,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			String separator = NO_SEPARATOR;
 			int offset = 0;
 			for ( int i = 0; i < size; i++ ) {
-				final SqlSelection sqlSelection = sqlSelections.get( i );
+				final var sqlSelection = sqlSelections.get( i );
 				if ( sqlSelection.isVirtual() ) {
 					continue;
 				}
@@ -6437,11 +6451,11 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 				else {
 					parameterRenderingMode = defaultRenderingMode;
 				}
-				final Expression expression = sqlSelection.getExpression();
-				final SqlTuple sqlTuple = getSqlTuple( expression );
+				final var expression = sqlSelection.getExpression();
+				final var sqlTuple = getSqlTuple( expression );
 				if ( sqlTuple != null ) {
-					final List<? extends Expression> expressions = sqlTuple.getExpressions();
-					for ( Expression e : expressions ) {
+					final var expressions = sqlTuple.getExpressions();
+					for ( var e : expressions ) {
 						appendSql( separator );
 						renderSelectExpression( e );
 						appendSql( WHITESPACE );
@@ -6480,7 +6494,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			assert columnAliases == null;
 			String separator = NO_SEPARATOR;
 			for ( int i = 0; i < size; i++ ) {
-				final SqlSelection sqlSelection = sqlSelections.get( i );
+				final var sqlSelection = sqlSelections.get( i );
 				if ( sqlSelection.isVirtual() ) {
 					continue;
 				}
@@ -6503,11 +6517,11 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	}
 
 	private BitSet getSelectItemsToInline() {
-		final QuerySpec querySpec = (QuerySpec) getQueryPartStack().getCurrent();
-		final List<SqlSelection> sqlSelections = querySpec.getSelectClause().getSqlSelections();
-		final BitSet bitSet = new BitSet( sqlSelections.size() );
-		for ( Expression groupByClauseExpression : querySpec.getGroupByClauseExpressions() ) {
-			final SqlSelectionExpression selectItemReference = getSelectItemReference( groupByClauseExpression );
+		final var querySpec = (QuerySpec) getQueryPartStack().getCurrent();
+		final var sqlSelections = querySpec.getSelectClause().getSqlSelections();
+		final var bitSet = new BitSet( sqlSelections.size() );
+		for ( var groupByClauseExpression : querySpec.getGroupByClauseExpressions() ) {
+			final var selectItemReference = getSelectItemReference( groupByClauseExpression );
 			if ( selectItemReference != null ) {
 				bitSet.set( sqlSelections.indexOf( selectItemReference.getSelection() ) );
 			}
@@ -6516,8 +6530,8 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	}
 
 	private boolean hasSelectAliasInGroupByClause() {
-		final QuerySpec querySpec = (QuerySpec) getQueryPartStack().getCurrent();
-		for ( Expression groupByClauseExpression : querySpec.getGroupByClauseExpressions() ) {
+		final var querySpec = (QuerySpec) getQueryPartStack().getCurrent();
+		for ( var groupByClauseExpression : querySpec.getGroupByClauseExpressions() ) {
 			if ( getSelectItemReference( groupByClauseExpression ) != null ) {
 				return true;
 			}
@@ -6526,9 +6540,9 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	}
 
 	protected final SqlSelectionExpression getSelectItemReference(Expression expression) {
-		final SqlTuple sqlTuple = getSqlTuple( expression );
+		final var sqlTuple = getSqlTuple( expression );
 		if ( sqlTuple != null ) {
-			for ( Expression elementExpression : sqlTuple.getExpressions() ) {
+			for ( var elementExpression : sqlTuple.getExpressions() ) {
 				if ( elementExpression instanceof SqlSelectionExpression selection) {
 					return selection;
 				}
@@ -6549,7 +6563,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	}
 
 	protected void renderRowNumberingSelectItems(SelectClause selectClause, QueryPart queryPart) {
-		final FetchClauseType fetchClauseType = getFetchClauseTypeForRowNumbering( queryPart );
+		final var fetchClauseType = getFetchClauseTypeForRowNumbering( queryPart );
 		if ( fetchClauseType != null ) {
 			appendSql( COMMA_SEPARATOR_CHAR );
 			switch ( fetchClauseType ) {
@@ -6594,7 +6608,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	}
 
 	protected void renderOver(Over<?> over) {
-		final Expression overExpression = over.getExpression();
+		final var overExpression = over.getExpression();
 		overExpression.accept( this );
 		final boolean orderedSetAggregate =
 				overExpression instanceof OrderedSetAggregateFunctionExpression expression
@@ -6666,7 +6680,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			Expression endExpression,
 			FrameExclusion exclusion,
 			boolean orderedSetAggregate) {
-		final WindowFunctionSupport windowSupport = getDialect().getWindowFunctionSupport();
+		final var windowSupport = getDialect().getWindowFunctionSupport();
 		if ( !windowSupport.supports( WindowFunctionSupport.Feature.WINDOW_FUNCTIONS ) ) {
 			throw new UnsupportedOperationException( "Window functions are not supported by this Dialect" );
 		}
@@ -6680,7 +6694,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			// This is the default, so we don't need to render anything
 		}
 		else {
-			final WindowFunctionSupport.Feature frameFeature = switch ( mode ) {
+			final var frameFeature = switch ( mode ) {
 				case ROWS -> WindowFunctionSupport.Feature.ROWS_FRAME;
 				case RANGE -> WindowFunctionSupport.Feature.RANGE_FRAME;
 				case GROUPS -> WindowFunctionSupport.Feature.GROUPS_FRAME;
@@ -6808,12 +6822,12 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 				queryPart.hasSortSpecifications() ? queryPart.getSortSpecifications() : emptyList();
 		if ( selectClause.isDistinct() ) {
 			// When select distinct is used, we need to add all select items to the order by clause
-			final List<SqlSelection> sqlSelections = new ArrayList<>( selectClause.getSqlSelections() );
+			final var sqlSelections = new ArrayList<>( selectClause.getSqlSelections() );
 			final int specificationsSize = sortSpecifications.size();
 			for ( int i = sqlSelections.size() - 1; i != 0; i-- ) {
-				final Expression selectionExpression = sqlSelections.get( i ).getExpression();
+				final var selectionExpression = sqlSelections.get( i ).getExpression();
 				for ( int j = 0; j < specificationsSize; j++ ) {
-					final Expression expression = resolveAliasedExpression(
+					final var expression = resolveAliasedExpression(
 							sqlSelections,
 							sortSpecifications.get( j ).getSortExpression()
 					);
@@ -6828,8 +6842,8 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 				return sortSpecifications;
 			}
 			else {
-				final List<SortSpecification> sortSpecificationsRowNumbering =
-						new ArrayList<>( sqlSelectionsSize + specificationsSize );
+				final var sortSpecificationsRowNumbering =
+						new ArrayList<SortSpecification>( sqlSelectionsSize + specificationsSize );
 				sortSpecificationsRowNumbering.addAll( sortSpecifications );
 				for ( int i = 0; i < sqlSelectionsSize; i++ ) {
 					sortSpecificationsRowNumbering.add(
@@ -6847,12 +6861,12 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			// When the sort specifications come from a query group which uses positional references
 			// we have to resolve to the actual selection expressions
 			final int specificationsSize = sortSpecifications.size();
-			final List<SortSpecification> sortSpecificationsRowNumbering = new ArrayList<>( specificationsSize );
-			final List<SqlSelection> sqlSelections = selectClause.getSqlSelections();
+			final var sortSpecificationsRowNumbering = new ArrayList<SortSpecification>( specificationsSize );
+			final var sqlSelections = selectClause.getSqlSelections();
 			for ( int i = 0; i < specificationsSize; i++ ) {
-				final SortSpecification sortSpecification = sortSpecifications.get( i );
+				final var sortSpecification = sortSpecifications.get( i );
 				final int position;
-				final Expression sortExpression = sortSpecification.getSortExpression();
+				final var sortExpression = sortSpecification.getSortExpression();
 				if ( sortExpression instanceof SqlSelectionExpression selectionExpression ) {
 					position = selectionExpression.getSelection().getValuesArrayPosition();
 				}
@@ -6884,10 +6898,10 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	}
 
 	protected void renderSqlSelectExpression(Expression expression) {
-		final SqlTuple sqlTuple = getSqlTuple( expression );
+		final var sqlTuple = getSqlTuple( expression );
 		if ( sqlTuple != null ) {
 			boolean isFirst = true;
-			for ( Expression e : sqlTuple.getExpressions() ) {
+			for ( var e : sqlTuple.getExpressions() ) {
 				if ( isFirst ) {
 					isFirst = false;
 				}
@@ -6933,7 +6947,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			}
 		}
 		else if ( isParameter( expression ) ) {
-			final SqlAstNodeRenderingMode parameterRenderingMode = getParameterRenderingMode();
+			final var parameterRenderingMode = getParameterRenderingMode();
 			if ( parameterRenderingMode == SqlAstNodeRenderingMode.INLINE_PARAMETERS
 					|| parameterRenderingMode == SqlAstNodeRenderingMode.INLINE_ALL_PARAMETERS ) {
 				renderExpressionAsLiteral( expression, getJdbcParameterBindings() );
@@ -6957,11 +6971,11 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		if ( expression instanceof SqmParameterInterpretation parameterInterpretation ) {
 			expression = parameterInterpretation.getResolvedExpression();
 		}
-		final List<SqlAstNode> arguments = new ArrayList<>( 2 );
+		final var arguments = new ArrayList<SqlAstNode>( 2 );
 		arguments.add( expression );
 		final CastTarget castTarget;
 		if ( expression instanceof SqlTypedExpression sqlTypedExpression ) {
-			final SqlTypedMapping sqlTypedMapping = sqlTypedExpression.getSqlTypedMapping();
+			final var sqlTypedMapping = sqlTypedExpression.getSqlTypedMapping();
 			castTarget = new CastTarget(
 					sqlTypedMapping.getJdbcMapping(),
 					sqlTypedMapping.getLength(),
@@ -6986,14 +7000,14 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		// If we encounter a plain literal in the select clause which has no literal formatter, we must render it as parameter
 		if ( literalFormatter == null ) {
 			final int parameterPosition = addParameterBinderOnly( literal );
-			final JdbcType jdbcType = literal.getJdbcMapping().getJdbcType();
+			final var jdbcType = literal.getJdbcMapping().getJdbcType();
 			final String marker = parameterMarkerStrategy.createMarker( parameterPosition, jdbcType );
 
 			if ( castParameter ) {
 				renderCasted( new LiteralAsParameter<>( literal, marker ) );
 			}
 			else {
-				final Size size = literal.getJdbcMapping() instanceof SqlTypedMapping sqlTypedMapping
+				final var size = literal.getJdbcMapping() instanceof SqlTypedMapping sqlTypedMapping
 						? sqlTypedMapping.toSize()
 						: null;
 				jdbcType.appendWriteExpression( marker, size, this, dialect );
@@ -7032,7 +7046,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		try {
 			clauseStack.push( Clause.FROM );
 			String separator = NO_SEPARATOR;
-			for ( TableGroup root : fromClause.getRoots() ) {
+			for ( var root : fromClause.getRoots() ) {
 				separator = renderFromClauseRoot( root, separator );
 			}
 		}
@@ -7046,14 +7060,14 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	}
 
 	protected void renderFromClauseExcludingDmlTargetReference(UpdateStatement statement) {
-		final FromClause fromClause = statement.getFromClause();
+		final var fromClause = statement.getFromClause();
 		if ( hasNonTrivialFromClause( fromClause ) ) {
 			appendSql( " from " );
 			withClause( Clause.FROM, () -> {
-				final List<TableGroup> roots = fromClause.getRoots();
+				final var roots = fromClause.getRoots();
 				renderDmlTargetTableGroup( roots.get( 0 ) );
 				for ( int i = 1; i < roots.size(); i++ ) {
-					TableGroup root = roots.get( i );
+					var root = roots.get( i );
 					renderFromClauseRoot( root, COMMA_SEPARATOR );
 				}
 			} );
@@ -7061,10 +7075,10 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	}
 
 	protected void renderFromClauseJoiningDmlTargetReference(UpdateStatement statement) {
-		final FromClause fromClause = statement.getFromClause();
+		final var fromClause = statement.getFromClause();
 		if ( hasNonTrivialFromClause( fromClause ) ) {
 			visitFromClause( fromClause );
-			final TableGroup dmlTargetTableGroup = statement.getFromClause().getRoots().get( 0 );
+			final var dmlTargetTableGroup = statement.getFromClause().getRoots().get( 0 );
 			assert dmlTargetTableGroup.getPrimaryTableReference() == statement.getTargetTable();
 			addAdditionalWherePredicate(
 					// Render the match predicate like `table.ctid=alias.ctid`
@@ -7083,8 +7097,8 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			TableGroup dmlTargetTableGroup,
 			String lhsAlias,
 			String rhsAlias) {
-		final EntityMappingType entityMappingType = dmlTargetTableGroup.getModelPart().asEntityMappingType();
-		final EntityRowIdMapping rowIdMapping = entityMappingType == null ? null : entityMappingType.getRowIdMapping();
+		final var entityMappingType = dmlTargetTableGroup.getModelPart().asEntityMappingType();
+		final var rowIdMapping = entityMappingType == null ? null : entityMappingType.getRowIdMapping();
 		final String rowIdExpression = dialect.getRowIdSupport().resolveExpression( null );
 		if ( rowIdMapping != null ) {
 			return new ComparisonPredicate(
@@ -7108,8 +7122,8 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		else if ( rowIdExpression == null ) {
 			final var identifierTableMapping = mutationTarget.getIdentifierTableMapping();
 			final int jdbcTypeCount = identifierTableMapping.getKeyDetails().getJdbcTypeCount();
-			final List<ColumnReference> targetExpressions = new ArrayList<>( jdbcTypeCount );
-			final List<ColumnReference> sourceExpressions = new ArrayList<>( jdbcTypeCount );
+			final var targetExpressions = new ArrayList<ColumnReference>( jdbcTypeCount );
+			final var sourceExpressions = new ArrayList<ColumnReference>( jdbcTypeCount );
 			identifierTableMapping.getKeyDetails().forEachSelectable(
 					(selectionIndex, selectableMapping) -> {
 						targetExpressions.add( new ColumnReference(
@@ -7155,7 +7169,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		processNestedTableGroupJoins( tableGroup, null );
 		processTableGroupJoins( tableGroup );
 		if ( tableGroup.getModelPart() instanceof EntityPersister persister ) {
-			final String[] querySpaces = (String[]) persister.getQuerySpaces();
+			final var querySpaces = (String[]) persister.getQuerySpaces();
 			for ( int i = 0; i < querySpaces.length; i++ ) {
 				registerAffectedTable( querySpaces[i] );
 			}
@@ -7164,11 +7178,11 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 
 	protected String renderFromClauseRoot(TableGroup root, String separator) {
 		if ( root.isVirtual() ) {
-			for ( TableGroupJoin tableGroupJoin : root.getTableGroupJoins() ) {
+			for ( var tableGroupJoin : root.getTableGroupJoins() ) {
 				addAdditionalWherePredicate( tableGroupJoin.getPredicate() );
 				separator = renderFromClauseRoot( tableGroupJoin.getJoinedGroup(), separator );
 			}
-			for ( TableGroupJoin tableGroupJoin : root.getNestedTableGroupJoins() ) {
+			for ( var tableGroupJoin : root.getNestedTableGroupJoins() ) {
 				addAdditionalWherePredicate( tableGroupJoin.getPredicate() );
 				separator = renderFromClauseRoot( tableGroupJoin.getJoinedGroup(), separator );
 			}
@@ -7182,7 +7196,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	}
 
 	private void renderRootTableGroup(TableGroup tableGroup, List<TableGroupJoin> tableGroupJoinCollector) {
-		final LockMode effectiveLockMode = determineRootTableGroupLockMode( tableGroup );
+		final var effectiveLockMode = determineRootTableGroupLockMode( tableGroup );
 		renderPrimaryTableReference( tableGroup, effectiveLockMode, false );
 
 		if ( tableGroup.isLateral() && !dialect.getSubquerySupport().supports( LATERAL ) ) {
@@ -7199,7 +7213,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			processTableGroupJoins( tableGroup );
 		}
 		if ( tableGroup.getModelPart() instanceof EntityPersister persister ) {
-			final String[] querySpaces = (String[]) persister.getQuerySpaces();
+			final var querySpaces = (String[]) persister.getQuerySpaces();
 			for ( int i = 0; i < querySpaces.length; i++ ) {
 				registerAffectedTable( querySpaces[i] );
 			}
@@ -7212,7 +7226,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	 * @param tableGroupJoinCollector Collector for any nested TableGroupJoins
 	 */
 	private void renderJoinedTableGroup(TableGroupJoin tableGroupJoin, Predicate predicate, List<TableGroupJoin> tableGroupJoinCollector) {
-		final LockMode lockModeToApply = determineJoinedTableGroupLockMode( tableGroupJoin );
+		final var lockModeToApply = determineJoinedTableGroupLockMode( tableGroupJoin );
 		var tableGroup = tableGroupJoin.getJoinedGroup();
 
 		final boolean realTableGroup;
@@ -7246,7 +7260,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 					swappedJoinIndex = referenceJoinIndexForPredicateSwap;
 
 					// Render the table reference of the table reference join first
-					final TableReferenceJoin tableReferenceJoin = tableGroup.getTableReferenceJoins().get( swappedJoinIndex );
+					final var tableReferenceJoin = tableGroup.getTableReferenceJoins().get( swappedJoinIndex );
 					renderNamedTableReference( tableReferenceJoin.getJoinedTableReference(), lockModeToApply );
 					// along with the predicate for the table group
 					if ( predicate != null ) {
@@ -7301,7 +7315,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			predicate.accept( this );
 		}
 		if ( tableGroup.isLateral() && !dialect.getSubquerySupport().supports( LATERAL ) ) {
-			final Predicate lateralEmulationPredicate = determineLateralEmulationPredicate( tableGroup );
+			final var lateralEmulationPredicate = determineLateralEmulationPredicate( tableGroup );
 			if ( lateralEmulationPredicate != null ) {
 				if ( predicate == null ) {
 					appendSql( " on " );
@@ -7322,16 +7336,16 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		}
 		else {
 			if ( tableGroupJoinJoins != null ) {
-				for ( TableGroupJoin tableGroupJoinJoin : tableGroupJoinJoins ) {
+				for ( var tableGroupJoinJoin : tableGroupJoinJoins ) {
 					processTableGroupJoin( tableGroupJoinJoin, null );
 				}
 			}
 			processTableGroupJoins( tableGroup );
 		}
 
-		ModelPartContainer modelPart = tableGroup.getModelPart();
+		var modelPart = tableGroup.getModelPart();
 		if ( modelPart instanceof EntityPersister persister ) {
-			final String[] querySpaces = (String[]) persister.getQuerySpaces();
+			final var querySpaces = (String[]) persister.getQuerySpaces();
 			for ( int i = 0; i < querySpaces.length; i++ ) {
 				registerAffectedTable( querySpaces[i] );
 			}
@@ -7346,8 +7360,8 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	}
 
 	private boolean hasNestedTableGroupsToRender(List<TableGroupJoin> nestedTableGroupJoins) {
-		for ( TableGroupJoin nestedTableGroupJoin : nestedTableGroupJoins ) {
-			final TableGroup joinedGroup = nestedTableGroupJoin.getJoinedGroup();
+		for ( var nestedTableGroupJoin : nestedTableGroupJoins ) {
+			final var joinedGroup = nestedTableGroupJoin.getJoinedGroup();
 			if ( !joinedGroup.isInitialized() ) {
 				continue;
 			}
@@ -7372,7 +7386,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			inlineCteTableGroup( tableGroup, lockMode, beginsNestedJoinGroup );
 			return;
 		}
-		final TableReference tableReference = tableGroup.getPrimaryTableReference();
+		final var tableReference = tableGroup.getPrimaryTableReference();
 		renderPrimaryTableReferencePrefix( new PrimaryTableReferenceContextImpl(
 				determinePrimaryTableReferenceKind( tableReference ),
 				isSubqueryLike( tableReference ),
@@ -7433,7 +7447,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		if ( lockingClauseStrategy != null ) {
 			if ( getCurrentQueryPart() == lockingTarget ) {
 				if ( lockingClauseStrategy.registerRoot( tableGroup ) ) {
-					return getEffectiveLockMode( tableGroup.getSourceAlias() );
+					return getEffectiveLockMode();
 				}
 			}
 		}
@@ -7444,7 +7458,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		if ( lockingClauseStrategy != null ) {
 			if ( getCurrentQueryPart() == lockingTarget ) {
 				if ( lockingClauseStrategy.registerJoin( join ) ) {
-					return getEffectiveLockMode( join.getJoinedGroup().getSourceAlias() );
+					return getEffectiveLockMode();
 				}
 			}
 		}
@@ -7484,19 +7498,19 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		if ( !( tableReference instanceof QueryPartTableReference queryPartTableReference ) ) {
 			throw new IllegalStateException( "Lateral query-part emulation requires a query-part table reference" );
 		}
-		final SelectStatement emulationStatement = stripToSelectClause( queryPartTableReference.getStatement() );
-		final QueryPart queryPart = queryPartTableReference.getStatement().getQueryPart();
-		final QueryPart emulationQueryPart = emulationStatement.getQueryPart();
+		final var emulationStatement = stripToSelectClause( queryPartTableReference.getStatement() );
+		final var queryPart = queryPartTableReference.getStatement().getQueryPart();
+		final var emulationQueryPart = emulationStatement.getQueryPart();
 		final List<String> columnNames;
 		if ( queryPart instanceof QuerySpec querySpec && needsLateralSortExpressionVirtualSelections( querySpec ) ) {
 			// One of our lateral emulations requires that sort expressions are present in the select clause
 			// when the query spec uses limit/offset. Add selections for these, if necessary.
 			columnNames = new ArrayList<>( queryPartTableReference.getColumnNames() );
-			final QuerySpec emulationQuerySpec = (QuerySpec) emulationQueryPart;
-			final List<SqlSelection> sqlSelections = emulationQuerySpec.getSelectClause().getSqlSelections();
-			final List<SortSpecification> sortSpecifications = queryPart.getSortSpecifications();
+			final var emulationQuerySpec = (QuerySpec) emulationQueryPart;
+			final var sqlSelections = emulationQuerySpec.getSelectClause().getSqlSelections();
+			final var sortSpecifications = queryPart.getSortSpecifications();
 			for ( int i = 0; i < sortSpecifications.size(); i++ ) {
-				final SortSpecification sortSpecification = sortSpecifications.get( i );
+				final var sortSpecification = sortSpecifications.get( i );
 				final int sortSelectionIndex = getSortSelectionIndex( querySpec, sortSpecification );
 				if ( sortSelectionIndex == -1 ) {
 					columnNames.add( "sort_col_" + i );
@@ -7526,17 +7540,17 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			LockMode lockMode,
 			boolean beginsNestedJoinGroup) {
 		// Emulate CTE with a query part table reference
-		final TableReference tableReference = tableGroup.getPrimaryTableReference();
-		final CteStatement cteStatement = getCteStatement( tableReference.getTableId() );
-		final List<CteColumn> cteColumns = cteStatement.getCteTable().getCteColumns();
-		final List<String> columnNames = new ArrayList<>( cteColumns.size() );
-		for ( CteColumn cteColumn : cteColumns ) {
+		final var tableReference = tableGroup.getPrimaryTableReference();
+		final var cteStatement = getCteStatement( tableReference.getTableId() );
+		final var cteColumns = cteStatement.getCteTable().getCteColumns();
+		final var columnNames = new ArrayList<String>( cteColumns.size() );
+		for ( var cteColumn : cteColumns ) {
 			columnNames.add( cteColumn.getColumnExpression() );
 		}
-		final SelectStatement cteDefinition = (SelectStatement) cteStatement.getCteDefinition();
+		final var cteDefinition = (SelectStatement) cteStatement.getCteDefinition();
 		final boolean correlated = statementStack.getCurrent() instanceof SelectStatement selectStatement
 				&& !selectStatement.getQueryPart().isRoot();
-		final QueryPartTableGroup queryPartTableGroup = new QueryPartTableGroup(
+		final var queryPartTableGroup = new QueryPartTableGroup(
 				tableGroup.getNavigablePath(),
 				cteStatement.getCteTable().getTableGroupProducer(),
 				cteDefinition,
@@ -7546,7 +7560,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 				true,
 				null
 		);
-		final Limit oldLimit = limit;
+		final var oldLimit = limit;
 		limit = null;
 		statementStack.push( cteDefinition );
 		try {
@@ -7769,15 +7783,15 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			ordinalityColumnName = basicOrdinalityPart.getSelectionExpression();
 		}
 
-		final SetReturningFunctionRenderingRequest request = new SetReturningFunctionRenderingRequestImpl(
+		final var request = new SetReturningFunctionRenderingRequestImpl(
 				ordinalityPart != null,
 				ordinalityColumnName
 		);
-		final SetReturningFunctionRenderingSupport support = getSetReturningFunctionRenderingSupport();
+		final var support = getSetReturningFunctionRenderingSupport();
 		if ( support == null ) {
 			throw new IllegalStateException( "Set-returning-function rendering support must not be null" );
 		}
-		final SetReturningFunctionRenderingPlan plan = support.determinePlan( request );
+		final var plan = support.determinePlan( request );
 		if ( plan == null ) {
 			throw new IllegalStateException( "Set-returning-function rendering plan must not be null" );
 		}
@@ -7944,7 +7958,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	protected final void renderQueryPartTableReferenceWithSelectListAliases(
 			QueryPartTableReference tableReference) {
 		final boolean needsSelectAliases = this.needsSelectAliases;
-		final List<String> columnAliases = this.columnAliases;
+		final var columnAliases = this.columnAliases;
 		try {
 			this.needsSelectAliases = true;
 			this.columnAliases = tableReference.getColumnNames();
@@ -7962,9 +7976,9 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 
 	protected final void renderValuesTableReferenceWithSelectListAliases(
 			ValuesTableReference tableReference) {
-		final List<Values> valuesList = tableReference.getValuesList();
+		final var valuesList = tableReference.getValuesList();
 		append( '(' );
-		final Stack<Clause> clauseStack = getClauseStack();
+		final var clauseStack = getClauseStack();
 		clauseStack.push( Clause.VALUES );
 		try {
 			// We render the first select statement with aliases
@@ -7997,7 +8011,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 
 	protected final void renderDerivedTableReferenceIdentificationVariable(
 			DerivedTableReference tableReference) {
-		final DerivedTableRenderingPlan plan = currentDerivedTableRenderingContext != null
+		final var plan = currentDerivedTableRenderingContext != null
 				&& currentDerivedTableRenderingContext.tableReference() == tableReference
 						? currentDerivedTableRenderingContext.plan()
 						: determineDerivedTableRenderingPlan( createDerivedTableRenderingRequest( tableReference ) );
@@ -8025,7 +8039,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		if ( identificationVariable != null ) {
 			renderTableReferenceIdentificationVariable( tableReference );
 			if ( columnAliasing == DerivedColumnAliasing.DECLARATION ) {
-				final List<String> columnNames = tableReference.getColumnNames();
+				final var columnNames = tableReference.getColumnNames();
 				append( OPEN_PARENTHESIS );
 				append( columnNames.get( 0 ) );
 				for ( int i = 1; i < columnNames.size(); i++ ) {
@@ -8062,12 +8076,12 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	}
 
 	protected final void withoutLateralDerivedTableContext(Runnable renderer) {
-		final DerivedTableRenderingContext current = currentDerivedTableRenderingContext;
+		final var current = currentDerivedTableRenderingContext;
 		if ( current == null || !current.request().lateral() ) {
 			renderer.run();
 			return;
 		}
-		final DerivedTableRenderingRequest request = current.request();
+		final var request = current.request();
 		currentDerivedTableRenderingContext = new DerivedTableRenderingContext(
 				current.tableReference(),
 				new DerivedTableRenderingRequestImpl(
@@ -8103,9 +8117,9 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			return;
 		}
 
-		final DerivedTableRenderingRequest request = createDerivedTableRenderingRequest( tableReference, explicitKind );
-		final DerivedTableRenderingPlan plan = determineDerivedTableRenderingPlan( request );
-		final DerivedTableRenderingContext previous = currentDerivedTableRenderingContext;
+		final var request = createDerivedTableRenderingRequest( tableReference, explicitKind );
+		final var plan = determineDerivedTableRenderingPlan( request );
+		final var previous = currentDerivedTableRenderingContext;
 		currentDerivedTableRenderingContext = new DerivedTableRenderingContext( tableReference, request, plan );
 		try {
 			if ( plan.renderingMode() == null ) {
@@ -8167,11 +8181,11 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 
 	private DerivedTableRenderingPlan determineDerivedTableRenderingPlan(
 			DerivedTableRenderingRequest request) {
-		final DerivedTableRenderingSupport support = getDerivedTableRenderingSupport();
+		final var support = getDerivedTableRenderingSupport();
 		if ( support == null ) {
 			throw new IllegalStateException( "Derived-table rendering support must not be null" );
 		}
-		final DerivedTableRenderingPlan plan = support.determinePlan( request );
+		final var plan = support.determinePlan( request );
 		if ( plan == null ) {
 			throw new IllegalStateException( "Derived-table rendering plan must not be null" );
 		}
@@ -8237,7 +8251,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	}
 
 	private TableReferenceAliasContext determineTableReferenceAliasContext(TableReference tableReference) {
-		final MutationStatement mutationStatement = getCurrentDmlStatement();
+		final var mutationStatement = getCurrentDmlStatement();
 		if ( mutationStatement == null || mutationStatement.getTargetTable() != tableReference ) {
 			return TableReferenceAliasContext.FROM;
 		}
@@ -8284,14 +8298,14 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	}
 
 	private void renderTableReferenceJoins(TableGroup tableGroup, LockMode lockMode, int swappedJoinIndex, boolean forceLeftJoin) {
-		final List<TableReferenceJoin> joins = tableGroup.getTableReferenceJoins();
+		final var joins = tableGroup.getTableReferenceJoins();
 		if ( joins == null || joins.isEmpty() ) {
 			return;
 		}
 
 		if ( swappedJoinIndex != -1 ) {
 			// Finish the join against the primary table reference after the swap
-			final TableReferenceJoin swappedJoin = joins.get( swappedJoinIndex );
+			final var swappedJoin = joins.get( swappedJoinIndex );
 			if ( swappedJoin.getPredicate() != null && !swappedJoin.getPredicate().isEmpty() ) {
 				appendSql( " on " );
 				swappedJoin.getPredicate().accept( this );
@@ -8301,16 +8315,16 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		for ( int i = 0; i < joins.size(); i++ ) {
 			// Skip the swapped join since it was already rendered
 			if ( swappedJoinIndex != i ) {
-				final TableReferenceJoin tableJoin = joins.get( i );
-				final SqlAstJoinType joinType = forceLeftJoin ? SqlAstJoinType.LEFT : tableJoin.getJoinType();
-				final Predicate predicate = tableJoin.getPredicate();
-				final TableJoinRenderingRequest renderingRequest = createTableJoinRenderingRequest(
+				final var tableJoin = joins.get( i );
+				final var joinType = forceLeftJoin ? SqlAstJoinType.LEFT : tableJoin.getJoinType();
+				final var predicate = tableJoin.getPredicate();
+				final var renderingRequest = createTableJoinRenderingRequest(
 						TableJoinKind.TABLE_REFERENCE,
 						joinType,
 						false,
 						predicate
 				);
-				final TableJoinRenderingPlan renderingPlan = determineTableJoinRenderingPlan( renderingRequest );
+				final var renderingPlan = determineTableJoinRenderingPlan( renderingRequest );
 				if ( renderingPlan instanceof TableJoinRenderingPlan.Standard ) {
 					appendSql( WHITESPACE );
 					appendSql( joinType.getText() );
@@ -8353,7 +8367,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	}
 
 	private void processTableGroupJoin(TableGroupJoin tableGroupJoin, List<TableGroupJoin> tableGroupJoinCollector) {
-		final TableGroup joinedGroup = tableGroupJoin.getJoinedGroup();
+		final var joinedGroup = tableGroupJoin.getJoinedGroup();
 
 		if ( joinedGroup.isVirtual() ) {
 			processNestedTableGroupJoins( joinedGroup, tableGroupJoinCollector );
@@ -8383,14 +8397,14 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	}
 
 	private void renderTableGroupJoin(TableGroupJoin tableGroupJoin, List<TableGroupJoin> tableGroupJoinCollector) {
-		final Predicate joinPredicate = tableGroupJoin.getPredicate();
-		final TableJoinRenderingRequest renderingRequest = createTableJoinRenderingRequest(
+		final var joinPredicate = tableGroupJoin.getPredicate();
+		final var renderingRequest = createTableJoinRenderingRequest(
 				TableJoinKind.TABLE_GROUP,
 				tableGroupJoin.getJoinType(),
 				tableGroupJoin.getJoinedGroup().isLateral(),
 				joinPredicate
 		);
-		final TableJoinRenderingPlan renderingPlan = determineTableJoinRenderingPlan( renderingRequest );
+		final var renderingPlan = determineTableJoinRenderingPlan( renderingRequest );
 		if ( renderingPlan instanceof TableJoinRenderingPlan.Standard ) {
 			renderStandardTableGroupJoin( tableGroupJoin, joinPredicate, tableGroupJoinCollector );
 		}
@@ -8408,7 +8422,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 				renderJoinedTableGroup( tableGroupJoin, null, tableGroupJoinCollector );
 			}
 			else {
-				final Predicate previousLateralJoinPredicate = lateralJoinPredicate;
+				final var previousLateralJoinPredicate = lateralJoinPredicate;
 				lateralJoinPredicate = joinPredicate;
 				try {
 					renderJoinedTableGroup( tableGroupJoin, null, tableGroupJoinCollector );
@@ -8469,11 +8483,11 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	}
 
 	private TableJoinRenderingPlan determineTableJoinRenderingPlan(TableJoinRenderingRequest request) {
-		final TableJoinRenderingSupport support = getTableJoinRenderingSupport();
+		final var support = getTableJoinRenderingSupport();
 		if ( support == null ) {
 			throw new IllegalStateException( "Table join rendering support must not be null" );
 		}
-		final TableJoinRenderingPlan plan = support.determinePlan( request );
+		final var plan = support.determinePlan( request );
 		if ( plan == null ) {
 			throw new IllegalStateException( "Table join rendering plan must not be null" );
 		}
@@ -8499,9 +8513,9 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 
 	protected Predicate determineLateralEmulationPredicate(TableGroup tableGroup) {
 		if ( tableGroup.getPrimaryTableReference() instanceof QueryPartTableReference tableReference ) {
-			final List<String> columnNames = tableReference.getColumnNames();
-			final List<ColumnReference> columnReferences = new ArrayList<>( columnNames.size() );
-			final SelectStatement statement = tableReference.getStatement();
+			final var columnNames = tableReference.getColumnNames();
+			final var columnReferences = new ArrayList<ColumnReference>( columnNames.size() );
+			final var statement = tableReference.getStatement();
 			for ( String columnName : columnNames ) {
 				columnReferences.add(
 						new ColumnReference(
@@ -8529,17 +8543,17 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 				}
 			}
 
-			final BasicType<Integer> intType = getIntegerType();
-			final BasicType<Boolean> booleanType = getBooleanType();
+			final var intType = getIntegerType();
+			final var booleanType = getBooleanType();
 
 			// Render with exists intersect sub-query if possible as that is shorter and more efficient
 			// ... x(c) on exists(select x.c intersect ...)
 			if ( shouldEmulateLateralWithIntersect( statement.getQueryPart() ) ) {
-				final QuerySpec lhsReferencesQuery = new QuerySpec( false );
-				for ( ColumnReference columnReference : columnReferences ) {
+				final var lhsReferencesQuery = new QuerySpec( false );
+				for ( var columnReference : columnReferences ) {
 					lhsReferencesQuery.getSelectClause().addSqlSelection( new SqlSelectionImpl( columnReference ) );
 				}
-				final List<QueryPart> queryParts = new ArrayList<>( 2 );
+				final var queryParts = new ArrayList<QueryPart>( 2 );
 				queryParts.add( lhsReferencesQuery );
 				queryParts.add( statement.getQueryPart() );
 				return new ExistsPredicate(
@@ -8558,7 +8572,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 				// We try to avoid this as much as possible as it is not very efficient and some DBs don't like it
 				// when a correlation happens in a sub-query that is not a direct child
 				// ... x(c) on exists(select 1 from (...) synth_(c) where x.c distinct from synth_.c)
-				final QueryPartTableGroup subTableGroup = new QueryPartTableGroup(
+				final var subTableGroup = new QueryPartTableGroup(
 						tableGroup.getNavigablePath(),
 						(TableGroupProducer) tableGroup.getModelPart(),
 						new SelectStatement( statement.getQueryPart() ),
@@ -8568,7 +8582,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 						true,
 						sessionFactory
 				);
-				final List<ColumnReference> subColumnReferences = new ArrayList<>( columnNames.size() );
+				final var subColumnReferences = new ArrayList<ColumnReference>( columnNames.size() );
 				for ( String columnName : columnNames ) {
 					subColumnReferences.add(
 							new ColumnReference(
@@ -8580,7 +8594,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 							)
 					);
 				}
-				final QuerySpec existsQuery = new QuerySpec( false, 1 );
+				final var existsQuery = new QuerySpec( false, 1 );
 				existsQuery.getSelectClause().addSqlSelection(
 						new SqlSelectionImpl( new QueryLiteral<>( 1, intType ) )
 				);
@@ -8599,7 +8613,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 						booleanType
 				);
 			}
-			final QueryPart queryPart = statement.getQueryPart();
+			final var queryPart = statement.getQueryPart();
 			if ( !( queryPart instanceof QuerySpec querySpec ) ) {
 				// We can't use double nesting, but we need to add filter conditions, so fail if this is a query group
 				throw new UnsupportedOperationException( "Can't emulate lateral query group with limit/offset" );
@@ -8609,10 +8623,10 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			// Note though, that if the subquery has a limit/offset, an additional condition is needed as can be seen below
 			// ... x(c) on exists(select 1 from ... and sub_.c not distinct from x.c)
 
-			final List<Expression> subExpressions = new ArrayList<>( columnNames.size() );
-			for ( SqlSelection sqlSelection : querySpec.getSelectClause().getSqlSelections() ) {
-				final Expression selectionExpression = sqlSelection.getExpression();
-				final SqlTuple sqlTuple = getSqlTuple( selectionExpression );
+			final var subExpressions = new ArrayList<Expression>( columnNames.size() );
+			for ( var sqlSelection : querySpec.getSelectClause().getSqlSelections() ) {
+				final var selectionExpression = sqlSelection.getExpression();
+				final var sqlTuple = getSqlTuple( selectionExpression );
 				if ( sqlTuple == null ) {
 					subExpressions.add( selectionExpression );
 				}
@@ -8620,7 +8634,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 					subExpressions.addAll( sqlTuple.getExpressions() );
 				}
 			}
-			final QuerySpec existsQuery = new QuerySpec( false, querySpec.getFromClause().getRoots().size() );
+			final var existsQuery = new QuerySpec( false, querySpec.getFromClause().getRoots().size() );
 			existsQuery.getFromClause().getRoots().addAll( querySpec.getFromClause().getRoots() );
 			existsQuery.applyPredicate( querySpec.getWhereClauseRestrictions() );
 			existsQuery.setGroupByClauseExpressions( querySpec.getGroupByClauseExpressions() );
@@ -8636,7 +8650,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 					)
 			);
 
-			final ExistsPredicate existsPredicate = new ExistsPredicate(
+			final var existsPredicate = new ExistsPredicate(
 					new SelectStatement( statement, existsQuery, emptyList() ),
 					false,
 					booleanType
@@ -8649,7 +8663,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			// Essentially, the subquery determines how many rows come before the current row (including that),
 			// and we check if the count value is between offset and (offset+limit)
 
-			final QuerySpec countQuery = new QuerySpec( querySpec.isRoot(), querySpec.getFromClause().getRoots().size() );
+			final var countQuery = new QuerySpec( querySpec.isRoot(), querySpec.getFromClause().getRoots().size() );
 			countQuery.getFromClause().getRoots().addAll( querySpec.getFromClause().getRoots() );
 			countQuery.applyPredicate( querySpec.getWhereClauseRestrictions() );
 			countQuery.setGroupByClauseExpressions( querySpec.getGroupByClauseExpressions() );
@@ -8669,9 +8683,9 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			);
 
 			// Add conditions that handle the sorting of rows
-			final List<SortSpecification> sortSpecifications = queryPart.getSortSpecifications();
+			final var sortSpecifications = queryPart.getSortSpecifications();
 			for ( int i = 0; i < sortSpecifications.size(); i++ ) {
-				final SortSpecification sortSpecification = sortSpecifications.get( i );
+				final var sortSpecification = sortSpecifications.get( i );
 				final int sortSelectionIndex = getSortSelectionIndex( querySpec, sortSpecification );
 
 				final ColumnReference currentRowColumnReference;
@@ -8773,7 +8787,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	}
 
 	private boolean isNullsFirst(SortSpecification sortSpecification) {
-		Nulls nullPrecedence = sortSpecification.getNullPrecedence();
+		var nullPrecedence = sortSpecification.getNullPrecedence();
 		if ( nullPrecedence == null || nullPrecedence == Nulls.NONE ) {
 			nullPrecedence = switch ( dialect.getNullOrderingSupport().getDefaultOrdering() ) {
 				case FIRST -> Nulls.FIRST;
@@ -8792,14 +8806,14 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	}
 
 	private int getSortSelectionIndex(QuerySpec querySpec, SortSpecification sortSpecification) {
-		final Expression sortExpression = sortSpecification.getSortExpression();
+		final var sortExpression = sortSpecification.getSortExpression();
 		if ( sortExpression instanceof SqlSelectionExpression selectionExpression ) {
 			return selectionExpression.getSelection().getValuesArrayPosition();
 		}
 		else {
-			final List<SqlSelection> sqlSelections = querySpec.getSelectClause().getSqlSelections();
+			final var sqlSelections = querySpec.getSelectClause().getSqlSelections();
 			for ( int j = 0; j < sqlSelections.size(); j++ ) {
-				final SqlSelection sqlSelection = sqlSelections.get( j );
+				final var sqlSelection = sqlSelections.get( j );
 				if ( sqlSelection.getExpression() == sortExpression ) {
 					return j;
 				}
@@ -8835,8 +8849,8 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	}
 
 	private QueryGroup stripToSelectClause(QueryGroup queryGroup) {
-		final List<QueryPart> parts = new ArrayList<>( queryGroup.getQueryParts().size() );
-		for ( QueryPart queryPart : queryGroup.getQueryParts() ) {
+		final var parts = new ArrayList<QueryPart>( queryGroup.getQueryParts().size() );
+		for ( var queryPart : queryGroup.getQueryParts() ) {
 			parts.add( stripToSelectClause( queryPart ) );
 		}
 		return new QueryGroup( queryGroup.isRoot(), queryGroup.getSetOperator(), parts );
@@ -8847,17 +8861,17 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		if ( groupByExpressions != null && !groupByExpressions.isEmpty() ) {
 			throw new UnsupportedOperationException( "Can't emulate lateral join for query spec with group by clause" );
 		}
-		final Predicate havingRestrictions = querySpec.getHavingClauseRestrictions();
+		final var havingRestrictions = querySpec.getHavingClauseRestrictions();
 		if ( havingRestrictions != null && !havingRestrictions.isEmpty() ) {
 			throw new UnsupportedOperationException( "Can't emulate lateral join for query spec with having clause" );
 		}
 		final var roots = querySpec.getFromClause().getRoots();
-		final QuerySpec newQuerySpec = new QuerySpec( querySpec.isRoot(), roots.size() );
-		for ( TableGroup root : roots ) {
+		final var newQuerySpec = new QuerySpec( querySpec.isRoot(), roots.size() );
+		for ( var root : roots ) {
 			newQuerySpec.getFromClause().addRoot( root );
 		}
-		final SelectClause selectClause = querySpec.getSelectClause();
-		for ( SqlSelection selection : selectClause.getSqlSelections() ) {
+		final var selectClause = querySpec.getSelectClause();
+		for ( var selection : selectClause.getSqlSelections() ) {
 			if ( AggregateFunctionChecker.hasAggregateFunctions( selection.getExpression() ) ) {
 				throw new UnsupportedOperationException( "Can't emulate lateral join for query spec with aggregate function" );
 			}
@@ -8952,7 +8966,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	}
 
 	protected String determineColumnReferenceQualifier(ColumnReference columnReference) {
-		final DmlTargetColumnQualifierSupport qualifierSupport = getDialect().getDmlTargetColumnQualifierSupport();
+		final var qualifierSupport = getDialect().getDmlTargetColumnQualifierSupport();
 		final MutationStatement currentDmlStatement;
 		final String dmlAlias;
 		if ( qualifierSupport == DmlTargetColumnQualifierSupport.TABLE_ALIAS
@@ -9063,7 +9077,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 
 	@Override
 	public final void visitParameter(JdbcParameter jdbcParameter) {
-		final SqlAstNodeRenderingMode requestedMode = parameterRenderingMode;
+		final var requestedMode = parameterRenderingMode;
 		parameterRenderingMode = SqlAstNodeRenderingMode.DEFAULT;
 		try {
 			renderParameter( jdbcParameter, requestedMode );
@@ -9128,14 +9142,15 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	 * Renders a parameter marker for the given position
 	 */
 	protected void renderParameterAsParameter(int position, JdbcParameter jdbcParameter) {
-		final JdbcType jdbcType = jdbcParameter.getExpressionType().getJdbcMapping( 0 ).getJdbcType();
+		final var jdbcType = jdbcParameter.getExpressionType().getJdbcMapping( 0 ).getJdbcType();
 		assert jdbcType != null;
 		final String parameterMarker = parameterMarkerStrategy.createMarker( position, jdbcType );
-		final Size size = jdbcParameter.getExpressionType() instanceof SqlTypedMapping sqlTypedMapping
-				? sqlTypedMapping.toSize()
-				: jdbcParameter instanceof SqlTypedExpression parameter
-						? parameter.getSqlTypedMapping().toSize()
-						: null;
+		final var size =
+				jdbcParameter.getExpressionType() instanceof SqlTypedMapping sqlTypedMapping
+						? sqlTypedMapping.toSize()
+						: jdbcParameter instanceof SqlTypedExpression parameter
+								? parameter.getSqlTypedMapping().toSize()
+								: null;
 		jdbcType.appendWriteExpression( parameterMarker, size, this, dialect );
 	}
 
@@ -9146,8 +9161,6 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	protected final int addParameterBinder(JdbcParameter parameter, JdbcParameterBinder parameterBinder) {
 		final Integer parameterId = parameter.getParameterId();
 		if ( ParameterMarkerStrategyStandard.isStandardRenderer( parameterMarkerStrategy )
-			// Filter parameters are unique and they are not tracked via parameterInfo
-			|| parameter instanceof FilterJdbcParameter
 			|| parameterId == null ) {
 			return addParameterBinderOnly( parameterBinder );
 		}
@@ -9188,7 +9201,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 
 	@Override
 	public final void render(SqlAstNode sqlAstNode, SqlAstNodeRenderingMode renderingMode) {
-		final SqlAstNodeRenderingMode original = this.parameterRenderingMode;
+		final var original = this.parameterRenderingMode;
 		if ( original != SqlAstNodeRenderingMode.INLINE_ALL_PARAMETERS
 				&& original != SqlAstNodeRenderingMode.WRAP_ALL_PARAMETERS ) {
 			this.parameterRenderingMode = renderingMode;
@@ -9202,7 +9215,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	}
 
 	protected final void withParameterRenderingMode(SqlAstNodeRenderingMode renderingMode, Runnable runnable) {
-		final SqlAstNodeRenderingMode original = this.parameterRenderingMode;
+		final var original = this.parameterRenderingMode;
 		if ( original != SqlAstNodeRenderingMode.INLINE_ALL_PARAMETERS
 				&& original != SqlAstNodeRenderingMode.WRAP_ALL_PARAMETERS ) {
 			this.parameterRenderingMode = renderingMode;
@@ -9237,7 +9250,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 
 	protected final void renderCommaSeparated(Iterable<? extends SqlAstNode> expressions) {
 		String separator = NO_SEPARATOR;
-		for ( SqlAstNode expression : expressions ) {
+		for ( var expression : expressions ) {
 			appendSql( separator );
 			expression.accept( this );
 			separator = COMMA_SEPARATOR;
@@ -9246,10 +9259,10 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 
 	protected final void renderCommaSeparatedSelectExpression(Iterable<? extends SqlAstNode> expressions) {
 		String separator = NO_SEPARATOR;
-		for ( SqlAstNode expression : expressions ) {
-			final SqlTuple sqlTuple = getSqlTuple( expression );
+		for ( var expression : expressions ) {
+			final var sqlTuple = getSqlTuple( expression );
 			if ( sqlTuple != null ) {
-				for ( Expression e : sqlTuple.getExpressions() ) {
+				for ( var e : sqlTuple.getExpressions() ) {
 					appendSql( separator );
 					renderSelectExpression( e );
 					separator = COMMA_SEPARATOR;
@@ -9269,11 +9282,11 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 
 	protected final void renderCommaSeparatedSelectExpression(Iterable<? extends SqlAstNode> expressions, Iterable<String> aliases) {
 		String separator = NO_SEPARATOR;
-		final Iterator<String> aliasIterator = aliases.iterator();
-		for ( SqlAstNode expression : expressions ) {
-			final SqlTuple sqlTuple = getSqlTuple( expression );
+		final var aliasIterator = aliases.iterator();
+		for ( var expression : expressions ) {
+			final var sqlTuple = getSqlTuple( expression );
 			if ( sqlTuple != null ) {
-				for ( Expression e : sqlTuple.getExpressions() ) {
+				for ( var e : sqlTuple.getExpressions() ) {
 					appendSql( separator );
 					renderSelectExpression( e );
 					separator = COMMA_SEPARATOR;
@@ -9325,12 +9338,12 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		appendSql( expression.getEntityTypeDescriptor().getDiscriminatorSQLValue() );
 	}
 
-	@SuppressWarnings( { "rawtypes", "unchecked" } )
 	@Override
 	public final void visitEmbeddableTypeLiteral(EmbeddableTypeLiteral expression) {
 		renderEmbeddableTypeLiteral( expression );
 	}
 
+	@SuppressWarnings({"rawtypes", "unchecked"})
 	protected void renderEmbeddableTypeLiteral(EmbeddableTypeLiteral expression) {
 		final BasicValueConverter valueConverter = expression.getJdbcMapping().getValueConverter();
 		appendSql( jdbcLiteral(
@@ -9348,9 +9361,9 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	}
 
 	protected void renderBinaryArithmeticExpression(BinaryArithmeticExpression arithmeticExpression) {
-		final ArithmeticSupport arithmeticSupport = dialect.getArithmeticSupport();
-		final Expression lhs = arithmeticExpression.getLeftHandOperand();
-		final Expression rhs = arithmeticExpression.getRightHandOperand();
+		final var arithmeticSupport = dialect.getArithmeticSupport();
+		final var lhs = arithmeticExpression.getLeftHandOperand();
+		final var rhs = arithmeticExpression.getRightHandOperand();
 		if ( isIntegerDivisionEmulationRequired( arithmeticExpression ) ) {
 			switch ( arithmeticSupport.getIntegerDivisionForm() ) {
 				case FLOOR:
@@ -9406,7 +9419,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	}
 
 	protected void renderArithmeticOperand(Expression expression) {
-		final ExpressionCoercionSupport coercionSupport = dialect.getExpressionCoercionSupport();
+		final var coercionSupport = dialect.getExpressionCoercionSupport();
 		if ( coercionSupport.requires( ExpressionCoercionSupport.Requirement.TYPED_ARITHMETIC_OPERANDS ) ) {
 			render( expression, SqlAstNodeRenderingMode.NO_UNTYPED );
 		}
@@ -9440,9 +9453,9 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	}
 
 	protected void renderInterval(Duration duration) {
-		final TemporalUnit unit = duration.getUnit();
+		final var unit = duration.getUnit();
 		appendSql( "(interval '1' " );
-		final TemporalUnit targetResolution = switch ( unit ) {
+		final var targetResolution = switch ( unit ) {
 			case NANOSECOND -> SECOND;
 			case SECOND, MINUTE, HOUR, DAY, MONTH, YEAR -> unit;
 			case WEEK -> DAY;
@@ -9482,7 +9495,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	}
 
 	protected void renderConversion(Conversion conversion) {
-		final Duration duration = conversion.getDuration();
+		final var duration = conversion.getDuration();
 		duration.getMagnitude().accept( this );
 		appendSql( duration.getUnit().conversionFactor( conversion.getUnit(), dialect ) );
 	}
@@ -9505,7 +9518,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			CaseSearchedExpression caseSearchedExpression,
 			Consumer<Expression> resultRenderer) {
 		if ( requiresCastOfCaseResultParameter() && areAllResultsParameters( caseSearchedExpression ) ) {
-			final Expression firstResult = caseSearchedExpression.getWhenFragments().get( 0 ).getResult();
+			final var firstResult = caseSearchedExpression.getWhenFragments().get( 0 ).getResult();
 			doRenderAnsiCaseSearchedExpression(
 					caseSearchedExpression,
 					castingFirstResult( firstResult, resultRenderer )
@@ -9522,6 +9535,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 					.requires( ExpressionCoercionSupport.Requirement.CAST_CASE_RESULT_PARAMETER );
 	}
 
+	@Nonnull
 	private Consumer<Expression> castingFirstResult(Expression firstResult, Consumer<Expression> resultRenderer) {
 		return result -> {
 			if ( result == firstResult ) {
@@ -9536,17 +9550,18 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	private void doRenderAnsiCaseSearchedExpression(
 			CaseSearchedExpression caseSearchedExpression,
 			Consumer<Expression> resultRenderer) {
-		final List<CaseSearchedExpression.WhenFragment> whenFragments = caseSearchedExpression.getWhenFragments();
+		final var whenFragments = caseSearchedExpression.getWhenFragments();
 
 		// Handle empty CASE expression (HHH-20949)
 		// This can occur with @ConcreteProxy and JOINED inheritance when table references are not available
 		if ( whenFragments.isEmpty() ) {
-			final Expression otherwise = caseSearchedExpression.getOtherwise();
+			final var otherwise = caseSearchedExpression.getOtherwise();
 			if ( otherwise != null ) {
 				resultRenderer.accept( otherwise );
 			}
 			else {
-				resultRenderer.accept( new JdbcLiteral<>( null, caseSearchedExpression.getExpressionType().getSingleJdbcMapping() ) );
+				resultRenderer.accept( new JdbcLiteral<>( null,
+						caseSearchedExpression.getExpressionType().getSingleJdbcMapping() ) );
 			}
 			return;
 		}
@@ -9562,7 +9577,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			resultRenderer.accept( whenFragment.getResult() );
 		}
 
-		final Expression otherwise = caseSearchedExpression.getOtherwise();
+		final var otherwise = caseSearchedExpression.getOtherwise();
 		if ( otherwise != null ) {
 			appendSql( " else " );
 			resultRenderer.accept( otherwise );
@@ -9571,13 +9586,13 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		appendSql( " end" );
 	}
 
-	protected void renderDecodeCaseSearchedExpression(CaseSearchedExpression caseSearchedExpression) {
+	protected void renderDecodeCaseSearchedExpression(@Nonnull CaseSearchedExpression caseSearchedExpression) {
 		final var whenFragments = caseSearchedExpression.getWhenFragments();
 
 		// Handle empty CASE expression (HHH-20949)
 		// This can occur with @ConcreteProxy and JOINED inheritance when table references are not available
 		if ( whenFragments.isEmpty() ) {
-			final Expression otherwise = caseSearchedExpression.getOtherwise();
+			final var otherwise = caseSearchedExpression.getOtherwise();
 			if ( otherwise != null ) {
 				otherwise.accept( this );
 			}
@@ -9592,7 +9607,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		CaseSearchedExpression.WhenFragment firstWhenFragment = null;
 		for ( int i = 0; i < caseNumber; i++ ) {
 			final var whenFragment = whenFragments.get( i );
-			final Predicate predicate = whenFragment.getPredicate();
+			final var predicate = whenFragment.getPredicate();
 			if ( i != 0 ) {
 				appendSql( ',' );
 				withParameterRenderingMode(
@@ -9613,7 +9628,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		appendSql( ',' );
 		firstWhenFragment.getResult().accept( this );
 
-		final Expression otherwise = caseSearchedExpression.getOtherwise();
+		final var otherwise = caseSearchedExpression.getOtherwise();
 		if ( otherwise != null ) {
 			appendSql( ',' );
 			otherwise.accept( this );
@@ -9640,7 +9655,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			CaseSimpleExpression caseSimpleExpression,
 			Consumer<Expression> resultRenderer) {
 		if ( requiresCastOfCaseResultParameter() && areAllResultsParameters( caseSimpleExpression ) ) {
-			final Expression firstResult = caseSimpleExpression.getWhenFragments().get( 0 ).getResult();
+			final var firstResult = caseSimpleExpression.getWhenFragments().get( 0 ).getResult();
 			doRenderAnsiCaseSimpleExpression(
 					caseSimpleExpression,
 					castingFirstResult( firstResult, resultRenderer )
@@ -9654,12 +9669,12 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	private void doRenderAnsiCaseSimpleExpression(
 			CaseSimpleExpression caseSimpleExpression,
 			Consumer<Expression> resultRenderer) {
-		final List<CaseSimpleExpression.WhenFragment> whenFragments = caseSimpleExpression.getWhenFragments();
+		final var whenFragments = caseSimpleExpression.getWhenFragments();
 
 		// Handle empty CASE expression (HHH-20949)
 		// This can occur with @ConcreteProxy and JOINED inheritance when table references are not available
 		if ( whenFragments.isEmpty() ) {
-			final Expression otherwise = caseSimpleExpression.getOtherwise();
+			final var otherwise = caseSimpleExpression.getOtherwise();
 			if ( otherwise != null ) {
 				resultRenderer.accept( otherwise );
 			}
@@ -9674,7 +9689,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 				SqlAstNodeRenderingMode.DEFAULT,
 				() -> caseSimpleExpression.getFixture().accept( this )
 		);
-		for ( CaseSimpleExpression.WhenFragment whenFragment : whenFragments ) {
+		for ( var whenFragment : whenFragments ) {
 			appendSql( " when " );
 			withParameterRenderingMode(
 					SqlAstNodeRenderingMode.DEFAULT,
@@ -9683,7 +9698,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			appendSql( " then " );
 			resultRenderer.accept( whenFragment.getResult() );
 		}
-		final Expression otherwise = caseSimpleExpression.getOtherwise();
+		final var otherwise = caseSimpleExpression.getOtherwise();
 		if ( otherwise != null ) {
 			appendSql( " else " );
 			resultRenderer.accept( otherwise );
@@ -9691,10 +9706,10 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		appendSql( " end" );
 	}
 
-	protected boolean areAllResultsParameters(CaseSearchedExpression caseSearchedExpression) {
-		final List<CaseSearchedExpression.WhenFragment> whenFragments = caseSearchedExpression.getWhenFragments();
+	protected boolean areAllResultsParameters(@Nonnull CaseSearchedExpression caseSearchedExpression) {
+		final var whenFragments = caseSearchedExpression.getWhenFragments();
 		if ( !whenFragments.isEmpty() ) {
-			final Expression firstResult = whenFragments.get( 0 ).getResult();
+			final var firstResult = whenFragments.get( 0 ).getResult();
 			if ( isParameter( firstResult ) ) {
 				for ( int i = 1; i < whenFragments.size(); i++ ) {
 					if ( !isParameter( whenFragments.get( i ).getResult() ) ) {
@@ -9707,10 +9722,10 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		return false;
 	}
 
-	protected boolean areAllResultsParameters(CaseSimpleExpression caseSimpleExpression) {
-		final List<CaseSimpleExpression.WhenFragment> whenFragments = caseSimpleExpression.getWhenFragments();
+	protected boolean areAllResultsParameters(@Nonnull CaseSimpleExpression caseSimpleExpression) {
+		final var whenFragments = caseSimpleExpression.getWhenFragments();
 		if ( !whenFragments.isEmpty() ) {
-			final Expression firstResult = whenFragments.get( 0 ).getResult();
+			final var firstResult = whenFragments.get( 0 ).getResult();
 			if ( isParameter( firstResult ) ) {
 				for ( int i = 1; i < whenFragments.size(); i++ ) {
 					if ( !isParameter( whenFragments.get( i ).getResult() ) ) {
@@ -9813,7 +9828,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		}
 		else {
 			assert jdbcParameter.getExpressionType().getJdbcTypeCount() == 1;
-			final JdbcMapping jdbcMapping = jdbcParameter.getExpressionType().getSingleJdbcMapping();
+			final var jdbcMapping = jdbcParameter.getExpressionType().getSingleJdbcMapping();
 			//noinspection unchecked
 			final JdbcLiteralFormatter<Object> literalFormatter = jdbcMapping.getJdbcLiteralFormatter();
 			if ( literalFormatter == null ) {
@@ -9847,8 +9862,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	}
 
 	protected void renderModifiedSubQueryExpression(ModifiedSubQueryExpression expression) {
-		final ModifiedSubQueryExpression.Modifier modifier = expression.getModifier();
-
+		final var modifier = expression.getModifier();
 		appendSql( modifier.getSqlName() );
 		appendSql( " " );
 		expression.getSubQuery().accept( this );
@@ -9951,9 +9965,9 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 
 	protected void renderFilterPredicate(FilterPredicate filterPredicate) {
 		// visits each fragment with " and " between them
-		final List<FilterFragmentPredicate> filters = filterPredicate.getFragments();
+		final var filters = filterPredicate.getFragments();
 		for ( int i = 0; i < filters.size(); i++ ) {
-			final FilterFragmentPredicate filter = filters.get( i );
+			final var filter = filters.get( i );
 			visitFilterFragmentPredicate( filter );
 			if ( i + 1 < filters.size() ) {
 				appendSql( " and " );
@@ -9976,7 +9990,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		else {
 			int lastEnd = 0;
 			for ( int p = 0; p < filter.getParameters().size(); p++ ) {
-				final FilterFragmentParameter parameter = filter.getParameters().get( p );
+				final var parameter = filter.getParameters().get( p );
 				lastEnd = processFilterParameter( parameter, sqlFragment, lastEnd );
 			}
 			if ( lastEnd < sqlFragment.length() ) {
@@ -9992,78 +10006,20 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 
 		appendSql( sqlFragment.substring( startPosition, markerStart ) );
 
-		final Object value = parameter.getValue();
-		final JdbcMapping valueMapping = parameter.getValueMapping();
-
-		if ( parameter.getJdbcParameter() != null ) {
-			renderBoundParameter( parameter.getJdbcParameter() );
-		}
-		else if ( value instanceof Iterable<?> iterable
-				&& !valueMapping.getJavaTypeDescriptor().isInstance( value ) ) {
-			processIterableFilterParameterValue( valueMapping, iterable.iterator() );
+		final int parameterListSize = parameter.getParameterListSize();
+		if ( parameterListSize >= 0 ) {
+			for ( int valueIndex = 0; valueIndex < parameterListSize; valueIndex++ ) {
+				if ( valueIndex > 0 ) {
+					appendSql( "," );
+				}
+				renderBoundParameter( new FilterJdbcParameter( parameter, valueIndex ) );
+			}
 		}
 		else {
-			processSingularFilterParameterValue( valueMapping, value );
+			renderBoundParameter( new FilterJdbcParameter( parameter ) );
 		}
 
 		return markerStart + marker.length();
-	}
-
-	private void processSingularFilterParameterValue(JdbcMapping valueMapping, Object value) {
-		renderBoundParameter( new FilterJdbcParameter( valueMapping, value ) );
-	}
-
-	private void processIterableFilterParameterValue(JdbcMapping valueMapping, Iterator<?> iterator) {
-		while ( iterator.hasNext() ) {
-			processSingularFilterParameterValue( valueMapping, iterator.next() );
-			if ( iterator.hasNext() ) {
-				appendSql( "," );
-			}
-		}
-	}
-
-	private static final class FilterJdbcParameter implements JdbcParameter, JdbcParameterBinder {
-		private final JdbcMapping jdbcMapping;
-		private final Object jdbcParameterValue;
-
-		private FilterJdbcParameter(JdbcMapping jdbcMapping, Object jdbcParameterValue) {
-			this.jdbcMapping = jdbcMapping;
-			this.jdbcParameterValue = jdbcParameterValue;
-		}
-
-		@Override
-		public JdbcParameterBinder getParameterBinder() {
-			return this;
-		}
-
-		@Override
-		public void bindParameterValue(
-				PreparedStatement statement,
-				int startPosition,
-				JdbcParameterBindings jdbcParameterBindings,
-				ExecutionContext executionContext) throws SQLException {
-			jdbcMapping.getJdbcValueBinder().bind(
-					statement,
-					jdbcMapping.convertToRelationalValue( jdbcParameterValue ),
-					startPosition,
-					executionContext.getSession()
-			);
-		}
-
-		@Override
-		public JdbcMappingContainer getExpressionType() {
-			return jdbcMapping;
-		}
-
-		@Override
-		public @Nullable Integer getParameterId() {
-			return null;
-		}
-
-		@Override
-		public void accept(SqlAstWalker sqlTreeWalker) {
-			throw new IllegalStateException();
-		}
 	}
 
 	@Override
@@ -10095,7 +10051,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	}
 
 	protected void renderInListPredicate(InListPredicate inListPredicate) {
-		final List<Expression> listExpressions = inListPredicate.getListExpressions();
+		final var listExpressions = inListPredicate.getListExpressions();
 		if ( listExpressions.isEmpty() ) {
 			appendSql( "1=" + ( inListPredicate.isNegated() ? "1" : "0" ) );
 			return;
@@ -10133,7 +10089,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 					}
 					appendSql( " in (" );
 					String separator = NO_SEPARATOR;
-					for ( Expression expression : listExpressions ) {
+					for ( var expression : listExpressions ) {
 						appendSql( separator );
 						renderExpressionsAsSubquery(
 								getSqlTuple( expression ).getExpressions()
@@ -10143,13 +10099,13 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 					appendSql( CLOSE_PARENTHESIS );
 				}
 				else {
-					final ComparisonOperator tupleComparisonOperator = inListPredicate.isNegated() ?
+					final var tupleComparisonOperator = inListPredicate.isNegated() ?
 							ComparisonOperator.NOT_EQUAL :
 							ComparisonOperator.EQUAL;
 					final String expressionJunction = inListPredicate.isNegated() ? " and " : " or ";
 					appendSql( OPEN_PARENTHESIS );
 					String separator = NO_SEPARATOR;
-					for (Expression expression : listExpressions) {
+					for ( var expression : listExpressions ) {
 						appendSql(separator);
 						emulateTupleComparison(
 								lhsTuple.getExpressions(),
@@ -10187,7 +10143,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		appendSql( " in (" );
 		String separator = NO_SEPARATOR;
 
-		final Iterator<Expression> iterator = listExpressions.iterator();
+		final var iterator = listExpressions.iterator();
 		Expression listExpression = null;
 		int clauseItemNumber = 0;
 		for ( int i = 0; i < bindValueCountWithPadding; i++, clauseItemNumber++ ) {
@@ -10210,7 +10166,9 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 
 			// If we encounter an expression that is not a parameter or literal, we reset the inExprLimit and
 			// bindValueMaxCount and just render through the in list expressions as they are without padding/splitting
-			if ( !( listExpression instanceof JdbcParameter || listExpression instanceof SqmParameterInterpretation || listExpression instanceof Literal ) ) {
+			if ( !( listExpression instanceof JdbcParameter
+					|| listExpression instanceof SqmParameterInterpretation
+					|| listExpression instanceof Literal ) ) {
 				inExprLimit = 0;
 				bindValueCountWithPadding = bindValueCount;
 			}
@@ -10237,7 +10195,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		}
 		appendSql( " from (values" );
 		separator = ' ';
-		for ( Expression expression : listExpressions ) {
+		for ( var expression : listExpressions ) {
 			appendSql( separator );
 			appendSql( OPEN_PARENTHESIS );
 			renderCommaSeparated( SqlTupleContainer.getSqlTuple( expression ).getExpressions() );
@@ -10273,8 +10231,8 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			return ceilingPowerOfTwo;
 		}
 		else {
-			int numberOfInClauses = MathHelper.divideRoundingUp( bindValueCount, inExprLimit );
-			int numberOfInClausesWithPadding = MathHelper.ceilingPowerOfTwo( numberOfInClauses );
+			final int numberOfInClauses = MathHelper.divideRoundingUp( bindValueCount, inExprLimit );
+			final int numberOfInClausesWithPadding = MathHelper.ceilingPowerOfTwo( numberOfInClauses );
 			return numberOfInClausesWithPadding * inExprLimit;
 		}
 	}
@@ -10345,10 +10303,9 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			X lhsTuple,
 			SubQueryRelationalRestrictionEmulationRenderer<X> renderer,
 			ComparisonOperator tupleComparisonOperator) {
-		final QueryPart queryPart = selectStatement.getQueryPart();
-		if ( queryPart instanceof QuerySpec querySpec
-				&& queryPart.getFetchClauseExpression() == null
-				&& queryPart.getOffsetClauseExpression() == null ) {
+		if ( selectStatement.getQueryPart() instanceof QuerySpec querySpec
+				&& querySpec.getFetchClauseExpression() == null
+				&& querySpec.getOffsetClauseExpression() == null ) {
 			// We can only emulate the tuple subquery predicate as exists predicate when there are no limit/offsets
 			if ( negated ) {
 				appendSql( "not " );
@@ -10372,7 +10329,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	/// its visitor: the query part is current and row numbering is suspended
 	/// for the duration of `renderer`.
 	private void withSubQueryPart(QueryPart subQuery, Runnable renderer) {
-		final QueryPart queryPartForRowNumbering = this.queryPartForRowNumbering;
+		final var queryPartForRowNumbering = this.queryPartForRowNumbering;
 		final int queryPartForRowNumberingClauseDepth = this.queryPartForRowNumberingClauseDepth;
 		final boolean needsSelectAliases = this.needsSelectAliases;
 		this.queryPartForRowNumbering = null;
@@ -10411,7 +10368,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 							lhsTuple,
 							tupleComparisonOperator
 					);
-					final Predicate havingClauseRestrictions = subQuery.getHavingClauseRestrictions();
+					final var havingClauseRestrictions = subQuery.getHavingClauseRestrictions();
 					if ( havingClauseRestrictions != null ) {
 						appendSql( " and (" );
 						havingClauseRestrictions.accept( this );
@@ -10430,7 +10387,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 							lhsTuple,
 							tupleComparisonOperator
 					);
-					final Predicate whereClauseRestrictions = subQuery.getWhereClauseRestrictions();
+					final var whereClauseRestrictions = subQuery.getWhereClauseRestrictions();
 					if ( whereClauseRestrictions != null ) {
 						appendSql( " and (" );
 						whereClauseRestrictions.accept( this );
@@ -10456,10 +10413,9 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			SelectStatement selectStatement,
 			SqlTuple lhsTuple,
 			ComparisonOperator tupleComparisonOperator) {
-		final QueryPart queryPart = selectStatement.getQueryPart();
-		if ( queryPart instanceof QuerySpec querySpec
-				&& queryPart.getFetchClauseExpression() == null
-				&& queryPart.getOffsetClauseExpression() == null ) {
+		if ( selectStatement.getQueryPart() instanceof QuerySpec querySpec
+				&& querySpec.getFetchClauseExpression() == null
+				&& querySpec.getOffsetClauseExpression() == null ) {
 			// We can only emulate the tuple subquery predicate comparing against the top element when there are no limit/offsets
 			lhsTuple.accept( this );
 			appendSql( tupleComparisonOperator.sqlText() );
@@ -10485,7 +10441,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			visitHavingClause( subQuery );
 
 			appendSql( " order by " );
-			final List<SqlSelection> sqlSelections = subQuery.getSelectClause().getSqlSelections();
+			final var sqlSelections = subQuery.getSelectClause().getSqlSelections();
 			final String order;
 			if ( tupleComparisonOperator == ComparisonOperator.LESS_THAN
 					|| tupleComparisonOperator == ComparisonOperator.LESS_THAN_OR_EQUAL ) {
@@ -10538,9 +10494,9 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			return;
 		}
 
-		final Junction.Nature nature = junction.getNature();
+		final var nature = junction.getNature();
 		final String separator = nature == Junction.Nature.CONJUNCTION ? " and " : " or ";
-		final List<Predicate> predicates = junction.getPredicates();
+		final var predicates = junction.getPredicates();
 		visitJunctionPredicate( nature, predicates.get( 0 ) );
 		for ( int i = 1; i < predicates.size(); i++ ) {
 			appendSql( separator );
@@ -10581,8 +10537,8 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			renderLikePredicate( likePredicate );
 		}
 		else {
-			final var caseInsensitiveLikeOperator = dialect.getPredicateSupport()
-					.getCaseInsensitiveLikeOperator();
+			final var caseInsensitiveLikeOperator =
+					dialect.getPredicateSupport().getCaseInsensitiveLikeOperator();
 			if ( caseInsensitiveLikeOperator.isPresent() ) {
 				likePredicate.getMatchExpression().accept( this );
 				if ( likePredicate.isNegated() ) {
@@ -10715,7 +10671,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	}
 
 	protected void renderNullnessPredicate(NullnessPredicate nullnessPredicate) {
-		final Expression expression = nullnessPredicate.getExpression();
+		final var expression = nullnessPredicate.getExpression();
 		final String predicateValue = nullnessPredicate.isNegated() ? " is not null" : " is null";
 		final SqlTuple tuple;
 		if ( ( tuple = getSqlTuple( expression ) ) != null ) {
@@ -10725,7 +10681,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			if ( nullnessPredicate.isNegated()
 					&& expression.getExpressionType() instanceof AttributeMapping ) {
 				appendSql( '(' );
-				for ( Expression exp : tuple.getExpressions() ) {
+				for ( var exp : tuple.getExpressions() ) {
 					appendSql( separator );
 					exp.accept( this );
 					appendSql( predicateValue );
@@ -10736,7 +10692,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			// For the is null check, and also for tuples in SQL in general,
 			// the semantics is that all sub-parts must match the predicate
 			else {
-				for ( Expression exp : tuple.getExpressions() ) {
+				for ( var exp : tuple.getExpressions() ) {
 					appendSql( separator );
 					exp.accept( this );
 					appendSql( predicateValue );
@@ -10803,7 +10759,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		final SqlTuple lhsTuple;
 		final SqlTuple rhsTuple;
 		if ( ( lhsTuple = getSqlTuple( comparisonPredicate.getLeftHandExpression() ) ) != null ) {
-			final Expression rhsExpression = comparisonPredicate.getRightHandExpression();
+			final var rhsExpression = comparisonPredicate.getRightHandExpression();
 			final boolean all;
 			final SelectStatement subquery;
 
@@ -10825,7 +10781,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 				all = false;
 			}
 
-			final ComparisonOperator operator = comparisonPredicate.getOperator();
+			final var operator = comparisonPredicate.getOperator();
 			if ( lhsTuple.getExpressions().size() == 1 ) {
 				// Special case for tuples with arity 1 as any DBMS supports scalar IN predicates
 				if ( subquery == null && (rhsTuple = getSqlTuple(
@@ -10906,7 +10862,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			}
 		}
 		else if ( ( rhsTuple = getSqlTuple( comparisonPredicate.getRightHandExpression() ) ) != null ) {
-			final Expression lhsExpression = comparisonPredicate.getLeftHandExpression();
+			final var lhsExpression = comparisonPredicate.getLeftHandExpression();
 
 			if ( lhsExpression instanceof SqlTupleContainer
 					|| lhsExpression instanceof SelectStatement selectStatement
@@ -10992,7 +10948,8 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	public final void visitStandardTableInsert(TableInsertStandard tableInsert) {
 		clauseStack.push( Clause.INSERT );
 		try {
-			if ( tableInsert.getNumberOfReturningColumns() > 0 && renderLegacyReturningInsert( tableInsert ) ) {
+			if ( tableInsert.getNumberOfReturningColumns() > 0
+					&& renderLegacyReturningInsert( tableInsert ) ) {
 				return;
 			}
 			renderReturningMutation(
@@ -11591,7 +11548,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	protected void renderColumnWriteFragment(ColumnWriteFragment columnWriteFragment) {
 		// if there are no parameters or if we are using the standard parameter renderer
 		//		- the rendering is pretty simple
-		if ( CollectionHelper.isEmpty( columnWriteFragment.getParameters() )
+		if ( isEmpty( columnWriteFragment.getParameters() )
 				|| ParameterMarkerStrategyStandard.isStandardRenderer( parameterMarkerStrategy ) ) {
 			simpleColumnWriteFragmentRendering( columnWriteFragment );
 			return;
@@ -11601,7 +11558,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		final String sqlFragment = columnWriteFragment.getFragment();
 		int lastEnd = 0;
 
-		for ( ColumnValueParameter parameter : columnWriteFragment.getParameters() ) {
+		for ( var parameter : columnWriteFragment.getParameters() ) {
 			final int markerStart = sqlFragment.indexOf( '?', lastEnd );
 
 			// append the part of the fragment from the last-end position (start of string for first pass)

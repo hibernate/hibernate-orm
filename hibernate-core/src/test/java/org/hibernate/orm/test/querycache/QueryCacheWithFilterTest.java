@@ -1,6 +1,8 @@
 package org.hibernate.orm.test.querycache;
 
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.function.Supplier;
 
 import org.hibernate.annotations.Filter;
 import org.hibernate.annotations.FilterDef;
@@ -104,11 +106,88 @@ public class QueryCacheWithFilterTest {
 		assertThat( resultList ).hasSize( expectedResults );
 	}
 
+	@Test
+	void testQueryCacheListFilterParams(SessionFactoryScope scope) {
+		scope.getSessionFactory().getCache().evictQueryRegions();
+		var statistics = scope.getSessionFactory().getStatistics();
+		statistics.clear();
+
+		scope.inTransaction( session -> {
+			session.enableFilter( "personNames" ).setParameterList( "names", List.of( "John", "Jack" ) );
+			executeQuery( session, 1 );
+		} );
+		scope.inTransaction( session -> {
+			session.enableFilter( "personNames" ).setParameterList( "names", List.of( "Jane", "Jack" ) );
+			executeQuery( session, 0 );
+		} );
+		scope.inTransaction( session -> {
+			session.enableFilter( "personNames" )
+					.setParameterList( "names", new LinkedHashSet<>( List.of( "John", "Jack" ) ) );
+			executeQuery( session, 1 );
+		} );
+
+		assertThat( statistics.getQueryCacheHitCount() ).isEqualTo( 1 );
+		assertThat( statistics.getQueryCacheMissCount() ).isEqualTo( 2 );
+	}
+
+	@Test
+	void testQueryCacheNullFilterParam(SessionFactoryScope scope) {
+		scope.getSessionFactory().getCache().evictQueryRegions();
+		var statistics = scope.getSessionFactory().getStatistics();
+		statistics.clear();
+
+		scope.inTransaction( session -> {
+			session.enableFilter( "personName" ).setParameter( "name", null );
+			executeQuery( session, 0 );
+		} );
+		scope.inTransaction( session -> {
+			session.enableFilter( "personName" ).setParameter( "name", "John" );
+			executeQuery( session, 1 );
+		} );
+		scope.inTransaction( session -> {
+			session.enableFilter( "personName" ).setParameter( "name", null );
+			executeQuery( session, 0 );
+		} );
+
+		assertThat( statistics.getQueryCacheHitCount() ).isEqualTo( 1 );
+		assertThat( statistics.getQueryCacheMissCount() ).isEqualTo( 2 );
+	}
+
+	@Test
+	void testQueryCacheResolvedFilterParam(SessionFactoryScope scope) {
+		scope.getSessionFactory().getCache().evictQueryRegions();
+		var statistics = scope.getSessionFactory().getStatistics();
+		statistics.clear();
+
+		try {
+			for ( var name : List.of( "John", "Jack", "John" ) ) {
+				NameResolver.VALUE.set( name );
+				scope.inTransaction( session -> {
+					session.enableFilter( "resolvedPersonName" );
+					executeQuery( session, name.equals( "John" ) ? 1 : 0 );
+				} );
+			}
+		}
+		finally {
+			NameResolver.VALUE.remove();
+		}
+
+		assertThat( statistics.getQueryCacheHitCount() ).isEqualTo( 1 );
+		assertThat( statistics.getQueryCacheMissCount() ).isEqualTo( 2 );
+	}
+
 	@Entity( name = "Person" )
 	@FilterDef( name = "personName", parameters = @ParamDef( name = "name", type = String.class ) )
 	@Filter( name = "personName", condition = "name = :name" )
 	@FilterDef( name = "personName2", parameters = @ParamDef( name = "name", type = String.class ) )
 	@Filter( name = "personName2", condition = "name = :name" )
+	@FilterDef(name = "personNames", parameters = @ParamDef(name = "names", type = String.class))
+	@Filter(name = "personNames", condition = "name in (:names)")
+	@FilterDef(
+			name = "resolvedPersonName",
+			parameters = @ParamDef(name = "name", type = String.class, resolver = NameResolver.class)
+	)
+	@Filter(name = "resolvedPersonName", condition = "name = :name")
 	public static class Person {
 		@Id
 		@GeneratedValue
@@ -129,6 +208,15 @@ public class QueryCacheWithFilterTest {
 
 		public String getName() {
 			return name;
+		}
+	}
+
+	public static class NameResolver implements Supplier<String> {
+		static final ThreadLocal<String> VALUE = new ThreadLocal<>();
+
+		@Override
+		public String get() {
+			return VALUE.get();
 		}
 	}
 }

@@ -1,10 +1,10 @@
 package org.hibernate.query.sqm.sql.internal;
 
-import java.sql.PreparedStatement;
-import java.sql.SQLException;
+import jakarta.annotation.Nonnull;
 
 import org.hibernate.Internal;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
+import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.generator.BeforeExecutionGenerator;
 import org.hibernate.generator.Generator;
 import org.hibernate.id.BulkInsertionCapableIdentifierGenerator;
@@ -17,9 +17,7 @@ import org.hibernate.sql.ast.spi.query.expression.SelfRenderingSqlFragmentExpres
 import org.hibernate.sql.ast.spi.query.insert.Values;
 import org.hibernate.sql.ast.spi.query.select.QuerySpec;
 import org.hibernate.sql.ast.spi.query.select.SqlSelection;
-import org.hibernate.sql.exec.internal.AbstractJdbcParameter;
-import org.hibernate.sql.exec.spi.ExecutionContext;
-import org.hibernate.sql.exec.spi.JdbcParameterBindings;
+import org.hibernate.sql.exec.spi.SessionJdbcParameter;
 import org.hibernate.sql.results.internal.SqlSelectionImpl;
 
 import static org.hibernate.generator.EventType.INSERT;
@@ -120,28 +118,20 @@ public final class AdditionalInsertValues {
 				&& !( identifierSelection.getExpression() instanceof SelfRenderingSqlFragmentExpression );
 	}
 
-	private static class IdGeneratorParameter extends AbstractJdbcParameter {
+	private static class IdGeneratorParameter extends SessionJdbcParameter {
 		private final BeforeExecutionGenerator generator;
 
 		private IdGeneratorParameter(
 				BasicEntityIdentifierMapping identifierMapping,
-				BeforeExecutionGenerator generator) {
-			super( identifierMapping.getJdbcMapping() );
+				BeforeExecutionGenerator generator
+		) {
+			super( identifierMapping );
 			this.generator = generator;
 		}
 
 		@Override
-		public void bindParameterValue(
-				PreparedStatement statement,
-				int startPosition,
-				JdbcParameterBindings jdbcParamBindings,
-				ExecutionContext executionContext) throws SQLException {
-			getJdbcMapping().getJdbcValueBinder().bind(
-					statement,
-					generator.generate( executionContext.getSession(), null, null, INSERT ),
-					startPosition,
-					executionContext.getSession()
-			);
+		protected Object getSessionValue(@Nonnull SharedSessionContractImplementor session) {
+			return generator.generate( session, null, null, INSERT );
 		}
 	}
 }

@@ -30,6 +30,9 @@ import org.hibernate.persister.state.internal.TemporalStateManagement;
 import org.hibernate.temporal.spi.ChangesetCoordinator;
 import org.hibernate.temporal.TemporalTableStrategy;
 
+import jakarta.annotation.Nonnull;
+import jakarta.annotation.Nullable;
+
 import static org.hibernate.cfg.StateManagementSettings.TEMPORAL_TABLE_STRATEGY;
 import static org.hibernate.temporal.TemporalTableStrategy.AUTO;
 import static org.hibernate.temporal.TemporalTableStrategy.NATIVE;
@@ -46,12 +49,12 @@ public class TemporalHelper {
 	public static final String ROW_END = "rowEnd";
 
 	public static void bindTemporalColumns(
-			Temporal temporal,
-			Stateful target,
-			Table table,
-			Temporal.HistoryTable historyTable,
-			Temporal.HistoryPartitioning historyPartitioning,
-			MetadataBuildingContext context) {
+			@Nonnull Temporal temporal,
+			@Nonnull Stateful target,
+			@Nonnull Table table,
+			@Nullable Temporal.HistoryTable historyTable,
+			@Nullable Temporal.HistoryPartitioning historyPartitioning,
+			@Nonnull MetadataBuildingContext context) {
 		final var collector = context.getMetadataCollector();
 		final boolean partitioned = historyPartitioning != null;
 		final String currentPartitionName =
@@ -108,11 +111,13 @@ public class TemporalHelper {
 	}
 
 	static void enableTemporal(
-			Stateful model,
-			TemporalTableStrategy temporalTableStrategy,
-			Column rowStartColumn, Column rowEndColumn,
-			Table temporalTable, boolean partitioned,
-			Dialect dialect) {
+			@Nonnull Stateful model,
+			@Nonnull TemporalTableStrategy temporalTableStrategy,
+			@Nonnull Column rowStartColumn,
+			@Nonnull Column rowEndColumn,
+			@Nonnull Table temporalTable,
+			boolean partitioned,
+			@Nonnull Dialect dialect) {
 		model.addAuxiliaryColumn( ROW_START, rowStartColumn );
 		model.addAuxiliaryColumn( ROW_END, rowEndColumn );
 		model.setAuxiliaryTable( temporalTable );
@@ -130,20 +135,25 @@ public class TemporalHelper {
 				.suppressesTemporalTablePrimaryKeys( partitioned ) );
 	}
 
-	private static Class<?> getChangesetIdType(MetadataBuildingContext context) {
+	@Nonnull
+	private static Class<?> getChangesetIdType(@Nonnull MetadataBuildingContext context) {
 		return context.getBootstrapContext().getServiceRegistry()
 				.requireService( ChangesetCoordinator.class )
 				.getIdentifierType();
 	}
 
+	@Nonnull
 	private static String inferredPartitionName(
-			String partitionName, String suffix, Table table, InFlightMetadataCollector collector) {
+			@Nullable String partitionName,
+			@Nonnull String suffix,
+			@Nonnull Table table,
+			@Nonnull InFlightMetadataCollector collector) {
 		return partitionName == null || partitionName.isBlank()
 				? collector.getLogicalTableName( table ) + '_' + suffix
 				: partitionName;
 	}
 
-	private static void addSecondPass(Stateful target, MetadataBuildingContext context) {
+	private static void addSecondPass(@Nonnull Stateful target, @Nonnull MetadataBuildingContext context) {
 		if ( context.getTemporalTableStrategy() == TemporalTableStrategy.HISTORY_TABLE ) {
 			context.getMetadataCollector().addSecondPass( (OptionalDeterminationSecondPass) ignored -> {
 				copyTableColumns( target.getMainTable(), target.getAuxiliaryTable() );
@@ -153,20 +163,30 @@ public class TemporalHelper {
 		}
 	}
 
-	static void bindSubclassHistoryTables(RootClass rootClass, MetadataBuildingContext context) {
+	static void bindSubclassHistoryTables(@Nonnull RootClass rootClass, @Nonnull MetadataBuildingContext context) {
 		for ( var subclass : rootClass.getSubclasses() ) {
 			bindSubclassHistoryTable( rootClass, subclass, context );
 		}
 	}
 
 	private static void bindSubclassHistoryTable(
-			RootClass rootClass, Subclass subclass, MetadataBuildingContext context) {
+			@Nonnull RootClass rootClass,
+			@Nonnull Subclass subclass,
+			@Nonnull MetadataBuildingContext context) {
 		final var modelsContext = context.getBootstrapContext().getModelsContext();
-		final var classDetails = subclass.getClassName() == null ? null
-				: modelsContext.getClassDetailsRegistry().getClassDetails( subclass.getClassName() );
-		final var historyTable = createHistoryTable( subclass.getTable(),
-				classDetails == null ? null : classDetails.getDirectAnnotationUsage( Temporal.HistoryTable.class ),
-				context );
+		final var classDetails =
+				subclass.getClassName() == null
+						? null
+						: modelsContext.getClassDetailsRegistry()
+								.getClassDetails( subclass.getClassName() );
+		final var historyTable =
+				createHistoryTable(
+						subclass.getTable(),
+						classDetails == null
+								? null
+								: classDetails.getDirectAnnotationUsage( Temporal.HistoryTable.class ),
+						context
+				);
 		final var startingColumn = rootClass.getAuxiliaryColumn( ROW_START ).clone();
 		final var endingColumn = rootClass.getAuxiliaryColumn( ROW_END ).clone();
 		historyTable.addColumn( startingColumn );
@@ -179,10 +199,11 @@ public class TemporalHelper {
 				context.getMetadataCollector().getDatabase().getDialect() );
 	}
 
+	@Nonnull
 	private static Table createHistoryTable(
-			Table table,
-			Temporal.HistoryTable temporalHistoryTable,
-			MetadataBuildingContext context) {
+			@Nonnull Table table,
+			@Nullable Temporal.HistoryTable temporalHistoryTable,
+			@Nonnull MetadataBuildingContext context) {
 		final var collector = context.getMetadataCollector();
 		final String explicitHistoryTableName =
 				temporalHistoryTable == null ? null : temporalHistoryTable.name();
@@ -209,13 +230,13 @@ public class TemporalHelper {
 		return historyTable;
 	}
 
-	private static void copyTableColumns(Table sourceTable, Table targetTable) {
+	private static void copyTableColumns(@Nonnull Table sourceTable, @Nonnull Table targetTable) {
 		for ( var column : sourceTable.getColumns() ) {
 			copyColumn( targetTable, column );
 		}
 	}
 
-	private static void copyColumn(Table targetTable, Column column) {
+	private static void copyColumn(@Nonnull Table targetTable, @Nonnull Column column) {
 		final var targetColumn = targetTable.getColumn( column );
 		if ( targetColumn == null ) {
 			final var columnCopy = column.clone();
@@ -228,8 +249,8 @@ public class TemporalHelper {
 	}
 
 	private static void createHistoryTablePrimaryKey(
-			Stateful target,
-			Dialect dialect) {
+			@Nonnull Stateful target,
+			@Nonnull Dialect dialect) {
 		final var historyTable = target.getAuxiliaryTable();
 		final var startingColumn = target.getAuxiliaryColumn( ROW_START );
 		if ( target instanceof RootClass rootClass ) {
@@ -253,7 +274,10 @@ public class TemporalHelper {
 	}
 
 	private static void createEntityHistoryPrimaryKey(
-			PersistentClass entity, Table historyTable, Column startingColumn, Dialect dialect) {
+			@Nonnull PersistentClass entity,
+			@Nonnull Table historyTable,
+			@Nonnull Column startingColumn,
+			@Nonnull Dialect dialect) {
 		final var primaryKey = new PrimaryKey( historyTable );
 		addColumnsByName( primaryKey, historyTable, entity.getKey().getColumns() );
 		if ( dialect.addPartitionKeyToPrimaryKey() ) {
@@ -277,7 +301,10 @@ public class TemporalHelper {
 		}
 	}
 
-	private static void addColumnsByName(PrimaryKey primaryKey, Table table, List<Column> columns) {
+	private static void addColumnsByName(
+			@Nonnull PrimaryKey primaryKey,
+			@Nonnull Table table,
+			@Nonnull List<Column> columns) {
 		for ( var column : columns ) {
 			final var historyColumn = table.getColumn( column );
 			if ( historyColumn != null
@@ -288,14 +315,14 @@ public class TemporalHelper {
 	}
 
 	private static void addExtraDeclarationsAndOptions(
-			Table table,
-			Column startingColumn, Column rowEndColumn,
+			@Nonnull Table table,
+			@Nonnull Column startingColumn,
+			@Nonnull Column rowEndColumn,
 			boolean partitioned,
-			String currentPartitionName,
-			String historyPartitionName,
-			MetadataBuildingContext context) {
+			@Nullable String currentPartitionName,
+			@Nullable String historyPartitionName,
+			@Nonnull MetadataBuildingContext context) {
 		final var dialect = context.getMetadataCollector().getDatabase().getDialect();
-		final var strategy = context.getTemporalTableStrategy();
 		final var temporalTableSupport = dialect.getTemporalTableSupport();
 		final var request = temporalTableDdlRequest(
 				table,
@@ -304,7 +331,7 @@ public class TemporalHelper {
 				partitioned,
 				currentPartitionName,
 				historyPartitionName,
-				strategy,
+				context.getTemporalTableStrategy(),
 				dialect
 		);
 		table.setExtraDeclarations( temporalTableSupport.getExtraTemporalTableDeclarations( request ) );
@@ -313,13 +340,13 @@ public class TemporalHelper {
 	}
 
 	private static void addAuxiliaryObjects(
-			Table table,
-			Column rowStartColumn,
-			Column rowEndColumn,
+			@Nonnull Table table,
+			@Nonnull Column rowStartColumn,
+			@Nonnull Column rowEndColumn,
 			boolean partitioned,
-			String currentPartitionName,
-			String historyPartitionName,
-			MetadataBuildingContext context) {
+			@Nullable String currentPartitionName,
+			@Nullable String historyPartitionName,
+			@Nonnull MetadataBuildingContext context) {
 		final var database = context.getMetadataCollector().getDatabase();
 		final var dialect = database.getDialect();
 		final var request = temporalTableDdlRequest(
@@ -344,24 +371,26 @@ public class TemporalHelper {
 		}
 	}
 
+	@Nonnull
 	static String temporalAuxiliaryExportIdentifier(
-			TemporalTableDdlRequest request,
-			TemporalTableAuxiliaryObject descriptor) {
+			@Nonnull TemporalTableDdlRequest request,
+			@Nonnull TemporalTableAuxiliaryObject descriptor) {
 		return switch ( descriptor.scope() ) {
 			case DATABASE -> descriptor.exportIdentifier();
 			case TABLE -> request.tableName() + ':' + descriptor.exportIdentifier();
 		};
 	}
 
+	@Nonnull
 	private static TemporalTableDdlRequest temporalTableDdlRequest(
-			Table table,
-			Column rowStartColumn,
-			Column rowEndColumn,
+			@Nonnull Table table,
+			@Nonnull Column rowStartColumn,
+			@Nonnull Column rowEndColumn,
 			boolean partitioned,
-			String currentPartitionName,
-			String historyPartitionName,
-			TemporalTableStrategy strategy,
-			Dialect dialect) {
+			@Nullable String currentPartitionName,
+			@Nullable String historyPartitionName,
+			@Nonnull TemporalTableStrategy strategy,
+			@Nonnull Dialect dialect) {
 		return new TemporalTableDdlRequest(
 				strategy,
 				table.getQuotedName( dialect ),
@@ -373,16 +402,20 @@ public class TemporalHelper {
 		);
 	}
 
-	private static String renderPartitionName(String partitionName, Dialect dialect) {
-		return partitionName == null ? null : Identifier.toIdentifier( partitionName ).render( dialect );
+	@Nullable
+	private static String renderPartitionName(@Nullable String partitionName, @Nonnull Dialect dialect) {
+		return partitionName == null
+				? null
+				: Identifier.toIdentifier( partitionName ).render( dialect );
 	}
 
+	@Nonnull
 	private static Column createTemporalColumn(
-			String columnName,
-			Table table,
+			@Nonnull String columnName,
+			@Nonnull Table table,
 			boolean nullable,
-			Integer temporalPrecision,
-			MetadataBuildingContext context) {
+			@Nullable Integer temporalPrecision,
+			@Nonnull MetadataBuildingContext context) {
 		final var database = context.getMetadataCollector().getDatabase();
 		final var basicValue = new BasicValue( context, table );
 		// Defer changeset ID type resolution to BasicValue resolution time,
@@ -407,10 +440,10 @@ public class TemporalHelper {
 	}
 
 	private static void setTemporalColumnType(
-			Integer temporalPrecision,
-			Column column,
-			Database database,
-			Class<?> changesetIdJavaType) {
+			@Nullable Integer temporalPrecision,
+			@Nonnull Column column,
+			@Nonnull Database database,
+			@Nonnull Class<?> changesetIdJavaType) {
 		if ( temporalPrecision != null ) {
 			column.setTemporalPrecision( temporalPrecision );
 		}
@@ -422,10 +455,10 @@ public class TemporalHelper {
 	}
 
 	private static void setTemporalColumnName(
-			String name,
-			Column column,
-			Database database,
-			PhysicalNamingStrategy physicalNamingStrategy) {
+			@Nonnull String name,
+			@Nonnull Column column,
+			@Nonnull Database database,
+			@Nonnull PhysicalNamingStrategy physicalNamingStrategy) {
 		final Identifier physicalColumnName =
 				physicalNamingStrategy.toPhysicalColumnName(
 						database.toIdentifier( name ),
@@ -435,10 +468,10 @@ public class TemporalHelper {
 	}
 
 	private static void addTemporalCheckConstraint(
-			Table table,
-			Column rowStartColumn,
-			Column rowEndColumn,
-			MetadataBuildingContext context) {
+			@Nonnull Table table,
+			@Nonnull Column rowStartColumn,
+			@Nonnull Column rowEndColumn,
+			@Nonnull MetadataBuildingContext context) {
 		final var dialect = context.getMetadataCollector().getDatabase().getDialect();
 		if ( dialect.getTemporalTableSupport()
 				.createTemporalTableCheckConstraint( context.getTemporalTableStrategy() ) ) {
@@ -449,15 +482,17 @@ public class TemporalHelper {
 	}
 
 	private static void handleTemporalColumnGeneration(
-			Column rowStartColumn, Column rowEndColumn,
-			MetadataBuildingContext context) {
+			@Nonnull Column rowStartColumn,
+			@Nonnull Column rowEndColumn,
+			@Nonnull MetadataBuildingContext context) {
 		if ( context.getTemporalTableStrategy() == NATIVE ) {
 			rowStartColumn.setGeneratedAs( "row start" );
 			rowEndColumn.setGeneratedAs( "row end" );
 		}
 	}
 
-	private static String appendOption(String existing, String option) {
+	@Nullable
+	private static String appendOption(@Nullable String existing, @Nullable String option) {
 		if ( existing == null || existing.isBlank() ) {
 			return option;
 		}
@@ -469,8 +504,9 @@ public class TemporalHelper {
 		}
 	}
 
+	@Nonnull
 	public static TemporalTableStrategy determineTemporalTableStrategy(
-			Map<String, Object> configurationSettings) {
+			@Nonnull Map<String, Object> configurationSettings) {
 		final Object setting = configurationSettings.get( TEMPORAL_TABLE_STRATEGY );
 		if ( setting instanceof TemporalTableStrategy temporalTableStrategy ) {
 			return temporalTableStrategy;

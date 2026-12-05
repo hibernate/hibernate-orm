@@ -4,13 +4,19 @@ import jakarta.annotation.Nullable;
 
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
 import org.hibernate.LockOptions;
+import org.hibernate.engine.spi.LoadQueryInfluencers;
+import org.hibernate.internal.FilterImpl;
 import org.hibernate.query.spi.QueryInterpretationCache;
 import org.hibernate.query.sqm.spi.InterpretationsKeySource;
 import org.hibernate.query.sqm.tree.spi.SqmStatement;
+
+import static org.hibernate.persister.filter.internal.FilterHelper.getParameterListSize;
 
 
 /**
@@ -25,23 +31,52 @@ public final class SqmInterpretationsKey implements QueryInterpretationCache.Key
 	public static SqmInterpretationsKey createInterpretationsKey(InterpretationsKeySource keySource, LockOptions lockOptions) {
 		if ( isCacheable ( keySource ) ) {
 			final Object query = keySource.getQueryStringCacheKey();
+			final var influencers = keySource.getLoadQueryInfluencers();
+			final var filterParameterListSizes = filterParameterListSizes( influencers );
+			final int queryHashCode =
+					query instanceof SqmStatement<?> statement
+							? statement.cacheHashCode()
+							: query.hashCode();
 			return new SqmInterpretationsKey(
 					query,
 					keySource.unnamedParameterIndices(),
-					query instanceof SqmStatement<?> statement ? statement.cacheHashCode() : query.hashCode(),
+					31 * queryHashCode + filterParameterListSizes.hashCode(),
 					keySource.getResultType(),
 					keySource.getQueryOptions().hasLimit(),
 					keySource.getQueryOptions().getTupleTransformer() != null,
 					lockOptions,
-					memoryEfficientDefensiveSetCopy( keySource.getLoadQueryInfluencers().getEnabledFetchProfileNames() ),
-					keySource.getLoadQueryInfluencers().getTemporalIdentifier() != null,
-					keySource.getLoadQueryInfluencers().isAllRevisions(),
-					keySource.getLoadQueryInfluencers().isAllChangesetsSession()
+					memoryEfficientDefensiveSetCopy( influencers.getEnabledFetchProfileNames() ),
+					filterParameterListSizes,
+					influencers.getTemporalIdentifier() != null,
+					influencers.isAllRevisions(),
+					influencers.isAllChangesetsSession()
 			);
 		}
 		else {
 			return null;
 		}
+	}
+
+	private static Map<String, Map<String, Integer>> filterParameterListSizes(LoadQueryInfluencers influencers) {
+		if ( !influencers.hasEnabledFilters() ) {
+			return Map.of();
+		}
+		final var filterSizes = new HashMap<String, Map<String, Integer>>();
+		for ( var filter : influencers.getEnabledFilters().values() ) {
+			final var definition = ((FilterImpl) filter).getFilterDefinition();
+			final var parameterSizes = new HashMap<String, Integer>();
+			for ( var parameterName : definition.getParameterNames() ) {
+				final var value = filter.getParameterValue( parameterName );
+				final int size = getParameterListSize( value, definition.getParameterJdbcMapping( parameterName ) );
+				if ( size >= 0 ) {
+					parameterSizes.put( parameterName, size );
+				}
+			}
+			// An empty map still records the enabled filter, including filters without parameters.
+			// An absent parameter is scalar, distinct from an expanded list of one element.
+			filterSizes.put( filter.getName(), Map.copyOf( parameterSizes ) );
+		}
+		return Map.copyOf( filterSizes );
 	}
 
 	private static Collection<String> memoryEfficientDefensiveSetCopy(final Set<String> set) {
@@ -69,8 +104,6 @@ public final class SqmInterpretationsKey implements QueryInterpretationCache.Key
 		// parameters are part of the query string; with Criteria, they're not.
 		return keySource.isQueryPlanCacheable()
 			&& keySource.getQueryOptions().isLimitInMemoryEnabled() != Boolean.TRUE
-				// At the moment we cannot cache query plan if there is filter enabled.
-			&& !keySource.getLoadQueryInfluencers().hasEnabledFilters()
 				// At the moment we cannot cache query plan if it has an entity graph
 			&& keySource.getQueryOptions().getAppliedGraph().getSemantic() == null
 				// todo (6.0) : this one may be ok because of how I implemented multi-valued param handling
@@ -100,6 +133,7 @@ public final class SqmInterpretationsKey implements QueryInterpretationCache.Key
 	private final boolean hasTupleTransformer;
 	private final LockOptions lockOptions;
 	private final Collection<String> enabledFetchProfiles;
+	private final Map<String, Map<String, Integer>> filterParameterListSizes;
 	private final boolean historical;
 	// an all-revisions query reads every revision, so it needs its own plan
 	private final boolean allRevisions;
@@ -116,9 +150,11 @@ public final class SqmInterpretationsKey implements QueryInterpretationCache.Key
 			boolean hasTupleTransformer,
 			LockOptions lockOptions,
 			Collection<String> enabledFetchProfiles,
+			Map<String, Map<String, Integer>> filterParameterListSizes,
 			boolean historical,
 			boolean allRevisions,
-			boolean allChangesetsSession) {
+			boolean allChangesetsSession
+	) {
 		this.historical = historical;
 		this.allRevisions = allRevisions;
 		this.allChangesetsSession = allChangesetsSession;
@@ -131,6 +167,7 @@ public final class SqmInterpretationsKey implements QueryInterpretationCache.Key
 		this.hasTupleTransformer = hasTupleTransformer;
 		this.lockOptions = lockOptions;
 		this.enabledFetchProfiles = enabledFetchProfiles;
+		this.filterParameterListSizes = filterParameterListSizes;
 	}
 
 	@Override
@@ -145,6 +182,7 @@ public final class SqmInterpretationsKey implements QueryInterpretationCache.Key
 				// Since lock options might be mutable, we need a copy for the cache key
 				lockOptions.makeDefensiveCopy(),
 				enabledFetchProfiles,
+				filterParameterListSizes,
 				historical,
 				allRevisions,
 				allChangesetsSession
@@ -174,6 +212,7 @@ public final class SqmInterpretationsKey implements QueryInterpretationCache.Key
 			&& this.hasTupleTransformer == that.hasTupleTransformer
 			&& Objects.equals( this.lockOptions, that.lockOptions )
 			&& Objects.equals( this.enabledFetchProfiles, that.enabledFetchProfiles )
+			&& this.filterParameterListSizes.equals( that.filterParameterListSizes )
 			&& this.historical == that.historical
 			&& this.allRevisions == that.allRevisions
 			&& this.allChangesetsSession == that.allChangesetsSession;

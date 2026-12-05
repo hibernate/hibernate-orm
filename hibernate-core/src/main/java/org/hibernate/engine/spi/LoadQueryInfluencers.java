@@ -1,6 +1,7 @@
 package org.hibernate.engine.spi;
 
 import java.io.Serializable;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
@@ -14,7 +15,9 @@ import jakarta.persistence.FetchType;
 import org.hibernate.FetchMethod;
 import org.hibernate.Filter;
 import org.hibernate.Internal;
+import org.hibernate.Session;
 import org.hibernate.SessionCreationOption;
+import org.hibernate.StatelessSession;
 import org.hibernate.UnknownProfileException;
 import org.hibernate.audit.AuditLog;
 import org.hibernate.graph.GraphSemantic;
@@ -32,6 +35,7 @@ import jakarta.annotation.Nullable;
 
 import static java.util.Collections.emptyMap;
 import static java.util.Collections.emptySet;
+import static java.util.Collections.unmodifiableList;
 import static java.util.Collections.unmodifiableSet;
 import static org.hibernate.engine.FetchStyle.SUBSELECT;
 import static org.hibernate.graph.spi.GraphHelper.appliesTo;
@@ -73,7 +77,7 @@ public class LoadQueryInfluencers implements Serializable {
 	private final EffectiveEntityGraph effectiveEntityGraph;
 
 	@Nullable
-	private final List<Object> customOptions;
+	private List<Object> customOptions;
 
 	@Nullable
 	private Boolean readOnly;
@@ -101,7 +105,7 @@ public class LoadQueryInfluencers implements Serializable {
 		allChangesetsSession = temporalIdentifier == AuditLog.ALL_CHANGESETS;
 
 		final var customOptions = options.getCustomOptions();
-		this.customOptions = customOptions.isEmpty() ? null : List.copyOf( customOptions );
+		this.customOptions = customOptions.isEmpty() ? null : new ArrayList<>( customOptions );
 
 		for ( var filterDefinition : sessionFactory.getAutoEnabledFilters() ) {
 			final var filter = new FilterImpl( filterDefinition );
@@ -138,9 +142,10 @@ public class LoadQueryInfluencers implements Serializable {
 	}
 
 	/**
-	 * The {@linkplain jakarta.persistence.EntityManager.CreationOption creation
-	 * option} of the given type which was specified when the session was
-	 * created, but which is not interpreted by Hibernate itself, or
+	 * The custom option of the given type which was specified when the session
+	 * was created or added later via {@link Session#addOption},
+	 * or {@link StatelessSession#addOption}, but which is not
+	 * interpreted by Hibernate itself, or
 	 * {@code null} if there is no such option. Such options may be used to
 	 * pass information to extensions, for example, to a custom
 	 * {@linkplain org.hibernate.persister.state.spi.StateManagement state
@@ -160,6 +165,31 @@ public class LoadQueryInfluencers implements Serializable {
 			}
 		}
 		return null;
+	}
+
+	/**
+	 * Add a custom option, replacing any existing option of the same concrete type.
+	 *
+	 * @see #getCustomOption(Class)
+	 * @since 8.1
+	 */
+	public void addCustomOption(@Nonnull Object option) {
+		if ( customOptions == null ) {
+			customOptions = new ArrayList<>();
+		}
+		customOptions.removeIf( existing -> existing.getClass() == option.getClass() );
+		customOptions.add( option );
+	}
+
+	/**
+	 * An unmodifiable view of the custom options of this session.
+	 *
+	 * @see #getCustomOption(Class)
+	 * @since 8.1
+	 */
+	@Nonnull
+	public List<Object> getCustomOptions() {
+		return customOptions == null ? List.of() : unmodifiableList( customOptions );
 	}
 
 	/**

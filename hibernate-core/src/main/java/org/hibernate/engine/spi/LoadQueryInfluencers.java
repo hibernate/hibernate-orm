@@ -73,11 +73,13 @@ public class LoadQueryInfluencers implements Serializable {
 	private final EffectiveEntityGraph effectiveEntityGraph;
 
 	@Nullable
+	private final List<Object> customOptions;
+
+	@Nullable
 	private Boolean readOnly;
 	@Nullable
 	private Object temporalIdentifier;
 	private boolean allChangesetsSession;
-	private List<Object> customOptions = List.of();
 	private transient boolean historyTables;
 
 	public LoadQueryInfluencers(@Nonnull SessionFactoryImplementor sessionFactory) {
@@ -85,6 +87,7 @@ public class LoadQueryInfluencers implements Serializable {
 		batchSize = sessionFactory.getSessionFactoryOptions().getDefaultBatchFetchSize();
 		subselectFetchEnabled = sessionFactory.getSessionFactoryOptions().isSubselectFetchEnabled();
 		effectiveEntityGraph = new EffectiveEntityGraph();
+		customOptions = null;
 	}
 
 	public LoadQueryInfluencers(
@@ -96,7 +99,10 @@ public class LoadQueryInfluencers implements Serializable {
 		effectiveEntityGraph = new EffectiveEntityGraph();
 		temporalIdentifier = options.getTemporalIdentifier();
 		allChangesetsSession = temporalIdentifier == AuditLog.ALL_CHANGESETS;
-		customOptions = List.copyOf( options.getCustomOptions() );
+
+		final var customOptions = options.getCustomOptions();
+		this.customOptions = customOptions.isEmpty() ? null : List.copyOf( customOptions );
+
 		for ( var filterDefinition : sessionFactory.getAutoEnabledFilters() ) {
 			final var filter = new FilterImpl( filterDefinition );
 			if ( enabledFilters == null ) {
@@ -146,21 +152,14 @@ public class LoadQueryInfluencers implements Serializable {
 	 */
 	@Nullable
 	public <T> T getCustomOption(@Nonnull Class<T> type) {
-		for ( var option : customOptions ) {
-			if ( type.isInstance( option ) ) {
-				return type.cast( option );
+		if ( customOptions != null ) {
+			for ( var option : customOptions ) {
+				if ( type.isInstance( option ) ) {
+					return type.cast( option );
+				}
 			}
 		}
 		return null;
-	}
-
-	/**
-	 * Set the creation options which are not interpreted by Hibernate itself.
-	 *
-	 * @see #getCustomOption(Class)
-	 */
-	public void setCustomOptions(@Nonnull List<Object> customOptions) {
-		this.customOptions = List.copyOf( customOptions );
 	}
 
 	/**

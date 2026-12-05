@@ -200,14 +200,7 @@ public class StatelessSessionImpl
 			flushMode = FlushMode.MANUAL;
 		}
 		temporaryPersistenceContext = createPersistenceContext( this );
-		influencers = new LoadQueryInfluencers( getFactory() );
-		influencers.setBatchSize( options.getDefaultBatchFetchSize() );
-		influencers.setSubselectFetchEnabled( options.isSubselectFetchEnabled() );
-		influencers.setTemporalIdentifier( options.getTemporalIdentifier() );
-		influencers.setCustomOptions( options.getCustomOptions() );
-		for ( var enabledFilterOption : options.getEnabledFilterOptions() ) {
-			influencers.enableFilter( enabledFilterOption );
-		}
+		influencers = new LoadQueryInfluencers( factory, options );
 		eventListenerGroups = factory.getEventListenerGroups();
 		setUpMultitenancy( factory, influencers );
 		if ( getJdbcBatchSize() == null ) {

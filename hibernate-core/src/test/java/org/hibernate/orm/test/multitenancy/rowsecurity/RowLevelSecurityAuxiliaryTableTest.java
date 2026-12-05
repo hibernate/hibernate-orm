@@ -17,9 +17,11 @@ import org.hibernate.annotations.TenantId;
 import org.hibernate.context.spi.CurrentTenantIdentifierResolver;
 import org.hibernate.dialect.PostgreSQLDialect;
 import org.hibernate.temporal.spi.ChangesetIdentifierSupplier;
+import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.RequiresDialect;
+import org.hibernate.testing.orm.junit.RequiresDialectFeature;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
@@ -50,7 +52,10 @@ import static org.hibernate.cfg.StateManagementSettings.TEMPORAL_TABLE_STRATEGY;
 		@Setting(name = CHANGESET_ID_SUPPLIER,
 				value = "org.hibernate.orm.test.multitenancy.rowsecurity.RowLevelSecurityAuxiliaryTableTest$Changesets")
 })
+// the test reads the PostgreSQL catalog and switches role with PostgreSQL syntax
 @RequiresDialect(PostgreSQLDialect.class)
+// a dialect which extends PostgreSQLDialect need not have row-level security
+@RequiresDialectFeature(feature = DialectFeatureChecks.RowLevelSecurity.class)
 @Jira("https://hibernate.atlassian.net/browse/HHH-21366")
 class RowLevelSecurityAuxiliaryTableTest {
 	private static final String RLS_TEST_ROLE = "hibernate_rls_auxiliary_test";

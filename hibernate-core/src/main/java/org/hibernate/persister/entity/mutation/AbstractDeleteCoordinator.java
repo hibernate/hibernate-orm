@@ -17,13 +17,10 @@ import org.hibernate.persister.entity.EntityPersister;
 import org.hibernate.sql.spi.mutation.MutationOperation;
 import org.hibernate.sql.model.MutationOperationGroup;
 import org.hibernate.sql.spi.mutation.MutationType;
-import org.hibernate.sql.spi.mutation.TableMapping;
-import org.hibernate.sql.spi.mutation.TableMapping.MutationDetails;
 import org.hibernate.sql.ast.spi.model.builder.RestrictedTableMutationBuilder;
 import org.hibernate.sql.ast.spi.model.builder.TableUpdateBuilderStandard;
 import org.hibernate.sql.model.internal.MutationGroupSingle;
 
-import java.util.List;
 import java.util.function.Function;
 
 import static org.hibernate.internal.util.NullnessUtil.castNonNull;
@@ -71,26 +68,26 @@ public abstract class AbstractDeleteCoordinator
 	}
 
 	/**
-	 * @param partitionKeys the partition key of the row, or {@code null} for
-	 *                      a statement with a parameter for each of its columns
+	 * @param rowLocation the location of the row, or {@code null} for a
+	 *                    statement with a parameter for each of its key columns
 	 */
 	@Nonnull
 	protected abstract MutationOperationGroup generateOperationGroup(
 			@Nullable Object rowId,
 			@Nullable Object[] loadedState,
-			@Nullable List<PartitionKeyValue> partitionKeys,
+			@Nullable RowLocation rowLocation,
 			boolean applyVersion,
 			@Nullable SharedSessionContractImplementor session);
 
 	/**
-	 * The partition key of the row, as far as it is known from the given state.
+	 * The location of the row, as far as it is known from the given state.
 	 */
 	@Nonnull
-	protected List<PartitionKeyValue> resolvePartitionKeys(
+	protected RowLocation locateRow(
 			@Nonnull Object id,
 			@Nullable Object[] state,
 			@Nonnull SharedSessionContractImplementor session) {
-		return PartitionKeyValue.fromState( entityPersister(), state, session );
+		return entityPersister().getRowLocator().locate( state, session );
 	}
 
 	@Override
@@ -111,19 +108,20 @@ public abstract class AbstractDeleteCoordinator
 		// An instance which does not belong to a persistence context has no loaded
 		// state, so its current state is all that is known of its row. A read-only
 		// instance has no loaded state either, but its current state might differ
-		// from its row. An unloaded reference to an entity with a partition key is
-		// always loaded before it is deleted.
-		final List<PartitionKeyValue> partitionKeys = entity != null && entityPersister().hasPartitionedSelectionMapping()
-				? resolvePartitionKeys( id, entry == null ? entityPersister().getValues( entity ) : loadedState, session )
-				: List.of();
+		// from its row. An unloaded reference to an entity whose row is located by
+		// key columns is always loaded before it is deleted.
+		final var rowLocator = entityPersister().getRowLocator();
+		final var rowLocation = entity != null && rowLocator.hasKeyRestrictions()
+				? locateRow( id, entry == null ? entityPersister().getValues( entity ) : loadedState, session )
+				: rowLocator.unknownLocation();
 
 		if ( entity != null && ( isImpliedOptimisticLocking && loadedState != null
 				|| rowId == null && entityPersister().hasRowId()
-				|| PartitionKeyValue.needsDynamicRestriction( entityPersister(), partitionKeys ) ) ) {
-			doDynamicDelete( entity, id, rowId, loadedState, partitionKeys, version, session );
+				|| rowLocation.needsDynamicRestriction() ) ) {
+			doDynamicDelete( entity, id, rowId, loadedState, rowLocation, version, session );
 		}
 		else {
-			doStaticDelete( entity, id, rowId, partitionKeys, version, session );
+			doStaticDelete( entity, id, rowId, rowLocation, version, session );
 		}
 	}
 
@@ -132,11 +130,11 @@ public abstract class AbstractDeleteCoordinator
 			@Nonnull Object id,
 			@Nullable Object rowId,
 			@Nullable Object[] loadedState,
-			@Nonnull List<PartitionKeyValue> partitionKeys,
+			@Nonnull RowLocation rowLocation,
 			@Nullable Object version,
 			@Nonnull SharedSessionContractImplementor session) {
 		final var operationGroup =
-				generateOperationGroup( null, loadedState, partitionKeys, true, session );
+				generateOperationGroup( null, loadedState, rowLocation, true, session );
 		final var mutationExecutor = executor( session, operationGroup );
 
 		for ( int i = 0; i < operationGroup.getNumberOfOperations(); i++ ) {
@@ -151,7 +149,7 @@ public abstract class AbstractDeleteCoordinator
 				id,
 				rowId,
 				loadedState,
-				partitionKeys,
+				rowLocation,
 				version,
 				mutationExecutor,
 				operationGroup,
@@ -178,15 +176,18 @@ public abstract class AbstractDeleteCoordinator
 			@Nonnull Object id,
 			@Nullable Object rowId,
 			@Nullable Object[] loadedState,
-			@Nonnull List<PartitionKeyValue> partitionKeys,
+			@Nonnull RowLocation rowLocation,
 			@Nullable Object version,
 			@Nonnull MutationExecutor mutationExecutor,
 			@Nonnull MutationOperationGroup operationGroup,
 			@Nonnull SharedSessionContractImplementor session) {
 		applyLocking( version, loadedState, mutationExecutor, session );
-		PartitionKeyValue.bindRestrictions( partitionKeys, mutationExecutor.getJdbcValueBindings(),
-				operationGroup::getOperation );
-		bindTenantRestriction( session, mutationExecutor.getJdbcValueBindings(), operationGroup );
+		entityPersister().getRowLocator().bindRestrictions(
+				rowLocation,
+				mutationExecutor.getJdbcValueBindings(),
+				operationGroup::getOperation,
+				session
+		);
 		applyId( id, null, mutationExecutor, operationGroup, session );
 	}
 
@@ -288,7 +289,7 @@ public abstract class AbstractDeleteCoordinator
 			@Nullable Object entity,
 			@Nonnull Object id,
 			@Nullable Object rowId,
-			@Nonnull List<PartitionKeyValue> partitionKeys,
+			@Nonnull RowLocation rowLocation,
 			@Nullable Object version,
 			@Nonnull SharedSessionContractImplementor session) {
 		final boolean applyVersion;
@@ -313,7 +314,7 @@ public abstract class AbstractDeleteCoordinator
 		applyStaticDeleteTableDetails(
 				id,
 				rowId,
-				partitionKeys,
+				rowLocation,
 				version,
 				applyVersion,
 				mutationExecutor,
@@ -339,7 +340,7 @@ public abstract class AbstractDeleteCoordinator
 	protected void applyStaticDeleteTableDetails(
 			@Nonnull Object id,
 			@Nullable Object rowId,
-			@Nonnull List<PartitionKeyValue> partitionKeys,
+			@Nonnull RowLocation rowLocation,
 			@Nullable Object version,
 			boolean applyVersion,
 			@Nonnull MutationExecutor mutationExecutor,
@@ -349,9 +350,12 @@ public abstract class AbstractDeleteCoordinator
 		}
 
 		final var operationGroup = applyVersion ? staticOperationGroup : resolveNoVersionDeleteGroup( session );
-		PartitionKeyValue.bindRestrictions( partitionKeys, mutationExecutor.getJdbcValueBindings(),
-				operationGroup::getOperation );
-		bindTenantRestriction( session, mutationExecutor.getJdbcValueBindings(), operationGroup );
+		entityPersister().getRowLocator().bindRestrictions(
+				rowLocation,
+				mutationExecutor.getJdbcValueBindings(),
+				operationGroup::getOperation,
+				session
+		);
 		applyId( id, rowId, mutationExecutor, staticOperationGroup, session );
 	}
 
@@ -449,20 +453,6 @@ public abstract class AbstractDeleteCoordinator
 			@Nonnull RestrictedTableMutationBuilder<?, ?> tableMutationBuilder) {
 		final String tableName = tableMutationBuilder.getMutatingTable().getTableName();
 		return name -> tableName.equals( name ) ? tableMutationBuilder : null;
-	}
-
-	/**
-	 * @param partitionKeys the partition key of the row, or {@code null} for
-	 *                      a parameter for each of its columns
-	 */
-	protected void applyPartitionKeyRestriction(
-			@Nonnull Function<String,RestrictedTableMutationBuilder<?, ?>> resolver,
-			@Nullable List<PartitionKeyValue> partitionKeys,
-			@Nonnull Function<TableMapping, MutationDetails> mutationDetails) {
-		final var persister = entityPersister();
-		if ( persister.hasPartitionedSelectionMapping() ) {
-			PartitionKeyValue.addRestrictions( persister, resolver, partitionKeys, mutationDetails );
-		}
 	}
 
 	@Nonnull

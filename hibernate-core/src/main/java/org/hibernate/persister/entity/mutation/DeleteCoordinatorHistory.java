@@ -8,7 +8,6 @@ import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.persister.entity.EntityPersister;
 import org.hibernate.sql.model.MutationOperationGroup;
 
-import java.util.List;
 
 import static org.hibernate.internal.util.NullnessUtil.castNonNull;
 
@@ -38,20 +37,20 @@ public class DeleteCoordinatorHistory implements DeleteCoordinator {
 	}
 
 	/**
-	 * The partition key of the row, taken from its loaded state, or from the given
+	 * The location of the row, taken from its loaded state, or from the given
 	 * instance if it does not belong to a persistence context, as in a stateless
 	 * session.
 	 */
 	@Nonnull
-	private List<PartitionKeyValue> partitionKeys(
+	private RowLocation locateRow(
 			@Nullable Object entity,
 			@Nonnull SharedSessionContractImplementor session) {
-		if ( entity == null || !entityPersister.hasPartitionedSelectionMapping() ) {
-			return List.of();
+		final var rowLocator = entityPersister.getRowLocator();
+		if ( entity == null || !rowLocator.hasKeyRestrictions() ) {
+			return rowLocator.unknownLocation();
 		}
 		final var entry = session.getPersistenceContextInternal().getEntry( entity );
-		return PartitionKeyValue.fromState( entityPersister,
-				entry == null ? entityPersister.getValues( entity ) : entry.getLoadedState(), session );
+		return rowLocator.locate( entry == null ? entityPersister.getValues( entity ) : entry.getLoadedState(), session );
 	}
 
 	@Nullable
@@ -68,7 +67,7 @@ public class DeleteCoordinatorHistory implements DeleteCoordinator {
 			@Nonnull SharedSessionContractImplementor session) {
 		currentDeleteCoordinator.delete( entity, id, version, session );
 		final var queue = session.getHistoryWorkQueue();
-		queue.entityDeleted( id, partitionKeys( entity, session ), revisionWriter, session );
+		queue.entityDeleted( id, locateRow( entity, session ), revisionWriter, session );
 		queue.currentRowsWritten( session );
 	}
 }

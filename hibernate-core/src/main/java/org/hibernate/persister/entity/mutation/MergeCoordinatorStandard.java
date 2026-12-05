@@ -57,6 +57,7 @@ public class MergeCoordinatorStandard extends UpdateCoordinatorStandard {
 		return result;
 	}
 
+	@Nonnull
 	@Override
 	protected TableMutationBuilder<?> createTableUpdateBuilder(@Nonnull EntityTableMapping tableMapping) {
 		return newTableUpdateBuilder( tableMapping );
@@ -102,9 +103,10 @@ public class MergeCoordinatorStandard extends UpdateCoordinatorStandard {
 	 * the table. Otherwise, it is a column like any other, which the upsert
 	 * assigns.
 	 */
+	@Nonnull
 	@Override
-	protected boolean isRestrictedByPartitionKey(@Nonnull AttributeMapping attribute) {
-		return entityPersister().isPartitionKeyInPrimaryKey( attribute );
+	protected RowLocator rowLocator() {
+		return entityPersister().getRowLocator().forUpsert();
 	}
 
 	@Override

@@ -52,7 +52,6 @@ import org.hibernate.persister.collection.mutation.WriteIndexCoordinatorTablePer
 import org.hibernate.persister.entity.EntityPersister;
 import org.hibernate.persister.entity.UnionSubclassEntityPersister;
 import org.hibernate.persister.entity.mutation.HistoryRevisionWriter;
-import org.hibernate.persister.entity.mutation.PartitionKeyValue;
 import org.hibernate.persister.filter.FilterAliasGenerator;
 import org.hibernate.persister.state.spi.StateManagement;
 import org.hibernate.sql.ast.spi.creation.SqlAstCreationState;
@@ -450,7 +449,7 @@ public class OneToManyPersister extends AbstractCollectionPersister {
 			HistoryRevisionWriter writer, SharedSessionContractImplementor session) {
 		if ( id != null ) {
 			session.getHistoryWorkQueue().entityRowWritten( id, !temporalExcluded, writtenElementSelectables,
-					PartitionKeyValue.fromState( writer.getEntityPersister(), state, session ), writer, session );
+					writer.getEntityPersister().getRowLocator().locate( state, session ), writer, session );
 		}
 	}
 

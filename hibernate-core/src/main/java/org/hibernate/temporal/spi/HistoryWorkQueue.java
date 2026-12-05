@@ -6,6 +6,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 
 import org.hibernate.Incubating;
@@ -17,7 +18,7 @@ import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.metamodel.mapping.SelectableMapping;
 import org.hibernate.persister.collection.mutation.CollectionHistoryWriter;
 import org.hibernate.persister.entity.mutation.HistoryRevisionWriter;
-import org.hibernate.persister.entity.mutation.PartitionKeyValue;
+import org.hibernate.persister.entity.mutation.RowLocation;
 
 /// Transaction-scoped queue of the entities and collections whose revisions
 /// must be written to a [history table][org.hibernate.temporal.TemporalTableStrategy#HISTORY_TABLE].
@@ -62,13 +63,13 @@ public class HistoryWorkQueue {
 	///
 	/// @param newRevision whether the update warrants a new revision
 	/// @param dirtyAttributes the modified attributes, if known
-	/// @param partitionKeys the partition key of the row before the update, as far as it is known
+	/// @param rowLocation the location of the row before the update, as far as it is known
 	public void entityUpdated(
 			Object id,
 			boolean newRevision, @Nullable int[] dirtyAttributes,
-			List<PartitionKeyValue> partitionKeys,
+			@Nonnull RowLocation rowLocation,
 			HistoryRevisionWriter writer, SharedSessionContractImplementor session) {
-		add( id, Change.updated( writer, newRevision, dirtyAttributes, partitionKeys ), session );
+		add( id, Change.updated( writer, newRevision, dirtyAttributes, rowLocation ), session );
 	}
 
 	/// Record that an association wrote columns of the current row of an entity,
@@ -77,22 +78,22 @@ public class HistoryWorkQueue {
 	/// @param newRevision whether the write warrants a new revision; if not, the
 	///                    columns are copied to the open revision
 	/// @param columns the columns which were written
-	/// @param partitionKeys the partition key of the row before it was written, as far as it is known
+	/// @param rowLocation the location of the row before it was written, as far as it is known
 	public void entityRowWritten(
 			Object id,
 			boolean newRevision, List<SelectableMapping> columns,
-			List<PartitionKeyValue> partitionKeys,
+			@Nonnull RowLocation rowLocation,
 			HistoryRevisionWriter writer, SharedSessionContractImplementor session) {
-		add( id, Change.rowWritten( writer, newRevision, columns, partitionKeys ), session );
+		add( id, Change.rowWritten( writer, newRevision, columns, rowLocation ), session );
 	}
 
 	/// Record the deletion of the current row of an entity.
 	///
-	/// @param partitionKeys the partition key of the deleted row, as far as it is known
+	/// @param rowLocation the location of the deleted row, as far as it is known
 	public void entityDeleted(
-			Object id, List<PartitionKeyValue> partitionKeys,
+			Object id, @Nonnull RowLocation rowLocation,
 			HistoryRevisionWriter writer, SharedSessionContractImplementor session) {
-		add( id, Change.deleted( writer, partitionKeys ), session );
+		add( id, Change.deleted( writer, rowLocation ), session );
 	}
 
 	/// Record that rows of the collection table were inserted or rewritten
@@ -154,7 +155,7 @@ public class HistoryWorkQueue {
 			for ( var entry : changes.entrySet() ) {
 				final var change = entry.getValue();
 				if ( change.endsRevision() ) {
-					change.initialWriter.endRevision( entry.getKey().getIdentifier(), change.partitionKeys, session );
+					change.initialWriter.endRevision( entry.getKey().getIdentifier(), change.rowLocation, session );
 				}
 			}
 			for ( var change : collectionChanges.values() ) {
@@ -168,7 +169,7 @@ public class HistoryWorkQueue {
 				}
 				else if ( change.refreshesRevision() ) {
 					change.writer.refreshRevision( id, change.refreshedAttributes,
-							change.refreshedColumns.values(), change.partitionKeys, session );
+							change.refreshedColumns.values(), change.rowLocation, session );
 				}
 			}
 			for ( var change : collectionChanges.values() ) {
@@ -279,7 +280,7 @@ public class HistoryWorkQueue {
 	///                            not warrant a new revision
 	/// @param refreshedColumns columns of no attribute, written by changes which
 	///                         do not warrant a new revision, by name
-	/// @param partitionKeys the partition key of the revision which was open
+	/// @param rowLocation the location of the revision which was open
 	///                      when the changeset began, as far as it is known
 	private record Change(
 			HistoryRevisionWriter initialWriter,
@@ -289,16 +290,17 @@ public class HistoryWorkQueue {
 			boolean newRevision,
 			BitSet refreshedAttributes,
 			Map<String, SelectableMapping> refreshedColumns,
-			List<PartitionKeyValue> partitionKeys) {
+			@Nonnull RowLocation rowLocation) {
 		private static final BitSet NONE = new BitSet( 0 );
 
 		static Change inserted(HistoryRevisionWriter writer) {
-			return new Change( writer, writer, false, true, true, NONE, Map.of(), List.of() );
+			return new Change( writer, writer, false, true, true, NONE, Map.of(),
+					writer.getEntityPersister().getRowLocator().unknownLocation() );
 		}
 
 		static Change updated(
 				HistoryRevisionWriter writer, boolean newRevision, @Nullable int[] dirtyAttributes,
-				List<PartitionKeyValue> partitionKeys) {
+				@Nonnull RowLocation rowLocation) {
 			final BitSet attributes;
 			if ( newRevision || dirtyAttributes == null || dirtyAttributes.length == 0 ) {
 				attributes = NONE;
@@ -309,24 +311,24 @@ public class HistoryWorkQueue {
 					attributes.set( index );
 				}
 			}
-			return new Change( writer, writer, true, true, newRevision, attributes, Map.of(), partitionKeys );
+			return new Change( writer, writer, true, true, newRevision, attributes, Map.of(), rowLocation );
 		}
 
 		static Change rowWritten(
 				HistoryRevisionWriter writer, boolean newRevision, List<SelectableMapping> columns,
-				List<PartitionKeyValue> partitionKeys) {
+				@Nonnull RowLocation rowLocation) {
 			if ( newRevision ) {
-				return updated( writer, true, null, partitionKeys );
+				return updated( writer, true, null, rowLocation );
 			}
 			final Map<String, SelectableMapping> written = new LinkedHashMap<>();
 			for ( var column : columns ) {
 				written.put( column.getSelectionExpression(), column );
 			}
-			return new Change( writer, writer, true, true, false, NONE, written, partitionKeys );
+			return new Change( writer, writer, true, true, false, NONE, written, rowLocation );
 		}
 
-		static Change deleted(HistoryRevisionWriter writer, List<PartitionKeyValue> partitionKeys) {
-			return new Change( writer, writer, true, false, false, NONE, Map.of(), partitionKeys );
+		static Change deleted(HistoryRevisionWriter writer, @Nonnull RowLocation rowLocation) {
+			return new Change( writer, writer, true, false, false, NONE, Map.of(), rowLocation );
 		}
 
 		Change followedBy(Change next) {
@@ -361,7 +363,7 @@ public class HistoryWorkQueue {
 					newRevision || next.newRevision || !exists && next.exists,
 					attributes,
 					columns,
-					partitionKeys
+					rowLocation
 			);
 		}
 

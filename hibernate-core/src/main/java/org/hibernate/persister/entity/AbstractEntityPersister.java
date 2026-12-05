@@ -170,6 +170,7 @@ import org.hibernate.action.queue.internal.decompose.entity.DeleteDecomposer;
 import org.hibernate.persister.entity.mutation.EntityTableMapping;
 import org.hibernate.persister.entity.mutation.EntityTableMappingImpl;
 import org.hibernate.persister.entity.mutation.InsertCoordinator;
+import org.hibernate.persister.entity.mutation.RowLocator;
 import org.hibernate.action.queue.internal.decompose.entity.InsertDecomposer;
 import org.hibernate.persister.entity.mutation.UpdateCoordinator;
 import org.hibernate.action.queue.internal.decompose.entity.UpdateDecomposer;
@@ -414,6 +415,7 @@ public abstract class AbstractEntityPersister
 	private final FetchStyle[] subclassPropertyFetchStyleClosure;
 
 	private final StateManagement stateManagement;
+	private RowLocator rowLocator;
 
 	@SuppressWarnings("NullAway.Init") // Initialized during mapping model creation.
 	private Map<String, SingleIdArrayLoadPlan> lazyLoadPlanByFetchGroup;
@@ -7420,6 +7422,19 @@ public abstract class AbstractEntityPersister
 	@Override
 	public boolean hasPartitionedSelectionMapping() {
 		return hasPartitionedSelectionMapping;
+	}
+
+	@Nonnull
+	@Override
+	public RowLocator getRowLocator() {
+		var locator = rowLocator;
+		if ( locator == null ) {
+			// immutable, and always built the same way, so a race is harmless
+			locator = RowLocator.create( this,
+					restrictions -> stateManagement.contributeRowRestrictions( this, restrictions ) );
+			rowLocator = locator;
+		}
+		return locator;
 	}
 
 	@Override

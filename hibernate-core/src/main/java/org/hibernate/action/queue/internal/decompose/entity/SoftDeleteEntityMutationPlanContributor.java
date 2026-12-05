@@ -1,8 +1,9 @@
 package org.hibernate.action.queue.internal.decompose.entity;
 
+import jakarta.annotation.Nullable;
+
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 
@@ -12,13 +13,12 @@ import org.hibernate.action.queue.spi.meta.EntityTableDescriptor;
 import org.hibernate.action.queue.spi.meta.TableDescriptorAsTableMapping;
 import org.hibernate.action.queue.spi.plan.FlushOperation;
 import org.hibernate.engine.internal.FilteredAssociationState;
-import org.hibernate.engine.internal.TenantIdHelper;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.metamodel.mapping.ModelPart.JdbcValueConsumer;
 import org.hibernate.metamodel.mapping.SoftDeleteMapping;
 import org.hibernate.persister.entity.EntityPersister;
 import org.hibernate.persister.entity.UnionSubclassEntityPersister;
-import org.hibernate.persister.entity.mutation.PartitionKeyValue;
+import org.hibernate.persister.entity.mutation.RowLocation;
 import org.hibernate.sql.ast.spi.model.MutatingTableReference;
 import org.hibernate.sql.ast.spi.model.TableMutation;
 import org.hibernate.sql.ast.spi.model.TableUpdate;
@@ -66,16 +66,16 @@ public class SoftDeleteEntityMutationPlanContributor implements EntityMutationPl
 			Consumer<FlushOperation> operationConsumer) {
 		final Object identifier = context.identifier();
 		// An entity which is deleted without being loaded has no version to check.
-		// An entity with a partition key is always loaded before it is deleted.
+		// An entity whose row is located by key columns is always loaded before it is deleted.
 		final boolean applyVersion = versioned && context.action().getInstance() != null;
 		final var loadedState = loadedState( context );
-		final var partitionKeys = PartitionKeyValue.fromState( entityPersister, loadedState, context.session() );
+		final var rowLocation = entityPersister.getRowLocator().locate( loadedState, context.session() );
 		final boolean lockLoadedState = loadedState != null
 				&& context.entityPersister().optimisticLockStyle().isAllOrDirty();
 		final Map<String, Object> optimisticLockBindings;
 		final TableUpdate<?> update;
-		if ( lockLoadedState || PartitionKeyValue.needsDynamicRestriction( entityPersister, partitionKeys ) ) {
-			final var builder = softDeleteBuilder( applyVersion, partitionKeys );
+		if ( lockLoadedState || rowLocation.needsDynamicRestriction() ) {
+			final var builder = softDeleteBuilder( applyVersion, rowLocation );
 			optimisticLockBindings = lockLoadedState
 					? addOptimisticLockRestrictions( builder, context, loadedState )
 					: Map.of();
@@ -99,7 +99,7 @@ public class SoftDeleteEntityMutationPlanContributor implements EntityMutationPl
 						applyVersion,
 						context.version(),
 						optimisticLockBindings,
-						partitionKeys
+						rowLocation
 				),
 				context.ordinalBase() * 1_000,
 				"EntityDeleteAction(" + entityPersister.getEntityName() + ")"
@@ -161,9 +161,9 @@ public class SoftDeleteEntityMutationPlanContributor implements EntityMutationPl
 		return bindings;
 	}
 
-	/// @param partitionKeys the partition key of the instance, or `null` for a
-	///                      statement with a parameter for each column
-	private TableUpdateBuilder<?> softDeleteBuilder(boolean applyVersion, List<PartitionKeyValue> partitionKeys) {
+	/// @param rowLocation the location of the row of the instance, or `null`
+	///                    for a statement with a parameter for each key column
+	private TableUpdateBuilder<?> softDeleteBuilder(boolean applyVersion, @Nullable RowLocation rowLocation) {
 		final var softDeleteMapping = entityPersister.getSoftDeleteMapping();
 		assert softDeleteMapping != null;
 
@@ -183,20 +183,20 @@ public class SoftDeleteEntityMutationPlanContributor implements EntityMutationPl
 
 		tableUpdateBuilder.addKeyRestrictions( rootTableDescriptor.keyDescriptor() );
 		applySoftDelete( softDeleteMapping, tableUpdateBuilder );
-		if ( entityPersister.hasPartitionedSelectionMapping() ) {
-			// only the partition key columns of the root table restrict the soft delete
-			PartitionKeyValue.addRestrictions( entityPersister,
-					Map.of( rootTableDescriptor.name(), tableUpdateBuilder )::get, partitionKeys,
-					TableMapping::getUpdateDetails );
-		}
 		if ( applyVersion ) {
 			tableUpdateBuilder.addOptimisticLockRestriction( entityPersister.getVersionMapping() );
 		}
+		// only the restrictions on the root table restrict the soft delete
+		entityPersister.getRowLocator().applyRestrictions(
+				rootTableDescriptor.name(),
+				tableUpdateBuilder,
+				rowLocation,
+				TableMapping::getUpdateDetails
+		);
 		return tableUpdateBuilder;
 	}
 
 	private TableUpdate<?> buildSoftDelete(TableUpdateBuilder<?> builder) {
-		TenantIdHelper.applyTenantRestriction( entityPersister, builder );
 		return (TableUpdate<?>) builder.buildMutation();
 	}
 

@@ -7,7 +7,6 @@ import org.hibernate.action.queue.spi.plan.FlushOperation;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.persister.entity.EntityPersister;
 import org.hibernate.persister.entity.mutation.HistoryRevisionWriter;
-import org.hibernate.persister.entity.mutation.PartitionKeyValue;
 
 import static org.hibernate.action.queue.internal.decompose.entity.DecompositionHelper.createChangeRecorder;
 import static org.hibernate.internal.util.NullnessUtil.castNonNull;
@@ -57,13 +56,13 @@ public class HistoryEntityMutationPlanContributor implements EntityMutationPlanC
 		final int[] dirtyFields = action.getDirtyFields();
 		final boolean newRevision =
 				!entityPersister.excludedFromTemporalVersioning( dirtyFields, action.hasDirtyCollection() );
-		// the open revision has the partition key of the row before the update
-		final var partitionKeys = PartitionKeyValue.fromState( entityPersister,
-				context.previousState() == null ? context.state() : context.previousState(), context.session() );
+		// the open revision has the key columns of the row before the update
+		final var rowLocation = entityPersister.getRowLocator()
+				.locate( context.previousState() == null ? context.state() : context.previousState(), context.session() );
 		operationConsumer.accept( createChangeRecorder(
 				entityPersister, context.ordinalBase(), context.identifier(), context.entity(),
 				(id, session) -> session.getHistoryWorkQueue()
-						.entityUpdated( id, newRevision, dirtyFields, partitionKeys, revisionWriter(), session )
+						.entityUpdated( id, newRevision, dirtyFields, rowLocation, revisionWriter(), session )
 		) );
 	}
 
@@ -71,15 +70,15 @@ public class HistoryEntityMutationPlanContributor implements EntityMutationPlanC
 	public void contributeAdditionalDelete(
 			DeleteContext context,
 			Consumer<FlushOperation> operationConsumer) {
-		// the partition key is unknown when there is no loaded state, as for a read-only entity
+		// the location of the row is unknown when there is no loaded state, as for a read-only entity
 		final var entityEntry =
 				context.session().getPersistenceContextInternal().getEntry( context.action().getInstance() );
 		final Object[] loadedState = entityEntry == null ? context.state() : entityEntry.getLoadedState();
-		final var partitionKeys = PartitionKeyValue.fromState( entityPersister, loadedState, context.session() );
+		final var rowLocation = entityPersister.getRowLocator().locate( loadedState, context.session() );
 		operationConsumer.accept( createChangeRecorder(
 				entityPersister, context.ordinalBase(), context.identifier(), context.action().getInstance(),
 				(id, session) -> session.getHistoryWorkQueue()
-						.entityDeleted( id, partitionKeys, revisionWriter(), session )
+						.entityDeleted( id, rowLocation, revisionWriter(), session )
 		) );
 	}
 }

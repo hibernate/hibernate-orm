@@ -1,6 +1,7 @@
 package org.hibernate.action.queue.internal.decompose.entity;
 
 
+import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 import org.hibernate.engine.internal.TenantIdHelper;
 import org.hibernate.action.queue.internal.cyclebreak.CycleBreakPatcher;
@@ -22,12 +23,11 @@ import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.metamodel.mapping.AttributeMapping;
 import org.hibernate.metamodel.mapping.ModelPart.JdbcValueBiConsumer;
 import org.hibernate.persister.entity.EntityPersister;
-import org.hibernate.persister.entity.mutation.PartitionKeyValue;
+import org.hibernate.persister.entity.mutation.RowLocation;
 import org.hibernate.sql.spi.mutation.ValuesAnalysis;
 
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
-import java.util.List;
 import java.util.Set;
 
 import static org.hibernate.action.queue.internal.decompose.entity.BindPlanHelper.shouldBindJdbcValue;
@@ -66,7 +66,7 @@ public class EntityUpdateBindPlan implements BindPlan, OperationResultChecker, E
 	private final Object rowId;
 	private final Object[] state;
 	private final Object[] previousState;
-	private final List<PartitionKeyValue> partitionKeys;
+	private final RowLocation rowLocation;
 	private final Object version;
 	private final boolean[] propertyUpdateability;
 	private final OptimisticLockStyle effectiveOptLockStyle;
@@ -90,7 +90,7 @@ public class EntityUpdateBindPlan implements BindPlan, OperationResultChecker, E
 			Object rowId,
 			Object[] state,
 			Object[] previousState,
-			List<PartitionKeyValue> partitionKeys,
+			@Nonnull RowLocation rowLocation,
 			Object version,
 			boolean[] propertyUpdateability,
 			OptimisticLockStyle effectiveOptLockStyle,
@@ -104,7 +104,7 @@ public class EntityUpdateBindPlan implements BindPlan, OperationResultChecker, E
 		this.rowId = rowId;
 		this.state = state;
 		this.previousState = previousState;
-		this.partitionKeys = partitionKeys;
+		this.rowLocation = rowLocation;
 		this.version = version;
 		this.propertyUpdateability = propertyUpdateability;
 		this.effectiveOptLockStyle = effectiveOptLockStyle;
@@ -187,7 +187,6 @@ public class EntityUpdateBindPlan implements BindPlan, OperationResultChecker, E
 			FlushOperation flushOperation,
 			SharedSessionContractImplementor session) {
 		TenantIdHelper.validateIdentifierTenant( identifier, entityPersister, session );
-		TenantIdHelper.bindTenantRestriction( entityPersister, flushOperation.getJdbcOperation(), valueBindings, session );
 
 		decomposeForUpdate( valueBindings, flushOperation, session );
 
@@ -238,8 +237,12 @@ public class EntityUpdateBindPlan implements BindPlan, OperationResultChecker, E
 				applyNonVersionOptLocking( valueBindings, session );
 			}
 
-			PartitionKeyValue.bindRestrictions(
-					partitionKeys, tableDescriptor.name(), valueBindings, flushOperation.getJdbcOperation()
+			entityPersister.getRowLocator().bindRestrictions(
+					rowLocation,
+					tableDescriptor.name(),
+					valueBindings,
+					flushOperation.getJdbcOperation(),
+					session
 			);
 		}
 		finally {

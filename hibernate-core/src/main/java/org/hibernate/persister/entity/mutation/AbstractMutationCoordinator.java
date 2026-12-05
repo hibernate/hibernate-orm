@@ -12,7 +12,6 @@ import org.hibernate.StaleObjectStateException;
 import org.hibernate.StaleStateException;
 import org.hibernate.dialect.Dialect;
 import org.hibernate.engine.OptimisticLockStyle;
-import org.hibernate.engine.internal.TenantIdHelper;
 import org.hibernate.engine.jdbc.batch.spi.BatchKey;
 import org.hibernate.engine.jdbc.mutation.JdbcValueBindings;
 import org.hibernate.engine.jdbc.mutation.ParameterUsage;
@@ -27,7 +26,6 @@ import org.hibernate.generator.OnExecutionGenerator;
 import org.hibernate.metamodel.mapping.AttributeMapping;
 import org.hibernate.persister.entity.EntityPersister;
 import org.hibernate.sql.spi.mutation.MutationOperation;
-import org.hibernate.sql.spi.mutation.TableMapping;
 import org.hibernate.sql.model.MutationOperationGroup;
 import org.hibernate.sql.spi.mutation.ValuesAnalysis;
 import org.hibernate.sql.ast.spi.model.MutationGroup;
@@ -36,8 +34,6 @@ import org.hibernate.sql.ast.spi.model.builder.AssigningTableMutationBuilder;
 import org.hibernate.sql.ast.spi.model.builder.MutationGroupBuilder;
 import org.hibernate.sql.ast.spi.model.builder.RestrictedTableMutationBuilder;
 
-import java.util.List;
-import java.util.function.Function;
 
 import static java.lang.System.arraycopy;
 import static org.hibernate.action.internal.EntityIdentityInsertAction.compositeGeneratedId;
@@ -134,26 +130,6 @@ public abstract class AbstractMutationCoordinator {
 		}
 		else {
 			return false;
-		}
-	}
-
-	protected void applyTenantRestriction(@Nonnull RestrictedTableMutationBuilder<?, ?> builder) {
-		TenantIdHelper.applyTenantRestriction( entityPersister(), builder );
-	}
-
-	protected void bindTenantRestriction(
-			@Nonnull SharedSessionContractImplementor session, @Nonnull JdbcValueBindings bindings, @Nonnull MutationOperationGroup operationGroup) {
-		final var tenantMapping = TenantIdHelper.tenantIdAttribute( entityPersister() );
-		if ( tenantMapping != null ) {
-			final var selectable = tenantMapping.getSelectable( 0 );
-			final String tableName = entityPersister().physicalTableNameForMutation( selectable );
-			final var operation = operationGroup.getOperation( tableName );
-			if ( operation != null
-					&& TenantIdHelper.tenantIdColumn( entityPersister(), operation ) != null ) {
-				bindings.bindValue(
-						session.isRootTenant() ? null : session.getTenantIdentifierValue(),
-						tableName, selectable.getSelectionExpression(), ParameterUsage.TENANT );
-			}
 		}
 	}
 
@@ -347,25 +323,6 @@ public abstract class AbstractMutationCoordinator {
 	@Nonnull
 	StaleObjectStateException staleObjectStateException(@Nonnull Object id, @Nonnull StaleStateException cause) {
 		return new StaleObjectStateException( entityPersister().getEntityName(), id, cause );
-	}
-
-	/**
-	 * Restrict the given mutation by the partition key columns of the table with the given name.
-	 *
-	 * @param partitionKeys the partition key of the row, or {@code null} for
-	 *                      a parameter for each of its columns
-	 */
-	void applyPartitionKeyRestriction(
-			@Nonnull RestrictedTableMutationBuilder<?, ?> tableMutationBuilder,
-			@Nonnull String tableName,
-			@Nullable List<PartitionKeyValue> partitionKeys,
-			@Nonnull Function<TableMapping, TableMapping.MutationDetails> mutationDetails) {
-		final var persister = entityPersister();
-		if ( persister.hasPartitionedSelectionMapping() ) {
-			PartitionKeyValue.addRestrictions( persister,
-					name -> tableName.equals( name ) ? tableMutationBuilder : null,
-					partitionKeys, mutationDetails );
-		}
 	}
 
 	/**

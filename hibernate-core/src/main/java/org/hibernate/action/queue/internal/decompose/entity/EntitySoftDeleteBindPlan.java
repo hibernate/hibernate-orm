@@ -1,6 +1,7 @@
 package org.hibernate.action.queue.internal.decompose.entity;
 
 
+import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 import org.hibernate.engine.internal.TenantIdHelper;
 import org.hibernate.action.queue.spi.bind.BindPlan;
@@ -13,11 +14,10 @@ import org.hibernate.engine.jdbc.mutation.ParameterUsage;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.persister.entity.EntityPersister;
-import org.hibernate.persister.entity.mutation.PartitionKeyValue;
+import org.hibernate.persister.entity.mutation.RowLocation;
 
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
-import java.util.List;
 import java.util.Map;
 
 /// Specialized BindPlan for soft delete operations.
@@ -33,7 +33,7 @@ public class EntitySoftDeleteBindPlan implements BindPlan, OperationResultChecke
 	private final boolean applyVersion;
 	private final Object version;
 	private final Map<String, Object> optimisticLockBindings;
-	private final List<PartitionKeyValue> partitionKeys;
+	private final RowLocation rowLocation;
 
 	public EntitySoftDeleteBindPlan(
 			EntityTableDescriptor tableDescriptor,
@@ -42,14 +42,14 @@ public class EntitySoftDeleteBindPlan implements BindPlan, OperationResultChecke
 			boolean applyVersion,
 			Object version,
 			Map<String, Object> optimisticLockBindings,
-			List<PartitionKeyValue> partitionKeys) {
+			@Nonnull RowLocation rowLocation) {
 		this.tableDescriptor = tableDescriptor;
 		this.entityPersister = entityPersister;
 		this.identifier = identifier;
 		this.applyVersion = applyVersion;
 		this.version = version;
 		this.optimisticLockBindings = optimisticLockBindings;
-		this.partitionKeys = partitionKeys;
+		this.rowLocation = rowLocation;
 	}
 
 	@Override
@@ -63,7 +63,6 @@ public class EntitySoftDeleteBindPlan implements BindPlan, OperationResultChecke
 			FlushOperation flushOperation,
 			SharedSessionContractImplementor session) {
 		TenantIdHelper.validateIdentifierTenant( identifier, entityPersister, session );
-		TenantIdHelper.bindTenantRestriction( entityPersister, flushOperation.getJdbcOperation(), valueBindings, session );
 
 		// NOTE: We do NOT bind the soft delete value or non-deleted restriction here.
 		// These are literal values (e.g., true/false or CURRENT_TIMESTAMP) that are
@@ -81,8 +80,12 @@ public class EntitySoftDeleteBindPlan implements BindPlan, OperationResultChecke
 					valueBindings.bindValue( value, column, ParameterUsage.RESTRICT ) );
 		}
 
-		PartitionKeyValue.bindRestrictions(
-				partitionKeys, tableDescriptor.name(), valueBindings, flushOperation.getJdbcOperation()
+		entityPersister.getRowLocator().bindRestrictions(
+				rowLocation,
+				tableDescriptor.name(),
+				valueBindings,
+				flushOperation.getJdbcOperation(),
+				session
 		);
 	}
 

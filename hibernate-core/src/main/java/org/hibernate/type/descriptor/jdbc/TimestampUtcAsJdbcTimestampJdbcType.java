@@ -7,6 +7,8 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.sql.Types;
 import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.Calendar;
 import java.util.TimeZone;
 
@@ -15,7 +17,6 @@ import org.hibernate.type.descriptor.ValueBinder;
 import org.hibernate.type.descriptor.ValueExtractor;
 import org.hibernate.type.descriptor.WrapperOptions;
 import org.hibernate.type.descriptor.java.JavaType;
-import org.hibernate.type.descriptor.jdbc.internal.JdbcLiteralFormatterTemporal;
 import org.hibernate.type.spi.TypeConfiguration;
 
 import jakarta.persistence.TemporalType;
@@ -67,7 +68,14 @@ public class TimestampUtcAsJdbcTimestampJdbcType implements JdbcType {
 
 	@Override
 	public <T> JdbcLiteralFormatter<T> getJdbcLiteralFormatter(JavaType<T> javaType) {
-		return new JdbcLiteralFormatterTemporal<>( javaType, TemporalType.TIMESTAMP );
+		return (appender, value, dialect, options) -> {
+			// Render the same UTC wall time that the binder writes to the timestamp column.
+			final Instant instant = javaType.unwrap( value, Instant.class, options );
+			dialect.getLiteralSupport().appendDateTimeLiteral(
+					appender, LocalDateTime.ofInstant( instant, ZoneOffset.UTC ), TemporalType.TIMESTAMP,
+					TimeZone.getTimeZone( ZoneOffset.UTC )
+			);
+		};
 	}
 
 	@Override

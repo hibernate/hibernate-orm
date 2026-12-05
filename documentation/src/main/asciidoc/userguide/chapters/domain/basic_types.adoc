@@ -1991,10 +1991,10 @@ include::{domain-basic-types-extrasdir}/basic/mapping-column-formula-persistence
 // ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 [[mapping-column-encrypted]]
-==== Database encryption
+==== Encrypted columns
 
 Annotate a basic `String` or `byte[]` attribute with `@Encrypted` to store its value as binary ciphertext.
-Hibernate calls the database's native encryption functions when writing the column and its decryption functions when reading it.
+Hibernate calls database native encryption functions when writing the column and decryption functions when reading it.
 HQL and Criteria expressions, including predicates, operate on the decrypted value.
 
 [source,java]
@@ -2025,55 +2025,34 @@ public class VaultKeyProvider implements EncryptionKeyProvider {
 
 Hibernate requests the key once, during bootstrap, and only when the mapping has an encrypted attribute.
 
+Since indexes on encrypted columns are useless, the table may be augmented by a _blind index_ column:
+
+[source,java]
+----
+@Encrypted(indexColumn="secret_indexed")
+@Column(name = "secret")
+String secret;
+----
+
+Here, `secret` holds the encrypted ciphertext, and `secret_indexed` holds an indexed hash used in equality comparisons.
+
 [cols="1,2",options="header"]
 |===
 |Database |Requirements and behavior
 |PostgreSQL |Install the `pgcrypto` extension in a schema on the connection's search path. Uses `pgp_sym_encrypt` and `pgp_sym_decrypt` with AES-256.
-|MySQL |Uses built-in AES functions. Every connection must use `block_encryption_mode='aes-256-cbc'`, as described below.
+|MySQL |Uses built-in AES functions. Every connection must use `block_encryption_mode='aes-256-cbc'`.
 |MariaDB 11.2 or newer |Uses built-in AES functions with an explicit `aes-256-cbc` argument.
 |Oracle |Uses the RAW functions of `DBMS_CRYPTO` with AES-256-CBC and PKCS padding. Requires `EXECUTE` permission on `SYS.DBMS_CRYPTO`; no custom database objects are needed.
 |SQL Server 2017 or newer |Uses `EncryptByPassPhrase` and `DecryptByPassPhrase`. A random 16-byte prefix ensures separate encryption for each row in bulk statements. Ciphertext is limited to 8000 bytes, including this prefix, the MAC, and encryption overhead.
 |===
 
-MySQL has no argument of `AES_ENCRYPT()` specifying the cipher mode, so the mode must be set using the system variable `block_encryption_mode`.
-To set it for the whole server, specify `block_encryption_mode=aes-256-cbc` in the server option file, or execute `SET PERSIST block_encryption_mode = 'aes-256-cbc'`.
-This also changes the mode for any other client of the server calling `AES_ENCRYPT()` without setting a mode.
-Alternatively, set it for each connection, using `sessionVariables=block_encryption_mode='aes-256-cbc'` in the Connector/J URL, or using the initialization SQL of the connection pool.
-Avoid `SET GLOBAL`, which does not survive a restart of the server.
-When it creates a `SessionFactory` whose mapping has an encrypted attribute, Hibernate checks the mode of a connection, and fails when the mode differs.
-It does not check other connections, nor any connection when `hibernate.boot.allow_jdbc_metadata_access` is `false`.
-
-Encryption is randomized, including each row of a bulk update or insert-select.
+Encryption is randomized.
 For MySQL, MariaDB, and Oracle, which provide only unauthenticated AES-CBC, Hibernate stores the AES-256-CBC encryption, with a zero IV and PKCS#7 padding, of a fresh random 16-byte block, followed by the value, followed by the HMAC-SHA256 of the value.
-The first ciphertext block acts as an unpredictable IV for the remaining ciphertext; decryption discards the random prefix.
+The first ciphertext block acts as an unpredictable IV for the remaining ciphertext and decryption discards this random prefix.
 `EncryptByPassPhrase` on SQL Server is also unauthenticated, so Hibernate encrypts the same sequence of random block, value, and HMAC, where the bytes of a string are its UTF-16LE encoding.
 The HMAC key is the HMAC-SHA256 of the ASCII string `org.hibernate.encryption.mac`, keyed by the configured key, so that other applications can read and write the same format.
 
 Reading a ciphertext which was modified in the database, or which was encrypted with a different key, fails with an error on every supported database.
-On MySQL, the error is an invalid UUID passed to `UUID_TO_BIN()`, with the text `invalid ciphertext`, and on MariaDB, it is an invalid dynamic column passed to `COLUMN_GET()`, reported as `Encountered illegal format of dynamic column string`. Hibernate uses these functions because SQL offers no other way to raise an error from an expression.
-On Oracle, it is the error `DBMS_CRYPTO` raises for invalid padding, and on SQL Server, a failed conversion of the text `invalid ciphertext` to `int`.
-A ciphertext is not bound to its row or column, so copying a ciphertext from one encrypted column or row to another, including from an audit or history table, is not detected.
-Decryption on MySQL, MariaDB, Oracle, and SQL Server evaluates the database's decryption function several times for each value.
-Likewise, an HQL `insert` or `update` evaluates the expression assigned to an encrypted attribute more than once: to compute the HMAC on MySQL, MariaDB, Oracle, and SQL Server, and to compute the <<mapping-column-encrypted-blind-index,blind index>>.
-So the assigned expression must be deterministic: assigning the result of a function such as `random()` stores a value which cannot be decrypted, or a blind index of a different value.
-
-On Oracle, ciphertext uses `RAW(2000)`, or `RAW(32767)` when the database has `MAX_STRING_SIZE=EXTENDED`.
-After allowing for the random prefix, the MAC, and padding, the maximum plaintext size is 1951 or 32703 bytes, respectively.
-Strings are encoded as UTF-8 before encryption, so this is a byte limit, not a character limit.
-Larger values are rejected by the database. Empty strings and empty byte arrays become null, following Oracle's scalar value semantics.
-The application's database user must have `GRANT EXECUTE ON SYS.DBMS_CRYPTO TO application_user` granted by an administrator.
-
-An encrypted `String` attribute may later be mapped as `byte[]`, whose value is then the encoding of the string: UTF-8, except on SQL Server, where it is UTF-16LE.
-A `byte[]` attribute may later be mapped as `String` only if its values are such an encoding, and never on PostgreSQL, where `pgp_sym_decrypt()` rejects a value encrypted as `bytea`.
-Neither change affects the blind index.
-
-Hibernate generates a binary column with sufficient capacity for encryption overhead.
-An explicit `columnDefinition` must specify a suitable binary type.
-Encrypted attributes may not be identifiers or versions, may be natural ids or unique columns only if they have a <<mapping-column-encrypted-blind-index,blind index>>, and may not combine encryption with a column transformer, custom JDBC type, converter, `@Lob`, database default, or generated value.
-They may not belong to an aggregate embeddable stored as JSON, XML, or a structured SQL type.
-Custom SQL insert and update mappings are also unsupported.
-Conflict clauses in HQL inserts are currently unsupported.
-Comparisons decrypt the column, so an ordinary index on the ciphertext does not accelerate plaintext searches, unless the attribute has a blind index.
 
 [[mapping-column-encrypted-blind-index]]
 ===== Blind indexes

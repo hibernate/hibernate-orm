@@ -77,7 +77,7 @@ public interface SqlExpressionResolver {
 	 * Convenience form for creating a key from table expression and SelectableMapping
 	 */
 	static ColumnReferenceKey createColumnReferenceKey(String tableExpression, SelectableMapping selectable) {
-		return createColumnReferenceKey( tableExpression, selectable.getSelectablePath(), selectable.getJdbcMapping() );
+		return createColumnReferenceKey( tableExpression, keyPath( selectable ), selectable.getJdbcMapping() );
 	}
 
 	/**
@@ -86,7 +86,18 @@ public interface SqlExpressionResolver {
 	static ColumnReferenceKey createColumnReferenceKey(TableReference tableReference, SelectableMapping selectable) {
 		assert tableReference.containsAffectedTableName( selectable.getContainingTableExpression() )
 				: String.format( ROOT, "Expecting tables to match between TableReference (%s) and SelectableMapping (%s)", tableReference.getTableId(), selectable.getContainingTableExpression() );
-		return createColumnReferenceKey( tableReference, selectable.getSelectablePath(), selectable.getJdbcMapping() );
+		return createColumnReferenceKey( tableReference, keyPath( selectable ), selectable.getJdbcMapping() );
+	}
+
+	/**
+	 * The path identifying a selectable in an expression key. The path of a formula
+	 * is the name of its attribute, which may also be the name of a column of the
+	 * same table, so a formula is identified by its expression instead.
+	 */
+	private static SelectablePath keyPath(SelectableMapping selectable) {
+		return selectable.isFormula()
+				? new SelectablePath( selectable.getSelectionExpression() )
+				: selectable.getSelectablePath();
 	}
 
 	/**

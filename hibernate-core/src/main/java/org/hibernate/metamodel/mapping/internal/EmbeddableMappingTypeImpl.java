@@ -523,7 +523,7 @@ public class EmbeddableMappingTypeImpl extends AbstractEmbeddableMapping impleme
 						columnExpression,
 						selectablePath,
 						selectable.isFormula(),
-						selectable.getCustomReadExpression(),
+						customReadExpression( selectable, dialect, typeConfiguration ),
 						selectable.getWriteExpr(
 								basicValue.getResolution().getJdbcMapping(),
 								dialect,

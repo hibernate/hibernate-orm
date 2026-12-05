@@ -13,6 +13,7 @@ import java.util.function.Consumer;
 import org.hibernate.MappingException;
 import org.hibernate.SharedSessionContract;
 import org.hibernate.cache.MutableCacheKeyBuilder;
+import org.hibernate.dialect.Dialect;
 import org.hibernate.engine.FetchTiming;
 import org.hibernate.engine.jdbc.env.spi.JdbcEnvironment;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
@@ -54,10 +55,12 @@ import org.hibernate.type.Type;
 import org.hibernate.type.descriptor.java.ImmutableMutabilityPlan;
 import org.hibernate.type.descriptor.java.JavaType;
 import org.hibernate.type.descriptor.java.MutabilityPlan;
+import org.hibernate.type.spi.TypeConfiguration;
 
 import static org.hibernate.internal.util.NullnessUtil.castNonNull;
 import static org.hibernate.metamodel.mapping.internal.MappingModelCreationHelper.buildBasicAttributeMapping;
 import static org.hibernate.metamodel.mapping.internal.MappingModelCreationHelper.getPropertyPath;
+import static org.hibernate.sql.Template.TEMPLATE;
 
 
 /**
@@ -183,6 +186,25 @@ public abstract class AbstractEmbeddableMapping implements EmbeddableMappingType
 	@FunctionalInterface
 	protected interface AttributeTypeValidator {
 		void check(String name, Type type) throws IllegalAttributeType;
+	}
+
+	/**
+	 * The custom read expression of the given selectable, with references to the
+	 * column qualified by the {@linkplain org.hibernate.sql.Template#TEMPLATE
+	 * placeholder} for the table alias, just as for a basic attribute of an entity.
+	 * An expression which already contains the placeholder, for example, the read
+	 * expression of a column belonging to an aggregate, is returned unchanged.
+	 */
+	protected static @Nullable String customReadExpression(
+			Selectable selectable,
+			Dialect dialect,
+			TypeConfiguration typeConfiguration) {
+		final String customReadExpression = selectable.getCustomReadExpression();
+		return selectable instanceof Column column
+			&& customReadExpression != null
+			&& !customReadExpression.contains( TEMPLATE )
+				? column.getTemplate( dialect, typeConfiguration )
+				: customReadExpression;
 	}
 
 	protected boolean inverseInitializeCallback(
@@ -368,7 +390,7 @@ public abstract class AbstractEmbeddableMapping implements EmbeddableMappingType
 						columnExpression,
 						selectablePath,
 						selectable.isFormula(),
-						selectable.getCustomReadExpression(),
+						customReadExpression( selectable, dialect, creationContext.getTypeConfiguration() ),
 						selectable.getWriteExpr(
 								basicValue.getResolution().getJdbcMapping(),
 								dialect,

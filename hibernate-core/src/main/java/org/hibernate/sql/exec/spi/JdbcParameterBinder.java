@@ -32,9 +32,9 @@ public interface JdbcParameterBinder {
 	/**
 	 * Contribute to the key of a cached query result whatever determines
 	 * the value bound by this binder, when that is not already part of
-	 * the key. The arguments of the query, the limit, and the tenant and
-	 * enabled filters of the session are always part of the key, so by
-	 * default, a binder contributes nothing.
+	 * the key. The arguments of the query, the limit, and the tenant of
+	 * the session are always part of the key, so by default, a binder
+	 * contributes nothing.
 	 *
 	 * @param cacheKey the key being built
 	 * @param position the position of this binder among the

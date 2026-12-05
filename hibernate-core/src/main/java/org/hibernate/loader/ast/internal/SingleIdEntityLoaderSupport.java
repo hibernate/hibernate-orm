@@ -12,7 +12,6 @@ import org.hibernate.metamodel.mapping.EntityMappingType;
 import org.hibernate.metamodel.mapping.ModelPart;
 
 import static org.hibernate.binder.internal.TenantIdBinder.FILTER_NAME;
-import static org.hibernate.binder.internal.TenantIdBinder.PARAMETER_NAME;
 
 /**
  * @author Steve Ebersole
@@ -45,13 +44,12 @@ public abstract class SingleIdEntityLoaderSupport<T> implements SingleIdEntityLo
 			if ( tenantDatabaseSnapshotExecutor == null ) {
 				tenantDatabaseSnapshotExecutor = new DatabaseSnapshotExecutor( entityDescriptor, sessionFactory, tenantFilter );
 			}
-			return tenantDatabaseSnapshotExecutor.loadDatabaseSnapshot(
-					id, tenantFilter.getParameterValue( PARAMETER_NAME ), session );
+			return tenantDatabaseSnapshotExecutor.loadDatabaseSnapshot( id, session );
 		}
 		if ( databaseSnapshotExecutor == null ) {
 			databaseSnapshotExecutor = new DatabaseSnapshotExecutor( entityDescriptor, sessionFactory );
 		}
-		return databaseSnapshotExecutor.loadDatabaseSnapshot( id, null, session );
+		return databaseSnapshotExecutor.loadDatabaseSnapshot( id, session );
 	}
 
 	/// Read the requested parts from the stored row, using the same tenant restriction as a full snapshot.
@@ -62,8 +60,6 @@ public abstract class SingleIdEntityLoaderSupport<T> implements SingleIdEntityLo
 			SharedSessionContractImplementor session) {
 		final var tenantFilter = session.getLoadQueryInfluencers().getEnabledFilter( FILTER_NAME );
 		final var executor = new DatabaseSnapshotExecutor( entityDescriptor, session.getFactory(), tenantFilter, parts );
-		return executor.loadDatabaseSnapshot(
-				id, tenantFilter == null ? null : tenantFilter.getParameterValue( PARAMETER_NAME ), session
-		);
+		return executor.loadDatabaseSnapshot( id, session );
 	}
 }

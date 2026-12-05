@@ -24,9 +24,10 @@ import static org.hibernate.engine.internal.CacheHelper.addBasicValueToCacheKey;
 /// [option][org.hibernate.engine.spi.LoadQueryInfluencers#getCustomOption]
 /// the session was created with.
 ///
-/// The value is not determined when the SQL AST is created, so the SQL, and
-/// any plan which caches it, is the same for every session. Since the value
-/// is not an argument of the query, the parameter itself contributes it to
+/// The value is not captured when the SQL AST is created, so the SQL, and
+/// any plan which caches it, may be shared by sessions with different
+/// parameter values. Since the value is not an argument of the query,
+/// the parameter itself contributes it to
 /// the key of a cached query result.
 ///
 /// The parameter has the type of a given column, which determines its JDBC
@@ -45,8 +46,8 @@ public abstract class SessionJdbcParameter implements JdbcParameter, JdbcParamet
 	}
 
 	/// The value of this parameter in the given session, as an instance of
-	/// the Java type of the column mapping.
-	@Nonnull
+	/// the Java type of the column mapping, or `null` for a SQL null.
+	@Nullable
 	protected abstract Object getSessionValue(@Nonnull SharedSessionContractImplementor session);
 
 	/// The value which distinguishes the cached results of a statement

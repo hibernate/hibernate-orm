@@ -76,7 +76,7 @@ public final class ToOneVisibilityLoader {
 		// Loading the entity, unlike selecting its identifier, also depends on whatever affects its fetches.
 		if ( association.isAffectedByEnabledFilters( influencers ) || byUniqueKey
 				&& association.getEntityMappingType().getEntityPersister().isAffectedByInfluencers( influencers, true ) ) {
-			// Captured filter bindings may be reused within this execution, but not across sessions.
+			// Filter enablement and list sizes affect the SQL; changed values also invalidate loaded targets.
 			final var cache = processingState.getToOneVisibilityPlanCache();
 			return cache == null ? createPlan( byUniqueKey, influencers, false )
 					: cache.getPlan( this, byUniqueKey, influencers );

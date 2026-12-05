@@ -1,6 +1,6 @@
 # See MAINTAINERS.md for details about all available CI jobs.
 #
-# Reusable workflow: compile once, then run test matrix in parallel.
+# Reusable workflow: compile once, then run the test matrix and the docs job in parallel.
 # Called by ci.yml (before-merge entries) and nightly.yml (after-merge entries).
 #
 # --- Caching strategy ---
@@ -22,7 +22,7 @@
 #
 # 2. Build cache tarball (artifact):
 #    The initial build uploads ~/.gradle/caches/build-cache-1 as an artifact.
-#    Test (including TCK) and OTP jobs download and extract it to skip recompilation.
+#    Test (including TCK), docs and OTP jobs download and extract it to skip recompilation.
 #    This is ephemeral (retention-days: 1) and scoped to the current workflow run.
 #
 # Why not persist the Gradle build cache across runs (like Search does with
@@ -42,7 +42,7 @@ on:
   workflow_call:
     inputs:
       initial-build-runs-on:
-        description: 'Runner label for the initial build job'
+        description: 'Runner label for the initial build and docs jobs'
         type: string
         required: false
         default: 'ubuntu-latest'
@@ -75,8 +75,8 @@ env:
 permissions: { }
 
 jobs:
-  # Compile-only build: compiles all sources and renders documentation (releasePrepare),
-  # but does NOT run tests. Shares its local Gradle build cache as a tarball artifact
+  # Compile-only build: compiles all sources, but does NOT run tests or render documentation.
+  # Shares its local Gradle build cache as a tarball artifact
   # so that downstream jobs can skip recompilation.
   build:
     name: Initial build
@@ -152,6 +152,76 @@ jobs:
         if: "${{ github.event_name == 'pull_request' && !cancelled() }}"
         with:
           name: build-scan-data-initial
+          path: ~/.gradle/build-scan-data
+      - name: Omit produced artifacts from build cache
+        run: ./ci/before-cache.sh
+
+  # Documentation and release checks (releasePrepare): renders all documentation,
+  # including aggregated Javadoc, and checks that artifacts can be published.
+  # Runs in parallel with the test matrix, so that tests don't wait for doc rendering.
+  docs:
+    name: Documentation
+    needs: build
+    runs-on: >-
+      ${{
+        github.repository == 'hibernate/hibernate-orm' && inputs.initial-build-runs-on
+        || !contains(inputs.initial-build-runs-on, 'runs-on') && inputs.initial-build-runs-on
+        || 'ubuntu-latest'
+      }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - name: Set up RunsOn
+        if: ${{ contains(inputs.initial-build-runs-on, 'runs-on') && github.repository == 'hibernate/hibernate-orm' }}
+        uses: runs-on/action@17b59092eb37ebfdbb034460892887c09100eaa3 # v2.5.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Reclaim Disk Space
+        run: .github/ci-prerequisites.sh
+      - name: Set up Gradle JDK
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: 'temurin'
+          java-version: ${{ env.GRADLE_JAVA_VERSION }}
+
+      # --- Caching (restore-only: initial build saves the cache) ---
+      - name: Restore local Gradle repository
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.m2/repository/
+            ~/.m2/wrapper/
+            ~/.gradle/caches/modules-2/
+            ~/.gradle/wrapper/
+          key: gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties', '**/libs.versions.toml') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
+      - name: Download build cache
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # 8.0.2
+        with:
+          name: gradle-build-cache
+      - name: Extract build cache
+        run: |
+          tar -xzf gradle-build-cache.tgz -C ~
+          rm gradle-build-cache.tgz
+
+      - name: Run build script
+        run: |
+          read -ra common_gradle_args <<< "$COMMON_GRADLE_ARGS"
+          ./ci/build-github.sh "${common_gradle_args[@]}" -x test
+        env:
+          RDBMS: h2
+          RELEASE_PREPARE: "true"
+          POPULATE_REMOTE_GRADLE_CACHE: ${{ github.event_name != 'pull_request' && github.repository == 'hibernate/hibernate-orm' && 'true' || 'false' }}
+          DEVELOCITY_ACCESS_KEY: "${{ secrets.DEVELOCITY_ACCESS_KEY }}"
+
+      - name: Upload GitHub Actions artifact for the Develocity build scan
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: "${{ github.event_name == 'pull_request' && !cancelled() }}"
+        with:
+          name: build-scan-data-docs
           path: ~/.gradle/build-scan-data
       - name: Upload docs preview
         uses: hibernate/.github/actions/build-docs-preview@709cd8c0127dfa8918b6845cf476e72d2c2a04a8 # main

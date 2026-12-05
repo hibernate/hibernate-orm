@@ -13,6 +13,7 @@ import org.hibernate.dialect.PostgreSQLDialect;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
 
 import static java.nio.charset.StandardCharsets.US_ASCII;
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
@@ -63,5 +64,15 @@ final class EncryptionTestSupport {
 		final var mac = Mac.getInstance( "HmacSHA256" );
 		mac.init( new SecretKeySpec( key, "HmacSHA256" ) );
 		return mac.doFinal( message );
+	}
+
+	/// The blind index of the given value of the given column, computed independently of Hibernate
+	static byte[] blindIndex(String table, String column, byte[] value) throws Exception {
+		final var mac = Mac.getInstance( "HmacSHA256" );
+		mac.init( new SecretKeySpec( Base64.getDecoder().decode( EncryptedAttributeTest.KEY ), "HmacSHA256" ) );
+		final byte[] indexKey = mac.doFinal(
+				( "org.hibernate.encryption.index:" + table + ":" + column ).getBytes( UTF_8 ) );
+		mac.init( new SecretKeySpec( indexKey, "HmacSHA256" ) );
+		return mac.doFinal( value );
 	}
 }

@@ -1075,7 +1075,7 @@ public class SqlAstTranslatorSurfaceTests {
 
 		final UpdateStatement updateStatement = new UpdateStatement(
 				targetTable,
-				List.of( mock( Assignment.class ) ),
+				List.of( assignment() ),
 				null
 		);
 		final TestingMutationTranslator updateTranslator = createMutationTranslator( updateStatement, support );
@@ -1316,7 +1316,7 @@ public class SqlAstTranslatorSurfaceTests {
 	@Test
 	void targetAliasedScalarPlanOwnsTheUpdateTargetAndRestoresAssignmentContext() {
 		final NamedTableReference targetTable = new NamedTableReference( "example_table", "t" );
-		final Assignment assignment = mock( Assignment.class );
+		final Assignment assignment = assignment();
 		final FromClause fromClause = new FromClause( 2 );
 		fromClause.addRoot( mock( TableGroup.class ) );
 		fromClause.addRoot( mock( TableGroup.class ) );
@@ -1512,6 +1512,14 @@ public class SqlAstTranslatorSurfaceTests {
 				sessionFactory,
 				new SelectStatement( new QuerySpec( true ) )
 		) );
+	}
+
+	/// An assignment to no columns, which the translator renders using
+	/// [TestingMutationTranslator#renderSetAssignment]
+	private static Assignment assignment() {
+		final Assignment assignment = mock( Assignment.class );
+		when( assignment.getAssignable() ).thenReturn( mock( Assignable.class ) );
+		return assignment;
 	}
 
 	private static TestingMutationTranslator createMutationTranslator(

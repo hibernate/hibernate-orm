@@ -77,6 +77,8 @@ class EncryptedHistoryTest {
 		// a new revision is a copy of the ciphertext, not encrypted again
 		assertThat( storedText( scope, OPEN_REVISION.formatted( "secret_text" ) ) )
 				.isEqualTo( storedText( scope, CURRENT.formatted( "secret_text" ) ) );
+		assertThat( storedText( scope, OPEN_REVISION.formatted( "secret_text_hmac" ) ) )
+				.isEqualTo( storedText( scope, CURRENT.formatted( "secret_text_hmac" ) ) );
 
 		// a change to an excluded attribute refreshes the open revision
 		scope.inTransaction( session -> session.find( TemporalSecret.class, 1 ).note = "b" );
@@ -106,7 +108,7 @@ class EncryptedHistoryTest {
 	static class TemporalSecret {
 		@Id
 		int id;
-		@Encrypted
+		@Encrypted(indexColumn = "secret_text_hmac")
 		@Column(name = "secret_text")
 		String text;
 		@Encrypted

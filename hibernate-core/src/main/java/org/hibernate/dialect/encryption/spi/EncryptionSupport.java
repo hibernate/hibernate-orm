@@ -2,6 +2,8 @@ package org.hibernate.dialect.encryption.spi;
 
 import java.util.List;
 
+import jakarta.annotation.Nullable;
+
 import org.hibernate.Incubating;
 import org.hibernate.SPI;
 
@@ -32,7 +34,18 @@ public interface EncryptionSupport {
 		/** The {@link #MAC_KEY} padded to 64 bytes and XORed with {@code 0x36}, the inner pad of HMAC. */
 		MAC_INNER_KEY,
 		/** The {@link #MAC_KEY} padded to 64 bytes and XORed with {@code 0x5c}, the outer pad of HMAC. */
-		MAC_OUTER_KEY
+		MAC_OUTER_KEY,
+		/**
+		 * A 32-byte HMAC-SHA256 key for the blind index of a column: the HMAC-SHA256
+		 * of the UTF-8 bytes of {@code org.hibernate.encryption.index:}<em>table</em>{@code :}<em>column</em>,
+		 * keyed by the configured key, where <em>table</em> and <em>column</em> are the
+		 * unquoted names of the table and of the column holding the ciphertext.
+		 */
+		INDEX_KEY,
+		/** The {@link #INDEX_KEY} padded to 64 bytes and XORed with {@code 0x36}, the inner pad of HMAC. */
+		INDEX_INNER_KEY,
+		/** The {@link #INDEX_KEY} padded to 64 bytes and XORed with {@code 0x5c}, the outer pad of HMAC. */
+		INDEX_OUTER_KEY
 	}
 
 	/** The {@linkplain org.hibernate.type.SqlTypes SQL type code} of the column storing the ciphertext. */
@@ -47,5 +60,23 @@ public interface EncryptionSupport {
 	/** The key material bound to the parameters {@code ?2}, {@code ?3}, and so on, in order. */
 	default List<KeyMaterial> getKeyMaterial() {
 		return List.of( KeyMaterial.BASE64_KEY );
+	}
+
+	/**
+	 * The pattern computing the blind index of the value {@code ?1}, a not null
+	 * HMAC-SHA256 of its bytes keyed by the
+	 * {@link KeyMaterial#INDEX_KEY}, or null for a null value; or {@code null}
+	 * if blind indexes are not supported.
+	 */
+	default @Nullable String indexPattern(boolean binary) {
+		return null;
+	}
+
+	/**
+	 * The key material bound to the parameters {@code ?2}, {@code ?3}, and so on,
+	 * of the {@linkplain #indexPattern index pattern}, in order.
+	 */
+	default List<KeyMaterial> getIndexKeyMaterial() {
+		return List.of( KeyMaterial.INDEX_KEY );
 	}
 }

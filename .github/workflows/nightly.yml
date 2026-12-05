@@ -31,6 +31,8 @@ jobs:
     uses: ./.github/workflows/build.yml
     permissions:
       contents: read
+      # Test jobs wait for the initial build's artifact
+      actions: read
     with:
       # Nightly jobs run on free runners (queue times don't matter).
       #
@@ -52,7 +54,21 @@ jobs:
       # require the use of -Dnet.bytebuddy.experimental=true.
       # Make sure to remove that argument as soon as possible
       # -- generally that requires upgrading bytebuddy after the JDK goes GA.
+      # Entries without a database container wait for the initial build.
       matrix-json: >-
+        [
+          { "name": "JDK", "java-test-version": "21",
+            "runs-on": "runs-on/fleet=linux-standard/env=commonhaus" },
+          { "name": "JDK", "java-test-version": "27",
+            "java-launcher-args": "--enable-preview --illegal-final-field-mutation=deny",
+            "runs-on": "runs-on/fleet=linux-standard/env=commonhaus" },
+          { "name": "JDK", "java-test-version": "28",
+            "java-test-from": "jdk.java.net",
+            "java-launcher-args": "--enable-preview --illegal-final-field-mutation=deny -Dnet.bytebuddy.experimental=true",
+            "gradle-args": "-PskipJacoco=true" }
+        ]
+      # Entries with a database container start it while the initial build runs.
+      database-matrix-json: >-
         [
           { "name": "mysql 8.4", "rdbms": "mysql_8_4" },
           { "name": "mariadb 10.6", "rdbms": "mariadb_10_6" },
@@ -66,15 +82,6 @@ jobs:
           { "name": "mssql 2017", "rdbms": "mssql_2017",
             "runs-on": "runs-on/fleet=linux-standard/env=ibm" },
           { "name": "informix", "rdbms": "informix",
-            "gradle-args": "-Ptest.threads=1" },
-          { "name": "JDK", "java-test-version": "21",
-            "runs-on": "runs-on/fleet=linux-standard/env=commonhaus" },
-          { "name": "JDK", "java-test-version": "27",
-            "java-launcher-args": "--enable-preview --illegal-final-field-mutation=deny",
-            "runs-on": "runs-on/fleet=linux-standard/env=commonhaus" },
-          { "name": "JDK", "java-test-version": "28",
-            "java-test-from": "jdk.java.net",
-            "java-launcher-args": "--enable-preview --illegal-final-field-mutation=deny -Dnet.bytebuddy.experimental=true",
-            "gradle-args": "-PskipJacoco=true" }
+            "gradle-args": "-Ptest.threads=1" }
         ]
     secrets: inherit

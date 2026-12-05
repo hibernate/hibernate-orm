@@ -102,3 +102,8 @@ integrationTest.dependsOn ':hibernate-reveng:publishToMavenLocal'
 integrationTest.dependsOn ":hibernate-platform:publishToMavenLocal"
 integrationTest.dependsOn publishToMavenLocal
 check.dependsOn integrationTest
+
+// The tests in this module don't use the database selected with -Pdb
+tasks.named( "ciDatabaseCheck" ) {
+	setDependsOn( [] )
+}

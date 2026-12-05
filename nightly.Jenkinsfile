@@ -98,7 +98,7 @@ stage('Build') {
 						}
 						stage('Test') {
 							String args = "${buildEnv.additionalOptions ?: ''} ${state[buildEnv.tag]['additionalOptions'] ?: ''}"
-							withEnv(["RDBMS=${buildEnv.dbName}"]) {
+							withEnv(["RDBMS=${buildEnv.dbName}", "CI_TASK=${buildEnv.dbName == 'h2' ? '' : 'ciDatabaseCheck'}"]) {
 								tryFinally({
 									if (buildEnv.dbLockableResource == null) {
                                         timeout( [time: buildEnv.longRunning ? 480 : 120, unit: 'MINUTES'] ) {

@@ -181,6 +181,15 @@ public interface TableGroup extends SqlAstNode, ColumnReferenceQualifier, PathIn
 			final SqlAstJoinType joinType = join.getJoinType();
 			if ( join.getJoinedGroup().getModelPart() == joinProducer
 					&& ( requestedJoinType == joinType || requestedJoinType == SqlAstJoinType.LEFT && joinType == SqlAstJoinType.INNER ) ) {
+				if ( joinType == SqlAstJoinType.INNER
+						&& join.getJoinedGroup() instanceof CollectionTableGroup collection
+						&& collection.getElementTableGroup() != null ) {
+					final var elementJoin = collection.findTableGroupJoin( collection.getElementTableGroup() );
+					if ( elementJoin != null && elementJoin.getJoinType() == SqlAstJoinType.RIGHT
+							&& collection.getTableGroupJoins().contains( elementJoin ) ) {
+						continue;
+					}
+				}
 				// If there is an existing inner join, we can always use that as a new join can never produce results
 				// regardless of the join type or predicate since the LHS is the same table group
 				// If this is a left join though, we have to check if the predicate is simply the association predicate

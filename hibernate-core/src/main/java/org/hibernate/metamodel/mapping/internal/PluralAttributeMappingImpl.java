@@ -718,7 +718,10 @@ public class PluralAttributeMappingImpl
 			boolean preserveCollection, SqlAstCreationState state) {
 		final var influencers = state.getLoadQueryInfluencers();
 		final var filters = influencers.getEnabledFilters();
-		applyBaseRestrictions( restrictions, group, true, filters, false, null, state );
+		final var preservedElementJoin = preservedMapElementJoin( group );
+		final Consumer<Predicate> collectionRestrictions =
+				preservedElementJoin == null ? restrictions : preservedElementJoin::applyPredicate;
+		applyBaseRestrictions( collectionRestrictions, group, true, filters, false, null, state );
 		applyBaseManyToManyRestrictions( restrictions, group, true, filters, null, state );
 		final var pluralGroup = (PluralTableGroup) group;
 		final var aliases = state.getSqlAliasBaseGenerator();
@@ -791,15 +794,30 @@ public class PluralAttributeMappingImpl
 	}
 
 	private @Nullable Predicate nullMapKey(PluralTableGroup group, LoadQueryInfluencers influencers) {
-		final var key = group instanceof OneToManyTableGroup ? nullableRestrictedMapKey( influencers ) : null;
+		final var key = group instanceof OneToManyTableGroup
+				? nullableRestrictedMapKey( influencers )
+				: preservedMapElementJoin( group ) != null
+						&& indexDescriptor instanceof ManyToManyCollectionPart index
+						&& hasPartRestriction( index, influencers ) ? index.getForeignKeyDescriptor() : null;
 		if ( key == null ) {
 			return null;
 		}
-		final var table = group.getElementTableGroup().resolveTableReference( key.getKeyTable() );
+		final var table = group.resolveTableReference( key.getKeyTable() );
 		final var missing = new Junction( Junction.Nature.DISJUNCTION );
 		key.visitKeySelectables( (i, column) ->
 				missing.add( new NullnessPredicate( new ColumnReference( table, column ) ) ) );
 		return missing;
+	}
+
+	private @Nullable TableGroupJoin preservedMapElementJoin(TableGroup group) {
+		if ( group instanceof CollectionTableGroup collection && indexDescriptor instanceof EntityCollectionPart ) {
+			final var element = collection.getElementTableGroup();
+			final var join = element == null ? null : collection.findTableGroupJoin( element );
+			if ( join != null && join.getJoinType() == SqlAstJoinType.RIGHT ) {
+				return join;
+			}
+		}
+		return null;
 	}
 
 	private static Consumer<Predicate> allowNullKey(@Nullable Predicate nullKey, Consumer<Predicate> consumer) {
@@ -833,8 +851,16 @@ public class PluralAttributeMappingImpl
 		applyPartRestriction( indexDescriptor, group.getIndexTableGroup(), ownerRevision,
 				allowNullKey( nullKey, restrictions ), allowNullKey( nullKey, ownerRestrictions ), aliases, influencers );
 		if ( auxiliaryMapping != null ) {
-			auxiliaryMapping.applyAssociationRestrictions( this, group, ownerRevision,
-					restrictions, ownerRestrictions, aliases, influencers );
+			final var preservedElementJoin = ownerRevision == null ? preservedMapElementJoin( group ) : null;
+			auxiliaryMapping.applyAssociationRestrictions(
+					this,
+					group,
+					ownerRevision,
+					preservedElementJoin == null ? restrictions : preservedElementJoin::applyPredicate,
+					ownerRestrictions,
+					aliases,
+					influencers
+			);
 		}
 	}
 
@@ -1262,7 +1288,8 @@ public class PluralAttributeMappingImpl
 			&& !collectionDescriptor.isOneToMany()
 			&& associatedEntity( elementDescriptor ) != null
 			// the join of an entity or embeddable which is the key of a map follows the join of the element
-			&& ( indexDescriptor == null || indexDescriptor.asBasicValuedModelPart() != null )
+			&& ( indexDescriptor == null || indexDescriptor.asBasicValuedModelPart() != null
+					|| indexDescriptor instanceof EntityCollectionPart )
 			// the collection of a revision is read together with the revision of its owner
 			&& ownerRevision( navigablePath, creationState ) == null;
 	}
@@ -1290,6 +1317,24 @@ public class PluralAttributeMappingImpl
 		final var elementTableGroup = castNonNull( tableGroup.getElementTableGroup() );
 		// the join of the table of the entity is rendered even if nothing refers to the entity
 		elementTableGroup.getPrimaryTableReference();
+
+		if ( indexDescriptor instanceof EntityCollectionPart ) {
+			final var restrictions = new PredicateCollector();
+			applyCollectionRestrictions(
+					tableGroup,
+					restrictions,
+					restrictions,
+					restrictions,
+					null,
+					TargetRead.QUERY,
+					true,
+					creationState
+			);
+			if ( restrictions.getPredicate() != null ) {
+				createRestrictionJoin( tableGroup, creationState, false ).applyPredicate( restrictions.getPredicate() );
+			}
+			return new TableGroupJoin( navigablePath, SqlAstJoinType.INNER, tableGroup, keyPredicateCollector.getPredicate() );
+		}
 
 		final Consumer<Predicate> rowRestrictions =
 				castNonNull( tableGroup.findTableGroupJoin( elementTableGroup ) )::applyPredicate;
@@ -1396,6 +1441,10 @@ public class PluralAttributeMappingImpl
 				break;
 			}
 		}
+		return createRestrictionJoin( group, state, true );
+	}
+
+	private TableGroupJoin createRestrictionJoin(TableGroup group, SqlAstCreationState state, boolean nested) {
 		// A basic collection (or an uninitialized element join) has no inner
 		// join on which to put the predicate. Joining a single row preserves multiplicity.
 		final var factory = state.getCreationContext().getSessionFactory();
@@ -1407,7 +1456,12 @@ public class PluralAttributeMappingImpl
 		final var singleRow = new QueryPartTableGroup( path, this, new SelectStatement( query ), alias,
 				List.of( "n" ), false, true, factory );
 		final var join = new TableGroupJoin( path, SqlAstJoinType.INNER, singleRow );
-		group.addNestedTableGroupJoin( join );
+		if ( nested ) {
+			group.addNestedTableGroupJoin( join );
+		}
+		else {
+			group.addTableGroupJoin( join );
+		}
 		return join;
 	}
 
@@ -1664,11 +1718,8 @@ public class PluralAttributeMappingImpl
 		);
 
 		// a join which preserves the elements has the element table joined to the collection table by the outer join
-		final boolean preserveMapEntries = ( joinType == SqlAstJoinType.RIGHT || joinType == SqlAstJoinType.FULL )
-				&& indexDescriptor instanceof EntityCollectionPart;
-		final boolean nestedJoin = preserveMapEntries && joinType == SqlAstJoinType.FULL
-				|| !preservesElements( joinType, navigablePath, creationState )
-						&& isNestedJoin( joinType, addsPredicate, creationState );
+		final boolean nestedJoin = !preservesElements( joinType, navigablePath, creationState )
+				&& isNestedJoin( joinType, addsPredicate, creationState );
 
 		if ( elementDescriptor instanceof TableGroupJoinProducer tableGroupJoinProducer ) {
 			final var tableGroupJoin = tableGroupJoinProducer.createTableGroupJoin(
@@ -1676,7 +1727,7 @@ public class PluralAttributeMappingImpl
 					tableGroup,
 					null,
 					sqlAliasBase,
-					preserveMapEntries || nestedJoin ? SqlAstJoinType.INNER : joinType,
+					nestedJoin ? SqlAstJoinType.INNER : joinType,
 					fetched,
 					false,
 					creationState
@@ -1697,7 +1748,7 @@ public class PluralAttributeMappingImpl
 					joinedFromElement ? elementTableGroup : tableGroup,
 					null,
 					sqlAliasBase,
-					preserveMapEntries ? SqlAstJoinType.LEFT : nestedJoin ? SqlAstJoinType.INNER : joinType,
+					nestedJoin ? SqlAstJoinType.INNER : joinType,
 					fetched,
 					false,
 					creationState

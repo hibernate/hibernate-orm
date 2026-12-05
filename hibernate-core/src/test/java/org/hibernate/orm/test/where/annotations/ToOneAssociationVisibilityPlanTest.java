@@ -14,6 +14,7 @@ import org.hibernate.annotations.FilterDef;
 import org.hibernate.annotations.ParamDef;
 import org.hibernate.annotations.SQLRestriction;
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.junit.jupiter.api.AfterEach;
@@ -138,17 +139,20 @@ class ToOneAssociationVisibilityPlanTest {
 
 	@ParameterizedTest
 	@ValueSource(booleans = { false, true })
-	void scrollingDetectsMutatedListsAndFilterEnablement(boolean uniqueKey, SessionFactoryScope scope) {
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21021")
+	void scrollingDetectsListChangesAndFilterEnablement(boolean uniqueKey, SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			final var segments = new ArrayList<>( List.of( 1 ) );
-			session.enableFilter( "visibilitySegments" ).setParameterList( "segments", segments );
+			final var filter = session.enableFilter( "visibilitySegments" ).setParameterList( "segments", segments );
 			try ( var rows = session.createNativeQuery( sql( uniqueKey ), type( uniqueKey ) ).scroll( ScrollMode.FORWARD_ONLY ) ) {
 				for ( int id = 1; id <= 8; id++ ) {
 					if ( id == 3 ) {
 						segments.set( 0, 0 );
+						filter.setParameterList( "segments", segments );
 					}
 					else if ( id == 5 ) {
 						segments.add( 1 );
+						filter.setParameterList( "segments", segments );
 					}
 					else if ( id == 7 ) {
 						session.enableFilter( "visibilityLimit" ).setParameter( "upper", 6L );

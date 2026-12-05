@@ -17,7 +17,6 @@ IMPORTANT: If migrating from earlier versions, be sure to also check out the lin
 
 Query plans may now be cached when filters are enabled.
 Sessions with the same enabled filters and parameter list sizes share plans, even when the filter parameter values differ.
-See the link:{userGuideBase}#hql-query-plan-cache[user guide] for details.
 
 [[nested-collection-fetching]]
 == Fetching collections nested in the query of their owner

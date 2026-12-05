@@ -159,6 +159,34 @@ class FilterJdbcParameterTest {
 
 	@ParameterizedTest
 	@ValueSource(booleans = { false, true })
+	void parameterListCopiesCallerCollection(boolean stateless, SessionFactoryScope scope) {
+		inTransaction( stateless, scope, session -> {
+			var names = new LinkedHashSet<>( List.of( "John", "missing" ) );
+			names.add( null );
+			var filter = session.enableFilter( "person.names" ).setParameterList( "value", names );
+			names.clear();
+			names.add( "Jack" );
+
+			assertThat( session.createSelectionQuery( QUERY, String.class ).getResultList() ).containsExactly( "John" );
+			var values = (List<?>) filter.getParameterValue( "value" );
+			assertThatThrownBy( values::clear ).isInstanceOf( UnsupportedOperationException.class );
+		} );
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = { false, true })
+	void parameterListCopiesCallerArray(boolean stateless, SessionFactoryScope scope) {
+		inTransaction( stateless, scope, session -> {
+			var names = new String[] { "John", null };
+			session.enableFilter( "person.names" ).setParameterList( "value", names );
+			names[0] = "Jack";
+
+			assertThat( session.createSelectionQuery( QUERY, String.class ).getResultList() ).containsExactly( "John" );
+		} );
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = { false, true })
 	void queryPlansDistinguishEnabledFilters(boolean stateless, SessionFactoryScope scope) {
 		assertQueryPlan(
 				stateless,

@@ -8,6 +8,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import org.hibernate.CacheMode;
+import org.hibernate.FlushMode;
 import org.hibernate.HibernateException;
 import org.hibernate.Interceptor;
 import org.hibernate.ReadOnlyMode;
@@ -21,6 +22,7 @@ import org.hibernate.engine.spi.SessionImplementor;
 import org.hibernate.engine.spi.StatelessSessionImplementor;
 import org.hibernate.testing.jdbc.CollectingStatementObserver;
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
@@ -38,6 +40,22 @@ import static org.junit.jupiter.api.Assertions.fail;
  */
 @ServiceRegistry
 public class EntityHandlerOptionTests {
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21361")
+	@DomainModel(annotatedClasses = EntityHandlerOptionTests.TestEntity.class)
+	@SessionFactory
+	void testHibernateFlushModeOption(SessionFactoryScope factoryScope) {
+		try ( var session = factoryScope.getSessionFactory().openSession() ) {
+			for ( var flushMode : FlushMode.values() ) {
+				session.addOption( flushMode );
+				assertThat( session.getHibernateFlushMode() ).isEqualTo( flushMode );
+				assertThat( session.getOptions() ).filteredOn( FlushMode.class::isInstance )
+						.containsExactly( flushMode );
+				assertThat( session.getLoadQueryInfluencers().getCustomOption( FlushMode.class ) ).isNull();
+			}
+		}
+	}
+
 	@Test
 	@DomainModel(annotatedClasses = EntityHandlerOptionTests.TestEntity.class)
 	@SessionFactory

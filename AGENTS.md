@@ -20,11 +20,16 @@ to newly added or changed portions of code; avoid unrelated cleanup elsewhere.
 ## Jira
 
 - The project Jira is at https://hibernate.atlassian.net (project key: `HHH`).
-- Read all available issue fields and every page of comments using Atlassian MCP.
-  Inspect attachments and linked issues when relevant to understanding or
-  reproducing the issue. If MCP is unavailable or report content cannot be
-  retrieved, explain what is missing and request access or the missing content
-  before proceeding with issue-dependent work. Independent work may continue.
+- For work that depends on an issue's contents, read all available issue fields
+  and every page of comments using Atlassian MCP. Inspect attachments and linked
+  issues when relevant to understanding or reproducing the issue. If MCP is
+  unavailable or report content cannot be retrieved, explain what is missing and
+  request access or the missing content before proceeding with issue-dependent
+  work. Independent work may continue.
+- Reuse previously retrieved issue evidence while its assumptions remain valid.
+  Refresh it when changes to the issue or task could affect the conclusions.
+  Merely using an already-established Jira key for an otherwise authorized Git
+  operation does not require retrieving the issue again.
 - When the Atlassian MCP server is configured with API token auth, use
   `https://hibernate.atlassian.net` as the `cloudId` and do not call
   `getAccessibleAtlassianResources`: it returns empty results in that setup.

@@ -16,8 +16,10 @@ import static java.lang.annotation.RetentionPolicy.RUNTIME;
  * referring to the attribute operate on plaintext.
  * <p>
  * Requires {@link org.hibernate.cfg.EncryptionSettings#ENCRYPTION_KEY}, a
- * Base64-encoded, randomly generated 256-bit key. Keys are JDBC parameters,
- * never SQL literals. Changing the key does not migrate existing data.
+ * Base64-encoded, randomly generated 256-bit key, or an
+ * {@link org.hibernate.encryption.spi.EncryptionKeyProvider} supplying
+ * the key. Keys are JDBC parameters, never SQL literals. Changing the key does
+ * not migrate existing data.
  * <p>
  * Supported by PostgreSQL with {@code pgcrypto}, MySQL, MariaDB 11.2+,
  * Oracle, and SQL Server 2017+. MySQL, MariaDB, and Oracle use AES-256-CBC

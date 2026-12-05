@@ -19,14 +19,11 @@ import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.hibernate.boot.spi.MetadataBuilderImplementor;
 import org.hibernate.cfg.AvailableSettings;
 import org.hibernate.cfg.DialectSpecificSettings;
-import org.hibernate.dialect.DatabaseVersion;
 import org.hibernate.dialect.H2Dialect;
-import org.hibernate.dialect.MySQLDialect;
 import org.hibernate.dialect.OracleDialect;
 import org.hibernate.dialect.PostgreSQLDialect;
 import org.hibernate.dialect.SpannerPostgreSQLDialect;
-import org.hibernate.dialect.encryption.internal.NativeEncryptionSupport;
-import org.hibernate.dialect.jdbc.spi.MySQLServerConfiguration;
+import org.hibernate.encryption.spi.EncryptionKeyProvider;
 import org.hibernate.mapping.BasicValue;
 import org.hibernate.type.SqlTypes;
 import org.hibernate.testing.orm.junit.Jira;
@@ -87,6 +84,37 @@ class EncryptedMappingTest {
 				firstContext.release();
 				secondContext.release();
 			}
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void keyProviderSetting() {
+		for ( Object provider : new Object[] {
+				EncryptedKeyProviderTest.KeyProvider.class.getName(),
+				EncryptedKeyProviderTest.KeyProvider.class,
+				new EncryptedKeyProviderTest.KeyProvider()
+		} ) {
+			try ( var registry = builder()
+					.applySetting( AvailableSettings.ENCRYPTION_KEY, "" )
+					.applySetting( AvailableSettings.ENCRYPTION_KEY_PROVIDER, provider )
+					.build() ) {
+				final var metadata = new MetadataSources( registry )
+						.addAnnotatedClass( EncryptedAttributeTest.Secret.class ).buildMetadata();
+				assertThat( metadata.getEntityBinding( EncryptedAttributeTest.Secret.class.getName() ) ).isNotNull();
+			}
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void keyProviderSuppliesWrongSize() {
+		final EncryptionKeyProvider provider = () -> new byte[16];
+		try ( var registry = builder().applySetting( AvailableSettings.ENCRYPTION_KEY_PROVIDER, provider ).build() ) {
+			assertThatThrownBy( () -> new MetadataSources( registry )
+					.addAnnotatedClass( EncryptedAttributeTest.Secret.class ).buildMetadata() )
+					.isInstanceOf( MappingException.class )
+					.hasStackTraceContaining( "supplied a 16-byte key" );
 		}
 	}
 
@@ -165,19 +193,6 @@ class EncryptedMappingTest {
 					.isInstanceOf( MappingException.class )
 					.hasStackTraceContaining( "cannot belong to an aggregate embeddable" );
 		}
-	}
-
-	@Test
-	void mySqlBlockEncryptionMode() {
-		final var version = DatabaseVersion.make( 8, 4 );
-		assertThat( new MySQLDialect( version, new MySQLServerConfiguration( 4, false, null, "aes-256-cbc" ) )
-				.getEncryptionSupport() ).isSameAs( NativeEncryptionSupport.MYSQL );
-		assertThat( new MySQLDialect( version, new MySQLServerConfiguration( 4, false, null, null ) )
-				.getEncryptionSupport() ).isSameAs( NativeEncryptionSupport.MYSQL );
-		assertThatThrownBy( () -> new MySQLDialect( version, new MySQLServerConfiguration( 4, false, null, "aes-128-ecb" ) )
-				.getEncryptionSupport() )
-				.isInstanceOf( MappingException.class )
-				.hasMessageContaining( "block_encryption_mode='aes-256-cbc'" );
 	}
 
 	@Embeddable

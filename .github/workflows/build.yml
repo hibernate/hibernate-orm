@@ -185,6 +185,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Test CI helper scripts
+        run: python3 ci/test_wait_for_initial_build.py
       - name: Reclaim Disk Space
         run: .github/ci-prerequisites.sh
       - name: Set up Gradle JDK

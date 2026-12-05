@@ -964,6 +964,12 @@ public interface SharedSessionContract extends EntityHandler, AutoCloseable, Ser
 	 * to parameters of the filter, and every parameter must be set before
 	 * any other operation of this session is called.
 	 *
+	 * @apiNote Filters should be enabled at the beginning of a persistence
+	 *          context, before any entity data is read into the first-level
+	 *          cache. Mutating the filters of a stateful session which has
+	 *          already read entities whose state is affected by the filters
+	 *          leads to undefined behavior.
+	 *
 	 * @param filterName the name of the filter to be enabled.
 	 *
 	 * @return the {@link Filter} instance representing the enabled filter.

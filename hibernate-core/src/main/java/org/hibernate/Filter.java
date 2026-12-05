@@ -26,6 +26,12 @@ import org.hibernate.engine.FilterDefinition;
  * {@code enableFilter()} is called, and before any other operation of the
  * session is invoked.
  *
+ * @apiNote Filters should be enabled at the beginning of a persistence
+ *          context, before any entity data is read into the first-level
+ *          cache. Mutating the filters of a stateful session which has
+ *          already read entities whose state is affected by the filters
+ *          leads to undefined behavior.
+ *
  * @see org.hibernate.annotations.FilterDef
  * @see Session#enableFilter(String)
  * @see FilterDefinition

@@ -116,6 +116,10 @@ public abstract class AbstractTableUpdateBuilder<O extends MutationOperation>
 		else {
 			valueBindings.add( valueBinding );
 		}
+		final var indexBinding = ColumnValueBindingBuilder.createIndexBinding( valueBinding, getMutatingTable() );
+		if ( indexBinding != null ) {
+			addColumnAssignment( indexBinding );
+		}
 	}
 
 	/** Limit assignments made through selectable mappings, including generated assignments. */

@@ -1,5 +1,7 @@
 package org.hibernate.metamodel.mapping;
 
+import jakarta.annotation.Nullable;
+
 import org.hibernate.Incubating;
 import org.hibernate.SPI;
 import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
@@ -33,4 +35,32 @@ public interface ColumnValueTransformer {
 
 	/// The expression writing the given value to the column.
 	Expression write(Expression value);
+
+	/// The [index][Index] of the values of the column, if any.
+	default @Nullable Index getIndex() {
+		return null;
+	}
+
+	/// A column of the same table which holds an index of each value written
+	/// to a transformed column, so that values may be compared for equality
+	/// without reading the transformed column.
+	///
+	/// Wherever Hibernate writes a value to the transformed column, it also
+	/// writes the [index][#of] of the value to the index column, and wherever
+	/// it compares the transformed column for equality with a value, it compares
+	/// the index column with the index of the value instead. Equal values must
+	/// therefore have equal indexes, and an index must never be null for a value
+	/// which is not null.
+	@Incubating(since = "8.1")
+	@SPI({ USE, IMPLEMENT, SUPPLY })
+	interface Index {
+		/// The name of the index column
+		String getColumnName();
+
+		/// The JDBC mapping of the index column
+		JdbcMapping getJdbcMapping();
+
+		/// The expression computing the index of the given value
+		Expression of(Expression value);
+	}
 }

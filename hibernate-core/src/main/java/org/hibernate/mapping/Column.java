@@ -81,6 +81,7 @@ public sealed class Column
 	private String customWrite;
 	private String customRead;
 	private ColumnValueTransformer valueTransformer;
+	private Column indexColumn;
 	private Size columnSize;
 	private String collation;
 	private java.util.List<CheckConstraint> checkConstraints = new ArrayList<>();
@@ -759,6 +760,21 @@ public sealed class Column
 	@Incubating(since = "8.1")
 	public void setValueTransformer(ColumnValueTransformer valueTransformer) {
 		this.valueTransformer = valueTransformer;
+	}
+
+	/// The column of the same table holding an
+	/// [index][ColumnValueTransformer.Index] of the values of this column
+	///
+	/// @since 8.1
+	@Incubating(since = "8.1")
+	public @Nullable Column getIndexColumn() {
+		return indexColumn;
+	}
+
+	/// @since 8.1
+	@Incubating(since = "8.1")
+	public void setIndexColumn(Column indexColumn) {
+		this.indexColumn = indexColumn;
 	}
 
 	public void setResolvedCustomRead(String customRead) {

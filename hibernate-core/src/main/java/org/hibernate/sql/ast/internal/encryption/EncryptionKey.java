@@ -12,12 +12,14 @@ import org.hibernate.MappingException;
 import org.hibernate.dialect.encryption.spi.EncryptionSupport.KeyMaterial;
 
 import static java.nio.charset.StandardCharsets.US_ASCII;
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_KEY;
 
 /// The configured encryption key, validated and decoded once at boot, along
 /// with the [key material][KeyMaterial] derived from it.
 public final class EncryptionKey {
 	private static final String MAC_KEY_INFO = "org.hibernate.encryption.mac";
+	private static final String INDEX_KEY_INFO = "org.hibernate.encryption.index:";
 	private static final int HMAC_BLOCK_SIZE = 64;
 
 	private final String text;
@@ -63,6 +65,19 @@ public final class EncryptionKey {
 			case MAC_INNER_KEY -> macInnerKey;
 			case MAC_OUTER_KEY -> macOuterKey;
 			case BASE64_KEY -> throw new IllegalArgumentException( "The Base64 key is text" );
+			case INDEX_KEY, INDEX_INNER_KEY, INDEX_OUTER_KEY ->
+					throw new IllegalArgumentException( "The index key depends on the column" );
+		};
+	}
+
+	/// The given key material of the blind index of the given column
+	byte[] indexBytes(KeyMaterial material, String table, String column) {
+		final byte[] indexKey = hmacSha256( bytes, (INDEX_KEY_INFO + table + ':' + column).getBytes( UTF_8 ) );
+		return switch ( material ) {
+			case INDEX_KEY -> indexKey;
+			case INDEX_INNER_KEY -> pad( indexKey, (byte) 0x36 );
+			case INDEX_OUTER_KEY -> pad( indexKey, (byte) 0x5c );
+			default -> throw new IllegalArgumentException( material + " is not index key material" );
 		};
 	}
 

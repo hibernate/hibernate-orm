@@ -2047,11 +2047,43 @@ The application's database user must have `GRANT EXECUTE ON SYS.DBMS_CRYPTO TO a
 
 Hibernate generates a binary column with sufficient capacity for encryption overhead.
 An explicit `columnDefinition` must specify a suitable binary type.
-Encrypted attributes may not be identifiers, versions, natural ids, or unique columns, and may not combine encryption with a column transformer, custom JDBC type, converter, `@Lob`, database default, or generated value.
+Encrypted attributes may not be identifiers or versions, may be natural ids or unique columns only if they have a <<mapping-column-encrypted-blind-index,blind index>>, and may not combine encryption with a column transformer, custom JDBC type, converter, `@Lob`, database default, or generated value.
 They may not belong to an aggregate embeddable stored as JSON, XML, or a structured SQL type.
 Custom SQL insert and update mappings are also unsupported.
 Conflict clauses in HQL inserts are currently unsupported.
-Comparisons decrypt the column, so an ordinary index on the ciphertext does not accelerate plaintext searches.
+Comparisons decrypt the column, so an ordinary index on the ciphertext does not accelerate plaintext searches, unless the attribute has a blind index.
+
+[[mapping-column-encrypted-blind-index]]
+===== Blind indexes
+
+An attribute annotated `@Encrypted(indexColumn = "...")` may be compared for equality without decrypting every row.
+
+[source,java]
+----
+@Encrypted(indexColumn = "email_hmac")
+@Column(name = "email", unique = true)
+String email;
+----
+
+The named column holds the _blind index_ of the attribute, the HMAC-SHA256 of the value, keyed by a key derived for the column holding the ciphertext.
+Hibernate writes the blind index wherever it writes the attribute, including in HQL `insert` and `update` statements, and audit and history tables hold a copy of it.
+
+A predicate comparing the attribute with a value using `=`, `<>`, `in`, or `is distinct from` compares the blind index with the HMAC of the value instead, and so may use a database index.
+Hibernate creates an index on the blind index, or a unique constraint, when the attribute is unique or a natural id.
+Loading by natural id uses the blind index.
+Other comparisons, including `like`, ordering, and comparisons of grouped values, decrypt the column.
+Comparison is exact: two strings are equal only if their bytes are equal, whatever the collation of the database.
+
+The HMAC is computed from the UTF-8 bytes of a string, or on SQL Server, from the UTF-16LE bytes of an `NVARCHAR`.
+The key is the HMAC-SHA256 of the UTF-8 string `org.hibernate.encryption.index:__table__:__column__`, keyed by the configured key, where _table_ and _column_ are the unquoted names of the table and of the column holding the ciphertext, as mapped.
+Renaming either changes the key, and so requires the blind index to be computed again, for example by executing `update Entity set attribute = attribute`, which also computes the blind index of existing data when a blind index is added to an attribute.
+
+[IMPORTANT]
+====
+The blind index reveals which rows hold equal values, and how often each value occurs, to anyone who can read the table, its audit or history table, or a backup.
+Use it only for attributes whose values are mostly distinct, such as identifiers or email addresses, and never for attributes with few possible values.
+Native SQL which writes the column does not maintain its blind index.
+====
 
 [IMPORTANT]
 ====

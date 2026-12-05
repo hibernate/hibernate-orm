@@ -39,7 +39,6 @@ import org.hibernate.metamodel.mapping.BasicValuedMapping;
 import org.hibernate.metamodel.mapping.CollectionPart;
 import org.hibernate.metamodel.mapping.EntityVersionMapping;
 import org.hibernate.metamodel.mapping.EmbeddableValuedModelPart;
-import org.hibernate.metamodel.mapping.JdbcMapping;
 import org.hibernate.metamodel.mapping.JdbcMappingContainer;
 import org.hibernate.metamodel.mapping.MappingModelExpressible;
 import org.hibernate.metamodel.mapping.SqlTypedMapping;
@@ -70,7 +69,6 @@ import org.hibernate.sql.ast.spi.query.SetReturningFunctionType;
 import org.hibernate.spi.NavigablePath;
 import org.hibernate.sql.Template;
 import org.hibernate.sql.ast.spi.SqlAstNode;
-import org.hibernate.sql.ast.spi.SqlAstWalker;
 import org.hibernate.sql.ast.spi.Statement;
 import org.hibernate.sql.ast.spi.analysis.AggregateFunctionChecker;
 import org.hibernate.sql.ast.spi.translation.Clause;
@@ -177,6 +175,7 @@ import org.hibernate.sql.ast.spi.query.update.Assignable;
 import org.hibernate.sql.ast.spi.query.update.Assignment;
 import org.hibernate.sql.ast.spi.query.update.UpdateStatement;
 import org.hibernate.sql.exec.ExecutionException;
+import org.hibernate.sql.exec.internal.FilterJdbcParameter;
 import org.hibernate.sql.exec.internal.JdbcParameterBindingImpl;
 import org.hibernate.sql.exec.internal.LimitJdbcParameter;
 import org.hibernate.sql.exec.internal.OffsetJdbcParameter;
@@ -232,7 +231,6 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -9163,8 +9161,6 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	protected final int addParameterBinder(JdbcParameter parameter, JdbcParameterBinder parameterBinder) {
 		final Integer parameterId = parameter.getParameterId();
 		if ( ParameterMarkerStrategyStandard.isStandardRenderer( parameterMarkerStrategy )
-			// Filter parameters are unique and they are not tracked via parameterInfo
-			|| parameter instanceof FilterJdbcParameter
 			|| parameterId == null ) {
 			return addParameterBinderOnly( parameterBinder );
 		}
@@ -10013,75 +10009,21 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		final Object value = parameter.getValue();
 		final var valueMapping = parameter.getValueMapping();
 
-		if ( parameter.getJdbcParameter() != null ) {
-			renderBoundParameter( parameter.getJdbcParameter() );
-		}
-		else if ( value instanceof Iterable<?> iterable
+		if ( value instanceof Iterable<?> iterable
 				&& !valueMapping.getJavaTypeDescriptor().isInstance( value ) ) {
-			processIterableFilterParameterValue( valueMapping, iterable.iterator() );
+			int valueIndex = 0;
+			for ( var ignored : iterable ) {
+				if ( valueIndex > 0 ) {
+					appendSql( "," );
+				}
+				renderBoundParameter( new FilterJdbcParameter( parameter, valueIndex++ ) );
+			}
 		}
 		else {
-			processSingularFilterParameterValue( valueMapping, value );
+			renderBoundParameter( new FilterJdbcParameter( parameter ) );
 		}
 
 		return markerStart + marker.length();
-	}
-
-	private void processSingularFilterParameterValue(JdbcMapping valueMapping, Object value) {
-		renderBoundParameter( new FilterJdbcParameter( valueMapping, value ) );
-	}
-
-	private void processIterableFilterParameterValue(JdbcMapping valueMapping, Iterator<?> iterator) {
-		while ( iterator.hasNext() ) {
-			processSingularFilterParameterValue( valueMapping, iterator.next() );
-			if ( iterator.hasNext() ) {
-				appendSql( "," );
-			}
-		}
-	}
-
-	private static final class FilterJdbcParameter implements JdbcParameter, JdbcParameterBinder {
-		private final JdbcMapping jdbcMapping;
-		private final Object jdbcParameterValue;
-
-		private FilterJdbcParameter(JdbcMapping jdbcMapping, Object jdbcParameterValue) {
-			this.jdbcMapping = jdbcMapping;
-			this.jdbcParameterValue = jdbcParameterValue;
-		}
-
-		@Override
-		public JdbcParameterBinder getParameterBinder() {
-			return this;
-		}
-
-		@Override
-		public void bindParameterValue(
-				PreparedStatement statement,
-				int startPosition,
-				JdbcParameterBindings jdbcParameterBindings,
-				ExecutionContext executionContext) throws SQLException {
-			jdbcMapping.getJdbcValueBinder().bind(
-					statement,
-					jdbcMapping.convertToRelationalValue( jdbcParameterValue ),
-					startPosition,
-					executionContext.getSession()
-			);
-		}
-
-		@Override
-		public JdbcMappingContainer getExpressionType() {
-			return jdbcMapping;
-		}
-
-		@Override
-		public @Nullable Integer getParameterId() {
-			return null;
-		}
-
-		@Override
-		public void accept(SqlAstWalker sqlTreeWalker) {
-			throw new IllegalStateException();
-		}
 	}
 
 	@Override

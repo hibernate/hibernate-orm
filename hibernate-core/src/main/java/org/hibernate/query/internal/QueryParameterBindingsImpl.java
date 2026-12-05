@@ -253,7 +253,10 @@ public class QueryParameterBindingsImpl implements QueryParameterBindings {
 			}
 		}
 		handleQueryParameters( session, mutableCacheKey );
-		handleFilterParameters( session, mutableCacheKey );
+		if ( binders == null ) {
+			// With a translated statement, its filter parameters contribute their own values.
+			handleFilterParameters( session, mutableCacheKey );
+		}
 		// Finally, build the overall cache key
 		return mutableCacheKey.build();
 	}

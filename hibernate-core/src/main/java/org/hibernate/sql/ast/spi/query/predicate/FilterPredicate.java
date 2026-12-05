@@ -9,7 +9,6 @@ import org.hibernate.internal.util.collections.CollectionHelper;
 import org.hibernate.metamodel.mapping.JdbcMapping;
 import org.hibernate.metamodel.mapping.JdbcMappingContainer;
 import org.hibernate.sql.ast.spi.SqlAstWalker;
-import org.hibernate.sql.ast.spi.query.expression.JdbcParameter;
 
 import static org.hibernate.internal.util.collections.CollectionHelper.arrayList;
 
@@ -23,8 +22,6 @@ import static org.hibernate.internal.util.collections.CollectionHelper.arrayList
 public class FilterPredicate implements Predicate {
 	private final List<FilterFragmentPredicate> fragments = new ArrayList<>();
 
-//	private List<FilterJdbcParameter> parameters;
-
 	public FilterPredicate() {
 	}
 
@@ -36,20 +33,9 @@ public class FilterPredicate implements Predicate {
 		applyFragment( new FilterFragmentPredicate( processedFragment, filter, parameterNames ) );
 	}
 
-//	public void applyParameter(FilterJdbcParameter parameter) {
-//		if ( parameters == null ) {
-//			parameters = new ArrayList<>();
-//		}
-//		parameters.add( parameter );
-//	}
-
 	public List<FilterFragmentPredicate> getFragments() {
 		return fragments;
 	}
-
-//	public List<FilterJdbcParameter> getParameters() {
-//		return parameters;
-//	}
 
 	@Override
 	public boolean isEmpty() {
@@ -88,7 +74,6 @@ public class FilterPredicate implements Predicate {
 		private final String parameterName;
 		private final JdbcMapping valueMapping;
 		private final Object value;
-		private JdbcParameter jdbcParameter;
 
 		FilterFragmentParameter(String filterName, String parameterName, JdbcMapping valueMapping, Object value) {
 			this.filterName = filterName;
@@ -111,21 +96,6 @@ public class FilterPredicate implements Predicate {
 
 		public Object getValue() {
 			return value;
-		}
-
-		/**
-		 * An externally bound scalar parameter, or {@code null} to use the captured filter value.
-		 */
-		public JdbcParameter getJdbcParameter() {
-			return jdbcParameter;
-		}
-
-		/**
-		 * Use an execution-time binding instead of the captured filter value.
-		 * The caller must supply a binding for this parameter on every execution.
-		 */
-		public void setJdbcParameter(JdbcParameter jdbcParameter) {
-			this.jdbcParameter = jdbcParameter;
 		}
 	}
 

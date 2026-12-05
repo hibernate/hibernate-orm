@@ -9,6 +9,7 @@ import org.hibernate.engine.jdbc.mutation.spi.BindingGroup;
 import org.hibernate.engine.jdbc.mutation.spi.JdbcValueBindingsImplementor;
 import org.hibernate.engine.jdbc.mutation.spi.JdbcValueDescriptorAccess;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
+import org.hibernate.sql.exec.spi.JdbcParameterBinder;
 import org.hibernate.sql.spi.mutation.MutationTarget;
 import org.hibernate.sql.spi.mutation.MutationType;
 import org.hibernate.sql.spi.mutation.TableMapping;
@@ -117,6 +118,8 @@ public class JdbcValueBindingsImpl implements JdbcValueBindingsImplementor {
 				}
 			} );
 		}
+		JdbcParameterBinder.bindSessionValues( statementDetails.resolveStatement(),
+				statementDetails.getParameterBinders(), statementDetails.getExpectation().getNumberOfParametersUsed(), session );
 	}
 
 	@Override

@@ -243,7 +243,9 @@ public class CteInsertHandler implements InsertHandler {
 					querySpec.getSelectClause().addSqlSelection(
 							new SqlSelectionImpl(
 									0,
+									// VALUES contains values to be written, not stored values to be read.
 									columnReference.getQualifier().equals( valuesAlias )
+											&& columnReference.getValueTransformer() == null
 											? columnReference
 											: new ColumnReference(
 													valuesAlias,

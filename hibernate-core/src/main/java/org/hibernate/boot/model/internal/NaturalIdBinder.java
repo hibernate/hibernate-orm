@@ -76,7 +76,9 @@ class NaturalIdBinder {
 							+ "' matching the column specified in '@Index'"
 			);
 		}
-		return tableColumn;
+		// The values of an encrypted column are unique if their blind indexes are
+		final var indexColumn = tableColumn.getIndexColumn();
+		return indexColumn == null ? tableColumn : indexColumn;
 	}
 
 	private static class NaturalIdNameSource implements ImplicitUniqueKeyNameSource {

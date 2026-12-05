@@ -422,7 +422,7 @@ public class InformixSqlAstTranslator<T extends JdbcOperation> extends SqlAstTra
 				if ( renderTenantRestriction( optimisticLockBinding, "t" ) ) {
 					continue;
 				}
-				optimisticLockBinding.getColumnReference().appendReadExpression( this, "t" );
+				renderColumnRead( optimisticLockBinding.getColumnReference(), "t" );
 				appendSql( '=' );
 				optimisticLockBinding.getValueExpression().accept( this );
 			}

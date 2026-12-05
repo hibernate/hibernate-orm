@@ -1,5 +1,7 @@
 package org.hibernate.dialect;
 
+import org.hibernate.dialect.encryption.internal.NativeEncryptionSupport;
+import org.hibernate.dialect.encryption.spi.EncryptionSupport;
 import org.hibernate.dialect.identifier.spi.KeywordRegistration;
 
 import org.hibernate.dialect.sql.ast.spi.ArithmeticSupport;
@@ -560,6 +562,12 @@ public class MySQLDialect extends Dialect implements CurrentTemporalSupport, Tem
 	@SPI({ IMPLEMENT, SUPPLY })
 	public AggregateSupport getAggregateSupport() {
 		return MySQLAggregateSupport.forMySQL( this );
+	}
+
+	@Override
+	@SPI({ IMPLEMENT, SUPPLY })
+	public EncryptionSupport getEncryptionSupport() {
+		return NativeEncryptionSupport.MYSQL;
 	}
 
 	private static int maxVarbinaryLength(DatabaseVersion version) {

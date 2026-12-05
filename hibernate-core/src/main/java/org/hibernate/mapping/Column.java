@@ -9,6 +9,7 @@ import java.util.Objects;
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 import org.hibernate.AssertionFailure;
+import org.hibernate.Incubating;
 import org.hibernate.Internal;
 import org.hibernate.MappingException;
 import org.hibernate.boot.Metadata;
@@ -21,6 +22,7 @@ import org.hibernate.dialect.aggregate.internal.AggregateCastTypeSizingSupport;
 import org.hibernate.engine.jdbc.Size;
 import org.hibernate.loader.internal.AliasConstantsHelper;
 import org.hibernate.internal.util.QuotingHelper;
+import org.hibernate.metamodel.mapping.ColumnValueTransformer;
 import org.hibernate.metamodel.mapping.JdbcMapping;
 import org.hibernate.sql.Template;
 import org.hibernate.tool.schema.extract.spi.ColumnTypeInformation;
@@ -78,6 +80,8 @@ public sealed class Column
 	private String assignmentExpression;
 	private String customWrite;
 	private String customRead;
+	private ColumnValueTransformer valueTransformer;
+	private Column indexColumn;
 	private Size columnSize;
 	private String collation;
 	private java.util.List<CheckConstraint> checkConstraints = new ArrayList<>();
@@ -743,6 +747,36 @@ public sealed class Column
 		return customRead;
 	}
 
+	/// The transformation applied whenever this column is read or written
+	///
+	/// @since 8.1
+	@Override
+	@Incubating(since = "8.1")
+	public ColumnValueTransformer getValueTransformer() {
+		return valueTransformer;
+	}
+
+	/// @since 8.1
+	@Incubating(since = "8.1")
+	public void setValueTransformer(ColumnValueTransformer valueTransformer) {
+		this.valueTransformer = valueTransformer;
+	}
+
+	/// The column of the same table holding an
+	/// [index][ColumnValueTransformer.Index] of the values of this column
+	///
+	/// @since 8.1
+	@Incubating(since = "8.1")
+	public @Nullable Column getIndexColumn() {
+		return indexColumn;
+	}
+
+	/// @since 8.1
+	@Incubating(since = "8.1")
+	public void setIndexColumn(Column indexColumn) {
+		this.indexColumn = indexColumn;
+	}
+
 	public void setResolvedCustomRead(String customRead) {
 		assert customRead == null || ! isEmpty( customRead.trim() );
 		this.customRead = safeInterning( customRead );
@@ -779,6 +813,7 @@ public sealed class Column
 		assignmentExpression = source.assignmentExpression;
 		customRead = source.customRead;
 		customWrite = source.customWrite;
+		valueTransformer = source.valueTransformer;
 		options = source.options;
 
 		if ( source.getSqlType() != null ) {
@@ -819,6 +854,7 @@ public sealed class Column
 		copy.assignmentExpression = assignmentExpression;
 		copy.customRead = customRead;
 		copy.customWrite = customWrite;
+		copy.valueTransformer = valueTransformer;
 //		copy.specializedTypeDeclaration = specializedTypeDeclaration;
 		copy.columnSize = columnSize;
 		copy.options = options;

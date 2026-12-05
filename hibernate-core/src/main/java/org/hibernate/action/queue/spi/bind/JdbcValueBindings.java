@@ -9,6 +9,7 @@ import org.hibernate.engine.jdbc.mutation.spi.BindingGroup;
 import org.hibernate.engine.jdbc.mutation.spi.JdbcValueDescriptorAccess;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.metamodel.mapping.SelectableMapping;
+import org.hibernate.sql.exec.spi.JdbcParameterBinder;
 import org.hibernate.type.descriptor.ValueBinder;
 import org.hibernate.sql.spi.mutation.jdbc.PreparableMutationOperation;
 
@@ -61,6 +62,10 @@ public class JdbcValueBindings {
 				}
 			}
 		}
+		if ( jdbcValueDescriptorAccess instanceof PreparableMutationOperation operation ) {
+			JdbcParameterBinder.bindSessionValues( statement, operation.getParameterBinders(),
+					operation.getExpectation().getNumberOfParametersUsed(), session );
+		}
 	}
 
 	private static void bind(ValueBinder<Object> binder, Object value, int position, PreparedStatement statement,
@@ -94,15 +99,12 @@ public class JdbcValueBindings {
 			return;
 		}
 
-		final var jdbcValueDescriptor = jdbcValueDescriptorAccess.resolveValueDescriptor(
-				tableDescriptor.name(),
-				columnName,
-				parameterUsage
-		);
-		if ( jdbcValueDescriptor == null ) {
+		final int count = jdbcValueDescriptorAccess.forEachValueDescriptor(
+				tableDescriptor.name(), columnName, parameterUsage,
+				descriptor -> bindingGroup.bindValue( columnName, columnValue, descriptor ) );
+		if ( count == 0 ) {
 			throw new HibernateException( "Unable to locate JdbcValueDescriptor for column `" + columnName + "`" );
 		}
-		bindingGroup.bindValue( columnName, columnValue, jdbcValueDescriptor );
 	}
 
 	public Object getBoundValue(String columnName, ParameterUsage usage) {

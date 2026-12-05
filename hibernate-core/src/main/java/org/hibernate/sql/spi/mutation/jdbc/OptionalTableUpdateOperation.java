@@ -16,6 +16,7 @@ import org.hibernate.exception.ConstraintViolationException;
 import org.hibernate.jdbc.Expectation;
 import org.hibernate.metamodel.mapping.SelectableMapping;
 import org.hibernate.persister.entity.mutation.UpdateValuesAnalysis;
+import org.hibernate.sql.exec.spi.JdbcParameterBinder;
 import org.hibernate.sql.spi.mutation.MutationTarget;
 import org.hibernate.sql.spi.mutation.MutationType;
 import org.hibernate.sql.spi.mutation.SelfExecutingUpdateOperation;
@@ -406,20 +407,14 @@ public class OptionalTableUpdateOperation implements SelfExecutingUpdateOperatio
 		return update;
 	}
 
-	private record StatementPlan(JdbcMutationOperation operation, int[][] jdbcPositions) {
+	private record StatementPlan(JdbcMutationOperation operation, int[][] jdbcPositions, int parameterOffset) {
 		void bind(BindingGroup group, PreparedStatement statement, SharedSessionContractImplementor session)
 				throws SQLException {
-			int bound = 0;
+			final var binders = operation.getParameterBinders();
+			int bound = JdbcParameterBinder.bindSessionValues( statement, binders, parameterOffset, session );
 			if ( group != null ) {
 				for ( var binding : group.getBindings() ) {
 					final int position = binding.getPosition();
-					if ( jdbcPositions == null ) {
-						if ( position <= operation.getParameterBinders().size() ) {
-							binding.getValueBinder().bind( statement, binding.getValue(), position, session );
-							bound++;
-						}
-						continue;
-					}
 					final int[] destinations = jdbcPositions[position];
 					if ( destinations != null ) {
 						for ( int destination : destinations ) {
@@ -429,7 +424,7 @@ public class OptionalTableUpdateOperation implements SelfExecutingUpdateOperatio
 					}
 				}
 			}
-			if ( jdbcPositions != null && bound != operation.getParameterBinders().size() ) {
+			if ( bound != binders.size() ) {
 				throw new IllegalStateException( "Missing parameter binding for " + operation.getSqlString() );
 			}
 		}
@@ -439,9 +434,7 @@ public class OptionalTableUpdateOperation implements SelfExecutingUpdateOperatio
 		var insert = translatedInsert;
 		if ( insert == null ) {
 			final var operation = createJdbcOptionalInsert( session );
-			translatedInsert = insert = valueBindings.stream().allMatch( ColumnValueBinding::isAttributeInsertable )
-					? new StatementPlan( operation, null )
-					: createStatementPlan( operation, 0 );
+			translatedInsert = insert = createStatementPlan( operation, 0 );
 		}
 		return insert;
 	}
@@ -455,6 +448,10 @@ public class OptionalTableUpdateOperation implements SelfExecutingUpdateOperatio
 		final int[][] positions = new int[bindingCount + 1][];
 		int destination = parameterOffset;
 		for ( var binder : operation.getParameterBinders() ) {
+			destination++;
+			if ( binder.isSessionBound() ) {
+				continue;
+			}
 			final var parameter = (ColumnValueParameter) binder;
 			final String column = parameter.getColumnReference().getColumnExpression();
 			final var descriptor = findValueDescriptor( column, parameter.getUsage() );
@@ -466,10 +463,10 @@ public class OptionalTableUpdateOperation implements SelfExecutingUpdateOperatio
 			final int[] previous = positions[source];
 			final int length = previous == null ? 0 : previous.length;
 			final int[] destinations = previous == null ? new int[1] : java.util.Arrays.copyOf( previous, length + 1 );
-			destinations[length] = ++destination;
+			destinations[length] = destination;
 			positions[source] = destinations;
 		}
-		return new StatementPlan( operation, positions );
+		return new StatementPlan( operation, positions, parameterOffset );
 	}
 
 	private StatementPlan translatedDelete(SharedSessionContractImplementor session) {

@@ -5,6 +5,7 @@ import jakarta.annotation.Nullable;
 
 import org.hibernate.Incubating;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
+import org.hibernate.metamodel.mapping.ColumnValueTransformer;
 import org.hibernate.metamodel.mapping.JdbcMapping;
 import org.hibernate.metamodel.mapping.SelectableConsumer;
 import org.hibernate.metamodel.mapping.SelectableMapping;
@@ -197,6 +198,11 @@ public record TableDescriptorAsTableMapping(
 		@Override
 		public String getCustomReadExpression() {
 			return columnDescriptor.getCustomReadExpression();
+		}
+
+		@Override
+		public @Nullable ColumnValueTransformer getValueTransformer() {
+			return columnDescriptor.getValueTransformer();
 		}
 
 		@Nullable

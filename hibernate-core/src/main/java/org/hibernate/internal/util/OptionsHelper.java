@@ -110,6 +110,9 @@ public final class OptionsHelper {
 		else if ( option instanceof CacheStoreMode cacheStoreMode ) {
 			session.setCacheStoreMode( cacheStoreMode );
 		}
+		else if ( option instanceof FlushMode flushMode ) {
+			session.setHibernateFlushMode( flushMode );
+		}
 		else if ( option instanceof FlushModeType flushModeType ) {
 			session.setFlushMode( flushModeType );
 		}

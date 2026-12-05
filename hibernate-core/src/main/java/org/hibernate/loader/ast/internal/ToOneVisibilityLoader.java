@@ -227,8 +227,13 @@ public final class ToOneVisibilityLoader {
 				public void visitFilterPredicate(FilterPredicate predicate) {
 					for ( var fragment : predicate.getFragments() ) {
 						if ( fragment.getParameters() != null ) {
+							final var filter = influencers.getEnabledFilter( fragment.getFilterName() );
+							assert filter != null;
 							for ( var parameter : fragment.getParameters() ) {
-								parameters.add( Parameter.capture( parameter ) );
+								parameters.add( Parameter.capture(
+										parameter,
+										filter.getParameterValue( parameter.getParameterName() )
+								) );
 							}
 						}
 					}
@@ -255,9 +260,8 @@ public final class ToOneVisibilityLoader {
 
 	private record Parameter(String filterName, String name, JavaType<Object> javaType, Object value, boolean plural) {
 		@SuppressWarnings("unchecked")
-		static Parameter capture(FilterPredicate.FilterFragmentParameter parameter) {
+		static Parameter capture(FilterPredicate.FilterFragmentParameter parameter, Object value) {
 			final var javaType = (JavaType<Object>) parameter.getValueMapping().getJavaTypeDescriptor();
-			final Object value = parameter.getValue();
 			final boolean plural = isPlural( value, javaType );
 			final Object snapshot;
 			if ( plural ) {

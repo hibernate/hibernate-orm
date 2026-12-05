@@ -57,6 +57,11 @@ public @interface ParamDef {
 	 * When a resolver is specified for a filter parameter, it's not
 	 * necessary to provide an argument for the parameter by calling
 	 * {@link org.hibernate.Filter#setParameter(String, Object)}.
+	 *
+	 * @apiNote The resolver may be invoked multiple times while preparing and
+	 *          executing a query. It must return a consistent value throughout
+	 *          a unit of work, including the contents and iteration order of
+	 *          collection-valued arguments.
 	 */
 	Class<? extends Supplier> resolver() default Supplier.class;
 }

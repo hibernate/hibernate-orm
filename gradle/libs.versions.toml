@@ -66,7 +66,6 @@ wildFlyTxnClient = "3.0.5.Final"
 hibernateValidator = "9.1.6.Final"
 javaxMoney = "1.1"
 moneta = "1.4.5"
-persistenceTck="4.0.0-SNAPSHOT"
 dataTck = "1.1.0-SNAPSHOT"
 dataTckArquillian = "1.10.2.Final"
 dataTckShrinkwrap = "2.0.0.Final"
@@ -230,7 +229,7 @@ test-wildFlyTxnClient = { group = "org.wildfly.transaction", name = "wildfly-tra
 test-weld = { group = "org.jboss.weld.se", name = "weld-se-shaded", version.ref = "weld" }
 test-javaxMoney = { group = "javax.money", name = "money-api", version.ref = "javaxMoney" }
 test-moneta = { group = "org.javamoney.moneta", name = "moneta-core", version.ref = "moneta" }
-test-jakartaPersistenceTckTests = { group = "jakarta.persistence", name = "persistence-tck-spec-tests", version.ref = "persistenceTck" }
+test-jakartaPersistenceTckTests = { group = "jakarta.persistence", name = "persistence-tck-spec-tests", version.ref = "jpa" } # Can be replaced with gradle.libs.versions.persistenceTck, see hibernate-tck-runner.gradle
 test-jakartaDataTck = { group = "jakarta.data", name = "jakarta.data-tck", version.ref = "dataTck" }
 test-jakartaDataApi = { group = "jakarta.data", name = "jakarta.data-api", version.ref = "dataTck" }
 test-jakartaDataStatefulApi = { group = "jakarta.data", name = "jakarta.data.stateful-api", version.ref = "dataTck" }

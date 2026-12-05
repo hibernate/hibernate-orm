@@ -90,7 +90,9 @@ dependencyResolutionManagement {
                 overrideableVersion("gradle.libs.versions.derby", "derby")
                 overrideableVersion("gradle.libs.versions.h2gis", "h2gis")
                 overrideableVersion("gradle.libs.versions.hsqldb", "hsqldb")
-                overrideableVersion("gradle.libs.versions.persistenceTck", "persistenceTck")
+                // NOTE : the Jakarta Persistence TCK version defaults to the `jpa` version
+                //  and is overridden with `gradle.libs.versions.persistenceTck`.
+                //  See hibernate-tck-runner.gradle
             }
         }
     }

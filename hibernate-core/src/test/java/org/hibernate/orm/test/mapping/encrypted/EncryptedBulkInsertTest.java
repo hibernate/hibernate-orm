@@ -104,6 +104,10 @@ public class EncryptedBulkInsertTest {
 			final var ciphertext = session.createNativeQuery( "select text from encrypted_bulk order by id", byte[].class )
 					.getResultList();
 			assertThat( ciphertext.get( 0 ) ).isNotEqualTo( ciphertext.get( 1 ) );
+			assertThat( session.createQuery( "from BulkSecret where text = :t", BulkSecret.class )
+					.setParameter( "t", TEXT ).getResultList() ).hasSize( 2 );
+			assertThat( session.createQuery( "from BulkSecret where extra = :t", BulkSecret.class )
+					.setParameter( "t", TEXT ).getResultList() ).hasSize( 2 );
 		} );
 	}
 
@@ -114,11 +118,11 @@ public class EncryptedBulkInsertTest {
 		@Id
 		@GeneratedValue
 		Long id;
-		@Encrypted
+		@Encrypted(indexColumn = "text_hmac")
 		String text;
 		@Encrypted
 		byte[] data;
-		@Encrypted
+		@Encrypted(indexColumn = "extra_hmac")
 		@Column(table = "encrypted_bulk_extra")
 		String extra;
 	}

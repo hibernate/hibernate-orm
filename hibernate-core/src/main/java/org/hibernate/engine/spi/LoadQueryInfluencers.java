@@ -3,6 +3,7 @@ package org.hibernate.engine.spi;
 import java.io.Serializable;
 import java.util.Collection;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
@@ -76,6 +77,7 @@ public class LoadQueryInfluencers implements Serializable {
 	@Nullable
 	private Object temporalIdentifier;
 	private boolean allChangesetsSession;
+	private List<Object> customOptions = List.of();
 	private transient boolean historyTables;
 
 	public LoadQueryInfluencers(@Nonnull SessionFactoryImplementor sessionFactory) {
@@ -94,6 +96,7 @@ public class LoadQueryInfluencers implements Serializable {
 		effectiveEntityGraph = new EffectiveEntityGraph();
 		temporalIdentifier = options.getTemporalIdentifier();
 		allChangesetsSession = temporalIdentifier == AuditLog.ALL_CHANGESETS;
+		customOptions = List.copyOf( options.getCustomOptions() );
 		for ( var filterDefinition : sessionFactory.getAutoEnabledFilters() ) {
 			final var filter = new FilterImpl( filterDefinition );
 			if ( enabledFilters == null ) {
@@ -126,6 +129,38 @@ public class LoadQueryInfluencers implements Serializable {
 	@Nullable
 	public Object getTemporalIdentifier() {
 		return temporalIdentifier;
+	}
+
+	/**
+	 * The {@linkplain jakarta.persistence.EntityManager.CreationOption creation
+	 * option} of the given type which was specified when the session was
+	 * created, but which is not interpreted by Hibernate itself, or
+	 * {@code null} if there is no such option. Such options may be used to
+	 * pass information to extensions, for example, to a custom
+	 * {@linkplain org.hibernate.persister.state.spi.StateManagement state
+	 * management strategy}.
+	 *
+	 * @param type The type of the option
+	 *
+	 * @since 8.0
+	 */
+	@Nullable
+	public <T> T getCustomOption(@Nonnull Class<T> type) {
+		for ( var option : customOptions ) {
+			if ( type.isInstance( option ) ) {
+				return type.cast( option );
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * Set the creation options which are not interpreted by Hibernate itself.
+	 *
+	 * @see #getCustomOption(Class)
+	 */
+	public void setCustomOptions(@Nonnull List<Object> customOptions) {
+		this.customOptions = List.copyOf( customOptions );
 	}
 
 	/**

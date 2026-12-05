@@ -89,6 +89,9 @@ public final class OptionsHelper {
 		else if ( option instanceof SessionCreationOption.EnabledFilter enabledFilter ) {
 			options.enableFilter( enabledFilter );
 		}
+		else {
+			options.customOption( option );
+		}
 	}
 
 
@@ -163,6 +166,9 @@ public final class OptionsHelper {
 		}
 		else if ( option instanceof SessionCreationOption.EnabledFilter enabledFilter ) {
 			options.enableFilter( enabledFilter );
+		}
+		else {
+			options.customOption( option );
 		}
 	}
 

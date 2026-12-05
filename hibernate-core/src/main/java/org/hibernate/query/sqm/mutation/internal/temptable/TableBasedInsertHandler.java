@@ -171,9 +171,14 @@ public class TableBasedInsertHandler extends AbstractMutationHandler implements 
 									pathInterpretation.getExpressionType() );
 					for ( var column : columns ) {
 						insertStatement.addTargetColumnReference( new ColumnReference(
-								entityTableReference,
+								entityTableReference.getIdentificationVariable(),
 								column.getColumnName(),
-								column.getJdbcMapping()
+								null,
+								false,
+								null,
+								column.getJdbcMapping(),
+								// The staging table stores transformed values
+								column.getValueTransformer()
 						) );
 					}
 					targetPathColumns.add( new Assignment( assignable, (Expression) assignable ) );
@@ -880,7 +885,12 @@ public class TableBasedInsertHandler extends AbstractMutationHandler implements 
 		if ( assignments != null && !assignments.isEmpty() ) {
 			for ( var assignment : assignments ) {
 				final var assignable = assignment.getAssignable();
-				insertStatement.addTargetColumnReferences( assignable.getColumnReferences() );
+				// The staging insert has already transformed the values of transformed
+				// columns. Copy the stored values directly, so that encrypted values,
+				// for example, remain encrypted at rest in the temporary table as well.
+				for ( var columnReference : assignable.getColumnReferences() ) {
+					insertStatement.addTargetColumnReference( columnReference.withoutValueTransformer() );
+				}
 				final var columns = entityTable.findTemporaryTableColumns(
 						getEntityDescriptor().getEntityPersister(),
 						( (PathInterpretation<?>) assignable ).getExpressionType()

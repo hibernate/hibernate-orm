@@ -344,7 +344,7 @@ public abstract class SqlAstTranslatorWithMerge<T extends JdbcOperation> extends
 
 	protected final void renderMergeRestriction(ColumnValueBinding binding) {
 		if ( !renderTenantRestriction( binding, "t" ) ) {
-			binding.getColumnReference().appendReadExpression( this, "t" );
+			renderColumnRead( binding.getColumnReference(), "t" );
 			final var expression = binding.getValueExpression();
 			if ( expression == null ) {
 				appendSql( " is null" );

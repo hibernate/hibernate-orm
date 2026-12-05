@@ -5,6 +5,7 @@ import org.hibernate.dialect.sql.ast.spi.SqlAstTranslationRequest;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.util.Locale;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 import org.hibernate.engine.jdbc.mutation.JdbcValueBindings;
@@ -69,6 +70,16 @@ public final class DeleteOrUpsertOperation implements SelfExecutingUpdateOperati
 	@Override
 	public final JdbcValueDescriptor findValueDescriptor(String columnName, ParameterUsage usage) {
 		return upsertOperation.findValueDescriptor( columnName, usage );
+	}
+
+	@Override
+	public final int forEachValueDescriptor(
+			String tableName,
+			String columnName,
+			ParameterUsage usage,
+			Consumer<JdbcValueDescriptor> consumer) {
+		// A column value transformer may render a value more than once.
+		return upsertOperation.forEachValueDescriptor( tableName, columnName, usage, consumer );
 	}
 
 	@Override

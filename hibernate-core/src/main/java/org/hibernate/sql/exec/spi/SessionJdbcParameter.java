@@ -33,6 +33,12 @@ import static org.hibernate.engine.internal.CacheHelper.addBasicValueToCacheKey;
 /// The parameter has the type of a given column, which determines its JDBC
 /// type, and the size of any cast of it.
 ///
+/// A session parameter may also occur in the expressions of a
+/// [org.hibernate.metamodel.mapping.ColumnValueTransformer], and therefore in
+/// statements which are executed without parameter bindings, including entity
+/// mutations, which bind its value using [#bindSessionValue]. It is always
+/// rendered as a JDBC parameter, never as a literal.
+///
 /// @see JdbcParameterBinder#addToQueryCacheKey
 ///
 /// @author Gavin King
@@ -100,11 +106,25 @@ public abstract class SessionJdbcParameter implements JdbcParameter, JdbcParamet
 			@Nonnull JdbcParameterBindings jdbcParameterBindings,
 			@Nonnull ExecutionContext executionContext)
 			throws SQLException {
-		final var session = executionContext.getSession();
+		bindSessionValue( statement, startPosition, executionContext.getSession() );
+	}
+
+	@Override
+	public final boolean isSessionBound() {
+		return true;
+	}
+
+	/// Bind the [value][#getSessionValue] of this parameter in the given session.
+	@Override
+	public void bindSessionValue(
+			@Nonnull PreparedStatement statement,
+			int position,
+			@Nonnull SharedSessionContractImplementor session)
+			throws SQLException {
 		final var jdbcMapping = getExpressionType();
 		final Object value = jdbcMapping.convertToRelationalValue( getSessionValue( session ) );
 		//noinspection unchecked
-		jdbcMapping.getJdbcValueBinder().bind( statement, value, startPosition, session );
+		jdbcMapping.getJdbcValueBinder().bind( statement, value, position, session );
 	}
 
 	@Override

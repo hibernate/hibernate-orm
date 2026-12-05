@@ -2,6 +2,7 @@ package org.hibernate.internal;
 
 import org.hibernate.boot.cfgxml.spi.CfgXmlAccessService;
 import org.hibernate.boot.spi.SessionFactoryOptions;
+import org.hibernate.cfg.EncryptionSettings;
 import org.hibernate.cfg.JdbcSettings;
 import org.hibernate.engine.config.spi.ConfigurationService;
 import org.hibernate.query.sqm.mutation.internal.temptable.GlobalTemporaryTableStrategy;
@@ -79,7 +80,8 @@ class SessionFactorySettings {
 				JdbcSettings.JAKARTA_JDBC_USER,
 				JdbcSettings.JAKARTA_JDBC_PASSWORD,
 				JdbcSettings.USER,
-				JdbcSettings.PASS );
+				JdbcSettings.PASS,
+				EncryptionSettings.ENCRYPTION_KEY );
 	}
 
 	static String determineJndiName(

@@ -1990,6 +1990,77 @@ include::{domain-basic-types-extrasdir}/basic/mapping-column-formula-persistence
 
 // ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
+[[mapping-column-encrypted]]
+==== Database encryption
+
+Annotate a basic `String` or `byte[]` attribute with `@Encrypted` to store its value as binary ciphertext.
+Hibernate calls the database's native encryption functions when writing the column and its decryption functions when reading it.
+HQL and Criteria expressions, including predicates, operate on the decrypted value.
+
+[source,java]
+----
+@Encrypted
+@Column(name = "secret")
+String secret;
+----
+
+Set `hibernate.encryption.key` to a Base64-encoded random 32-byte key obtained from a secret store.
+For example, generate a key once using `SecureRandom`, encode it using `Base64`, and retain it securely.
+The setting takes a cryptographic key, not a human-chosen password.
+Every application reading the same encrypted data must use the same key.
+Hibernate passes the key as a JDBC parameter and excludes it from its bind-value logging.
+
+[cols="1,2",options="header"]
+|===
+|Database |Requirements and behavior
+|PostgreSQL |Install the `pgcrypto` extension in a schema on the connection's search path. Uses `pgp_sym_encrypt` and `pgp_sym_decrypt` with AES-256.
+|MySQL |Uses built-in AES functions. Every connection must use `block_encryption_mode='aes-256-cbc'`, as described below.
+|MariaDB 11.2 or newer |Uses built-in AES functions with an explicit `aes-256-cbc` argument.
+|Oracle |Uses the RAW functions of `DBMS_CRYPTO` with AES-256-CBC and PKCS padding. Requires `EXECUTE` permission on `SYS.DBMS_CRYPTO`; no custom database objects are needed.
+|SQL Server 2017 or newer |Uses `EncryptByPassPhrase` and `DecryptByPassPhrase`. A random 16-byte prefix ensures separate encryption for each row in bulk statements. Ciphertext is limited to 8000 bytes, including this prefix and encryption overhead.
+|===
+
+MySQL has no argument of `AES_ENCRYPT()` specifying the cipher mode, so the mode must be set using the system variable `block_encryption_mode`.
+To set it for the whole server, specify `block_encryption_mode=aes-256-cbc` in the server option file, or execute `SET PERSIST block_encryption_mode = 'aes-256-cbc'`.
+This also changes the mode for any other client of the server calling `AES_ENCRYPT()` without setting a mode.
+Alternatively, set it for each connection, using `sessionVariables=block_encryption_mode='aes-256-cbc'` in the Connector/J URL, or using the initialization SQL of the connection pool.
+Avoid `SET GLOBAL`, which does not survive a restart of the server.
+If an encryption key is configured, Hibernate checks the mode of the connection it uses at startup, and rejects `@Encrypted` mappings when the mode differs.
+It does not check connections supplied by the application.
+
+Encryption is randomized, including each row of a bulk update or insert-select.
+For MySQL, MariaDB, and Oracle, which provide only unauthenticated AES-CBC, Hibernate stores the AES-256-CBC encryption, with a zero IV and PKCS#7 padding, of a fresh random 16-byte block, followed by the value, followed by the HMAC-SHA256 of the value.
+The first ciphertext block acts as an unpredictable IV for the remaining ciphertext; decryption discards the random prefix.
+The HMAC key is the HMAC-SHA256 of the ASCII string `org.hibernate.encryption.mac`, keyed by the configured key, so that other applications can read and write the same format.
+
+Reading a ciphertext which was modified in the database, or which was encrypted with a different key, fails with an error on PostgreSQL, MySQL, MariaDB, and Oracle.
+On MySQL, the error is an invalid UUID passed to `UUID_TO_BIN()`, with the text `invalid ciphertext`, and on MariaDB, it is an invalid dynamic column passed to `COLUMN_GET()`, reported as `Encountered illegal format of dynamic column string`. Hibernate uses these functions because SQL offers no other way to raise an error from an expression.
+On Oracle, it is the error `DBMS_CRYPTO` raises for invalid padding.
+A ciphertext is not bound to its row or column, so copying a ciphertext from one encrypted column or row to another, including from an audit or history table, is not detected.
+Decryption on MySQL, MariaDB, and Oracle evaluates the database's decryption function several times for each value.
+
+On Oracle, ciphertext uses `RAW(2000)`, or `RAW(32767)` when the database has `MAX_STRING_SIZE=EXTENDED`.
+After allowing for the random prefix, the MAC, and padding, the maximum plaintext size is 1951 or 32703 bytes, respectively.
+Strings are encoded as UTF-8 before encryption, so this is a byte limit, not a character limit.
+Larger values are rejected by the database. Empty strings and empty byte arrays become null, following Oracle's scalar value semantics.
+The application's database user must have `GRANT EXECUTE ON SYS.DBMS_CRYPTO TO application_user` granted by an administrator.
+
+Hibernate generates a binary column with sufficient capacity for encryption overhead.
+An explicit `columnDefinition` must specify a suitable binary type.
+Encrypted attributes may not be identifiers, versions, natural ids, or unique columns, and may not combine encryption with a column transformer, custom JDBC type, converter, `@Lob`, database default, or generated value.
+They may not belong to an aggregate embeddable stored as JSON, XML, or a structured SQL type.
+Custom SQL insert and update mappings are also unsupported.
+Conflict clauses in HQL inserts are currently unsupported.
+Comparisons decrypt the column, so an ordinary index on the ciphertext does not accelerate plaintext searches.
+
+[IMPORTANT]
+====
+This feature encrypts database column storage. Entity state, caches, query parameters, and application logs may still contain plaintext.
+Use an encrypted JDBC connection: the database receives both the plaintext and the key.
+Native SQL bypasses the transformations.
+Adding `@Encrypted` to an existing column or changing the configured key requires an explicit data migration; Hibernate does not rotate keys or convert existing plaintext automatically.
+====
+
 [[mapping-column-read-and-write]]
 ==== Column transformers: read and write expressions
 

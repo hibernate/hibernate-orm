@@ -46,6 +46,18 @@ public interface SelectableMapping extends SqlTypedMapping {
 	 */
 	@Nullable String getCustomWriteExpression();
 
+	/**
+	 * The transformation applied whenever the column is read or written,
+	 * in addition to any {@linkplain #getCustomReadExpression() custom read}
+	 * and {@linkplain #getCustomWriteExpression() write expressions}.
+	 *
+	 * @since 8.1
+	 */
+	@Incubating(since = "8.1")
+	default @Nullable ColumnValueTransformer getValueTransformer() {
+		return null;
+	}
+
 	@Nullable
 	default String getWriteExpression() {
 		final String customWriteExpression = getCustomWriteExpression();

@@ -61,8 +61,11 @@ public class Binders {
 							context, entity, property );
 		}
 		catch (Exception e) {
-			throw new AnnotationException(
-					"error processing @AttributeBinderType annotation '%s' for attribute '%s' of entity type '%s'"
+			// The entity is null for an attribute of an embeddable element of a collection
+			throw new AnnotationException( entity == null
+					? "error processing @AttributeBinderType annotation '%s' for attribute '%s'"
+							.formatted( annotation, property.getName() )
+					: "error processing @AttributeBinderType annotation '%s' for attribute '%s' of entity type '%s'"
 							.formatted( annotation, property.getName(), entity.getClassName() ), e );
 		}
 	}

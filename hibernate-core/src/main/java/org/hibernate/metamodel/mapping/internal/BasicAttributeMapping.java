@@ -11,6 +11,7 @@ import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.spi.IndexedConsumer;
 import org.hibernate.metamodel.mapping.AttributeMetadata;
 import org.hibernate.metamodel.mapping.BasicValuedModelPart;
+import org.hibernate.metamodel.mapping.ColumnValueTransformer;
 import org.hibernate.metamodel.mapping.JdbcMapping;
 import org.hibernate.metamodel.mapping.ManagedMappingType;
 import org.hibernate.metamodel.mapping.MappingType;
@@ -50,6 +51,7 @@ public class BasicAttributeMapping
 	private final boolean isFormula;
 	private final @Nullable String customReadExpression;
 	private final @Nullable String customWriteExpression;
+	private final @Nullable ColumnValueTransformer valueTransformer;
 	private final @Nullable Long length;
 	private final @Nullable Integer arrayLength;
 	private final @Nullable Integer precision;
@@ -79,6 +81,7 @@ public class BasicAttributeMapping
 			boolean isFormula,
 			@Nullable String customReadExpression,
 			@Nullable String customWriteExpression,
+			@Nullable ColumnValueTransformer valueTransformer,
 			@Nullable Long length,
 			@Nullable Integer arrayLength,
 			@Nullable Integer precision,
@@ -124,6 +127,7 @@ public class BasicAttributeMapping
 		this.domainTypeDescriptor = jdbcMapping.getJavaTypeDescriptor();
 		this.customReadExpression = customReadExpression;
 		this.customWriteExpression = isFormula ? null : customWriteExpression;
+		this.valueTransformer = isFormula ? null : valueTransformer;
 		this.isLazy =
 				declaringType != null
 					&& navigableRole.getParent().getParent() == null
@@ -178,6 +182,7 @@ public class BasicAttributeMapping
 				selectableMapping.isFormula(),
 				selectableMapping.getCustomReadExpression(),
 				selectableMapping.getCustomWriteExpression(),
+				selectableMapping.getValueTransformer(),
 				selectableMapping.getLength(),
 				selectableMapping.getArrayLength(),
 				selectableMapping.getPrecision(),
@@ -272,6 +277,11 @@ public class BasicAttributeMapping
 	@Override
 	public @Nullable String getCustomWriteExpression() {
 		return customWriteExpression;
+	}
+
+	@Override
+	public @Nullable ColumnValueTransformer getValueTransformer() {
+		return valueTransformer;
 	}
 
 	@Nullable

@@ -1,0 +1,104 @@
+package org.hibernate.orm.test.mapping.encrypted;
+
+import java.util.List;
+
+import jakarta.persistence.PersistenceException;
+
+import org.hibernate.cfg.AvailableSettings;
+import org.hibernate.dialect.MariaDBDialect;
+import org.hibernate.dialect.MySQLDialect;
+import org.hibernate.dialect.OracleDialect;
+import org.hibernate.dialect.PostgreSQLDialect;
+import org.hibernate.testing.orm.junit.DialectFeatureChecks;
+import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.Jira;
+import org.hibernate.testing.orm.junit.RequiresDialect;
+import org.hibernate.testing.orm.junit.RequiresDialectFeature;
+import org.hibernate.testing.orm.junit.ServiceRegistry;
+import org.hibernate.testing.orm.junit.SessionFactory;
+import org.hibernate.testing.orm.junit.SessionFactoryScope;
+import org.hibernate.testing.orm.junit.Setting;
+import org.hibernate.testing.orm.junit.SkipForDialect;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+
+import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/// Reading a ciphertext which was modified in the database fails, instead of
+/// returning a different or null value.
+@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsEncryption.class)
+@RequiresDialect(OracleDialect.class)
+@RequiresDialect(PostgreSQLDialect.class)
+@RequiresDialect(value = MySQLDialect.class, matchSubTypes = false)
+@RequiresDialect(value = MariaDBDialect.class, majorVersion = 11, minorVersion = 2)
+@ServiceRegistry(settings = @Setting(name = AvailableSettings.ENCRYPTION_KEY, value = EncryptedAttributeTest.KEY))
+@DomainModel(annotatedClasses = EncryptedAttributeTest.Secret.class)
+@SessionFactory
+class EncryptedAuthenticationTest {
+	private static final String TEXT = "role=user;name=alice";
+	private static final byte[] DATA = { 0, 1, -1, 0, 42, 0, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7 };
+
+	@BeforeAll
+	void prepareEncryption(SessionFactoryScope scope) {
+		EncryptionTestSupport.prepare( scope );
+	}
+
+	@AfterEach
+	void clean(SessionFactoryScope scope) {
+		scope.inTransaction( session -> session.createMutationQuery( "delete from Secret" ).executeUpdate() );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	@SkipForDialect(dialectClass = PostgreSQLDialect.class, matchSubTypes = true,
+			reason = "pgcrypto uses the OpenPGP format")
+	void independentlyDecryptable(SessionFactoryScope scope) throws Exception {
+		scope.inTransaction( session -> session.persist( new EncryptedAttributeTest.Secret( 1, TEXT, DATA ) ) );
+		assertThat( EncryptionTestSupport.decryptAuthenticated( stored( scope, "secret_text" ) ) )
+				.isEqualTo( TEXT.getBytes( UTF_8 ) );
+		assertThat( EncryptionTestSupport.decryptAuthenticated( stored( scope, "secret_data" ) ) )
+				.isEqualTo( DATA );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void modifiedCiphertextIsRejected(SessionFactoryScope scope) {
+		scope.inTransaction( session -> session.persist( new EncryptedAttributeTest.Secret( 1, TEXT, DATA ) ) );
+		for ( String column : List.of( "secret_text", "secret_data" ) ) {
+			final byte[] original = stored( scope, column );
+			// In CBC, changing the first block changes the same bits of the
+			// first block of the value, and only garbles the random prefix.
+			// Changing the last block garbles the padding.
+			for ( int position : new int[] { 0, original.length - 1 } ) {
+				final byte[] modified = original.clone();
+				modified[position] ^= 1;
+				store( scope, column, modified );
+				// Not find(), which returns null for a GenericJDBCException in
+				// a transaction marked for rollback, as on PostgreSQL
+				assertThatThrownBy( () -> scope.inTransaction( session -> session.createSelectionQuery(
+						"from Secret", EncryptedAttributeTest.Secret.class ).getSingleResult() ) )
+						.isInstanceOf( PersistenceException.class );
+			}
+			store( scope, column, original );
+			scope.inTransaction( session -> {
+				final var secret = session.find( EncryptedAttributeTest.Secret.class, 1 );
+				assertThat( secret.text ).isEqualTo( TEXT );
+				assertThat( secret.data ).isEqualTo( DATA );
+			} );
+		}
+	}
+
+	private static byte[] stored(SessionFactoryScope scope, String column) {
+		return scope.fromSession( session -> session.createNativeQuery(
+				"select " + column + " from encrypted_secret where id = 1", byte[].class ).getSingleResult() );
+	}
+
+	private static void store(SessionFactoryScope scope, String column, byte[] ciphertext) {
+		scope.inTransaction( session -> session.createNativeMutationQuery(
+				"update encrypted_secret set " + column + " = :ciphertext where id = 1" )
+				.setParameter( "ciphertext", ciphertext ).executeUpdate() );
+	}
+}

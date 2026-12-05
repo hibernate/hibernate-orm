@@ -138,7 +138,7 @@ public final class Environment implements AvailableSettings {
 				try {
 					GLOBAL_PROPERTIES.load(stream);
 					CORE_LOGGER.propertiesLoaded( maskOut( GLOBAL_PROPERTIES,
-							PASS, JAKARTA_JDBC_PASSWORD, JPA_JDBC_PASSWORD ) );
+							PASS, JAKARTA_JDBC_PASSWORD, JPA_JDBC_PASSWORD, ENCRYPTION_KEY ) );
 				}
 				catch (Exception e) {
 					CORE_LOGGER.unableToLoadProperties();

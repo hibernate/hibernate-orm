@@ -3,9 +3,12 @@ package org.hibernate.mapping;
 import org.hibernate.Incubating;
 import org.hibernate.dialect.Dialect;
 import org.hibernate.engine.jdbc.Size;
+import org.hibernate.metamodel.mapping.ColumnValueTransformer;
 import org.hibernate.metamodel.mapping.JdbcMapping;
 import org.hibernate.type.MappingContext;
 import org.hibernate.type.spi.TypeConfiguration;
+
+import jakarta.annotation.Nullable;
 
 /**
  * Models the commonality between a {@link Column} and a {@link Formula} (computed value).
@@ -43,6 +46,17 @@ public sealed interface Selectable permits Column, Formula {
 	 * @see org.hibernate.annotations.ColumnTransformer
 	 */
 	String getCustomWriteExpression();
+
+	/**
+	 * Any transformation applied whenever this selectable is read or written.
+	 * Only pertinent for physical columns (not formulas)
+	 *
+	 * @since 8.1
+	 */
+	@Incubating(since = "8.1")
+	default @Nullable ColumnValueTransformer getValueTransformer() {
+		return null;
+	}
 
 	/**
 	 * @deprecated new read-by-position paradigm means that these generated

@@ -158,6 +158,13 @@ import org.mockito.Mockito;
  */
 abstract public class DialectFeatureChecks {
 
+	public static class SupportsEncryption implements DialectFeatureCheck {
+		@Override
+		public boolean apply(Dialect dialect) {
+			return dialect.getEncryptionSupport() != null;
+		}
+	}
+
 	public static class SupportsNullablePartitionKey implements DialectFeatureCheck {
 		@Override
 		public boolean apply(Dialect dialect) {

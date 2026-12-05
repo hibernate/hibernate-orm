@@ -1,7 +1,9 @@
 package org.hibernate.mapping;
 
+import java.util.ArrayList;
 import java.util.List;
 
+import org.hibernate.Internal;
 import org.hibernate.MappingException;
 import org.hibernate.boot.Metadata;
 import org.hibernate.boot.spi.MetadataBuildingContext;
@@ -19,12 +21,21 @@ import static org.hibernate.persister.entity.DiscriminatorHelper.getDiscriminato
  */
 public final class SingleTableSubclass extends Subclass {
 
+	private List<Column> checkedColumns = List.of();
+
 	public SingleTableSubclass(PersistentClass superclass, MetadataBuildingContext buildingContext) {
 		super( superclass, buildingContext );
 	}
 
 	protected List<Property> getNonDuplicatedProperties() {
 		return new JoinedList<>( getSuperclass().getUnjoinedProperties(), getUnjoinedProperties() );
+	}
+
+	/// The nullable columns that the check constraint added by [#createConstraints] requires for the rows of this
+	/// subclass; later changes to the optionality of its properties, as by Bean Validation, do not change it.
+	@Internal
+	public List<Column> getCheckedColumns() {
+		return checkedColumns;
 	}
 
 	public Object accept(PersistentClassVisitor mv) {
@@ -65,6 +76,7 @@ public final class SingleTableSubclass extends Subclass {
 					}
 					check.append( getDiscriminatorSQLValue( this, dialect ) )
 							.append( " or (" );
+					final List<Column> columns = new ArrayList<>();
 					boolean first = true;
 					for ( var property : getNonDuplicatedProperties() ) {
 						if ( !property.isComposite() && !property.isOptional() ) {
@@ -78,6 +90,7 @@ public final class SingleTableSubclass extends Subclass {
 									}
 									check.append( column.getQuotedName( dialect ) )
 											.append( " is not null" );
+									columns.add( column );
 								}
 							}
 						}
@@ -85,6 +98,7 @@ public final class SingleTableSubclass extends Subclass {
 					check.append( ")" );
 					if ( !first ) {
 						getTable().addCheck( new CheckConstraint( check.toString() ) );
+						checkedColumns = List.copyOf( columns );
 					}
 				}
 			}

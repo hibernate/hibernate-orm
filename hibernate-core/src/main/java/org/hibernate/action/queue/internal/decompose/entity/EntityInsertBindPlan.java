@@ -124,6 +124,10 @@ public class EntityInsertBindPlan implements BindPlan, OperationResultChecker, E
 		return entity;
 	}
 
+	public EntityPersister getEntityPersister() {
+		return entityPersister;
+	}
+
 	@Override
 	public GeneratedValuesCollector getGeneratedValuesCollector() {
 		return generatedValuesCollector;

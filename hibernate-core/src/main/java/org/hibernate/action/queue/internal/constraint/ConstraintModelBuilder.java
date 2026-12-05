@@ -9,6 +9,7 @@ import org.hibernate.mapping.Column;
 import org.hibernate.mapping.PersistentClass;
 import org.hibernate.mapping.Property;
 import org.hibernate.mapping.Selectable;
+import org.hibernate.mapping.SingleTableSubclass;
 import org.hibernate.mapping.Table;
 import org.hibernate.mapping.UniqueKey;
 import org.hibernate.metamodel.mapping.EmbeddableValuedModelPart;
@@ -34,6 +35,7 @@ import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Stream;
 
@@ -83,6 +85,7 @@ public final class ConstraintModelBuilder {
 	private final List<ForeignKey> generatedIdentifierReferences = new ArrayList<>();
 	private final Map<SelectableKey, java.util.Set<EntityMappingType>> entityTypesByWrittenColumn = new HashMap<>();
 	private final java.util.Set<SelectableKey> columnsWrittenByCollections = new java.util.HashSet<>();
+	private final Map<SelectableKey, java.util.Set<String>> entityNamesByCheckedColumn = new HashMap<>();
 
 	private ConstraintModelBuilder(PlanningOptions planningOptions, MetadataImplementor bootModel) {
 		this.bootModel = bootModel;
@@ -553,13 +556,15 @@ public final class ConstraintModelBuilder {
 		// key FK (collection table -> owner)
 		final ForeignKeyDescriptor keyFk = attributeMapping.getKeyDescriptor();
 		final boolean keyNullable = areColumnsNullable(keyFk.getKeyPart());
-		addIfConstraint(keyFk, keyFk.getKeyPart(), keyFk.getTargetPart(), keyNullable, java.util.Set.of(), foreignKeys, seen, entityPersisters);
+		addIfConstraint(keyFk, keyFk.getKeyPart(), keyFk.getTargetPart(), keyNullable, java.util.Set.of(),
+				requiredKeyEntityNames( keyFk.getKeyPart() ), foreignKeys, seen, entityPersisters);
 
 		// many-to-many join table has element FK too (collection table -> child)
 		if (attributeMapping.getElementDescriptor() instanceof ManyToManyCollectionPart m2m) {
 			final ForeignKeyDescriptor elementFk = m2m.getForeignKeyDescriptor();
 			final boolean inverseKeyNullable = areColumnsNullable(elementFk.getKeyPart());
-			addIfConstraint(elementFk, elementFk.getKeyPart(), elementFk.getTargetPart(), inverseKeyNullable, java.util.Set.of(), foreignKeys, seen, entityPersisters);
+			addIfConstraint(elementFk, elementFk.getKeyPart(), elementFk.getTargetPart(), inverseKeyNullable, java.util.Set.of(),
+					requiredKeyEntityNames( elementFk.getKeyPart() ), foreignKeys, seen, entityPersisters);
 		}
 
 		collectCollectionTableUniqueConstraints(
@@ -912,7 +917,8 @@ public final class ConstraintModelBuilder {
 
 		// Not toOne.isNullable(): an inverse side or a referencedColumnName makes it disagree with the key columns
 		final boolean nullable = areColumnsNullable( fk.getKeyPart() );
-		addIfConstraint(fk, fk.getKeyPart(), fk.getTargetPart(), nullable, nullKeyEntityNames( fk.getKeyPart() ), foreignKeys, seen, entityPersisters);
+		addIfConstraint(fk, fk.getKeyPart(), fk.getTargetPart(), nullable, nullKeyEntityNames( fk.getKeyPart() ),
+				requiredKeyEntityNames( fk.getKeyPart() ), foreignKeys, seen, entityPersisters);
 	}
 
 	private void indexWrittenColumns(MappingMetamodelImplementor mappingModel) {
@@ -926,6 +932,7 @@ public final class ConstraintModelBuilder {
 					attributeMapping.forEachSelectable( writtenColumns );
 				}
 			} );
+			indexCheckedColumns( descriptor );
 		} );
 		mappingModel.forEachCollectionDescriptor( descriptor -> {
 			if ( !descriptor.isInverse() ) {
@@ -965,12 +972,71 @@ public final class ConstraintModelBuilder {
 		return entityNames;
 	}
 
+	/// Index, by entity name, the nullable columns that the single-table check of this subtype requires.
+	private void indexCheckedColumns(EntityPersister descriptor) {
+		if ( bootModel != null
+				&& bootModel.getEntityBinding( descriptor.getEntityName() ) instanceof SingleTableSubclass subclass
+				&& !subclass.getCheckedColumns().isEmpty() ) {
+			final java.util.Set<String> checkedColumnNames = new java.util.HashSet<>();
+			for ( Column column : subclass.getCheckedColumns() ) {
+				checkedColumnNames.add( columnIdentity( column.getQuotedName() ) );
+			}
+			final SelectableConsumer checkedColumns = (index, selectable) -> {
+				if ( !selectable.isFormula()
+						&& checkedColumnNames.contains( columnIdentity( selectable.getSelectionExpression() ) ) ) {
+					entityNamesByCheckedColumn
+							.computeIfAbsent( checkedColumnKey( selectable ), column -> new java.util.HashSet<>() )
+							.add( descriptor.getEntityName() );
+				}
+			};
+			Stream.concat(
+							subclass.getSuperclass().getUnjoinedProperties().stream(),
+							subclass.getUnjoinedProperties().stream()
+					)
+					.map( property -> descriptor.findAttributeMapping( property.getName() ) )
+					.filter( attributeMapping -> attributeMapping != null )
+					.forEach( attributeMapping -> attributeMapping.forEachSelectable( checkedColumns ) );
+		}
+	}
+
+	private java.util.Set<String> requiredKeyEntityNames(SelectableMappings keyColumns) {
+		final java.util.Set<String> entityNames = new java.util.HashSet<>();
+		for ( int i = 0; i < keyColumns.getJdbcTypeCount(); i++ ) {
+			entityNames.addAll( entityNamesByCheckedColumn.getOrDefault(
+					checkedColumnKey( keyColumns.getSelectable( i ) ),
+					java.util.Set.of()
+			) );
+		}
+		return entityNames;
+	}
+
+	/// Unlike [#selectableKey], keeps the case of a quoted name: `"ref_id"` and `"REF_ID"` are distinct columns.
+	private static SelectableKey checkedColumnKey(SelectableMapping selectable) {
+		return new SelectableKey(
+				selectable.getContainingTableExpression(),
+				columnIdentity( selectable.getSelectionExpression() )
+		);
+	}
+
+	private static String columnIdentity(String name) {
+		final String trimmed = name.trim();
+		if ( trimmed.length() > 1 ) {
+			final char first = trimmed.charAt( 0 );
+			final char last = trimmed.charAt( trimmed.length() - 1 );
+			if ( first == '`' && last == '`' || first == '"' && last == '"' || first == '[' && last == ']' ) {
+				return trimmed.substring( 1, trimmed.length() - 1 );
+			}
+		}
+		return trimmed.toLowerCase( Locale.ROOT );
+	}
+
 	private void addIfConstraint(
 			ForeignKeyDescriptor fk,
 			SelectableMappings keySide,
 			SelectableMappings targetSide,
 			boolean nullable,
 			java.util.Set<String> nullKeyEntityNames,
+			java.util.Set<String> requiredKeyEntityNames,
 			List<ForeignKey> foreignKeys,
 			IdentityHashMap<ForeignKeyDescriptor, Boolean> seen,
 			Map<String, EntityPersister> entityPersisters) {
@@ -982,12 +1048,14 @@ public final class ConstraintModelBuilder {
 		final var binding = bootModel == null || target == null ? null
 				: bootModel.getEntityBinding( target.getEntityName() );
 		if ( fk.hasConstraint() && ( binding == null || !binding.getRootClass().isAuxiliaryColumnInPrimaryKey() ) ) {
-			addConstraint( fk, keySide, targetSide, nullable, nullKeyEntityNames, foreignKeys, entityPersisters );
+			addConstraint( fk, keySide, targetSide, nullable, nullKeyEntityNames, requiredKeyEntityNames, foreignKeys,
+					entityPersisters );
 		}
 		else if ( targetPart instanceof EntityIdentifierMapping && target != null
 				&& target.getEntityPersister().getGenerator().generatedOnExecution() ) {
 			// Binding the reference still requires the identifier produced by the target insert.
-			addConstraint( fk, keySide, targetSide, nullable, nullKeyEntityNames, generatedIdentifierReferences, entityPersisters );
+			addConstraint( fk, keySide, targetSide, nullable, nullKeyEntityNames, requiredKeyEntityNames,
+					generatedIdentifierReferences, entityPersisters );
 		}
 	}
 
@@ -997,6 +1065,7 @@ public final class ConstraintModelBuilder {
 			SelectableMappings targetSide,
 			boolean nullable,
 			java.util.Set<String> nullKeyEntityNames,
+			java.util.Set<String> requiredKeyEntityNames,
 			List<ForeignKey> foreignKeys,
 			Map<String, EntityPersister> entityPersisters) {
 		List<String> keyColumns = arrayList( fkDesc.getAssociationKey().columns().size() );
@@ -1021,7 +1090,8 @@ public final class ConstraintModelBuilder {
 				true,
 				nullable,
 				determineConstraintDeferrability( fkDesc ),
-				nullKeyEntityNames
+				nullKeyEntityNames,
+				requiredKeyEntityNames
 		));
 	}
 
@@ -1086,7 +1156,8 @@ public final class ConstraintModelBuilder {
 					foreignKey.isAssociation(),
 					foreignKey.nullable(),
 					foreignKey.deferrability(),
-					foreignKey.nullKeyEntityNames()
+					foreignKey.nullKeyEntityNames(),
+					foreignKey.requiredKeyEntityNames()
 			) );
 		}
 

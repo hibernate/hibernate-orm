@@ -74,15 +74,12 @@ public class FilterPredicate implements Predicate {
 		private final String filterName;
 		private final String parameterName;
 		private final JdbcMapping valueMapping;
-		private final Object value;
 		private final int parameterListSize;
 
 		FilterFragmentParameter(String filterName, String parameterName, JdbcMapping valueMapping, Object value) {
 			this.filterName = filterName;
 			this.parameterName = parameterName;
 			this.valueMapping = valueMapping;
-			this.value = value;
-			// Subselect fetching may render this AST again after the caller changes the collection.
 			parameterListSize = FilterHelper.getParameterListSize( value, valueMapping );
 		}
 
@@ -98,32 +95,24 @@ public class FilterPredicate implements Predicate {
 			return valueMapping;
 		}
 
-		public Object getValue() {
-			return value;
-		}
-
 		public int getParameterListSize() {
 			return parameterListSize;
 		}
 	}
 
 	public static class FilterFragmentPredicate implements Predicate {
-		private final Filter filter;
+		private final String filterName;
 		private final String sqlFragment;
 		private final List<FilterFragmentParameter> parameters;
 
 		FilterFragmentPredicate(String sqlFragment, Filter filter, List<String> parameterNames) {
-			this.filter = filter;
+			filterName = filter.getName();
 			this.sqlFragment = sqlFragment;
 			this.parameters = fragmentParameters( filter, parameterNames );
 		}
 
-		public Filter getFilter() {
-			return filter;
-		}
-
 		public String getFilterName() {
-			return filter.getName();
+			return filterName;
 		}
 
 		public String getSqlFragment() {

@@ -1,6 +1,7 @@
 package org.hibernate.internal;
 
 import java.io.Serializable;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Map;
@@ -16,6 +17,7 @@ import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 
 import static java.util.Collections.emptyMap;
+import static java.util.Collections.unmodifiableList;
 import static java.util.Collections.unmodifiableMap;
 
 /**
@@ -158,7 +160,7 @@ public class FilterImpl implements Filter, Serializable {
 		if ( parameters == null ) {
 			parameters = new TreeMap<>();
 		}
-		parameters.put( name, values );
+		parameters.put( name, unmodifiableList( new ArrayList<>( values ) ) );
 		validated = false;
 		return this;
 	}

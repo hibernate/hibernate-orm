@@ -1,5 +1,7 @@
 package org.hibernate.dialect.encryption.spi;
 
+import java.sql.Connection;
+import java.sql.SQLException;
 import java.util.List;
 
 import jakarta.annotation.Nullable;
@@ -51,6 +53,17 @@ public interface EncryptionSupport {
 	/** The {@linkplain org.hibernate.type.SqlTypes SQL type code} of the column storing the ciphertext. */
 	default int getColumnTypeCode() {
 		return LONG32VARBINARY;
+	}
+
+	/**
+	 * Checks that the database, as configured for the given connection,
+	 * supports encryption as required, throwing a
+	 * {@link org.hibernate.MappingException} if it does not. Called once,
+	 * when a {@code SessionFactory} with encrypted attributes is created,
+	 * unless access to the database during bootstrap is
+	 * {@linkplain org.hibernate.cfg.JdbcSettings#ALLOW_METADATA_ON_BOOT disallowed}.
+	 */
+	default void checkConnection(Connection connection) throws SQLException {
 	}
 
 	String encryptPattern(boolean binary);

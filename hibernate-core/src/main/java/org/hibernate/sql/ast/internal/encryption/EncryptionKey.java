@@ -3,19 +3,18 @@ package org.hibernate.sql.ast.internal.encryption;
 import java.security.GeneralSecurityException;
 import java.util.Arrays;
 import java.util.Base64;
-import java.util.Map;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
 import org.hibernate.AssertionFailure;
 import org.hibernate.MappingException;
 import org.hibernate.dialect.encryption.spi.EncryptionSupport.KeyMaterial;
+import org.hibernate.encryption.spi.EncryptionKeyProvider;
 
 import static java.nio.charset.StandardCharsets.US_ASCII;
 import static java.nio.charset.StandardCharsets.UTF_8;
-import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_KEY;
 
-/// The configured encryption key, validated and decoded once at boot, along
+/// The encryption key, supplied by the [EncryptionKeyProvider] once at boot, along
 /// with the [key material][KeyMaterial] derived from it.
 public final class EncryptionKey {
 	private static final String MAC_KEY_INFO = "org.hibernate.encryption.mac";
@@ -36,20 +35,16 @@ public final class EncryptionKey {
 		this.macOuterKey = pad( macKey, (byte) 0x5c );
 	}
 
-	public static EncryptionKey fromSettings(Map<String, Object> settings) {
-		if ( settings.get( ENCRYPTION_KEY ) instanceof String key && key.length() == 44 ) {
-			try {
-				final byte[] bytes = Base64.getDecoder().decode( key );
-				if ( bytes.length == 32 ) {
-					return new EncryptionKey( key, bytes );
-				}
-			}
-			catch (IllegalArgumentException ignored) {
-				// Do not include the key or the decoder exception in diagnostics.
-			}
+	/// The key supplied by the given provider
+	public static EncryptionKey of(EncryptionKeyProvider provider) {
+		final byte[] key = provider.getKey();
+		//noinspection ConstantValue
+		if ( key == null || key.length != 32 ) {
+			throw new MappingException( "@Encrypted requires a 32-byte key, but " + provider.getClass().getName()
+					+ " supplied " + ( key == null ? "no key" : "a " + key.length + "-byte key" ) );
 		}
-		throw new MappingException( "@Encrypted requires '" + ENCRYPTION_KEY
-				+ "' to contain a Base64-encoded random 32-byte key" );
+		final byte[] bytes = key.clone();
+		return new EncryptionKey( Base64.getEncoder().encodeToString( bytes ), bytes );
 	}
 
 	/// The Base64 text of the key

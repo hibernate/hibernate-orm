@@ -15,6 +15,7 @@ import org.hibernate.boot.model.relational.AuxiliaryDatabaseObject;
 import org.hibernate.boot.registry.StandardServiceRegistry;
 import org.hibernate.boot.registry.classloading.spi.ClassLoaderService;
 import org.hibernate.boot.scan.spi.Scanner;
+import org.hibernate.encryption.spi.EncryptionKeyProvider;
 import org.hibernate.engine.config.spi.ConfigurationService;
 import org.hibernate.jpa.spi.MutableJpaCompliance;
 import org.hibernate.metamodel.spi.ManagedTypeRepresentationResolver;
@@ -105,7 +106,19 @@ public interface BootstrapContext {
 	 */
 	@Internal
 	default EncryptionKey getEncryptionKey() {
-		return EncryptionKey.fromSettings( getConfigurationService().getSettings() );
+		return EncryptionKey.of( getServiceRegistry().requireService( EncryptionKeyProvider.class ) );
+	}
+
+	/**
+	 * Whether an encrypted attribute was bound, in which case the database is
+	 * {@linkplain org.hibernate.dialect.encryption.spi.EncryptionSupport#checkConnection
+	 * checked} when the {@code SessionFactory} is created.
+	 *
+	 * @since 8.1
+	 */
+	@Internal
+	default boolean isEncryptionUsed() {
+		return false;
 	}
 
 	/**

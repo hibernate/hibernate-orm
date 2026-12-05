@@ -1,0 +1,38 @@
+package org.hibernate.service.internal;
+
+import java.util.Map;
+
+import jakarta.annotation.Nonnull;
+
+import org.hibernate.boot.registry.StandardServiceInitiator;
+import org.hibernate.boot.registry.selector.spi.StrategySelector;
+import org.hibernate.encryption.internal.StandardEncryptionKeyProvider;
+import org.hibernate.encryption.spi.EncryptionKeyProvider;
+import org.hibernate.service.spi.ServiceRegistryImplementor;
+
+import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_KEY;
+import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_KEY_PROVIDER;
+
+/// Initiates the [EncryptionKeyProvider] specified by
+/// [hibernate.encryption.key_provider][org.hibernate.cfg.EncryptionSettings#ENCRYPTION_KEY_PROVIDER],
+/// or else a [StandardEncryptionKeyProvider].
+public final class EncryptionKeyProviderInitiator implements StandardServiceInitiator<EncryptionKeyProvider> {
+	/// Singleton access
+	public static final EncryptionKeyProviderInitiator INSTANCE = new EncryptionKeyProviderInitiator();
+
+	@Override
+	public @Nonnull Class<EncryptionKeyProvider> getServiceInitiated() {
+		return EncryptionKeyProvider.class;
+	}
+
+	@Override
+	public @Nonnull EncryptionKeyProvider initiateService(
+			@Nonnull Map<String, Object> configurationValues,
+			@Nonnull ServiceRegistryImplementor registry) {
+		final Object provider = configurationValues.get( ENCRYPTION_KEY_PROVIDER );
+		return provider == null
+				? new StandardEncryptionKeyProvider( configurationValues.get( ENCRYPTION_KEY ) )
+				: registry.requireService( StrategySelector.class )
+						.resolveStrategy( EncryptionKeyProvider.class, provider );
+	}
+}

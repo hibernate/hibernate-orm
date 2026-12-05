@@ -2010,6 +2010,21 @@ The setting takes a cryptographic key, not a human-chosen password.
 Every application reading the same encrypted data must use the same key.
 Hibernate passes the key as a JDBC parameter and excludes it from its bind-value logging.
 
+Alternatively, an `EncryptionKeyProvider` may supply the key, for example, from a key management service.
+Specify the implementation using `hibernate.encryption.key_provider`, or register it with the service registry.
+
+[source,java]
+----
+public class VaultKeyProvider implements EncryptionKeyProvider {
+    @Override
+    public byte[] getKey() {
+        return vault.readKey( "hibernate" ); // 32 random bytes
+    }
+}
+----
+
+Hibernate requests the key once, during bootstrap, and only when the mapping has an encrypted attribute.
+
 [cols="1,2",options="header"]
 |===
 |Database |Requirements and behavior
@@ -2025,8 +2040,8 @@ To set it for the whole server, specify `block_encryption_mode=aes-256-cbc` in t
 This also changes the mode for any other client of the server calling `AES_ENCRYPT()` without setting a mode.
 Alternatively, set it for each connection, using `sessionVariables=block_encryption_mode='aes-256-cbc'` in the Connector/J URL, or using the initialization SQL of the connection pool.
 Avoid `SET GLOBAL`, which does not survive a restart of the server.
-If an encryption key is configured, Hibernate checks the mode of the connection it uses at startup, and rejects `@Encrypted` mappings when the mode differs.
-It does not check connections supplied by the application.
+When it creates a `SessionFactory` whose mapping has an encrypted attribute, Hibernate checks the mode of a connection, and fails when the mode differs.
+It does not check other connections, nor any connection when `hibernate.boot.allow_jdbc_metadata_access` is `false`.
 
 Encryption is randomized, including each row of a bulk update or insert-select.
 For MySQL, MariaDB, and Oracle, which provide only unauthenticated AES-CBC, Hibernate stores the AES-256-CBC encryption, with a zero IV and PKCS#7 padding, of a fresh random 16-byte block, followed by the value, followed by the HMAC-SHA256 of the value.

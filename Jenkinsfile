@@ -122,7 +122,7 @@ stage('Build') {
 						}
 						stage('Test') {
 							String args = "${buildEnv.additionalOptions ?: ''} ${state[buildEnv.tag]['additionalOptions'] ?: ''}"
-							withEnv(["RDBMS=${buildEnv.dbName}", 'CI_SYSTEM=jenkins']) {
+							withEnv(["RDBMS=${buildEnv.dbName}"]) {
 								tryFinally({
 									if (buildEnv.dbLockableResource == null) {
                                         timeout( [time: buildEnv.longRunning ? 480 : 120, unit: 'MINUTES'] ) {

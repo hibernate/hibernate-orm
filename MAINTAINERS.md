@@ -67,8 +67,9 @@ It is generally triggered on push or pull request.
 See [.github/workflows/ci.yml](.github/workflows/ci.yml)
 and [.github/workflows/build.yml](.github/workflows/build.yml) for the workflow definitions.
 
-The initial build compiles sources and renders documentation (no tests).
-Test matrix entries then run in parallel, including:
+The initial build compiles sources (no tests, no documentation).
+A documentation job (`releasePrepare`: docs rendering and publishing checks)
+and the test matrix entries then run in parallel. Test matrix entries include:
 
 * Multiple JDK versions (baseline build check, LTS releases, latest GA with preview features)
 * Multiple database vendors, including label-triggered databases on PRs

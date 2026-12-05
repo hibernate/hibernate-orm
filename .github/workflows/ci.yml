@@ -34,7 +34,7 @@ concurrency:
 jobs:
 
   # --- Main build + test matrix (reusable workflow) ---
-  # Initial build compiles sources and renders docs; test matrix entries run in parallel after.
+  # Initial build compiles sources; the docs job and test matrix entries run in parallel after.
 
   build:
     # Skip push builds on forks for the main branch;

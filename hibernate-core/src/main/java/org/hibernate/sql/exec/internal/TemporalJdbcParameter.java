@@ -1,26 +1,23 @@
 package org.hibernate.sql.exec.internal;
 
+import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.metamodel.mapping.SqlTypedMapping;
 import org.hibernate.sql.exec.ExecutionException;
-import org.hibernate.sql.exec.spi.ExecutionContext;
-import org.hibernate.sql.exec.spi.JdbcParameterBindings;
-
-import java.sql.PreparedStatement;
-import java.sql.SQLException;
+import org.hibernate.sql.exec.spi.SessionJdbcParameter;
 
 /**
- * JdbcParameter for temporal restrictions; bound via JdbcParameterBindings.
+ * JdbcParameter for temporal restrictions, bound to the changeset
+ * the session reads at, or to its current changeset.
  *
  * @author Gavin King
  */
-public class TemporalJdbcParameter extends SqlTypedMappingJdbcParameter {
-
+public class TemporalJdbcParameter extends SessionJdbcParameter {
 	private final boolean current;
 
-	public TemporalJdbcParameter(SqlTypedMapping sqlTypedMapping) {
+	public TemporalJdbcParameter(@Nonnull SqlTypedMapping sqlTypedMapping) {
 		this( sqlTypedMapping, false );
 	}
 
@@ -28,31 +25,30 @@ public class TemporalJdbcParameter extends SqlTypedMappingJdbcParameter {
 	 * @param current whether the parameter is bound to the current changeset,
 	 * whatever changeset the session reads at
 	 */
-	public TemporalJdbcParameter(SqlTypedMapping sqlTypedMapping, boolean current) {
+	public TemporalJdbcParameter(@Nonnull SqlTypedMapping sqlTypedMapping, boolean current) {
 		super( sqlTypedMapping );
 		this.current = current;
 	}
 
+	@Nonnull
 	@Override
-	public void bindParameterValue(PreparedStatement statement, int startPosition, JdbcParameterBindings jdbcParamBindings, ExecutionContext executionContext)
-			throws SQLException {
-		final Object bindValue = getJdbcMapping().convertToRelationalValue( getParameterValue( executionContext.getSession() ) );
-		bindParameterValue( getJdbcMapping(), statement, bindValue, startPosition, executionContext );
-	}
-
-	/// The historical value bound by this parameter, or null for a current read.
-	public @Nullable Object getHistoricalChangeset(SharedSessionContractImplementor session) {
-		return current ? null : session.getLoadQueryInfluencers().getTemporalIdentifier();
-	}
-
-	private Object getParameterValue(SharedSessionContractImplementor session) {
-		final Object temporalIdentifier = getHistoricalChangeset( session );
-		final Object currentChangesetIdentifier = temporalIdentifier != null
-				? temporalIdentifier
-				: session.getCurrentChangesetIdentifier();
-		if ( currentChangesetIdentifier == null ) {
+	protected Object getSessionValue(@Nonnull SharedSessionContractImplementor session) {
+		final Object historicalChangeset = getCacheKeyValue( session );
+		final Object changeset =
+				historicalChangeset != null
+						? historicalChangeset
+						: session.getCurrentChangesetIdentifier();
+		if ( changeset == null ) {
 			throw new ExecutionException( "JDBC parameter value not bound - " + this );
 		}
-		return currentChangesetIdentifier;
+		return changeset;
+	}
+
+	/// The historical changeset bound by this parameter, or null for a current
+	/// read, whose cached results are invalidated by every later changeset.
+	@Nullable
+	@Override
+	protected Object getCacheKeyValue(@Nonnull SharedSessionContractImplementor session) {
+		return current ? null : session.getLoadQueryInfluencers().getTemporalIdentifier();
 	}
 }

@@ -7,7 +7,7 @@ import org.hibernate.mapping.Collection;
 import org.hibernate.mapping.RootClass;
 import org.hibernate.metamodel.mapping.AuxiliaryMapping;
 import org.hibernate.metamodel.mapping.PluralAttributeMapping;
-import org.hibernate.metamodel.mapping.internal.MappingModelCreationProcess;
+import org.hibernate.persister.state.spi.AuxiliaryMappingCreationContext;
 import org.hibernate.persister.entity.EntityPersister;
 import org.hibernate.temporal.TemporalTableStrategy;
 
@@ -30,7 +30,7 @@ public final class NativeTemporalStateManagement extends AbstractStateManagement
 	public AuxiliaryMapping createAuxiliaryMapping(
 			@Nonnull EntityPersister persister,
 			@Nonnull RootClass rootClass,
-			@Nonnull MappingModelCreationProcess creationProcess) {
+			@Nonnull AuxiliaryMappingCreationContext creationProcess) {
 		return TemporalStateManagement.INSTANCE.createAuxiliaryMapping( persister, rootClass, creationProcess);
 	}
 
@@ -39,7 +39,7 @@ public final class NativeTemporalStateManagement extends AbstractStateManagement
 	public AuxiliaryMapping createAuxiliaryMapping(
 			@Nonnull PluralAttributeMapping pluralAttributeMapping,
 			@Nonnull Collection bootDescriptor,
-			@Nonnull MappingModelCreationProcess creationProcess) {
+			@Nonnull AuxiliaryMappingCreationContext creationProcess) {
 		return TemporalStateManagement.INSTANCE.createAuxiliaryMapping( pluralAttributeMapping, bootDescriptor, creationProcess);
 	}
 }

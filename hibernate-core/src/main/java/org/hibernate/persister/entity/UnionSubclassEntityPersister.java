@@ -43,7 +43,6 @@ import org.hibernate.metamodel.mapping.EntityMappingType;
 import org.hibernate.metamodel.mapping.SelectableConsumer;
 import org.hibernate.metamodel.mapping.SelectableMapping;
 import org.hibernate.metamodel.mapping.TableDetails;
-import org.hibernate.metamodel.mapping.internal.MappingModelCreationProcess;
 import org.hibernate.metamodel.mapping.internal.SqlTypedMappingImpl;
 import org.hibernate.metamodel.spi.RuntimeModelCreationContext;
 import org.hibernate.persister.state.spi.StateManagement;
@@ -60,6 +59,7 @@ import org.hibernate.sql.ast.spi.query.predicate.Predicate;
 import org.hibernate.type.BasicType;
 import org.hibernate.type.MappingContext;
 import org.hibernate.type.StandardBasicTypes;
+import org.hibernate.persister.state.spi.AuxiliaryMappingCreationContext;
 
 import static java.util.Collections.addAll;
 import static java.util.Collections.unmodifiableList;
@@ -312,7 +312,7 @@ public class UnionSubclassEntityPersister extends AbstractEntityPersister {
 	@Override
 	public Map<String, String> auxiliaryTableExpressions(
 			@Nonnull RootClass rootClass, @Nonnull List<String> extraColumns,
-			@Nonnull MappingModelCreationProcess creationProcess) {
+			@Nonnull AuxiliaryMappingCreationContext creationProcess) {
 		if ( !rootClass.hasSubclasses() ) {
 			return Map.of();
 		}

@@ -13,6 +13,7 @@ import org.hibernate.metamodel.mapping.NonTransientException;
 import org.hibernate.metamodel.spi.RuntimeModelCreationContext;
 import org.hibernate.persister.collection.CollectionPersister;
 import org.hibernate.persister.entity.EntityPersister;
+import org.hibernate.persister.state.spi.AuxiliaryMappingCreationContext;
 import org.hibernate.query.sqm.function.SqmFunctionRegistry;
 
 import static org.hibernate.metamodel.mapping.internal.MappingModelCreationLogging.MAPPING_MODEL_CREATION_MESSAGE_LOGGER;
@@ -20,7 +21,7 @@ import static org.hibernate.metamodel.mapping.internal.MappingModelCreationLoggi
 /**
  * @author Steve Ebersole
  */
-public class MappingModelCreationProcess {
+public class MappingModelCreationProcess implements AuxiliaryMappingCreationContext {
 
 	/**
 	 * Triggers creation of the mapping model
@@ -53,11 +54,15 @@ public class MappingModelCreationProcess {
 		this.creationContext = creationContext;
 	}
 
+	@Override
+	@Nonnull
 	public RuntimeModelCreationContext getCreationContext() {
 		return creationContext;
 	}
 
-	public EntityPersister getEntityPersister(String name) {
+	@Override
+	@Nullable
+	public EntityPersister getEntityPersister(@Nonnull String name) {
 		return entityPersisterMap.get( name );
 	}
 
@@ -172,7 +177,8 @@ public class MappingModelCreationProcess {
 		}
 	}
 
-	public void registerInitializationCallback(String description, PostInitCallback callback) {
+	@Override
+	public void registerInitializationCallback(@Nonnull String description, @Nonnull InitializationCallback callback) {
 		if ( postInitCallbacks == null ) {
 			postInitCallbacks = new ArrayList<>();
 		}
@@ -221,8 +227,7 @@ public class MappingModelCreationProcess {
 //	}
 
 	@FunctionalInterface
-	public interface PostInitCallback {
-		boolean process();
+	public interface PostInitCallback extends InitializationCallback {
 	}
 
 	/**
@@ -233,7 +238,7 @@ public class MappingModelCreationProcess {
 		T produceSubMapping(String role, MappingModelCreationProcess creationProcess);
 	}
 
-	private record PostInitCallbackEntry(String description, PostInitCallback callback) {
+	private record PostInitCallbackEntry(String description, InitializationCallback callback) {
 		private boolean process() {
 	//		MAPPING_MODEL_CREATION_MESSAGE_LOGGER.tracef(
 	//				"Starting PostInitCallbackEntry : %s",

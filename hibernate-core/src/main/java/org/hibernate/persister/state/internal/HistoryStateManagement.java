@@ -13,7 +13,7 @@ import org.hibernate.action.queue.spi.decompose.entity.EntityMutationPlanContrib
 import org.hibernate.action.queue.internal.decompose.entity.HistoryEntityMutationPlanContributor;
 import org.hibernate.metamodel.mapping.AuxiliaryMapping;
 import org.hibernate.metamodel.mapping.PluralAttributeMapping;
-import org.hibernate.metamodel.mapping.internal.MappingModelCreationProcess;
+import org.hibernate.persister.state.spi.AuxiliaryMappingCreationContext;
 import org.hibernate.metamodel.mapping.internal.TemporalMappingImpl;
 import org.hibernate.persister.collection.CollectionPersister;
 import org.hibernate.persister.collection.mutation.DeleteRowsCoordinator;
@@ -197,7 +197,7 @@ public final class HistoryStateManagement implements StateManagement, StateManag
 	public AuxiliaryMapping createAuxiliaryMapping(
 			@Nonnull EntityPersister persister,
 			@Nonnull RootClass rootClass,
-			@Nonnull MappingModelCreationProcess creationProcess) {
+			@Nonnull AuxiliaryMappingCreationContext creationProcess) {
 		final var temporalTable = rootClass.getAuxiliaryTable();
 		final var entityPersister = (AbstractEntityPersister) persister;
 		final String tableName = temporalTable == null
@@ -215,7 +215,7 @@ public final class HistoryStateManagement implements StateManagement, StateManag
 	public AuxiliaryMapping createAuxiliaryMapping(
 			@Nonnull PluralAttributeMapping pluralAttributeMapping,
 			@Nonnull Collection bootDescriptor,
-			@Nonnull MappingModelCreationProcess creationProcess) {
+			@Nonnull AuxiliaryMappingCreationContext creationProcess) {
 		final var temporalTable = bootDescriptor.getAuxiliaryTable();
 		String tableName = temporalTable == null
 				? pluralAttributeMapping.getSeparateCollectionTable()

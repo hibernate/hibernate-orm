@@ -1,0 +1,741 @@
+{
+  "status": "Approved specification and column-flag amendment implemented; all scoped verification passed",
+  "baseline": "70f49f161fc41f248cf39b7bb6297463bd066539",
+  "date": "2026-12-04",
+  "authorization": "Steve explicitly approved specification and proposed verification scope",
+  "initial_layout": {
+    "tests": 24,
+    "failures": 15,
+    "skipped": 0,
+    "passing": "9 named matching layouts",
+    "discrepancies": [
+      "12 explicit mismatched pairs accepted",
+      "3 nondefault implicit-name layouts lose write flags"
+    ]
+  },
+  "initial_converter": {
+    "tests": 8,
+    "failures": 0,
+    "skipped": 0
+  },
+  "initial_envers": {
+    "baseline": {
+      "tests": 4,
+      "failures": 0
+    },
+    "enabled": {
+      "tests": 4,
+      "failures": 0
+    },
+    "offline": {
+      "tests": 12,
+      "failures": 2,
+      "reason": "assertion wording; corrected to actual not-been-established diagnostic"
+    }
+  },
+  "initial_declaration": {
+    "tests": 12,
+    "failures": 4,
+    "reason": "Row reserved H2 table identifier; changed generated table names",
+    "model_modes": [
+      "BasicModelsContextImpl",
+      "JandexModelsContextImpl"
+    ]
+  },
+  "documentation": {
+    "tasks": [
+      ":documentation:renderUserGuideHtml",
+      ":documentation:renderIntroductionHtml",
+      ":documentation:renderWhatsNew",
+      ":documentation:renderMigrationGuide",
+      ":documentation:renderDialectProviderGuide",
+      ":hibernate-core:javadoc"
+    ],
+    "build": "passed; generated artifacts inspected",
+    "log": "/private/tmp/temporal-doc-checks.log",
+    "artifact_inspection": {
+      "table_rows_including_header": 20,
+      "cells_per_row": 2,
+      "precision_surfaces": 4,
+      "migration_link": "passed",
+      "OffsetTime_Javadoc_link": "passed"
+    },
+    "amendment_build": "passed; five guide render tasks and affected core Javadoc checked; changed HTML inspected"
+  },
+  "D6_review": {
+    "Dialect.getTemporalPreservation": "added precision qualification; existing exact-descriptor, relational type, offline determinism and unknown fallback contract retained",
+    "TemporalJdbcType": "clarified report/guard authority and precision; fixed stray slash",
+    "TemporalPreservation": "added precision qualification; existing parts/ranges unchanged",
+    "dialect-provider guide": "added precision and enumerated-route qualifications, report/guard authority",
+    "support CSV": "reviewed header and relevant H2/PostgreSQL temporal rows; no cell changes or support expansion"
+  },
+  "remaining": [],
+  "unaffected_existing_gates": "probe-cleanup Db2/Oracle19 verification remains in prior record; not closed here",
+  "core_h2": [
+    {
+      "name": "org.hibernate.orm.test.type.temporal.preservation.DisabledModeBaselineTests",
+      "tests": "2",
+      "failures": "0",
+      "errors": "0",
+      "skipped": "0"
+    },
+    {
+      "name": "org.hibernate.orm.test.type.temporal.preservation.TemporalPreservationAdjustmentTests",
+      "tests": "9",
+      "failures": "0",
+      "errors": "0",
+      "skipped": "0"
+    },
+    {
+      "name": "org.hibernate.orm.test.type.temporal.preservation.TemporalPreservationColumnLayoutTests",
+      "tests": "40",
+      "failures": "16",
+      "errors": "0",
+      "skipped": "0"
+    },
+    {
+      "name": "org.hibernate.orm.test.type.temporal.preservation.TemporalPreservationConverterTests",
+      "tests": "8",
+      "failures": "0",
+      "errors": "0",
+      "skipped": "0"
+    },
+    {
+      "name": "org.hibernate.orm.test.type.temporal.preservation.TemporalPreservationCustomDescriptorTests",
+      "tests": "10",
+      "failures": "0",
+      "errors": "0",
+      "skipped": "0"
+    },
+    {
+      "name": "org.hibernate.orm.test.type.temporal.preservation.TemporalPreservationDeclarationTests",
+      "tests": "12",
+      "failures": "0",
+      "errors": "0",
+      "skipped": "0"
+    },
+    {
+      "name": "org.hibernate.orm.test.type.temporal.preservation.TemporalPreservationMappingTests",
+      "tests": "31",
+      "failures": "0",
+      "errors": "0",
+      "skipped": "0"
+    },
+    {
+      "name": "org.hibernate.orm.test.type.temporal.preservation.TemporalPreservationOfflineBootTests",
+      "tests": "39",
+      "failures": "0",
+      "errors": "0",
+      "skipped": "0"
+    },
+    {
+      "name": "org.hibernate.orm.test.type.temporal.preservation.TemporalPreservationSettingsTests",
+      "tests": "6",
+      "failures": "0",
+      "errors": "0",
+      "skipped": "0"
+    }
+  ],
+  "envers_h2": [
+    {
+      "name": "org.hibernate.orm.test.envers.integration.reventity.LocalDateTimeTest",
+      "tests": "4",
+      "failures": "0",
+      "errors": "0",
+      "skipped": "0"
+    },
+    {
+      "name": "org.hibernate.orm.test.envers.integration.reventity.PreservedLocalDateTimeTest",
+      "tests": "4",
+      "failures": "0",
+      "errors": "0",
+      "skipped": "0"
+    },
+    {
+      "name": "org.hibernate.orm.test.envers.integration.reventity.RevisionLocalDateTimeBootstrapTests",
+      "tests": "12",
+      "failures": "0",
+      "errors": "0",
+      "skipped": "0"
+    }
+  ],
+  "postgresql_server": "PostgreSQL 18.7 (Debian 18.7-1.pgdg12+2), aarch64",
+  "core_h2_log": "/private/tmp/temporal-scoped-h2.log",
+  "envers_postgresql": [
+    {
+      "name": "org.hibernate.orm.test.envers.integration.reventity.LocalDateTimeTest",
+      "tests": "4",
+      "failures": "0",
+      "errors": "0",
+      "skipped": "0"
+    },
+    {
+      "name": "org.hibernate.orm.test.envers.integration.reventity.PreservedLocalDateTimeTest",
+      "tests": "4",
+      "failures": "0",
+      "errors": "0",
+      "skipped": "0"
+    }
+  ],
+  "envers_postgresql_log": "/private/tmp/temporal-envers-postgresql.log",
+  "declaration_controls": {
+    "tests": 16,
+    "failures": 0,
+    "skipped": 0,
+    "discovery_modes": [
+      "BasicModelsContextImpl",
+      "JandexModelsContextImpl"
+    ],
+    "added": "superclass package negative control and package/module adjustment exclusion for converters",
+    "log": "/private/tmp/temporal-declaration-final.log"
+  },
+  "formatting_headers_initial": {
+    "result": "passed",
+    "tasks": [
+      ":hibernate-core:spotlessApply",
+      ":hibernate-core:formatChecks",
+      ":hibernate-envers:spotlessApply",
+      ":hibernate-envers:formatChecks",
+      ":sourceHeadersCheck"
+    ],
+    "log": "/private/tmp/temporal-format-checks.log"
+  },
+  "envers_strategy_results": {
+    "H2": {
+      "DefaultAuditStrategy": {
+        "enabled": {
+          "passed": 2,
+          "skipped": 0
+        },
+        "baseline": {
+          "passed": 2,
+          "skipped": 0
+        },
+        "offline": {
+          "passed": 6,
+          "skipped": 0
+        }
+      },
+      "ValidityAuditStrategy": {
+        "enabled": {
+          "passed": 2,
+          "skipped": 0
+        },
+        "baseline": {
+          "passed": 2,
+          "skipped": 0
+        },
+        "offline": {
+          "passed": 6,
+          "skipped": 0
+        }
+      }
+    },
+    "PostgreSQL": {
+      "DefaultAuditStrategy": {
+        "enabled": {
+          "passed": 2,
+          "skipped": 0
+        },
+        "baseline": {
+          "passed": 2,
+          "skipped": 0
+        }
+      },
+      "ValidityAuditStrategy": {
+        "enabled": {
+          "passed": 2,
+          "skipped": 0
+        },
+        "baseline": {
+          "passed": 2,
+          "skipped": 0
+        }
+      }
+    },
+    "attribution": "Lifecycle XML lists each method twice without template labels; attributed using the inspected EnversTest template strategy order. Offline parameter names identify strategies explicitly."
+  },
+  "implementation_files": [
+    "TemporalPreservationColumnLayoutTests",
+    "TemporalPreservationDeclarationTests",
+    "TemporalPreservationConverterTests",
+    "TemporalPreservationRealm",
+    "TemporalPreservationTestScope",
+    "PreservedLocalDateTimeTest",
+    "RevisionLocalDateTimeBootstrapTests"
+  ],
+  "constraints": [
+    "No commit or push performed.",
+    "No container started or stopped; existing PostgreSQL reused.",
+    "No Atlassian or JetBrains connector available; work uses approved specification and Gradle.",
+    "Production behavior changed only as approved: honor unnamed Column settings, reject enabled tuple write-flag mismatches.",
+    "I6 uses actual package/module representation precedence; the approved amendment removes the nonexistent global-setting reference."
+  ],
+  "environment": {
+    "jdk": "Temurin OpenJDK 25+36-LTS",
+    "core_database": "H2 2.5.252",
+    "postgresql_server": "18.7 (Debian 18.7-1.pgdg12+2), aarch64",
+    "postgresql_driver_declared": "42.7.15",
+    "revision_timestamp_precision": {
+      "source": "PreservedLocalDateTimeTest.Revision.timestamp @Column(secondPrecision=6)",
+      "allowance_nanoseconds": 1000
+    },
+    "model_modes": [
+      "BasicModelsContextImpl",
+      "JandexModelsContextImpl"
+    ]
+  },
+  "core_h2_final": {
+    "classes": [
+      {
+        "name": "org.hibernate.orm.test.type.temporal.preservation.DisabledModeBaselineTests",
+        "tests": "2",
+        "failures": "0",
+        "errors": "0",
+        "skipped": "0"
+      },
+      {
+        "name": "org.hibernate.orm.test.type.temporal.preservation.TemporalPreservationAdjustmentTests",
+        "tests": "9",
+        "failures": "0",
+        "errors": "0",
+        "skipped": "0"
+      },
+      {
+        "name": "org.hibernate.orm.test.type.temporal.preservation.TemporalPreservationColumnLayoutTests",
+        "tests": "56",
+        "failures": "0",
+        "errors": "0",
+        "skipped": "0"
+      },
+      {
+        "name": "org.hibernate.orm.test.type.temporal.preservation.TemporalPreservationConverterTests",
+        "tests": "8",
+        "failures": "0",
+        "errors": "0",
+        "skipped": "0"
+      },
+      {
+        "name": "org.hibernate.orm.test.type.temporal.preservation.TemporalPreservationCustomDescriptorTests",
+        "tests": "10",
+        "failures": "0",
+        "errors": "0",
+        "skipped": "0"
+      },
+      {
+        "name": "org.hibernate.orm.test.type.temporal.preservation.TemporalPreservationDeclarationTests",
+        "tests": "16",
+        "failures": "0",
+        "errors": "0",
+        "skipped": "0"
+      },
+      {
+        "name": "org.hibernate.orm.test.type.temporal.preservation.TemporalPreservationMappingTests",
+        "tests": "31",
+        "failures": "0",
+        "errors": "0",
+        "skipped": "0"
+      },
+      {
+        "name": "org.hibernate.orm.test.type.temporal.preservation.TemporalPreservationOfflineBootTests",
+        "tests": "39",
+        "failures": "0",
+        "errors": "0",
+        "skipped": "0"
+      },
+      {
+        "name": "org.hibernate.orm.test.type.temporal.preservation.TemporalPreservationSettingsTests",
+        "tests": "6",
+        "failures": "0",
+        "errors": "0",
+        "skipped": "0"
+      }
+    ],
+    "totals": {
+      "tests": 177,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "passed": 177,
+    "log": "/private/tmp/temporal-amendment-full.log"
+  },
+  "formatting_headers_final": {
+    "result": "passed",
+    "tasks": [
+      ":hibernate-core:spotlessApply",
+      ":hibernate-core:formatChecks",
+      ":hibernate-envers:spotlessApply",
+      ":hibernate-envers:formatChecks",
+      ":sourceHeadersCheck"
+    ],
+    "log": "/private/tmp/temporal-final-checks.log"
+  },
+  "javadoc_final": {
+    "task": ":hibernate-core:javadoc",
+    "result": "passed",
+    "log": "/private/tmp/temporal-final-checks.log"
+  },
+  "acceptance_dispositions": {
+    "D1-D3": "implemented and verified",
+    "D4": "Completed: qualified carrier wording, implicit inheritance, explicit flag agreement and enabled boot-refusal contract documented and rendered",
+    "D5-D6": "implemented/reviewed and verified; support cells unchanged",
+    "E1-E7": "passed H2; lifecycle and baseline passed PostgreSQL; both strategies",
+    "F1-F3/F5": "positive named/inherited/property/null/SQL/JDBC checks passed; unnamed-column cases expose defect",
+    "F4": "14 mismatch scenarios fail expected refusal; current production accepts them",
+    "I1-I7": "Reflective and explicitly indexed cases passed; I6 correction approved and implemented",
+    "V1-V7": "converter coverage passed, including package/module default adjustment exclusion in declaration fixture",
+    "F1-F5": "All 56 layout cases passed, including all 17 former failures, SQL/raw-JDBC checks, null transitions, property/inherited mappings, legacy COLUMN flag controls, and annotation-copy characteristics/immutability"
+  },
+  "commands": {
+    "core_final": [
+      "./gradlew",
+      ":hibernate-core:test",
+      "--tests",
+      "org.hibernate.orm.test.type.temporal.preservation.DisabledModeBaselineTests",
+      "--tests",
+      "org.hibernate.orm.test.type.temporal.preservation.TemporalPreservationAdjustmentTests",
+      "--tests",
+      "org.hibernate.orm.test.type.temporal.preservation.TemporalPreservationColumnLayoutTests",
+      "--tests",
+      "org.hibernate.orm.test.type.temporal.preservation.TemporalPreservationConverterTests",
+      "--tests",
+      "org.hibernate.orm.test.type.temporal.preservation.TemporalPreservationCustomDescriptorTests",
+      "--tests",
+      "org.hibernate.orm.test.type.temporal.preservation.TemporalPreservationDeclarationTests",
+      "--tests",
+      "org.hibernate.orm.test.type.temporal.preservation.TemporalPreservationMappingTests",
+      "--tests",
+      "org.hibernate.orm.test.type.temporal.preservation.TemporalPreservationOfflineBootTests",
+      "--tests",
+      "org.hibernate.orm.test.type.temporal.preservation.TemporalPreservationSettingsTests",
+      ":hibernate-core:javadoc",
+      ":hibernate-core:spotlessApply",
+      ":hibernate-core:formatChecks",
+      ":hibernate-envers:spotlessApply",
+      ":hibernate-envers:formatChecks",
+      ":sourceHeadersCheck",
+      "--continue"
+    ],
+    "envers_h2": [
+      "./gradlew",
+      ":hibernate-envers:test",
+      "--tests",
+      "org.hibernate.orm.test.envers.integration.reventity.LocalDateTimeTest",
+      "--tests",
+      "org.hibernate.orm.test.envers.integration.reventity.PreservedLocalDateTimeTest",
+      "--tests",
+      "org.hibernate.orm.test.envers.integration.reventity.RevisionLocalDateTimeBootstrapTests"
+    ],
+    "envers_postgresql": [
+      "./gradlew",
+      ":hibernate-envers:test",
+      "-Pdb=postgresql",
+      "--tests",
+      "org.hibernate.orm.test.envers.integration.reventity.LocalDateTimeTest",
+      "--tests",
+      "org.hibernate.orm.test.envers.integration.reventity.PreservedLocalDateTimeTest"
+    ],
+    "documentation": [
+      "./gradlew",
+      ":documentation:renderUserGuideHtml",
+      ":documentation:renderIntroductionHtml",
+      ":documentation:renderWhatsNew",
+      ":documentation:renderMigrationGuide",
+      ":documentation:renderDialectProviderGuide",
+      ":hibernate-core:javadoc"
+    ],
+    "amendment_postgresql": [
+      "./gradlew",
+      ":hibernate-envers:test",
+      "-Pdb=postgresql",
+      "--tests",
+      "org.hibernate.orm.test.envers.integration.reventity.LocalDateTimeTest",
+      "--tests",
+      "org.hibernate.orm.test.envers.integration.reventity.PreservedLocalDateTimeTest"
+    ],
+    "amendment_full": [
+      "./gradlew",
+      ":hibernate-core:test",
+      "--tests",
+      "org.hibernate.orm.test.type.temporal.preservation.DisabledModeBaselineTests",
+      "--tests",
+      "org.hibernate.orm.test.type.temporal.preservation.TemporalPreservationAdjustmentTests",
+      "--tests",
+      "org.hibernate.orm.test.type.temporal.preservation.TemporalPreservationColumnLayoutTests",
+      "--tests",
+      "org.hibernate.orm.test.type.temporal.preservation.TemporalPreservationConverterTests",
+      "--tests",
+      "org.hibernate.orm.test.type.temporal.preservation.TemporalPreservationCustomDescriptorTests",
+      "--tests",
+      "org.hibernate.orm.test.type.temporal.preservation.TemporalPreservationDeclarationTests",
+      "--tests",
+      "org.hibernate.orm.test.type.temporal.preservation.TemporalPreservationMappingTests",
+      "--tests",
+      "org.hibernate.orm.test.type.temporal.preservation.TemporalPreservationOfflineBootTests",
+      "--tests",
+      "org.hibernate.orm.test.type.temporal.preservation.TemporalPreservationSettingsTests",
+      ":hibernate-envers:test",
+      "--tests",
+      "org.hibernate.orm.test.envers.integration.reventity.LocalDateTimeTest",
+      "--tests",
+      "org.hibernate.orm.test.envers.integration.reventity.PreservedLocalDateTimeTest",
+      "--tests",
+      "org.hibernate.orm.test.envers.integration.reventity.RevisionLocalDateTimeBootstrapTests",
+      ":documentation:renderUserGuideHtml",
+      ":documentation:renderIntroductionHtml",
+      ":documentation:renderWhatsNew",
+      ":documentation:renderMigrationGuide",
+      ":documentation:renderDialectProviderGuide",
+      ":hibernate-core:javadoc",
+      ":hibernate-core:spotlessApply",
+      ":hibernate-core:formatChecks",
+      ":hibernate-envers:spotlessApply",
+      ":hibernate-envers:formatChecks",
+      ":sourceHeadersCheck",
+      "--continue"
+    ]
+  },
+  "source_digests": {
+    "hibernate-core/src/main/java/org/hibernate/annotations/TemporalPreservationPolicy.java": "dfcc5cc77029ee6c99ffcc93283bd8ca35a76121728e2a9ec28aebb667206c52",
+    "hibernate-core/src/main/java/org/hibernate/annotations/TimeZoneRepresentation.java": "0245b9ff05c384b36b563e47217f3f3b5475d25ad761ab477a6aa7f978a91b15",
+    "hibernate-core/src/main/java/org/hibernate/annotations/TimeZoneColumn.java": "4a7b224e2a08447930432b97932113138c14447b76d490a0dcfe2cbc9644c52e",
+    "hibernate-core/src/test/java/org/hibernate/orm/test/type/temporal/preservation/TemporalPreservationConverterTests.java": "fc9fd10ac8e86a5e07578467425276b419d278a06ad2c2d93c80d71ebfc41107",
+    "hibernate-core/src/test/java/org/hibernate/orm/test/type/temporal/preservation/TemporalPreservationBootMatrixTests.java": "cfeac60d6670207fbd5d4f8464618eb09a84c51c8316efb832f69f2028cf8cdd",
+    "hibernate-core/src/test/java/org/hibernate/orm/test/type/temporal/preservation/TemporalPreservationTimeZoneTests.java": "65b65dcc1537b0ae90ff912f939626b74c2612fd0462191e45b6abb66119dced",
+    "hibernate-core/src/test/java/org/hibernate/orm/test/type/temporal/preservation/TemporalPreservationOfflineBootTests.java": "2061d34b1aec36ad3409c7ea288240a0e9d6a89c16425e1f46b4579855095085",
+    "hibernate-core/src/test/java/org/hibernate/orm/test/type/temporal/preservation/TemporalPreservationCustomDescriptorTests.java": "15f57da3dbab0065df57fd7fd53aa490f85d589bb1e7c879079f344699727196",
+    "hibernate-core/src/test/java/org/hibernate/orm/test/type/temporal/preservation/TemporalPreservationSettingsTests.java": "255bcfc0e05a862f598162466f21ad2c42c2555bea893d5feca1df13fe1bb9a7",
+    "hibernate-core/src/test/java/org/hibernate/orm/test/type/temporal/preservation/TemporalPreservationSessionZoneTests.java": "78d9da01ee39786a92e467dbb992dae7dcafbee2bd4e80edf2992989b6089199",
+    "hibernate-core/src/test/java/org/hibernate/orm/test/type/temporal/preservation/TemporalPreservationAdjustmentTests.java": "38a5aba10102cd581530c1d5ed90596c26afdeb8b9dd42ef7965835502172bb7",
+    "hibernate-core/src/test/java/org/hibernate/orm/test/type/temporal/preservation/TemporalPreservationOffsetTimeTests.java": "9c3ed226e402ff14fab18645797d762cdd08b7d2b6567ebade58932db7211ef5",
+    "hibernate-core/src/test/java/org/hibernate/orm/test/type/temporal/preservation/TemporalPreservationMappingTests.java": "c48e34df1268fdf81bfca95a2fa216ba55def8fed4c8eaa9a5be87137abe85c4",
+    "hibernate-core/src/test/java/org/hibernate/orm/test/type/temporal/preservation/TemporalPreservationOffsetTests.java": "65151e54b70547193852846f039727e49c3b933c10b96f47b56c39e73686d098",
+    "hibernate-core/src/test/java/org/hibernate/orm/test/type/temporal/preservation/TemporalPreservationProcedureTests.java": "bfc3d51a4d307547b24a85bc49ab28246e5d2a658072139afa3281b4ba87210f",
+    "hibernate-core/src/test/java/org/hibernate/orm/test/type/temporal/preservation/TemporalPreservationDeclarationTests.java": "b928e9f148010f60d7d3fba51eeaae9ccf2b55fc03d3ecf6b97093c3220f0cb4",
+    "hibernate-core/src/test/java/org/hibernate/orm/test/type/temporal/preservation/TemporalPreservationColumnLayoutTests.java": "9610668db55bc057be756b4a78d014d3c99e3fc5f16e991ee1bb95617c42b9a9",
+    "hibernate-core/src/test/java/org/hibernate/orm/test/type/temporal/preservation/TemporalPreservationStorageTests.java": "b1c4e2900ec568d399742b77365bffbfa1d8f343562ccc1346b2cd2d6d80f520",
+    "hibernate-envers/src/test/java/org/hibernate/orm/test/envers/integration/reventity/RevisionLocalDateTimeBootstrapTests.java": "66514f79f7f9839256a977d923259c08080ec68b83e355ae29fad2e20ca5a486",
+    "hibernate-envers/src/test/java/org/hibernate/orm/test/envers/integration/reventity/LocalDateTimeTest.java": "cb4afd490a80970f07012cf71cd8f9ea05b4aff4999f722d7c37360ab656c1c3",
+    "hibernate-envers/src/test/java/org/hibernate/orm/test/envers/integration/reventity/PreservedLocalDateTimeTest.java": "c7c66c92da56eca91d8bd5462398c495981060d5366739ce111833becf9065b1"
+  },
+  "declaration_final_ownership_check": {
+    "tests": 16,
+    "failures": 0,
+    "skipped": 0,
+    "extra_assertion": "actual embedded member layout uses declaring-package representation",
+    "log": "/private/tmp/temporal-declaration-ownership-final.log",
+    "formatChecks": "passed",
+    "sourceHeadersCheck": "passed"
+  },
+  "final_worktree": "All changes are uncommitted; no push performed; unrelated preexisting design files preserved.",
+  "amendment": {
+    "status": "implemented and verified",
+    "date": "2026-12-04",
+    "repairs": [
+      "Copy unnamed Column annotation before assigning its name; preserve all characteristics",
+      "Refuse enabled temporal/companion write-flag mismatches at boot; leave legacy mismatch acceptance unchanged"
+    ],
+    "new_controls": [
+      "legacy named/unnamed COLUMN flag matrix",
+      "named/unnamed column characteristics and original model annotation immutability, enabled and disabled"
+    ],
+    "focused_layout": {
+      "tests": 56,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "log": "/private/tmp/temporal-amendment-layout.log"
+    },
+    "documentation": "Flag agreement, implicit inheritance and unnamed-column compatibility effects documented after successful focused checks",
+    "broad_h2_and_docs": "passed",
+    "rendered_contract_inspection": {
+      "rejection_table_rows": 20,
+      "guide_flag_contract": "passed",
+      "migration_compatibility_text": "passed",
+      "annotation_Javadoc": "passed"
+    }
+  },
+  "core_h2_final_before_amendment": {
+    "classes": [
+      {
+        "name": "org.hibernate.orm.test.type.temporal.preservation.DisabledModeBaselineTests",
+        "tests": "2",
+        "failures": "0",
+        "errors": "0",
+        "skipped": "0"
+      },
+      {
+        "name": "org.hibernate.orm.test.type.temporal.preservation.TemporalPreservationAdjustmentTests",
+        "tests": "9",
+        "failures": "0",
+        "errors": "0",
+        "skipped": "0"
+      },
+      {
+        "name": "org.hibernate.orm.test.type.temporal.preservation.TemporalPreservationColumnLayoutTests",
+        "tests": "41",
+        "failures": "17",
+        "errors": "0",
+        "skipped": "0"
+      },
+      {
+        "name": "org.hibernate.orm.test.type.temporal.preservation.TemporalPreservationConverterTests",
+        "tests": "8",
+        "failures": "0",
+        "errors": "0",
+        "skipped": "0"
+      },
+      {
+        "name": "org.hibernate.orm.test.type.temporal.preservation.TemporalPreservationCustomDescriptorTests",
+        "tests": "10",
+        "failures": "0",
+        "errors": "0",
+        "skipped": "0"
+      },
+      {
+        "name": "org.hibernate.orm.test.type.temporal.preservation.TemporalPreservationDeclarationTests",
+        "tests": "16",
+        "failures": "0",
+        "errors": "0",
+        "skipped": "0"
+      },
+      {
+        "name": "org.hibernate.orm.test.type.temporal.preservation.TemporalPreservationMappingTests",
+        "tests": "31",
+        "failures": "0",
+        "errors": "0",
+        "skipped": "0"
+      },
+      {
+        "name": "org.hibernate.orm.test.type.temporal.preservation.TemporalPreservationOfflineBootTests",
+        "tests": "39",
+        "failures": "0",
+        "errors": "0",
+        "skipped": "0"
+      },
+      {
+        "name": "org.hibernate.orm.test.type.temporal.preservation.TemporalPreservationSettingsTests",
+        "tests": "6",
+        "failures": "0",
+        "errors": "0",
+        "skipped": "0"
+      }
+    ],
+    "totals": {
+      "tests": 162,
+      "failures": 17,
+      "errors": 0,
+      "skipped": 0
+    },
+    "passed": 145,
+    "failure_cases": [
+      "[1] class org.hibernate.orm.test.type.temporal.preservation.TemporalPreservationColumnLayoutTests$Mismatch01",
+      "[2] class org.hibernate.orm.test.type.temporal.preservation.TemporalPreservationColumnLayoutTests$Mismatch02",
+      "[3] class org.hibernate.orm.test.type.temporal.preservation.TemporalPreservationColumnLayoutTests$Mismatch03",
+      "[4] class org.hibernate.orm.test.type.temporal.preservation.TemporalPreservationColumnLayoutTests$Mismatch10",
+      "[5] class org.hibernate.orm.test.type.temporal.preservation.TemporalPreservationColumnLayoutTests$Mismatch12",
+      "[6] class org.hibernate.orm.test.type.temporal.preservation.TemporalPreservationColumnLayoutTests$Mismatch13",
+      "[7] class org.hibernate.orm.test.type.temporal.preservation.TemporalPreservationColumnLayoutTests$Mismatch20",
+      "[8] class org.hibernate.orm.test.type.temporal.preservation.TemporalPreservationColumnLayoutTests$Mismatch21",
+      "[9] class org.hibernate.orm.test.type.temporal.preservation.TemporalPreservationColumnLayoutTests$Mismatch23",
+      "[10] class org.hibernate.orm.test.type.temporal.preservation.TemporalPreservationColumnLayoutTests$Mismatch30",
+      "[11] class org.hibernate.orm.test.type.temporal.preservation.TemporalPreservationColumnLayoutTests$Mismatch31",
+      "[12] class org.hibernate.orm.test.type.temporal.preservation.TemporalPreservationColumnLayoutTests$Mismatch32",
+      "[1] class org.hibernate.orm.test.type.temporal.preservation.TemporalPreservationColumnLayoutTests$InheritedMismatch",
+      "[2] class org.hibernate.orm.test.type.temporal.preservation.TemporalPreservationColumnLayoutTests$PropertyMismatch",
+      "[10] class org.hibernate.orm.test.type.temporal.preservation.TemporalPreservationColumnLayoutTests$Implicit10",
+      "[11] class org.hibernate.orm.test.type.temporal.preservation.TemporalPreservationColumnLayoutTests$Implicit01",
+      "[12] class org.hibernate.orm.test.type.temporal.preservation.TemporalPreservationColumnLayoutTests$Implicit00"
+    ],
+    "log": "/private/tmp/temporal-final-checks.log"
+  },
+  "envers_h2_final": {
+    "classes": [
+      {
+        "name": "org.hibernate.orm.test.envers.integration.reventity.LocalDateTimeTest",
+        "tests": "4",
+        "failures": "0",
+        "errors": "0",
+        "skipped": "0"
+      },
+      {
+        "name": "org.hibernate.orm.test.envers.integration.reventity.PreservedLocalDateTimeTest",
+        "tests": "4",
+        "failures": "0",
+        "errors": "0",
+        "skipped": "0"
+      },
+      {
+        "name": "org.hibernate.orm.test.envers.integration.reventity.RevisionLocalDateTimeBootstrapTests",
+        "tests": "12",
+        "failures": "0",
+        "errors": "0",
+        "skipped": "0"
+      }
+    ],
+    "totals": {
+      "tests": 20,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "passed": 20,
+    "log": "/private/tmp/temporal-amendment-full.log"
+  },
+  "formatting_headers_after_amendment": {
+    "result": "passed",
+    "log": "/private/tmp/temporal-amendment-full.log"
+  },
+  "envers_postgresql_after_amendment": {
+    "classes": [
+      {
+        "name": "org.hibernate.orm.test.envers.integration.reventity.LocalDateTimeTest",
+        "tests": "4",
+        "failures": "0",
+        "errors": "0",
+        "skipped": "0"
+      },
+      {
+        "name": "org.hibernate.orm.test.envers.integration.reventity.PreservedLocalDateTimeTest",
+        "tests": "4",
+        "failures": "0",
+        "errors": "0",
+        "skipped": "0"
+      }
+    ],
+    "passed": 8,
+    "log": "/private/tmp/temporal-amendment-postgresql.log"
+  },
+  "pre_amendment_layout_failures": "17: 12 explicit mismatch pairs; inherited mismatch; property-access mismatch; 3 nondefault unnamed-column flag states. All are retained active regression tests.",
+  "follow_up_outside_scope": [
+    "Separate-process writer/reader handoff coverage",
+    "Representation/cache-origin lifecycle reconciliation",
+    "Existing provider verification gaps in the probe-cleanup record",
+    "HHH-21140 period/changeset precision and HHH-21141 precision consistency"
+  ],
+  "final_changed_file_digests": {
+    "documentation/src/main/asciidoc/dialect-provider/index.adoc": "6b3d90af449634c9c54995365bf30c041a9ae68b53c5ee7d7f824f726f750fee",
+    "documentation/src/main/asciidoc/introduction/Configuration.adoc": "808d2b23efa22382f99211dc822f4dd36095b5e6436814ae91df4827a0bd1b20",
+    "documentation/src/main/asciidoc/userguide/chapters/domain/basic_types.adoc": "de35850ab50ca064bb23490a9cad09648e0a3792d6e968269c81ec3e3557dfeb",
+    "hibernate-core/src/main/java/org/hibernate/annotations/TemporalPreservationPolicy.java": "dfcc5cc77029ee6c99ffcc93283bd8ca35a76121728e2a9ec28aebb667206c52",
+    "hibernate-core/src/main/java/org/hibernate/annotations/TimeZoneColumn.java": "8c4a049fb3a6fb510c869d376eec9c1e9f68740775ad434f33bcd28df8b60f08",
+    "hibernate-core/src/main/java/org/hibernate/annotations/TimeZoneRepresentation.java": "0245b9ff05c384b36b563e47217f3f3b5475d25ad761ab477a6aa7f978a91b15",
+    "hibernate-core/src/main/java/org/hibernate/boot/internal/TemporalPreservationValidator.java": "73317f4e01e397ab67c78f95bdad645ba74af05e19a72d0a4626f4ea45913953",
+    "hibernate-core/src/main/java/org/hibernate/boot/model/internal/AbstractPropertyHolder.java": "587033b60a8bcdecbe9e49d2bdb4bdadb9725bfbe0a696efa9737dfb8ebd968b",
+    "hibernate-core/src/main/java/org/hibernate/cfg/MappingSettings.java": "c6cde70d3e4ec4ec53f4a6f31a4c69d7030a7564f42fcc5262f594a5e61e8b22",
+    "hibernate-core/src/main/java/org/hibernate/dialect/Dialect.java": "1a9ae9e6ded56cea0aa7b4a976bf2f586a141fea707a833085e26a1113eb9927",
+    "hibernate-core/src/main/java/org/hibernate/dialect/type/spi/TemporalPreservation.java": "cbddb1b3c77b259d3292d46697b159e5772f2a9ca8a8390e44585d6969d3e6a8",
+    "hibernate-core/src/main/java/org/hibernate/type/descriptor/jdbc/TemporalJdbcType.java": "52a5afcc2108fbc8d7cac84c939aaaf10f7ce0836353702ecf1a4eae851c33fc",
+    "hibernate-core/src/test/java/org/hibernate/orm/test/type/temporal/preservation/TemporalPreservationColumnLayoutTests.java": "5e27f350b4a1738e4a9850f623abf1790b081e9bc7781b1f589c7299d63fdf9d",
+    "hibernate-core/src/test/java/org/hibernate/orm/test/type/temporal/preservation/TemporalPreservationConverterTests.java": "fc9fd10ac8e86a5e07578467425276b419d278a06ad2c2d93c80d71ebfc41107",
+    "hibernate-core/src/test/java/org/hibernate/orm/test/type/temporal/preservation/TemporalPreservationDeclarationTests.java": "b928e9f148010f60d7d3fba51eeaae9ccf2b55fc03d3ecf6b97093c3220f0cb4",
+    "hibernate-core/src/test/java/org/hibernate/orm/test/type/temporal/preservation/TemporalPreservationMappingTests.java": "c48e34df1268fdf81bfca95a2fa216ba55def8fed4c8eaa9a5be87137abe85c4",
+    "hibernate-core/src/test/java/org/hibernate/orm/test/type/temporal/preservation/TemporalPreservationRealm.java": "1e301d1dcbd6f796e71a849c976b4a0fe32a1873f288d707efc509c5484cc0e1",
+    "hibernate-core/src/test/java/org/hibernate/orm/test/type/temporal/preservation/TemporalPreservationTestScope.java": "8337292ee884a37ef8b24641bb2d2147aa2cb0d2ac32f54ca30b0959d72732eb",
+    "hibernate-envers/src/test/java/org/hibernate/orm/test/envers/integration/reventity/PreservedLocalDateTimeTest.java": "c7c66c92da56eca91d8bd5462398c495981060d5366739ce111833becf9065b1",
+    "hibernate-envers/src/test/java/org/hibernate/orm/test/envers/integration/reventity/RevisionLocalDateTimeBootstrapTests.java": "66514f79f7f9839256a977d923259c08080ec68b83e355ae29fad2e20ca5a486",
+    "migration-guide.adoc": "4a2687a0e220c2642c3f699ef16421612608c45036e6d2afc4f11e98974a226e",
+    "whats-new.adoc": "16a510c20a3ddc0ebcd552eb23e119912ec690889a13a167f763e47f68e66820"
+  }
+}

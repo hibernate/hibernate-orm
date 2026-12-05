@@ -855,6 +855,9 @@ When temporal preservation is enabled, Hibernate either preserves a `java.time` 
 A value is _preserved_ when the value stored in the database is correct according to the database itself,
 so that SQL written by hand, a report, or another application sees the same date, time or instant that the Java value holds.
 It is not enough for Hibernate to read back the value it wrote.
+This guarantee applies within the qualified carrier and domain.
+Fractional seconds beyond the mapped column precision may still be rounded or truncated.
+Preservation does not enforce nanosecond retention or canonicalize application state.
 
 Preservation is stated for each _part_ of a value.
 
@@ -1000,6 +1003,12 @@ OffsetDateTime recordedAt;
 ----
 
 The second column is named after the first, with the suffix `_tz`, and can be customized with `@TimeZoneColumn`.
+Without `@TimeZoneColumn`, the generated companion inherits the temporal column's `insertable` and `updatable` settings.
+An explicit `@TimeZoneColumn` must specify the same write flags as `@Column`.
+With preservation enabled, mismatched flags are rejected when the `SessionFactory` is built:
+the time or instant and its offset or region identifier must be written together.
+Omitting the name from `@Column` still retains its declared flags and other column settings.
+
 Other consumers of the table need both columns to reconstruct the value.
 
 The instant and the zone together determine a `ZonedDateTime` exactly, including which occurrence it is of a time repeated when clocks are set back.
@@ -1259,6 +1268,9 @@ and does not <<basic-temporal-preservation-custom,report for itself>>.
 An example is a `LocalDate` mapped with `@JdbcTypeCode(Types.DATE)`, which converts it to a `java.sql.Date`
 |When the `SessionFactory` is built
 
+|A temporal COLUMN mapping whose temporal and companion columns have different `insertable` or `updatable` settings
+|When the `SessionFactory` is built
+
 |An array or collection of `java.time` values stored in a single column
 |When the `SessionFactory` is built, and when such a value is bound as a parameter
 
@@ -1269,6 +1281,7 @@ An example is a `LocalDate` mapped with `@JdbcTypeCode(Types.DATE)`, which conve
 |When the `SessionFactory` is built
 
 |`@TimeZoneAdjustment` on a field or property it is not applied to, combined with `@TimeZoneRepresentation(COLUMN)`, or naming a region for an `OffsetTime`
+|When the `SessionFactory` is built
 
 |An `OffsetTime` stored in two columns which a query compares with something occupying a single column
 |When the query is translated
@@ -1286,7 +1299,6 @@ An example is a `LocalDate` mapped with `@JdbcTypeCode(Types.DATE)`, which conve
 |When the query is translated
 
 |A `java.time` value mapped to a JDBC type whose binder or extractor does not pass through `BasicBinder` and `BasicExtractor`
-|When the `SessionFactory` is built
 |When the `SessionFactory` is built
 
 |A value written to an attribute whose zone is declared with `@TimeZoneAdjustment`, or bound to a query parameter compared with it, when the value is in another zone or offset and the policy is `VALUE`
@@ -1317,6 +1329,21 @@ Hibernate neither preserves nor rejects them, and they behave the same with temp
 * Rows written by other applications, or by Hibernate with temporal preservation disabled.
   Enabling or disabling the setting does not migrate any data.
   A row which holds a value outside the supported range is rejected when it is read.
+
+[[basic-temporal-preservation-enabling]]
+====== Enabling preservation for existing data
+
+Review the selected SQL types, schema and existing rows before enabling preservation.
+Depending on the Java type, policy and database, the mapping may select a different SQL type or add a companion column.
+For `ZonedDateTime`, a COLUMN representation stores the region identifier, such as `Europe/Paris`.
+An existing offset alone cannot recover the original region identifier.
+Applications must migrate their schema and data as needed; enabling preservation does not rewrite existing rows.
+Rows outside the supported domain are refused on read, and rows written under a different convention are not automatically reinterpreted or repaired.
+
+Replace legacy `@TimeZoneStorage` declarations and nondefault `hibernate.timezone.default_storage` settings before enabling preservation.
+Also review native SQL: temporal results require an explicit Java type, and provider-specific transport requirements still apply.
+ORM callable OUT and INOUT parameters remain unsupported.
+See <<basic-temporal-preservation-exclusions>> for the rejection stages and limitations.
 
 [[basic-temporal-preservation-direct-jdbc]]
 ====== Relationship to `java_time_use_direct_jdbc`

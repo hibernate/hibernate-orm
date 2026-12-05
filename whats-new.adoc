@@ -94,7 +94,9 @@ Unlike a direct comparison of an embedded attribute with a tuple, the result of 
 == Preservation of Java Time values
 
 The new `hibernate.type.temporal_preservation` setting asks Hibernate to guarantee that a
-`java.time` value which is written is the value which is stored, and the value which is read back.
+`java.time` value retains its required temporal parts within the supported carrier and domain.
+Fractional seconds beyond the mapped column precision may still be rounded or truncated;
+preservation does not enforce nanosecond retention or canonicalize application state.
 It is disabled by default, and nothing changes while it is disabled:
 
 [source,properties]

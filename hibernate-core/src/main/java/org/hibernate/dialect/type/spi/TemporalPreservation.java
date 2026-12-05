@@ -25,7 +25,9 @@ import static org.hibernate.SPI.Role.USE;
 /// The report is made per [Part] of the value. A part is *preserved* when the
 /// stored SQL value is correct for that part according to the semantics of the
 /// database itself, for every value within [#minimum()] and [#maximum()]. It
-/// is not enough for Hibernate to read back the value it wrote.
+/// is not enough for Hibernate to read back the value it wrote. Fractional
+/// seconds beyond the column precision may still be rounded or truncated;
+/// this report neither promises nanosecond retention nor canonicalizes values.
 ///
 /// When temporal preservation is enabled, every part which the Java type
 /// [requires][Part#requiredBy(Class)] must be [Level#SUPPORTED]. Both

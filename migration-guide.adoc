@@ -362,3 +362,23 @@ Drop the previous constraints if you do not need them.
 == Changes in Dependencies
 
 This section describes changes to dependencies used by Hibernate ORM.
+
+[[temporal-preservation-opt-in]]
+== Opting in to temporal preservation
+
+The new `hibernate.type.temporal_preservation` setting is disabled by default.
+Before enabling it for existing data, review the selected SQL types and schema: some mappings add a companion column,
+and `ZonedDateTime` COLUMN mappings need a region identifier which an offset alone cannot recover.
+Hibernate does not migrate existing rows. Applications must migrate their schema and data as needed,
+and replace incompatible legacy `@TimeZoneStorage` declarations and nondefault `hibernate.timezone.default_storage` settings.
+Review native SQL and callable restrictions as well.
+See the link:{userGuideBase}#basic-temporal-preservation-enabling[user guide's enabling guidance].
+
+Temporal COLUMN mappings now retain the declared `@Column` settings even when its name is omitted,
+including `insertable`, `updatable`, nullability and other column characteristics.
+This correction also applies to legacy `@TimeZoneStorage(COLUMN)` mappings.
+Applications which relied on these settings being ignored must review the resulting SQL and schema.
+
+With temporal preservation enabled, the temporal and companion columns must have matching insertability and updatability.
+An explicit `@TimeZoneColumn` with different flags now causes a bootstrap failure; set both annotations' flags consistently.
+When `@TimeZoneColumn` is omitted, its generated companion inherits the temporal column's flags.

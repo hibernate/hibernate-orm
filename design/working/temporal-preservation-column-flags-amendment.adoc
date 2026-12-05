@@ -1,0 +1,34 @@
+= Temporal preservation: column write-flag amendment
+
+Status:: Explicitly approved by Steve on 2026-12-04, including the repair verification scope; implemented and verified.
+Date:: 2026-12-04.
+Parent:: link:temporal-preservation-final-review-spec.adoc[Approved documentation and coverage specification], F2/F4 and scope/compatibility rule.
+Evidence:: Baseline `70f49f161fc41f248cf39b7bb6297463bd066539` plus the new TemporalPreservationColumnLayoutTests; H2, JDK 25. First run: 24 cases, 15 failures, no skips. All 12 unequal explicit flag pairs booted; the three nondefault implicit-name flag cases resolved to `[true,true]`. Nine named matching cases passed their metadata, SQL and fresh database assertions.
+
+== Required behavior
+
+An enabled COLUMN tuple must have matching primary/companion insertability and updatability. Refuse mismatches at boot with MappingException identifying the mapped role and flags. This prevents a partial tuple write from persisting an instant/time with an unrelated offset or region.
+
+An unnamed `@Column` must retain its explicitly declared flags when the naming strategy supplies its physical column name. Its implicit companion inherits those flags. Name generation must not replace other declared column characteristics.
+
+== Proposed repair and compatibility
+
+. In AbstractPropertyHolder.createTemporalColumn, preserve the declared Column usage when synthesizing only its missing name, using a copy rather than mutating the original annotation. Retain insertable, updatable, nullable, table, SQL definition, options/comment and precision attributes. Existing explicit-name behavior remains unchanged. Apply the same normal annotation semantics to enabled and legacy COLUMN name generation; test disabled behavior as a compatibility control. This changes existing applications that accidentally relied on ignored flags to honor their declared mapping.
+. In TemporalPreservationValidator.validateOffsetColumn, compare the resolved tuple components' insertability/updatability and reject unequal values. Limit the new refusal to enabled temporal preservation; do not add a legacy-mode refusal. The message names the role and need for matching insertability/updatability.
+. After successful regression checks, document implicit flag inheritance and explicit flag agreement in TimeZoneColumn and the user guide. Add a migration note describing the new enabled-mode boot refusal and corrected unnamed-column behavior.
+
+No partial-write escape hatch, generated tuple support, new public API or change to value/normalization semantics is proposed. Existing mismatched legacy configurations retain their existing boot acceptance; unnamed-column annotations will honor their declared flags.
+
+== Verification and acceptance
+
+Keep all existing F1-F5 obligations, add disabled-mode controls for matching named/unnamed flags and accepted explicit mismatches, and rerun the complete column-layout class on H2. Add focused assertions that copying an unnamed Column retains its relevant characteristics without mutating the source annotation. Run the already authorized core regression selection, documentation rendering, formatting and header checks after the repair. No additional provider or full-suite expansion is requested.
+
+The amendment is accepted only when all flag combinations behave as specified, all relevant tests pass, and the compatibility changes are documented. Retain failing regressions until then; do not hide them behind skips or expected-failure annotations.
+
+== Declaration-fixture correction
+
+I6 in the parent specification mentions a conflicting global representation setting inherited from the historical test inventory. The current branch has no global TimeZoneRepresentation setting. Its legacy global TimeZoneStorage setting is separately rejected when nondefault under preservation. Do not invent or pass an ignored representation setting to make this assertion appear covered. Revise I6 to test actual package-over-module representation selection and member/class precedence, preserving the existing legacy-setting refusal tests. No runtime setting or behavior is added.
+
+== Completion evidence
+
+All 56 column-layout cases pass, including the 17 former failures and new legacy/annotation-copy controls. The complete scoped run passes 177 core H2 cases, 20 Envers H2 cases, and 8 Envers PostgreSQL cases, with no skips or failures. Guide rendering, core Javadoc, formatting and source-header checks pass. See link:temporal-preservation-final-review-verification.json[the verification record] for commands, environments and earlier reproduction evidence. Changes remain uncommitted.

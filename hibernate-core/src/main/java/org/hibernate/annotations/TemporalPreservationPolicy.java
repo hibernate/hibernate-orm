@@ -5,6 +5,7 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.Target;
 
 import org.hibernate.Incubating;
+import org.hibernate.cfg.MappingSettings;
 
 import static java.lang.annotation.ElementType.FIELD;
 import static java.lang.annotation.ElementType.METHOD;
@@ -15,7 +16,7 @@ import static java.lang.annotation.RetentionPolicy.RUNTIME;
 
 /// Selects which parts of an [java.time.OffsetTime],
 /// [java.time.OffsetDateTime] or [java.time.ZonedDateTime] must be preserved when
-/// [temporal preservation][org.hibernate.cfg.MappingSettings#TEMPORAL_PRESERVATION]
+/// [temporal preservation][MappingSettings#TEMPORAL_PRESERVATION]
 /// is enabled.
 ///
 /// By default every part of the value must be preserved: the instant and the
@@ -29,10 +30,11 @@ import static java.lang.annotation.RetentionPolicy.RUNTIME;
 /// which declares one: the field or property itself, the class which declares
 /// it, each superclass of that class in turn, the package of that class, the
 /// module of that class, the setting for the Java type
-/// ([org.hibernate.cfg.MappingSettings#TEMPORAL_PRESERVATION_POLICY_OFFSET_DATETIME]
-/// or [org.hibernate.cfg.MappingSettings#TEMPORAL_PRESERVATION_POLICY_ZONED_DATETIME]),
+/// ([MappingSettings#TEMPORAL_PRESERVATION_POLICY_OFFSET_TIME],
+/// [MappingSettings#TEMPORAL_PRESERVATION_POLICY_OFFSET_DATETIME]
+/// or [MappingSettings#TEMPORAL_PRESERVATION_POLICY_ZONED_DATETIME]),
 /// and the general setting
-/// ([org.hibernate.cfg.MappingSettings#TEMPORAL_PRESERVATION_POLICY]). With
+/// ([MappingSettings#TEMPORAL_PRESERVATION_POLICY]). With
 /// none of these, the policy is [Type#VALUE].
 ///
 /// The annotation selects a requirement. It does not change how the value is
@@ -41,8 +43,8 @@ import static java.lang.annotation.RetentionPolicy.RUNTIME;
 /// selected requirement is rejected. It has no effect when temporal
 /// preservation is disabled.
 ///
-/// @see org.hibernate.cfg.MappingSettings#TEMPORAL_PRESERVATION
-/// @see org.hibernate.cfg.MappingSettings#TEMPORAL_PRESERVATION_POLICY
+/// @see MappingSettings#TEMPORAL_PRESERVATION
+/// @see MappingSettings#TEMPORAL_PRESERVATION_POLICY
 ///
 /// @since 8.1
 /// @author Steve Ebersole

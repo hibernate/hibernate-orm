@@ -272,7 +272,9 @@ public interface MappingSettings {
 	 * <p>
 	 * <em>Preserved</em> means that the stored SQL value is correct according
 	 * to the semantics of the database itself, and not merely that Hibernate
-	 * reads back the value it wrote.
+	 * reads back the value it wrote. Fractional seconds beyond the mapped
+	 * column precision may still be rounded or truncated. This setting does
+	 * not enforce nanosecond retention or canonicalize application state.
 	 * <p>
 	 * The guarantee covers values Hibernate itself binds and reads through
 	 * mapped attributes and query parameters. It does not extend to values

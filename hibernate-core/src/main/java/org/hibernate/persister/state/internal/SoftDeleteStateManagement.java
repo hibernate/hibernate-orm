@@ -11,7 +11,7 @@ import org.hibernate.action.queue.spi.decompose.entity.EntityMutationPlanContrib
 import org.hibernate.action.queue.internal.decompose.entity.SoftDeleteEntityMutationPlanContributor;
 import org.hibernate.metamodel.mapping.AuxiliaryMapping;
 import org.hibernate.metamodel.mapping.PluralAttributeMapping;
-import org.hibernate.metamodel.mapping.internal.MappingModelCreationProcess;
+import org.hibernate.persister.state.spi.AuxiliaryMappingCreationContext;
 import org.hibernate.persister.collection.CollectionPersister;
 import org.hibernate.persister.entity.EntityPersister;
 import org.hibernate.persister.entity.mutation.DeleteCoordinator;
@@ -76,7 +76,7 @@ public final class SoftDeleteStateManagement extends AbstractStateManagement {
 	public AuxiliaryMapping createAuxiliaryMapping(
 			@Nonnull EntityPersister persister,
 			@Nonnull RootClass rootClass,
-			@Nonnull MappingModelCreationProcess creationProcess) {
+			@Nonnull AuxiliaryMappingCreationContext creationProcess) {
 		return resolveSoftDeleteMapping( persister, rootClass, persister.getIdentifierTableName(), creationProcess );
 	}
 
@@ -85,7 +85,7 @@ public final class SoftDeleteStateManagement extends AbstractStateManagement {
 	public AuxiliaryMapping createAuxiliaryMapping(
 			@Nonnull PluralAttributeMapping pluralAttributeMapping,
 			@Nonnull Collection bootDescriptor,
-			@Nonnull MappingModelCreationProcess creationProcess) {
+			@Nonnull AuxiliaryMappingCreationContext creationProcess) {
 		return resolveSoftDeleteMapping( pluralAttributeMapping, bootDescriptor,
 				pluralAttributeMapping.getSeparateCollectionTable(), creationProcess );
 	}

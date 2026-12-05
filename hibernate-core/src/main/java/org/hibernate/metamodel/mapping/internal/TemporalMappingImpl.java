@@ -19,6 +19,7 @@ import org.hibernate.metamodel.mapping.PluralAttributeMapping;
 import org.hibernate.metamodel.mapping.SelectableMapping;
 import org.hibernate.metamodel.mapping.TemporalMapping;
 import org.hibernate.persister.entity.EntityNameUse;
+import org.hibernate.persister.state.spi.AuxiliaryMappingCreationContext;
 import org.hibernate.persister.entity.EntityPersister;
 import org.hibernate.spi.NavigablePath;
 import org.hibernate.sql.ast.spi.creation.SqlAliasBaseGenerator;
@@ -77,7 +78,7 @@ public class TemporalMappingImpl implements TemporalMapping, LegacyAuxiliaryMuta
 	public TemporalMappingImpl(
 			Stateful bootMapping,
 			String tableName,
-			MappingModelCreationProcess creationProcess) {
+			AuxiliaryMappingCreationContext creationProcess) {
 		this( bootMapping, tableName, Map.of(), creationProcess );
 	}
 
@@ -85,7 +86,7 @@ public class TemporalMappingImpl implements TemporalMapping, LegacyAuxiliaryMuta
 			Stateful bootMapping,
 			String tableName,
 			Map<String, String> historyTables,
-			MappingModelCreationProcess creationProcess) {
+			AuxiliaryMappingCreationContext creationProcess) {
 		this( bootMapping, bootMapping.getMainTable(), bootMapping.getAuxiliaryTable(),
 				tableName, historyTables, creationProcess );
 	}
@@ -96,7 +97,7 @@ public class TemporalMappingImpl implements TemporalMapping, LegacyAuxiliaryMuta
 			@Nullable Table historyTable,
 			String tableName,
 			Map<String, String> historyTables,
-			MappingModelCreationProcess creationProcess) {
+			AuxiliaryMappingCreationContext creationProcess) {
 		this.tableName = tableName;
 		this.historyTables = historyTables;
 
@@ -200,7 +201,7 @@ public class TemporalMappingImpl implements TemporalMapping, LegacyAuxiliaryMuta
 	public TemporalMapping forSubclass(
 			@Nonnull EntityPersister subclassPersister,
 			@Nonnull PersistentClass subclass,
-			@Nonnull MappingModelCreationProcess creationProcess) {
+			@Nonnull AuxiliaryMappingCreationContext creationProcess) {
 		final String historyTable = historyTables.get( subclassPersister.getIdentifierTableName() );
 		return historyTable == null ? this
 				: new TemporalMappingImpl( subclass.getRootClass(), subclass.getIdentityTable(),

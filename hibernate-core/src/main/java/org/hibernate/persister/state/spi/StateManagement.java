@@ -8,7 +8,6 @@ import org.hibernate.mapping.Collection;
 import org.hibernate.mapping.RootClass;
 import org.hibernate.metamodel.mapping.AuxiliaryMapping;
 import org.hibernate.metamodel.mapping.PluralAttributeMapping;
-import org.hibernate.metamodel.mapping.internal.MappingModelCreationProcess;
 import org.hibernate.persister.entity.EntityPersister;
 import org.hibernate.persister.state.internal.AuditStateManagement;
 import org.hibernate.persister.state.internal.HistoryStateManagement;
@@ -58,11 +57,10 @@ public interface StateManagement {
 	/// behavior is exposed separately through
 	/// [org.hibernate.metamodel.mapping.LegacyAuxiliaryMutationSupport].
 	@Nullable
-	@org.hibernate.Internal
 	AuxiliaryMapping createAuxiliaryMapping(
 			@Nonnull EntityPersister persister,
 			@Nonnull RootClass bootDescriptor,
-			@Nonnull MappingModelCreationProcess creationProcess);
+			@Nonnull AuxiliaryMappingCreationContext creationContext);
 
 	/// Creates the auxiliary collection mapping required by this
 	/// state-management strategy, or `null` when the collection does not need
@@ -72,11 +70,10 @@ public interface StateManagement {
 	/// behavior is exposed separately through
 	/// [org.hibernate.metamodel.mapping.LegacyAuxiliaryMutationSupport].
 	@Nullable
-	@org.hibernate.Internal
 	AuxiliaryMapping createAuxiliaryMapping(
 			@Nonnull PluralAttributeMapping pluralAttributeMapping,
 			@Nonnull Collection bootDescriptor,
-			@Nonnull MappingModelCreationProcess creationProcess);
+			@Nonnull AuxiliaryMappingCreationContext creationContext);
 
 	/// Provides the graph action-queue integration for this state-management
 	/// strategy.

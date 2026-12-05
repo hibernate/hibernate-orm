@@ -104,6 +104,7 @@ import org.hibernate.type.Type;
 import org.hibernate.type.descriptor.java.ImmutableMutabilityPlan;
 import org.hibernate.type.descriptor.java.JavaType;
 import org.hibernate.type.descriptor.java.MutabilityPlan;
+import org.hibernate.persister.state.spi.AuxiliaryMappingCreationContext;
 
 import jakarta.annotation.Nullable;
 
@@ -1314,7 +1315,7 @@ public class MappingModelCreationHelper {
 		}
 	}
 
-	public static String getTableIdentifierExpression(Table table, MappingModelCreationProcess creationProcess) {
+	public static String getTableIdentifierExpression(Table table, AuxiliaryMappingCreationContext creationProcess) {
 		return table.getSubselect() != null
 				? "( " + table.getSubselect() + " )"
 				: creationProcess.getCreationContext().getSqlStringGenerationContext()

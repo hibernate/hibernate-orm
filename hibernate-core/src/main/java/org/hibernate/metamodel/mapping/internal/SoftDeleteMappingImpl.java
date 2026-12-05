@@ -48,6 +48,7 @@ import org.hibernate.sql.results.graph.basic.BasicResult;
 import org.hibernate.type.descriptor.converter.spi.BasicValueConverter;
 import org.hibernate.type.descriptor.java.JavaType;
 import org.hibernate.type.descriptor.jdbc.JdbcLiteralFormatter;
+import org.hibernate.persister.state.spi.AuxiliaryMappingCreationContext;
 
 import java.time.Instant;
 import java.util.function.BiConsumer;
@@ -88,7 +89,7 @@ public class SoftDeleteMappingImpl implements SoftDeleteMapping, LegacyAuxiliary
 			SoftDeletableModelPart softDeletable,
 			SoftDeletable bootMapping,
 			String tableName,
-			MappingModelCreationProcess modelCreationProcess) {
+			AuxiliaryMappingCreationContext modelCreationProcess) {
 		assert bootMapping.getSoftDeleteColumn() != null;
 
 		this.softDeletable = softDeletable;

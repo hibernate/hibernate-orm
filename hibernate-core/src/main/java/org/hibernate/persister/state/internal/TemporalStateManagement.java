@@ -7,7 +7,7 @@ import org.hibernate.mapping.Collection;
 import org.hibernate.mapping.RootClass;
 import org.hibernate.metamodel.mapping.PluralAttributeMapping;
 import org.hibernate.metamodel.mapping.TemporalMapping;
-import org.hibernate.metamodel.mapping.internal.MappingModelCreationProcess;
+import org.hibernate.persister.state.spi.AuxiliaryMappingCreationContext;
 import org.hibernate.metamodel.mapping.internal.TemporalMappingImpl;
 import org.hibernate.persister.collection.CollectionPersister;
 import org.hibernate.persister.collection.mutation.UpdateRowsCoordinator;
@@ -121,7 +121,7 @@ public final class TemporalStateManagement extends AbstractStateManagement {
 	public TemporalMapping createAuxiliaryMapping(
 			@Nonnull EntityPersister persister,
 			@Nonnull RootClass rootClass,
-			@Nonnull MappingModelCreationProcess creationProcess) {
+			@Nonnull AuxiliaryMappingCreationContext creationProcess) {
 		final var temporalTable = rootClass.getAuxiliaryTable();
 		final String tableName = temporalTable == null
 				? persister.getIdentifierTableName()
@@ -135,7 +135,7 @@ public final class TemporalStateManagement extends AbstractStateManagement {
 	public TemporalMapping createAuxiliaryMapping(
 			@Nonnull PluralAttributeMapping pluralAttributeMapping,
 			@Nonnull Collection bootDescriptor,
-			@Nonnull MappingModelCreationProcess creationProcess) {
+			@Nonnull AuxiliaryMappingCreationContext creationProcess) {
 		final var temporalTable = bootDescriptor.getAuxiliaryTable();
 		final String tableName = temporalTable == null
 				? pluralAttributeMapping.getSeparateCollectionTable()

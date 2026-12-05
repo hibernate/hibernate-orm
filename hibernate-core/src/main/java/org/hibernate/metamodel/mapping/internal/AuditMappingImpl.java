@@ -49,6 +49,7 @@ import org.hibernate.sql.ast.spi.query.select.SelectStatement;
 import org.hibernate.sql.exec.internal.TemporalJdbcParameter;
 import org.hibernate.sql.results.internal.SqlSelectionImpl;
 import org.hibernate.type.BasicType;
+import org.hibernate.persister.state.spi.AuxiliaryMappingCreationContext;
 
 import jakarta.annotation.Nullable;
 
@@ -107,7 +108,7 @@ public class AuditMappingImpl implements AuditMapping {
 	public AuditMappingImpl(
 			Map<String, TableAuditInfo> tableAuditInfoMap,
 			EntityMappingType entityMappingType,
-			MappingModelCreationProcess creationProcess) {
+			AuxiliaryMappingCreationContext creationProcess) {
 		this( tableAuditInfoMap, entityMappingType, null, creationProcess );
 	}
 
@@ -118,7 +119,7 @@ public class AuditMappingImpl implements AuditMapping {
 	public AuditMappingImpl(
 			Map<String, TableAuditInfo> tableAuditInfoMap,
 			PluralAttributeMapping collectionMapping,
-			MappingModelCreationProcess creationProcess) {
+			AuxiliaryMappingCreationContext creationProcess) {
 		this( tableAuditInfoMap, null, collectionMapping, creationProcess );
 	}
 
@@ -126,7 +127,7 @@ public class AuditMappingImpl implements AuditMapping {
 			Map<String, TableAuditInfo> tableAuditInfoMap,
 			@Nullable EntityMappingType entityMappingType,
 			@Nullable PluralAttributeMapping collectionMapping,
-			MappingModelCreationProcess creationProcess) {
+			AuxiliaryMappingCreationContext creationProcess) {
 		this.tableAuditInfoMap = Map.copyOf( tableAuditInfoMap );
 		this.entityMappingType = entityMappingType;
 		this.collectionMapping = collectionMapping;

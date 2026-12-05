@@ -240,6 +240,7 @@ import org.hibernate.type.MappingContext;
 import org.hibernate.type.Type;
 import org.hibernate.type.descriptor.java.JavaType;
 import org.hibernate.type.spi.TypeConfiguration;
+import org.hibernate.persister.state.spi.AuxiliaryMappingCreationContext;
 
 import java.io.Serializable;
 import java.sql.SQLException;
@@ -5816,7 +5817,7 @@ public abstract class AbstractEntityPersister
 	@Internal
 	public Map<String, String> auxiliaryTableExpressions(
 			@Nonnull RootClass rootClass, @Nonnull List<String> extraColumns,
-			@Nonnull MappingModelCreationProcess creationProcess) {
+			@Nonnull AuxiliaryMappingCreationContext creationProcess) {
 		return Map.of();
 	}
 

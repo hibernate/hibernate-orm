@@ -242,11 +242,29 @@ class MapKeyOuterJoinTest {
 			"inner, stockQuantities, s", "left, stockQuantities, s",
 			"inner, stockItems, s.quantity", "left, stockItems, s.quantity",
 			"inner, allocatedItems, s.quantity", "left, allocatedItems, s.quantity",
-			"inner, sharedItems, s.quantity", "left, sharedItems, s.quantity",
+			"inner, sharedItems, s.quantity",
 			"inner, derivedItems, s.quantity", "left, derivedItems, s.quantity",
 			"inner, derivedStockItems, s.quantity", "left, derivedStockItems, s.quantity"
 	})
 	void innerAndLeftJoinsDoNotPreserveUnassociatedValues(
+			String joinType,
+			String collectionAttribute,
+			String valueExpression,
+			SessionFactoryScope scope
+	) {
+		assertInnerOrLeftJoinDoesNotPreserveUnassociatedValues( joinType, collectionAttribute, valueExpression, scope );
+	}
+
+	@Test
+	@RequiresDialectFeature(
+			feature = DialectFeatureChecks.SupportsNestedJoinGroups.class,
+			comment = "Soft-deleted map membership is rendered using a nested join group"
+	)
+	void leftJoinSoftDeletedMapDoesNotPreserveUnassociatedValues(SessionFactoryScope scope) {
+		assertInnerOrLeftJoinDoesNotPreserveUnassociatedValues( "left", "sharedItems", "s.quantity", scope );
+	}
+
+	private void assertInnerOrLeftJoinDoesNotPreserveUnassociatedValues(
 			String joinType,
 			String collectionAttribute,
 			String valueExpression,
@@ -274,6 +292,10 @@ class MapKeyOuterJoinTest {
 	}
 
 	@Test
+	@RequiresDialectFeature(
+			feature = DialectFeatureChecks.SupportsNestedJoinGroups.class,
+			comment = "Restricting the preserved collection operand requires a nested join group"
+	)
 	void rightJoinEmbeddableValuesHonorsCollectionRestriction(SessionFactoryScope scope) {
 		assertEmbeddableValueCollectionRestriction( "right", scope );
 	}
@@ -305,6 +327,10 @@ class MapKeyOuterJoinTest {
 	}
 
 	@Test
+	@RequiresDialectFeature(
+			feature = DialectFeatureChecks.SupportsNestedJoinGroups.class,
+			comment = "The entity-key join is nested in the preserved collection operand"
+	)
 	void rightJoinElementCollection(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			final var from = " from Warehouse w right join w.stockQuantities s";

@@ -3,12 +3,16 @@ package org.hibernate.orm.test.multitenancy.rowsecurity;
 import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
+import jakarta.persistence.SecondaryTable;
 import jakarta.persistence.Table;
 
+import org.hibernate.annotations.Audited;
+import org.hibernate.annotations.Temporal;
 import org.hibernate.annotations.TenantId;
 import org.hibernate.boot.MetadataSources;
 import org.hibernate.boot.model.naming.NamingHelper;
@@ -26,6 +30,7 @@ import org.hibernate.dialect.SpannerPostgreSQLDialect;
 import org.hibernate.dialect.rowsecurity.internal.DB2RowLevelSecurity;
 import org.hibernate.dialect.rowsecurity.internal.SQLServerRowLevelSecurity;
 import org.hibernate.testing.orm.junit.BaseUnitTest;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.util.ServiceRegistryUtil;
 
 import org.jspecify.annotations.NonNull;
@@ -35,6 +40,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hibernate.cfg.JdbcSettings.DIALECT;
 import static org.hibernate.cfg.MultiTenancySettings.MULTI_TENANT_CREDENTIALS_MAPPER;
 import static org.hibernate.cfg.MultiTenancySettings.MULTI_TENANT_RLS_ENABLED;
+import static org.hibernate.cfg.StateManagementSettings.TEMPORAL_TABLE_STRATEGY;
 
 @BaseUnitTest
 class RowLevelSecurityTest {
@@ -408,6 +414,86 @@ class RowLevelSecurityTest {
 		}
 	}
 
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21366")
+	void historyTableRegistersRowLevelSecurityDdl() {
+		final StandardServiceRegistry registry = ServiceRegistryUtil.serviceRegistryBuilder()
+				.applySetting( DIALECT, PostgreSQLDialect.class )
+				.applySetting( TEMPORAL_TABLE_STRATEGY, "HISTORY_TABLE" )
+				.build();
+		try {
+			final var metadata = new MetadataSources( registry )
+					.addAnnotatedClass( TemporalDocument.class )
+					.buildMetadata();
+			final var context =
+					SqlStringGenerationContextImpl.forTests( metadata.getDatabase().getJdbcEnvironment() );
+			assertThat( auxiliaryCreateCommands( metadata, context, false ) ).containsExactly(
+					postgreSqlCommands( "temporal_document", "temporal_document_history" )
+			);
+		}
+		finally {
+			StandardServiceRegistryBuilder.destroy( registry );
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21366")
+	void temporalTableRegistersRowLevelSecurityDdlOnce() {
+		final StandardServiceRegistry registry = ServiceRegistryUtil.serviceRegistryBuilder()
+				.applySetting( DIALECT, PostgreSQLDialect.class )
+				.applySetting( TEMPORAL_TABLE_STRATEGY, "SINGLE_TABLE" )
+				.build();
+		try {
+			final var metadata = new MetadataSources( registry )
+					.addAnnotatedClass( TemporalDocument.class )
+					.buildMetadata();
+			final var context =
+					SqlStringGenerationContextImpl.forTests( metadata.getDatabase().getJdbcEnvironment() );
+			// the revisions are rows of the table which holds the current data
+			assertThat( auxiliaryCreateCommands( metadata, context, false ) ).containsExactly(
+					postgreSqlCommands( "temporal_document" )
+			);
+		}
+		finally {
+			StandardServiceRegistryBuilder.destroy( registry );
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21366")
+	void auditTableRegistersRowLevelSecurityDdl() {
+		final StandardServiceRegistry registry = ServiceRegistryUtil.serviceRegistryBuilder()
+				.applySetting( DIALECT, PostgreSQLDialect.class )
+				.build();
+		try {
+			final var metadata = new MetadataSources( registry )
+					.addAnnotatedClass( AuditedDocument.class )
+					.buildMetadata();
+			final var context =
+					SqlStringGenerationContextImpl.forTests( metadata.getDatabase().getJdbcEnvironment() );
+			// the audit log table of the secondary table does not copy the tenant id
+			assertThat( auxiliaryCreateCommands( metadata, context, false ) ).containsExactly(
+					postgreSqlCommands( "audited_document", "audited_document_AUD" )
+			);
+		}
+		finally {
+			StandardServiceRegistryBuilder.destroy( registry );
+		}
+	}
+
+	private static String[] postgreSqlCommands(String... tableNames) {
+		final String predicate = "tenant_id = cast(nullif(current_setting('hibernate.tenant_id', true), '') as varchar(255))"
+				+ " or coalesce(cast(nullif(current_setting('hibernate.tenant_id_root', true), '') as boolean), false)";
+		return Arrays.stream( tableNames )
+				.flatMap( tableName -> Stream.of(
+						"alter table " + tableName + " enable row level security",
+						"alter table " + tableName + " force row level security",
+						"create policy hibernate_tenant_isolation on " + tableName + " using (" + predicate + ")"
+								+ " with check (" + predicate + ")"
+				) )
+				.toArray( String[]::new );
+	}
+
 	private static String db2PermissionName(org.hibernate.mapping.Table table, SqlStringGenerationContext context) {
 		return DB2RowLevelSecurity.TENANT_ISOLATION_PERMISSION + "_"
 			+ NamingHelper.INSTANCE.hashedName( table.getQualifiedName( context ) );
@@ -476,6 +562,34 @@ class RowLevelSecurityTest {
 		String tenantId;
 
 		String title;
+	}
+
+	@Entity(name = "RlsTemporalDocument")
+	@Table(name = "temporal_document")
+	@Temporal
+	static class TemporalDocument {
+		@Id
+		Long id;
+
+		@TenantId
+		@Column(name = "tenant_id")
+		String tenantId;
+	}
+
+	@Entity(name = "RlsAuditedDocument")
+	@Table(name = "audited_document")
+	@SecondaryTable(name = "audited_document_details")
+	@Audited
+	static class AuditedDocument {
+		@Id
+		Long id;
+
+		@TenantId
+		@Column(name = "tenant_id")
+		String tenantId;
+
+		@Column(table = "audited_document_details")
+		String details;
 	}
 
 	@Entity(name = "RlsSchemaStringDocument")

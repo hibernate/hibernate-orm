@@ -364,6 +364,7 @@ The incubating `hibernate.multi_tenant.rls_enabled` setting defaults to `true` w
 Unsupported databases still use Hibernate's mapped tenant restrictions; the setting does not add RLS support to a dialect.
 
 For eligible physical-table tenant-column mappings, Hibernate contributes policy DDL to schema tooling and establishes database-side tenant context on acquired connections.
+The same policy DDL is contributed for a history table or audit log table which holds copies of the rows of such a table, including its tenant column.
 A noncolumn mapping, view, or unsupported capability must not be assumed to receive equivalent policy DDL.
 If a credentials mapper is configured and the dialect supports it, policies may instead obtain tenant identity from the database user.
 That requires compatible user/tenant values and the appropriate users and grants.

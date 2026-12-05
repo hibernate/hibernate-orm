@@ -3,6 +3,7 @@ package org.hibernate.sql.ast.internal.encryption;
 import java.security.GeneralSecurityException;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.Locale;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
@@ -65,9 +66,12 @@ public final class EncryptionKey {
 		};
 	}
 
-	/// The given key material of the blind index of the given column
+	/// The given key material of the blind index of the given column. The
+	/// names are lowercased, so that the key does not change when the mapping
+	/// changes only the case of a name.
 	byte[] indexBytes(KeyMaterial material, String table, String column) {
-		final byte[] indexKey = hmacSha256( bytes, (INDEX_KEY_INFO + table + ':' + column).getBytes( UTF_8 ) );
+		final String info = INDEX_KEY_INFO + table.toLowerCase( Locale.ROOT ) + ':' + column.toLowerCase( Locale.ROOT );
+		final byte[] indexKey = hmacSha256( bytes, info.getBytes( UTF_8 ) );
 		return switch ( material ) {
 			case INDEX_KEY -> indexKey;
 			case INDEX_INNER_KEY -> pad( indexKey, (byte) 0x36 );

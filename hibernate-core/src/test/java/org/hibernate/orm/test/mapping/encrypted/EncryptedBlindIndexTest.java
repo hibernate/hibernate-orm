@@ -245,8 +245,9 @@ class EncryptedBlindIndexTest {
 		@Encrypted(indexColumn = "email_hmac")
 		@Column(name = "email", unique = true)
 		String email;
+		// The case of the name does not affect the key of the blind index
 		@Encrypted(indexColumn = "token_lookup")
-		@Column(name = "token")
+		@Column(name = "Token")
 		byte[] token;
 		@Encrypted
 		@Column(name = "note")

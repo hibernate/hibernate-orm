@@ -138,7 +138,8 @@ public abstract class AbstractImmediateCollectionInitializer<Data extends Abstra
 		if ( data.getState() == State.RESOLVED ) {
 			// The state is resolved, so we know a collection instance exists
 			final PersistentCollection<?> collection = castNonNull( data.getCollectionInstance() );
-			if ( collection.wasInitialized() ) {
+			// A property setter can initialize the wrapper while we are still reading its rows.
+			if ( data.responsibility == null && collection.wasInitialized() ) {
 				// The collection was an already initialized instance, so we can set this to initialized
 				// and just resolve sub-initializers
 				resolveFromPreviouslyInitializedInstance( data );

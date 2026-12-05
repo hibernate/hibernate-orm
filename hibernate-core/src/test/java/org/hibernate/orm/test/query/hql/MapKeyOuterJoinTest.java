@@ -103,7 +103,7 @@ class MapKeyOuterJoinTest {
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = { "stockItems" })
+	@ValueSource(strings = { "stockItems", "allocatedItems", "sharedItems", "derivedItems" })
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsFullJoin.class)
 	void fullJoinPreservesUnassociatedValue(
 			String collectionAttribute,
@@ -197,6 +197,48 @@ class MapKeyOuterJoinTest {
 
 	@ParameterizedTest
 	@CsvSource({
+			"sharedItems, 0", "sharedItems, 1", "sharedItems, 2",
+			"derivedItems, 0", "derivedItems, 1", "derivedItems, 2"
+	})
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsNestedJoinGroups.class)
+	void rightJoinPreservesEachMatchingOwnerOfSharedValue(
+			String collectionAttribute,
+			int maximumOwnerId,
+			SessionFactoryScope scope
+	) {
+		shareValueWithSecondWarehouse( scope );
+		addUnassociatedValue( scope );
+		final var expectedMatches = new ArrayList<Tuple>();
+		for ( var ownerId = 1; ownerId <= maximumOwnerId; ownerId++ ) {
+			expectedMatches.add( tuple( ownerId, 1, 1, "Keyboard" ) );
+		}
+		final boolean derivedKey = collectionAttribute.equals( "derivedItems" );
+		final var expectedRowsWithOnPredicate = new ArrayList<>( expectedMatches );
+		if ( expectedMatches.isEmpty() ) {
+			expectedRowsWithOnPredicate.add( tuple( null, 1, derivedKey ? 1 : null, derivedKey ? "Keyboard" : null ) );
+		}
+		expectedRowsWithOnPredicate.add( tuple( null, 3, derivedKey ? 1 : null, derivedKey ? "Keyboard" : null ) );
+
+		scope.inTransaction( session -> {
+			final var hql = "select w.id, s.id, key(s).id, key(s).name from Warehouse w right join w."
+					+ collectionAttribute + " s";
+			assertThat( session.createQuery(
+					hql + " on w.id <= :maximumOwnerId",
+					Object[].class
+			).setParameter( "maximumOwnerId", maximumOwnerId ).getResultList() )
+					.extracting( row -> row[0], row -> row[1], row -> row[2], row -> row[3] )
+					.containsExactlyInAnyOrderElementsOf( expectedRowsWithOnPredicate );
+			assertThat( session.createQuery(
+					hql + " where w.id <= :maximumOwnerId",
+					Object[].class
+			).setParameter( "maximumOwnerId", maximumOwnerId ).getResultList() )
+					.extracting( row -> row[0], row -> row[1], row -> row[2], row -> row[3] )
+					.containsExactlyInAnyOrderElementsOf( expectedMatches );
+		} );
+	}
+
+	@ParameterizedTest
+	@CsvSource({
 			"inner, stockQuantities, s", "left, stockQuantities, s",
 			"inner, stockItems, s.quantity", "left, stockItems, s.quantity",
 			"inner, allocatedItems, s.quantity", "left, allocatedItems, s.quantity",
@@ -259,6 +301,47 @@ class MapKeyOuterJoinTest {
 				assertThat( session.createQuery( "select count(*)" + from, Long.class ).getSingleResult() )
 						.isEqualTo( (long) expectedRows.size() );
 			}
+		} );
+	}
+
+	@Test
+	void rightJoinElementCollection(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var from = " from Warehouse w right join w.stockQuantities s";
+			assertThat( session.createQuery(
+					"select w.id, s, key(s).name" + from,
+					Object[].class
+			).getResultList() )
+					.extracting( row -> row[0], row -> row[1], row -> row[2] )
+					.containsExactly( tuple( 1, 10, "Keyboard" ) );
+			assertThat( session.createQuery( "select count(*)" + from, Long.class ).getSingleResult() )
+					.isEqualTo( 1L );
+			assertThat( session.createQuery( "select s" + from, Integer.class ).getResultList() )
+					.containsExactly( 10 );
+			assertThat( session.createQuery( "select key(s).id" + from, Integer.class ).getResultList() )
+					.containsExactly( 1 );
+			assertThat( session.createQuery( "select key(s).name" + from, String.class ).getResultList() )
+					.containsExactly( "Keyboard" );
+		} );
+	}
+
+	@Test
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsFullJoin.class)
+	void fullJoinElementCollection(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var from = " from Warehouse w full join w.stockQuantities s";
+			assertThat( session.createQuery(
+					"select w.id, s, key(s).name" + from,
+					Object[].class
+			).getResultList() )
+					.extracting( row -> row[0], row -> row[1], row -> row[2] )
+					.containsExactlyInAnyOrder( tuple( 1, 10, "Keyboard" ), tuple( 2, null, null ) );
+			assertThat( session.createQuery( "select s" + from, Integer.class ).getResultList() )
+					.containsExactlyInAnyOrder( 10, null );
+			assertThat( session.createQuery( "select key(s).id" + from, Integer.class ).getResultList() )
+					.containsExactlyInAnyOrder( 1, null );
+			assertThat( session.createQuery( "select key(s).name" + from, String.class ).getResultList() )
+					.containsExactlyInAnyOrder( "Keyboard", null );
 		} );
 	}
 
@@ -345,6 +428,9 @@ class MapKeyOuterJoinTest {
 	@ParameterizedTest
 	@CsvSource({
 			"stockItems, false", "stockItems, true",
+			"allocatedItems, false", "allocatedItems, true",
+			"sharedItems, false", "sharedItems, true",
+			"derivedItems, false", "derivedItems, true",
 			"derivedStockItems, false", "derivedStockItems, true"
 	})
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsNestedJoinGroups.class)
@@ -359,6 +445,9 @@ class MapKeyOuterJoinTest {
 	@ParameterizedTest
 	@CsvSource({
 			"stockItems, false", "stockItems, true",
+			"allocatedItems, false", "allocatedItems, true",
+			"sharedItems, false", "sharedItems, true",
+			"derivedItems, false", "derivedItems, true",
 			"derivedStockItems, false", "derivedStockItems, true"
 	})
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsFullJoin.class)
@@ -422,7 +511,64 @@ class MapKeyOuterJoinTest {
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = { "stockItems", "derivedStockItems" })
+	@ValueSource(strings = { "visible", "filtered", "deleted" })
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsNestedJoinGroups.class)
+	void rightJoinRestrictsMembershipBeforePreservingValues(
+			String visibility,
+			SessionFactoryScope scope
+	) {
+		assertMembershipRestriction( "right", visibility, scope );
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "visible", "filtered", "deleted" })
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsFullJoin.class)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsNestedJoinGroups.class)
+	void fullJoinRestrictsMembershipBeforePreservingValues(
+			String visibility,
+			SessionFactoryScope scope
+	) {
+		assertMembershipRestriction( "full", visibility, scope );
+	}
+
+	private void assertMembershipRestriction(
+			String joinType,
+			String visibility,
+			SessionFactoryScope scope
+	) {
+		if ( visibility.equals( "deleted" ) ) {
+			scope.inTransaction( session -> session.find( Warehouse.class, 1 ).sharedItems.clear() );
+		}
+		addUnassociatedValue( scope );
+		scope.inTransaction( session -> {
+			session.enableFilter( "mapMemberships" )
+					.setParameter( "excluded", visibility.equals( "filtered" ) ? 1 : 2 );
+			final boolean hidden = !visibility.equals( "visible" );
+			final var from = " from Warehouse w " + joinType + " join w.sharedItems s";
+			final var expected = new ArrayList<Tuple>();
+			expected.add( tuple( hidden ? null : 1, 1, hidden ? null : "Keyboard" ) );
+			expected.add( tuple( null, 3, null ) );
+			if ( joinType.equals( "full" ) ) {
+				expected.add( tuple( 2, null, null ) );
+				if ( hidden ) {
+					expected.add( tuple( 1, null, null ) );
+				}
+			}
+			assertThat( session.createQuery(
+					"select w.id, s.id, key(s).name" + from,
+					Object[].class
+			).getResultList() )
+					.extracting( row -> row[0], row -> row[1], row -> row[2] )
+					.containsExactlyInAnyOrderElementsOf( expected );
+			if ( joinType.equals( "right" ) ) {
+				assertThat( session.createQuery( "select count(*)" + from, Long.class ).getSingleResult() )
+						.isEqualTo( 2L );
+			}
+		} );
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "stockItems", "allocatedItems", "sharedItems", "derivedItems", "derivedStockItems" })
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsNestedJoinGroups.class)
 	void rightJoinPreservesUnassociatedValueWithOnPredicate(
 			String collectionAttribute,
@@ -432,7 +578,7 @@ class MapKeyOuterJoinTest {
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = { "stockItems", "derivedStockItems" })
+	@ValueSource(strings = { "stockItems", "allocatedItems", "sharedItems", "derivedItems", "derivedStockItems" })
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsFullJoin.class)
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsNestedJoinGroups.class)
 	void fullJoinPreservesUnassociatedValueWithOnPredicate(
@@ -467,6 +613,82 @@ class MapKeyOuterJoinTest {
 	}
 
 	@Test
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsNestedJoinGroups.class)
+	void rightJoinPreservesUnmatchedDerivedKeyEntries(SessionFactoryScope scope) {
+		addItemWithNullDerivedKey( scope );
+		scope.inTransaction( session -> {
+			assertThat( session.createQuery(
+					"select w.id, s.id, key(s).name from Warehouse w right join w.derivedItems s"
+							+ " on key(s).name = 'Monitor'",
+					Object[].class
+			).getResultList() )
+					.extracting( row -> row[0], row -> row[1], row -> row[2] )
+					.containsExactlyInAnyOrder( tuple( null, 1, "Keyboard" ), tuple( null, 2, null ) );
+			assertThat( session.createQuery(
+					"select s.id, key(s).name from Warehouse w right join w.derivedStockItems s on s.id > 0",
+					Object[].class
+			).getResultList() )
+					.extracting( row -> row[0], row -> row[1] )
+					.containsExactlyInAnyOrder( tuple( 1, "Keyboard" ), tuple( 2, null ) );
+		} );
+	}
+
+	@Test
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsNestedJoinGroups.class)
+	void rightJoinSupportsRestrictionsOnBothKeyAndValue(SessionFactoryScope scope) {
+		// Key and value restrictions must use different aliases of the same table.
+		setUpRestrictedItems( scope );
+		scope.inTransaction( session -> {
+			final String hql = "select w.id, s.id, key(s).id from Warehouse w right join w.restrictedItems s";
+			assertThat( session.createQuery( hql, Object[].class ).getResultList() )
+					.extracting( row -> row[0], row -> row[1], row -> row[2] )
+					// Keys 2 and 3 are also visible value entities, but belong to no map as values.
+					.containsExactlyInAnyOrder(
+							tuple( 1, 1, 1 ),
+							tuple( 1, 1, 2 ),
+							tuple( null, 2, null ),
+							tuple( null, 3, null )
+					);
+			assertThat( session.createQuery( hql + " on 1=0", Object[].class ).getResultList() )
+					.extracting( row -> row[0], row -> row[1], row -> row[2] )
+					// A false ON predicate preserves each visible value once, without a map key.
+					.containsExactlyInAnyOrder(
+							tuple( null, 1, null ),
+							tuple( null, 2, null ),
+							tuple( null, 3, null )
+					);
+		} );
+	}
+
+	@Test
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsFullJoin.class)
+	void fullJoinFiltersEntriesWithoutDroppingOwners(SessionFactoryScope scope) {
+		setUpRestrictedItems( scope );
+		scope.inTransaction( session -> {
+			final String hql = "select w.id, s.id, key(s).id from Warehouse w full join w.restrictedItems s";
+			assertThat( session.createQuery( hql, Object[].class ).getResultList() )
+					.extracting( row -> row[0], row -> row[1], row -> row[2] )
+					.containsExactlyInAnyOrder(
+							tuple( 1, 1, 1 ),
+							tuple( 1, 1, 2 ),
+							tuple( 2, null, null ),
+							tuple( null, 2, null ),
+							tuple( null, 3, null )
+					);
+			assertThat( session.createQuery( hql + " on 1=0", Object[].class ).getResultList() )
+					.extracting( row -> row[0], row -> row[1], row -> row[2] )
+					.containsExactlyInAnyOrder(
+							tuple( 1, null, null ),
+							tuple( 2, null, null ),
+							tuple( null, 1, 1 ),
+							tuple( null, 1, 2 ),
+							tuple( null, 2, null ),
+							tuple( null, 3, null )
+					);
+		} );
+	}
+
+	@Test
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsFullJoin.class)
 	void fullJoinRestrictsValuesOnExistingInnerJoin(SessionFactoryScope scope) {
 		setUpRestrictedItems( scope );
@@ -480,7 +702,7 @@ class MapKeyOuterJoinTest {
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = { "stockItems", "derivedStockItems" })
+	@ValueSource(strings = { "stockItems", "allocatedItems", "sharedItems", "derivedItems", "derivedStockItems" })
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsNestedJoinGroups.class)
 	void rightJoinHonorsParameterizedFilters(
 			String collectionAttribute,

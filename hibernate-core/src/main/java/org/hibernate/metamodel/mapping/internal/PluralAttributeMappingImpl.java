@@ -1717,22 +1717,31 @@ public class PluralAttributeMappingImpl
 						.getSessionFactory()
 		);
 
-		// a join which preserves the elements has the element table joined to the collection table by the outer join
-		final boolean nestedJoin = !preservesElements( joinType, navigablePath, creationState )
+		final boolean preserveElements = preservesElements( joinType, navigablePath, creationState );
+		final boolean preserveMapEntries = ( joinType == SqlAstJoinType.RIGHT || joinType == SqlAstJoinType.FULL )
+				&& !preserveElements
+				&& indexDescriptor instanceof EntityCollectionPart
+				&& ownerRevision( navigablePath, creationState ) == null;
+		final boolean nestedJoin = preserveMapEntries || !preserveElements
 				&& isNestedJoin( joinType, addsPredicate, creationState );
 
 		if ( elementDescriptor instanceof TableGroupJoinProducer tableGroupJoinProducer ) {
+			// A virtual embeddable join cannot preserve rows or carry restrictions, since it is not rendered.
+			final boolean preserveElementTable = preserveMapEntries && elementDescriptor instanceof EntityCollectionPart;
 			final var tableGroupJoin = tableGroupJoinProducer.createTableGroupJoin(
 					navigablePath.append( CollectionPart.Nature.ELEMENT.getName() ),
 					tableGroup,
 					null,
 					sqlAliasBase,
-					nestedJoin ? SqlAstJoinType.INNER : joinType,
+					preserveElementTable ? SqlAstJoinType.RIGHT : nestedJoin ? SqlAstJoinType.INNER : joinType,
 					fetched,
 					false,
 					creationState
 			);
 			tableGroup.registerElementTableGroup( tableGroupJoin, nestedJoin );
+			if ( preserveElementTable ) {
+				tableGroupJoin.getJoinedGroup().getPrimaryTableReference();
+			}
 		}
 
 		if ( indexDescriptor instanceof TableGroupJoinProducer tableGroupJoinProducer ) {
@@ -1748,12 +1757,17 @@ public class PluralAttributeMappingImpl
 					joinedFromElement ? elementTableGroup : tableGroup,
 					null,
 					sqlAliasBase,
-					nestedJoin ? SqlAstJoinType.INNER : joinType,
+					preserveElements || preserveMapEntries ? SqlAstJoinType.LEFT
+							: nestedJoin ? SqlAstJoinType.INNER : joinType,
 					fetched,
 					false,
 					creationState
 			);
-			tableGroup.registerIndexTableGroup( tableGroupJoin, nestedJoin );
+			tableGroup.registerIndexTableGroup(
+					tableGroupJoin,
+					preserveElements || nestedJoin,
+					preserveElements && joinedFromElement ? elementTableGroup : tableGroup
+			);
 		}
 
 		return tableGroup;

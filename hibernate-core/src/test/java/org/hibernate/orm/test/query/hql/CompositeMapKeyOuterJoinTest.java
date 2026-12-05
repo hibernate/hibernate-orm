@@ -89,7 +89,7 @@ class CompositeMapKeyOuterJoinTest {
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = { "items" })
+	@ValueSource(strings = { "items", "sharedItems" })
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsFullJoin.class)
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsUnionInSubquery.class)
 	void fullJoin(

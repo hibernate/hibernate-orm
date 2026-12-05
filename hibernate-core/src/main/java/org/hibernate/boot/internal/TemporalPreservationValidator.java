@@ -3,6 +3,7 @@ package org.hibernate.boot.internal;
 import java.time.OffsetDateTime;
 import java.time.OffsetTime;
 import java.time.ZonedDateTime;
+import java.util.Arrays;
 import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.Set;
@@ -346,6 +347,13 @@ final class TemporalPreservationValidator {
 						? ZonedDateTimeZoneIdCompositeUserType.ZONE_ID_NAME
 						: AbstractTimeZoneStorageCompositeUserType.ZONE_OFFSET_NAME
 		).getValue();
+		if ( !Arrays.equals( instantValue.getColumnInsertability(), companionValue.getColumnInsertability() )
+				|| !Arrays.equals( instantValue.getColumnUpdateability(), companionValue.getColumnUpdateability() ) ) {
+			throw new MappingException(
+					"Mapping '" + role + "' is not supported: with '" + TEMPORAL_PRESERVATION
+							+ "' enabled, the temporal and companion columns must have matching insertability and updatability"
+			);
+		}
 		visited.add( instantValue );
 		visited.add( companionValue );
 

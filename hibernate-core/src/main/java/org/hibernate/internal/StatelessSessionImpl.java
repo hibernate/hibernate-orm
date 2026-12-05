@@ -204,6 +204,7 @@ public class StatelessSessionImpl
 		influencers.setBatchSize( options.getDefaultBatchFetchSize() );
 		influencers.setSubselectFetchEnabled( options.isSubselectFetchEnabled() );
 		influencers.setTemporalIdentifier( options.getTemporalIdentifier() );
+		influencers.setCustomOptions( options.getCustomOptions() );
 		for ( var enabledFilterOption : options.getEnabledFilterOptions() ) {
 			influencers.enableFilter( enabledFilterOption );
 		}

@@ -56,6 +56,7 @@ public class CommonOptions {
 	protected TimeZone jdbcTimeZone;
 	protected Object temporalIdentifier;
 	protected List<SessionCreationOption.EnabledFilter> enabledFilterOptions;
+	protected List<Object> customOptions;
 	private int defaultBatchFetchSize;
 	private boolean subselectFetchEnabled;
 
@@ -122,6 +123,10 @@ public class CommonOptions {
 	@Nonnull
 	public List<SessionCreationOption.EnabledFilter> getEnabledFilterOptions() {
 		return enabledFilterOptions == null ? emptyList() : enabledFilterOptions;
+	}
+
+	public List<Object> getCustomOptions() {
+		return customOptions == null ? emptyList() : customOptions;
 	}
 
 	public void connection(Connection connection) {
@@ -263,6 +268,15 @@ public class CommonOptions {
 			enabledFilterOptions = new ArrayList<>();
 		}
 		enabledFilterOptions.add( enabledFilter );
+	}
+
+	/// Retain a creation option which is not interpreted by Hibernate
+	/// itself, so that it is available to extensions.
+	public void customOption(Object option) {
+		if ( customOptions == null ) {
+			customOptions = new ArrayList<>();
+		}
+		customOptions.add( option );
 	}
 
 	/// Resolve the interceptor to use for the session being created.

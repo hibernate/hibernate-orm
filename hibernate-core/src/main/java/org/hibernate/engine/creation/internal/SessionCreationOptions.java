@@ -83,6 +83,15 @@ public interface SessionCreationOptions {
 	List<SessionCreationOption.EnabledFilter> getEnabledFilterOptions();
 
 	/**
+	 * Creation options which are not interpreted by Hibernate itself,
+	 * but which may be used by extensions.
+	 *
+	 * @see org.hibernate.engine.spi.LoadQueryInfluencers#getCustomOption(Class)
+	 */
+	@Nonnull
+	List<Object> getCustomOptions();
+
+	/**
 	 * @return the full list of SessionEventListener if this was customized,
 	 * or null if this Session is being created with the default list.
 	 */

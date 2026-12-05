@@ -22,6 +22,25 @@ To run the Jakarta Persistence TCK from the terminal execute:
 Make sure to include the `postgresql` database parameter!
 ====
 
+== Choosing the TCK version
+
+By default, the TCK version is the same as the version of the Jakarta Persistence API that Hibernate ORM
+is built against (the `jpa` version in `gradle/libs.versions.toml`), so that the tests always match that API.
+Overriding the API version with `-Pgradle.libs.versions.jpa=...` therefore changes the TCK version too.
+
+To run a different version of the TCK, set `gradle.libs.versions.persistenceTck`:
+
+[source,bash]
+----
+./gradlew :hibernate-tck-runner:test -Pdb=postgresql -Pruntck=true -Pgradle.libs.versions.persistenceTck=4.0.0-SNAPSHOT
+----
+
+[NOTE]
+====
+A TCK version depends on the matching version of the Jakarta Persistence API, so running a newer TCK
+also puts that newer API on the test classpath.
+====
+
 == Testing with a locally built Jakarta Persistence
 
 If you are developing changes to the Jakarta Persistence and want to test them against the TCK

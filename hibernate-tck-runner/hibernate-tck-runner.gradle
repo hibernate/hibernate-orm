@@ -24,7 +24,17 @@ dependencies {
     testImplementation libs.test.junitJupiterApi
     testImplementation libs.test.junitJupiterSuiteEngine
 
-    testRuntimeOnly libs.test.jakartaPersistenceTckTests
+    // The TCK defaults to the version of the Jakarta Persistence API we build
+    // against (`libs.versions.jpa`), so that the tests always match that API.
+    // Use `-Pgradle.libs.versions.persistenceTck=...` to run a different version.
+    def persistenceTckVersion = providers.gradleProperty( "gradle.libs.versions.persistenceTck" )
+            .orElse( libs.versions.jpa )
+            .get()
+    testRuntimeOnly( libs.test.jakartaPersistenceTckTests ) {
+        version {
+            strictly persistenceTckVersion
+        }
+    }
 
     testRuntimeOnly project(':hibernate-core')
     testRuntimeOnly project(':hibernate-testing')

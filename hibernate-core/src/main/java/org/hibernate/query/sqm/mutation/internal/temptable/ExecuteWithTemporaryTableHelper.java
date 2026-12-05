@@ -1,5 +1,7 @@
 package org.hibernate.query.sqm.mutation.internal.temptable;
 
+import jakarta.annotation.Nonnull;
+import jakarta.annotation.Nullable;
 
 import org.hibernate.dialect.sql.ast.spi.SqlAstTranslationRequest;
 
@@ -35,6 +37,7 @@ import org.hibernate.sql.ast.spi.query.select.QuerySpec;
 import org.hibernate.sql.exec.spi.ExecutionContext;
 import org.hibernate.sql.exec.spi.JdbcOperationQueryMutation;
 import org.hibernate.sql.exec.spi.JdbcParameterBindings;
+import org.hibernate.sql.exec.spi.SessionJdbcParameter;
 import org.hibernate.sql.results.internal.SqlSelectionImpl;
 
 import java.sql.PreparedStatement;
@@ -49,6 +52,22 @@ import java.util.function.Function;
  */
 public final class ExecuteWithTemporaryTableHelper {
 	private ExecuteWithTemporaryTableHelper() {
+	}
+
+	public static @Nullable JdbcParameter createSessionUidParameter(
+			@Nonnull TemporaryTable temporaryTable,
+			@Nonnull Function<SharedSessionContractImplementor, String> sessionUidAccess
+	) {
+		final var column = temporaryTable.getSessionUidColumn();
+		if ( column == null ) {
+			return null;
+		}
+		return new SessionJdbcParameter( column ) {
+			@Override
+			protected Object getSessionValue(@Nonnull SharedSessionContractImplementor session) {
+				return UUID.fromString( sessionUidAccess.apply( session ) );
+			}
+		};
 	}
 
 	public static CacheableSqmInterpretation<InsertSelectStatement, JdbcOperationQueryMutation> createMatchingIdsIntoIdTableInsert(

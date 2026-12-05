@@ -122,6 +122,13 @@ An audit row of an entity is no longer written from the state of an entity insta
 
 This section describes changes in behavior that applications should be aware of.
 
+[[stateless-auto-enabled-filters]]
+=== Automatically enabled filters in stateless sessions
+
+Filters declared with `@FilterDef(autoEnabled = true)` are now enabled automatically in stateless sessions, just as they are in stateful sessions.
+Previously, stateless sessions ignored this setting.
+Applications which relied on unfiltered results must explicitly call `disableFilter()` on the stateless session.
+
 [[size-function-argument]]
 === Collection-valued arguments to `size()`
 

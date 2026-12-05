@@ -1049,6 +1049,7 @@ If the filter is enabled and the filter parameter value is provided,
 then Hibernate applies the filtering criteria to the associated `Account` entities.
 The filter can be enabled explicitly on the session or by specifying
 that it will be enabled by default directly on its `@FilterDef`.
+Setting `@FilterDef(autoEnabled = true)` enables the filter automatically in both stateful and stateless sessions.
 
 [[pc-filter-entity-query-example]]
 .Query entities mapped with `@Filter`

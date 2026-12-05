@@ -60,7 +60,7 @@ public class CommonOptions {
 	private int defaultBatchFetchSize;
 	private boolean subselectFetchEnabled;
 
-	public CommonOptions(SessionFactoryImplementor sessionFactory) {
+	public CommonOptions(@Nonnull SessionFactoryImplementor sessionFactory) {
 		final var options = sessionFactory.getSessionFactoryOptions();
 		statementInspector = options.getStatementInspector();
 		cacheMode = options.getInitialSessionCacheMode();
@@ -125,6 +125,7 @@ public class CommonOptions {
 		return enabledFilterOptions == null ? emptyList() : enabledFilterOptions;
 	}
 
+	@Nonnull
 	public List<Object> getCustomOptions() {
 		return customOptions == null ? emptyList() : customOptions;
 	}
@@ -263,7 +264,7 @@ public class CommonOptions {
 		return defaultBatchFetchSize;
 	}
 
-	public void enableFilter(SessionCreationOption.EnabledFilter enabledFilter) {
+	public void enableFilter(@Nonnull SessionCreationOption.EnabledFilter enabledFilter) {
 		if ( enabledFilterOptions == null ) {
 			enabledFilterOptions = new ArrayList<>();
 		}
@@ -272,7 +273,7 @@ public class CommonOptions {
 
 	/// Retain a creation option which is not interpreted by Hibernate
 	/// itself, so that it is available to extensions.
-	public void customOption(Object option) {
+	public void customOption(@Nonnull Object option) {
 		if ( customOptions == null ) {
 			customOptions = new ArrayList<>();
 		}

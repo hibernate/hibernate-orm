@@ -4,6 +4,7 @@ import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
@@ -13,6 +14,7 @@ import org.hibernate.Filter;
 import org.hibernate.engine.spi.LoadQueryInfluencers;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.mapping.FilterConfiguration;
+import org.hibernate.metamodel.mapping.JdbcMapping;
 import org.hibernate.metamodel.mapping.Restrictable;
 import org.hibernate.persister.entity.EntityNameUse;
 import org.hibernate.persister.filter.FilterAliasGenerator;
@@ -128,6 +130,25 @@ public class FilterHelper {
 	@Nonnull
 	public String[] getFilterNames() {
 		return filterNames;
+	}
+
+	/**
+	 * The number of JDBC parameters in an expanded filter parameter list,
+	 * or {@code -1} for a scalar (including a collection mapped as a basic value).
+	 */
+	public static int getParameterListSize(@Nullable Object value, @Nonnull JdbcMapping jdbcMapping) {
+		if ( value instanceof Iterable<?> values
+				&& !jdbcMapping.getJavaTypeDescriptor().isInstance( value ) ) {
+			if ( values instanceof Collection<?> collection ) {
+				return collection.size();
+			}
+			int size = 0;
+			for ( var ignored : values ) {
+				size++;
+			}
+			return size;
+		}
+		return -1;
 	}
 
 	public boolean isAffectedBy(@Nonnull Map<String, Filter> enabledFilters) {

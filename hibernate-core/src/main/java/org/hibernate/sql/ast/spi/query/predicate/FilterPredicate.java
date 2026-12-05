@@ -8,6 +8,7 @@ import org.hibernate.internal.FilterImpl;
 import org.hibernate.internal.util.collections.CollectionHelper;
 import org.hibernate.metamodel.mapping.JdbcMapping;
 import org.hibernate.metamodel.mapping.JdbcMappingContainer;
+import org.hibernate.persister.filter.internal.FilterHelper;
 import org.hibernate.sql.ast.spi.SqlAstWalker;
 
 import static org.hibernate.internal.util.collections.CollectionHelper.arrayList;
@@ -74,12 +75,15 @@ public class FilterPredicate implements Predicate {
 		private final String parameterName;
 		private final JdbcMapping valueMapping;
 		private final Object value;
+		private final int parameterListSize;
 
 		FilterFragmentParameter(String filterName, String parameterName, JdbcMapping valueMapping, Object value) {
 			this.filterName = filterName;
 			this.parameterName = parameterName;
 			this.valueMapping = valueMapping;
 			this.value = value;
+			// Subselect fetching may render this AST again after the caller changes the collection.
+			parameterListSize = FilterHelper.getParameterListSize( value, valueMapping );
 		}
 
 		public String getFilterName() {
@@ -96,6 +100,10 @@ public class FilterPredicate implements Predicate {
 
 		public Object getValue() {
 			return value;
+		}
+
+		public int getParameterListSize() {
+			return parameterListSize;
 		}
 	}
 

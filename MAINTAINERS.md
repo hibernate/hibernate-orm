@@ -69,6 +69,8 @@ and [.github/workflows/build.yml](.github/workflows/build.yml) for the workflow 
 
 The initial build compiles all source sets (`ciCompile`: no tests, no documentation).
 A checks job and the test matrix entries then run in parallel.
+Matrix entries which start a database container (`database-matrix-json`) don't wait for the initial build:
+they start their database while it compiles, then wait for its build cache artifact (`ci/wait-for-initial-build.sh`).
 The checks job runs everything except the database tests and format checks:
 tests of modules which don't use the database, plugin integration tests, static analysis,
 and `releasePrepare` (docs rendering and publishing checks).

@@ -17,6 +17,8 @@ import java.util.Set;
 /// @param deferrability Deferrability of the foreign-key in the database.  Currently not used.
 /// @param nullKeyEntityNames The entity types whose rows hold null in the key column(s), since no type sharing
 /// 	their rows writes them.
+/// @param requiredKeyEntityNames The single-table subtypes whose check constraint requires a non-null key for their
+/// 	rows, although its column(s) are nullable.
 ///
 /// @author Steve Ebersole
 public record ForeignKey(
@@ -29,6 +31,7 @@ public record ForeignKey(
 		boolean nullable,
 		Deferrability deferrability,
 		Set<String> nullKeyEntityNames,
+		Set<String> requiredKeyEntityNames,
 		String normalizedKeyTable,
 		String normalizedTargetTable) implements Constraint, Serializable {
 
@@ -41,7 +44,7 @@ public record ForeignKey(
 			boolean isAssociation,
 			boolean nullable,
 			Deferrability deferrability) {
-		this( keyTable, targetTable, keyColumns, targetColumns, targetType, isAssociation, nullable, deferrability, Set.of() );
+		this( keyTable, targetTable, keyColumns, targetColumns, targetType, isAssociation, nullable, deferrability, Set.of(), Set.of() );
 	}
 
 	public ForeignKey(
@@ -53,7 +56,8 @@ public record ForeignKey(
 			boolean isAssociation,
 			boolean nullable,
 			Deferrability deferrability,
-			Set<String> nullKeyEntityNames) {
+			Set<String> nullKeyEntityNames,
+			Set<String> requiredKeyEntityNames) {
 		this(
 				keyTable,
 				targetTable,
@@ -64,6 +68,7 @@ public record ForeignKey(
 				nullable,
 				deferrability,
 				nullKeyEntityNames,
+				requiredKeyEntityNames,
 				ConstraintModel.normalizeTableExpression( keyTable ),
 				ConstraintModel.normalizeTableExpression( targetTable )
 		);

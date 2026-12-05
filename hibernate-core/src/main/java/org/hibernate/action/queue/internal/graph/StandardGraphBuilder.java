@@ -14,6 +14,7 @@ import org.hibernate.action.queue.internal.constraint.ConstraintModel;
 import org.hibernate.action.queue.internal.constraint.UniqueConstraint;
 import org.hibernate.action.queue.internal.constraint.UniqueSlot;
 import org.hibernate.action.queue.internal.constraint.UniqueSlotExtractor;
+import org.hibernate.action.queue.internal.decompose.entity.EntityInsertBindPlan;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.metamodel.mapping.SelectableMappings;
 import org.hibernate.persister.entity.EntityPersister;
@@ -360,6 +361,7 @@ public class StandardGraphBuilder implements GraphBuilder {
 				}
 				else {
 					breakable = foreignKey.nullable()
+								&& !insertsRequiredKeys( foreignKey, childInsert )
 								&& (!avoidBreakingDeferrable()
 										|| !isEffectivelyDeferred( foreignKey, deferrableConstraintMode ));
 				}
@@ -391,6 +393,20 @@ public class StandardGraphBuilder implements GraphBuilder {
 		}
 
 		return edgeId;
+	}
+
+	/// Whether the group inserts a row whose key cannot be nulled to break a cycle.
+	private static boolean insertsRequiredKeys(ForeignKey foreignKey, GroupNode insert) {
+		if ( foreignKey.requiredKeyEntityNames().isEmpty() ) {
+			return false;
+		}
+		for ( FlushOperation operation : insert.group().operations() ) {
+			if ( operation.getBindPlan() instanceof EntityInsertBindPlan bindPlan
+					&& foreignKey.requiredKeyEntityNames().contains( bindPlan.getEntityPersister().getEntityName() ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/// Create DELETE -> DELETE edges: child -> parent (delete child before parent).

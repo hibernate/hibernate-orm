@@ -60,7 +60,7 @@ public class NullableKeyRequiredInverseInsertCycleTest {
 	}
 
 	@Test
-	void insertsAFlightAndItsConversionJobInOneFlush(SessionFactoryScope scope) {
+	void insertsAFlightWithItsConversionAndSnapshotJobsInOneFlush(SessionFactoryScope scope) {
 		final UUID flightId = UUID.randomUUID();
 		final UUID jobId = UUID.randomUUID();
 
@@ -70,6 +70,7 @@ public class NullableKeyRequiredInverseInsertCycleTest {
 			flight.conversionJob = job;
 			session.persist( flight );
 			session.persist( job );
+			session.persist( new SnapshotJob( UUID.randomUUID(), flight ) );
 		} );
 
 		scope.inTransaction( session -> assertThat(
@@ -126,11 +127,19 @@ public class NullableKeyRequiredInverseInsertCycleTest {
 		}
 	}
 
-	/// Never persisted: only adds the required `job.flight_id` foreign key, which closes the table cycle.
+	/// Its required `job.flight_id` cannot be nulled, so the cycle must be broken at `flight.conversion_job_id`.
 	@Entity(name = "SnapshotJob")
 	static class SnapshotJob extends Job {
 		@ManyToOne(optional = false)
 		@JoinColumn(name = "flight_id", nullable = false)
 		Flight flight;
+
+		SnapshotJob() {
+		}
+
+		SnapshotJob(UUID id, Flight flight) {
+			super( id );
+			this.flight = flight;
+		}
 	}
 }

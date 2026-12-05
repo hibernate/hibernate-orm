@@ -130,6 +130,8 @@ errorpronePlugin = "5.2.0"
 nullawayPlugin = "3.3.0"
 pluginPublish = "2.2.1"
 kotlin = "2.4.21"
+ksp = "2.3.15"
+kotlinxCoroutines = "1.10.2"
 mavenPluginDev = "1.0.3"
 hibernateBuild = "2.3.0"
 nexusPublish = "2.0.0"
@@ -292,6 +294,12 @@ asciidoctor-hibernateTheme = { group = "org.hibernate.infra", name = "hibernate-
 asciidoctor-hibernateExtensions = { group = "org.hibernate.infra", name = "hibernate-asciidoctor-extensions", version.ref = "hibernate-extensions" }
 asciidoctor-asciidoctorj = { group = "org.asciidoctor", name = "asciidoctorj", version.ref = "asciidoctorj" }
 
+ksp-api = { group = "com.google.devtools.ksp", name = "symbol-processing-api", version.ref = "ksp" }
+ksp-aaEmbeddable = { group = "com.google.devtools.ksp", name = "symbol-processing-aa-embeddable", version.ref = "ksp" }
+ksp-commonDeps = { group = "com.google.devtools.ksp", name = "symbol-processing-common-deps", version.ref = "ksp" }
+kotlin-stdlib = { group = "org.jetbrains.kotlin", name = "kotlin-stdlib", version.ref = "kotlin" }
+kotlinx-coroutines = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-core-jvm", version.ref = "kotlinxCoroutines" }
+
 [plugins]
 develocity = { id = "com.gradle.develocity", version.ref = "develocity" }
 customUserData = { id = "com.gradle.common-custom-user-data-gradle-plugin", version.ref = "customUserData" }
@@ -303,6 +311,8 @@ nullaway = { id = "net.ltgt.nullaway", version.ref = "nullawayPlugin" }
 pluginPublish = { id = "com.gradle.plugin-publish", version.ref = "pluginPublish" }
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 kotlin-jpa = { id = "org.jetbrains.kotlin.plugin.jpa", version.ref = "kotlin" }
+kotlin-allopen = { id = "org.jetbrains.kotlin.plugin.allopen", version.ref = "kotlin" }
+ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
 mavenPluginDev = { id = "org.gradlex.maven-plugin-development", version.ref = "mavenPluginDev" }
 versionInjection = { id = "org.hibernate.build.version-injection", version.ref = "hibernateBuild" }
 

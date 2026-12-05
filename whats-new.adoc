@@ -89,3 +89,10 @@ where p.address(street, city, zip) = (:street, :city, :zip)
 ----
 
 Unlike a direct comparison of an embedded attribute with a tuple, the result of this comparison does not depend on the order in which the fields of the embeddable class are enumerated.
+
+[[processor-ksp]]
+== Hibernate Processor for Kotlin Symbol Processing (KSP)
+
+The new artifact `org.hibernate.orm:hibernate-processor-ksp` runs Hibernate Processor as a KSP symbol processor, so Kotlin projects get the static metamodel, Jakarta Data repositories, and compile-time query validation without kapt.
+
+See the link:{userGuideBase}#tooling-gradle-modelgen-ksp[user guide] for setup and limitations.

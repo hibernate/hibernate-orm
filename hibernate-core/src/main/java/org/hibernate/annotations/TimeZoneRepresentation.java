@@ -60,8 +60,10 @@ public @interface TimeZoneRepresentation {
 		/// So it does for an [java.time.OffsetTime], whose first column
 		/// holds its time of day at UTC.
 		/// For a [java.time.ZonedDateTime] it holds the identifier of the
-		/// zone, such as `Europe/Paris`. Every database keeps the whole
-		/// value this way.
+		/// zone, such as `Europe/Paris`. This tuple keeps the whole value
+		/// within the supported domain of its underlying temporal carrier.
+		/// The carrier must still qualify for temporal preservation, and
+		/// fractional seconds remain subject to the column precision.
 		COLUMN
 	}
 }

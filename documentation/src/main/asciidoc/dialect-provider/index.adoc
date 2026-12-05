@@ -622,6 +622,11 @@ Override inherited answers for a different database.::
 A Dialect which extends another inherits its answers. If it targets a
 different database or driver, those answers were not established for it.
 
+Fractional seconds beyond the mapped column precision may still be rounded or truncated.
+A preservation report does not enforce nanosecond retention or canonicalize application values.
+The user guide's support table qualifies only its enumerated carriers and domains; it does not qualify
+all driver versions or descriptors which happen to share a SQL type code.
+
 ===== Descriptors of the provider
 
 Where the Dialect answers unknown, a `JdbcType` which implements
@@ -635,7 +640,7 @@ Hibernate checks each value against the report as it passes through
 must therefore return a `BasicBinder` and a `BasicExtractor` of its own, and
 must not override `BasicExtractor#extract()`. A mapping which uses a
 descriptor that does otherwise is rejected, since its values would escape the
-check.
+check. Borrowing another descriptor's report or binder/extractor does not establish this authority.
 
 Some drivers preserve a value by no JDBC call at all, and the value has to be
 exchanged some other way, for example as text which the database itself

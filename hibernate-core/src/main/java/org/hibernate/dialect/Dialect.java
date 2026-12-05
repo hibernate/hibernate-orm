@@ -798,6 +798,8 @@ public abstract class Dialect implements ConversionContext, AlterTableSupport,
 	/// an answer from a SQL type code, from a Java class alone, or from a
 	/// descriptor's superclass. Anything which has not been assessed must be
 	/// reported as [TemporalPreservation#unknown()], which is the default.
+	/// The report qualifies the required temporal parts within its stated domain;
+	/// fractional seconds remain subject to the mapped column precision.
 	///
 	/// The answer must be deterministic and must not use a JDBC connection.
 	/// It is requested for every bound and extracted Java Time value, so it

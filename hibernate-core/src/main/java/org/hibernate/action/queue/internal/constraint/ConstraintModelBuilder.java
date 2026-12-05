@@ -35,6 +35,7 @@ import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Stream;
 
@@ -978,12 +979,13 @@ public final class ConstraintModelBuilder {
 				&& !subclass.getCheckedColumns().isEmpty() ) {
 			final java.util.Set<String> checkedColumnNames = new java.util.HashSet<>();
 			for ( Column column : subclass.getCheckedColumns() ) {
-				checkedColumnNames.add( normalizeIdentifier( column.getName() ) );
+				checkedColumnNames.add( columnIdentity( column.getQuotedName() ) );
 			}
 			final SelectableConsumer checkedColumns = (index, selectable) -> {
-				if ( checkedColumnNames.contains( normalizeSelectableName( selectable ) ) ) {
+				if ( !selectable.isFormula()
+						&& checkedColumnNames.contains( columnIdentity( selectable.getSelectionExpression() ) ) ) {
 					entityNamesByCheckedColumn
-							.computeIfAbsent( selectableKey( selectable ), column -> new java.util.HashSet<>() )
+							.computeIfAbsent( checkedColumnKey( selectable ), column -> new java.util.HashSet<>() )
 							.add( descriptor.getEntityName() );
 				}
 			};
@@ -1001,11 +1003,31 @@ public final class ConstraintModelBuilder {
 		final java.util.Set<String> entityNames = new java.util.HashSet<>();
 		for ( int i = 0; i < keyColumns.getJdbcTypeCount(); i++ ) {
 			entityNames.addAll( entityNamesByCheckedColumn.getOrDefault(
-					selectableKey( keyColumns.getSelectable( i ) ),
+					checkedColumnKey( keyColumns.getSelectable( i ) ),
 					java.util.Set.of()
 			) );
 		}
 		return entityNames;
+	}
+
+	/// Unlike [#selectableKey], keeps the case of a quoted name: `"ref_id"` and `"REF_ID"` are distinct columns.
+	private static SelectableKey checkedColumnKey(SelectableMapping selectable) {
+		return new SelectableKey(
+				selectable.getContainingTableExpression(),
+				columnIdentity( selectable.getSelectionExpression() )
+		);
+	}
+
+	private static String columnIdentity(String name) {
+		final String trimmed = name.trim();
+		if ( trimmed.length() > 1 ) {
+			final char first = trimmed.charAt( 0 );
+			final char last = trimmed.charAt( trimmed.length() - 1 );
+			if ( first == '`' && last == '`' || first == '"' && last == '"' || first == '[' && last == ']' ) {
+				return trimmed.substring( 1, trimmed.length() - 1 );
+			}
+		}
+		return trimmed.toLowerCase( Locale.ROOT );
 	}
 
 	private void addIfConstraint(

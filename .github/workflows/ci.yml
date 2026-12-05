@@ -43,8 +43,6 @@ jobs:
     uses: ./.github/workflows/build.yml
     permissions:
       contents: read
-      # Test jobs wait for the initial build's artifact
-      actions: read
     with:
       initial-build-runs-on: "runs-on/fleet=linux-standard/env=ibm"
       # --- Databases ---
@@ -62,26 +60,10 @@ jobs:
       # We generally build with JDK 25, but our baseline is Java 17,
       # so we test with JDK 17, to be sure everything works.
       # We also verify that the project compiles with JDK 17 (JDK 17 build).
-      # Entries without a database container wait for the initial build.
       matrix-json: >-
         [
           { "name": "h2", "rdbms": "h2" },
           { "name": "hsqldb", "rdbms": "hsqldb" },
-          { "name": "JDK", "java-test-version": "17",
-            "runs-on": "runs-on/fleet=linux-standard/env=commonhaus" },
-          { "name": "JDK 17 build", "java-build-version": "17",
-            "ci-task": "ciCompile", "gradle-args": "-PskipErrorProne=true",
-            "runs-on": "runs-on/fleet=linux-standard/env=commonhaus" },
-          { "name": "Data TCK - h2", "rdbms": "h2",
-            "build-script": "ci/build-data-tck-github.sh",
-            "runs-on": "runs-on/fleet=linux-standard/env=ibm" }
-          ${{ github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'jdk') || contains(github.event.pull_request.labels.*.name, 'jdk-21')) && ', { "name": "JDK", "java-test-version": "21", "runs-on": "runs-on/fleet=linux-standard/env=commonhaus" }' || '' }}
-          ${{ github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'jdk') || contains(github.event.pull_request.labels.*.name, 'jdk-27')) && ', { "name": "JDK", "java-test-version": "27", "runs-on": "runs-on/fleet=linux-standard/env=commonhaus", "java-launcher-args": "--enable-preview --illegal-final-field-mutation=deny" }' || '' }}
-          ${{ github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'jdk') || contains(github.event.pull_request.labels.*.name, 'jdk-28')) && ', { "name": "JDK", "java-test-version": "28", "runs-on": "runs-on/fleet=linux-standard/env=commonhaus", "java-test-from": "jdk.java.net", "java-launcher-args": "--enable-preview --illegal-final-field-mutation=deny -Dnet.bytebuddy.experimental=true", "gradle-args": "-PskipJacoco=true" }' || '' }}
-        ]
-      # Entries with a database container start it while the initial build runs.
-      database-matrix-json: >-
-        [
           { "name": "mysql", "rdbms": "mysql" },
           { "name": "mariadb", "rdbms": "mariadb" },
           { "name": "postgis", "rdbms": "postgis" },
@@ -100,14 +82,25 @@ jobs:
           { "name": "sybase", "rdbms": "sybase",
             "timeout": 120,
             "runs-on": "runs-on/fleet=linux-standard/env=ibm" },
+          { "name": "JDK", "java-test-version": "17",
+            "runs-on": "runs-on/fleet=linux-standard/env=commonhaus" },
+          { "name": "JDK 17 build", "java-build-version": "17",
+            "ci-task": "ciCompile", "gradle-args": "-PskipErrorProne=true",
+            "runs-on": "runs-on/fleet=linux-standard/env=commonhaus" },
           { "name": "Persistence TCK - postgresql", "rdbms": "postgresql",
             "build-script": "ci/build-tck-github.sh",
+            "runs-on": "runs-on/fleet=linux-standard/env=ibm" },
+          { "name": "Data TCK - h2", "rdbms": "h2",
+            "build-script": "ci/build-data-tck-github.sh",
             "runs-on": "runs-on/fleet=linux-standard/env=ibm" },
           { "name": "Data TCK - postgresql", "rdbms": "postgresql",
             "build-script": "ci/build-data-tck-github.sh",
             "runs-on": "runs-on/fleet=linux-standard/env=ibm" }
           ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'tidb') && ', { "name": "tidb", "rdbms": "tidb" }' || '' }}
           ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'informix') && ', { "name": "informix", "rdbms": "informix", "gradle-args": "-Ptest.threads=1" }' || '' }}
+          ${{ github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'jdk') || contains(github.event.pull_request.labels.*.name, 'jdk-21')) && ', { "name": "JDK", "java-test-version": "21", "runs-on": "runs-on/fleet=linux-standard/env=commonhaus" }' || '' }}
+          ${{ github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'jdk') || contains(github.event.pull_request.labels.*.name, 'jdk-27')) && ', { "name": "JDK", "java-test-version": "27", "runs-on": "runs-on/fleet=linux-standard/env=commonhaus", "java-launcher-args": "--enable-preview --illegal-final-field-mutation=deny" }' || '' }}
+          ${{ github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'jdk') || contains(github.event.pull_request.labels.*.name, 'jdk-28')) && ', { "name": "JDK", "java-test-version": "28", "runs-on": "runs-on/fleet=linux-standard/env=commonhaus", "java-test-from": "jdk.java.net", "java-launcher-args": "--enable-preview --illegal-final-field-mutation=deny -Dnet.bytebuddy.experimental=true", "gradle-args": "-PskipJacoco=true" }' || '' }}
         ]
       otp-matrix-json: >-
         [

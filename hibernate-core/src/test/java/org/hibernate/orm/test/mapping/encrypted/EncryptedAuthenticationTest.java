@@ -9,6 +9,7 @@ import org.hibernate.dialect.MariaDBDialect;
 import org.hibernate.dialect.MySQLDialect;
 import org.hibernate.dialect.OracleDialect;
 import org.hibernate.dialect.PostgreSQLDialect;
+import org.hibernate.dialect.SQLServerDialect;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.Jira;
@@ -34,6 +35,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @RequiresDialect(PostgreSQLDialect.class)
 @RequiresDialect(value = MySQLDialect.class, matchSubTypes = false)
 @RequiresDialect(value = MariaDBDialect.class, majorVersion = 11, minorVersion = 2)
+@RequiresDialect(value = SQLServerDialect.class, majorVersion = 14)
 @ServiceRegistry(settings = @Setting(name = AvailableSettings.ENCRYPTION_KEY, value = EncryptedAttributeTest.KEY))
 @DomainModel(annotatedClasses = EncryptedAttributeTest.Secret.class)
 @SessionFactory
@@ -55,6 +57,8 @@ class EncryptedAuthenticationTest {
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
 	@SkipForDialect(dialectClass = PostgreSQLDialect.class, matchSubTypes = true,
 			reason = "pgcrypto uses the OpenPGP format")
+	@SkipForDialect(dialectClass = SQLServerDialect.class, matchSubTypes = true,
+			reason = "ENCRYPTBYPASSPHRASE uses its own format")
 	void independentlyDecryptable(SessionFactoryScope scope) throws Exception {
 		scope.inTransaction( session -> session.persist( new EncryptedAttributeTest.Secret( 1, TEXT, DATA ) ) );
 		assertThat( EncryptionTestSupport.decryptAuthenticated( stored( scope, "secret_text" ) ) )

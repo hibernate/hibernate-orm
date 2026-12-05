@@ -64,7 +64,6 @@ wildFlyTxnClient = "3.0.5.Final"
 hibernateValidator = "9.1.6.Final"
 javaxMoney = "1.1"
 moneta = "1.4.5"
-persistenceTck="4.0.0-SNAPSHOT"
 
 # JDBC Libs
 h2 = "2.5.252"
@@ -217,7 +216,7 @@ test-wildFlyTxnClient = { group = "org.wildfly.transaction", name = "wildfly-tra
 test-weld = { group = "org.jboss.weld.se", name = "weld-se-shaded", version.ref = "weld" }
 test-javaxMoney = { group = "javax.money", name = "money-api", version.ref = "javaxMoney" }
 test-moneta = { group = "org.javamoney.moneta", name = "moneta-core", version.ref = "moneta" }
-test-jakartaPersistenceTckTests = { group = "jakarta.persistence", name = "persistence-tck-spec-tests", version.ref = "persistenceTck" }
+test-jakartaPersistenceTckTests = { group = "jakarta.persistence", name = "persistence-tck-spec-tests", version.ref = "jpa" } # Can be replaced with gradle.libs.versions.persistenceTck, see hibernate-tck-runner.gradle
 
 # JDBC
 jdbc-h2 = { group = "com.h2database", name = "h2", version.ref = "h2" }

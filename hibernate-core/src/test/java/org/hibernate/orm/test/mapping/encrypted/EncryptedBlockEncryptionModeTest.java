@@ -1,0 +1,69 @@
+package org.hibernate.orm.test.mapping.encrypted;
+
+import org.hibernate.MappingException;
+import org.hibernate.boot.MetadataSources;
+import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
+import org.hibernate.cfg.AvailableSettings;
+import org.hibernate.dialect.MySQLDialect;
+import org.hibernate.encryption.spi.EncryptionKeyProvider;
+import org.hibernate.engine.jdbc.connections.internal.DriverManagerConnectionProvider;
+import org.hibernate.testing.orm.junit.Jira;
+import org.hibernate.testing.orm.junit.RequiresDialect;
+import org.junit.jupiter.api.Test;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/// MySQL encrypts using the `block_encryption_mode` of the connection, which
+/// is checked when a `SessionFactory` with encrypted attributes is created.
+@RequiresDialect(value = MySQLDialect.class, matchSubTypes = false)
+class EncryptedBlockEncryptionModeTest {
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void rejectsOtherMode() {
+		try ( var registry = builder( "aes-128-ecb" ).build() ) {
+			final var metadata = new MetadataSources( registry )
+					.addAnnotatedClass( EncryptedAttributeTest.Secret.class ).buildMetadata();
+			assertThatThrownBy( metadata::buildSessionFactory )
+					.isInstanceOf( MappingException.class )
+					.hasStackTraceContaining( "a connection obtained during bootstrap has 'aes-128-ecb'" );
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void acceptsAes256Cbc() {
+		try ( var registry = builder( "aes-256-cbc" ).build() ) {
+			try ( var factory = new MetadataSources( registry )
+					.addAnnotatedClass( EncryptedAttributeTest.Secret.class ).buildMetadata()
+					.buildSessionFactory() ) {
+				assertThat( factory.isOpen() ).isTrue();
+			}
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void checkedWithRegisteredKeyProvider() {
+		try ( var registry = builder( "aes-128-ecb" )
+				.applySetting( AvailableSettings.ENCRYPTION_KEY, "" )
+				.addService( EncryptionKeyProvider.class,
+						new EncryptedKeyProviderTest.KeyProvider() )
+				.build() ) {
+			final var metadata = new MetadataSources( registry )
+					.addAnnotatedClass( EncryptedAttributeTest.Secret.class ).buildMetadata();
+			assertThatThrownBy( metadata::buildSessionFactory )
+					.isInstanceOf( MappingException.class )
+					.hasStackTraceContaining( "block_encryption_mode='aes-256-cbc'" );
+		}
+	}
+
+	private static StandardServiceRegistryBuilder builder(String mode) {
+		// Not the shared connection pool, so that every connection has the mode
+		return new StandardServiceRegistryBuilder()
+				.applySetting( AvailableSettings.ENCRYPTION_KEY, EncryptedAttributeTest.KEY )
+				.applySetting( AvailableSettings.CONNECTION_PROVIDER, DriverManagerConnectionProvider.class.getName() )
+				.applySetting( DriverManagerConnectionProvider.INIT_SQL,
+						"set session block_encryption_mode='" + mode + "'" );
+	}
+}

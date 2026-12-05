@@ -74,6 +74,7 @@ public class BootstrapContextImpl implements BootstrapContext {
 	private final ManagedTypeRepresentationResolver representationStrategySelector;
 	private final ConfigurationService configurationService;
 	private EncryptionKey encryptionKey;
+	private boolean encryptionUsed;
 
 	private final ModelsContext modelsContext;
 
@@ -137,8 +138,16 @@ public class BootstrapContextImpl implements BootstrapContext {
 	public synchronized EncryptionKey getEncryptionKey() {
 		if ( encryptionKey == null ) {
 			encryptionKey = BootstrapContext.super.getEncryptionKey();
+			encryptionUsed = true;
 		}
 		return encryptionKey;
+	}
+
+	@Override
+	public synchronized boolean isEncryptionUsed() {
+		// The key is resolved for every encrypted attribute, and
+		// released at the end of metadata building
+		return encryptionUsed;
 	}
 
 	@Override

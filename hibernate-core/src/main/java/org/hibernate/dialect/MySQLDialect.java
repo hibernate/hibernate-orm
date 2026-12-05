@@ -1,6 +1,5 @@
 package org.hibernate.dialect;
 
-import org.hibernate.MappingException;
 import org.hibernate.dialect.encryption.internal.NativeEncryptionSupport;
 import org.hibernate.dialect.encryption.spi.EncryptionSupport;
 import org.hibernate.dialect.identifier.spi.KeywordRegistration;
@@ -61,7 +60,6 @@ import org.hibernate.dialect.sql.ast.spi.SingleRowTableSupport;
 import org.hibernate.dialect.sql.ast.spi.SetOperationSupport;
 import org.hibernate.dialect.sql.ast.spi.SubquerySupport;
 
-import jakarta.annotation.Nullable;
 import jakarta.persistence.TemporalType;
 import org.hibernate.Length;
 import org.hibernate.QueryTimeoutException;
@@ -299,7 +297,6 @@ public class MySQLDialect extends Dialect implements CurrentTemporalSupport, Tem
 	private final TypeSizingProfile typeSizingProfile;
 
 	private final boolean noBackslashEscapesEnabled;
-	private final @Nullable String blockEncryptionMode;
 
 	@SPI( IMPLEMENT )
 	public MySQLDialect() {
@@ -338,7 +335,6 @@ public class MySQLDialect extends Dialect implements CurrentTemporalSupport, Tem
 				.maxVarbinaryLength( maxVarbinaryLength ).maxVarbinaryCapacity( maxVarbinaryLength )
 				.build();
 		noBackslashEscapesEnabled = serverConfiguration.isNoBackslashEscapesEnabled();
-		blockEncryptionMode = serverConfiguration.getBlockEncryptionMode();
 		storageEngine = createStorageEngine( serverConfiguration.getConfiguredStorageEngine() );
 		schemaDropSupport = new SchemaDropSupport(
 				List.of(),
@@ -571,13 +567,6 @@ public class MySQLDialect extends Dialect implements CurrentTemporalSupport, Tem
 	@Override
 	@SPI({ IMPLEMENT, SUPPLY })
 	public EncryptionSupport getEncryptionSupport() {
-		// The mode is checked once, on the connection used at startup.
-		// The application must configure the same mode on every connection.
-		if ( blockEncryptionMode != null && !"aes-256-cbc".equalsIgnoreCase( blockEncryptionMode ) ) {
-			throw new MappingException( "@Encrypted requires block_encryption_mode='aes-256-cbc'"
-					+ " on every connection, but the connection used at startup has '"
-					+ blockEncryptionMode + "'" );
-		}
 		return NativeEncryptionSupport.MYSQL;
 	}
 

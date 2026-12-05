@@ -1,7 +1,10 @@
 package org.hibernate.dialect.encryption.internal;
 
+import java.sql.Connection;
+import java.sql.SQLException;
 import java.util.List;
 
+import org.hibernate.MappingException;
 import org.hibernate.dialect.encryption.spi.EncryptionSupport;
 
 import static org.hibernate.dialect.encryption.spi.EncryptionSupport.KeyMaterial.INDEX_INNER_KEY;
@@ -54,6 +57,23 @@ public enum NativeEncryptionSupport implements EncryptionSupport {
 		}
 	},
 	MYSQL {
+		@Override
+		public void checkConnection(Connection connection) throws SQLException {
+			// AES_ENCRYPT() has no argument specifying the mode, and in another mode
+			// silently ignores the IV. Only one connection can be checked.
+			try ( var statement = connection.createStatement();
+					var resultSet = statement.executeQuery( "select @@session.block_encryption_mode" ) ) {
+				if ( resultSet.next() ) {
+					final String mode = resultSet.getString( 1 );
+					if ( !"aes-256-cbc".equalsIgnoreCase( mode ) ) {
+						throw new MappingException( "@Encrypted requires block_encryption_mode='aes-256-cbc'"
+								+ " on every connection, but a connection obtained during bootstrap has '"
+								+ mode + "'" );
+					}
+				}
+			}
+		}
+
 		@Override
 		public String encryptPattern(boolean binary) {
 			return aesEncryptPattern( binary, "" );

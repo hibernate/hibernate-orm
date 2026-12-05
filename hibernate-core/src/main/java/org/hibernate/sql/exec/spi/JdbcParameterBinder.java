@@ -2,6 +2,7 @@ package org.hibernate.sql.exec.spi;
 
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
+import java.util.List;
 
 import jakarta.annotation.Nonnull;
 
@@ -50,5 +51,61 @@ public interface JdbcParameterBinder {
 			@Nonnull MutableCacheKeyBuilder cacheKey,
 			int position,
 			@Nonnull SharedSessionContractImplementor session) {
+	}
+
+	/// Whether this binder obtains its value from the session, independently
+	/// of the [JdbcParameterBindings]. A statement which is executed without
+	/// parameter bindings, for example, an entity mutation, binds the value of
+	/// such a binder using [#bindSessionValue].
+	///
+	/// @see SessionJdbcParameter
+	///
+	/// @since 8.1
+	@Incubating(since = "8.1")
+	default boolean isSessionBound() {
+		return false;
+	}
+
+	/// Bind the value which this binder obtains from the session.
+	///
+	/// @see #isSessionBound()
+	///
+	/// @since 8.1
+	@Incubating(since = "8.1")
+	default void bindSessionValue(
+			@Nonnull PreparedStatement statement,
+			int position,
+			@Nonnull SharedSessionContractImplementor session) throws SQLException {
+		throw new UnsupportedOperationException( "Parameter does not obtain its value from the session" );
+	}
+
+	/// Bind the values of the [session-bound][#isSessionBound] binders among the
+	/// given binders of a statement.
+	///
+	/// @param offset the number of JDBC parameters preceding the given binders
+	/// @return the number of session parameters bound
+	///
+	/// @since 8.1
+	@Incubating(since = "8.1")
+	static int bindSessionValues(
+			@Nonnull PreparedStatement statement,
+			@Nonnull List<? extends JdbcParameterBinder> binders,
+			int offset,
+			@Nonnull SharedSessionContractImplementor session) {
+		int bound = 0;
+		try {
+			for ( int i = 0; i < binders.size(); i++ ) {
+				final var binder = binders.get( i );
+				if ( binder.isSessionBound() ) {
+					binder.bindSessionValue( statement, offset + i + 1, session );
+					bound++;
+				}
+			}
+		}
+		catch (SQLException e) {
+			throw session.getJdbcServices().getSqlExceptionHelper()
+					.convert( e, "Unable to bind session parameter" );
+		}
+		return bound;
 	}
 }

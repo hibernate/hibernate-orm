@@ -220,6 +220,11 @@ public class MariaDBSqlAstTranslator<T extends JdbcOperation> extends SqlAstTran
 	}
 
 	@Override
+	protected void prepareTransformedColumnsSource(QuerySpec source, QuerySpec querySpec) {
+		MySQLSqlAstTranslator.preventDerivedTableMerge( source, querySpec, getSessionFactory() );
+	}
+
+	@Override
 	protected void renderOrderBy(List<SortSpecification> sortSpecifications) {
 		currentFullJoinEmulationHelper().renderOrderByIfNeeded( getCurrentQueryPart(), sortSpecifications, super::renderOrderBy );
 	}

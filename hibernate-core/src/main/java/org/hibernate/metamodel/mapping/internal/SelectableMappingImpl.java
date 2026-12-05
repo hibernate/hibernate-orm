@@ -7,6 +7,7 @@ import java.util.Locale;
 import jakarta.annotation.Nullable;
 import org.hibernate.mapping.Column;
 import org.hibernate.mapping.Selectable;
+import org.hibernate.metamodel.mapping.ColumnValueTransformer;
 import org.hibernate.metamodel.mapping.JdbcMapping;
 import org.hibernate.metamodel.mapping.SelectableMapping;
 import org.hibernate.metamodel.mapping.SelectablePath;
@@ -24,6 +25,7 @@ public class SelectableMappingImpl extends SqlTypedMappingImpl implements Select
 	private final SelectablePath selectablePath;
 	private final @Nullable String customReadExpression;
 	private final @Nullable String customWriteExpression;
+	private final @Nullable ColumnValueTransformer valueTransformer;
 	private final boolean isLob;
 	private final boolean nullable;
 	private final boolean insertable;
@@ -87,6 +89,47 @@ public class SelectableMappingImpl extends SqlTypedMappingImpl implements Select
 			boolean partitioned,
 			boolean isFormula,
 			JdbcMapping jdbcMapping) {
+		this(
+				containingTableExpression,
+				selectionExpression,
+				selectablePath,
+				customReadExpression,
+				customWriteExpression,
+				null,
+				length,
+				arrayLength,
+				precision,
+				scale,
+				temporalPrecision,
+				isLob,
+				nullable,
+				insertable,
+				updateable,
+				partitioned,
+				isFormula,
+				jdbcMapping
+		);
+	}
+
+	public SelectableMappingImpl(
+			String containingTableExpression,
+			String selectionExpression,
+			@Nullable SelectablePath selectablePath,
+			@Nullable String customReadExpression,
+			@Nullable String customWriteExpression,
+			@Nullable ColumnValueTransformer valueTransformer,
+			@Nullable Long length,
+			@Nullable Integer arrayLength,
+			@Nullable Integer precision,
+			@Nullable Integer scale,
+			@Nullable Integer temporalPrecision,
+			boolean isLob,
+			boolean nullable,
+			boolean insertable,
+			boolean updateable,
+			boolean partitioned,
+			boolean isFormula,
+			JdbcMapping jdbcMapping) {
 		super( length, arrayLength, precision, scale, temporalPrecision, jdbcMapping );
 		assert selectionExpression != null;
 		// Save memory by using interned strings. Probability is high that we have multiple duplicate strings
@@ -95,6 +138,7 @@ public class SelectableMappingImpl extends SqlTypedMappingImpl implements Select
 		this.selectablePath = selectablePath == null ? new SelectablePath( selectionExpression ) : selectablePath;
 		this.customReadExpression = customReadExpression == null ? null : customReadExpression.intern();
 		this.customWriteExpression = customWriteExpression == null || isFormula ? null : customWriteExpression.intern();
+		this.valueTransformer = valueTransformer;
 		this.isLob = isLob;
 		this.nullable = nullable;
 		this.insertable = insertable;
@@ -126,6 +170,7 @@ public class SelectableMappingImpl extends SqlTypedMappingImpl implements Select
 		final SelectablePath selectablePath;
 		final boolean isLob;
 		final boolean isNullable;
+		final ColumnValueTransformer valueTransformer;
 		if ( selectable.isFormula() ) {
 			columnExpression =
 					selectable.getTemplate( dialect,
@@ -137,6 +182,7 @@ public class SelectableMappingImpl extends SqlTypedMappingImpl implements Select
 			temporalPrecision = null;
 			isNullable = true;
 			isLob = false;
+			valueTransformer = null;
 			assert propertyPath != null : "Property path must be non-null for formulas";
 			selectablePath = new SelectablePath( castNonNull( propertyPath ) );
 		}
@@ -152,6 +198,7 @@ public class SelectableMappingImpl extends SqlTypedMappingImpl implements Select
 
 			isNullable = !forceNotNullable && column.isNullable();
 			isLob = column.isSqlTypeLob( creationContext.getMetadata() );
+			valueTransformer = selectable.getValueTransformer();
 			selectablePath = parentPath == null
 					? null
 					: parentPath.append( column.getQuotedName( dialect ) );
@@ -163,6 +210,7 @@ public class SelectableMappingImpl extends SqlTypedMappingImpl implements Select
 				selectable.getCustomReadExpression(),
 				selectable.getWriteExpr( jdbcMapping, dialect,
 						creationContext.getBootModel() ),
+				valueTransformer,
 				length,
 				arrayLength,
 				precision,
@@ -220,6 +268,11 @@ public class SelectableMappingImpl extends SqlTypedMappingImpl implements Select
 	@Override
 	public @Nullable String getCustomWriteExpression() {
 		return customWriteExpression;
+	}
+
+	@Override
+	public @Nullable ColumnValueTransformer getValueTransformer() {
+		return valueTransformer;
 	}
 
 	@Override

@@ -3,6 +3,7 @@ package org.hibernate.dialect;
 import java.time.LocalDate;
 
 import org.hibernate.dialect.sql.ast.spi.OptionalTableUpdateOperationRequest;
+import org.hibernate.dialect.encryption.spi.EncryptionSupport;
 import org.hibernate.dialect.temporaltype.spi.TemporalOperationSupport;
 
 import org.hibernate.dialect.temporaltype.spi.CurrentTemporalSupport;
@@ -458,6 +459,12 @@ public class SpannerPostgreSQLDialect extends PostgreSQLDialect implements Curre
 	@SPI({ USE, IMPLEMENT, SUPPLY })
 	public FetchClauseSupport getFetchClauseSupport() {
 		return FetchClauseSupport.NONE;
+	}
+
+	@Override
+	public EncryptionSupport getEncryptionSupport() {
+		// Spanner's PostgreSQL interface does not provide pgcrypto.
+		return null;
 	}
 
 	@Override

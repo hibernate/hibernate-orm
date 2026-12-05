@@ -89,3 +89,20 @@ where p.address(street, city, zip) = (:street, :city, :zip)
 ----
 
 Unlike a direct comparison of an embedded attribute with a tuple, the result of this comparison does not depend on the order in which the fields of the embeddable class are enumerated.
+
+[[encrypted-attributes]]
+== Database-native column encryption
+
+The new `@Encrypted` annotation stores a basic `String` or `byte[]` attribute as ciphertext, using the encryption functions of the database.
+Hibernate encrypts the value when the attribute is written, including by HQL `update` and `insert` statements, and decrypts the column wherever it is read, so HQL and criteria queries operate on the plaintext.
+
+[source,java]
+----
+@Encrypted
+String nationalId;
+----
+
+The key is a Base64-encoded random 32-byte key specified using `hibernate.encryption.key`, and is always passed to the database as a JDBC parameter.
+
+This is currently supported on PostgreSQL with `pgcrypto`, MySQL, MariaDB 11.2+, and SQL Server 2017+.
+See the link:{userGuideBase}#mapping-column-encrypted[user guide] for database setup, limitations, and security considerations.

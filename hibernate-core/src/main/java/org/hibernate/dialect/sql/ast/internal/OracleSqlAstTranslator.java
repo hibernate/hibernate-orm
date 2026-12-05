@@ -592,10 +592,10 @@ public class OracleSqlAstTranslator<T extends JdbcOperation> extends SqlAstTrans
 			final SqlTuple sqlTuple = SqlTupleContainer.getSqlTuple( assignedValue );
 			if ( sqlTuple != null ) {
 				assert sqlTuple.getExpressions().size() == 1;
-				sqlTuple.getExpressions().get( 0 ).accept( this );
+				renderAssignmentValue( assignment.getAssignable(), columnReferences.get( 0 ), sqlTuple.getExpressions().get( 0 ) );
 			}
 			else {
-				assignedValue.accept( this );
+				renderAssignmentValue( assignment.getAssignable(), columnReferences.get( 0 ), assignedValue );
 			}
 		}
 		else if ( assignedValue instanceof SelectStatement ) {
@@ -606,19 +606,19 @@ public class OracleSqlAstTranslator<T extends JdbcOperation> extends SqlAstTrans
 				separator = COMMA_SEPARATOR_CHAR;
 			}
 			appendSql( ")=" );
-			assignedValue.accept( this );
+			renderAssignmentValue( assignment.getAssignable(), null, assignedValue );
 		}
 		else if ( assignedValue instanceof SqlTupleContainer sqlTupleContainer ) {
 			final List<? extends Expression> expressions =
 					sqlTupleContainer.getSqlTuple().getExpressions();
 			columnReferences.get( 0 ).appendColumnForWrite( this, null );
 			appendSql( '=' );
-			expressions.get( 0 ).accept( this );
+			renderAssignmentValue( assignment.getAssignable(), columnReferences.get( 0 ), expressions.get( 0 ) );
 			for ( int i = 1; i < columnReferences.size(); i++ ) {
 				appendSql( ',' );
 				columnReferences.get( i ).appendColumnForWrite( this, null );
 				appendSql( '=' );
-				expressions.get( i ).accept( this );
+				renderAssignmentValue( assignment.getAssignable(), columnReferences.get( i ), expressions.get( i ) );
 			}
 		}
 		else {

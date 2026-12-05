@@ -49,7 +49,7 @@ public final class StandardTemporaryTableExporter implements TemporaryTableExpor
 
 		for ( TemporaryTableColumnDescriptor column : temporaryTable.getColumnsForExport() ) {
 			buffer.append( column.getColumnName() );
-			final int sqlTypeCode = column.getJdbcMapping().getJdbcType().getDdlTypeCode();
+			final int sqlTypeCode = column.getSqlTypeCode();
 			final String databaseTypeName = column.getSqlTypeDefinition();
 
 			final String columnAnnotation = temporaryTableStrategy.getCreateTemporaryTableColumnAnnotation( sqlTypeCode );

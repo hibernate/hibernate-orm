@@ -52,6 +52,9 @@ public abstract class AbstractJdbcMutation implements JdbcMutationOperation {
 
 		this.jdbcValueDescriptors = arrayList( this.parameterBinders.size() );
 		for ( int i = 0; i < this.parameterBinders.size(); i++ ) {
+			if ( this.parameterBinders.get( i ).isSessionBound() ) {
+				continue;
+			}
 			final var parameterDescriptor =
 					new JdbcValueDescriptorImpl( this.parameterBinders.get( i ),
 							expectation.getNumberOfParametersUsed() + i + 1 );

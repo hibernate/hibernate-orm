@@ -21,6 +21,7 @@ import org.hibernate.metamodel.mapping.BasicValuedModelPart;
 import org.hibernate.metamodel.mapping.EntityIdentifierMapping;
 import org.hibernate.metamodel.mapping.EntityMappingType;
 import org.hibernate.metamodel.mapping.ForeignKeyDescriptor;
+import org.hibernate.metamodel.mapping.ColumnValueTransformer;
 import org.hibernate.metamodel.mapping.JdbcMapping;
 import org.hibernate.metamodel.mapping.ManagedMappingType;
 import org.hibernate.metamodel.mapping.MappingType;
@@ -665,6 +666,11 @@ public class SimpleForeignKeyDescriptor implements ForeignKeyDescriptor, BasicVa
 	@Override
 	public @Nullable String getCustomReadExpression() {
 		return keySide.getModelPart().getCustomReadExpression();
+	}
+
+	@Override
+	public @Nullable ColumnValueTransformer getValueTransformer() {
+		return keySide.getModelPart().getValueTransformer();
 	}
 
 	@Override

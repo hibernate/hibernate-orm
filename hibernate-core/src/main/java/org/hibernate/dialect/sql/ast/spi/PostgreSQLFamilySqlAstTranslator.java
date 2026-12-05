@@ -133,8 +133,7 @@ public abstract class PostgreSQLFamilySqlAstTranslator<T extends JdbcOperation> 
 						if ( renderTenantRestriction( optimisticLockBinding, optionalTableUpdate.getTableName() ) ) {
 							continue;
 						}
-						optimisticLockBinding.getColumnReference()
-								.appendReadExpression( this, optionalTableUpdate.getTableName() );
+						renderColumnRead( optimisticLockBinding.getColumnReference(), optionalTableUpdate.getTableName() );
 						appendSql( "=" );
 						optimisticLockBinding.getValueExpression().accept( this );
 						whereSeparator = " and ";

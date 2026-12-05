@@ -9,7 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-import jakarta.annotation.Nonnull;
+import org.hibernate.HibernateException;
 import org.hibernate.MappingException;
 import org.hibernate.annotations.Audited;
 import org.hibernate.annotations.Changelog;
@@ -45,6 +45,7 @@ import org.hibernate.sql.results.graph.FetchParent;
 import org.hibernate.sql.results.graph.Fetchable;
 import org.hibernate.temporal.spi.ChangesetCoordinator;
 
+import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 
 import static org.hibernate.annotations.Audited.Table.DEFAULT_CHANGESET_ID_COLUMN_NAME;
@@ -71,9 +72,9 @@ public final class AuditHelper {
 
 	static void bindAuditTable(
 			@Nullable Audited.Table auditTable,
-			RootClass rootClass,
-			ClassDetails classDetails,
-			MetadataBuildingContext context) {
+			@Nonnull RootClass rootClass,
+			@Nonnull ClassDetails classDetails,
+			@Nonnull MetadataBuildingContext context) {
 		bindAuditTable( auditTable, null, rootClass, context );
 		bindSecondaryAuditTables( auditTable, rootClass, classDetails, context );
 		bindSubclassAuditTables( auditTable, rootClass, context );
@@ -82,16 +83,16 @@ public final class AuditHelper {
 	static void bindAuditTable(
 			@Nullable Audited.Table auditTable,
 			@Nullable Audited.CollectionTable collectionAuditTable,
-			Collection collection,
-			MetadataBuildingContext context) {
+			@Nonnull Collection collection,
+			@Nonnull MetadataBuildingContext context) {
 		bindAuditTable( auditTable, collectionAuditTable, (Stateful) collection, context );
 	}
 
 	private static void bindAuditTable(
 			@Nullable Audited.Table auditTable,
 			@Nullable Audited.CollectionTable collectionAuditTable,
-			Stateful auditable,
-			MetadataBuildingContext context) {
+			@Nonnull Stateful auditable,
+			@Nonnull MetadataBuildingContext context) {
 		final var collector = context.getMetadataCollector();
 		final var table = auditable.getMainTable();
 		final String explicitAuditTableName =
@@ -175,9 +176,9 @@ public final class AuditHelper {
 
 	private static void bindSecondaryAuditTables(
 			@Nullable Audited.Table auditTable,
-			RootClass rootClass,
-			ClassDetails classDetails,
-			MetadataBuildingContext context) {
+			@Nonnull RootClass rootClass,
+			@Nonnull ClassDetails classDetails,
+			@Nonnull MetadataBuildingContext context) {
 		final String csIdColumnName;
 		final String auditSchema;
 		final String auditCatalog;
@@ -220,8 +221,8 @@ public final class AuditHelper {
 
 	private static void bindSubclassAuditTables(
 			@Nullable Audited.Table auditTable,
-			RootClass rootClass,
-			MetadataBuildingContext context) {
+			@Nonnull RootClass rootClass,
+			@Nonnull MetadataBuildingContext context) {
 		final String csIdColumnName;
 		final String modTypeColumnName;
 		if ( auditTable != null ) {
@@ -249,11 +250,11 @@ public final class AuditHelper {
 	 * then recurse into their children.
 	 */
 	private static void bindSubclassAuditTables(
-			PersistentClass parent,
+			@Nonnull PersistentClass parent,
 			@Nullable Audited.Table auditTable,
-			String csIdColumnName,
-			String modTypeColumnName,
-			MetadataBuildingContext context) {
+			@Nonnull String csIdColumnName,
+			@Nonnull String modTypeColumnName,
+			@Nonnull MetadataBuildingContext context) {
 		final var modelsContext = context.getBootstrapContext().getModelsContext();
 		for ( var subclass : parent.getDirectSubclasses() ) {
 			if ( subclass instanceof TableOwner ) {
@@ -297,8 +298,10 @@ public final class AuditHelper {
 	}
 
 	static void enableAudit(
-			Stateful model, Table auditTable,
-			Column changesetIdColumn, Column modificationTypeColumn) {
+			@Nonnull Stateful model,
+			@Nonnull Table auditTable,
+			@Nonnull Column changesetIdColumn,
+			@Nonnull Column modificationTypeColumn) {
 		model.setAuxiliaryTable( auditTable );
 		model.addAuxiliaryColumn( CHANGESET_ID, changesetIdColumn );
 		model.addAuxiliaryColumn( MODIFICATION_TYPE, modificationTypeColumn );
@@ -315,10 +318,10 @@ public final class AuditHelper {
 	 */
 	static void bindOneToManyAuditTable(
 			@Nullable Audited.Table auditTable,
-			Collection collection,
-			String referencedEntityName,
+			@Nonnull Collection collection,
+			@Nonnull String referencedEntityName,
 			@Nullable Audited.CollectionTable collectionAuditTable,
-			MetadataBuildingContext context) {
+			@Nonnull MetadataBuildingContext context) {
 		final var collector = context.getMetadataCollector();
 		final var ownerTable = collection.getOwner().getTable();
 
@@ -401,7 +404,8 @@ public final class AuditHelper {
 	 * an order column or map key columns, but not a map key which is an attribute of
 	 * the element.
 	 */
-	public static List<Column> writtenIndexColumns(Collection collection) {
+	@Nonnull
+	public static List<Column> writtenIndexColumns(@Nonnull Collection collection) {
 		final List<Column> columns = new ArrayList<>();
 		if ( collection instanceof IndexedCollection indexedCollection
 				&& !indexedCollection.hasMapKeyProperty() ) {
@@ -420,9 +424,9 @@ public final class AuditHelper {
 
 	@Nonnull
 	private static String auditTableName(
-			Collection collection,
+			@Nonnull Collection collection,
 			@Nullable Audited.CollectionTable collectionAuditTable,
-			PersistentClass referencedEntity) {
+			@Nonnull PersistentClass referencedEntity) {
 		if ( collectionAuditTable != null && !isBlank( collectionAuditTable.name() ) ) {
 			return collectionAuditTable.name();
 		}
@@ -434,10 +438,10 @@ public final class AuditHelper {
 	}
 
 	static void bindChangelog(
-			Changelog changelog,
-			RootClass rootClass,
-			ClassDetails classDetails,
-			MetadataBuildingContext context) {
+			@Nonnull Changelog changelog,
+			@Nonnull RootClass rootClass,
+			@Nonnull ClassDetails classDetails,
+			@Nonnull MetadataBuildingContext context) {
 		final var modelsContext = context.getBootstrapContext().getModelsContext();
 
 		// note : @Changelog currently requires @Entity as well
@@ -543,11 +547,12 @@ public final class AuditHelper {
 	 * Check if a member has the given annotation. If found, validate no
 	 * duplicate and return the member; otherwise return the existing value.
 	 */
+	@Nullable
 	private static MemberDetails checkAnnotation(
-			MemberDetails member,
+			@Nonnull MemberDetails member,
 			@Nullable MemberDetails existing,
-			Class<? extends Annotation> annotationType,
-			ClassDetails classDetails) {
+			@Nonnull Class<? extends Annotation> annotationType,
+			@Nonnull ClassDetails classDetails) {
 		if ( member.hasDirectAnnotationUsage( annotationType ) ) {
 			if ( existing != null ) {
 				throw new MappingException(
@@ -567,17 +572,17 @@ public final class AuditHelper {
 	 * and add a unique constraint on non-ID {@code @ChangesetId}.
 	 */
 	private static void validateChangelog(
-			String entityName,
-			String revNumberName,
-			String revTimestampName,
-			MetadataBuildingContext context) {
-		final var entityBinding = context.getMetadataCollector().getEntityBinding( entityName );
+			@Nonnull String entityName,
+			@Nonnull String revNumberName,
+			@Nonnull String revTimestampName,
+			@Nonnull MetadataBuildingContext context) {
+		final var entityBinding =
+				context.getMetadataCollector()
+						.getEntityBinding( entityName );
 		if ( entityBinding != null ) {
-			final var revNumberProperty = requireBasicProperty(
-					entityBinding,
-					revNumberName,
-					"@Changelog.ChangesetId"
-			);
+			final var revNumberProperty =
+					requireBasicProperty( entityBinding, revNumberName,
+							"@Changelog.ChangesetId" );
 			requireBasicProperty( entityBinding, revTimestampName, "@Changelog.Timestamp" );
 			// Add unique constraint on non-ID @ChangesetId
 			if ( revNumberProperty != entityBinding.getIdentifierProperty() ) {
@@ -591,10 +596,11 @@ public final class AuditHelper {
 	/**
 	 * Validate that a named property exists and is mapped as a {@link BasicValue}.
 	 */
+	@Nonnull
 	private static Property requireBasicProperty(
-			PersistentClass entityBinding,
-			String propertyName,
-			String annotationName) {
+			@Nonnull PersistentClass entityBinding,
+			@Nonnull String propertyName,
+			@Nonnull String annotationName) {
 		final Property property;
 		try {
 			property = entityBinding.getProperty( propertyName );
@@ -620,18 +626,20 @@ public final class AuditHelper {
 	 * add the REV column, create the composite PK, and add the
 	 * REV -> REVINFO FK (if a changelog entity is configured).
 	 */
+	@Nonnull
 	private static Table createAuditTable(
-			Table sourceTable,
-			String csIdColumnName,
-			Set<String> excludedColumns,
+			@Nonnull Table sourceTable,
+			@Nonnull String csIdColumnName,
+			@Nonnull Set<String> excludedColumns,
 			@Nullable String schemaOverride,
 			@Nullable String catalogOverride,
 			@Nullable String customAuditTableName,
-			MetadataBuildingContext context) {
+			@Nonnull MetadataBuildingContext context) {
 		final var collector = context.getMetadataCollector();
-		final String auditTableName = customAuditTableName != null
-				? customAuditTableName
-				: collector.getLogicalTableName( sourceTable ) + DEFAULT_TABLE_SUFFIX;
+		final String auditTableName =
+				customAuditTableName != null
+						? customAuditTableName
+						: collector.getLogicalTableName( sourceTable ) + DEFAULT_TABLE_SUFFIX;
 		final var auditTable = collector.addTable(
 				schemaOverride != null ? schemaOverride : sourceTable.getSchema(),
 				catalogOverride != null ? catalogOverride : sourceTable.getCatalog(),
@@ -650,9 +658,9 @@ public final class AuditHelper {
 	}
 
 	private static void createAuditPrimaryKey(
-			Table auditTable,
-			Column changesetIdColumn,
-			Iterable<Column> sourceKeyColumns) {
+			@Nonnull Table auditTable,
+			@Nonnull Column changesetIdColumn,
+			@Nonnull Iterable<Column> sourceKeyColumns) {
 		final var pk = new PrimaryKey( auditTable );
 		pk.addColumn( changesetIdColumn );
 		for ( var sourceCol : sourceKeyColumns ) {
@@ -661,13 +669,17 @@ public final class AuditHelper {
 		auditTable.setPrimaryKey( pk );
 	}
 
-	private static Class<?> getChangesetIdType(MetadataBuildingContext context) {
+	@Nonnull
+	private static Class<?> getChangesetIdType(@Nonnull MetadataBuildingContext context) {
 		return context.getBootstrapContext().getServiceRegistry()
 				.requireService( ChangesetCoordinator.class )
 				.getIdentifierType();
 	}
 
-	private static void copyTableColumns(Table sourceTable, Table targetTable, Set<String> excludedColumns) {
+	private static void copyTableColumns(
+			@Nonnull Table sourceTable,
+			@Nonnull Table targetTable,
+			@Nonnull Set<String> excludedColumns) {
 		for ( var column : sourceTable.getColumns() ) {
 			if ( !excludedColumns.contains( column.getCanonicalName() ) ) {
 				copyColumnRemovingUnique( column, targetTable );
@@ -683,14 +695,15 @@ public final class AuditHelper {
 		}
 	}
 
-	private static Column copyColumnRemovingUnique(Column sourceColumn, Table auditTable) {
+	@Nonnull
+	private static Column copyColumnRemovingUnique(@Nonnull Column sourceColumn, @Nonnull Table auditTable) {
 		final var auditColumn = copyColumn( auditTable, sourceColumn );
 		removeUniqueConstraint( auditColumn );
 		return auditColumn;
 	}
 
 	@Nonnull
-	private static Column copyColumn(Table targetTable, Column column) {
+	private static Column copyColumn(@Nonnull Table targetTable, @Nonnull Column column) {
 		final var targetColumn = targetTable.getColumn( column );
 		if ( targetColumn == null ) {
 			final var columnCopy = column.clone();
@@ -704,18 +717,19 @@ public final class AuditHelper {
 		}
 	}
 
-	private static void removeUniqueConstraint(Column column) {
+	private static void removeUniqueConstraint(@Nonnull Column column) {
 		// Audit tables must not inherit unique constraints from the source,
 		// since the same value can appear at different revisions
 		column.setUnique( false );
 		column.setUniqueKeyName( null );
 	}
 
+	@Nonnull
 	private static Column createAuditColumn(
-			String columnName,
-			Class<?> javaType,
-			Table table,
-			MetadataBuildingContext context) {
+			@Nonnull String columnName,
+			@Nonnull Class<?> javaType,
+			@Nonnull Table table,
+			@Nonnull MetadataBuildingContext context) {
 		final var column = new Column();
 		column.setNullable( false );
 		final var value = javaType == Instant.class
@@ -730,7 +744,11 @@ public final class AuditHelper {
 		return column;
 	}
 
-	private static BasicValue createTimestampValue(Column column, Table table, MetadataBuildingContext context) {
+	@Nonnull
+	private static BasicValue createTimestampValue(
+			@Nonnull Column column,
+			@Nonnull Table table,
+			@Nonnull MetadataBuildingContext context) {
 		final var key = getChangelogKey( context );
 		if ( key != null ) {
 			final var keyColumn = key.getColumns().get( 0 );
@@ -751,10 +769,10 @@ public final class AuditHelper {
 	}
 
 	private static void setColumnName(
-			String name,
-			Column column,
-			Database database,
-			PhysicalNamingStrategy physicalNamingStrategy) {
+			@Nonnull String name,
+			@Nonnull Column column,
+			@Nonnull Database database,
+			@Nonnull PhysicalNamingStrategy physicalNamingStrategy) {
 		final Identifier physicalColumnName =
 				physicalNamingStrategy.toPhysicalColumnName(
 						database.toIdentifier( name ),
@@ -763,15 +781,15 @@ public final class AuditHelper {
 		column.setName( physicalColumnName.render( database.getDialect() ) );
 	}
 
-	private static boolean isValidityStrategy(MetadataBuildingContext context) {
+	private static boolean isValidityStrategy(@Nonnull MetadataBuildingContext context) {
 		return context.getAuditStrategy() == VALIDITY;
 	}
 
 	private static void addTransactionEndColumns(
 			@Nullable Audited.Table auditTableAnnotation,
-			AuxiliaryTableHolder holder,
-			Table auditTable,
-			MetadataBuildingContext context) {
+			@Nonnull AuxiliaryTableHolder holder,
+			@Nonnull Table auditTable,
+			@Nonnull MetadataBuildingContext context) {
 		if ( isValidityStrategy( context ) ) {
 			final var revEndColumn =
 					createAuditColumn(
@@ -792,9 +810,9 @@ public final class AuditHelper {
 	 * is configured.
 	 */
 	private static void createChangesetForeignKey(
-			Table auditTable,
-			Column revColumn,
-			MetadataBuildingContext context) {
+			@Nonnull Table auditTable,
+			@Nonnull Column revColumn,
+			@Nonnull MetadataBuildingContext context) {
 		final var key = getChangelogKey( context );
 		if ( key != null ) {
 			final var changelog = key.getPersistentClass();
@@ -812,9 +830,9 @@ public final class AuditHelper {
 	 * {@code @SecondaryTable} (secondary_aud -> primary_aud).
 	 */
 	private static void createAuditTableForeignKey(
-			Table sourceAuditTable,
-			String rootEntityName,
-			Table referencedAuditTable) {
+			@Nonnull Table sourceAuditTable,
+			@Nonnull String rootEntityName,
+			@Nonnull Table referencedAuditTable) {
 		final var fk = sourceAuditTable.createForeignKey(
 				null,
 				new ArrayList<>( sourceAuditTable.getPrimaryKey().getColumns() ),
@@ -825,16 +843,34 @@ public final class AuditHelper {
 		fk.setReferencedTable( referencedAuditTable );
 	}
 
-	private static @Nullable Property getChangelogKey(MetadataBuildingContext context) {
-		final var supplier = ChangelogSupplier.resolve( context.getBootstrapContext().getServiceRegistry() );
-		return supplier == null ? null : requireBasicProperty(
-				context.getMetadataCollector().getEntityBinding( supplier.getChangelogClass().getName() ),
-				supplier.getChangesetIdProperty(),
-				"@Changelog.ChangesetId"
-		);
+	private static @Nullable Property getChangelogKey(@Nonnull MetadataBuildingContext context) {
+		final var supplier =
+				ChangelogSupplier.resolve( context.getBootstrapContext().getServiceRegistry() );
+		return supplier == null
+				? null
+				: requireBasicProperty(
+						getEntityBinding( context, supplier ),
+						supplier.getChangesetIdProperty(),
+						"@Changelog.ChangesetId"
+				);
 	}
 
-	private static Set<String> resolveExcludedColumns(Iterable<Property> properties) {
+	@Nonnull
+	private static PersistentClass getEntityBinding(
+			@Nonnull MetadataBuildingContext context,
+			@Nonnull ChangelogSupplier<?> supplier) {
+		final String entityName = supplier.getChangelogClass().getName();
+		final var binding =
+				context.getMetadataCollector()
+						.getEntityBinding( entityName );
+		if ( binding == null ) {
+			throw new HibernateException( "No changelog entity: " + entityName );
+		}
+		return binding;
+	}
+
+	@Nonnull
+	private static Set<String> resolveExcludedColumns(@Nonnull Iterable<Property> properties) {
 		final Set<String> excluded = new HashSet<>();
 		for ( var property : properties ) {
 			if ( property.isAuditedExcluded() || property instanceof Backref ) {
@@ -846,7 +882,8 @@ public final class AuditHelper {
 		return excluded;
 	}
 
-	private static Set<String> resolveExcludedColumns(RootClass rootClass) {
+	@Nonnull
+	private static Set<String> resolveExcludedColumns(@Nonnull RootClass rootClass) {
 		final Set<String> excluded = new HashSet<>();
 		final Set<String> mappedColumns = new HashSet<>();
 		// Identifier columns
@@ -874,9 +911,9 @@ public final class AuditHelper {
 	}
 
 	private static void collectPropertyColumns(
-			PersistentClass persistentClass,
-			Set<String> mappedColumns,
-			Set<String> excluded) {
+			@Nonnull PersistentClass persistentClass,
+			@Nonnull Set<String> mappedColumns,
+			@Nonnull Set<String> excluded) {
 		for ( var property : persistentClass.getProperties() ) {
 			if ( property.isAuditedExcluded() || property instanceof Backref ) {
 				for ( var column : property.getColumns() ) {
@@ -900,7 +937,9 @@ public final class AuditHelper {
 	 * (the common case for non-audit queries).
 	 */
 	public static boolean isFetchableAuditExcluded(
-			FetchParent fetchParent, Fetchable fetchable, SqlAstCreationState creationState) {
+			@Nonnull FetchParent fetchParent,
+			@Nonnull Fetchable fetchable,
+			@Nonnull SqlAstCreationState creationState) {
 		final var influencers = creationState.getLoadQueryInfluencers();
 		if ( influencers.getTemporalIdentifier() == null ) {
 			return false;
@@ -919,7 +958,8 @@ public final class AuditHelper {
 		return false;
 	}
 
-	public static AuditStrategy determineAuditStrategy(Map<String, Object> configurationSettings) {
+	@Nonnull
+	public static AuditStrategy determineAuditStrategy(@Nonnull Map<String, Object> configurationSettings) {
 		final Object setting = configurationSettings.get( AUDIT_STRATEGY );
 		if ( setting instanceof AuditStrategy auditStrategy ) {
 			return auditStrategy;

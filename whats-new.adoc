@@ -104,5 +104,7 @@ String nationalId;
 
 The key is a Base64-encoded random 32-byte key specified using `hibernate.encryption.key`, and is always passed to the database as a JDBC parameter.
 
-This is currently supported on PostgreSQL with `pgcrypto`, MySQL, MariaDB 11.2+, and SQL Server 2017+.
+An attribute annotated `@Encrypted(indexColumn = "...")` also has a blind index, an HMAC of its value, which equality predicates, natural ids, and unique constraints use instead of decrypting every row.
+
+This is currently supported on PostgreSQL with `pgcrypto`, MySQL, MariaDB 11.2+, Oracle, and SQL Server 2017+.
 See the link:{userGuideBase}#mapping-column-encrypted[user guide] for database setup, limitations, and security considerations.

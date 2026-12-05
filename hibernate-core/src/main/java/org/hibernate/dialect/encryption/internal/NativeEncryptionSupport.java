@@ -4,6 +4,8 @@ import java.util.List;
 
 import org.hibernate.dialect.encryption.spi.EncryptionSupport;
 
+import static org.hibernate.dialect.encryption.spi.EncryptionSupport.KeyMaterial.INDEX_INNER_KEY;
+import static org.hibernate.dialect.encryption.spi.EncryptionSupport.KeyMaterial.INDEX_OUTER_KEY;
 import static org.hibernate.dialect.encryption.spi.EncryptionSupport.KeyMaterial.KEY;
 import static org.hibernate.dialect.encryption.spi.EncryptionSupport.KeyMaterial.MAC_INNER_KEY;
 import static org.hibernate.dialect.encryption.spi.EncryptionSupport.KeyMaterial.MAC_KEY;
@@ -27,6 +29,11 @@ import static org.hibernate.type.SqlTypes.VARBINARY;
 /// would need. Decryption fails with the same error when either the padding or the
 /// MAC is invalid, including when the key is wrong, so that a reader cannot tell
 /// which check failed, as a padding oracle would require.
+///
+/// The [blind index][org.hibernate.annotations.Encrypted#indexColumn] of a
+/// value is the HMAC-SHA256 of its bytes, keyed by the [index key][KeyMaterial#INDEX_KEY]
+/// of the column. The bytes of a string are its UTF-8 encoding, except on SQL Server,
+/// whose `NVARCHAR` is UTF-16LE.
 public enum NativeEncryptionSupport implements EncryptionSupport {
 	POSTGRESQL {
 		@Override
@@ -39,6 +46,11 @@ public enum NativeEncryptionSupport implements EncryptionSupport {
 		@Override
 		public String decryptPattern(boolean binary) {
 			return (binary ? "pgp_sym_decrypt_bytea" : "pgp_sym_decrypt") + "(?1,cast(?2 as text))";
+		}
+
+		@Override
+		public String indexPattern(boolean binary) {
+			return "hmac(" + (binary ? "?1" : "convert_to(?1,'UTF8')") + ",?2,'sha256')";
 		}
 	},
 	MYSQL {
@@ -56,6 +68,16 @@ public enum NativeEncryptionSupport implements EncryptionSupport {
 		@Override
 		public List<KeyMaterial> getKeyMaterial() {
 			return List.of( KEY, MAC_INNER_KEY, MAC_OUTER_KEY );
+		}
+
+		@Override
+		public String indexPattern(boolean binary) {
+			return aesIndexPattern( binary );
+		}
+
+		@Override
+		public List<KeyMaterial> getIndexKeyMaterial() {
+			return List.of( INDEX_INNER_KEY, INDEX_OUTER_KEY );
 		}
 	},
 	MARIADB {
@@ -76,6 +98,16 @@ public enum NativeEncryptionSupport implements EncryptionSupport {
 		@Override
 		public List<KeyMaterial> getKeyMaterial() {
 			return List.of( KEY, MAC_INNER_KEY, MAC_OUTER_KEY );
+		}
+
+		@Override
+		public String indexPattern(boolean binary) {
+			return aesIndexPattern( binary );
+		}
+
+		@Override
+		public List<KeyMaterial> getIndexKeyMaterial() {
+			return List.of( INDEX_INNER_KEY, INDEX_OUTER_KEY );
 		}
 	},
 	ORACLE {
@@ -113,6 +145,12 @@ public enum NativeEncryptionSupport implements EncryptionSupport {
 		public List<KeyMaterial> getKeyMaterial() {
 			return List.of( KEY, MAC_KEY );
 		}
+
+		@Override
+		public String indexPattern(boolean binary) {
+			final String value = binary ? "?1" : "utl_i18n.string_to_raw(?1,'AL32UTF8')";
+			return "case when ?1 is null then null else dbms_crypto.mac(" + value + ",3,?2) end";
+		}
 	},
 	SQL_SERVER {
 		@Override
@@ -130,6 +168,18 @@ public enum NativeEncryptionSupport implements EncryptionSupport {
 			final String decrypted = "substring(decryptbypassphrase(cast(?2 as nvarchar(44)),?1),17,8000)";
 			return binary ? decrypted : "convert(nvarchar(max)," + decrypted + ")";
 		}
+
+		@Override
+		public String indexPattern(boolean binary) {
+			// HMAC-SHA256 computed from padded keys, since SQL Server has no HMAC function
+			final String value = binary ? "?1" : "convert(varbinary(max),cast(?1 as nvarchar(max)))";
+			return "hashbytes('SHA2_256',?3+hashbytes('SHA2_256',?2+" + value + "))";
+		}
+
+		@Override
+		public List<KeyMaterial> getIndexKeyMaterial() {
+			return List.of( INDEX_INNER_KEY, INDEX_OUTER_KEY );
+		}
 	};
 
 	// ENCRYPT_AES256 (8) + CHAIN_CBC (256) + PAD_PKCS5 (4096)
@@ -142,12 +192,24 @@ public enum NativeEncryptionSupport implements EncryptionSupport {
 	}
 
 	/// HMAC-SHA256 computed from padded keys, since MySQL and MariaDB have no HMAC function
+	private static String hmac(String value, String innerKey, String outerKey) {
+		return "unhex(sha2(concat(" + outerKey + ",unhex(sha2(concat(" + innerKey + "," + value + "),256))),256))";
+	}
+
 	private static String aesMac(String value) {
-		return "unhex(sha2(concat(?4,unhex(sha2(concat(?3," + value + "),256))),256))";
+		return hmac( value, "?3", "?4" );
+	}
+
+	private static String aesValue(boolean binary) {
+		return "cast(" + (binary ? "?1" : "convert(?1 using utf8mb4)") + " as binary)";
+	}
+
+	private static String aesIndexPattern(boolean binary) {
+		return hmac( aesValue( binary ), "?2", "?3" );
 	}
 
 	private static String aesEncryptPattern(boolean binary, String modeArgument) {
-		final String value = "cast(" + (binary ? "?1" : "convert(?1 using utf8mb4)") + " as binary)";
+		final String value = aesValue( binary );
 		return "aes_encrypt(concat(random_bytes(16)," + value + "," + aesMac( value ) + "),"
 				+ "?2,unhex(repeat('00',16))" + modeArgument + ")";
 	}

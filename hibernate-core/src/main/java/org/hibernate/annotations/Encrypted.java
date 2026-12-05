@@ -37,7 +37,8 @@ import static java.lang.annotation.RetentionPolicy.RUNTIME;
  * <p>
  * Encryption applies to database storage, not to entity state, caches,
  * application logs, or native SQL. Transport encryption is still necessary.
- * Encrypted attributes must not be identifiers, versions, or natural ids.
+ * Encrypted attributes must not be identifiers or versions, and may be unique
+ * or natural ids only if they have an {@linkplain #indexColumn index column}.
  *
  * @since 8.1
  */
@@ -46,4 +47,22 @@ import static java.lang.annotation.RetentionPolicy.RUNTIME;
 @Target({ FIELD, METHOD })
 @Retention(RUNTIME)
 public @interface Encrypted {
+	/**
+	 * The name of a column holding a <em>blind index</em> of the attribute,
+	 * an HMAC-SHA256 of the value with a key derived for the column holding the
+	 * ciphertext. If specified, the attribute may be compared for equality
+	 * without decrypting every row: an equality or {@code in} predicate compares
+	 * the blind index instead of the decrypted value, and so may use a database
+	 * index.
+	 * <p>
+	 * The blind index reveals which rows hold equal values, and how often each
+	 * value occurs, to anyone who can read the table, and should therefore be
+	 * used only for attributes whose values are mostly distinct, such as
+	 * identifiers or email addresses. Comparison is exact: the database collation
+	 * does not apply. An attribute with a blind index may be
+	 * {@linkplain jakarta.persistence.Column#unique unique} or a
+	 * {@linkplain NaturalId natural id}, in which case the unique constraint
+	 * applies to the blind index.
+	 */
+	String indexColumn() default "";
 }

@@ -2,6 +2,7 @@ package org.hibernate.orm.test.mapping.encrypted;
 
 import java.util.Set;
 
+import jakarta.persistence.Column;
 import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Embeddable;
 import jakarta.persistence.Entity;
@@ -11,7 +12,9 @@ import org.hibernate.MappingException;
 import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.Encrypted;
 import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.annotations.NaturalId;
 import org.hibernate.boot.MetadataSources;
+import org.hibernate.boot.model.naming.Identifier;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.hibernate.boot.spi.MetadataBuilderImplementor;
 import org.hibernate.cfg.AvailableSettings;
@@ -197,6 +200,61 @@ class EncryptedMappingTest {
 		int id;
 		@JdbcTypeCode(SqlTypes.JSON)
 		Address address;
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void blindIndexStorage() {
+		try ( var registry = builder().build() ) {
+			final var metadata = new MetadataSources( registry )
+					.addAnnotatedClass( EncryptedBlindIndexTest.Account.class ).buildMetadata();
+			final var table = metadata.getEntityBinding( EncryptedBlindIndexTest.Account.class.getName() ).getTable();
+			final var email = table.getColumn( Identifier.toIdentifier( "email" ) );
+			final var emailIndex = table.getColumn( Identifier.toIdentifier( "email_hmac" ) );
+			assertThat( emailIndex.getSqlTypeCode() ).isEqualTo( SqlTypes.VARBINARY );
+			assertThat( emailIndex.getSqlType() ).isEqualTo( "bytea" );
+			// the unique constraint applies to the blind index
+			assertThat( email.isUnique() ).isFalse();
+			assertThat( emailIndex.isUnique() ).isTrue();
+			final var number = table.getColumn( Identifier.toIdentifier( "account_number" ) );
+			final var numberIndex = table.getColumn( Identifier.toIdentifier( "account_number_hmac" ) );
+			assertThat( table.getUniqueKeys().values() )
+					.anySatisfy( key -> assertThat( key.getColumns() ).containsExactly( numberIndex ) )
+					.noneSatisfy( key -> assertThat( key.getColumns() ).contains( number ) );
+			final var tokenIndex = table.getColumn( Identifier.toIdentifier( "token_lookup" ) );
+			assertThat( table.getIndexes().values() )
+					.anySatisfy( index -> assertThat( index.getSelectables() ).containsExactly( tokenIndex ) );
+			assertThat( table.getColumn( Identifier.toIdentifier( "note_hmac" ) ) ).isNull();
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void requiresIndexColumn() {
+		for ( var entity : new Class<?>[] { UniqueSecret.class, NaturalIdSecret.class } ) {
+			try ( var registry = builder().build() ) {
+				assertThatThrownBy( () -> new MetadataSources( registry ).addAnnotatedClass( entity ).buildMetadata() )
+						.isInstanceOf( MappingException.class ).hasStackTraceContaining( "must have an index column" );
+			}
+		}
+	}
+
+	@Entity
+	static class UniqueSecret {
+		@Id
+		int id;
+		@Encrypted
+		@Column(unique = true)
+		String secret;
+	}
+
+	@Entity
+	static class NaturalIdSecret {
+		@Id
+		int id;
+		@Encrypted
+		@NaturalId
+		String secret;
 	}
 
 	@Test

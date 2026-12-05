@@ -840,6 +840,9 @@ public final class AuditHelper {
 			if ( property.isAuditedExcluded() || property instanceof Backref ) {
 				for ( var column : property.getColumns() ) {
 					excluded.add( column.getCanonicalName() );
+					if ( column.getIndexColumn() != null ) {
+						excluded.add( column.getIndexColumn().getCanonicalName() );
+					}
 				}
 			}
 		}
@@ -878,14 +881,12 @@ public final class AuditHelper {
 			Set<String> mappedColumns,
 			Set<String> excluded) {
 		for ( var property : persistentClass.getProperties() ) {
-			if ( property.isAuditedExcluded() || property instanceof Backref ) {
-				for ( var column : property.getColumns() ) {
-					excluded.add( column.getCanonicalName() );
-				}
-			}
-			else {
-				for ( var column : property.getColumns() ) {
-					mappedColumns.add( column.getCanonicalName() );
+			final var target = property.isAuditedExcluded() || property instanceof Backref ? excluded : mappedColumns;
+			for ( var column : property.getColumns() ) {
+				target.add( column.getCanonicalName() );
+				// The blind index of an encrypted column is audited along with it
+				if ( column.getIndexColumn() != null ) {
+					target.add( column.getIndexColumn().getCanonicalName() );
 				}
 			}
 		}

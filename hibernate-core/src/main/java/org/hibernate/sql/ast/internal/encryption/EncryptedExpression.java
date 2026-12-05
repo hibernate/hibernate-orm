@@ -1,5 +1,8 @@
 package org.hibernate.sql.ast.internal.encryption;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.metamodel.mapping.JdbcMappingContainer;
 import org.hibernate.query.sqm.produce.function.internal.PatternRenderer;
@@ -8,18 +11,28 @@ import org.hibernate.sql.ast.spi.query.expression.SelfRenderingExpression;
 import org.hibernate.sql.ast.spi.translation.SqlAstTranslator;
 import org.hibernate.sql.spi.SqlAppender;
 
-/// An encryption or decryption function applied to a value, rendered from an
-/// [EncryptionSupport][org.hibernate.dialect.encryption.spi.EncryptionSupport]
+/// An encryption, decryption, or blind index function applied to a value,
+/// rendered from an [EncryptionSupport][org.hibernate.dialect.encryption.spi.EncryptionSupport]
 /// pattern, where `?1` is the value and `?2`, `?3`, and so on the key material.
-record EncryptedExpression(Expression value, PatternRenderer pattern, EncryptionTransformer transformer)
+record EncryptedExpression(
+		Expression value,
+		PatternRenderer pattern,
+		List<EncryptionTransformer.KeyValue> keyMaterial,
+		JdbcMappingContainer type)
 		implements SelfRenderingExpression {
 	@Override
 	public JdbcMappingContainer getExpressionType() {
-		return value.getExpressionType();
+		return type;
 	}
 
 	@Override
 	public void renderToSql(SqlAppender appender, SqlAstTranslator<?> walker, SessionFactoryImplementor factory) {
-		pattern.render( appender, transformer.arguments( value ), walker );
+		// Each occurrence of the pattern has its own key parameters
+		final List<Expression> arguments = new ArrayList<>( keyMaterial.size() + 1 );
+		arguments.add( value );
+		for ( var material : keyMaterial ) {
+			arguments.add( material.parameter() );
+		}
+		pattern.render( appender, arguments, walker );
 	}
 }

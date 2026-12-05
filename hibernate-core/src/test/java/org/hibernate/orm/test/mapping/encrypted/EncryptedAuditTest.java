@@ -85,6 +85,7 @@ class EncryptedAuditTest {
 			secret.data = SECOND_DATA;
 		} );
 		final byte[] currentText = storedText( scope, "select secret_text from encrypted_audited_secret" );
+		final byte[] currentIndex = storedText( scope, "select secret_text_hmac from encrypted_audited_secret" );
 		scope.inTransaction( session -> session.remove( session.find( AuditedSecret.class, 1 ) ) );
 
 		scope.inSession( session -> {
@@ -96,6 +97,11 @@ class EncryptedAuditTest {
 			// the rows are copies of the ciphertext, not encrypted again
 			assertThat( texts.get( 1 ) ).isEqualTo( currentText );
 			assertThat( texts.get( 2 ) ).isEqualTo( currentText );
+			// and so are the blind indexes
+			final List<byte[]> indexes = session.createNativeQuery(
+					"select secret_text_hmac from encrypted_audited_secret_log order by REV", byte[].class )
+					.getResultList();
+			assertThat( indexes.get( 2 ) ).isEqualTo( currentIndex );
 		} );
 
 		try ( var session = scope.getSessionFactory().withOptions().atChangeset( 1 ).open() ) {
@@ -126,7 +132,7 @@ class EncryptedAuditTest {
 	static class AuditedSecret {
 		@Id
 		int id;
-		@Encrypted
+		@Encrypted(indexColumn = "secret_text_hmac")
 		@Column(name = "secret_text")
 		String text;
 		@Encrypted

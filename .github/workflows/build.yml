@@ -129,10 +129,12 @@ jobs:
           restore-keys: |
             gradle-${{ runner.os }}-
 
+      # Integration tests are excluded too: the Maven plugin's integration tests depend on
+      # publishToMavenLocal, which would put Javadoc and jars on this job's critical path.
       - name: Run build script
         run: |
           read -ra common_gradle_args <<< "$COMMON_GRADLE_ARGS"
-          ./ci/build-github.sh "${common_gradle_args[@]}" -x test
+          ./ci/build-github.sh "${common_gradle_args[@]}" -x test -x integrationTest
         env:
           RDBMS: h2
           POPULATE_REMOTE_GRADLE_CACHE: ${{ github.event_name != 'pull_request' && github.repository == 'hibernate/hibernate-orm' && 'true' || 'false' }}

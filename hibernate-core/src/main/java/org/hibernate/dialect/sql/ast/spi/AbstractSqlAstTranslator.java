@@ -2358,13 +2358,13 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			final List<ColumnReference> columnReferences = assignment.getAssignable().getColumnReferences();
 			final Expression assignedValue = assignment.getAssignedValue();
 			if ( columnReferences.size() == 1 ) {
-				selectClause.addSqlSelection( new SqlSelectionImpl( assignedValue ) );
+				selectClause.addSqlSelection( new SqlSelectionImpl( transformWrite( columnReferences.get( 0 ), assignedValue ) ) );
 				columnNames.add( "c" + columnNames.size() );
 			}
 			else if ( assignedValue instanceof SqlTuple sqlTuple ) {
 				final List<? extends Expression> expressions = sqlTuple.getExpressions();
 				for ( int i = 0; i < columnReferences.size(); i++ ) {
-					selectClause.addSqlSelection( new SqlSelectionImpl( expressions.get( i ) ) );
+					selectClause.addSqlSelection( new SqlSelectionImpl( transformWrite( columnReferences.get( i ), expressions.get( i ) ) ) );
 					columnNames.add( "c" + columnNames.size() );
 				}
 			}
@@ -2506,17 +2506,21 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		for ( Assignment assignment : assignments ) {
 			final List<ColumnReference> columnReferences = assignment.getAssignable().getColumnReferences();
 			final Expression assignedValue = assignment.getAssignedValue();
+			// The view projects the stored value of the target column, and the
+			// transformed value assigned to it
 			if ( columnReferences.size() == 1 ) {
-				selectClause.addSqlSelection( new SqlSelectionImpl( columnReferences.get( 0 ) ) );
-				selectClause.addSqlSelection( new SqlSelectionImpl( assignedValue ) );
+				final var columnReference = columnReferences.get( 0 );
+				selectClause.addSqlSelection( new SqlSelectionImpl( columnReference.withoutValueTransformer() ) );
+				selectClause.addSqlSelection( new SqlSelectionImpl( transformWrite( columnReference, assignedValue ) ) );
 				columnNames.add( "c" + columnNames.size() );
 				columnNames.add( "c" + columnNames.size() );
 			}
 			else if ( assignedValue instanceof SqlTuple tuple ) {
 				final List<? extends Expression> expressions = tuple.getExpressions();
 				for ( int i = 0; i < columnReferences.size(); i++ ) {
-					selectClause.addSqlSelection( new SqlSelectionImpl( columnReferences.get( i ) ) );
-					selectClause.addSqlSelection( new SqlSelectionImpl( expressions.get( i ) ) );
+					final var columnReference = columnReferences.get( i );
+					selectClause.addSqlSelection( new SqlSelectionImpl( columnReference.withoutValueTransformer() ) );
+					selectClause.addSqlSelection( new SqlSelectionImpl( transformWrite( columnReference, expressions.get( i ) ) ) );
 					columnNames.add( "c" + columnNames.size() );
 					columnNames.add( "c" + columnNames.size() );
 				}

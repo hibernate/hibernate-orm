@@ -1,9 +1,13 @@
 package org.hibernate.orm.test.action.queue;
 
+import org.hibernate.dialect.MySQLDialect;
+import org.hibernate.dialect.SpannerDialect;
+import org.hibernate.dialect.SpannerPostgreSQLDialect;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
+import org.hibernate.testing.orm.junit.SkipForDialect;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -22,6 +26,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 /// The check constraint of `ParserJob` requires the quoted `"ref_id"` of `ParserJob.externalRef`, while the optional
 /// `ParserJob.file` is a key on the distinct quoted `"REF_ID"`: the insert cycle is still broken there.
 @JiraKey("HHH-21336")
+@SkipForDialect(dialectClass = MySQLDialect.class, matchSubTypes = true, reason = "Column names are case-insensitive")
+@SkipForDialect(dialectClass = SpannerDialect.class, reason = "Column names are case-insensitive")
+@SkipForDialect(dialectClass = SpannerPostgreSQLDialect.class, reason = "Column names are case-insensitive")
 @DomainModel(annotatedClasses = {
 		SingleTableRequiredKeyQuotedColumnInsertCycleTest.File.class,
 		SingleTableRequiredKeyQuotedColumnInsertCycleTest.Job.class,

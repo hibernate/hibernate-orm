@@ -619,7 +619,9 @@ Set `hibernate.type.temporal_preservation` to `true` to have Hibernate reject an
 which it cannot guarantee is stored correctly.
 In this mode Hibernate passes a `java.time` value directly to the JDBC driver where the Dialect reports that the driver supports it,
 and otherwise still converts it, but accepts the conversion only if the Dialect reports that it loses nothing.
-This strict mode is available for a limited set of databases and `java.time` types, which the User Guide lists.
+This strict mode is available for a limited set of databases, carriers and `java.time` domains, which the User Guide lists.
+Fractional seconds beyond the mapped column precision may still be rounded or truncated;
+this mode does not enforce nanosecond retention or canonicalize application state.
 The separate setting `hibernate.type.java_time_use_direct_jdbc` only asks for `java.time` values to be passed directly
 to the driver where supported, falling back to conversion otherwise, with no guarantee and no rejection.
 

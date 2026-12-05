@@ -114,13 +114,15 @@ public class CollectionTableGroup extends StandardTableGroup implements PluralTa
 				return indexReference;
 			}
 		}
-		if ( elementTableGroup != null ) {
+		// Virtual collection parts delegate table lookups back to this collection.
+		if ( elementTableGroup != null && !elementTableGroup.isVirtual() ) {
 			final var elementReference = elementTableGroup.getTableReference( navigablePath, tableExpression, resolve );
 			if ( elementReference != null ) {
 				return elementReference;
 			}
 		}
-		if ( indexTableGroup != null && ( navigablePath == null || indexTableGroup.getNavigablePath().isParent( navigablePath ) ) ) {
+		if ( indexTableGroup != null && !indexTableGroup.isVirtual()
+				&& ( navigablePath == null || indexTableGroup.getNavigablePath().isParent( navigablePath ) ) ) {
 			final TableReference indexTableReference = indexTableGroup.getTableReference(
 					navigablePath,
 					tableExpression,

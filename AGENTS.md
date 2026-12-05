@@ -5,9 +5,11 @@ to newly added or changed portions of code; avoid unrelated cleanup elsewhere.
 
 ## Git
 
-- Work on a dedicated feature branch; reuse the current branch if it is already
-  appropriate for the task. Never commit directly to `main` or maintenance
-  branches. Create new feature branches from the specified destination branch,
+- Read-only work does not require a feature branch or a branch switch.
+- For repository modifications, work on a dedicated feature branch; reuse the
+  current branch if it is already appropriate for the task. Never commit directly
+  to `main` or maintenance branches. Create new feature branches from the specified
+  destination branch,
   defaulting to `main`. For backports, branch from the destination maintenance
   branch.
 - When backporting or moving committed changes between branches, use
@@ -127,9 +129,11 @@ Rules that override or supplement the XML:
   proposed scope unless the user has already authorized it. This also applies
   to formatting tasks that trigger compilation. Account for compilation cost,
   especially for `hibernate-core` tests, when proposing the scope. Authorization
-  covers that scope for the current task, including necessary reruns. Ask again
-  before materially expanding it. If authorization is pending, report the
-  affected verification as incomplete. Formatting that does not trigger
+  covers that scope for the logical task, including necessary reruns and
+  continuations across chats. Carry the approved scope forward in handoffs; a new
+  chat alone does not require renewed authorization. Ask again before materially
+  expanding the scope. If authorization is pending, report the affected verification
+  as incomplete. Formatting that does not trigger
   compilation, including `spotlessApply` and `formatChecks`, does not require
   this authorization.
 - When requesting authorization, identify the compilation tasks, test selection,

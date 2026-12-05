@@ -38,9 +38,6 @@ import org.hibernate.sql.ast.spi.query.predicate.InSubQueryPredicate;
 import org.hibernate.sql.ast.spi.query.predicate.Predicate;
 import org.hibernate.sql.ast.spi.query.predicate.PredicateCollector;
 import org.hibernate.sql.ast.spi.query.select.QuerySpec;
-import org.hibernate.sql.exec.internal.JdbcParameterBindingImpl;
-import org.hibernate.sql.exec.internal.JdbcParameterBindingsImpl;
-import org.hibernate.sql.exec.internal.SqlTypedMappingJdbcParameter;
 import org.hibernate.sql.exec.spi.ExecutionContext;
 import org.hibernate.sql.exec.spi.JdbcOperationQueryMutation;
 import org.hibernate.sql.exec.spi.JdbcParameterBindings;
@@ -50,7 +47,6 @@ import org.jboss.logging.Logger;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -60,6 +56,7 @@ import static org.hibernate.query.sqm.internal.SqmJdbcExecutionContextAdapter.om
 import static org.hibernate.query.sqm.mutation.internal.SqmMutationStrategyHelper.visitCollectionTableDeletes;
 import static org.hibernate.query.sqm.mutation.internal.temptable.ExecuteWithTemporaryTableHelper.createIdTableSelectQuerySpec;
 import static org.hibernate.query.sqm.mutation.internal.temptable.ExecuteWithTemporaryTableHelper.createMatchingIdsIntoIdTableInsert;
+import static org.hibernate.query.sqm.mutation.internal.temptable.ExecuteWithTemporaryTableHelper.createSessionUidParameter;
 import static org.hibernate.query.sqm.mutation.internal.temptable.ExecuteWithTemporaryTableHelper.performAfterTemporaryTableUseActions;
 import static org.hibernate.query.sqm.mutation.internal.temptable.ExecuteWithTemporaryTableHelper.performBeforeTemporaryTableUseActions;
 import static org.hibernate.query.sqm.mutation.internal.temptable.ExecuteWithTemporaryTableHelper.saveIntoTemporaryTable;
@@ -103,11 +100,7 @@ public class TableBasedDeleteHandler
 
 		this.sessionUidAccess = sessionUidAccess;
 
-		final var sessionUidColumn = idTable.getSessionUidColumn();
-		this.sessionUidParameter =
-				sessionUidColumn == null
-						? null
-						: new SqlTypedMappingJdbcParameter( sessionUidColumn );
+		this.sessionUidParameter = createSessionUidParameter( idTable, sessionUidAccess );
 
 		final var converter = new MultiTableSqmMutationConverter(
 				getEntityDescriptor(),
@@ -185,15 +178,6 @@ public class TableBasedDeleteHandler
 				},
 				context.getSession()
 		);
-		if ( sessionUidParameter != null ) {
-			jdbcParameterBindings.addBinding(
-					sessionUidParameter,
-					new JdbcParameterBindingImpl(
-							idTable.getSessionUidColumn().getJdbcMapping(),
-							UUID.fromString( sessionUidAccess.apply( context.getSession() ) )
-					)
-			);
-		}
 
 		this.idTableInsert =
 				!needsIdTable
@@ -496,7 +480,7 @@ public class TableBasedDeleteHandler
 
 	@Override
 	public JdbcParameterBindings createJdbcParameterBindings(DomainQueryExecutionContext context) {
-		final var jdbcParameterBindings = SqmUtil.createJdbcParameterBindings(
+		return SqmUtil.createJdbcParameterBindings(
 				context.getQueryParameterBindings(),
 				domainParameterXref,
 				jdbcParamsXref,
@@ -509,16 +493,6 @@ public class TableBasedDeleteHandler
 				},
 				context.getSession()
 		);
-		if ( sessionUidParameter != null ) {
-			jdbcParameterBindings.addBinding(
-					sessionUidParameter,
-					new JdbcParameterBindingImpl(
-							idTable.getSessionUidColumn().getJdbcMapping(),
-							UUID.fromString( sessionUidAccess.apply( context.getSession() ) )
-					)
-			);
-		}
-		return jdbcParameterBindings;
 	}
 
 	@Override
@@ -580,23 +554,13 @@ public class TableBasedDeleteHandler
 						jdbcParameterBindings,
 						executionContext
 				);
-				final var sessionUidBindings = new JdbcParameterBindingsImpl( 1 );
-				if ( sessionUidParameter != null ) {
-					sessionUidBindings.addBinding(
-							sessionUidParameter,
-							new JdbcParameterBindingImpl(
-									sessionUidParameter.getExpressionType().getSingleJdbcMapping(),
-									UUID.fromString( sessionUidAccess.apply( executionContext.getSession() ) )
-							)
-					);
-				}
 				final var jdbcMutationExecutor =
 						executionContext.getSession().getFactory()
 								.getJdbcServices().getJdbcMutationExecutor();
 				for ( var delete : collectionTableDeletes ) {
 					jdbcMutationExecutor.execute(
 							delete,
-							sessionUidBindings,
+							JdbcParameterBindings.NO_BINDINGS,
 							sql -> executionContext.getSession()
 									.getJdbcCoordinator()
 									.getStatementPreparer()
@@ -608,7 +572,7 @@ public class TableBasedDeleteHandler
 				for ( var delete : deletes ) {
 					jdbcMutationExecutor.execute(
 							delete,
-							sessionUidBindings,
+							JdbcParameterBindings.NO_BINDINGS,
 							sql -> executionContext.getSession()
 									.getJdbcCoordinator()
 									.getStatementPreparer()

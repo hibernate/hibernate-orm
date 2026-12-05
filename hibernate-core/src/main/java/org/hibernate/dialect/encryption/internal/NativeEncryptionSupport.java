@@ -7,6 +7,7 @@ import java.util.List;
 import org.hibernate.MappingException;
 import org.hibernate.dialect.encryption.spi.EncryptionSupport;
 
+import static org.hibernate.dialect.encryption.spi.EncryptionSupport.KeyMaterial.BASE64_KEY;
 import static org.hibernate.dialect.encryption.spi.EncryptionSupport.KeyMaterial.INDEX_INNER_KEY;
 import static org.hibernate.dialect.encryption.spi.EncryptionSupport.KeyMaterial.INDEX_OUTER_KEY;
 import static org.hibernate.dialect.encryption.spi.EncryptionSupport.KeyMaterial.KEY;
@@ -17,7 +18,7 @@ import static org.hibernate.type.SqlTypes.VARBINARY;
 
 /// The native encryption functions of the supported databases.
 ///
-/// PostgreSQL and SQL Server use their own ciphertext formats. MySQL, MariaDB,
+/// PostgreSQL uses its own authenticated ciphertext format. MySQL, MariaDB,
 /// and Oracle provide only unauthenticated AES-CBC, so Hibernate authenticates
 /// the value using MAC-then-encrypt. The column holds the AES-256-CBC encryption,
 /// with a zero IV and PKCS#7 padding, of
@@ -32,6 +33,10 @@ import static org.hibernate.type.SqlTypes.VARBINARY;
 /// would need. Decryption fails with the same error when either the padding or the
 /// MAC is invalid, including when the key is wrong, so that a reader cannot tell
 /// which check failed, as a padding oracle would require.
+///
+/// SQL Server's `ENCRYPTBYPASSPHRASE` uses a random IV, but is likewise
+/// unauthenticated, so its plaintext has the same form, with the bytes of a
+/// string being its UTF-16LE encoding.
 ///
 /// The [blind index][org.hibernate.annotations.Encrypted#indexColumn] of a
 /// value is the HMAC-SHA256 of its bytes, keyed by the [index key][KeyMaterial#INDEX_KEY]
@@ -178,22 +183,35 @@ public enum NativeEncryptionSupport implements EncryptionSupport {
 			// NEWID prevents SQL Server from evaluating encryption of a constant
 			// just once for a whole bulk statement. CRYPT_GEN_RANDOM supplies the
 			// prefix; the GUID is only an additional seed, not an encryption key.
+			final String value = sqlServerValue( binary );
 			return "encryptbypassphrase(cast(?2 as nvarchar(44)),"
-					+ "crypt_gen_random(16,convert(varbinary(16),newid()))+convert(varbinary(max),"
-					+ (binary ? "?1" : "cast(?1 as nvarchar(max))") + "))";
+					+ "crypt_gen_random(16,convert(varbinary(16),newid()))+" + value + "+"
+					+ sqlServerHmac( value, "?3", "?4" ) + ")";
 		}
 
 		@Override
 		public String decryptPattern(boolean binary) {
-			final String decrypted = "substring(decryptbypassphrase(cast(?2 as nvarchar(44)),?1),17,8000)";
-			return binary ? decrypted : "convert(nvarchar(max)," + decrypted + ")";
+			// DECRYPTBYPASSPHRASE returns null for invalid padding or a wrong key,
+			// which fails the comparison, but does not detect other modifications.
+			final String decrypted = "decryptbypassphrase(cast(?2 as nvarchar(44)),?1)";
+			final String value = "substring(" + decrypted + ",17,datalength(" + decrypted + ")-48)";
+			final String tag = "substring(" + decrypted + ",datalength(" + decrypted + ")-31,32)";
+			// The failed conversion is an error naming the given text. Its type
+			// must not change the type of the value.
+			final String type = binary ? "varbinary(max)" : "nvarchar(max)";
+			final String failure = "convert(" + type + ",cast(concat('invalid ciphertext',left(?1,0)) as int))";
+			return "case when ?1 is null then null when " + sqlServerHmac( value, "?3", "?4" ) + "=" + tag + " then "
+					+ "convert(" + type + "," + value + ") else " + failure + " end";
+		}
+
+		@Override
+		public List<KeyMaterial> getKeyMaterial() {
+			return List.of( BASE64_KEY, MAC_INNER_KEY, MAC_OUTER_KEY );
 		}
 
 		@Override
 		public String indexPattern(boolean binary) {
-			// HMAC-SHA256 computed from padded keys, since SQL Server has no HMAC function
-			final String value = binary ? "?1" : "convert(varbinary(max),cast(?1 as nvarchar(max)))";
-			return "hashbytes('SHA2_256',?3+hashbytes('SHA2_256',?2+" + value + "))";
+			return sqlServerHmac( sqlServerValue( binary ), "?2", "?3" );
 		}
 
 		@Override
@@ -209,6 +227,15 @@ public enum NativeEncryptionSupport implements EncryptionSupport {
 	/// HMAC-SHA256, 3 being the value of `DBMS_CRYPTO.HMAC_SH256`
 	private static String oracleMac(String value) {
 		return "dbms_crypto.mac(" + value + ",3,?3)";
+	}
+
+	private static String sqlServerValue(boolean binary) {
+		return "convert(varbinary(max)," + (binary ? "?1" : "cast(?1 as nvarchar(max))") + ")";
+	}
+
+	/// HMAC-SHA256 computed from padded keys, since SQL Server has no HMAC function
+	private static String sqlServerHmac(String value, String innerKey, String outerKey) {
+		return "hashbytes('SHA2_256'," + outerKey + "+hashbytes('SHA2_256'," + innerKey + "+" + value + "))";
 	}
 
 	/// HMAC-SHA256 computed from padded keys, since MySQL and MariaDB have no HMAC function

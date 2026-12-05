@@ -6,6 +6,7 @@ import java.util.function.BiConsumer;
 import java.util.function.Function;
 
 import org.hibernate.bytecode.enhance.spi.LazyPropertyInitializer;
+import org.hibernate.engine.FetchTiming;
 import org.hibernate.metamodel.mapping.EmbeddableMappingType;
 import org.hibernate.metamodel.mapping.EmbeddableValuedModelPart;
 import org.hibernate.metamodel.mapping.NonAggregatedIdentifierMapping;
@@ -156,9 +157,11 @@ public class NonAggregatedIdentifierMappingInitializer
 			if ( initializer != null ) {
 				if ( initializer.isEager() ) {
 //					eagerSubInitializers[i] = initializer;
-					hasLazySubInitializers = hasLazySubInitializers || initializer.hasLazySubInitializers();
 					emptyEager = false;
 					assert fetch != null;
+					hasLazySubInitializers = hasLazySubInitializers
+							|| fetch.getTiming() == FetchTiming.DELAYED
+							|| initializer.hasLazySubInitializers();
 					final var fetchParent = fetch.asFetchParent();
 					if ( fetchParent != null && fetchParent.containsCollectionFetches()
 							|| initializer.isCollectionInitializer() ) {

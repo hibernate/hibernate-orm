@@ -659,6 +659,62 @@ class MapKeyOuterJoinTest {
 		} );
 	}
 
+	@ParameterizedTest
+	@ValueSource(strings = { "derivedItems", "derivedStockItems" })
+	void leftJoinFollowedByInnerJoinToDerivedKey(
+			String collectionAttribute,
+			SessionFactoryScope scope
+	) {
+		assertInnerJoinToDerivedKey( "left", collectionAttribute, scope );
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "derivedItems", "derivedStockItems" })
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsNestedJoinGroups.class)
+	void rightJoinFollowedByInnerJoinToDerivedKey(
+			String collectionAttribute,
+			SessionFactoryScope scope
+	) {
+		assertInnerJoinToDerivedKey( "right", collectionAttribute, scope );
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "derivedItems", "derivedStockItems" })
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsFullJoin.class)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsNestedJoinGroups.class)
+	void fullJoinFollowedByInnerJoinToDerivedKey(
+			String collectionAttribute,
+			SessionFactoryScope scope
+	) {
+		assertInnerJoinToDerivedKey( "full", collectionAttribute, scope );
+	}
+
+	private void assertInnerJoinToDerivedKey(
+			String joinType,
+			String collectionAttribute,
+			SessionFactoryScope scope
+	) {
+		addItemWithNullDerivedKey( scope );
+		addUnassociatedValue( scope );
+		scope.inTransaction( session -> {
+			final var expected = joinType.equals( "left" )
+					? List.of( tuple( 1, 1, 1 ) )
+					: List.of( tuple( 1, 1, 1 ), tuple( null, 3, 1 ) );
+			final var hql = "select w.id, s.id, p.id from Warehouse w " + joinType
+					+ " join w." + collectionAttribute + " s join s.product p";
+			// A tautological ON predicate must not change the INNER join's cardinality.
+			for ( var predicate : List.of( " on 1=1", "" ) ) {
+				assertThat( session.createQuery(
+						hql + predicate,
+						Object[].class
+				).getResultList() )
+						.as( "%s join followed by INNER join%s", joinType, predicate )
+						.extracting( row -> row[0], row -> row[1], row -> row[2] )
+						.containsExactlyInAnyOrderElementsOf( expected );
+			}
+		} );
+	}
+
 	@Test
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsNestedJoinGroups.class)
 	void rightJoinSupportsRestrictionsOnBothKeyAndValue(SessionFactoryScope scope) {
@@ -760,10 +816,22 @@ class MapKeyOuterJoinTest {
 			final String hql = "select w.id, s.id, key(s).name from Warehouse w " + joinType
 					+ " join w." + collectionAttribute + " s on s.id > :limit";
 			final var rows = session.createQuery( hql, Object[].class ).setParameter( "limit", 0 ).getResultList();
+			// A filtered stored key hides membership, whereas a value restriction hides the value itself.
+			final boolean preservesFilteredValue = filterName.equals( "products" )
+					&& ( collectionAttribute.equals( "allocatedItems" ) || collectionAttribute.equals( "sharedItems" ) );
 			if ( joinType.equals( "full" ) ) {
+				final var expected = new ArrayList<>( List.of( tuple( 1, null, null ), tuple( 2, null, null ) ) );
+				if ( preservesFilteredValue ) {
+					expected.add( tuple( null, 1, null ) );
+				}
 				assertThat( rows ).extracting( row -> row[0], row -> row[1], row -> row[2] )
 						.as( "Filter %s", filterName )
-						.containsExactlyInAnyOrder( tuple( 1, null, null ), tuple( 2, null, null ) );
+						.containsExactlyInAnyOrderElementsOf( expected );
+			}
+			else if ( preservesFilteredValue ) {
+				assertThat( rows ).extracting( row -> row[0], row -> row[1], row -> row[2] )
+						.as( "Filter %s", filterName )
+						.containsExactly( tuple( null, 1, null ) );
 			}
 			else {
 				assertThat( rows ).as( "Filter %s", filterName ).isEmpty();

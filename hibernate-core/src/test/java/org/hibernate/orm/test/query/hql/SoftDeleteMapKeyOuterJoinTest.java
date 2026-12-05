@@ -11,12 +11,13 @@ import jakarta.persistence.MapKeyJoinColumn;
 import org.hibernate.annotations.SoftDelete;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.RequiresDialectFeature;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
-import org.junit.jupiter.api.AfterAll;
-import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -30,7 +31,7 @@ import static org.assertj.core.api.Assertions.tuple;
 @SessionFactory
 @JiraKey("HHH-21308")
 class SoftDeleteMapKeyOuterJoinTest {
-	@BeforeAll
+	@BeforeEach
 	void setUp(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			final var owner = new Owner();
@@ -65,7 +66,7 @@ class SoftDeleteMapKeyOuterJoinTest {
 		} );
 	}
 
-	@AfterAll
+	@AfterEach
 	void tearDown(SessionFactoryScope scope) {
 		scope.dropData();
 	}
@@ -108,6 +109,64 @@ class SoftDeleteMapKeyOuterJoinTest {
 							tuple( 1, null, null ), tuple( 2, null, null ), tuple( null, 1, 1 )
 					);
 		} );
+	}
+
+	@Test
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsNestedJoinGroups.class)
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21308")
+	void rightJoinPreservesValueWhoseOnlyKeyIsSoftDeleted(SessionFactoryScope scope) {
+		addValueWithOnlySoftDeletedKey( scope );
+		scope.inTransaction( session -> {
+			final var hql = "select o.id, i.id, key(i).id from SoftMapOwner o right join o.items i";
+			// Rejecting every owner still preserves both visible values.
+			assertThat( session.createQuery(
+					hql + " on 1=0",
+					Object[].class
+			).getResultList() )
+					.extracting( row -> row[0], row -> row[1], row -> row[2] )
+					.containsExactlyInAnyOrder( tuple( null, 1, null ), tuple( null, 3, null ) );
+			// An invisible membership must not remove its visible value either.
+			assertThat( session.createQuery( hql, Object[].class ).getResultList() )
+					.extracting( row -> row[0], row -> row[1], row -> row[2] )
+					.containsExactlyInAnyOrder( tuple( 1, 1, 1 ), tuple( null, 3, null ) );
+		} );
+	}
+
+	@Test
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsFullJoin.class)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsNestedJoinGroups.class)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsUnionInSubquery.class)
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21308")
+	void fullJoinPreservesValueWhoseOnlyKeyIsSoftDeleted(SessionFactoryScope scope) {
+		addValueWithOnlySoftDeletedKey( scope );
+		scope.inTransaction( session ->
+				assertThat( session.createQuery(
+						"select o.id, i.id, key(i).id from SoftMapOwner o full join o.items i",
+						Object[].class
+				).getResultList() )
+						.extracting( row -> row[0], row -> row[1], row -> row[2] )
+						.containsExactlyInAnyOrder(
+								tuple( 1, 1, 1 ),
+								tuple( 2, null, null ),
+								tuple( 3, null, null ),
+								tuple( null, 3, null )
+						) );
+	}
+
+	private void addValueWithOnlySoftDeletedKey(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var value = new Item();
+			value.id = 3;
+			session.persist( value );
+			final var key = new MapKeyEntity();
+			key.id = 4;
+			session.persist( key );
+			final var owner = new Owner();
+			owner.id = 3;
+			owner.items.put( key, value );
+			session.persist( owner );
+		} );
+		scope.inTransaction( session -> session.remove( session.find( MapKeyEntity.class, 4 ) ) );
 	}
 
 	@Entity(name = "SoftMapOwner")

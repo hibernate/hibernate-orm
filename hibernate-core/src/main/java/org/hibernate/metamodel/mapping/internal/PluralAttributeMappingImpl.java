@@ -731,7 +731,10 @@ public class PluralAttributeMappingImpl
 			if ( keyEntity != null ) {
 				// Map keys follow load-by-key filter semantics even in an HQL fetch join.
 				final var keyGroup = pluralGroup.getIndexTableGroup();
-				final var keyRestrictions = allowNullKey( nullKey, restrictions );
+				final var keyRestrictions = allowNullKey(
+						nullKey,
+						mapKeyRestrictionConsumer( group, ownerRevision, restrictions )
+				);
 				keyEntity.applyBaseRestrictions( keyRestrictions, keyGroup, true, filters, true, null, state );
 				if ( nullKey != null ) {
 					// A native temporal table reference may itself hide the target of a non-null key.
@@ -820,6 +823,17 @@ public class PluralAttributeMappingImpl
 		return null;
 	}
 
+	private Consumer<Predicate> mapKeyRestrictionConsumer(
+			TableGroup group,
+			@Nullable Expression ownerRevision,
+			Consumer<Predicate> restrictions
+	) {
+		final var preservedElementJoin =
+				mapKeyPropertyName == null && ownerRevision == null ? preservedMapElementJoin( group ) : null;
+		// A stored key restricts membership, not the visible value preserved by the outer join.
+		return preservedElementJoin == null ? restrictions : preservedElementJoin::applyPredicate;
+	}
+
 	private static Consumer<Predicate> allowNullKey(@Nullable Predicate nullKey, Consumer<Predicate> consumer) {
 		if ( nullKey == null ) {
 			return consumer;
@@ -848,8 +862,15 @@ public class PluralAttributeMappingImpl
 			@Nullable Predicate nullKey) {
 		applyPartRestriction( elementDescriptor, group.getElementTableGroup(), ownerRevision,
 				restrictions, ownerRestrictions, aliases, influencers );
-		applyPartRestriction( indexDescriptor, group.getIndexTableGroup(), ownerRevision,
-				allowNullKey( nullKey, restrictions ), allowNullKey( nullKey, ownerRestrictions ), aliases, influencers );
+		applyPartRestriction(
+				indexDescriptor,
+				group.getIndexTableGroup(),
+				ownerRevision,
+				allowNullKey( nullKey, mapKeyRestrictionConsumer( group, ownerRevision, restrictions ) ),
+				allowNullKey( nullKey, mapKeyRestrictionConsumer( group, ownerRevision, ownerRestrictions ) ),
+				aliases,
+				influencers
+		);
 		if ( auxiliaryMapping != null ) {
 			final var preservedElementJoin = ownerRevision == null ? preservedMapElementJoin( group ) : null;
 			auxiliaryMapping.applyAssociationRestrictions(
@@ -1725,6 +1746,7 @@ public class PluralAttributeMappingImpl
 		final boolean nestedJoin = preserveMapEntries || !preserveElements
 				&& isNestedJoin( joinType, addsPredicate, creationState );
 
+		TableGroupJoin deferredElementJoin = null;
 		if ( elementDescriptor instanceof TableGroupJoinProducer tableGroupJoinProducer ) {
 			// A virtual embeddable join cannot preserve rows or carry restrictions, since it is not rendered.
 			final boolean preserveElementTable = preserveMapEntries && elementDescriptor instanceof EntityCollectionPart;
@@ -1738,7 +1760,13 @@ public class PluralAttributeMappingImpl
 					false,
 					creationState
 			);
-			tableGroup.registerElementTableGroup( tableGroupJoin, nestedJoin );
+			if ( preserveElementTable && mapKeyPropertyName == null ) {
+				// Stored-key restrictions belong to this join, so the key must already be in scope.
+				deferredElementJoin = tableGroupJoin;
+			}
+			else {
+				tableGroup.registerElementTableGroup( tableGroupJoin, nestedJoin );
+			}
 			if ( preserveElementTable ) {
 				tableGroupJoin.getJoinedGroup().getPrimaryTableReference();
 			}
@@ -1770,6 +1798,9 @@ public class PluralAttributeMappingImpl
 			);
 		}
 
+		if ( deferredElementJoin != null ) {
+			tableGroup.registerElementTableGroup( deferredElementJoin, nestedJoin );
+		}
 		return tableGroup;
 	}
 

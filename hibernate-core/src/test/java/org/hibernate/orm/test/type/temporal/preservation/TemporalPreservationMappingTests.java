@@ -62,6 +62,7 @@ import org.hibernate.type.descriptor.jdbc.TimestampUtcAsInstantJdbcType;
 
 import org.hibernate.usertype.internal.ZonedDateTimeZoneIdCompositeUserType;
 
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.RequiresDialect;
 import org.hibernate.testing.util.ServiceRegistryUtil;
 import org.junit.jupiter.api.Test;
@@ -440,12 +441,13 @@ class TemporalPreservationMappingTests {
 	/// stored. A converter producing something other than a Java Time value
 	/// takes the attribute out of temporal preservation altogether.
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21087")
 	void convertedValuesAreCheckedByWhatIsStored() {
 		assertAccepted( ENABLED, WithConversionToString.class );
 		assertRejected(
 				ENABLED,
-				WithConversionToOffsetDateTime.class,
-				"WithConversionToOffsetDateTime.theValue",
+				WithConversionToZonedDateTime.class,
+				"WithConversionToZonedDateTime.theValue",
 				"ZONE_ID"
 		);
 	}
@@ -565,7 +567,7 @@ class TemporalPreservationMappingTests {
 					WithOffsetElements.class,
 					WithOffsetMember.class,
 					WithOffsetVersion.class,
-					WithConversionToOffsetDateTime.class
+					WithConversionToZonedDateTime.class
 			} ) {
 				assertAccepted( settings, entityClass );
 			}
@@ -1198,11 +1200,11 @@ class TemporalPreservationMappingTests {
 		OffsetDateTime theValue;
 	}
 
-	@Entity(name = "WithConversionToOffsetDateTime")
-	static class WithConversionToOffsetDateTime {
+	@Entity(name = "WithConversionToZonedDateTime")
+	static class WithConversionToZonedDateTime {
 		@Id
 		Integer id;
-		@Convert(converter = StringToOffsetDateTime.class)
+		@Convert(converter = StringToZonedDateTime.class)
 		String theValue;
 	}
 
@@ -1218,7 +1220,7 @@ class TemporalPreservationMappingTests {
 		}
 	}
 
-	static class StringToOffsetDateTime implements AttributeConverter<String, ZonedDateTime> {
+	static class StringToZonedDateTime implements AttributeConverter<String, ZonedDateTime> {
 		@Override
 		public ZonedDateTime convertToDatabaseColumn(String attribute) {
 			return attribute == null ? null : ZonedDateTime.parse( attribute );

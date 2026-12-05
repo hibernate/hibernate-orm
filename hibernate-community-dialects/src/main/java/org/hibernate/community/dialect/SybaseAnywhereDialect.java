@@ -9,6 +9,8 @@ import org.hibernate.dialect.schema.spi.SchemaDropSupport;
 
 import org.hibernate.dialect.temporaltype.spi.CurrentTemporalSupport;
 
+import org.hibernate.LockOptions;
+import org.hibernate.Locking;
 import org.hibernate.SPI;
 import static org.hibernate.SPI.Role.USE;
 
@@ -29,6 +31,7 @@ import org.hibernate.dialect.type.spi.TimeZoneSupport;
 import org.hibernate.dialect.function.CommonFunctionFactory;
 import org.hibernate.dialect.function.spi.WindowFunctionSupport;
 import org.hibernate.dialect.identity.spi.IdentityColumnSupport;
+import org.hibernate.dialect.lock.spi.LockingClauseStrategy;
 import org.hibernate.dialect.lock.spi.LockingSupport;
 import org.hibernate.dialect.lock.spi.StandardLockingSupports;
 import org.hibernate.dialect.pagination.spi.LimitHandler;
@@ -40,6 +43,7 @@ import org.hibernate.dialect.sql.ast.spi.SubquerySupport;
 import org.hibernate.dialect.sql.ast.spi.SingleRowTableSupport;
 import org.hibernate.dialect.sql.ast.spi.StandardSqlAstTranslatorFactory;
 import org.hibernate.sql.ast.spi.Statement;
+import org.hibernate.sql.ast.spi.query.select.QuerySpec;
 import org.hibernate.dialect.sql.ast.spi.SqlAstTranslationRequest;
 import org.hibernate.sql.exec.spi.JdbcOperation;
 
@@ -201,6 +205,14 @@ public class SybaseAnywhereDialect extends AbstractSybaseDialect implements Curr
 	@Override
 	public IdentityColumnSupport getIdentityColumnSupport() {
 		return SybaseAnywhereIdentityColumnSupport.INSTANCE;
+	}
+
+	@Override
+	public LockingClauseStrategy getLockingClauseStrategy(QuerySpec querySpec, LockOptions lockOptions) {
+		final var strategy = super.getLockingClauseStrategy( querySpec, lockOptions );
+		return lockOptions != null && lockOptions.getFollowOnStrategy() == Locking.FollowOn.FORCE
+				? new SybaseFollowOnLockingClauseStrategy( strategy )
+				: strategy;
 	}
 
 	@Override

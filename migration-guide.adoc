@@ -793,6 +793,35 @@ provider implementation requirements change as part of this stabilization.
 `SetReturningFunctionType` remain incubating. Separate execution, mapping-model
 mutation, and result-processing contracts retain their existing lifecycle status.
 
+[[legacy-sybase-forced-follow-on-locking]]
+=== Forced follow-on locking with legacy Sybase dialects
+
+With `SybaseLegacyDialect`, `SybaseASELegacyDialect`, and `SybaseAnywhereDialect`,
+`Locking.FollowOn.FORCE` now suppresses lock hints in the primary query while
+preserving the targets collected for follow-on locking. Previously, the primary
+query could still contain `holdlock` despite reporting follow-on locking.
+This correction also applies to joined tables and legacy ASE query-group wrappers.
+The current `SybaseDialect` and `SybaseASEDialect` continue to use their direct
+locking policy for FORCE.
+
+[[sql-ast-translator-extension-contract]]
+=== SQL AST translator extension contract
+
+`SqlAstTranslator` and `AbstractSqlAstTranslator` have had changes of which implementors should be aware.
+
+Direct implementations of `SqlAstTranslator` must implement the new abstract
+methods `getCurrentClause()` and `withClause(Clause, Runnable)`. Rebuild custom translators and check for
+helper-name collisions caused by widened protected methods.
+
+`AbstractSqlAstTranslator` now defines a more consistent convention for implementors built around
+final implementations of the `SqlAstTranslator.visitXyz` methods generally delegating to corresponding
+protected `renderXyz` callbacks or rendering-support strategy.  This is intended to separate traversal
+and infrastructure concerns (such as managing stacks, flags and rendering context) from dialect-specific SQL
+rendering, so subclasses can customize SQL grammar without having to manage the translator’s internal state.
+
+See the link:{versionDocBase}/dialect-provider/#dialect-provider-translator-extension-contract[Dialect
+Provider Guide] for replacement methods, callback contexts and implementation requirements.
+
 
 [[persistence-context-temporal-revisions]]
 === Tracking temporal revisions across flushes

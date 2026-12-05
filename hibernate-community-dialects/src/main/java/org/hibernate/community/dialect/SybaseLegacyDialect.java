@@ -1,5 +1,6 @@
 package org.hibernate.community.dialect;
 
+import org.hibernate.dialect.function.spi.ExpressionCoercionSupport;
 import org.hibernate.dialect.temporaltype.spi.TemporalOperationSupport;
 import org.hibernate.dialect.temporaltype.spi.TemporalOperationSupports;
 
@@ -7,6 +8,8 @@ import org.hibernate.dialect.temporaltype.spi.TemporalFormatSupport;
 
 import org.hibernate.dialect.temporaltype.spi.CurrentTemporalSupport;
 
+import org.hibernate.LockOptions;
+import org.hibernate.Locking;
 import org.hibernate.SPI;
 import static org.hibernate.SPI.Role.USE;
 
@@ -38,6 +41,7 @@ import org.hibernate.dialect.function.CommonFunctionFactory;
 import org.hibernate.dialect.function.CountFunction;
 import org.hibernate.dialect.function.IntegralTimestampaddFunction;
 import org.hibernate.dialect.function.SybaseTruncFunction;
+import org.hibernate.dialect.lock.spi.LockingClauseStrategy;
 import org.hibernate.dialect.lock.spi.LockingSupport;
 import org.hibernate.dialect.lock.spi.StandardLockingSupports;
 import org.hibernate.dialect.namespace.spi.NamespaceSupport;
@@ -66,6 +70,7 @@ import org.hibernate.dialect.sql.ast.spi.SyntheticTableGroupSupport;
 import org.hibernate.sql.spi.SqlAppender;
 import org.hibernate.dialect.sql.ast.spi.StandardSqlAstTranslatorFactory;
 import org.hibernate.sql.ast.spi.Statement;
+import org.hibernate.sql.ast.spi.query.select.QuerySpec;
 import org.hibernate.dialect.sql.ast.spi.SqlAstTranslationRequest;
 import org.hibernate.sql.exec.spi.JdbcOperation;
 import org.hibernate.type.JavaObjectType;
@@ -235,6 +240,15 @@ public class SybaseLegacyDialect extends AbstractTransactSQLDialect implements C
 	}
 
 	@Override
+	public ExpressionCoercionSupport getExpressionCoercionSupport() {
+		return ExpressionCoercionSupport.builder( super.getExpressionCoercionSupport() )
+				.requirements(
+						ExpressionCoercionSupport.Requirement.CAST_CASE_RESULT_PARAMETER
+				)
+				.build();
+	}
+
+	@Override
 	@SPI({ IMPLEMENT, SUPPLY })
 	public SqlAstTranslatorFactory getSqlAstTranslatorFactory() {
 		return new StandardSqlAstTranslatorFactory() {
@@ -317,6 +331,14 @@ public class SybaseLegacyDialect extends AbstractTransactSQLDialect implements C
 								.resolveDescriptor( Object.class )
 				)
 		);
+	}
+
+	@Override
+	public LockingClauseStrategy getLockingClauseStrategy(QuerySpec querySpec, LockOptions lockOptions) {
+		final var strategy = super.getLockingClauseStrategy( querySpec, lockOptions );
+		return lockOptions != null && lockOptions.getFollowOnStrategy() == Locking.FollowOn.FORCE
+				? new SybaseFollowOnLockingClauseStrategy( strategy )
+				: strategy;
 	}
 
 	@Override

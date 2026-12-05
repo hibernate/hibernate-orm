@@ -47,14 +47,9 @@ on:
         required: false
         default: 'ubuntu-latest'
       matrix-json:
-        description: 'JSON array of test matrix entries which wait for the initial build'
+        description: 'JSON array of test matrix entries'
         type: string
         required: true
-      database-matrix-json:
-        description: 'JSON array of test matrix entries which start a database container: they start it while the initial build runs'
-        type: string
-        required: false
-        default: ''
       otp-matrix-json:
         description: 'JSON array of Oracle Test Pilot entries (each must have "rdbms")'
         type: string
@@ -245,8 +240,6 @@ jobs:
   # Matrix-driven test jobs. Each entry downloads the build cache tarball from the
   # initial build. Entries with "rdbms" run only the tests which use that database (ciDatabaseCheck);
   # entries without (JDK entries) run all checks (ciCheck) on their JDK.
-  # Entries in matrix-json wait for the initial build (needs: build);
-  # entries in database-matrix-json don't (see the database-test job below).
   test:
     name: >-
       ${{ matrix.name
@@ -262,13 +255,11 @@ jobs:
     timeout-minutes: ${{ matrix.timeout != '' && matrix.timeout || 60 }}
     permissions:
       contents: read
-      # To wait for the initial build's artifact
-      actions: read
     strategy:
       fail-fast: false
       matrix:
         include: ${{ fromJson(inputs.matrix-json) }}
-    steps: &test-steps
+    steps:
       - name: Set up RunsOn
         if: ${{ contains(matrix.runs-on || '', 'runs-on') && github.repository == 'hibernate/hibernate-orm' }}
         uses: runs-on/action@17b59092eb37ebfdbb034460892887c09100eaa3 # v2.5.0
@@ -331,6 +322,14 @@ jobs:
           key: gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties', '**/libs.versions.toml') }}
           restore-keys: |
             gradle-${{ runner.os }}-
+      - name: Download build cache
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # 8.0.2
+        with:
+          name: gradle-build-cache
+      - name: Extract build cache
+        run: |
+          tar -xzf gradle-build-cache.tgz -C ~
+          rm gradle-build-cache.tgz
 
       # --- Database ---
       - name: Start database
@@ -367,20 +366,6 @@ jobs:
           else
             echo "dbVersion=" >> "$GITHUB_OUTPUT"
           fi
-
-      # --- Build cache from the initial build ---
-      - name: Wait for initial build
-        run: ci/wait-for-initial-build.sh
-        env:
-          GH_TOKEN: ${{ github.token }}
-      - name: Download build cache
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # 8.0.2
-        with:
-          name: gradle-build-cache
-      - name: Extract build cache
-        run: |
-          tar -xzf gradle-build-cache.tgz -C ~
-          rm gradle-build-cache.tgz
 
       # --- Build and test ---
       - name: Run build script
@@ -443,32 +428,6 @@ jobs:
             ./**/target/reports/tests/
       - name: Omit produced artifacts from build cache
         run: ./ci/before-cache.sh
-
-  # Same steps as the test job, for entries which start a database container.
-  # No `needs: build`: these jobs get a runner, set up JDKs and start their database
-  # while the initial build compiles, then wait for its build cache artifact.
-  database-test:
-    name: >-
-      ${{ matrix.name
-      }}${{ matrix.java-test-version && format(' {0}', matrix.java-test-version)
-      || '' }}
-    if: ${{ inputs.database-matrix-json != '' }}
-    runs-on: >-
-      ${{
-        github.repository == 'hibernate/hibernate-orm' && matrix.runs-on
-        || !contains(matrix.runs-on || '', 'runs-on') && matrix.runs-on
-        || 'ubuntu-latest'
-      }}
-    timeout-minutes: ${{ matrix.timeout != '' && matrix.timeout || 60 }}
-    permissions:
-      contents: read
-      # To wait for the initial build's artifact
-      actions: read
-    strategy:
-      fail-fast: false
-      matrix:
-        include: ${{ fromJson(inputs.database-matrix-json) }}
-    steps: *test-steps
 
   # Oracle Test Pilot: database tests on self-hosted OracleTestPilot runners with
   # GraalVM and oracle-actions/setup-testpilot for DB lifecycle. Uses a separate

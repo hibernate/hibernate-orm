@@ -9133,7 +9133,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		final String parameterMarker = parameterMarkerStrategy.createMarker( position, jdbcType );
 		final Size size = jdbcParameter.getExpressionType() instanceof SqlTypedMapping sqlTypedMapping
 				? sqlTypedMapping.toSize()
-				: jdbcParameter instanceof SqlTypedMappingJdbcParameter parameter
+				: jdbcParameter instanceof SqlTypedExpression parameter
 						? parameter.getSqlTypedMapping().toSize()
 						: null;
 		jdbcType.appendWriteExpression( parameterMarker, size, this, dialect );

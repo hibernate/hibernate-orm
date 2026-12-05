@@ -1,6 +1,5 @@
 package org.hibernate.query.internal;
 
-import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -25,7 +24,6 @@ import org.hibernate.query.spi.ParameterMetadataImplementor;
 import org.hibernate.query.spi.QueryParameterBinding;
 import org.hibernate.query.spi.QueryParameterBindings;
 import org.hibernate.query.spi.QueryParameterImplementor;
-import org.hibernate.sql.exec.internal.TemporalJdbcParameter;
 import org.hibernate.sql.exec.spi.JdbcParameterBinder;
 import org.hibernate.type.descriptor.java.JavaTypedExpressible;
 import org.hibernate.type.spi.TypeConfiguration;
@@ -251,15 +249,7 @@ public class QueryParameterBindingsImpl implements QueryParameterBindings {
 		}
 		else {
 			for ( int i = 0; i < binders.size(); i++ ) {
-				if ( binders.get( i ) instanceof TemporalJdbcParameter temporal ) {
-					// The same SQL may also be executed with explicit parameters in these positions.
-					mutableCacheKey.addValue( new TemporalParameterPosition( i ) );
-					mutableCacheKey.addHashCode( i );
-					final Object changeset = temporal.getHistoricalChangeset( session );
-					if ( changeset != null ) {
-						temporal.addToCacheKey( mutableCacheKey, changeset, session );
-					}
-				}
+				binders.get( i ).addToQueryCacheKey( mutableCacheKey, i, session );
 			}
 		}
 		handleQueryParameters( session, mutableCacheKey );
@@ -285,8 +275,6 @@ public class QueryParameterBindingsImpl implements QueryParameterBindings {
 			key.addHashCode( 0 );
 		}
 	}
-
-	private record TemporalParameterPosition(int index) implements Serializable {}
 
 	private void handleQueryParameters(SharedSessionContractImplementor session, MutableCacheKeyImpl mutableCacheKey) {
 		final var typeConfiguration = session.getFactory().getTypeConfiguration();

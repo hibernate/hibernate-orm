@@ -2063,6 +2063,10 @@ Strings are encoded as UTF-8 before encryption, so this is a byte limit, not a c
 Larger values are rejected by the database. Empty strings and empty byte arrays become null, following Oracle's scalar value semantics.
 The application's database user must have `GRANT EXECUTE ON SYS.DBMS_CRYPTO TO application_user` granted by an administrator.
 
+An encrypted `String` attribute may later be mapped as `byte[]`, whose value is then the encoding of the string: UTF-8, except on SQL Server, where it is UTF-16LE.
+A `byte[]` attribute may later be mapped as `String` only if its values are such an encoding, and never on PostgreSQL, where `pgp_sym_decrypt()` rejects a value encrypted as `bytea`.
+Neither change affects the blind index.
+
 Hibernate generates a binary column with sufficient capacity for encryption overhead.
 An explicit `columnDefinition` must specify a suitable binary type.
 Encrypted attributes may not be identifiers or versions, may be natural ids or unique columns only if they have a <<mapping-column-encrypted-blind-index,blind index>>, and may not combine encryption with a column transformer, custom JDBC type, converter, `@Lob`, database default, or generated value.
@@ -2093,8 +2097,8 @@ Other comparisons, including `like`, ordering, and comparisons of grouped values
 Comparison is exact: two strings are equal only if their bytes are equal, whatever the collation of the database.
 
 The HMAC is computed from the UTF-8 bytes of a string, or on SQL Server, from the UTF-16LE bytes of an `NVARCHAR`.
-The key is the HMAC-SHA256 of the UTF-8 string `org.hibernate.encryption.index:__table__:__column__`, keyed by the configured key, where _table_ and _column_ are the unquoted names of the table and of the column holding the ciphertext, as mapped.
-Renaming either changes the key, and so requires the blind index to be computed again, for example by executing `update Entity set attribute = attribute`, which also computes the blind index of existing data when a blind index is added to an attribute.
+The key is the HMAC-SHA256 of the UTF-8 string `org.hibernate.encryption.index:__table__:__column__`, keyed by the configured key, where _table_ and _column_ are the unquoted names of the table and of the column holding the ciphertext, as mapped, in lowercase.
+Renaming either, other than by changing only its case, changes the key, and so requires the blind index to be computed again, for example by executing `update Entity set attribute = attribute`, which also computes the blind index of existing data when a blind index is added to an attribute.
 
 [IMPORTANT]
 ====

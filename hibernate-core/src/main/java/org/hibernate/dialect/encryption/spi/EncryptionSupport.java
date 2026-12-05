@@ -41,7 +41,8 @@ public interface EncryptionSupport {
 		 * A 32-byte HMAC-SHA256 key for the blind index of a column: the HMAC-SHA256
 		 * of the UTF-8 bytes of {@code org.hibernate.encryption.index:}<em>table</em>{@code :}<em>column</em>,
 		 * keyed by the configured key, where <em>table</em> and <em>column</em> are the
-		 * unquoted names of the table and of the column holding the ciphertext.
+		 * unquoted names of the table and of the column holding the ciphertext, in
+		 * lowercase.
 		 */
 		INDEX_KEY,
 		/** The {@link #INDEX_KEY} padded to 64 bytes and XORed with {@code 0x36}, the inner pad of HMAC. */

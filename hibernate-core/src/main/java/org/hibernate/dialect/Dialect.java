@@ -174,6 +174,8 @@ import org.hibernate.dialect.lock.spi.LockingClauseStrategy;
 import org.hibernate.sql.spi.ParameterMarkerStrategy;
 import org.hibernate.sql.spi.SqlAppender;
 import org.hibernate.sql.ast.spi.query.select.QuerySpec;
+import org.hibernate.sql.results.jdbc.internal.JsonNestedRowFormat;
+import org.hibernate.sql.results.jdbc.spi.NestedRowFormat;
 import org.hibernate.sql.spi.mutation.MutationOperation;
 import org.hibernate.dialect.sql.ast.spi.OptionalTableUpdateOperationRequest;
 import org.hibernate.sql.spi.mutation.jdbc.OptionalTableUpdateOperation;
@@ -3577,6 +3579,21 @@ public abstract class Dialect implements ConversionContext, AlterTableSupport,
 	@SPI({ IMPLEMENT, SUPPLY })
 	public boolean supportsNestedCollectionFetch() {
 		return false;
+	}
+
+	/// The format in which the rows of a collection fetched with
+	/// [org.hibernate.FetchMethod#NESTED] are aggregated into a single value
+	/// of the row of the owner, and read back, or `null` if such collections
+	/// are fetched using a secondary select.
+	///
+	/// By default, the rows are aggregated as JSON if the database
+	/// [supports nested collection fetching][#supportsNestedCollectionFetch()].
+	///
+	/// @since 8.1
+	@Incubating(since = "8.1")
+	@SPI({ IMPLEMENT, SUPPLY })
+	public @Nullable NestedRowFormat getNestedRowFormat() {
+		return supportsNestedCollectionFetch() ? JsonNestedRowFormat.INSTANCE : null;
 	}
 
 	/// Whether the JDBC driver converts the local date and time held by a

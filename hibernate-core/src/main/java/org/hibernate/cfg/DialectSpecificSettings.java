@@ -124,6 +124,21 @@ public interface DialectSpecificSettings {
 	String COCKROACH_VERSION_STRING = "hibernate.dialect.cockroach.version_string";
 
 	/**
+	 * Specifies whether the rows of a collection fetched with {@link org.hibernate.FetchMethod#NESTED}
+	 * are aggregated on PostgreSQL as a record of one array per column, received in the binary wire
+	 * format, which carries the type of every array, instead of as JSON. PgJDBC must be connected with
+	 * {@code binaryTransferEnable=2249&prepareThreshold=-1}.
+	 * <p>
+	 * Every query which returns an anonymous record is then received in binary format, so a value of
+	 * type {@code record} can no longer be read with {@code getString()}.
+	 *
+	 * @settingDefault {@code false}
+	 *
+	 * @since 8.1
+	 */
+	String POSTGRESQL_NESTED_BINARY_ARRAYS = "hibernate.dialect.postgresql.nested_binary_arrays";
+
+	/**
 	 * Specifies the compatibility level of the SQL Server database as returned by
 	 * {@code select compatibility_level from sys.databases}.
 	 * <p>

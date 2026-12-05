@@ -12,6 +12,13 @@ Describes the new features and capabilities added to Hibernate ORM in {version}.
 
 IMPORTANT: If migrating from earlier versions, be sure to also check out the link:{migrationGuide}[Migration Guide] for discussion of impactful changes.
 
+[[filtered-query-plan-caching]]
+== Query plan caching with filters
+
+Query plans may now be cached when filters are enabled.
+Sessions with the same enabled filters and parameter list sizes share plans, even when the filter parameter values differ.
+See the link:{userGuideBase}#hql-query-plan-cache[user guide] for details.
+
 [[nested-collection-fetching]]
 == Fetching collections nested in the query of their owner
 

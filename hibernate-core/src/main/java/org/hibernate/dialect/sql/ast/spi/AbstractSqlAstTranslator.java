@@ -10006,17 +10006,13 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 
 		appendSql( sqlFragment.substring( startPosition, markerStart ) );
 
-		final Object value = parameter.getValue();
-		final var valueMapping = parameter.getValueMapping();
-
-		if ( value instanceof Iterable<?> iterable
-				&& !valueMapping.getJavaTypeDescriptor().isInstance( value ) ) {
-			int valueIndex = 0;
-			for ( var ignored : iterable ) {
+		final int parameterListSize = parameter.getParameterListSize();
+		if ( parameterListSize >= 0 ) {
+			for ( int valueIndex = 0; valueIndex < parameterListSize; valueIndex++ ) {
 				if ( valueIndex > 0 ) {
 					appendSql( "," );
 				}
-				renderBoundParameter( new FilterJdbcParameter( parameter, valueIndex++ ) );
+				renderBoundParameter( new FilterJdbcParameter( parameter, valueIndex ) );
 			}
 		}
 		else {

@@ -1,0 +1,79 @@
+= Temporal preservation probe disposition and verification
+
+Specification:: link:temporal-preservation-probe-cleanup-spec.adoc[Approved working specification], approved 2026-12-04.
+Probe source revision:: `185cbbac0cd6851c10d0b993f8b62cda2f387215`.
+Status:: Implementation complete; full provider acceptance remains pending. Local passes and missing gates are recorded below.
+
+== Source recovery and evidence
+
+The removed Java sources are recoverable with `git show 185cbbac0cd6851c10d0b993f8b62cda2f387215:hibernate-core/src/test/java/org/hibernate/orm/test/type/temporal/preservation/<filename>`:
+`ZzCarrierProbe.java`, `ZzDialectCarrierProbe.java`, and `ZzHanaRawProbe.java`.
+This pins all routes, native seeds, data vectors, and diagnostic methods; no runnable exploratory copies are retained in test discovery.
+
+link:temporal-preservation-probe-observations.json[Historical probe observations] retains all distinct recoverable TP-PROBE lines from the saved `probe_db2.clean`, `tp_db2.clean`, and `tp_oracle.clean` reports, with complete source-log SHA-256 hashes. Those reports belong to GitHub Actions run `47192945757` at `6e772232747cbf9b97e17fe2e79ea56e516a6569`, before this cleanup. They are observations, not pass counts; printed failures were not test failures. Their dates/JVM/driver/server information is retained where printed. Missing environment fields must not be inferred from newer local runs. Raw HANA and general unassessed-dialect results were not recovered locally and are unavailable here.
+
+All test owners below are in `org.hibernate.orm.test.type.temporal.preservation`. The table records each of the 28 specification dispositions. New provider-gated tests are acceptance assertions; whether they have executed is recorded separately below.
+
+== Final scenario owners
+
+[cols="1,5",options="header"]
+|===
+|ID |Disposition / permanent owner
+|D1 |`DB2CurrentInstantTests.validateServerEnvironment` and `requireNonUtc`; `TemporalPreservationOfflineBootTests.db2NonUtcRequirementCannotSilentlyAcceptUtc` is the synthetic negative guard control. Live UTC-negative validation remains a separate gate.
+|D2 |`DB2CurrentInstantTests.currentInstantUsesUtcFields`; existing `TemporalPreservationSessionZoneTests.currentInstantOfAQueryIsTheCurrentInstant`.
+|D3 |`DB2CurrentInstantTests.generatedAndBoundInstantsShareTheSameBasis`; existing shared generated timestamp/version and stored/current-instant comparison tests.
+|D4 |Production expression/local-offset control in `currentInstantUsesUtcFields`; unselected precision-12/bare-local alternatives retained as historical observations/source evidence.
+|D5 |Clock stability measurements retained as source/observation evidence. Sleep/stability reporting removed; no transaction-wide stability assertion.
+|T1 |`DB2TemporalPreservationJdbcTests.describedParametersPreserveLocalDateTime`; existing `TemporalPreservationStorageTests.Db2DateTimes.localDateTime` and range controls.
+|T2 |Production descriptor's `appendWriteExpression`, binder and extractor in the Db2 JDBC fixture; raw, single-cast, timestamp constructor and timestamp_format alternatives retained only in source/observation evidence.
+|T3 |`reusedAndBatchedParametersPreserveValuesAndNulls` varies locales using the production route; existing `Db2DateTimes.nativeQueryReadsTheColumnAsText` protects raw-column refusal. IBM/raw getter/setter alternatives remain evidence.
+|T4 |`describedParametersPreserveLocalDateTime` and the fixture's `describe`/`bindAll` request metadata before binding and check character JDBC type families.
+|T5 |`reusedAndBatchedParametersPreserveValuesAndNulls` verifies every non-null/null/non-null row in single and batch execution, with independent reads and SQL-literal checks.
+|T6 |`parametersPreserveValuesInSqlExpressions` covers the eleven SQL-context families; `ormPredicatesAndAssignmentsUseTheSelectedCarrier` checks selected descriptor, ORM equality/BETWEEN/IN/selection and real-row UPDATE/readback.
+|T7 |`parametersPreserveValuesInSqlExpressions` covers IS NULL, null equality, and a subsequent non-null rebind on the same statement.
+|T8 |Existing `Db2DateTimes.endOfDayIsReadAsTheStartOfTheNext`; new `upperEndOfDayIsOutsideTheSupportedRange` seeds year-9999 24:00 directly and requires range refusal on extraction.
+|T9 |`TemporalPreservationOfflineBootTests.db2TextParserRejectsMalformedValues`; existing parser examples also remain in the offline text-carrier test.
+|T10 |Twelve-digit physical fractions, TIMESTAMP(6) reduction and carry remain characterization evidence only. New exact-value columns use precision 9.
+|T11 |`TemporalPreservationOfflineBootTests.db2TextCarrierRefusesUnsupportedCallableAccess` verifies named non-null/null binding and indexed/named extraction refuse before touching the driver. Attempted callable SQL alternatives remain evidence, not qualified routes.
+|O1 |`OracleTemporalPreservationJdbcTests.utcTimestampSupportsKeyLookupAcrossEnvironments`; shared `timestampsOfTemporalTablesAndSoftDeletesAreTheCurrentInstant` retains the actual ORM history mapping check.
+|O2 |Alternative aware/local-time-zone key/unique DDL and local-time-zone carrier remain source/observation evidence. Only the adopted plain TIMESTAMP(9) key/reference route is asserted.
+|O3 |`utcTimestampIsIndependentOfWriterAndReaderZones` and the key test use fresh private pools, committed writers, distinct physical reader objects, server-formatted fields, descriptor extraction, and original/extracted-value lookup.
+|O4 |Admitted lower bound, pre-1883 sample, epoch, overlap pair, modern nanoseconds and upper bound occur in the Oracle fixture. Pre-cutover/year-1/gap explorations remain evidence; existing range controls retain their exclusion.
+|O5 |Shared generation/version/current-instant/history/soft-delete tests remain. Unselected generation expressions and metadata/skew output remain source/observation evidence.
+|U1 |`TemporalPreservationOfflineBootTests.unassessedDialectsDoNotAcquireConnections`: 28 actual-Dialect/type cases, each with enabled refusal and disabled baseline, and counted zero JDBC acquisition attempts.
+|U2 |Existing Cockroach storage/representation/timezone/session-zone suites remain; `TemporalPreservationStorageTests.DateTimes.localDateTimeSurvivesAnIndependentReaderZone` adds fresh UTC-writer/Chatham-reader connections and an independent physical-value oracle.
+|U3 |All disabled/direct/java.sql alternative-carrier sweeps and native seeds remain pinned source characterization. No provider support extension.
+|U4 |Printed inventories, capped anomaly lists and empty dynamic tests removed from execution. Recoverable historical observations retained in the linked JSON with their limitations.
+|H1 |Pinned HANA source records LocalDate/LocalDateTime historical, DST and Kathmandu-transition samples and the database epoch-day oracle. Runtime results unavailable. U1 protects current preservation refusal.
+|H2 |Pinned source records all six write/find/null routes separately: setObject, typed setObject, raw setString, converted setString, nested-cast setString, java.sql. Runtime results unavailable; none is newly adopted.
+|H3 |Pinned source records typed getObject, raw getString, server-formatted text and java.sql getters, including database-seeded rows and SQL NULL. Runtime results unavailable; no extraction/callable qualification inferred.
+|===
+
+== Characterization inventory
+
+The general probe's entity variants were LocalDate, LocalTime, LocalDateTime, default Instant, Instant-as-JDBC-Timestamp, Instant-as-Instant, Instant-as-OffsetDateTime, default OffsetTime, OffsetTime-as-LocalTime, OffsetDateTime and ZonedDateTime. It varied direct versus java.sql access, writer JVM zones and a changed reader zone (`Pacific/Chatham`), and seeded native SQL rows independently. None of the raw alternative-carrier outcomes substitutes for the current preservation contract.
+
+General date samples include years 1/999/1000, 1582-10-04/10/15, 1899/1970, 2018-11-04, 2024-07-01 and year 9999. Additional date-time vectors include DST gap/overlap, first/last day boundaries and `9999-12-31T23:59:59`. Instant vectors include historical/cutover boundaries, the 1583 admission boundary, overlap/gap instants, 2038 overflow boundary and year 9999. Offset-time vectors include midnight, offset-induced date crossings and +/-18-hour offsets. The pinned source lists their exact constructors, literals and entity/carrier annotations.
+
+The HANA source tests date samples at year 1, the 1582 gap/cutover, 1899/1970, modern DST and year 9999. Date-time samples also include Kathmandu's 1986-01-01 transition, seven-digit fractions and the final nanosecond grid at year 9999. It distinguishes literal epoch-day arithmetic, literal/server-formatted fields, write storage, lookup by parameter, extraction of independently seeded rows, and each route's SQL NULL behavior. No expected-corruption snapshots were introduced.
+
+Db2's discarded alternatives include spaced/dashed/ISO input, raw getString/getObject, IBM DBTimestamp APIs, single casts, timestamp constructors and timestamp_format; the adopted route uses the production nested VARCHAR/TIMESTAMP write expression and server-formatted text. The year-9999 end-of-day, twelve-digit physical fractions, precision-6 carry, invalid native strings and callable experiments remain distinguishable in the source and recoverable observations. Oracle's unselected native aware/local-time-zone keys and generation expressions are likewise distinguishable from its adopted plain-timestamp UTC route.
+
+== Verification ledger
+
+* Baseline source: `185cbbac0cd`; the verification manifest identifies the implementation source fingerprints.
+* Initial expanded H2/offline run: 39 offline checks passed, zero skips/failures/errors, including 28 unassessed-Dialect cases. Boot/storage controls passed in the same Gradle invocation. Final runs after all changes are recorded below when available.
+* Oracle ordinary-profile run: 30 discovered, 24 passed, 6 expected provider exclusions, zero failures/errors. Both new tests executed. Local server reports 23.26.1. Reports copied to `/tmp/pr13990-cleanup-oracle-results`; command/log `/tmp/pr13990-cleanup-oracle.log`. JVM: Temurin 25+36, macOS ARM host, Gradle 9.9.3. This is not Oracle 19c verification.
+* Isolated Db2 image `8c845efceab9` (linux/amd64) on this ARM host failed instance startup with SQL1042C/SQL1032N; the database was not created. Startup log: `/tmp/pr13990-db2-startup.log`. No Db2 test pass is claimed from this attempt. Ordinary Db2, non-UTC Db2 and live UTC-negative guard remain pending on working infrastructure.
+* Final H2 package/discovery and Spotless: 157 discovered, 137 passed, 20 provider exclusions, zero failures/errors; no probe classes discovered. `/tmp/pr13990-cleanup-package-h2.log` and `-results`.
+* CockroachDB 26.3.5 aarch64: 42 discovered, 35 passed, 7 provider exclusions, zero failures/errors. The independent-reader test executed. `/tmp/pr13990-cleanup-cockroach.log` and `-results`. The repository CI image is newer; final CI remains required.
+* MariaDB 13.0.2: ordered preservation/history sequence with five initial connections: 47 discovered, 40 passed, 7 provider exclusions, zero failures/errors. `/tmp/pr13990-cleanup-maria.log` and `-results`.
+* Static checks passed: shell syntax, workflow/compose parsing and compose rendering, diff whitespace, author headers, all 28 disposition IDs, and no stale active probe references. No production Java files changed.
+* CI dispatch controls passed: exact selectors/flags, preserved argument containing a space, return status 37, and ordinary ciCheck path. A deliberate H2 invocation of the non-UTC task failed with the expected wrong-database guard. Startup stubs exercised success, zero/invalid/missing offset, and six independent critical command failures; each failure propagated.
+* All three temporary investigation containers were removed. Behavioral verification preceded commit preparation; no push or CI dispatch was performed.
+* Remaining required gates: working Db2 ordinary/preservation runs, the non-UTC positive and live UTC-negative guard, Oracle 19c, and final normal/dedicated CI on the implementation revision. These are incomplete verification, not passes.
+* link:temporal-preservation-probe-cleanup-verification.json[Verification manifest] records source-file SHA-256 fingerprints, counts, environment, declared JDBC dependencies, report paths, and verification limits. The Oracle run predates only a Cockroach-specific method and an unused Db2 read-expression helper addition; its exercised Oracle paths are unchanged.
+
+== Commit preparation
+
+Method-level `@Jira` annotations link the new regression cases to HHH-21087, as required by repository AGENTS.md. Test behavior is unchanged. Required checks passed after this metadata-only addition: `:hibernate-core:spotlessApply`, `:hibernate-core:formatChecks`, and `:sourceHeadersCheck`. Log: `/tmp/pr13990-probe-cleanup-final-precommit-checks.log`. Earlier runtime verification and pending provider gates above remain distinct from these checks.

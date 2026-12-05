@@ -1,0 +1,179 @@
+= Temporal preservation: documentation and coverage reconciliation specification
+
+Status:: Specification and proposed verification scope explicitly approved by Steve on 2026-12-04; column repair amendment explicitly approved; implemented and verified.
+Date:: 2026-12-04.
+Issue:: HHH-21087.
+Source baseline:: `70f49f161fc41f248cf39b7bb6297463bd066539`, branch `temporal-preservation-2`.
+Approved direction:: First batch of link:temporal-preservation-final-review-proposal.adoc[the final-review proposal].
+Historical reference:: Preservation branch `c83b50bc97b7ef90ac18875064d470a851abc55d`. Historical tests supply scenarios, not authoritative APIs or expectations.
+
+== Scope and compatibility
+
+Correct public documentation and add missing regression coverage for Envers revision timestamps, companion-column write flags, actual declaration ownership, and converter-relational assessment. Expand existing tests when they already own a scenario; introduce fixtures only where independent factories, packages or modules are essential to the assertion.
+
+Preserve the opt-in switch, VALUE/NORMALIZED semantics, selection precedence, region-bearing ZonedDateTime COLUMN representation, qualified carriers and domains, and disabled-mode behavior. No public signature, setting, provider qualification, supported range, schema migration mechanism or timestamp generation algorithm changes in this batch.
+
+Precision consistency remains HHH-21141. Period/changeset precision remains HHH-21140. Separate-process handoff and representation/cache-origin lifecycle coverage require the subsequent batch. Oracle aggregate correctness, EDB driver selection, historical workaround ports, CI bookkeeping and successful OUT/INOUT transport are outside this specification. Existing probe-cleanup provider execution gaps remain recorded separately and are not closed by this work.
+
+This is a documentation/test implementation specification. If a regression exposes a production defect, retain the reproducer and report the precise discrepancy and proposed repair before changing production behavior. In particular, historical mismatched-column refusal is an acceptance target to substantiate, not a source-reviewed claim that the current branch already enforces it. Any required semantic strengthening needs an explicit specification revision and approval.
+
+== Documentation corrections
+
+The following requirements define the intended meaning; final prose may follow the surrounding document's style. Keep each substantive claim near its qualification instead of relying on a distant exception.
+
+[cols="1,3,6",options="header"]
+|===
+|ID |Surface |Required correction
+|D1 |User guide `chapters/domain/basic_types.adoc`, `basic-temporal-preservation-exclusions` |Restore the missing rejection-stage cell for TimeZoneAdjustment and remove the duplicate stage cell for BasicBinder/BasicExtractor. The rendered table must have exactly two correctly associated cells per row. Preserve the actual rejection stages.
+|D2 |TemporalPreservationPolicy Javadoc |Include `MappingSettings.TEMPORAL_PRESERVATION_POLICY_OFFSET_TIME` alongside the OffsetDateTime and ZonedDateTime settings. Keep existing member, declaring class, superclass, declaring package, declaring module, per-type setting, general setting, VALUE precedence. At a scope, a matching type-specific declaration wins over an untyped one.
+|D3 |What's New, introduction `Configuration.adoc`, user-guide preservation overview, corresponding setting/SPI Javadoc |Qualify preservation promises immediately: preservation covers the required temporal parts within the qualified carrier/domain; fractional seconds beyond the mapped column's supported precision may still be rounded or truncated. Enabling preservation neither enforces nanosecond retention nor canonicalizes application state to database precision. Keep the detailed precision explanation and link to it where useful.
+|D4 |TimeZoneRepresentation.COLUMN and TimeZoneColumn Javadoc |Replace the unconditional claim that every database keeps the whole value with a qualified statement: the tuple retains offset seconds or region identity when its underlying temporal carrier and domain are supported. Describe OffsetTime's UTC time plus offset seconds, OffsetDateTime's instant plus offset seconds, and ZonedDateTime's instant plus zone identifier. Include TimeZoneRepresentation.COLUMN in TimeZoneColumn's usage description; retain its existing legacy uses. Describe implicit companion flag inheritance and explicit companion flag agreement, subject to F requirements below.
+|D5 |User-guide enabling guidance and root `migration-guide.adoc` |Add a concise migration-guide entry linking to the detailed guide. Explain that opt-in can change selected SQL types and add a companion column, including a region identifier for ZonedDateTime; an existing offset alone cannot recover the original region. Hibernate does not rewrite existing rows. Applications must assess schema and existing data before enabling, and migrate them as needed. Explain enabled-mode rejection of legacy TimeZoneStorage declarations/nondefault legacy storage settings, current out-of-domain read refusal, and typed native-result/callable limitations. Do not invent a universal migration SQL recipe or promise mixed-schema interoperability.
+|D6 |Dialect.getTemporalPreservation, TemporalJdbcType, TemporalPreservation Javadoc; dialect-provider guide; support CSV |Reconcile wording against exact relational Java type/JDBC carrier assessment, required parts, qualified ranges and refusal of unassessed combinations. State that a custom descriptor must provide its own valid assessment and enforced guard paths; borrowing a dialect report alone does not establish authority. Describe BasicBinder/BasicExtractor enforcement obligations consistently. Treat the CSV as evidence for its enumerated qualified routes, not all driver versions or custom descriptors. Change explanatory text where needed; do not change support cells or expand domains to resolve a wording mismatch.
+|===
+
+The implementation record must list each reviewed D6 surface and either its correction or an explicit no-change finding. It must also distinguish mapped-property boot refusal, dynamic parameter binding, result extraction and callable registration, rather than assigning all refusals to boot. Keep native scalar results requiring a Java type and the refusal of ORM output parameters visible.
+
+== Envers preservation-enabled coverage
+
+=== Fixture and observable behavior
+
+Retain `integration/reventity/LocalDateTimeTest` as the direct-JDBC baseline. Add an independent `PreservedLocalDateTimeTest` in that package using `@EnversTest` and explicit `TEMPORAL_PRESERVATION=true`. Do not rely on the core Gradle profile, inherited setup execution, or direct JDBC access alone to establish enabled coverage. Assert that the resulting factory has preservation enabled. Use both DefaultAuditStrategy and ValidityAuditStrategy through the existing Envers template.
+
+Use a dedicated custom revision entity with LocalDateTime revision timestamp and a revision listener that captures the timestamp Envers actually generated. Prefer a static nested mapping/listener when supported by the Envers extension. Capture storage must be scoped/reset for each strategy/factory, with no cross-test static residue. Keep the existing concurrent-transactions eligibility requirement if using the existing table-generated revision identifier.
+
+E1:: Commit audited entity creation and a subsequent change in separate transactions. Capture revision identifiers rather than assuming identifiers start at one. Assert distinct revisions, captured non-null timestamps, audit content for each revision, and association of each capture with its revision.
+E2:: Reload revision entities using fresh EntityManagers after commit, with second-level/query caching disabled. A statement inspector or equivalent SQL counter must prove revision-table SELECTs. Compare each loaded timestamp with an independent JDBC read of that row's timestamp. Check generated-to-stored date/time within the declared column-precision allowance, including any precision carry across a second/day boundary; no unconditional nanosecond equality and no use of the removed TemporalMappingValidator API. Record the allowance and its source. Do not silently accept a different date/time zone or arbitrary time drift under that allowance.
+E3:: Verify `AuditReader.getRevisionNumberForDate` for Date and LocalDateTime inputs against committed rows. Choose a strictly later bound, separated from generated values by more than the declared precision quantum; assert it resolves to the latest expected revision. Use a strictly earlier bound to assert RevisionDoesNotExistException. Do not assert ordering between two revisions solely by sleeping or assume a conversion from Date retains submillisecond precision. Exact-equality lookup at an unrepresentable generated fractional value belongs to precision work.
+E4:: Bound generation using before/after times with an explicit precision allowance and stable JVM default zone. Prefer no global zone mutation; if needed, serialize access and restore it in finally. Verify committed DB state rather than listener state alone. Clean up audited data and factories using existing Envers test lifecycle conventions.
+
+E2's JDBC read must use the qualified carrier for the selected provider. It may not route a provider requiring textual transport through a lossy legacy timestamp getter. Shared precision utilities may express column rounding/truncation bounds, but may not replace the independently read expected database value with an ORM round trip. Both audit strategies must execute assertions; a skip is not positive evidence.
+
+=== Offline revision mapping
+
+Add `RevisionLocalDateTimeBootstrapTests` in the Envers reventity package. Bootstrap actual audited and revision mappings, with metadata access and all schema/auxiliary DDL disabled. Use an attempt-counting connection provider which fails on acquisition; assert zero attempts after both acceptance and rejection, including caught attempts. Adapt the current core guard pattern locally without introducing a dependency on core test classes.
+
+[cols="2,2,5",options="header"]
+|===
+|Case |Modes/strategies |Expected result
+|E5 qualified H2 LocalDateTime |Enabled and disabled; both audit strategies |Factory builds and reports the requested preservation option; revision timestamp resolves to the expected relational Java type and JDBC descriptor.
+|E6 actual unassessed dialect, e.g. SybaseASE |Enabled and disabled; both strategies |Enabled bootstrap fails with MappingException identifying the revision timestamp role and the unassessed required temporal part/carrier. Disabled bootstrap succeeds. No connection attempt in either case.
+|E7 known-loss descriptor control |Enabled and disabled; both strategies |Enabled bootstrap refuses the real revision timestamp mapping for the reported lost part; disabled succeeds. Use a narrowly defined synthetic dialect/descriptor and label this guard evidence, not provider qualification.
+|===
+
+Do not reuse the historical assumption that Db2 LocalDateTime is necessarily unsupported. Pin explicit dialect/version inputs and resolved descriptors; support now depends on the current qualified carrier. An unrelated mapping failure, unavailable driver or connection failure cannot count as E6/E7 success.
+
+== Companion-column write flags
+
+Add a focused `TemporalPreservationColumnLayoutTests` alongside current core preservation tests. Test all three zoned Java types under explicit COLUMN representation and VALUE policy on H2, using values exactly representable at the column precision. ZonedDateTime must use a region identifier; offset values include non-hour offsets. Assert both mapping selectables and executed SQL.
+
+[cols="1,1,3,3",options="header"]
+|===
+|insertable |updatable |INSERT |UPDATE after changing temporal value
+|true |true |Both tuple columns |Both tuple columns
+|true |false |Both tuple columns |Neither tuple column
+|false |true |Neither tuple column |Both tuple columns
+|false |false |Neither tuple column |Neither tuple column
+|===
+
+F1:: Cover all four combinations with explicitly named primary and companion columns whose flags agree. Include a separate writable scalar so an UPDATE still occurs when the temporal attribute is read-only; assert the temporal columns are omitted rather than merely observing no update statement.
+F2:: Without TimeZoneColumn, the generated companion must inherit primary insertability/updatability. Cover all four combinations, including the implicit primary-name path (`@Column` without a name) and a named primary. Check actual column names and flags; do not rely on substring matches that confuse primary and companion names.
+F3:: Seed complete tuples by independent JDBC when INSERT omits them. Reload in a fresh uncached session before changing values. For omitted UPDATEs, fresh reload and raw tuple inspection must retain the seed; for included UPDATEs, both raw columns and the reconstructed value must change coherently. Test null-to-value and value-to-null on a writable tuple, with both components null together.
+F4:: An explicitly configured companion whose insertability or updatability differs from the primary is a mismatched tuple. Require bootstrap refusal for all 12 unequal pairs of the four flag states, plus representative inherited/property-access mappings. Assert a MappingException and useful property/flag context; do not freeze an obsolete historical message. Disabled preservation is a control for existing legacy mapping behavior, not a promise that every mismatched legacy mapping succeeds.
+F5:: Include property access and an inherited mapped member as representative positive cases. Preserve existing quoted-name tests instead of duplicating them. No generated-column ownership, triggers, split-table tuple writes or companion-specific converters are introduced.
+
+Source review confirms flag propagation in AbstractPropertyHolder.createTimeZoneColumn and generic column consistency checks; it does not establish that every composite mismatch is currently rejected. If F4 fails, follow the scope/compatibility rule before adding a production guard or publishing a new refusal guarantee in D4.
+
+== Declaration and converter isolation
+
+=== Real declarations and ownership
+
+Add a bounded `TemporalPreservationDeclarationTests` fixture, retaining ordinary precedence checks in MappingTests. Use real compiled classes, package-info and module-info sources loaded through independent loader realms. Annotations must come from the shared Hibernate API loader; fixture classes must not leak through the parent loader. Verify Module.isNamed, descriptor/automatic status, package annotations and loader identity so a loader setup error cannot masquerade as successful precedence.
+
+Use the in-process JDK JavaCompiler with the project's test JDK and explicit class/module paths, JAR packaging for automatic modules, and a real ModuleLayer for named modules. Reuse only the useful mechanics of the historical TemporalRealm; do not port its old mapping environment. Open/export fixture entity packages for Hibernate reflection. Use JUnit temporary directories, close URL loaders/file managers and release fixture references. Avoid external processes, downloads and global module-path changes. Runtime fixture Java sources follow the same source conventions as checked-in Java.
+
+[cols="1,3,5",options="header"]
+|===
+|ID |Cases |Observable assertion
+|I1 |Member, declaring class, superclass, declaring package, named module, per-type/general settings |Choose conflicting declarations so the selected policy is distinguishable. Verify the selected mapping/required parts and refusal or acceptance under a fixed known carrier. Include a positive database round trip for the accepted representation; annotation discovery alone is insufficient.
+|I2 |Typed and untyped policy at a package/module; OffsetTime-specific setting |Matching targeted policy wins at that scope. Unrelated target does not override another type. OffsetTime setting participates in the same fallback ordering documented by D2.
+|I3 |Inherited field and property declared in a different package from the entity; embeddable member declared outside its owner package |Use the mapped member's declaring class/package/module, not the concrete entity's or embedding owner's package/module. Preserve superclass search order; a superclass's package does not substitute for the declaring class's package.
+|I4 |Named, automatic and unnamed module versions of fixture classes |Only an actual annotated named module supplies a module declaration. Automatic/unnamed realms fall back to package/settings; they must not inherit a module default from a prior factory.
+|I5 |Two independent realms with identical class/package names and conflicting declarations; reverse factory construction order |Policy and representation remain local to the defining realm/factory. Close one factory and verify the other remains unchanged. No class-name-only or package-name-only cache contamination.
+|I6 |Package TimeZoneRepresentation overrides module selection; module supplies the fallback; adjustment default and member NONE cancellation |Resolve representation and adjustment from real declarations, independently of policy. Verify COLUMN versus INLINE using the resolved tuple layout and a supported carrier. Adjustment uses a compatible single-column fixture; NONE removes inherited adjustment without removing policy. Do not add adjustment to converted/custom/id/version mappings to obtain a positive case.
+|I7 |Malformed repeated policy declarations, duplicate targets/untyped declarations, invalid target types; malformed farther declaration shadowed by a member policy |Enabled boot refuses malformed declarations, including shadowed scopes, with source context. Include disabled controls demonstrating preservation-only declarations are inert. Preserve existing MappingTests member-ineligibility assertions; unrelated invalid JPA mappings need not become legal when disabled.
+|===
+
+Exercise the normal reflective model path and an explicitly built annotation index for package/module cases if the repository's current model bootstrap supports that path. Record the actual model-discovery mode; an old boolean named metadata is not sufficient evidence. If the indexed path cannot represent modules, report that limit and seek a scope revision rather than claiming equivalent coverage.
+
+=== Converter relational pairs
+
+Extend `TemporalPreservationMappingTests.convertedValuesAreCheckedByWhatIsStored` for boot assertions and add a focused `TemporalPreservationConverterTests` for SQL-backed cases. The assessed pair is the resolved relational Java type and JDBC descriptor. Application converters own domain semantics; temporal preservation does not certify arbitrary application conversion as lossless.
+
+[cols="1,3,5",options="header"]
+|===
+|ID |Fixture |Expected result
+|V1 |OffsetDateTime to String, explicit and auto-applied converters |Relational String is outside temporal preservation; accepted and round-trips through a fresh session. Do not promise preservation of arbitrary converter output beyond the converter's own behavior.
+|V2 |LocalDateTime identity converter, LocalDate to LocalDateTime, and String to LocalDateTime |With a qualified descriptor, each accepts and round-trips. Assert domain/relational Java types, exact selected descriptor and converter invocation in both directions. Include explicit and auto-applied resolution without relying on invocation counts being exactly one.
+|V3 |The V2 temporal relational carriers with a deliberately unassessed and a known-loss descriptor |Enabled boot refuses the temporal relational mapping, including non-temporal domain String; disabled accepts. Failure identifies the property and actual relational pair, rather than an incidental JPA error.
+|V4 |Auto converter active, `@Convert(disableConversion=true)`, converter absent |Assert actual converter presence/absence and resulting relational type before the preservation expectation. A disabled String-to-temporal converter leaves String outside temporal assessment; an unconverted temporal attribute remains assessed. Do not copy the historical universal-rejection expectation.
+|V5 |Non-temporal domain converted to OffsetDateTime; temporal domain converted to a different temporal type |Requirements follow the resolved temporal relational type and applicable current policy. Use explicit single-column carriers to distinguish VALUE refusal from NORMALIZED acceptance where the carrier loses offset/zone. No implicit new two-column representation for converter output. Retain the current String-to-ZonedDateTime ZONE_ID refusal control: the existing fixture named StringToOffsetDateTime actually implements AttributeConverter<String, ZonedDateTime>. Correct that misleading test name during reconciliation without changing its expectation.
+|V6 |Converter plus explicit legacy TimeZoneStorage or member-level inapplicable policy/representation/adjustment |Preserve current enabled refusal and useful role context; a converter must not bypass an applicable restriction. Check each annotation's eligibility separately. Class/package/module adjustment defaults must not become applicable to converted attributes. Disabled controls assert only the corresponding legacy behavior.
+|V7 |Two factories/realms with conflicting converter registration or auto-apply applicability |Resolved converters and preservation assessment remain factory-local. Converter discovery in one factory cannot change an unconverted or differently converted mapping in another; cover both construction orders.
+|===
+
+Keep existing custom descriptor authority/binder/extractor tests as the owner of their current assertions. No precision-validation ports from the old converter tests, legacy java.sql carrier restoration, native storage expansion or successful aggregate conversion is required here.
+
+== Historical scenario to permanent-test mapping
+
+[cols="3,3,4",options="header"]
+|===
+|Historical source/case |Current owner or target |Disposition
+|PreservedLocalDateTimeTest.generatedFieldsSurviveDatabaseRead and inherited lookups |Envers PreservedLocalDateTimeTest, E1-E4 |Adapt to explicit enabled independent factory, both strategies, fresh SQL/JDBC reads and precision-aware bounds; retain direct-JDBC baseline.
+|RevisionLocalDateTimeBootstrapTests and eligibility helper |Envers RevisionLocalDateTimeBootstrapTests, E5-E7 |Replace removed validator API and historical dialect eligibility with current resolved-pair assertions and zero-acquisition guard.
+|TemporalColumnLayoutTests.matchingFlagsControlBothColumns / mismatchedFlagsRejectAtBoot |Core TemporalPreservationColumnLayoutTests, F1-F5 |Retain tuple-write obligations and inherited flags; expand SQL omission oracle. Current mismatch enforcement must be established by execution.
+|TemporalModuleDeclarationTests actualModuleAndPackagePrecedenceAreIsolated / automaticAndUnnamedModulesHaveNoModuleDefault |Core TemporalPreservationDeclarationTests, I1-I5 |Adapt real module/package/loader mechanics to current policy and representation; remove old environment harness dependency.
+|Module/package representation override cases; ScopeDeclarationTests accessEligibilityAndIdentity / declarationPackagesAndSuperclassTypesRemainSeparate |DeclarationTests I3/I6/I7 plus existing Mapping/Adjustment tests |Keep real ownership assertions; reuse existing ordinary scope and ineligible-member tests without wholesale duplication.
+|TemporalConverterRelationalTests explicitAndAutoConvertersUseRelationalPairs / unknownRelationalPairsRejectWithActiveDisabledAndAbsentConverters |MappingTests and ConverterTests, V1-V4/V7 |Assess actual relational pairs and actual converter activation; discard obsolete universal rejection assumptions.
+|nonTemporalDomainStillRequiresOffsetPreservation / converterDoesNotDiscardNativeConstraint |MappingTests and ConverterTests, V5/V6 |Adapt required parts and enabled restrictions; no removed API or old default-on expectations.
+|LegacySqlTimeCarrierUsesExistingPrecisionRules / javaTimeRelationalCarrierRetainsPrecisionChecks |HHH-21141, outside this batch |Do not port historical precision expectations as preservation requirements.
+|Cross-environment, cache and lifecycle families |Subsequent reconciliation batch |Remain open; fresh sessions, loaders and factories in this batch do not claim cross-process/cache-origin coverage.
+|===
+
+== Proposed verification scope
+
+Steve explicitly approved this specification and the following verification scope on 2026-12-04, including the listed compilation prerequisites and required reruns. Results are recorded separately; approval is not evidence of a pass. Use Gradle when no suitable connected JetBrains run configuration is available.
+
+=== Core coverage checks
+
+Compile `:hibernate-core:testClasses` and necessary upstream main/testing modules. Run the complete new ColumnLayout, Declaration and Converter classes plus existing TemporalPreservationMappingTests, SettingsTests, AdjustmentTests, CustomDescriptorTests and OfflineBootTests against default H2. Run the existing disabled-mode baseline alongside them. Explicit settings in each fixture take priority over assuming a global preservation profile. Run whole classes, not isolated successful methods with setup omitted.
+
+The actual-module compiler uses the same approved test JDK; it requires no separate process matrix. Record JDK version, discovery mode and realm kind. The selected checks are bounded regression coverage, not a rerun of all core tests or the historical provider matrix.
+
+=== Envers coverage checks
+
+Compile `:hibernate-envers:testClasses`, including required core/envers main and testing prerequisites. Run whole LocalDateTimeTest, PreservedLocalDateTimeTest and RevisionLocalDateTimeBootstrapTests against H2. Report results separately for both audit strategies. The existing LocalDateTimeTest remains the disabled/direct-JDBC compatibility control.
+
+Propose a second live configuration: PostgreSQL (`-Pdb=postgresql`; `pgsql` is also a configured alias, server setup `./db.sh postgresql`) for the baseline and enabled Envers lifecycle classes. This validates a second qualified direct carrier without making synthetic offline cases live provider evidence. Do not start containers, rerun MariaDB/Db2/Oracle or broaden providers without the corresponding verification authorization. An unavailable approved environment is recorded as incomplete; it is not a pass or permission to omit the gate.
+
+=== Documentation checks
+
+Render the changed guides using `:documentation:renderUserGuideHtml`, `:documentation:renderIntroductionHtml`, `:documentation:renderWhatsNew`, `:documentation:renderMigrationGuide` and `:documentation:renderDialectProviderGuide`. Inspect the rejection table's actual rendered rows, precision qualifications and migration links. The dialect-provider task compiles provider fixtures via `:hibernate-dialect-provider-tooling:compileProviderFixtureJava` and `:hibernate-dialect-provider-tooling:compileProviderFixtureTestJava`; include those costs in the requested scope. Include documentation tooling/Asciidoctor extension compilation prerequisites.
+
+Generate affected Javadoc with the narrowest applicable repository task, verifying OffsetTime setting links and annotation/SPI references. If only aggregate `:documentation:javadoc` can validate the links, disclose its cross-module compilation/classpath cost and request that scope before running it. Do not silently replace a required render/link check with a raw-text search.
+
+=== Formatting and source-header checks
+
+After implementation, run `:hibernate-core:spotlessApply :hibernate-core:formatChecks`, the corresponding applicable Envers tasks, and repository `:sourceHeadersCheck`. Inspect formatting changes before committing. Check AsciiDoc whitespace, links, anchors and table structure at file level where formatting tasks do not cover them. New Java files use Markdown Javadoc with `@author Steve Ebersole`, imports instead of qualified names, and method-level HHH-21087 Jira annotations for new/modified regression tests.
+
+== Acceptance criteria and evidence ledger
+
+. D1-D6 each have a reviewed disposition; rendered output is correct, precision is qualified near headline promises, and migration guidance does not claim automatic data conversion or expanded support.
+. E1-E7 pass their approved checks, including both audit strategies, factory-option assertions, actual revision-table reads, precision-bounded generated values, date lookup and zero attempted offline connections. Baseline tests remain intact.
+. F1-F5 establish SQL and fresh database behavior for complete tuples and expose mismatches at bootstrap. Any absent current guard is reported as a production discrepancy requiring a revised specification, not hidden behind a skipped/expected-failure test.
+. I1-I7 and V1-V7 prove actual declaration/converter ownership and isolation with explicit negative controls. Any model-index limit or narrowed matrix is disclosed and approved before it counts as complete.
+. No obsolete API, historical default-on/offset-only region assumption, precision canonicalization, provider expansion or unrelated cleanup enters the patch.
+. Record source revision/diff, test classes and methods, discovery mode, JDK, dialect/driver/server versions and settings, strategy-specific executed/skipped counts, commands, results and remaining gates in a compact implementation verification record. Every historical mapping above ends in permanent coverage, already-owned coverage or an explicit deferral.
+. Required checks pass after the final relevant edit, or Steve explicitly approves a documented waiver. Commit/push is a separate action when requested; this specification requests neither.
+
+Current ledger:: The approved specification and link:temporal-preservation-column-flags-amendment.adoc[column repair amendment] are implemented and verified. All scoped checks pass; see link:temporal-preservation-final-review-verification.json[the verification record] for results, source digests, environments and commands. Historical reproduction failures remain recorded as evidence of the repaired defects. Separate-process/cache lifecycle work and existing provider gates remain outside this batch. Changes are uncommitted.

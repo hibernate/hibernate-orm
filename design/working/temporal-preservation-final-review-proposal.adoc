@@ -1,0 +1,88 @@
+= Temporal preservation: coverage reconciliation and public-contract review
+
+Status:: First-batch direction approved by Steve on 2026-12-04. Working specification: link:temporal-preservation-final-review-spec.adoc[documentation and coverage reconciliation]. Specification and proposed verification scope approved on 2026-12-04; approved batch implemented and verified, including the approved column-flags amendment.
+Date:: 2026-12-04.
+Current source:: `70f49f161fc`, temporal-preservation-2.
+Historical preservation source:: `c83b50bc97b7ef90ac18875064d470a851abc55d`.
+Historical precision source:: `3466d382d1c6a251de744fc83232fbb561e33d16`; reference material only.
+Scope decision:: Steve retained remaining items (2), coverage reconciliation, and (4), contract/documentation review. CI bookkeeping (3) is set aside for now.
+
+== Review limits
+
+This updates the family-level backlog in link:temporal-branch-retirement-audit.adoc[the retirement audit] for the current source. Selected old method bodies and current assertions were inspected, together with old test-method inventories. It is not an exhaustive method-by-method or provider-runtime equivalence certification. No compilation, test execution, CI inspection, source implementation, or documentation repair was performed in this review.
+
+A missing filename is not a missing behavior. Equally, a broad core preservation profile is not evidence that an Envers test runs enabled, or that a successful test exercised a cache hit rather than a database load. Missing coverage below identifies a proposed regression scenario, not an established production defect.
+
+== Goals and boundaries
+
+Make the current public contract precise, and identify the smallest set of old regression scenarios needed to substantiate that contract. Review the user guide, configuration guide, annotation/setting Javadoc, dialect-provider guide, What's New, and enabling/migration guidance together.
+
+The current VALUE/NORMALIZED policies, region-bearing ZonedDateTime COLUMN representation, opt-in default, supported domains, and explicit refusals are the reference contract. Historical default-on behavior, offset-only region reconstruction, precision canonicalization, period precision, aggregate support, and successful ORM OUT/INOUT transport must not re-enter through a test port.
+
+The recently committed probe cleanup is separate evidence: it improves private-connection and raw-value oracles, offline refusal coverage, and Db2/Oracle route checks. It does not close separate-process, cache-origin, declaration-isolation, or Envers-specific scenarios. Its outstanding provider execution gates remain documented in its own verification record; they are not silently relabeled as CI housekeeping.
+
+== Coverage reconciliation
+
+[cols="1,4,5",options="header"]
+|===
+|Audit ID |Current evidence |Remaining disposition
+|R1 |MappingTests distinguishes unassessed Dialects from known loss. OfflineBootTests counts every acquisition and now covers 28 actual unassessed-Dialect/type cells with disabled controls. SettingsTests covers independent factories. |The old ContextConnectionProvider/ContextEnvironment assertions largely validate a superseded provider harness. Do not bulk port them. Retain missing-driver versus unrelated mapping-error classification, independent version cells and classpath-isolation methodology as harness candidates; determine which are needed by a concrete current offline claim before adding fixtures.
+|R2 |MappingTests covers quoted companion names, property access, default/COLUMN/INLINE selection, generated timestamps, identifiers/versions, collection/aggregate eligibility and physical region-bearing tuples. CustomDescriptorTests covers descriptor refusal and enforcement authority. |No matching insertable/updatable companion-column scenarios were found in the inspected preservation fixtures. Carry forward matching/mismatched flag controls. Reconcile old custom-companion/converter and declaration-ownership cases with current accepted behavior rather than copying old rejection expectations.
+|R3 |Storage/TimeZone/Offset tests exercise in-process environment changes and independent database seeds. The new Db2/Oracle fixtures explicitly use independent physical connections/private pools; Cockroach has a changed-reader-zone control. |Old TemporalCrossEnvironmentTests launches distinct writer/reader JVMs. No corresponding process-launch assertions were found in the current preservation package. Retain a bounded separate-process handoff scenario; do not describe fresh connections as cross-process evidence.
+|R4 |Core TemporalSecondLevelCacheTest has statistics-proven temporal/query-cache behavior and is eligible for the core preservation profile. General temporal serialization/lifecycle tests also exist. |Those tests do not by themselves replace the old OffsetTime/OffsetDateTime/ZonedDateTime representation payload, mutable-source, entity/collection cache-origin, merge/rollback and repeated-load controls. Reconcile individual cases before adding a focused representation/cache suite. Defer old database-rounding/cache divergence expectations to precision work; do not preserve them as successful semantics.
+|R5 |MappingTests.policyIsTakenFromTheNearestDeclaration covers member/class/typed-over-untyped/superclass cases; policyIsTakenFromSettingsLast covers settings precedence. AdjustmentTests covers inherited/cancelled adjustment. convertedValuesAreCheckedByWhatIsStored tests a temporal and a non-temporal relational conversion. CustomDescriptorTests covers silent, reporting, losing and malformed reports and binder/extractor bypass. |The inspected fixtures do not exercise actual named/automatic/unnamed modules or independent package/loader ownership as the old module/scope tests did. Add targeted real declaration-isolation cases and converter-relational pairs, adapting old incompatible policy assumptions. Basic custom-descriptor authority is already covered; additional old cases need individual justification.
+|R6 |Current Envers reventity/LocalDateTimeTest enables direct JDBC access, not temporal preservation. The temporalPreservation Gradle profile is configured for hibernate-core, not hibernate-envers. The old PreservedLocalDateTimeTest and RevisionLocalDateTimeBootstrapTests are absent from current Envers sources. |Confirmed source-level coverage gap: restore independent preservation-enabled revision timestamp generation, database reload and revision lookup for both audit strategies, plus offline positive/refusal controls. Adapt the removed TemporalMappingValidator/eligibility APIs; preserve current baseline factories. Precision publication semantics remain separate.
+|R7 |Current preservation explicitly refuses Java Time aggregate members. The old Oracle JSON/OSON/LocalTime cases characterize baseline aggregate correctness. |Keep as a separate Oracle correctness investigation. Do not make aggregate-preservation implementation or historical JSON expectation ports a prerequisite of this preservation cleanup. Confirm any overlap with existing Oracle JSON work before opening a new repair.
+|R8 |The replacement declares EDB preservation support and participates in shared qualified-route tests. Old unknown-driver selection and edb_redwood_date/finite-range experiments concern distinct driver/configuration combinations. |Keep driver-selection ambiguity as a separate reproduction candidate. Reconcile any admitted EDB boundary vectors against the current range contract. Neither a raw old EDB result nor a loadable PGobject class proves the current driver route. No blanket old provider-matrix port.
+|R9 |Current shared storage/offset tests own the selected HSQL carriers and ranges; callable outputs are deliberately refused. |Retain adversarial offset-seconds, null/rebinding, historical-domain and literal/getter vectors where not already asserted. Archive the old 2.6.1/calendar workarounds and raw callable evidence. Do not restore old successful domains or output support.
+|R10 |The user guide already states that enabling/disabling preservation does not migrate data and that out-of-domain rows are refused on read. Current history tests own ordinary temporal boundaries. |Review enabling guidance and handoff expectations for HHH-21087. Keep period/changeset precision with HHH-21140; precision consistency remains HHH-21141. No implicit mixed-schema migration or data-rewrite promise.
+|===
+
+=== Evidence anchors inspected
+
+Old method inventories included:
+
+* TemporalProviderBootstrapTests: independentOfflineBootstrap, missingOracleDriverIsAnUnassessedControl, unrelatedMappingFailureIsNotSemanticLoss, unavailableDriverIsInfrastructureFailure, connectionGuardDetectsAnAcquisition.
+* TemporalColumnLayoutTests: matchingFlagsControlBothColumns, mismatchedFlagsRejectAtBoot.
+* TemporalColumnDomainTests: contextAndGeneratedIndexAreIndependent, realModuleAndPackageSourcesRemainAuthoritative, relaxedAndAdjustedContractsRemainEligible.
+* TemporalModuleDeclarationTests: actualModuleAndPackagePrecedenceAreIsolated, automaticAndUnnamedModulesHaveNoModuleDefault, moduleRepresentationCanReplaceUntranslatableGlobal.
+* TemporalScopeDeclarationTests: accessEligibilityAndIdentity, declarationPackagesAndSuperclassTypesRemainSeparate.
+* TemporalConverterRelationalTests: explicitAndAutoConvertersUseRelationalPairs, unknownRelationalPairsRejectWithActiveDisabledAndAbsentConverters, converterDoesNotDiscardNativeConstraint.
+* TemporalCrossEnvironmentTests: main, preservesAcrossEnvironments, write, read.
+* TemporalCacheTests, TemporalContextLifecycleTests and TemporalCollectionLifecycleTests: explicit origin/reconstruction/lifecycle families, not merely ordinary persistence round trips.
+* Envers PreservedLocalDateTimeTest.generatedFieldsSurviveDatabaseRead: independent enabled factory, revision timestamp capture and database reload, inherited revision lookup; old descriptor-validation API must be replaced.
+
+The current comparison used the corresponding preservation Mapping/Settings/Adjustment/CustomDescriptor/OfflineBoot/Storage fixtures, new probe replacements, core temporal cache/serialization tests, current Envers LocalDateTimeTest, and module Gradle profile configuration. Searches confined to the preservation package were not used to claim that the rest of core has no caching or serialization coverage.
+
+== Public-contract/documentation findings
+
+[cols="1,3,5",options="header"]
+|ID |Classification / source |Finding and proposed action
+|C1 |Confirmed table defect; userguide basic_types.adoc, basic-temporal-preservation-exclusions |The two-column rejection table omits the Where cell after the TimeZoneAdjustment row, and has two consecutive When-the-SessionFactory-is-built cells after the BasicBinder/BasicExtractor row. Restore the missing cell and remove the surplus one so subsequent cases remain aligned with their rejection stages. Validate rendered output, not only raw text.
+|C2 |Confirmed Javadoc omission; TemporalPreservationPolicy.java |The per-Java-type precedence description lists OffsetDateTime and ZonedDateTime settings but omits TEMPORAL_PRESERVATION_POLICY_OFFSET_TIME. MappingSettings defines it and TemporalPolicySettings resolves it. Add the missing reference without changing precedence behavior.
+|C3 |Contract presentation risk; What's New, introduction Configuration.adoc, and userguide overview |Introductory text promises that the written value is the stored/read value without an immediate precision qualification. The guide later explicitly permits database rounding/truncation beyond column precision. Bring that boundary into the overview and align public Javadoc/provider wording. This is clarification of the current contract, not a new nanosecond-loss rejection or canonicalization feature.
+|C4 |Qualification wording to review; TimeZoneRepresentation.COLUMN Javadoc |"Every database keeps the whole value this way" can be read as qualification of every provider, although unassessed primary carriers are refused. State the representation capability together with the requirement for a qualified underlying carrier/domain. Do not expand provider support.
+|C5 |Enabling/migration documentation review |The guide already excludes automatic data migration. Confirm that enabling against an existing schema clearly explains companion-column/region-identity implications, incompatible legacy TimeZoneStorage declarations, existing-row interpretation, and native/callable restrictions. Decide whether a concise migration-guide pointer is needed; absence of a new section alone is not proof of incorrect behavior.
+|C6 |Provider/public SPI consistency review |Reconcile support.csv, Dialect/TemporalJdbcType/TemporalPreservation Javadoc and the dialect-provider guide with current exact-carrier assessment, reported ranges, custom descriptor authority and guard-path requirements. Review is still needed before claiming the complete public contract is consistent.
+|===
+
+C1 and C2 are established source defects. C3-C6 require careful wording/reconciliation; they are not claims of new runtime defects. No public signature, policy default or support range change is proposed here.
+
+== Proposed next direction
+
+Use the public contract to choose regression work, and use assertion-level coverage to check each public promise. Do not treat the ten historical families as ten mandatory ports.
+
+. Correct C1/C2 and clarify the preservation-versus-precision boundary. Review all remaining public surfaces and record exact required edits before implementation.
+. Develop a bounded working specification for enabled Envers revision coverage, companion-column write flags, and real declaration/package/module and converter ownership. These have concrete old scenarios and current public promises; retain existing tests and add only missing assertions.
+. Specify separate-process and cache-origin/lifecycle coverage as a second coherent batch after resolving their current owner mappings. Preserve representation semantics while keeping HHH-21141 precision behavior separate.
+. Explicitly disposition remaining provider/harness characterization and unrelated correctness work. Record deferral and ownership; do not silently discard its evidence or label it completed.
+
+Alternatives and tradeoffs:
+
+* Documentation-only cleanup is fast, but leaves the confirmed enabled-Envers gap and stronger declaration/environment assertions unresolved.
+* A wholesale old-test port maximizes historical similarity but imports obsolete APIs, policy assumptions, driver routes and precision semantics, and duplicates current assertions.
+* The recommended bounded reconciliation takes more source review, but supplies specific test obligations and keeps the existing public behavior stable.
+
+Open design questions for the working specification are the smallest real-module fixture mechanism, the bounded writer/reader JVM matrix, and the exact representation/cache lifecycle cases left uncovered after accounting for the core profile. These are fixture/test-plan choices; no production behavior change is authorized by this review.
+
+Under Steve's AGENTS.md workflow, accept the direction before developing the working specification; explicitly approve that specification before substantial implementation. Small documentation corrections can be handled as localized fixes when requested. This review does not request compilation or provider execution, and none was performed.

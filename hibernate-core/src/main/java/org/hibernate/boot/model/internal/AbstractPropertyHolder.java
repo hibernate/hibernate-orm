@@ -16,6 +16,7 @@ import org.hibernate.boot.model.naming.Identifier;
 import org.hibernate.boot.model.naming.ImplicitBasicColumnNameSource;
 import org.hibernate.boot.model.source.spi.AttributePath;
 import org.hibernate.boot.models.JpaAnnotations;
+import org.hibernate.boot.models.annotations.internal.ColumnJpaAnnotation;
 import org.hibernate.boot.spi.MetadataBuildingContext;
 import org.hibernate.internal.util.StringHelper;
 import org.hibernate.models.spi.AnnotationTarget;
@@ -23,6 +24,7 @@ import org.hibernate.models.spi.ClassDetails;
 import org.hibernate.models.spi.MemberDetails;
 import org.hibernate.models.spi.ModelsContext;
 import org.hibernate.usertype.internal.AbstractTimeZoneStorageCompositeUserType;
+import org.hibernate.usertype.internal.ZonedDateTimeZoneIdCompositeUserType;
 import org.hibernate.usertype.internal.OffsetTimeCompositeUserType;
 
 import jakarta.persistence.AssociationOverride;
@@ -38,6 +40,7 @@ import static org.hibernate.boot.model.internal.PropertyBinder.isManyToOne;
 import static org.hibernate.boot.model.internal.PropertyBinder.isOneToOne;
 import static org.hibernate.boot.model.internal.TimeZoneStorageHelper.isOffsetTimeClass;
 import static org.hibernate.boot.model.internal.TimeZoneStorageHelper.useColumnForTimeZoneStorage;
+import static org.hibernate.boot.model.internal.TimeZoneStorageHelper.usesZoneIdColumn;
 import static org.hibernate.boot.models.annotations.internal.AssociationOverrideJpaAnnotation.DEFAULT_JOIN_TABLE;
 import static org.hibernate.internal.util.StringHelper.isNotBlank;
 import static org.hibernate.internal.util.StringHelper.qualify;
@@ -529,7 +532,9 @@ public abstract class AbstractPropertyHolder implements PropertyHolder {
 			}
 			final var offsetColumn = createTimeZoneColumn( element, column, context );
 			columnOverrideMap.put(
-					path + "." + AbstractTimeZoneStorageCompositeUserType.ZONE_OFFSET_NAME,
+					path + "." + ( usesZoneIdColumn( element, context )
+							? ZonedDateTimeZoneIdCompositeUserType.ZONE_ID_NAME
+							: AbstractTimeZoneStorageCompositeUserType.ZONE_OFFSET_NAME ),
 					List.of( offsetColumn )
 			);
 		}
@@ -585,19 +590,9 @@ public abstract class AbstractPropertyHolder implements PropertyHolder {
 			AnnotationTarget element,
 			String path,
 			MetadataBuildingContext context) {
-		int precision;
-		int secondPrecision;
 		final var annotatedColumn = element.getDirectAnnotationUsage( Column.class );
-		if ( annotatedColumn != null ) {
-			if ( isNotBlank( annotatedColumn.name() ) ) {
-				return annotatedColumn;
-			}
-			precision = annotatedColumn.precision();
-			secondPrecision = annotatedColumn.secondPrecision();
-		}
-		else {
-			precision = 0;
-			secondPrecision = -1;
+		if ( annotatedColumn != null && isNotBlank( annotatedColumn.name() ) ) {
+			return annotatedColumn;
 		}
 
 		// Base the name of the synthetic dateTime field on the name of the original attribute
@@ -624,13 +619,15 @@ public abstract class AbstractPropertyHolder implements PropertyHolder {
 				)
 		);
 
-		final var created =
-				JpaAnnotations.COLUMN.createUsage( context.getBootstrapContext().getModelsContext() );
+		final var modelsContext = context.getBootstrapContext().getModelsContext();
+		// Supplying an implicit name must not discard the rest of the declaration
+		// or mutate the original annotation usage, which other mappings may share.
+		final var created = annotatedColumn == null
+				? JpaAnnotations.COLUMN.createUsage( modelsContext )
+				: new ColumnJpaAnnotation( annotatedColumn, modelsContext );
 		if ( StringHelper.isNotEmpty( implicitName.getText() ) ) {
 			created.name( implicitName.getText() );
 		}
-		created.precision( precision );
-		created.secondPrecision( secondPrecision );
 		return created;
 	}
 

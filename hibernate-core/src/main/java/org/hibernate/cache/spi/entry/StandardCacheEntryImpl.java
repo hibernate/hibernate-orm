@@ -13,6 +13,7 @@ import org.hibernate.event.spi.EventSource;
 import org.hibernate.event.spi.PreLoadEvent;
 import org.hibernate.event.spi.PreLoadEventListener;
 import org.hibernate.persister.entity.EntityPersister;
+import org.hibernate.sql.results.internal.CollectionSetter;
 
 /**
  * Standard representation of entity cached data using the "disassembled state".
@@ -167,7 +168,13 @@ public class StandardCacheEntryImpl implements CacheEntry {
 					) );
 		}
 
-		persister.setValues( instance, state );
+		if ( persister.hasCollections()
+				&& CollectionSetter.hasUninitializedCollectionSetter( persister, state ) ) {
+			CollectionSetter.setCachedValues( instance, persister, state, session );
+		}
+		else {
+			persister.setValues( instance, state );
+		}
 
 		return state;
 	}

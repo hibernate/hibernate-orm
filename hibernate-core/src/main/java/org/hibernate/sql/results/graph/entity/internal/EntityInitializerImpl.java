@@ -66,6 +66,7 @@ import org.hibernate.sql.results.graph.collection.internal.UnfetchedCollectionAs
 import org.hibernate.sql.results.graph.entity.EntityInitializer;
 import org.hibernate.sql.results.graph.entity.EntityResultGraphNode;
 import org.hibernate.sql.results.graph.internal.AbstractInitializer;
+import org.hibernate.sql.results.internal.CollectionSetter;
 import org.hibernate.sql.results.internal.DefaultValueAssembler;
 import org.hibernate.sql.results.internal.NullValueAssembler;
 import org.hibernate.sql.results.jdbc.spi.JdbcValuesSourceProcessingOptions;
@@ -1692,7 +1693,16 @@ public class EntityInitializerImpl
 				final var value = assembler.assemble( rowProcessingState );
 				if ( value != UNFETCHED_PROPERTY ) {
 					state[i] = value;
-					data.concreteDescriptor.setValue( data.entityInstanceForNotify, i, value );
+					if ( !CollectionSetter.deferAssignment(
+							data.entityInstanceForNotify,
+							data.concreteDescriptor,
+							i,
+							value,
+							assembler,
+							rowProcessingState
+					) ) {
+						data.concreteDescriptor.setValue( data.entityInstanceForNotify, i, value );
+					}
 				}
 			}
 		}
@@ -1757,7 +1767,18 @@ public class EntityInitializerImpl
 						.injectInterceptor( entityInstanceForNotify, entityIdentifier, session );
 			}
 		}
-		data.concreteDescriptor.setValues( entityInstanceForNotify, resolvedEntityState );
+		if ( data.concreteDescriptor.hasCollections() ) {
+			CollectionSetter.setValues(
+					entityInstanceForNotify,
+					data.concreteDescriptor,
+					resolvedEntityState,
+					assemblers[data.concreteDescriptor.getSubclassId()],
+					rowProcessingState
+			);
+		}
+		else {
+			data.concreteDescriptor.setValues( entityInstanceForNotify, resolvedEntityState );
+		}
 
 		persistenceContext.addEntity( entityKey, entityInstanceForNotify );
 

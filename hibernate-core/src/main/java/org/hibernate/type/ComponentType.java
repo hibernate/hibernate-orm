@@ -22,11 +22,13 @@ import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.internal.util.collections.ArrayHelper;
 import org.hibernate.mapping.Component;
+import org.hibernate.metamodel.internal.StandardEmbeddableInstantiator;
 import org.hibernate.metamodel.mapping.EmbeddableMappingType;
 import org.hibernate.metamodel.mapping.EmbeddableValuedModelPart;
 import org.hibernate.metamodel.mapping.internal.MappingModelCreationProcess;
 import org.hibernate.metamodel.spi.EmbeddableInstantiator;
 import org.hibernate.query.sqm.tree.spi.domain.SqmEmbeddableDomainType;
+import org.hibernate.sql.results.internal.CollectionSetter;
 import org.hibernate.type.descriptor.ValueExtractor;
 import org.hibernate.type.descriptor.jdbc.JdbcType;
 import org.hibernate.type.spi.CompositeTypeImplementor;
@@ -678,7 +680,15 @@ public class ComponentType extends AbstractType
 			final var instantiator = polymorphic
 					? representation.getInstantiatorForDiscriminator( values[i] )
 					: representation.getInstantiator();
-			final Object instance = instantiator.instantiate( () -> assembled );
+			final Object instance;
+			if ( instantiator instanceof StandardEmbeddableInstantiator
+					&& CollectionSetter.hasUninitializedCollectionSetter( mappingType, assembled ) ) {
+				instance = instantiator.instantiate( () -> null );
+				CollectionSetter.setCachedValues( instance, mappingType, assembled, session );
+			}
+			else {
+				instance = instantiator.instantiate( () -> assembled );
+			}
 
 			final var parentInjectionAccess = mappingModelPart.getParentInjectionAttributePropertyAccess();
 			if ( parentInjectionAccess != null ) {

@@ -9,6 +9,7 @@ import org.hibernate.bytecode.enhance.spi.LazyPropertyInitializer;
 import org.hibernate.engine.internal.FilteredAssociationState;
 import org.hibernate.sql.results.graph.entity.internal.FilteredAssociationHydration;
 import org.hibernate.engine.internal.FilteredAssociationMapping;
+import org.hibernate.metamodel.internal.StandardEmbeddableInstantiator;
 import org.hibernate.metamodel.mapping.AttributeMapping;
 import org.hibernate.metamodel.mapping.EmbeddableMappingType;
 import org.hibernate.metamodel.mapping.EmbeddableValuedModelPart;
@@ -28,6 +29,7 @@ import org.hibernate.sql.results.graph.embeddable.EmbeddableInitializer;
 import org.hibernate.sql.results.graph.embeddable.EmbeddableResultGraphNode;
 import org.hibernate.sql.results.graph.entity.EntityInitializer;
 import org.hibernate.sql.results.graph.internal.AbstractInitializer;
+import org.hibernate.sql.results.internal.CollectionSetter;
 import org.hibernate.sql.results.internal.NullValueAssembler;
 import org.hibernate.sql.results.jdbc.spi.RowProcessingState;
 
@@ -398,7 +400,7 @@ public class EmbeddableInitializerImpl
 				// and the compositeInstance == entity, so we have to inject the row state into the entity when it finishes resolution
 				if ( lazyInitializer != null ) {
 					if ( parent != null ) {
-						embeddableMappingType.setValues( lazyInitializer.getImplementation(), data.rowState );
+						setValues( lazyInitializer.getImplementation(), data );
 					}
 					else {
 						// At this point, createEmptyCompositesEnabled is always true, so we generate
@@ -414,7 +416,7 @@ public class EmbeddableInitializerImpl
 					}
 				}
 				else {
-					embeddableMappingType.setValues( data.getInstance(), data.rowState );
+					setValues( data.getInstance(), data );
 				}
 			}
 		}
@@ -545,11 +547,29 @@ public class EmbeddableInitializerImpl
 					data.concreteEmbeddableType == null
 							? embeddableMappingType.getRepresentationStrategy().getInstantiator()
 							: data.concreteEmbeddableType.getInstantiator();
-			final Object instance = instantiator.instantiate( data );
+			final Object instance;
+			if ( instantiator instanceof StandardEmbeddableInstantiator
+					&& CollectionSetter.hasCollectionSetter( embeddableMappingType, assemblers[data.getSubclassId()] ) ) {
+				instance = instantiator.instantiate( () -> null );
+				setValues( instance, data );
+			}
+			else {
+				instance = instantiator.instantiate( data );
+			}
 			data.setState( State.RESOLVED );
 //			EMBEDDED_LOAD_LOGGER.tracef( "Created composite instance [%s]: %s", navigablePath, instance );
 			return instance;
 		}
+	}
+
+	private void setValues(Object instance, EmbeddableInitializerData data) {
+		CollectionSetter.setValues(
+				instance,
+				embeddableMappingType,
+				data.rowState,
+				assemblers[data.getSubclassId()],
+				data.getRowProcessingState()
+		);
 	}
 
 	private void handleParentInjection(EmbeddableInitializerData data) {

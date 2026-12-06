@@ -33,6 +33,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 @DomainModel(annotatedClasses = {
@@ -51,6 +52,7 @@ class HistoricalCustomAccessorTest {
 	@Jira("https://hibernate.atlassian.net/browse/HHH-5014")
 	@Jira("https://hibernate.atlassian.net/browse/HHH-14399")
 	void customAccessorCopiesEagerList(SessionFactoryScope scope) {
+		var persister = scope.getSessionFactory().getMappingMetamodel().getEntityDescriptor( Parent.class );
 		scope.inTransaction( session -> {
 			var parent = new Parent();
 			parent.id = 1;
@@ -68,6 +70,7 @@ class HistoricalCustomAccessorTest {
 			assertEquals( 1, found.setterCalls, "Custom accessor was invoked during loading" );
 			assertEquals( 3, found.children.size(), "Custom accessor copied collection contents" );
 		} );
+		assertNotNull( persister.getRepresentationStrategy().getCollectionSkippingWriter() );
 	}
 
 	@Test

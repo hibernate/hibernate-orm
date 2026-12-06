@@ -8,6 +8,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Supplier;
 import java.util.Set;
 
 import jakarta.annotation.Nonnull;
@@ -56,6 +57,7 @@ public class EntityRepresentationStrategyPojoStandard implements EntityRepresent
 
 	private final @Nullable MultiValueReader multiValueReader;
 	private final @Nullable MultiValueWriter multiValueWriter;
+	private final @Nullable Supplier<MultiValueWriter> collectionSkippingWriter;
 	private final ProxyFactory proxyFactory;
 	private final EntityInstantiator instantiator;
 
@@ -144,6 +146,12 @@ public class EntityRepresentationStrategyPojoStandard implements EntityRepresent
 		);
 		multiValueReader = multiValueAccessors.reader();
 		multiValueWriter = multiValueAccessors.writer();
+		collectionSkippingWriter = multiValueWriter == null ? null : PropertyAccessHelper.prepareCollectionSkippingWriter(
+				propertyAccessorService,
+				mappedJtd.getJavaTypeClass(),
+				propertyClosure,
+				multiValuePropertyAccesses
+		);
 
 		instantiator = determineInstantiator( bootDescriptor, runtimeDescriptor );
 	}
@@ -428,6 +436,11 @@ public class EntityRepresentationStrategyPojoStandard implements EntityRepresent
 	@Override
 	public @Nullable MultiValueWriter getMultiValueWriter() {
 		return multiValueWriter;
+	}
+
+	@Override
+	public @Nullable MultiValueWriter getCollectionSkippingWriter() {
+		return collectionSkippingWriter == null ? null : collectionSkippingWriter.get();
 	}
 
 	@Override

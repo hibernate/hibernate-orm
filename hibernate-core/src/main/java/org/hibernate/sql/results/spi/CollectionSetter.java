@@ -7,8 +7,10 @@ import jakarta.annotation.Nullable;
 import org.hibernate.collection.spi.PersistentCollection;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.metamodel.mapping.EmbeddableMappingType;
+import org.hibernate.metamodel.mapping.EntityMappingType;
 import org.hibernate.metamodel.mapping.ManagedMappingType;
 import org.hibernate.metamodel.mapping.PluralAttributeMapping;
+import org.hibernate.metamodel.spi.ManagedTypeRepresentationStrategy;
 import org.hibernate.property.access.spi.PropertyValueAccessor;
 import org.hibernate.sql.results.graph.DomainResultAssembler;
 import org.hibernate.sql.results.graph.collection.CollectionInitializer;
@@ -20,10 +22,16 @@ import static org.hibernate.bytecode.enhance.spi.LazyPropertyInitializer.UNFETCH
 public final class CollectionSetter {
 	private final ManagedMappingType mappingType;
 	private final CollectionProperty[] properties;
+	private final @Nullable ManagedTypeRepresentationStrategy representation;
 
 	private CollectionSetter(ManagedMappingType mappingType, CollectionProperty[] properties) {
 		this.mappingType = mappingType;
 		this.properties = properties;
+		representation = mappingType instanceof EntityMappingType entityMappingType
+				? entityMappingType.getRepresentationStrategy()
+				: mappingType instanceof EmbeddableMappingType embeddableMappingType
+						? embeddableMappingType.getRepresentationStrategy()
+						: null;
 	}
 
 	private record CollectionProperty(int position, PropertyValueAccessor accessor) {
@@ -76,7 +84,8 @@ public final class CollectionSetter {
 		return hasInitializer ? new RowSetter(
 				mappingType,
 				properties,
-				initializers
+				initializers,
+				setter.representation
 		) : null;
 	}
 
@@ -105,12 +114,17 @@ public final class CollectionSetter {
 
 	/// Called only when cache assembly actually needs to defer a collection setter.
 	public void setCachedValues(Object instance, Object[] values, SharedSessionContractImplementor session) {
+		final var collectionSkippingWriter = representation == null ? null : representation.getCollectionSkippingWriter();
+		final boolean bulk = collectionSkippingWriter != null;
+		if ( collectionSkippingWriter != null ) {
+			collectionSkippingWriter.set( instance, values );
+		}
 		Runnable[] assignments = null;
 		int propertyIndex = 0;
 		final var subtype = concreteType( mappingType, instance );
-		final int size = mappingType.getNumberOfAttributeMappings();
+		final int size = bulk ? properties.length : mappingType.getNumberOfAttributeMappings();
 		for ( int i = 0; i < size; i++ ) {
-			final int position = i;
+			final int position = bulk ? properties[i].position : i;
 			final var value = values[position];
 			if ( propertyIndex < properties.length && properties[propertyIndex].position == position ) {
 				final int assignmentIndex = propertyIndex;
@@ -186,15 +200,18 @@ public final class CollectionSetter {
 		private final ManagedMappingType mappingType;
 		private final CollectionProperty[] properties;
 		private final CollectionInitializer<?>[] initializers;
+		private final @Nullable ManagedTypeRepresentationStrategy representation;
 
 		private RowSetter(
 				ManagedMappingType mappingType,
 				CollectionProperty[] properties,
-				CollectionInitializer<?>[] initializers
+				CollectionInitializer<?>[] initializers,
+				@Nullable ManagedTypeRepresentationStrategy representation
 		) {
 			this.mappingType = mappingType;
 			this.properties = properties;
 			this.initializers = initializers;
+			this.representation = representation;
 		}
 
 		public void setValues(Object instance, Object[] values, RowProcessingState rowProcessingState) {
@@ -217,6 +234,19 @@ public final class CollectionSetter {
 				RowProcessingState rowProcessingState,
 				int firstDeferred
 		) {
+			final var collectionSkippingWriter = representation == null ? null : representation.getCollectionSkippingWriter();
+			if ( collectionSkippingWriter != null ) {
+				collectionSkippingWriter.set( instance, values );
+				for ( int i = 0; i < properties.length; i++ ) {
+					final var property = properties[i];
+					final var value = values[property.position];
+					if ( i != firstDeferred && value != UNFETCHED_PROPERTY
+							&& (i < firstDeferred || !defer( instance, i, value, rowProcessingState )) ) {
+						property.accessor.set( instance, value );
+					}
+				}
+				return;
+			}
 			final var subtype = concreteType( mappingType, instance );
 			int next = firstDeferred + 1;
 			for ( int i = 0; i < mappingType.getNumberOfAttributeMappings(); i++ ) {

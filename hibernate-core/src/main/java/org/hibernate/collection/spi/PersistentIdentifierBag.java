@@ -18,6 +18,8 @@ import org.hibernate.metamodel.mapping.PluralAttributeMapping;
 import org.hibernate.persister.collection.CollectionPersister;
 import org.hibernate.type.Type;
 
+import jakarta.annotation.Nonnull;
+
 import static org.hibernate.generator.EventType.INSERT;
 
 /**
@@ -377,11 +379,21 @@ public class PersistentIdentifierBag<E> extends AbstractPersistentCollection<E> 
 
 	@Override
 	public void initializeEmptyCollection(CollectionPersister persister) {
-		assert identifiers == null;
+		assert identifiers == null || isInitializing();
 		identifiers = new HashMap<>();
 		//noinspection unchecked
 		setCollection( (Collection<E>) persister.getCollectionSemantics().instantiateRaw( 0, persister ) );
 		endRead();
+	}
+
+	@Override
+	protected boolean initializeEmptyWhileLoading(@Nonnull CollectionPersister persister) {
+		if ( identifiers == null ) {
+			identifiers = new HashMap<>();
+			//noinspection unchecked
+			setCollection( (Collection<E>) persister.getCollectionSemantics().instantiateRaw( 0, persister ) );
+		}
+		return true;
 	}
 
 	@Override
@@ -624,8 +636,8 @@ public class PersistentIdentifierBag<E> extends AbstractPersistentCollection<E> 
 	}
 
 	public void injectLoadedState(PluralAttributeMapping attributeMapping, List<?> loadingState) {
-		assert identifiers == null;
-		assert collection == null;
+		assert identifiers == null || isInitializing();
+		assert collection == null || isInitializing();
 
 		final CollectionPersister collectionDescriptor = attributeMapping.getCollectionDescriptor();
 		final CollectionSemantics<?,?> collectionSemantics = collectionDescriptor.getCollectionSemantics();

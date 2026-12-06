@@ -33,6 +33,7 @@ import org.hibernate.type.BasicType;
 import org.hibernate.type.CompositeType;
 import org.hibernate.type.Type;
 
+import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 
 import static java.util.Collections.emptyIterator;
@@ -665,6 +666,19 @@ public abstract class AbstractPersistentCollection<E> implements Serializable, P
 	public void beforeInitialize(CollectionPersister persister, int anticipatedSize) {
 	}
 
+	/**
+	 * Called when this collection is read while it is being loaded.
+	 * Exposes an empty collection until {@link #injectLoadedState}
+	 * replaces it with the loaded state.
+	 *
+	 * @return {@code false} if this collection does not support being
+	 *         read while it is being loaded, and must instead be loaded
+	 *         by a nested load
+	 */
+	protected boolean initializeEmptyWhileLoading(@Nonnull CollectionPersister persister) {
+		return false;
+	}
+
 	@Override
 	public boolean afterInitialize() {
 		setInitialized();
@@ -691,6 +705,12 @@ public abstract class AbstractPersistentCollection<E> implements Serializable, P
 	 */
 	protected final void initialize(final boolean writing) {
 		if ( !initialized ) {
+			if ( initializing && initializeEmptyWhileLoading( getCollectionEntry().getLoadedPersister() ) ) {
+				// The collection is being loaded by an enclosing query, for example,
+				// a property setter is iterating it. A nested load would initialize
+				// it as empty, and complete the enclosing load early.
+				return;
+			}
 			withTemporarySessionIfNeeded(
 					() -> {
 						// A collection loads at the changeset it was created at

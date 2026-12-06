@@ -1148,6 +1148,46 @@ public class HbmTransformationJaxbTests {
 		} );
 	}
 
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21330")
+	public void testCompositeKeyManyToOneColumns(ServiceRegistryScope scope) {
+		transformAndVerify( "xml/jaxb/mapping/composite-key-association-columns/hbm.xml", scope, transformed -> {
+			var writer = new StringWriter();
+			assertThatCode( () -> JAXBContext.newInstance( JaxbEntityMappingsImpl.class ).createMarshaller()
+					.marshal( transformed, writer ) ).doesNotThrowAnyException();
+			var metadata = new MetadataSources( scope.getRegistry() )
+					.addInputStream( new ByteArrayInputStream( writer.toString().getBytes( StandardCharsets.UTF_8 ) ) )
+					.buildMetadata();
+			for ( var entityName : List.of( "NamedAssociationKeyEntity", "FlatAssociationKeyEntity" ) ) {
+				var table = metadata.getEntityBinding( HbmTransformationJaxbTests.class.getName() + "$" + entityName ).getTable();
+				assertThat( table.getColumns() ).extracting( Column::getName )
+						.containsExactlyInAnyOrder( "parent_fk", "sequence_number" );
+				assertThat( table.getPrimaryKey().getColumns() ).extracting( Column::getName )
+						.containsExactlyInAnyOrder( "parent_fk", "sequence_number" );
+				assertThat( table.getForeignKeys() ).singleElement().satisfies( foreignKey ->
+						assertThat( foreignKey.getColumns() ).extracting( Column::getName ).containsExactly( "parent_fk" ) );
+			}
+		} );
+	}
+
+	public static class KeyParent {
+		Long id;
+	}
+
+	public static class NamedAssociationKeyEntity {
+		AssociationKey id;
+	}
+
+	public static class AssociationKey implements Serializable {
+		KeyParent parent;
+		int sequence;
+	}
+
+	public static class FlatAssociationKeyEntity implements Serializable {
+		KeyParent parent;
+		int sequence;
+	}
+
 	public static class SizedKeyEntity {
 		SizedKey id;
 	}

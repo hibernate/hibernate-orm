@@ -4800,7 +4800,7 @@ public class HbmXmlTransformer {
 
 					@Override
 					public List<Serializable> getColumnOrFormula() {
-						return Collections.emptyList();
+						return new ArrayList<>( hbmKeyManyToOne.getColumn() );
 					}
 
 					@Override

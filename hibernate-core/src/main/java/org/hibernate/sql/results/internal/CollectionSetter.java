@@ -142,8 +142,8 @@ public final class CollectionSetter {
 			}
 		}
 		if ( assignments != null ) {
-			for ( var assignment : assignments ) {
-				assignment.run();
+			for ( int i = assignments.size() - 1; i >= 0; i-- ) {
+				assignments.get( i ).run();
 			}
 		}
 	}

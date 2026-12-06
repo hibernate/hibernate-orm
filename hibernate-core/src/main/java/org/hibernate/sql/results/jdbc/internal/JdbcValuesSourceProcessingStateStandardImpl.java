@@ -166,8 +166,9 @@ public class JdbcValuesSourceProcessingStateStandardImpl implements JdbcValuesSo
 		final var assignments = collectionAssignments;
 		collectionAssignments = null;
 		if ( assignments != null ) {
-			for ( var assignment : assignments ) {
-				assignment.run();
+			// Match the order used by PersistenceContext.initializeNonLazyCollections().
+			for ( int i = assignments.size() - 1; i >= 0; i-- ) {
+				assignments.get( i ).run();
 			}
 		}
 		getSession().getPersistenceContextInternal()

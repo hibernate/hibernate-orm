@@ -45,8 +45,6 @@ import org.hibernate.testing.orm.junit.Setting;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -89,6 +87,7 @@ class DeferredCollectionSetterTest {
 			}
 			var embeddedOwner = new EmbeddedOwner();
 			embeddedOwner.id = 1;
+			embeddedOwner.values.copyOnLoad = false;
 			embeddedOwner.values.elements.addAll( List.of( "a", "b", "c" ) );
 			session.persist( embeddedOwner );
 			var mutating = new MutatingOwner();
@@ -108,6 +107,7 @@ class DeferredCollectionSetterTest {
 	@AfterEach
 	void tearDown(SessionFactoryScope scope) {
 		scope.dropData();
+		scope.getSessionFactory().getCache().evictAllRegions();
 	}
 
 	private static void assertOwner(Owner owner, int size) {
@@ -133,10 +133,37 @@ class DeferredCollectionSetterTest {
 		} );
 	}
 
-	@ParameterizedTest
-	@ValueSource(strings = { "ordered", "bag", "set", "sorted", "map" })
+	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-14399")
-	void joinFetch(String attribute, SessionFactoryScope scope) {
+	void joinFetchOrdered(SessionFactoryScope scope) {
+		joinFetch( "ordered", scope );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-14399")
+	void joinFetchBag(SessionFactoryScope scope) {
+		joinFetch( "bag", scope );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-14399")
+	void joinFetchSet(SessionFactoryScope scope) {
+		joinFetch( "set", scope );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-14399")
+	void joinFetchSorted(SessionFactoryScope scope) {
+		joinFetch( "sorted", scope );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-14399")
+	void joinFetchMap(SessionFactoryScope scope) {
+		joinFetch( "map", scope );
+	}
+
+	private void joinFetch(String attribute, SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			var owners = session.createSelectionQuery(
 					"from DeferredOwner o left join fetch o." + attribute + " order by o.id",
@@ -213,7 +240,7 @@ class DeferredCollectionSetterTest {
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-14399")
 	void embeddedCollection(SessionFactoryScope scope) {
-		scope.inTransaction( session -> {
+		scope.inSession( session -> {
 			var owner = session.find( EmbeddedOwner.class, 1 );
 			assertEquals( List.of( "a", "b", "c" ), owner.values.elements );
 			assertEquals( 1, owner.values.calls );
@@ -283,6 +310,7 @@ class DeferredCollectionSetterTest {
 	}
 
 	@Entity(name = "DeferredOwner")
+	@Access(AccessType.PROPERTY)
 	@Cacheable
 	@Cache(usage = CacheConcurrencyStrategy.READ_WRITE)
 	static class Owner {
@@ -353,6 +381,7 @@ class DeferredCollectionSetterTest {
 		@ElementCollection(fetch = FetchType.EAGER)
 		@Fetch(FetchMode.SELECT)
 		@Cache(usage = CacheConcurrencyStrategy.READ_WRITE)
+		@Column(name = "element_value")
 		public Set<String> getSet() {
 			return set;
 		}
@@ -411,6 +440,7 @@ class DeferredCollectionSetterTest {
 	static class Values {
 		List<String> elements = new ArrayList<>();
 		int calls;
+		boolean copyOnLoad = true;
 
 		@Cache(usage = CacheConcurrencyStrategy.READ_WRITE)
 		@ElementCollection(fetch = FetchType.EAGER)
@@ -421,12 +451,13 @@ class DeferredCollectionSetterTest {
 
 		public void setElements(List<String> elements) {
 			assertTrue( Hibernate.isInitialized( elements ) );
-			this.elements = new ArrayList<>( elements );
+			this.elements = copyOnLoad ? new ArrayList<>( elements ) : elements;
 			calls++;
 		}
 	}
 
 	@Entity(name = "DeferredMutatingOwner")
+	@Access(AccessType.PROPERTY)
 	@Cacheable
 	@Cache(usage = CacheConcurrencyStrategy.READ_WRITE)
 	static class MutatingOwner {
@@ -464,6 +495,7 @@ class DeferredCollectionSetterTest {
 	}
 
 	@Entity(name = "DeferredLazyOwner")
+	@Access(AccessType.PROPERTY)
 	static class LazyOwner {
 		int id;
 		List<String> elements = new ArrayList<>();
@@ -491,6 +523,7 @@ class DeferredCollectionSetterTest {
 	}
 
 	@Entity(name = "DeferredSubselectOwner")
+	@Access(AccessType.PROPERTY)
 	static class SubselectOwner {
 		int id;
 		List<String> elements = new ArrayList<>();

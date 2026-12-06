@@ -10,6 +10,7 @@ import java.util.StringTokenizer;
 import static org.hibernate.metamodel.mapping.EntityIdentifierMapping.ID_ROLE_NAME;
 import static org.hibernate.processor.annotation.QueryOptionsSupport.setQueryOptions;
 import static org.hibernate.processor.util.Constants.HIB_JAKARTA_DATA_RESTRICTION;
+import static org.hibernate.processor.util.Constants.JAVA_OBJECT;
 import static org.hibernate.processor.util.Constants.JD_PAGE;
 import static org.hibernate.processor.util.Constants.JD_PAGE_REQUEST;
 import static org.hibernate.processor.util.Constants.LIST;
@@ -364,8 +365,9 @@ public abstract class AbstractCriteriaMethod extends AbstractFinderMethod {
 					.append(".in(");
 			if ( paramType.endsWith("[]") ) {
 				declaration
-						.append("(Object[]) ");
-
+						.append('(')
+						.append(annotationMetaEntity.importType(JAVA_OBJECT + "[]"))
+						.append(") ");
 			}
 			declaration
 					//TODO: only safe if we are binding literals as parameters!!!

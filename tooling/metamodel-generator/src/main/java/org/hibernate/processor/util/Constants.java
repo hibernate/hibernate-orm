@@ -207,6 +207,10 @@ public final class Constants {
 	public static final String BOOLEAN = "java.lang.Boolean";
 	public static final String OBJECTS = "java.util.Objects";
 	public static final String ITERABLE = "java.lang.Iterable";
+	public static final String COMPARABLE = "java.lang.Comparable";
+	public static final String OVERRIDE = "java.lang.Override";
+	public static final String SAFE_VARARGS = "java.lang.SafeVarargs";
+	public static final String SUPPRESS_WARNINGS = "java.lang.SuppressWarnings";
 	public static final String COLLECTION = "java.util.Collection";
 	public static final String LIST = "java.util.List";
 	public static final String MAP = "java.util.Map";

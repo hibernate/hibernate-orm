@@ -9,6 +9,8 @@ import static java.util.Collections.emptyList;
 import static org.hibernate.processor.annotation.QueryOptionsSupport.appendEntityGraphArgument;
 import static org.hibernate.processor.annotation.QueryOptionsSupport.appendFindOptions;
 import static org.hibernate.processor.annotation.QueryOptionsSupport.stringLiteral;
+import static org.hibernate.processor.util.Constants.JAVA_OBJECT;
+import static org.hibernate.processor.util.Constants.STRING;
 
 /**
  * @author Gavin King
@@ -200,7 +202,9 @@ public class NaturalIdFinderMethod extends AbstractFinderMethod {
 		declaration
 				.append( " + \"]\",\n\t\t\t\t\tnew " )
 				.append( annotationMetaEntity.importType( "org.hibernate.ObjectNotFoundException" ) )
-				.append( "((Object) " );
+				.append( "((" )
+				.append( annotationMetaEntity.importType( JAVA_OBJECT ) )
+				.append( ") " );
 		appendNaturalIdKey( declaration );
 		declaration
 				.append( ", \"" )
@@ -212,7 +216,9 @@ public class NaturalIdFinderMethod extends AbstractFinderMethod {
 		declaration
 				.append( "throw new " )
 				.append( annotationMetaEntity.importType( "org.hibernate.ObjectNotFoundException" ) )
-				.append( "((Object) " );
+				.append( "((" )
+				.append( annotationMetaEntity.importType( JAVA_OBJECT ) )
+				.append( ") " );
 		appendNaturalIdKey( declaration );
 		declaration
 				.append( ", \"" )
@@ -249,7 +255,11 @@ public class NaturalIdFinderMethod extends AbstractFinderMethod {
 			declaration
 					.append("\tvar _key = new ")
 					.append(annotationMetaEntity.importType( "java.util.HashMap" ))
-					.append("<String, Object>();\n");
+					.append('<')
+					.append(annotationMetaEntity.importType( STRING ))
+					.append(", ")
+					.append(annotationMetaEntity.importType( JAVA_OBJECT ))
+					.append(">();\n");
 			for ( int i = 0; i < paramNames.size(); i ++ ) {
 				if ( !isSessionParameter( paramTypes.get(i) ) ) {
 					final var paramName = paramNames.get(i);

@@ -9,6 +9,7 @@ import static org.hibernate.processor.util.Constants.ENTITY_AGENT;
 import static org.hibernate.processor.util.Constants.ENTITY_MANAGER;
 import static org.hibernate.processor.util.Constants.INJECT;
 import static org.hibernate.processor.util.Constants.NONNULL;
+import static org.hibernate.processor.util.Constants.OVERRIDE;
 import static org.hibernate.processor.util.Constants.PERSISTENCE_AGENT;
 import static org.hibernate.processor.util.Constants.PERSISTENCE_CONTEXT;
 
@@ -87,7 +88,10 @@ public class RepositoryConstructor implements MetaAttribute {
 		declaration
 				.append("\n\n");
 		if (addOverrideAnnotation) {
-			declaration.append("@Override\n");
+			declaration
+					.append('@')
+					.append(annotationMetaEntity.importType(OVERRIDE))
+					.append('\n');
 		}
 		declaration
 				.append("public ");

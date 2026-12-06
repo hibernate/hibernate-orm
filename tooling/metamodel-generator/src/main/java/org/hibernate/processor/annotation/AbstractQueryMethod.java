@@ -13,6 +13,7 @@ import static org.hibernate.metamodel.mapping.EntityIdentifierMapping.ID_ROLE_NA
 import static org.hibernate.processor.util.Constants.BOXED_VOID;
 import static org.hibernate.processor.util.Constants.COMPLETABLE_FUTURE;
 import static org.hibernate.processor.util.Constants.COLLECTORS;
+import static org.hibernate.processor.util.Constants.COMPARABLE;
 import static org.hibernate.processor.util.Constants.HIB_JAKARTA_DATA_RESTRICTION;
 import static org.hibernate.processor.util.Constants.HIB_KEYED_PAGE;
 import static org.hibernate.processor.util.Constants.HIB_KEYED_RESULT_LIST;
@@ -39,6 +40,7 @@ import static org.hibernate.processor.util.Constants.OPTIONAL;
 import static org.hibernate.processor.util.Constants.QUERY;
 import static org.hibernate.processor.util.Constants.SESSION_TYPES;
 import static org.hibernate.processor.util.Constants.STREAM;
+import static org.hibernate.processor.util.Constants.SUPPRESS_WARNINGS;
 import static org.hibernate.processor.util.Constants.TYPED_QUERY;
 import static org.hibernate.processor.util.Constants.UNI;
 import static org.hibernate.processor.util.TypeUtils.getGeneratedClassFullyQualifiedName;
@@ -621,6 +623,10 @@ public abstract class AbstractQueryMethod extends AbstractAnnotatedMethod {
 		else {
 			declaration
 					.append(MAKE_KEYED_PAGE
+							.replace("SuppressWarnings",
+									annotationMetaEntity.importType(SUPPRESS_WARNINGS))
+							.replace("Comparable",
+									annotationMetaEntity.importType(COMPARABLE))
 							.replace("pageRequest",
 									parameterName(JD_PAGE_REQUEST, paramTypes, paramNames))
 							.replace("Entity", annotationMetaEntity.importType(returnTypeName)))

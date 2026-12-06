@@ -206,7 +206,9 @@ public class AnnotationMetaEntity extends AnnotationMeta implements AnnotationMe
 		this.repositoryQueryMetamodel = repositoryQueryMetamodel;
 		members = new LinkedHashMap<>();
 		springInjection = context.isSpringInjection();
-		importContext = parent != null ? parent : new ImportContextImpl( getPackageName( context, element ) );
+		importContext = parent != null
+				? parent
+				: new ImportContextImpl( getPackageName( context, element ), context.getElementUtils() );
 		jakartaDataStaticModel = jakartaDataStaticMetamodel;
 		if ( !element.getQualifiedName().toString().endsWith( "$" ) ) {
 			importContext.importType( element.getQualifiedName().toString() );

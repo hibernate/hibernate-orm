@@ -6,8 +6,10 @@ import java.util.Set;
 import java.util.UUID;
 
 import org.hibernate.action.queue.internal.constraint.ForeignKey;
+import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.JiraKey;
+import org.hibernate.testing.orm.junit.RequiresDialectFeature;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.junit.jupiter.api.Test;
@@ -38,6 +40,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 public class SingleTableRequiredKeySharedColumnTest {
 
 	@Test
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsTableCheck.class)
 	void requiresTheKeyForParserJobRowsOnly(SessionFactoryScope scope) {
 		assertThat( requiredKeyEntityNames( scope, "file_id" ) ).hasSize( 2 ).allSatisfy( entityNames ->
 				assertThat( entityNames ).containsExactly( ParserJob.class.getName() ) );

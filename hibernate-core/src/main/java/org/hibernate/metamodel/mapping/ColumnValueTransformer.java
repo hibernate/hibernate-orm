@@ -1,11 +1,13 @@
 package org.hibernate.metamodel.mapping;
 
+import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 
 import org.hibernate.Incubating;
 import org.hibernate.SPI;
 import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
 import org.hibernate.sql.ast.spi.query.expression.Expression;
+import org.hibernate.type.descriptor.WrapperOptions;
 
 import static org.hibernate.SPI.Role.IMPLEMENT;
 import static org.hibernate.SPI.Role.SUPPLY;
@@ -62,5 +64,28 @@ public interface ColumnValueTransformer {
 
 		/// The expression computing the index of the given value
 		Expression of(Expression value);
+
+		/// Whether the index of a value of the given type may be [computed][#compute]
+		/// without the database, in which case the index of a parameter or literal
+		/// compared with the transformed column is computed in Java and bound to a
+		/// JDBC parameter, instead of being computed by the [expression][#of].
+		default boolean isComputable(@Nonnull JdbcMapping type) {
+			return false;
+		}
+
+		/// The index of the given value, equal to the value of the [expression][#of]
+		/// computing it.
+		///
+		/// @param value a value of the [JDBC Java type][JdbcMapping#getJdbcJavaType]
+		///              of the given type
+		/// @return an instance of the Java type of the [index column mapping][#getJdbcMapping]
+		///
+		/// @see #isComputable(JdbcMapping)
+		default @Nullable Object compute(
+				@Nullable Object value,
+				@Nonnull JdbcMapping type,
+				@Nonnull WrapperOptions options) {
+			throw new UnsupportedOperationException( "Index is not computable" );
+		}
 	}
 }

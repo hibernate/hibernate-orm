@@ -6,6 +6,7 @@ import java.util.HexFormat;
 import java.util.List;
 
 import jakarta.annotation.Nonnull;
+import jakarta.annotation.Nullable;
 
 import org.hibernate.MappingException;
 import org.hibernate.dialect.encryption.spi.EncryptionSupport;
@@ -17,6 +18,7 @@ import static org.hibernate.dialect.encryption.spi.EncryptionSupport.KeyMaterial
 import static org.hibernate.dialect.encryption.spi.EncryptionSupport.KeyMaterial.MAC_INNER_KEY;
 import static org.hibernate.dialect.encryption.spi.EncryptionSupport.KeyMaterial.MAC_KEY;
 import static org.hibernate.dialect.encryption.spi.EncryptionSupport.KeyMaterial.MAC_OUTER_KEY;
+import static java.nio.charset.StandardCharsets.UTF_16LE;
 import static org.hibernate.type.SqlTypes.VARBINARY;
 
 /// The native encryption functions of the supported databases.
@@ -242,6 +244,17 @@ public enum NativeEncryptionSupport implements EncryptionSupport {
 			final String value = binary ? "?1" : "utl_i18n.string_to_raw(?1,'AL32UTF8')";
 			return "case when ?1 is null then null else dbms_crypto.mac(" + value + ",3,?2) end";
 		}
+
+		@Override
+		public @Nullable byte[] indexedBytes(@Nonnull String value) {
+			// Oracle stores an empty string as null
+			return value.isEmpty() ? null : super.indexedBytes( value );
+		}
+
+		@Override
+		public @Nullable byte[] indexedBytes(@Nonnull byte[] value) {
+			return value.length == 0 ? null : value;
+		}
 	},
 	SQL_SERVER {
 		@Override
@@ -296,6 +309,11 @@ public enum NativeEncryptionSupport implements EncryptionSupport {
 		@Override
 		public List<KeyMaterial> getIndexKeyMaterial() {
 			return List.of( INDEX_INNER_KEY, INDEX_OUTER_KEY );
+		}
+
+		@Override
+		public @Nullable byte[] indexedBytes(@Nonnull String value) {
+			return value.getBytes( UTF_16LE );
 		}
 	};
 

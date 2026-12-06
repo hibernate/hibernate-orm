@@ -125,6 +125,45 @@ class EncryptedBlindIndexTest {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void blindIndexOfParameterIsComputedInJava(SessionFactoryScope scope) {
+		persistAccounts( scope );
+		final SQLStatementInspector inspector = scope.getCollectingStatementInspector();
+		scope.inSession( session -> {
+			inspector.clear();
+			assertThat( ids( session.createSelectionQuery( "select id from Account where email = :email", Integer.class )
+					.setParameter( "email", "bob@example.org" ).getResultList() ) )
+					.containsExactly( 2 );
+			assertThat( ids( session.createSelectionQuery( "select id from Account where email in (:emails)", Integer.class )
+					.setParameter( "emails", List.of( "alice@example.org", "carol@example.org" ) )
+					.getResultList() ) )
+					.containsExactly( 1, 3 );
+			assertThat( ids( session.createSelectionQuery( "select id from Account where token = :token", Integer.class )
+					.setParameter( "token", TOKEN ).getResultList() ) )
+					.containsExactly( 1 );
+			assertThat( ids( session.createSelectionQuery( "select id from Account where email = 'carol@example.org'", Integer.class )
+					.getResultList() ) )
+					.containsExactly( 3 );
+			session.bySimpleNaturalId( Account.class ).load( "N2" );
+			assertThat( inspector.getSqlQueries() ).hasSize( 5 ).allSatisfy( sql -> {
+				final String restriction = sql.substring( sql.lastIndexOf( " where " ) );
+				assertThat( restriction ).containsPattern( "_hmac|token_lookup" ).doesNotContainIgnoringCase( "hmac(" )
+						.doesNotContainIgnoringCase( "sha2(" ).doesNotContainIgnoringCase( "dbms_crypto" )
+						.doesNotContainIgnoringCase( "hashbytes(" );
+				// the value of a literal does not occur in the SQL
+				assertThat( sql ).doesNotContain( "carol" );
+			} );
+
+			// the blind index of an expression is computed by the database
+			inspector.clear();
+			assertThat( ids( session.createSelectionQuery( "select id from Account where email = concat(:name, '@example.org')", Integer.class )
+					.setParameter( "name", "bob" ).getResultList() ) )
+					.containsExactly( 2 );
+			assertThat( inspector.getSqlQueries().get( 0 ) ).doesNotContain( "email_hmac=?" );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
 	void naturalIdUsesBlindIndex(SessionFactoryScope scope) {
 		persistAccounts( scope );
 		final SQLStatementInspector inspector = scope.getCollectingStatementInspector();

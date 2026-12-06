@@ -34,6 +34,11 @@ import static java.lang.annotation.RetentionPolicy.RUNTIME;
  * {@code org.hibernate.encryption.mac}, keyed by the configured
  * secret key.
  * <p>
+ * Each ciphertext records the version of the key used to encrypt it,
+ * allowing the key to be rotated by specifying a new key with a new
+ * version along with the earlier keys, as described by
+ * {@value org.hibernate.cfg.EncryptionSettings#ENCRYPTION_KEY}.
+ * <p>
  * The database column mapped by the persistent attribute contains
  * binary ciphertext, but the attribute itself holds decrypted
  * plaintext. Since encryption and decryption are performed by the

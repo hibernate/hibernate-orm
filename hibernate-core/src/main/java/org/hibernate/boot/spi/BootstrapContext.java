@@ -4,6 +4,8 @@ package org.hibernate.boot.spi;
 import java.util.Collection;
 import java.util.Map;
 
+import jakarta.annotation.Nonnull;
+
 import org.hibernate.Incubating;
 import org.hibernate.Internal;
 import org.hibernate.Remove;
@@ -24,7 +26,7 @@ import org.hibernate.query.sqm.function.SqmFunctionDescriptor;
 import org.hibernate.query.sqm.function.SqmFunctionRegistry;
 import org.hibernate.resource.beans.spi.BeanInstanceProducer;
 import org.hibernate.resource.beans.spi.ManagedBeanRegistry;
-import org.hibernate.sql.ast.internal.encryption.EncryptionKey;
+import org.hibernate.sql.ast.internal.encryption.EncryptionKeys;
 import org.hibernate.type.BasicType;
 import org.hibernate.type.descriptor.java.JavaType;
 import org.hibernate.type.descriptor.jdbc.JdbcType;
@@ -99,14 +101,14 @@ public interface BootstrapContext {
 	ConfigurationService getConfigurationService();
 
 	/**
-	 * The key used when binding encrypted attributes, resolved lazily so that
-	 * mappings without encrypted attributes do not require a key.
+	 * The keys used when binding encrypted attributes, resolved lazily so that
+	 * mappings without encrypted attributes do not require keys.
 	 *
 	 * @since 8.1
 	 */
 	@Internal
-	default EncryptionKey getEncryptionKey() {
-		return EncryptionKey.of( getServiceRegistry().requireService( EncryptionKeyProvider.class ) );
+	default @Nonnull EncryptionKeys getEncryptionKeys() {
+		return EncryptionKeys.of( getServiceRegistry().requireService( EncryptionKeyProvider.class ) );
 	}
 
 	/**

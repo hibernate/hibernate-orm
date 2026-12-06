@@ -5,6 +5,8 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
 
+import jakarta.annotation.Nonnull;
+
 import org.hibernate.AssertionFailure;
 import org.hibernate.boot.CacheRegionDefinition;
 import org.hibernate.boot.archive.spi.ArchiveDescriptorFactory;
@@ -32,7 +34,7 @@ import org.hibernate.query.sqm.function.SqmFunctionDescriptor;
 import org.hibernate.query.sqm.function.SqmFunctionRegistry;
 import org.hibernate.resource.beans.spi.BeanInstanceProducer;
 import org.hibernate.resource.beans.spi.ManagedBeanRegistry;
-import org.hibernate.sql.ast.internal.encryption.EncryptionKey;
+import org.hibernate.sql.ast.internal.encryption.EncryptionKeys;
 import org.hibernate.type.BasicType;
 import org.hibernate.type.descriptor.java.JavaType;
 import org.hibernate.type.descriptor.jdbc.JdbcType;
@@ -73,7 +75,7 @@ public class BootstrapContextImpl implements BootstrapContext {
 	private ArrayList<CacheRegionDefinition> cacheRegionDefinitions;
 	private final ManagedTypeRepresentationResolver representationStrategySelector;
 	private final ConfigurationService configurationService;
-	private EncryptionKey encryptionKey;
+	private EncryptionKeys encryptionKeys;
 	private boolean encryptionUsed;
 
 	private final ModelsContext modelsContext;
@@ -135,12 +137,12 @@ public class BootstrapContextImpl implements BootstrapContext {
 	}
 
 	@Override
-	public synchronized EncryptionKey getEncryptionKey() {
-		if ( encryptionKey == null ) {
-			encryptionKey = BootstrapContext.super.getEncryptionKey();
+	public synchronized @Nonnull EncryptionKeys getEncryptionKeys() {
+		if ( encryptionKeys == null ) {
+			encryptionKeys = BootstrapContext.super.getEncryptionKeys();
 			encryptionUsed = true;
 		}
-		return encryptionKey;
+		return encryptionKeys;
 	}
 
 	@Override
@@ -271,7 +273,7 @@ public class BootstrapContextImpl implements BootstrapContext {
 
 	@Override
 	public void release() {
-		encryptionKey = null;
+		encryptionKeys = null;
 		classLoaderAccess.release();
 
 		scanningSetting = null;

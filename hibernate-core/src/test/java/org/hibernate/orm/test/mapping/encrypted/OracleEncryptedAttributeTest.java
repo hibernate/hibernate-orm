@@ -72,8 +72,9 @@ class OracleEncryptedAttributeTest {
 	void maximumRawValue(SessionFactoryScope scope) {
 		final int capacity = scope.getSessionFactory().getJdbcServices().getDialect()
 				.getTypeSizingProfile().maxVarbinaryLength();
-		// allowing for the random prefix, the MAC, and at least one byte of padding
-		final int maximumPlaintext = capacity / 16 * 16 - 49;
+		// allowing for the version of the key, the random prefix, the MAC, and
+		// at least one byte of padding
+		final int maximumPlaintext = ( capacity - 1 ) / 16 * 16 - 49;
 		final byte[] data = new byte[maximumPlaintext];
 		Arrays.fill( data, (byte) 0xff );
 		// Exercise the byte limit with multibyte text too.

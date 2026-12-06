@@ -293,8 +293,8 @@ public class EncryptedAttributeTest {
 		assertThat( Arrays.equals( ciphertext.get( 0 ), ciphertext.get( 1 ) ) ).isFalse();
 		// Randomizing only a prefix must not disguise deterministic encryption
 		// of the actual value (for example, accidentally using MySQL's ECB mode).
-		assertThat( Arrays.copyOfRange( ciphertext.get( 0 ), 16, ciphertext.get( 0 ).length ) )
-				.isNotEqualTo( Arrays.copyOfRange( ciphertext.get( 1 ), 16, ciphertext.get( 1 ).length ) );
+		assertThat( Arrays.copyOfRange( ciphertext.get( 0 ), 17, ciphertext.get( 0 ).length ) )
+				.isNotEqualTo( Arrays.copyOfRange( ciphertext.get( 1 ), 17, ciphertext.get( 1 ).length ) );
 		assertThat( ciphertext ).allSatisfy( value -> {
 			assertThat( value ).isNotEqualTo( TEXT.getBytes( StandardCharsets.UTF_8 ) );
 			assertThat( value.length ).isGreaterThan( 16 );

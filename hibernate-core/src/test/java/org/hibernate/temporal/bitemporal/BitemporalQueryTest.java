@@ -254,6 +254,7 @@ class BitemporalQueryTest {
 	@ParameterizedTest(name = "{displayName} [{0}]")
 	@EnumSource(TimeSelection.class)
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21361")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsNestedJoinGroups.class)
 	void rootJoinWithOnClause(TimeSelection times, SessionFactoryScope scope) {
 		final var expected = switch ( times ) {
 			case CURRENT -> List.of(

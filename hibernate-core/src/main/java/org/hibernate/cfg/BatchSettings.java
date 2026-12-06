@@ -19,7 +19,7 @@ public interface BatchSettings {
 	 * Specifies the maximum number of {@linkplain java.sql.PreparedStatement statements}
 	 * to {@linkplain PreparedStatement#addBatch batch} together in a stateful session.
 	 * <p>
-	 * Any positive value enables batching.
+	 * A value greater than one enables batching.
 	 * <p>
 	 * This setting has no effect on {@linkplain org.hibernate.StatelessSession stateless sessions}.
 	 *
@@ -27,7 +27,7 @@ public interface BatchSettings {
 	 * @see java.sql.PreparedStatement#addBatch
 	 * @see org.hibernate.boot.SessionFactoryBuilder#applyJdbcBatchSize
 	 *
-	 * @settingDefault 0
+	 * @settingDefault The default specified by the SQL dialect
 	 */
 	String STATEMENT_BATCH_SIZE = "hibernate.jdbc.batch_size";
 

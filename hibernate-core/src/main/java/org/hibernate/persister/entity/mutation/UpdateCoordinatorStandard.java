@@ -155,11 +155,10 @@ public class UpdateCoordinatorStandard extends AbstractMutationCoordinator imple
 			@Nonnull Object id,
 			@Nullable Object currentVersion,
 			@Nonnull Object nextVersion,
-			@Nonnull SharedSessionContractImplementor session) {
-		if ( versionUpdateGroup == null ) {
-			throw new HibernateException( "Cannot force version increment relative to subtype; use the root type" );
-		}
-		doVersionUpdate( null, id, nextVersion, currentVersion, getLoadedState( id, session ), session );
+			@Nonnull SharedSessionContractImplementor session
+	) {
+		// A forced increment must acquire the database lock before returning to the caller.
+		forceVersionIncrement( id, currentVersion, nextVersion, false, session );
 	}
 
 	private @Nullable Object[] getLoadedState(@Nonnull Object id, @Nonnull SharedSessionContractImplementor session) {

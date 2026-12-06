@@ -14,6 +14,7 @@ import org.hibernate.metamodel.mapping.internal.ToOneAttributeMapping;
 import org.hibernate.persister.collection.CollectionPersister;
 import org.hibernate.sql.results.graph.FetchOptions;
 import org.hibernate.sql.results.graph.FetchableContainer;
+import org.hibernate.sql.results.spi.CollectionSetter;
 import org.hibernate.type.descriptor.java.JavaType;
 
 import static org.hibernate.internal.util.NullnessUtil.castNonNull;
@@ -99,6 +100,15 @@ public interface ManagedMappingType extends MappingType, FetchableContainer {
 	 */
 	default void setValue(@Nonnull Object instance, int position, @Nullable Object value) {
 		castNonNull( getAttributeMapping( position ).getPropertyAccess() ).getPropertyValueAccessor().set( instance, value );
+	}
+
+	/**
+	 * Access to collection property setters that may need deferred assignment.
+	 * Standard mappings precompute this metadata during initialization.
+	 */
+	@Nullable
+	default CollectionSetter getCollectionSetter() {
+		return CollectionSetter.create( this );
 	}
 
 	default boolean anyRequiresAggregateColumnWriter() {

@@ -167,7 +167,13 @@ public class StandardCacheEntryImpl implements CacheEntry {
 					) );
 		}
 
-		persister.setValues( instance, state );
+		final var collectionSetter = persister.getCollectionSetter();
+		if ( collectionSetter != null && collectionSetter.needsDeferredAssignment( state, session ) ) {
+			collectionSetter.setCachedValues( instance, state, session );
+		}
+		else {
+			persister.setValues( instance, state );
+		}
 
 		return state;
 	}

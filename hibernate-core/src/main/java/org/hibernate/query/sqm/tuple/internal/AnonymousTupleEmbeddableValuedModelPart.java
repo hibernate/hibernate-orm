@@ -56,6 +56,7 @@ import org.hibernate.sql.results.graph.FetchOptions;
 import org.hibernate.sql.results.graph.FetchParent;
 import org.hibernate.sql.results.graph.Fetchable;
 import org.hibernate.sql.results.graph.embeddable.internal.EmbeddableResultImpl;
+import org.hibernate.sql.results.spi.CollectionSetter;
 import org.hibernate.type.descriptor.java.JavaType;
 
 import jakarta.persistence.metamodel.Attribute;
@@ -205,6 +206,13 @@ public class AnonymousTupleEmbeddableValuedModelPart implements EmbeddableValued
 			@Nonnull SelectableMappings selectableMappings,
 			@Nonnull MappingModelCreationProcess creationProcess) {
 		throw new UnsupportedOperationException();
+	}
+
+	@Nullable
+	@Override
+	public CollectionSetter getCollectionSetter() {
+		// Anonymous tuple embeddables only support singular attributes.
+		return null;
 	}
 
 	@Override

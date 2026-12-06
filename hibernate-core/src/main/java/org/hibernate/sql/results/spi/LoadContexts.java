@@ -1,5 +1,11 @@
 package org.hibernate.sql.results.spi;
 
+import java.util.ArrayList;
+import java.util.IdentityHashMap;
+import java.util.List;
+
+import jakarta.annotation.Nullable;
+
 import org.hibernate.engine.spi.CollectionKey;
 import org.hibernate.engine.spi.PersistenceContext;
 import org.hibernate.spi.StandardStack;
@@ -21,6 +27,12 @@ public class LoadContexts {
 	private final PersistenceContext persistenceContext;
 	private final StandardStack<JdbcValuesSourceProcessingState> jdbcValuesSourceProcessingStateStack = new StandardStack<>();
 
+	private IdentityHashMap<Object, Object[]> loadingEmbeddables;
+	private List<Runnable> collectionSnapshots;
+	private List<JdbcValuesSourceProcessingState> deferredPostLoads;
+	private List<Runnable> cachedPostLoads;
+	private boolean hasDeferredCollectionAssignments;
+
 	public LoadContexts(PersistenceContext persistenceContext) {
 		this.persistenceContext = persistenceContext;
 	}
@@ -34,6 +46,119 @@ public class LoadContexts {
 		if ( previous != state ) {
 			throw new IllegalStateException( "Illegal pop() with non-matching JdbcValuesSourceProcessingState" );
 		}
+		if ( jdbcValuesSourceProcessingStateStack.isEmpty() ) {
+			clearDeferredState();
+		}
+	}
+
+	public @Nullable JdbcValuesSourceProcessingState getRootProcessingState() {
+		return jdbcValuesSourceProcessingStateStack.getRoot();
+	}
+
+	public void collectionAssignmentRegistered() {
+		hasDeferredCollectionAssignments = true;
+	}
+
+	public boolean hasDeferredCollectionAssignments() {
+		return hasDeferredCollectionAssignments;
+	}
+
+	public void registerCachedPostLoad(Runnable action) {
+		if ( cachedPostLoads == null ) {
+			cachedPostLoads = new ArrayList<>();
+		}
+		cachedPostLoads.add( action );
+	}
+
+	public boolean deferPostLoad(JdbcValuesSourceProcessingState state) {
+		if ( hasDeferredCollectionAssignments && getRootProcessingState() != null && getRootProcessingState() != state ) {
+			if ( deferredPostLoads == null ) {
+				deferredPostLoads = new ArrayList<>();
+			}
+			// Loading is complete even though callbacks must wait for outer collection assignments.
+			final var loaded = state.getLoadingEntityHolders();
+			if ( loaded != null ) {
+				for ( var holder : loaded ) {
+					holder.resetEntityInitialier();
+				}
+			}
+			final var reloaded = state.getReloadedEntityHolders();
+			if ( reloaded != null ) {
+				for ( var holder : reloaded ) {
+					holder.resetEntityInitialier();
+				}
+			}
+			deferredPostLoads.add( state );
+			return true;
+		}
+		return false;
+	}
+
+	/**
+	 * Retain hydrated values while an embeddable's collection properties are unset.
+	 * Snapshots and cache entries must use these values instead of constructor defaults.
+	 */
+	public void registerLoadingEmbeddable(Object instance, Object[] values) {
+		if ( loadingEmbeddables == null ) {
+			loadingEmbeddables = new IdentityHashMap<>();
+		}
+		loadingEmbeddables.putIfAbsent( instance, values.clone() );
+	}
+
+	public boolean hasLoadingEmbeddables() {
+		return loadingEmbeddables != null;
+	}
+
+	public @Nullable Object[] getLoadingEmbeddableValues(Object instance) {
+		return loadingEmbeddables == null ? null : loadingEmbeddables.get( instance );
+	}
+
+	public void registerCollectionSnapshot(Runnable action) {
+		if ( collectionSnapshots == null ) {
+			collectionSnapshots = new ArrayList<>();
+		}
+		collectionSnapshots.add( action );
+	}
+
+	public boolean hasCollectionSnapshots() {
+		return collectionSnapshots != null;
+	}
+
+	public void finishCollectionSnapshots() {
+		final var snapshots = collectionSnapshots;
+		collectionSnapshots = null;
+		if ( snapshots != null ) {
+			for ( var snapshot : snapshots ) {
+				snapshot.run();
+			}
+		}
+	}
+
+	public void finishCollectionAssignments() {
+		loadingEmbeddables = null;
+		hasDeferredCollectionAssignments = false;
+		final var postLoads = deferredPostLoads;
+		deferredPostLoads = null;
+		if ( postLoads != null ) {
+			for ( var postLoad : postLoads ) {
+				postLoad.finishUp();
+			}
+		}
+		final var cachedActions = cachedPostLoads;
+		cachedPostLoads = null;
+		if ( cachedActions != null ) {
+			for ( var action : cachedActions ) {
+				action.run();
+			}
+		}
+	}
+
+	private void clearDeferredState() {
+		loadingEmbeddables = null;
+		collectionSnapshots = null;
+		deferredPostLoads = null;
+		cachedPostLoads = null;
+		hasDeferredCollectionAssignments = false;
 	}
 
 	public boolean isLoadingFinished() {
@@ -64,6 +189,7 @@ public class LoadContexts {
 			CORE_LOGGER.debug( "LoadContexts still contained JdbcValuesSourceProcessingState registrations on cleanup" );
 		}
 		jdbcValuesSourceProcessingStateStack.clear();
+		clearDeferredState();
 	}
 
 }

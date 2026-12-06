@@ -25,6 +25,7 @@ public class LoadingCollectionEntryImpl implements LoadingCollectionEntry {
 	private final PersistentCollection<?> collectionInstance;
 	private final List<Object> loadingState = new ArrayList<>();
 	private Object firstResultRowIdentifier;
+	private List<Runnable> completionActions;
 
 	public LoadingCollectionEntryImpl(
 			CollectionPersister collectionDescriptor,
@@ -79,6 +80,14 @@ public class LoadingCollectionEntryImpl implements LoadingCollectionEntry {
 		}
 	}
 
+	@Override
+	public void registerCompletionAction(Runnable action) {
+		if ( completionActions == null ) {
+			completionActions = new ArrayList<>();
+		}
+		completionActions.add( action );
+	}
+
 	@Override public void finishLoading(ExecutionContext executionContext) {
 		collectionInstance.injectLoadedState(
 				getCollectionDescriptor().getAttributeMapping(),
@@ -98,6 +107,13 @@ public class LoadingCollectionEntryImpl implements LoadingCollectionEntry {
 				hasNoQueuedAdds,
 				initializer.getFetchOptions().cacheStoreMode()
 		);
+		final var actions = completionActions;
+		completionActions = null;
+		if ( actions != null ) {
+			for ( var action : actions ) {
+				action.run();
+			}
+		}
 	}
 
 	@Override

@@ -27,6 +27,7 @@ import jakarta.persistence.OrderColumn;
 import jakarta.persistence.PostLoad;
 import jakarta.persistence.Version;
 
+import org.hibernate.CacheMode;
 import org.hibernate.Hibernate;
 import org.hibernate.ScrollMode;
 import org.hibernate.annotations.Cache;
@@ -215,6 +216,34 @@ class DeferredCollectionSetterTest {
 		scope.inTransaction( session -> assertOwner( session.find( Owner.class, 1 ), 3 ) );
 		assertEquals( 0, scope.getSessionFactory().getStatistics().getPrepareStatementCount() );
 		assertEquals( 6, scope.getSessionFactory().getStatistics().getSecondLevelCacheHitCount() );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-14399")
+	void collectionCacheMiss(SessionFactoryScope scope) {
+		scope.inTransaction( session -> assertOwner( session.find( Owner.class, 1 ), 3 ) );
+		scope.getSessionFactory().getCache().evictCollectionData();
+		var statistics = scope.getSessionFactory().getStatistics();
+		statistics.clear();
+		scope.inTransaction( session -> assertOwner( session.find( Owner.class, 1 ), 3 ) );
+		assertEquals( 5, statistics.getPrepareStatementCount() );
+		assertEquals( 1, statistics.getSecondLevelCacheHitCount() );
+		assertEquals( 5, statistics.getSecondLevelCacheMissCount() );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-14399")
+	void ignoredSecondLevelCache(SessionFactoryScope scope) {
+		scope.inTransaction( session -> assertOwner( session.find( Owner.class, 1 ), 3 ) );
+		var statistics = scope.getSessionFactory().getStatistics();
+		statistics.clear();
+		scope.inTransaction( session -> {
+			session.setCacheMode( CacheMode.IGNORE );
+			assertOwner( session.find( Owner.class, 1 ), 3 );
+		} );
+		assertEquals( 6, statistics.getPrepareStatementCount() );
+		assertEquals( 0, statistics.getSecondLevelCacheHitCount() );
+		assertEquals( 0, statistics.getSecondLevelCacheMissCount() );
 	}
 
 	@Test

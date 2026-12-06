@@ -2,7 +2,11 @@ package org.hibernate.sql.ast.internal.encryption;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.IntFunction;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
+import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 
 import org.hibernate.dialect.encryption.spi.EncryptionSupport;
@@ -17,7 +21,13 @@ import org.hibernate.type.spi.TypeConfiguration;
 
 /// Encrypts the values of an [@Encrypted][org.hibernate.annotations.Encrypted]
 /// column using the native encryption functions of the database.
+///
+/// The stored value begins with the version of the key, which is always 1, and
+/// a value with any other version is rejected.
 public final class EncryptionTransformer implements ColumnValueTransformer {
+	private static final int KEY_VERSION = 1;
+	private static final Pattern PARAMETER = Pattern.compile( "\\?(\\d+)" );
+
 	private final PatternRenderer encrypt;
 	private final PatternRenderer decrypt;
 	private final List<KeyValue> keyMaterial;
@@ -28,15 +38,20 @@ public final class EncryptionTransformer implements ColumnValueTransformer {
 	/// @param column the unquoted name of the column holding the ciphertext
 	/// @param indexColumn the name of the column holding the blind index, if any
 	public EncryptionTransformer(
-			EncryptionSupport support,
-			EncryptionKey key,
+			@Nonnull EncryptionSupport support,
+			@Nonnull EncryptionKey key,
 			boolean binary,
-			TypeConfiguration types,
-			String table,
-			String column,
+			@Nonnull TypeConfiguration types,
+			@Nonnull String table,
+			@Nonnull String column,
 			@Nullable String indexColumn) {
-		this.encrypt = new PatternRenderer( support.encryptPattern( binary ) );
-		this.decrypt = new PatternRenderer( support.decryptPattern( binary ) );
+		this.encrypt = new PatternRenderer( support.encryptPattern( binary, KEY_VERSION ) );
+		// case when ?1 is null then null when version(?1)=1 then decrypt(unversioned(?1)) else failure(?1) end
+		final String unversioned = support.unversionedPattern();
+		this.decrypt = new PatternRenderer( "case when ?1 is null then null when " + support.versionPattern()
+				+ "=" + KEY_VERSION + " then "
+				+ substitute( support.decryptPattern( binary ), n -> n == 1 ? unversioned : "?" + n )
+				+ " else " + support.failurePattern( binary ) + " end" );
 		final var registry = types.getBasicTypeRegistry();
 		final JdbcMapping textType = registry.resolve( StandardBasicTypes.STRING );
 		final JdbcMapping binaryType = registry.resolve( StandardBasicTypes.BINARY );
@@ -62,6 +77,12 @@ public final class EncryptionTransformer implements ColumnValueTransformer {
 			this.index = new BlindIndex( indexColumn, binaryType,
 					new PatternRenderer( indexPattern ), List.copyOf( indexKeyMaterial ) );
 		}
+	}
+
+	/// The given pattern, with each parameter `?n` replaced by the given text
+	private static @Nonnull String substitute(@Nonnull String pattern, @Nonnull IntFunction<String> argument) {
+		return PARAMETER.matcher( pattern )
+				.replaceAll( match -> Matcher.quoteReplacement( argument.apply( Integer.parseInt( match.group( 1 ) ) ) ) );
 	}
 
 	@Override

@@ -2,7 +2,10 @@ package org.hibernate.dialect.encryption.internal;
 
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.HexFormat;
 import java.util.List;
+
+import jakarta.annotation.Nonnull;
 
 import org.hibernate.MappingException;
 import org.hibernate.dialect.encryption.spi.EncryptionSupport;
@@ -38,6 +41,9 @@ import static org.hibernate.type.SqlTypes.VARBINARY;
 /// unauthenticated, so its plaintext has the same form, with the bytes of a
 /// string being its UTF-16LE encoding.
 ///
+/// The stored value is the version of the key, a single byte, followed by the
+/// ciphertext.
+///
 /// The [blind index][org.hibernate.annotations.Encrypted#indexColumn] of a
 /// value is the HMAC-SHA256 of its bytes, keyed by the [index key][KeyMaterial#INDEX_KEY]
 /// of the column. The bytes of a string are its UTF-8 encoding, except on SQL Server,
@@ -45,15 +51,31 @@ import static org.hibernate.type.SqlTypes.VARBINARY;
 public enum NativeEncryptionSupport implements EncryptionSupport {
 	POSTGRESQL {
 		@Override
-		public String encryptPattern(boolean binary) {
-			return binary
+		public @Nonnull String encryptPattern(boolean binary, int version) {
+			return "decode('" + hex( version ) + "','hex')||" + ( binary
 					? "pgp_sym_encrypt_bytea(?1,cast(?2 as text),'cipher-algo=aes256')"
-					: "pgp_sym_encrypt(cast(?1 as text),cast(?2 as text),'cipher-algo=aes256')";
+					: "pgp_sym_encrypt(cast(?1 as text),cast(?2 as text),'cipher-algo=aes256')" );
 		}
 
 		@Override
 		public String decryptPattern(boolean binary) {
 			return (binary ? "pgp_sym_decrypt_bytea" : "pgp_sym_decrypt") + "(?1,cast(?2 as text))";
+		}
+
+		@Override
+		public @Nonnull String versionPattern() {
+			return "get_byte(?1,0)";
+		}
+
+		@Override
+		public @Nonnull String unversionedPattern() {
+			return "substr(?1,2)";
+		}
+
+		@Override
+		public @Nonnull String failurePattern(boolean binary) {
+			// A single byte is not an OpenPGP message.
+			return (binary ? "pgp_sym_decrypt_bytea" : "pgp_sym_decrypt") + "(substr(?1,1,1),'')";
 		}
 
 		@Override
@@ -80,19 +102,34 @@ public enum NativeEncryptionSupport implements EncryptionSupport {
 		}
 
 		@Override
-		public String encryptPattern(boolean binary) {
-			return aesEncryptPattern( binary, "" );
+		public @Nonnull String encryptPattern(boolean binary, int version) {
+			return aesEncryptPattern( binary, version, "" );
 		}
 
 		@Override
 		public String decryptPattern(boolean binary) {
+			return aesDecryptPattern( binary, "", failurePattern( binary ) );
+		}
+
+		@Override
+		public @Nonnull String failurePattern(boolean binary) {
 			// The invalid UUID is an error naming the given text.
-			return aesDecryptPattern( binary, "", "uuid_to_bin(concat('invalid ciphertext',left(?1,0)))" );
+			return "uuid_to_bin(concat('invalid ciphertext',left(?1,0)))";
 		}
 
 		@Override
 		public List<KeyMaterial> getKeyMaterial() {
 			return List.of( KEY, MAC_INNER_KEY, MAC_OUTER_KEY );
+		}
+
+		@Override
+		public @Nonnull String versionPattern() {
+			return aesVersionPattern();
+		}
+
+		@Override
+		public @Nonnull String unversionedPattern() {
+			return aesUnversionedPattern();
 		}
 
 		@Override
@@ -107,22 +144,36 @@ public enum NativeEncryptionSupport implements EncryptionSupport {
 	},
 	MARIADB {
 		@Override
-		public String encryptPattern(boolean binary) {
-			return aesEncryptPattern( binary, ",'aes-256-cbc'" );
+		public @Nonnull String encryptPattern(boolean binary, int version) {
+			return aesEncryptPattern( binary, version, ",'aes-256-cbc'" );
 		}
 
 		@Override
 		public String decryptPattern(boolean binary) {
+			return aesDecryptPattern( binary, ",'aes-256-cbc'", failurePattern( binary ) );
+		}
+
+		@Override
+		public @Nonnull String failurePattern(boolean binary) {
 			// The invalid dynamic column is an error. An invalid regular expression
 			// which is not a constant is not an error, but null.
 			// Its type must not change the type of the value.
-			return aesDecryptPattern( binary, ",'aes-256-cbc'",
-					"column_get(concat('invalid ciphertext',left(?1,0)),1 as " + (binary ? "binary" : "char") + ")" );
+			return "column_get(concat('invalid ciphertext',left(?1,0)),1 as " + (binary ? "binary" : "char") + ")";
 		}
 
 		@Override
 		public List<KeyMaterial> getKeyMaterial() {
 			return List.of( KEY, MAC_INNER_KEY, MAC_OUTER_KEY );
+		}
+
+		@Override
+		public @Nonnull String versionPattern() {
+			return aesVersionPattern();
+		}
+
+		@Override
+		public @Nonnull String unversionedPattern() {
+			return aesUnversionedPattern();
 		}
 
 		@Override
@@ -142,13 +193,13 @@ public enum NativeEncryptionSupport implements EncryptionSupport {
 		}
 
 		@Override
-		public String encryptPattern(boolean binary) {
+		public @Nonnull String encryptPattern(boolean binary, int version) {
 			// PL/SQL package constants cannot be referenced from SQL.
 			// CONCAT does not propagate nulls in Oracle, so guard the input explicitly.
 			final String value = binary ? "?1" : "utl_i18n.string_to_raw(?1,'AL32UTF8')";
-			return "case when ?1 is null then null else dbms_crypto.encrypt(utl_raw.concat("
-					+ "dbms_crypto.randombytes(16)," + value + "," + oracleMac( value ) + "),"
-					+ ORACLE_CIPHER + ",?2," + ORACLE_IV + ") end";
+			return "case when ?1 is null then null else utl_raw.concat(hextoraw('" + hex( version ) + "'),"
+					+ "dbms_crypto.encrypt(utl_raw.concat(dbms_crypto.randombytes(16)," + value + ","
+					+ oracleMac( value ) + ")," + ORACLE_CIPHER + ",?2," + ORACLE_IV + ")) end";
 		}
 
 		@Override
@@ -157,13 +208,28 @@ public enum NativeEncryptionSupport implements EncryptionSupport {
 			final String decrypted = "dbms_crypto.decrypt(?1," + ORACLE_CIPHER + ",?2," + ORACLE_IV + ")";
 			final String value = "utl_raw.substr(" + decrypted + ",17,utl_raw.length(" + decrypted + ")-48)";
 			final String tag = "utl_raw.substr(" + decrypted + ",-32)";
-			// An invalid MAC raises the same DBMS_CRYPTO error as invalid padding,
-			// since a ciphertext shorter than a block cannot be decrypted.
-			final String failure = "dbms_crypto.decrypt(utl_raw.substr(?1,1,15)," + ORACLE_CIPHER + ",?2," + ORACLE_IV + ")";
 			return "case when ?1 is null then null when " + oracleMac( value ) + "=" + tag + " then "
 					+ (binary ? value : "utl_i18n.raw_to_char(" + value + ",'AL32UTF8')")
-					+ " else " + (binary ? failure : "utl_i18n.raw_to_char(" + failure + ",'AL32UTF8')")
-					+ " end";
+					+ " else " + failurePattern( binary ) + " end";
+		}
+
+		@Override
+		public @Nonnull String failurePattern(boolean binary) {
+			// An invalid MAC raises the same DBMS_CRYPTO error as invalid padding,
+			// since a ciphertext shorter than a block cannot be decrypted.
+			final String failure = "dbms_crypto.decrypt(utl_raw.substr(?1,1,15)," + ORACLE_CIPHER
+					+ ",hextoraw('" + "00".repeat( 32 ) + "')," + ORACLE_IV + ")";
+			return binary ? failure : "utl_i18n.raw_to_char(" + failure + ",'AL32UTF8')";
+		}
+
+		@Override
+		public @Nonnull String versionPattern() {
+			return "to_number(rawtohex(utl_raw.substr(?1,1,1)),'XX')";
+		}
+
+		@Override
+		public @Nonnull String unversionedPattern() {
+			return "utl_raw.substr(?1,2)";
 		}
 
 		@Override
@@ -179,12 +245,12 @@ public enum NativeEncryptionSupport implements EncryptionSupport {
 	},
 	SQL_SERVER {
 		@Override
-		public String encryptPattern(boolean binary) {
+		public @Nonnull String encryptPattern(boolean binary, int version) {
 			// NEWID prevents SQL Server from evaluating encryption of a constant
 			// just once for a whole bulk statement. CRYPT_GEN_RANDOM supplies the
 			// prefix; the GUID is only an additional seed, not an encryption key.
 			final String value = sqlServerValue( binary );
-			return "encryptbypassphrase(cast(?2 as nvarchar(44)),"
+			return "0x" + hex( version ) + "+encryptbypassphrase(cast(?2 as nvarchar(44)),"
 					+ "crypt_gen_random(16,convert(varbinary(16),newid()))+" + value + "+"
 					+ sqlServerHmac( value, "?3", "?4" ) + ")";
 		}
@@ -196,12 +262,25 @@ public enum NativeEncryptionSupport implements EncryptionSupport {
 			final String decrypted = "decryptbypassphrase(cast(?2 as nvarchar(44)),?1)";
 			final String value = "substring(" + decrypted + ",17,datalength(" + decrypted + ")-48)";
 			final String tag = "substring(" + decrypted + ",datalength(" + decrypted + ")-31,32)";
+			return "case when ?1 is null then null when " + sqlServerHmac( value, "?3", "?4" ) + "=" + tag + " then "
+					+ "convert(" + sqlServerType( binary ) + "," + value + ") else " + failurePattern( binary ) + " end";
+		}
+
+		@Override
+		public @Nonnull String failurePattern(boolean binary) {
 			// The failed conversion is an error naming the given text. Its type
 			// must not change the type of the value.
-			final String type = binary ? "varbinary(max)" : "nvarchar(max)";
-			final String failure = "convert(" + type + ",cast(concat('invalid ciphertext',left(?1,0)) as int))";
-			return "case when ?1 is null then null when " + sqlServerHmac( value, "?3", "?4" ) + "=" + tag + " then "
-					+ "convert(" + type + "," + value + ") else " + failure + " end";
+			return "convert(" + sqlServerType( binary ) + ",cast(concat('invalid ciphertext',left(?1,0)) as int))";
+		}
+
+		@Override
+		public @Nonnull String versionPattern() {
+			return "cast(substring(?1,1,1) as int)";
+		}
+
+		@Override
+		public @Nonnull String unversionedPattern() {
+			return "substring(?1,2,datalength(?1))";
 		}
 
 		@Override
@@ -227,6 +306,15 @@ public enum NativeEncryptionSupport implements EncryptionSupport {
 	/// HMAC-SHA256, 3 being the value of `DBMS_CRYPTO.HMAC_SH256`
 	private static String oracleMac(String value) {
 		return "dbms_crypto.mac(" + value + ",3,?3)";
+	}
+
+	/// The given version of the key as two hexadecimal digits
+	private static @Nonnull String hex(int version) {
+		return HexFormat.of().toHexDigits( (byte) version );
+	}
+
+	private static @Nonnull String sqlServerType(boolean binary) {
+		return binary ? "varbinary(max)" : "nvarchar(max)";
 	}
 
 	private static String sqlServerValue(boolean binary) {
@@ -255,10 +343,18 @@ public enum NativeEncryptionSupport implements EncryptionSupport {
 		return hmac( aesValue( binary ), "?2", "?3" );
 	}
 
-	private static String aesEncryptPattern(boolean binary, String modeArgument) {
+	private static @Nonnull String aesEncryptPattern(boolean binary, int version, @Nonnull String modeArgument) {
 		final String value = aesValue( binary );
-		return "aes_encrypt(concat(random_bytes(16)," + value + "," + aesMac( value ) + "),"
-				+ "?2,unhex(repeat('00',16))" + modeArgument + ")";
+		return "concat(unhex('" + hex( version ) + "'),aes_encrypt(concat(random_bytes(16)," + value + ","
+				+ aesMac( value ) + "),?2,unhex(repeat('00',16))" + modeArgument + "))";
+	}
+
+	private static @Nonnull String aesVersionPattern() {
+		return "ascii(?1)";
+	}
+
+	private static @Nonnull String aesUnversionedPattern() {
+		return "substring(?1,2)";
 	}
 
 	/// @param failure an expression raising an error, which must depend on the value,

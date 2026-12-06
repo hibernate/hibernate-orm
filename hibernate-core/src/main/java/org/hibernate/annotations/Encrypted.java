@@ -58,9 +58,9 @@ import static java.lang.annotation.RetentionPolicy.RUNTIME;
  * <ul>
  * <li>On Oracle, ciphertext is stored as {@code RAW(2000)}, or
  *     {@code RAW(32767)} when {@code MAX_STRING_SIZE=EXTENDED},
- *     allowing a maximum UTF-8 plaintext length of 1951 or 32703
- *     bytes respectively, after accounting for the random prefix,
- *     MAC, and padding.
+ *     allowing a maximum UTF-8 plaintext length of 1935 or 32703
+ *     bytes respectively, after accounting for the key version,
+ *     random prefix, MAC, and padding.
  * <li>On SQL Server, ciphertext is stored as {@code varbinary(8000)},
  *     allowing a maximum plaintext length of 7911 bytes, where a
  *     string is encoded as UTF-16LE.

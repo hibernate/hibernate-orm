@@ -73,10 +73,13 @@ class EncryptedAuthenticationTest {
 		scope.inTransaction( session -> session.persist( new EncryptedAttributeTest.Secret( 1, TEXT, DATA ) ) );
 		for ( String column : List.of( "secret_text", "secret_data" ) ) {
 			final byte[] original = stored( scope, column );
-			// In CBC, changing the first block changes the same bits of the
-			// first block of the value, and only garbles the random prefix.
-			// Changing the last block garbles the padding.
-			for ( int position : new int[] { 0, original.length - 1 } ) {
+			// The first byte is the version of the key
+			assertThat( original[0] ).isEqualTo( (byte) 1 );
+			// Changing the version makes it unknown. In CBC, changing the first
+			// block changes the same bits of the first block of the value, and
+			// only garbles the random prefix. Changing the last block garbles
+			// the padding.
+			for ( int position : new int[] { 0, 1, original.length - 1 } ) {
 				final byte[] modified = original.clone();
 				modified[position] ^= 1;
 				store( scope, column, modified );

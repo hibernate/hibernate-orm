@@ -47,12 +47,14 @@ final class EncryptionTestSupport {
 	}
 
 	/// Independently decrypts the authenticated CBC format of MySQL, MariaDB,
-	/// and Oracle with the JDK, verifies its MAC, and returns the value.
-	static byte[] decryptAuthenticated(byte[] ciphertext) throws Exception {
+	/// and Oracle with the JDK, verifies the version of the key and the MAC,
+	/// and returns the value.
+	static byte[] decryptAuthenticated(byte[] stored) throws Exception {
+		assertThat( stored[0] ).isEqualTo( (byte) 1 );
 		final byte[] key = Base64.getDecoder().decode( EncryptedAttributeTest.KEY );
 		final var cipher = Cipher.getInstance( "AES/CBC/PKCS5Padding" );
 		cipher.init( Cipher.DECRYPT_MODE, new SecretKeySpec( key, "AES" ), new IvParameterSpec( new byte[16] ) );
-		final byte[] plaintext = cipher.doFinal( ciphertext );
+		final byte[] plaintext = cipher.doFinal( stored, 1, stored.length - 1 );
 		final byte[] value = Arrays.copyOfRange( plaintext, 16, plaintext.length - 32 );
 		final byte[] tag = Arrays.copyOfRange( plaintext, plaintext.length - 32, plaintext.length );
 		final byte[] macKey = hmacSha256( key, "org.hibernate.encryption.mac".getBytes( US_ASCII ) );

@@ -23,15 +23,7 @@ import org.hibernate.sql.spi.mutation.SelfExecutingUpdateOperation;
  * @author Steve Ebersole
  */
 public class StandardMutationExecutorService implements MutationExecutorService {
-	private final Integer explicitBatchSize;
-
 	public StandardMutationExecutorService(Map<String, Object> configurationValues) {
-		// Resolve the default from the session factory, including dialect defaults.
-		explicitBatchSize = null;
-	}
-
-	public StandardMutationExecutorService(int globalBatchSize) {
-		explicitBatchSize = globalBatchSize;
 	}
 
 	@Override
@@ -41,9 +33,7 @@ public class StandardMutationExecutorService implements MutationExecutorService 
 			JdbcValueBindingsFactory bindingsFactory,
 			SharedSessionContractImplementor session) {
 		// decide whether to use batching - any number > one means to batch
-		final var batchSizeToUse = explicitBatchSize != null && session.getJdbcBatchSize() == null
-				? explicitBatchSize
-				: session.getConfiguredJdbcBatchSize();
+		final var batchSizeToUse = session.getConfiguredJdbcBatchSize();
 
 		if ( operationGroup.getNumberOfOperations() == 1 ) {
 			final MutationOperation singleOperation = operationGroup.getSingleOperation();

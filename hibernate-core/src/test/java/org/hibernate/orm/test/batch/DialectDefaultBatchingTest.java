@@ -9,8 +9,6 @@ import org.hibernate.cfg.FlushSettings;
 import org.hibernate.cfg.JdbcSettings;
 import org.hibernate.dialect.H2Dialect;
 import org.hibernate.engine.jdbc.connections.spi.ConnectionProvider;
-import org.hibernate.engine.jdbc.mutation.internal.StandardMutationExecutorService;
-import org.hibernate.engine.jdbc.mutation.spi.MutationExecutorService;
 import org.hibernate.testing.orm.jdbc.PreparedStatementSpyConnectionProvider;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.Jira;
@@ -90,31 +88,6 @@ class DialectDefaultBatchingTest {
 		@Override
 		public void accept(SessionFactoryBuilder builder) {
 			builder.applyJdbcBatchSize( 3 );
-		}
-	}
-
-	@Test
-	@ServiceRegistry(
-			settings = {
-					@Setting(name = FlushSettings.FLUSH_QUEUE_TYPE, value = "legacy"),
-					@Setting(name = JdbcSettings.CONNECTION_PROVIDER,
-							value = "org.hibernate.testing.orm.jdbc.PreparedStatementSpyConnectionProvider")
-			},
-			services = @ServiceRegistry.Service(
-					role = MutationExecutorService.class,
-					impl = ExplicitBatchSizeExecutor.class
-			)
-	)
-	@SessionFactory
-	@Jira("https://hibernate.atlassian.net/browse/HHH-20294")
-	void explicitExecutorDefault(SessionFactoryScope scope) throws Exception {
-		verifyMutations( scope, null, 2 );
-		verifyMutations( scope, 0, 0 );
-	}
-
-	public static class ExplicitBatchSizeExecutor extends StandardMutationExecutorService {
-		public ExplicitBatchSizeExecutor() {
-			super( 2 );
 		}
 	}
 

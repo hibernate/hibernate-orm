@@ -155,8 +155,7 @@ public class UpdateCoordinatorStandard extends AbstractMutationCoordinator imple
 			@Nonnull Object id,
 			@Nullable Object currentVersion,
 			@Nonnull Object nextVersion,
-			@Nonnull SharedSessionContractImplementor session
-	) {
+			@Nonnull SharedSessionContractImplementor session) {
 		// A forced increment must acquire the database lock before returning to the caller.
 		forceVersionIncrement( id, currentVersion, nextVersion, false, session );
 	}

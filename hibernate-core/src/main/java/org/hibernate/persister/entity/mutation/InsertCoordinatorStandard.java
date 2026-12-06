@@ -61,8 +61,8 @@ public class InsertCoordinatorStandard extends AbstractMutationCoordinator imple
 		super( entityPersister, factory );
 
 		batchKey =
-				entityPersister.isIdentifierAssignedByInsert() || entityPersister.hasInsertGeneratedProperties()
-						// disable batching in case of insert-generated identifier or properties
+				entityPersister.getInsertDelegate() != null || entityPersister.hasInsertGeneratedProperties()
+						// Generated values and row ids require immediate execution of the insert
 						? null
 						: new EntityInsertBatchKey( entityPersister.getEntityName() + "#INSERT" );
 

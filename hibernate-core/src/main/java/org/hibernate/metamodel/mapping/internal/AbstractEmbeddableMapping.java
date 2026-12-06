@@ -45,6 +45,7 @@ import org.hibernate.property.access.spi.PropertyAccess;
 import org.hibernate.property.access.spi.PropertyValueAccessor;
 import org.hibernate.sql.ast.spi.query.from.TableGroupProducer;
 import org.hibernate.sql.results.graph.Fetchable;
+import org.hibernate.sql.results.spi.CollectionSetter;
 import org.hibernate.type.AnyType;
 import org.hibernate.type.BasicType;
 import org.hibernate.type.CollectionType;
@@ -69,6 +70,7 @@ public abstract class AbstractEmbeddableMapping implements EmbeddableMappingType
 	@SuppressWarnings("NullAway.Init") // Assigned during mapping model initialization.
 	protected SelectableMappings selectableMappings;
 	@Nullable protected PropertyValueAccessor[] accessorCache;
+	private @Nullable CollectionSetter collectionSetter;
 
 	public AbstractEmbeddableMapping(int attributeMappingSizeHint) {
 		attributeMappings = new ImmutableAttributeMappingList.Builder( attributeMappingSizeHint ).build();
@@ -790,6 +792,11 @@ public abstract class AbstractEmbeddableMapping implements EmbeddableMappingType
 		return true;
 	}
 
+	@Override
+	public @Nullable CollectionSetter getCollectionSetter() {
+		return collectionSetter;
+	}
+
 	protected void buildGetterSetterCache() {
 		final int propertySpan = attributeMappings.size();
 		final PropertyValueAccessor[] accessorCache = new PropertyValueAccessor[propertySpan];
@@ -798,6 +805,7 @@ public abstract class AbstractEmbeddableMapping implements EmbeddableMappingType
 			accessorCache[i] = castNonNull( propertyAccess ).getPropertyValueAccessor();
 		}
 		this.accessorCache = accessorCache;
+		collectionSetter = CollectionSetter.create( this );
 	}
 
 	private static MutabilityPlan<?> getMutabilityPlan(boolean updateable) {

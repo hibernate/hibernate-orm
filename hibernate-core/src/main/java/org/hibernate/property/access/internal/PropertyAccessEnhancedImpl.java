@@ -41,6 +41,7 @@ public class PropertyAccessEnhancedImpl implements PropertyAccess {
 	private final Getter getter;
 	private final Setter setter;
 	private final PropertyValueAccessor propertyValueAccessor;
+	private final boolean fieldWriter;
 
 	public PropertyAccessEnhancedImpl(
 			PropertyAccessorService propertyAccessorService,
@@ -65,6 +66,7 @@ public class PropertyAccessEnhancedImpl implements PropertyAccess {
 				}
 				getter = new GetterFieldImpl( containerJavaType, propertyName, field );
 				setter = new EnhancedSetterImpl( containerJavaType, propertyName, field );
+				fieldWriter = true;
 				propertyValueAccessor = PropertyValueAccessor.enhanced(
 						propertyAccessorService.hibernateAccessorFactory().valueReader( field ),
 						valueWriterOrNull( propertyAccessorService.hibernateAccessorFactory(), field ),
@@ -95,6 +97,7 @@ public class PropertyAccessEnhancedImpl implements PropertyAccess {
 					reader = propertyAccessorService.hibernateAccessorFactory().valueReader( field );
 
 					setter = new EnhancedSetterImpl( containerJavaType, propertyName, field );
+					fieldWriter = true;
 					writer = valueWriterOrNull( propertyAccessorService.hibernateAccessorFactory(), field );
 				}
 				else {
@@ -105,6 +108,7 @@ public class PropertyAccessEnhancedImpl implements PropertyAccess {
 
 					Method setterMethod = findSetterMethod( containerJavaType, propertyName, getterMethod.getReturnType() );
 					setter = new EnhancedSetterMethodImpl( containerJavaType, propertyName, setterMethod );
+					fieldWriter = false;
 					writer = propertyAccessorService.hibernateAccessorFactory().valueWriter( setterMethod );
 				}
 
@@ -138,6 +142,11 @@ public class PropertyAccessEnhancedImpl implements PropertyAccess {
 	@Override
 	public Setter getSetter() {
 		return setter;
+	}
+
+	@Override
+	public boolean canSetUninitializedCollection() {
+		return fieldWriter;
 	}
 
 	@Override

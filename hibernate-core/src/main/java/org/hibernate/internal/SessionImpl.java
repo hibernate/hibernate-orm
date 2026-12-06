@@ -1102,13 +1102,22 @@ public class SessionImpl
 				CacheLoadHelper.loadFromSecondLevelCache( this, instanceToLoad, lockMode, persister, entityKey );
 		if ( entity != null ) {
 			final Object id = entityKey.getIdentifierValue();
-			final var postLoadEvent = makePostLoadEvent( persister, id, entity );
-			eventListenerGroups.eventListenerGroup_POST_LOAD
-					.fireEventOnEachListener( postLoadEvent,
-							PostLoadEventListener::onPostLoad );
-			releasePostLoadEvent( postLoadEvent );
+			final var loadContexts = persistenceContext.hasLoadContext() ? persistenceContext.getLoadContexts() : null;
+			if ( loadContexts != null && loadContexts.hasDeferredCollectionAssignments() && !loadContexts.isLoadingFinished() ) {
+				loadContexts.registerCachedPostLoad( () -> postLoadCachedEntity( persister, id, entity ) );
+			}
+			else {
+				postLoadCachedEntity( persister, id, entity );
+			}
 		}
 		return entity;
+	}
+
+	private void postLoadCachedEntity(EntityPersister persister, Object id, Object entity) {
+		final var postLoadEvent = makePostLoadEvent( persister, id, entity );
+		eventListenerGroups.eventListenerGroup_POST_LOAD
+				.fireEventOnEachListener( postLoadEvent, PostLoadEventListener::onPostLoad );
+		releasePostLoadEvent( postLoadEvent );
 	}
 
 	/**

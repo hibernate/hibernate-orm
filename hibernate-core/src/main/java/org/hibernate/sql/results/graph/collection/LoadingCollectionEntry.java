@@ -57,4 +57,10 @@ public interface LoadingCollectionEntry {
 	 * Complete the load
 	 */
 	void finishLoading(ExecutionContext executionContext);
+
+	/**
+	 * Run an assignment after the collection has been initialized and its
+	 * database snapshot and cache entry have been established.
+	 */
+	void registerCompletionAction(Runnable action);
 }

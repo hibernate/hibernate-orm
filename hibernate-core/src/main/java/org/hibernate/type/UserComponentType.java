@@ -58,6 +58,11 @@ public class UserComponentType<T> extends ComponentType {
 	}
 
 	@Override
+	public Object deepCopyForLoad(Object component, SharedSessionContractImplementor session) {
+		return deepCopy( component, session.getFactory() );
+	}
+
+	@Override
 	public Object replace(Object original, Object target, SharedSessionContractImplementor session, Object owner, Map<Object, Object> copyCache) {
 		return original == null || !isMutable() ? original : compositeUserType.replace( (T) original, (T) target, owner );
 	}

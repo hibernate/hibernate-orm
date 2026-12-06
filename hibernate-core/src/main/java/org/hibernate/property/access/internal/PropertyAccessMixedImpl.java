@@ -35,6 +35,7 @@ public class PropertyAccessMixedImpl implements PropertyAccess {
 	@Nullable
 	private final Setter setter;
 	private final PropertyValueAccessor propertyValueAccessor;
+	private final boolean fieldWriter;
 
 	public PropertyAccessMixedImpl(PropertyAccessorService propertyAccessorService, PropertyAccessStrategy strategy, Class<?> containerJavaType, String propertyName) {
 		this.strategy = strategy;
@@ -42,6 +43,7 @@ public class PropertyAccessMixedImpl implements PropertyAccess {
 		final var propertyAccessType = getAccessType( containerJavaType, propertyName );
 		switch ( propertyAccessType ) {
 			case FIELD: {
+				fieldWriter = true;
 				final var field = fieldOrNull( containerJavaType, propertyName );
 				if ( field == null ) {
 					throw new PropertyAccessBuildingException(
@@ -59,6 +61,7 @@ public class PropertyAccessMixedImpl implements PropertyAccess {
 				break;
 			}
 			case PROPERTY: {
+				fieldWriter = false;
 				final var getterMethod = getterMethodOrNull( containerJavaType, propertyName );
 				if ( getterMethod == null ) {
 					throw new PropertyAccessBuildingException(
@@ -117,6 +120,11 @@ public class PropertyAccessMixedImpl implements PropertyAccess {
 	@Nullable
 	public Setter getSetter() {
 		return setter;
+	}
+
+	@Override
+	public boolean canSetUninitializedCollection() {
+		return fieldWriter;
 	}
 
 	@Override

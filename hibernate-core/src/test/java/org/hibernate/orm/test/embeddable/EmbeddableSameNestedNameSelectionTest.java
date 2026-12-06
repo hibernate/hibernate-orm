@@ -39,10 +39,24 @@ public class EmbeddableSameNestedNameSelectionTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-14399")
 	void testSubqueryEmbedded(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			final var result = session.createSelectionQuery(
 					"select q.weight as weight, q.length as length from (select m.weight as weight, m.length as length from Material m) q",
+					Tuple.class
+			).getSingleResult();
+			assertEmbeddedTuple( result );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-14399")
+	void testCteEmbedded(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var result = session.createSelectionQuery(
+					"with measurements as (select m.weight as weight, m.length as length from Material m) "
+							+ "select q.weight as weight, q.length as length from measurements q",
 					Tuple.class
 			).getSingleResult();
 			assertEmbeddedTuple( result );

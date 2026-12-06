@@ -57,6 +57,11 @@ public class PropertyAccessFieldImpl implements PropertyAccess {
 	}
 
 	@Override
+	public boolean canSetUninitializedCollection() {
+		return true;
+	}
+
+	@Override
 	public PropertyValueAccessor getPropertyValueAccessor() {
 		return propertyValueAccessor;
 	}

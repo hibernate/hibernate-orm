@@ -228,6 +228,7 @@ import org.hibernate.sql.results.graph.FetchParent;
 import org.hibernate.sql.results.graph.Fetchable;
 import org.hibernate.sql.results.graph.entity.internal.EntityResultImpl;
 import org.hibernate.sql.results.graph.internal.ImmutableFetchList;
+import org.hibernate.sql.results.spi.CollectionSetter;
 import org.hibernate.sql.results.internal.SqlSelectionImpl;
 import org.hibernate.type.AnyType;
 import org.hibernate.type.AssociationType;
@@ -529,6 +530,7 @@ public abstract class AbstractEntityPersister
 	// We build a cache for getters and setters to avoid megamorphic calls
 	@SuppressWarnings("NullAway.Init") // Initialized during mapping model creation.
 	private PropertyValueAccessor[] accessorCache;
+	private @Nullable CollectionSetter collectionSetter;
 
 	@Nullable
 	private final String queryLoaderName;
@@ -7085,6 +7087,11 @@ public abstract class AbstractEntityPersister
 		return attributeMappings;
 	}
 
+	@Override
+	public @Nullable CollectionSetter getCollectionSetter() {
+		return collectionSetter;
+	}
+
 	private void initAttributeMappings() {
 		final int sizeHint =
 				declaredAttributeMappings.size()
@@ -7104,6 +7111,7 @@ public abstract class AbstractEntityPersister
 			final var propertyAccess = attributeMappings.get( i ).getAttributeMetadata().getPropertyAccess();
 			accessorCache[i] = propertyAccess.getPropertyValueAccessor();
 		}
+		collectionSetter = CollectionSetter.create( this );
 		// subclasses?  it depends on the usage
 	}
 

@@ -91,6 +91,10 @@ Rules that override or supplement the XML:
 - Use Hibernate's testing extensions, such as `@DomainModel`, `@SessionFactory`,
   and `@ServiceRegistry`, as appropriate to the test's needs. Plain unit tests
   do not require these extensions.
+- Do not use mock objects or Mockito in tests unless it is really necessary.
+- Do not write tests with fake `Dialect`s just so behavior which targets some 
+  other database can be tested on h2. Where reasonable, tests should work
+  portably across as many supported databases as possible.
 - Add `@Jira("https://hibernate.atlassian.net/browse/HHH-12345")` to new or
   modified tests associated with a Jira issue. Existing tests that use
   alternative annotations with only the Jira key do not need to be modified.
@@ -119,71 +123,3 @@ Rules that override or supplement the XML:
 - Tests which verify dialect-specific features should not use `instanceof` or
   `getClass()` checks. Instead, rely on the `@RequiresDialect` or
   `@RequiresDialectFeature` annotations.
-
-## Verification
-
-- Before running compilation or tests, obtain explicit authorization for the
-  proposed scope unless the user has already authorized it. This also applies
-  to formatting tasks that trigger compilation. Account for compilation cost,
-  especially for `hibernate-core` tests, when proposing the scope. Authorization
-  covers that scope for the logical task, including necessary reruns and
-  continuations across chats. Carry the approved scope forward in handoffs; a new
-  chat alone does not require renewed authorization. Ask again before materially
-  expanding the scope. If authorization is pending, report the affected verification
-  as incomplete. Formatting that does not trigger
-  compilation, including `spotlessApply` and `formatChecks`, does not require
-  this authorization.
-- When requesting authorization, identify the compilation tasks, test selection,
-  affected modules, and database configurations, including prerequisite
-  compilation. Do not treat authorization to edit code as authorization to
-  compile or run tests.
-- Behavioral changes, including improvements, new features, and bug fixes, must
-  be accompanied by tests that validate correct behavior. Extending an existing
-  test satisfies this requirement. For documentation, formatting, and other
-  nonbehavioral changes, perform verification appropriate to the change.
-- Run tests appropriate to the behavior and risks of the change. Preserve
-  regression coverage, negative cases, and relevant database-specific checks.
-  Batch compatible tests where practical, wait efficiently, and inspect failures
-  in detail.
-- Repeat or broaden verification when changes, failures, or unresolved risks
-  justify it. Do not rerun unchanged successful checks solely for reassurance,
-  or skip required verification to save time or tokens.
-- Run a single test class with
-  `./gradlew :<module>:test --tests <fully.qualified.TestClass>`. Tests run
-  against H2 by default. Select another database with `-Pdb=<name>` after
-  starting it with `./db.sh <name>`. Running `./db.sh` without an argument
-  lists the available names.
-- Run `./gradlew :<affected-module>:spotlessApply :<affected-module>:formatChecks`
-  for each affected module with applicable formatting checks.
-- Also run `./gradlew :sourceHeadersCheck` when changed files are covered by the
-  repository-wide source-header rules, including root-level files and resources.
-  If it reports recognized headers, run `./gradlew :sourceHeadersApply`, inspect
-  the resulting diff for unrelated changes, and repeat the check.
-- If no formatting or header-check task covers the changed files, state that
-  and perform appropriate file-level checks.
-- Perform applicable formatting and header checks after edits and before
-  committing or pushing. Inspect the resulting diff and repeat affected checks
-  when formatting changes warrant it. A successful run satisfies subsequent
-  commit and push preparation while the relevant files remain unchanged. If
-  required validation is awaiting authorization, do not commit or push until
-  it is completed or the user explicitly waives it.
-- Run individual test methods while debugging: `@SessionFactory` rebuilds after
-  failures, losing `@BeforeAll` data. Run the whole class when expecting success.
-- Prefer JetBrains MCP run configuration tools when connected and suitable for
-  the authorized test scope. Otherwise, use Gradle from the shell and explain
-  the fallback.
-- Avoid concurrent Gradle invocations that share mutable build or test outputs.
-  Where parallel runs are otherwise safe and authorized, compile once first
-  with `./gradlew <module>:testClasses` to avoid concurrent compilation.
-  Compiling beforehand does not by itself make overlapping runs safe.
-
-## Documentation
-
-- Report noteworthy user-facing features in `whats-new.adoc` in the repository
-  root.
-- Report changes affecting existing applications or requiring migration action
-  in `migration-guide.adoc` in the repository root, including relevant API,
-  default configuration, and behavioral changes.
-- Update the corresponding documentation in the `documentation` module when
-  changing or extending documented features. Add reference documentation for
-  new features whose configuration or use needs explanation.

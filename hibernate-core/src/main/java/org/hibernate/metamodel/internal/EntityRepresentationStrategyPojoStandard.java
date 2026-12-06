@@ -56,6 +56,7 @@ public class EntityRepresentationStrategyPojoStandard implements EntityRepresent
 
 	private final @Nullable MultiValueReader multiValueReader;
 	private final @Nullable MultiValueWriter multiValueWriter;
+	private final @Nullable MultiValueWriter collectionSkippingWriter;
 	private final ProxyFactory proxyFactory;
 	private final EntityInstantiator instantiator;
 
@@ -144,6 +145,12 @@ public class EntityRepresentationStrategyPojoStandard implements EntityRepresent
 		);
 		multiValueReader = multiValueAccessors.reader();
 		multiValueWriter = multiValueAccessors.writer();
+		collectionSkippingWriter = multiValueWriter == null ? null : PropertyAccessHelper.buildCollectionSkippingWriter(
+				propertyAccessorService.hibernateAccessorFactory(),
+				mappedJtd.getJavaTypeClass(),
+				propertyClosure,
+				multiValuePropertyAccesses
+		);
 
 		instantiator = determineInstantiator( bootDescriptor, runtimeDescriptor );
 	}
@@ -428,6 +435,11 @@ public class EntityRepresentationStrategyPojoStandard implements EntityRepresent
 	@Override
 	public @Nullable MultiValueWriter getMultiValueWriter() {
 		return multiValueWriter;
+	}
+
+	@Override
+	public @Nullable MultiValueWriter getCollectionSkippingWriter() {
+		return collectionSkippingWriter;
 	}
 
 	@Override

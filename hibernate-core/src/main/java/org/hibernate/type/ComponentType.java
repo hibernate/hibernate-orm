@@ -22,6 +22,7 @@ import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.internal.util.collections.ArrayHelper;
 import org.hibernate.mapping.Component;
+import org.hibernate.metamodel.internal.StandardEmbeddableInstantiator;
 import org.hibernate.metamodel.mapping.EmbeddableMappingType;
 import org.hibernate.metamodel.mapping.EmbeddableValuedModelPart;
 import org.hibernate.metamodel.mapping.internal.MappingModelCreationProcess;
@@ -678,7 +679,16 @@ public class ComponentType extends AbstractType
 			final var instantiator = polymorphic
 					? representation.getInstantiatorForDiscriminator( values[i] )
 					: representation.getInstantiator();
-			final Object instance = instantiator.instantiate( () -> assembled );
+			final Object instance;
+			final var collectionSetter = mappingType.getCollectionSetter();
+			if ( instantiator instanceof StandardEmbeddableInstantiator
+					&& collectionSetter != null && collectionSetter.needsDeferredAssignment( assembled, session ) ) {
+				instance = instantiator.instantiate( () -> null );
+				collectionSetter.setCachedValues( instance, assembled, session );
+			}
+			else {
+				instance = instantiator.instantiate( () -> assembled );
+			}
 
 			final var parentInjectionAccess = mappingModelPart.getParentInjectionAttributePropertyAccess();
 			if ( parentInjectionAccess != null ) {

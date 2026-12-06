@@ -31,6 +31,7 @@ public class JdbcValuesSourceProcessingStateStandardImpl implements JdbcValuesSo
 	private List<EntityHolder> reloadedEntityHolders;
 	private Map<CollectionKey, LoadingCollectionEntry> loadingCollectionMap;
 	private ToOneVisibilityLoader.Cache toOneVisibilityPlanCache;
+	private List<Runnable> collectionAssignments;
 
 	private final PreLoadEvent preLoadEvent;
 	private final PostLoadEvent postLoadEvent;
@@ -151,9 +152,25 @@ public class JdbcValuesSourceProcessingStateStandardImpl implements JdbcValuesSo
 	}
 
 	@Override
+	public void registerCollectionAssignment(Runnable assignment) {
+		if ( collectionAssignments == null ) {
+			collectionAssignments = new ArrayList<>();
+		}
+		collectionAssignments.add( assignment );
+	}
+
+	@Override
 	public void finishUp() {
 		// now we can finalize loading collections
 		finishLoadingCollections();
+		final var assignments = collectionAssignments;
+		collectionAssignments = null;
+		if ( assignments != null ) {
+			// Match the order used by PersistenceContext.initializeNonLazyCollections().
+			for ( int i = assignments.size() - 1; i >= 0; i-- ) {
+				assignments.get( i ).run();
+			}
+		}
 		getSession().getPersistenceContextInternal()
 				.postLoad( this, null );
 		final var completion = DirectLockingCompletion.from( loadedValuesCollector );

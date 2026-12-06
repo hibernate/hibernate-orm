@@ -28,7 +28,6 @@ import static org.hibernate.engine.internal.CacheHelper.canUseCollectionCache;
 import static org.hibernate.engine.internal.CacheHelper.fromSharedCache;
 import static org.hibernate.engine.internal.CacheHelper.readingFromCache;
 import static org.hibernate.engine.internal.CacheHelper.readsHistory;
-import static org.hibernate.engine.internal.CacheHelper.usingCache;
 import static org.hibernate.engine.internal.ManagedTypeHelper.asPersistentAttributeInterceptable;
 import static org.hibernate.engine.internal.ManagedTypeHelper.isManagedEntity;
 import static org.hibernate.engine.internal.ManagedTypeHelper.isPersistentAttributeInterceptable;
@@ -400,16 +399,16 @@ public class CacheLoadHelper {
 			@Nonnull PersistentCollection<?> collection,
 			@Nonnull SharedSessionContractImplementor source) {
 		if ( source.getCacheMode().isGetEnabled() && canUseCollectionCache( source, persister ) ) {
-			return usingCache( persister, cache -> {
-				final Object cachedEntry = getFromSharedCache( key, persister, source, cache );
-				if ( cachedEntry == null ) {
-					return false;
-				}
-				else {
-					processCachedEntry( key, persister, cachedEntry, collection, source );
-					return true;
-				}
-			}, false );
+			final var cache = persister.getCacheAccessStrategy();
+			assert cache != null;
+			final var cachedEntry = getFromSharedCache( key, persister, source, cache );
+			if ( cachedEntry == null ) {
+				return false;
+			}
+			else {
+				processCachedEntry( key, persister, cachedEntry, collection, source );
+				return true;
+			}
 		}
 		else {
 			// we can't use cache here

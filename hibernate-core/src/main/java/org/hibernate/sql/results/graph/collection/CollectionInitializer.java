@@ -1,5 +1,7 @@
 package org.hibernate.sql.results.graph.collection;
 
+import java.util.function.Consumer;
+
 import org.hibernate.collection.spi.PersistentCollection;
 import org.hibernate.engine.spi.FetchOptions;
 import org.hibernate.metamodel.mapping.PluralAttributeMapping;
@@ -32,6 +34,14 @@ public interface CollectionInitializer<Data extends InitializerData> extends Ini
 
 	default FetchOptions getFetchOptions() {
 		return FetchOptions.NONE;
+	}
+
+	/**
+	 * Defer assignment of a collection being fetched until its contents are
+	 * available. Return {@code false} when the value may be assigned now.
+	 */
+	default boolean deferAssignment(RowProcessingState rowProcessingState, Consumer<Object> assignment) {
+		return false;
 	}
 
 	@Override

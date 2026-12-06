@@ -66,6 +66,7 @@ import org.hibernate.sql.results.graph.collection.internal.UnfetchedCollectionAs
 import org.hibernate.sql.results.graph.entity.EntityInitializer;
 import org.hibernate.sql.results.graph.entity.EntityResultGraphNode;
 import org.hibernate.sql.results.graph.internal.AbstractInitializer;
+import org.hibernate.sql.results.internal.CollectionSetter;
 import org.hibernate.sql.results.internal.DefaultValueAssembler;
 import org.hibernate.sql.results.internal.NullValueAssembler;
 import org.hibernate.sql.results.jdbc.spi.JdbcValuesSourceProcessingOptions;
@@ -132,6 +133,7 @@ public class EntityInitializerImpl
 	private final @Nullable DomainResultAssembler<?> auditChangesetIdAssembler;
 
 	private final DomainResultAssembler<?>[][] assemblers;
+	private final CollectionSetter.RowSetter[] collectionSetters;
 	private final int[][] filteredAssociationIndexes;
 	private final @Nullable Initializer<?>[] allInitializers;
 	private final @Nullable Initializer<?>[][] subInitializers;
@@ -480,6 +482,12 @@ public class EntityInitializerImpl
 		}
 
 		this.assemblers = assemblers;
+		collectionSetters = new CollectionSetter.RowSetter[size];
+		collectionSetters[rootId] = CollectionSetter.forAssemblers( rootEntityDescriptor, assemblers[rootId] );
+		for ( var subMappingType : subMappingTypes ) {
+			final int subclassId = subMappingType.getSubclassId();
+			collectionSetters[subclassId] = CollectionSetter.forAssemblers( subMappingType, assemblers[subclassId] );
+		}
 		this.filteredAssociationIndexes = FilteredAssociationHydration.assemblerIndexes( assemblers );
 		this.allInitializers = allInitializers;
 		this.subInitializers = subInitializers;
@@ -1673,6 +1681,7 @@ public class EntityInitializerImpl
 		final var entityEntry = data.entityHolder.getEntityEntry();
 		final var loadedState = entityEntry.getLoadedState();
 		final var concreteAssemblers = assemblers[data.concreteDescriptor.getSubclassId()];
+		final var collectionSetter = collectionSetters[data.concreteDescriptor.getSubclassId()];
 		final Object[] state;
 		if ( loadedState != null ) {
 			state = loadedState;
@@ -1692,7 +1701,14 @@ public class EntityInitializerImpl
 				final var value = assembler.assemble( rowProcessingState );
 				if ( value != UNFETCHED_PROPERTY ) {
 					state[i] = value;
-					data.concreteDescriptor.setValue( data.entityInstanceForNotify, i, value );
+					if ( collectionSetter == null || !collectionSetter.deferAssignment(
+							data.entityInstanceForNotify,
+							i,
+							value,
+							rowProcessingState
+					) ) {
+						data.concreteDescriptor.setValue( data.entityInstanceForNotify, i, value );
+					}
 				}
 			}
 		}
@@ -1757,7 +1773,13 @@ public class EntityInitializerImpl
 						.injectInterceptor( entityInstanceForNotify, entityIdentifier, session );
 			}
 		}
-		data.concreteDescriptor.setValues( entityInstanceForNotify, resolvedEntityState );
+		final var collectionSetter = collectionSetters[data.concreteDescriptor.getSubclassId()];
+		if ( collectionSetter != null ) {
+			collectionSetter.setValues( entityInstanceForNotify, resolvedEntityState, rowProcessingState );
+		}
+		else {
+			data.concreteDescriptor.setValues( entityInstanceForNotify, resolvedEntityState );
+		}
 
 		persistenceContext.addEntity( entityKey, entityInstanceForNotify );
 

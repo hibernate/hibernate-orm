@@ -50,6 +50,7 @@ public class EmbeddableRepresentationStrategyPojo implements EmbeddableRepresent
 
 	private final @Nullable MultiValueReader multiValueReader;
 	private final @Nullable MultiValueWriter multiValueWriter;
+	private final @Nullable MultiValueWriter collectionSkippingWriter;
 	private final EmbeddableInstantiator instantiator;
 	private final Map<Object, EmbeddableInstantiator> instantiatorsByDiscriminator;
 	private final Map<String, EmbeddableInstantiator> instantiatorsByClass;
@@ -109,10 +110,19 @@ public class EmbeddableRepresentationStrategyPojo implements EmbeddableRepresent
 			);
 			multiValueReader = multiValueAccessors.reader();
 			multiValueWriter = multiValueAccessors.writer();
+			collectionSkippingWriter = multiValueWriter == null ? null : PropertyAccessHelper.buildCollectionSkippingWriter(
+					creationContext.getServiceRegistry()
+							.requireService( PropertyAccessorService.class )
+							.hibernateAccessorFactory(),
+					bootDescriptor.getComponentClass(),
+					bootDescriptor.getProperties(),
+					Arrays.asList( propertyAccesses )
+			);
 		}
 		else {
 			multiValueReader = null;
 			multiValueWriter = null;
+			collectionSkippingWriter = null;
 		}
 
 		if ( bootDescriptor.isPolymorphic() ) {
@@ -297,6 +307,11 @@ public class EmbeddableRepresentationStrategyPojo implements EmbeddableRepresent
 	@Override
 	public @Nullable MultiValueReader getMultiValueReader() {
 		return multiValueReader;
+	}
+
+	@Override
+	public @Nullable MultiValueWriter getCollectionSkippingWriter() {
+		return collectionSkippingWriter;
 	}
 
 	@Override

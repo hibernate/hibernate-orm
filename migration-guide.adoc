@@ -122,14 +122,6 @@ An audit row of an entity is no longer written from the state of an entity insta
 
 This section describes changes in behavior that applications should be aware of.
 
-[[to-one-entity-filters]]
-=== Entity filters on to-one association joins
-
-HQL joins and fetch joins of to-one and `@Any` associations now apply only target-entity filters with `@FilterDef(applyToLoadByKey = true)`.
-Previously, declaring any load-by-key filter on the target caused these joins to apply all enabled target-entity filters, including those with `applyToLoadByKey = false`.
-This also affects targets with `@TenantId`, which automatically supplies a load-by-key filter.
-Applications relying on a query-only filter to restrict association joins must enable `applyToLoadByKey` for that filter.
-
 [[stateless-auto-enabled-filters]]
 === Automatically enabled filters in stateless sessions
 

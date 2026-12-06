@@ -36,6 +36,7 @@ import org.hibernate.annotations.FetchMode;
 import org.hibernate.annotations.SortNatural;
 import org.hibernate.cfg.CacheSettings;
 import org.hibernate.cfg.StatisticsSettings;
+import org.hibernate.metamodel.mapping.EmbeddableValuedModelPart;
 import org.hibernate.testing.bytecode.enhancement.extension.BytecodeEnhanced;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.Jira;
@@ -49,6 +50,8 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @DomainModel(annotatedClasses = {
@@ -60,7 +63,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 		DeferredCollectionSetterTest.SubselectOwner.class,
 		DeferredCollectionSetterTest.FieldOwner.class,
 		DeferredCollectionSetterTest.BaseOwner.class,
-		DeferredCollectionSetterTest.DerivedOwner.class
+		DeferredCollectionSetterTest.DerivedOwner.class,
+		DeferredCollectionSetterTest.MixedOwner.class
 })
 @ServiceRegistry(settings = {
 		@Setting(name = CacheSettings.USE_SECOND_LEVEL_CACHE, value = "true"),
@@ -119,6 +123,14 @@ class DeferredCollectionSetterTest {
 			derived.elements.addAll( List.of( "a", "b", "c" ) );
 			derived.extra.addAll( List.of( "x", "y" ) );
 			session.persist( derived );
+			var mixed = new MixedOwner();
+			mixed.id = 1;
+			mixed.label = "mixed";
+			mixed.numeric = 1234567890123L;
+			mixed.ratio = 1.25;
+			mixed.eager.addAll( List.of( "a", "b", "c" ) );
+			mixed.lazy.addAll( List.of( "x", "y" ) );
+			session.persist( mixed );
 		} );
 		scope.getSessionFactory().getCache().evictAllRegions();
 		scope.getSessionFactory().getStatistics().clear();
@@ -382,6 +394,99 @@ class DeferredCollectionSetterTest {
 			) );
 		}
 		assertEquals( 0, scope.getSessionFactory().getStatistics().getPrepareStatementCount() );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-14399")
+	void generatedWriterSkipsCollectionSetters(SessionFactoryScope scope) {
+		var persister = scope.getSessionFactory().getMappingMetamodel().getEntityDescriptor( Owner.class );
+		var writer = persister.getRepresentationStrategy().getCollectionSkippingWriter();
+		assertNotNull( writer );
+		var values = new Object[persister.getNumberOfAttributeMappings()];
+		values[persister.findAttributeMapping( "version" ).getStateArrayPosition()] = 7;
+		var owner = new Owner();
+		var ordered = owner.ordered;
+		writer.set( owner, values );
+		assertEquals( 7, owner.version );
+		assertSame( ordered, owner.ordered );
+		assertTrue( owner.calls.isEmpty() );
+		assertTrue( owner.seen.isEmpty() );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-14399")
+	void generatedWriterSkipsInheritedCollections(SessionFactoryScope scope) {
+		var persister = scope.getSessionFactory().getMappingMetamodel().getEntityDescriptor( DerivedOwner.class );
+		var writer = persister.getRepresentationStrategy().getCollectionSkippingWriter();
+		assertNotNull( writer );
+		var values = new Object[persister.getNumberOfAttributeMappings()];
+		values[persister.findAttributeMapping( "name" ).getStateArrayPosition()] = "assigned";
+		var owner = new DerivedOwner();
+		var elements = owner.elements;
+		var extra = owner.extra;
+		writer.set( owner, values );
+		assertEquals( "assigned", owner.name );
+		assertSame( elements, owner.elements );
+		assertSame( extra, owner.extra );
+		assertEquals( 0, owner.calls );
+		assertEquals( 0, owner.extraCalls );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-14399")
+	void generatedEmbeddableWriterSkipsAllProperties(SessionFactoryScope scope) {
+		var persister = scope.getSessionFactory().getMappingMetamodel().getEntityDescriptor( EmbeddedOwner.class );
+		var embedded = (EmbeddableValuedModelPart) persister.findAttributeMapping( "values" );
+		var mapping = embedded.getEmbeddableTypeDescriptor();
+		var writer = mapping.getRepresentationStrategy().getCollectionSkippingWriter();
+		assertNotNull( writer );
+		var values = new Values();
+		var elements = values.elements;
+		writer.set( values, new Object[mapping.getNumberOfAttributeMappings()] );
+		assertSame( elements, values.elements );
+		assertEquals( 0, values.calls );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-14399")
+	void mixedCollectionProperties(SessionFactoryScope scope) {
+		scope.inSession( session -> assertMixedOwner( session.find( MixedOwner.class, 1 ), false ) );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-14399")
+	void mixedCollectionPropertiesFromCache(SessionFactoryScope scope) {
+		mixedCollectionProperties( scope );
+		scope.getSessionFactory().getStatistics().clear();
+		mixedCollectionProperties( scope );
+		assertEquals( 0, scope.getSessionFactory().getStatistics().getPrepareStatementCount() );
+		assertEquals( 2, scope.getSessionFactory().getStatistics().getSecondLevelCacheHitCount() );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-14399")
+	void mixedCollectionPropertiesWithLazyJoinFetch(SessionFactoryScope scope) {
+		scope.inSession( session -> assertMixedOwner(
+				session.createSelectionQuery(
+						"from DeferredMixedOwner o join fetch o.lazy where o.id = 1",
+						MixedOwner.class
+				).getSingleResult(),
+				true
+		) );
+	}
+
+	private static void assertMixedOwner(MixedOwner owner, boolean lazyFetched) {
+		assertEquals( "mixed", owner.label );
+		assertEquals( 1234567890123L, owner.numeric );
+		assertEquals( 1.25, owner.ratio );
+		assertEquals( List.of( "a", "b", "c" ), owner.eager );
+		assertEquals( 1, owner.eagerCalls );
+		assertEquals( 1, owner.lazyCalls );
+		assertEquals( lazyFetched, Hibernate.isInitialized( owner.lazy ) );
+		assertEquals( lazyFetched, owner.lazyWasInitialized );
+		if ( lazyFetched ) {
+			assertEquals( List.of( "x", "y" ), owner.lazy );
+		}
 	}
 
 	private static void assertPolymorphicOwners(BaseOwner base, BaseOwner derived) {
@@ -713,6 +818,84 @@ class DeferredCollectionSetterTest {
 			assertTrue( Hibernate.isInitialized( extra ) );
 			this.extra = extra;
 			extraCalls++;
+		}
+	}
+
+	@Entity(name = "DeferredMixedOwner")
+	@Access(AccessType.PROPERTY)
+	@Cacheable
+	@Cache(usage = CacheConcurrencyStrategy.READ_WRITE)
+	static class MixedOwner {
+		int id;
+		String label;
+		long numeric;
+		double ratio;
+		List<String> eager = new ArrayList<>();
+		List<String> lazy = new ArrayList<>();
+		int eagerCalls;
+		int lazyCalls;
+		boolean lazyWasInitialized;
+
+		@Id
+		public int getId() {
+			return id;
+		}
+
+		public void setId(int id) {
+			this.id = id;
+		}
+
+		@Column(name = "label_text")
+		public String getLabel() {
+			return label;
+		}
+
+		public void setLabel(String label) {
+			this.label = label;
+		}
+
+		@Column(name = "numeric_value")
+		public long getNumeric() {
+			return numeric;
+		}
+
+		public void setNumeric(long numeric) {
+			this.numeric = numeric;
+		}
+
+		public double getRatio() {
+			return ratio;
+		}
+
+		public void setRatio(double ratio) {
+			this.ratio = ratio;
+		}
+
+		@ElementCollection(fetch = FetchType.EAGER)
+		@Fetch(FetchMode.SELECT)
+		@OrderColumn
+		@Cache(usage = CacheConcurrencyStrategy.READ_WRITE)
+		public List<String> getEager() {
+			return eager;
+		}
+
+		public void setEager(List<String> eager) {
+			assertTrue( Hibernate.isInitialized( eager ) );
+			this.eager = eager;
+			eagerCalls++;
+		}
+
+		@ElementCollection(fetch = FetchType.LAZY)
+		@OrderColumn
+		@Cache(usage = CacheConcurrencyStrategy.READ_WRITE)
+		public List<String> getLazy() {
+			return lazy;
+		}
+
+		public void setLazy(List<String> lazy) {
+			this.lazy = lazy;
+			lazyCalls++;
+			lazyWasInitialized = Hibernate.isInitialized( lazy );
 		}
 	}
 }

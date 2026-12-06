@@ -37,6 +37,15 @@ public interface ManagedTypeRepresentationStrategy {
 	@Nullable MultiValueWriter getMultiValueWriter();
 
 	/**
+	 * A bulk writer that skips collection property setters which may be deferred.
+	 * The values retain the same positions as in the full writer's input array.
+	 * Returns null if this representation does not support such a writer.
+	 */
+	default @Nullable MultiValueWriter getCollectionSkippingWriter() {
+		return null;
+	}
+
+	/**
 	 * The Java type descriptor for the concrete type.  For dynamic-map models
 	 * this will return the JTD for java.util.Map
 	 */

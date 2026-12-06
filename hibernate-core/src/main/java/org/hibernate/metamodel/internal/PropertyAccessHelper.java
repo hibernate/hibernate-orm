@@ -4,7 +4,9 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.Member;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.util.BitSet;
 import java.util.Collection;
+import java.util.List;
 
 import jakarta.annotation.Nullable;
 
@@ -16,6 +18,7 @@ import org.hibernate.accessor.AccessorFactory;
 import org.hibernate.accessor.Instantiator;
 import org.hibernate.accessor.MultiValueReader;
 import org.hibernate.accessor.MultiValueWriter;
+import org.hibernate.property.access.internal.HibernateOrmAccessorFactory;
 import org.hibernate.property.access.internal.PropertyAccessEmbeddedImpl;
 import org.hibernate.property.access.internal.PropertyAccessStrategyBackRefImpl;
 import org.hibernate.property.access.internal.PropertyAccessStrategyIndexBackRefImpl;
@@ -104,6 +107,41 @@ class PropertyAccessHelper {
 				? tryMultiValueWriter( factory, clazz, setterMembers )
 				: null;
 		return new MultiValueAccessors( reader, writer );
+	}
+
+	static @Nullable MultiValueWriter buildCollectionSkippingWriter(
+			AccessorFactory factory,
+			Class<?> clazz,
+			List<Property> properties,
+			List<PropertyAccess> propertyAccesses
+	) {
+		if ( !(factory instanceof HibernateOrmAccessorFactory ormFactory) ) {
+			return null;
+		}
+		BitSet skipped = null;
+		for ( int i = 0; i < properties.size(); i++ ) {
+			if ( properties.get( i ).getValue() instanceof org.hibernate.mapping.Collection collection
+					&& !collection.isArray()
+					&& !(propertyAccesses.get( i ).getSetter() instanceof SetterFieldImpl) ) {
+				if ( skipped == null ) {
+					skipped = new BitSet( properties.size() );
+				}
+				skipped.set( i );
+			}
+		}
+		if ( skipped == null ) {
+			return null;
+		}
+		final var members = extractSetterMembers( propertyAccesses );
+		if ( members == null ) {
+			return null;
+		}
+		try {
+			return ormFactory.multiValueWriter( clazz, skipped, members );
+		}
+		catch (Exception e) {
+			return null;
+		}
 	}
 
 	private static @Nullable MultiValueReader tryMultiValueReader(

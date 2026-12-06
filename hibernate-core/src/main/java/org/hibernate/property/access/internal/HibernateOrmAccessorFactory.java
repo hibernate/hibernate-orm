@@ -7,6 +7,7 @@ import java.lang.reflect.Member;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.List;
 import java.util.Map;
 import java.util.function.BiFunction;
@@ -160,6 +161,18 @@ public class HibernateOrmAccessorFactory implements AccessorFactory {
 
 	@Override
 	public MultiValueWriter multiValueWriter(Class<?> declaringClass, Member... members) {
+		return multiValueWriter( declaringClass, null, members );
+	}
+
+	/**
+	 * Generates a bulk writer that omits the selected properties while retaining
+	 * their positions in the input values array.
+	 */
+	public MultiValueWriter multiValueWriter(
+			Class<?> declaringClass,
+			@Nullable BitSet skippedProperties,
+			Member... members
+	) {
 		// Final fields cannot be written by a different class (even nestmates),
 		// so bail out early to fall back to per-property access — matching the
 		// old ReflectionOptimizer behavior that returned null for final fields.
@@ -192,7 +205,7 @@ public class HibernateOrmAccessorFactory implements AccessorFactory {
 		final byte[] classBytes = builder
 				.method( named( "set" ) )
 				.intercept( new Implementation.Simple(
-						new SetPropertyValues( declaringClass, propertyNames, setters, constants )
+						new SetPropertyValues( declaringClass, propertyNames, setters, constants, skippedProperties )
 				) )
 				.make()
 				.getBytes();

@@ -4,8 +4,11 @@ import java.util.ArrayList;
 
 import jakarta.annotation.Nullable;
 
+import org.hibernate.accessor.MultiValueWriter;
 import org.hibernate.collection.spi.PersistentCollection;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
+import org.hibernate.metamodel.mapping.EmbeddableMappingType;
+import org.hibernate.metamodel.mapping.EntityMappingType;
 import org.hibernate.metamodel.mapping.ManagedMappingType;
 import org.hibernate.metamodel.mapping.PluralAttributeMapping;
 import org.hibernate.property.access.spi.PropertyValueAccessor;
@@ -20,10 +23,16 @@ import static org.hibernate.bytecode.enhance.spi.LazyPropertyInitializer.UNFETCH
 public final class CollectionSetter {
 	private final ManagedMappingType mappingType;
 	private final CollectionProperty[] properties;
+	private final @Nullable MultiValueWriter collectionSkippingWriter;
 
 	private CollectionSetter(ManagedMappingType mappingType, CollectionProperty[] properties) {
 		this.mappingType = mappingType;
 		this.properties = properties;
+		collectionSkippingWriter = mappingType instanceof EntityMappingType entityMappingType
+				? entityMappingType.getRepresentationStrategy().getCollectionSkippingWriter()
+				: mappingType instanceof EmbeddableMappingType embeddableMappingType
+						? embeddableMappingType.getRepresentationStrategy().getCollectionSkippingWriter()
+						: null;
 	}
 
 	private record CollectionProperty(int position, PropertyValueAccessor accessor) {
@@ -60,22 +69,25 @@ public final class CollectionSetter {
 		if ( setter == null ) {
 			return null;
 		}
-		final var properties = new ArrayList<CollectionProperty>();
-		final var initializers = new ArrayList<CollectionInitializer<?>>();
-		for ( var property : setter.properties ) {
+		final var properties = setter.properties;
+		final var initializers = new CollectionInitializer<?>[properties.length];
+		boolean hasInitializer = false;
+		for ( int i = 0; i < properties.length; i++ ) {
+			final var property = properties[i];
 			final var assembler = assemblers[property.position];
 			final var initializer = assembler == null ? null : assembler.getInitializer();
 			final var collectionInitializer = initializer == null ? null : initializer.asCollectionInitializer();
 			if ( collectionInitializer != null ) {
-				properties.add( property );
-				initializers.add( collectionInitializer );
+				initializers[i] = collectionInitializer;
+				hasInitializer = true;
 			}
 		}
-		return properties.isEmpty() ? null : new RowSetter(
+		return hasInitializer ? new RowSetter(
 				mappingType,
-				properties.toArray( CollectionProperty[]::new ),
-				initializers.toArray( CollectionInitializer<?>[]::new )
-		);
+				properties,
+				initializers,
+				setter.collectionSkippingWriter
+		) : null;
 	}
 
 	public boolean needsDeferredAssignment(Object[] values, SharedSessionContractImplementor session) {
@@ -103,11 +115,17 @@ public final class CollectionSetter {
 
 	/// Called only when cache assembly actually needs to defer a collection setter.
 	public void setCachedValues(Object instance, Object[] values, SharedSessionContractImplementor session) {
+		final boolean bulk = collectionSkippingWriter != null;
+		if ( collectionSkippingWriter != null ) {
+			collectionSkippingWriter.set( instance, values );
+		}
 		Runnable[] assignments = null;
 		int propertyIndex = 0;
-		for ( int i = 0; i < values.length; i++ ) {
-			final var value = values[i];
-			if ( propertyIndex < properties.length && properties[propertyIndex].position == i ) {
+		final int size = bulk ? properties.length : values.length;
+		for ( int i = 0; i < size; i++ ) {
+			final int position = bulk ? properties[i].position : i;
+			final var value = values[position];
+			if ( propertyIndex < properties.length && properties[propertyIndex].position == position ) {
 				final int assignmentIndex = propertyIndex;
 				final var accessor = properties[propertyIndex++].accessor;
 				if ( value instanceof PersistentCollection<?> collection && !collection.wasInitialized() ) {
@@ -136,7 +154,7 @@ public final class CollectionSetter {
 				}
 			}
 			if ( value != UNFETCHED_PROPERTY ) {
-				mappingType.setValue( instance, i, value );
+				mappingType.setValue( instance, position, value );
 			}
 		}
 		if ( assignments != null ) {
@@ -153,15 +171,18 @@ public final class CollectionSetter {
 		private final ManagedMappingType mappingType;
 		private final CollectionProperty[] properties;
 		private final CollectionInitializer<?>[] initializers;
+		private final @Nullable MultiValueWriter collectionSkippingWriter;
 
 		private RowSetter(
 				ManagedMappingType mappingType,
 				CollectionProperty[] properties,
-				CollectionInitializer<?>[] initializers
+				CollectionInitializer<?>[] initializers,
+				@Nullable MultiValueWriter collectionSkippingWriter
 		) {
 			this.mappingType = mappingType;
 			this.properties = properties;
 			this.initializers = initializers;
+			this.collectionSkippingWriter = collectionSkippingWriter;
 		}
 
 		public void setValues(Object instance, Object[] values, RowProcessingState rowProcessingState) {
@@ -180,6 +201,18 @@ public final class CollectionSetter {
 				RowProcessingState rowProcessingState,
 				int firstDeferred
 		) {
+			if ( collectionSkippingWriter != null ) {
+				collectionSkippingWriter.set( instance, values );
+				for ( int i = 0; i < properties.length; i++ ) {
+					final var property = properties[i];
+					final var value = values[property.position];
+					if ( i != firstDeferred && value != UNFETCHED_PROPERTY
+							&& (i < firstDeferred || !defer( instance, i, value, rowProcessingState )) ) {
+						property.accessor.set( instance, value );
+					}
+				}
+				return;
+			}
 			int next = firstDeferred + 1;
 			for ( int i = 0; i < values.length; i++ ) {
 				if ( i == properties[firstDeferred].position ) {
@@ -211,6 +244,9 @@ public final class CollectionSetter {
 
 		private boolean defer(Object instance, int index, Object value, RowProcessingState rowProcessingState) {
 			final var initializer = initializers[index];
+			if ( initializer == null ) {
+				return false;
+			}
 			final var collection = initializer.getCollectionInstance( rowProcessingState );
 			if ( collection == null || value != collection.getValue() || collection.wasInitialized()
 					|| !collection.isInitializing() && !initializer.isEager() ) {

@@ -54,6 +54,7 @@ public class EmbeddableInitializerImpl
 	private final boolean isPartOfKey;
 
 	protected final DomainResultAssembler<?>[][] assemblers;
+	private final CollectionSetter.RowSetter[] collectionSetters;
 	private final int[][] filteredAssociationIndexes;
 	protected final BasicResultAssembler<?> discriminatorAssembler;
 	protected final @Nullable DomainResultAssembler<Boolean> nullIndicatorAssembler;
@@ -184,6 +185,10 @@ public class EmbeddableInitializerImpl
 			}
 		}
 		this.assemblers = assemblers;
+		collectionSetters = new CollectionSetter.RowSetter[assemblers.length];
+		for ( int i = 0; i < assemblers.length; i++ ) {
+			collectionSetters[i] = CollectionSetter.forAssemblers( embeddableMappingType, assemblers[i] );
+		}
 		this.filteredAssociationIndexes = FilteredAssociationHydration.assemblerIndexes( assemblers );
 		this.discriminatorAssembler =
 				discriminatorFetch == null
@@ -549,7 +554,7 @@ public class EmbeddableInitializerImpl
 							: data.concreteEmbeddableType.getInstantiator();
 			final Object instance;
 			if ( instantiator instanceof StandardEmbeddableInstantiator
-					&& CollectionSetter.hasCollectionSetter( embeddableMappingType, assemblers[data.getSubclassId()] ) ) {
+					&& collectionSetters[data.getSubclassId()] != null ) {
 				instance = instantiator.instantiate( () -> null );
 				setValues( instance, data );
 			}
@@ -563,13 +568,13 @@ public class EmbeddableInitializerImpl
 	}
 
 	private void setValues(Object instance, EmbeddableInitializerData data) {
-		CollectionSetter.setValues(
-				instance,
-				embeddableMappingType,
-				data.rowState,
-				assemblers[data.getSubclassId()],
-				data.getRowProcessingState()
-		);
+		final var collectionSetter = collectionSetters[data.getSubclassId()];
+		if ( collectionSetter == null ) {
+			embeddableMappingType.setValues( instance, data.rowState );
+		}
+		else {
+			collectionSetter.setValues( instance, data.rowState, data.getRowProcessingState() );
+		}
 	}
 
 	private void handleParentInjection(EmbeddableInitializerData data) {

@@ -28,7 +28,6 @@ import org.hibernate.metamodel.mapping.EmbeddableValuedModelPart;
 import org.hibernate.metamodel.mapping.internal.MappingModelCreationProcess;
 import org.hibernate.metamodel.spi.EmbeddableInstantiator;
 import org.hibernate.query.sqm.tree.spi.domain.SqmEmbeddableDomainType;
-import org.hibernate.sql.results.internal.CollectionSetter;
 import org.hibernate.type.descriptor.ValueExtractor;
 import org.hibernate.type.descriptor.jdbc.JdbcType;
 import org.hibernate.type.spi.CompositeTypeImplementor;
@@ -681,10 +680,11 @@ public class ComponentType extends AbstractType
 					? representation.getInstantiatorForDiscriminator( values[i] )
 					: representation.getInstantiator();
 			final Object instance;
+			final var collectionSetter = mappingType.getCollectionSetter();
 			if ( instantiator instanceof StandardEmbeddableInstantiator
-					&& CollectionSetter.hasUninitializedCollectionSetter( mappingType, assembled ) ) {
+					&& collectionSetter != null && collectionSetter.needsDeferredAssignment( assembled, session ) ) {
 				instance = instantiator.instantiate( () -> null );
-				CollectionSetter.setCachedValues( instance, mappingType, assembled, session );
+				collectionSetter.setCachedValues( instance, assembled, session );
 			}
 			else {
 				instance = instantiator.instantiate( () -> assembled );

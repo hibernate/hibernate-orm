@@ -20,6 +20,7 @@ import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Inheritance;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.MapKeyColumn;
 import jakarta.persistence.OrderColumn;
@@ -56,7 +57,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 		DeferredCollectionSetterTest.Values.class,
 		DeferredCollectionSetterTest.MutatingOwner.class,
 		DeferredCollectionSetterTest.LazyOwner.class,
-		DeferredCollectionSetterTest.SubselectOwner.class
+		DeferredCollectionSetterTest.SubselectOwner.class,
+		DeferredCollectionSetterTest.FieldOwner.class,
+		DeferredCollectionSetterTest.BaseOwner.class,
+		DeferredCollectionSetterTest.DerivedOwner.class
 })
 @ServiceRegistry(settings = {
 		@Setting(name = CacheSettings.USE_SECOND_LEVEL_CACHE, value = "true"),
@@ -99,6 +103,22 @@ class DeferredCollectionSetterTest {
 			lazy.id = 1;
 			lazy.elements.addAll( List.of( "a", "b", "c" ) );
 			session.persist( lazy );
+			var fieldOwner = new FieldOwner();
+			fieldOwner.id = 1;
+			fieldOwner.name = "field";
+			fieldOwner.elements.addAll( List.of( "a", "b", "c" ) );
+			session.persist( fieldOwner );
+			var base = new BaseOwner();
+			base.id = 1;
+			base.name = "base";
+			base.elements.addAll( List.of( "a", "b", "c" ) );
+			session.persist( base );
+			var derived = new DerivedOwner();
+			derived.id = 2;
+			derived.name = "derived";
+			derived.elements.addAll( List.of( "a", "b", "c" ) );
+			derived.extra.addAll( List.of( "x", "y" ) );
+			session.persist( derived );
 		} );
 		scope.getSessionFactory().getCache().evictAllRegions();
 		scope.getSessionFactory().getStatistics().clear();
@@ -309,6 +329,72 @@ class DeferredCollectionSetterTest {
 		} );
 	}
 
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-14399")
+	void lazyCollectionFromCacheRemainsUninitialized(SessionFactoryScope scope) {
+		scope.inSession( session -> session.find( LazyOwner.class, 1 ) );
+		scope.getSessionFactory().getStatistics().clear();
+		scope.inSession( session -> {
+			var owner = session.find( LazyOwner.class, 1 );
+			assertFalse( owner.sawInitialized );
+			assertFalse( Hibernate.isInitialized( owner.elements ) );
+		} );
+		assertEquals( 0, scope.getSessionFactory().getStatistics().getPrepareStatementCount() );
+		assertEquals( 1, scope.getSessionFactory().getStatistics().getSecondLevelCacheHitCount() );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-14399")
+	void fieldAccessFromDatabaseAndCache(SessionFactoryScope scope) {
+		for ( int i = 0; i < 2; i++ ) {
+			scope.getSessionFactory().getStatistics().clear();
+			scope.inSession( session -> {
+				var owner = session.find( FieldOwner.class, 1 );
+				assertEquals( "field", owner.name );
+				assertTrue( Hibernate.isInitialized( owner.elements ) );
+				assertEquals( List.of( "a", "b", "c" ), owner.elements );
+			} );
+		}
+		assertEquals( 0, scope.getSessionFactory().getStatistics().getPrepareStatementCount() );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-14399")
+	void polymorphicCollectionProperties(SessionFactoryScope scope) {
+		scope.inSession( session -> {
+			var owners = session.createSelectionQuery(
+					"from DeferredBaseOwner order by id",
+					BaseOwner.class
+			).getResultList();
+			assertEquals( 2, owners.size() );
+			assertPolymorphicOwners( owners.get( 0 ), owners.get( 1 ) );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-14399")
+	void polymorphicCollectionPropertiesFromCache(SessionFactoryScope scope) {
+		for ( int i = 0; i < 2; i++ ) {
+			scope.getSessionFactory().getStatistics().clear();
+			scope.inSession( session -> assertPolymorphicOwners(
+					session.find( BaseOwner.class, 1 ),
+					session.find( BaseOwner.class, 2 )
+			) );
+		}
+		assertEquals( 0, scope.getSessionFactory().getStatistics().getPrepareStatementCount() );
+	}
+
+	private static void assertPolymorphicOwners(BaseOwner base, BaseOwner derived) {
+		assertEquals( "base", base.name );
+		assertEquals( "derived", derived.name );
+		assertEquals( List.of( "a", "b", "c" ), base.elements );
+		assertEquals( List.of( "a", "b", "c" ), derived.elements );
+		assertEquals( 1, base.calls );
+		assertEquals( 1, derived.calls );
+		assertEquals( List.of( "x", "y" ), ( (DerivedOwner) derived ).extra );
+		assertEquals( 1, ( (DerivedOwner) derived ).extraCalls );
+	}
+
 	@Entity(name = "DeferredOwner")
 	@Access(AccessType.PROPERTY)
 	@Cacheable
@@ -495,6 +581,8 @@ class DeferredCollectionSetterTest {
 	}
 
 	@Entity(name = "DeferredLazyOwner")
+	@Cacheable
+	@Cache(usage = CacheConcurrencyStrategy.READ_WRITE)
 	@Access(AccessType.PROPERTY)
 	static class LazyOwner {
 		int id;
@@ -549,6 +637,82 @@ class DeferredCollectionSetterTest {
 			assertTrue( Hibernate.isInitialized( elements ) );
 			this.elements = elements;
 			seen = elements.size();
+		}
+	}
+
+	@Entity(name = "DeferredFieldOwner")
+	@Cacheable
+	@Cache(usage = CacheConcurrencyStrategy.READ_WRITE)
+	static class FieldOwner {
+		@Id
+		int id;
+		String name;
+
+		@ElementCollection(fetch = FetchType.EAGER)
+		@OrderColumn
+		@Cache(usage = CacheConcurrencyStrategy.READ_WRITE)
+		List<String> elements = new ArrayList<>();
+	}
+
+	@Entity(name = "DeferredBaseOwner")
+	@Inheritance
+	@Access(AccessType.PROPERTY)
+	@Cacheable
+	@Cache(usage = CacheConcurrencyStrategy.READ_WRITE)
+	static class BaseOwner {
+		int id;
+		String name;
+		List<String> elements = new ArrayList<>();
+		int calls;
+
+		@Id
+		public int getId() {
+			return id;
+		}
+
+		public void setId(int id) {
+			this.id = id;
+		}
+
+		public String getName() {
+			return name;
+		}
+
+		public void setName(String name) {
+			this.name = name;
+		}
+
+		@ElementCollection(fetch = FetchType.EAGER)
+		@OrderColumn
+		@Cache(usage = CacheConcurrencyStrategy.READ_WRITE)
+		public List<String> getElements() {
+			return elements;
+		}
+
+		public void setElements(List<String> elements) {
+			assertTrue( Hibernate.isInitialized( elements ) );
+			this.elements = elements;
+			calls++;
+		}
+	}
+
+	@Entity(name = "DeferredDerivedOwner")
+	@Access(AccessType.PROPERTY)
+	static class DerivedOwner extends BaseOwner {
+		List<String> extra = new ArrayList<>();
+		int extraCalls;
+
+		@ElementCollection(fetch = FetchType.EAGER)
+		@OrderColumn
+		@Cache(usage = CacheConcurrencyStrategy.READ_WRITE)
+		public List<String> getExtra() {
+			return extra;
+		}
+
+		public void setExtra(List<String> extra) {
+			assertTrue( Hibernate.isInitialized( extra ) );
+			this.extra = extra;
+			extraCalls++;
 		}
 	}
 }

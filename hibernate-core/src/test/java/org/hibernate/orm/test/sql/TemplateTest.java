@@ -7,6 +7,7 @@ import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.sql.Template;
 
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
@@ -134,6 +135,87 @@ public class TemplateTest {
 		// Quoted identifier should be qualified, while FETCH clause remains unqualified
 		assertWhereStringTemplate( "select `first` from users fetch first 1 row only",
 				"select {@}." + dialect.quote("`first`") + " from users fetch first 1 row only", factory );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-12859")
+	@Jira("https://hibernate.atlassian.net/browse/HHH-15081")
+	public void testTransformerReadFragment(SessionFactoryScope scope) {
+		final Dialect dialect = scope.getSessionFactory().getJdbcServices().getDialect();
+
+		// References to the column are qualified
+		assertReadFragment( "upper(name)",
+				"upper({@}.name)", dialect, "name" );
+		assertReadFragment( "name || name",
+				"{@}.name || {@}.name", dialect, "name" );
+		assertReadFragment( "size_in_cm / 2.54E0",
+				"{@}.size_in_cm / 2.54E0", dialect, "size_in_cm" );
+		assertReadFragment( "cast( kooky as VARCHAR(255) )",
+				"cast( {@}.kooky as VARCHAR(255) )", dialect, "kooky" );
+		assertReadFragment( "substring(name from length(name) - 3)",
+				"substring({@}.name from length({@}.name) - 3)", dialect, "name" );
+		assertReadFragment( "pgp_sym_decrypt(name::bytea, 'key')",
+				"pgp_sym_decrypt({@}.name::bytea, 'key')", dialect, "name" );
+
+		// Nothing else is qualified
+		assertReadFragment( "XMLSerialize(DOCUMENT binary_value as CLOB)",
+				"XMLSerialize(DOCUMENT {@}.binary_value as CLOB)", dialect, "binary_value" );
+		assertReadFragment( "decrypt('AES', '00', pswd)",
+				"decrypt('AES', '00', {@}.pswd)", dialect, "pswd" );
+		assertReadFragment( "name is not null and true",
+				"{@}.name is not null and true", dialect, "name" );
+
+		// The name of the column in a quoted string
+		assertReadFragment( "pgp_sym_decrypt(access_token, current_setting('encrypt.access_token_key'))",
+				"pgp_sym_decrypt({@}.access_token, current_setting('encrypt.access_token_key'))",
+				dialect, "access_token" );
+		assertReadFragment( "coalesce(name, 'no name')",
+				"coalesce({@}.name, 'no name')", dialect, "name" );
+		assertReadFragment( "coalesce(name, 'what''s my name?')",
+				"coalesce({@}.name, 'what''s my name?')", dialect, "name" );
+
+		// The name of the column as part of a longer identifier
+		assertReadFragment( "case object_type_to when 'SERVER' then '' else create_instance_label(p_instance_label, id, packet_id) end",
+				"case object_type_to when 'SERVER' then '' else create_instance_label(p_instance_label, id, packet_id) end",
+				dialect, "instance_label" );
+		assertReadFragment( "json_value(value, '$.value')",
+				"json_value({@}.value, '$.value')", dialect, "value" );
+		assertReadFragment( "lower(low)",
+				"lower({@}.low)", dialect, "low" );
+		assertReadFragment( "name_1 + name + name$2 + name3",
+				"name_1 + {@}.name + name$2 + name3", dialect, "name" );
+
+		// The name of the column as the name of a function
+		assertReadFragment( "left(left, 2)",
+				"left({@}.left, 2)", dialect, "left" );
+		assertReadFragment( "left (left, 2)",
+				"left ({@}.left, 2)", dialect, "left" );
+
+		// The name of the column as part of a qualified name
+		assertReadFragment( "(select max(d.name) from names d where d.code = name)",
+				"(select max(d.name) from names d where d.code = {@}.name)", dialect, "name" );
+		assertReadFragment( "upper({@}.name)",
+				"upper({@}.name)", dialect, "name" );
+
+		// The name of the column next to an operator or subscript
+		assertReadFragment( "name%2 + 2%name",
+				"{@}.name%2 + 2%{@}.name", dialect, "name" );
+		assertReadFragment( "names[1] || name[1]",
+				"names[1] || {@}.name[1]", dialect, "name" );
+
+		// Quoted identifiers
+		final String quotedName = dialect.openQuote() + "my name" + dialect.closeQuote();
+		final String otherName = dialect.openQuote() + "other name" + dialect.closeQuote();
+		assertReadFragment( "upper(" + quotedName + ") || " + otherName,
+				"upper({@}." + quotedName + ") || " + otherName, dialect, quotedName );
+		assertReadFragment( "upper(`my name`) || `other name`",
+				"upper({@}." + quotedName + ") || " + otherName, dialect, quotedName );
+		assertReadFragment( "upper(" + quotedName + ")",
+				"upper(" + quotedName + ")", dialect, "name" );
+	}
+
+	private static void assertReadFragment(String fragment, String result, Dialect dialect, String columnName) {
+		assertEquals( result, Template.renderTransformerReadFragment( fragment, dialect, columnName ) );
 	}
 
 	private static void assertWhereStringTemplate(String sql, SessionFactoryImplementor sf) {

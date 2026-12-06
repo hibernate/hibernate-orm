@@ -627,8 +627,7 @@ public sealed class Column
 	public String getTemplate(Dialect dialect, TypeConfiguration typeConfiguration) {
 		return safeInterning(
 				hasCustomRead()
-					// see note in renderTransformerReadFragment wrt access to SessionFactory
-					? Template.renderTransformerReadFragment( customRead, getQuotedName( dialect ) )
+					? Template.renderTransformerReadFragment( customRead, dialect, getQuotedName( dialect ) )
 					: Template.TEMPLATE + '.' + getQuotedName( dialect )
 		);
 	}

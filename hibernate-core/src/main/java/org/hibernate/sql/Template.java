@@ -7,12 +7,16 @@ import java.util.Set;
 import java.util.StringTokenizer;
 import java.util.function.Predicate;
 
+import jakarta.annotation.Nonnull;
+import jakarta.annotation.Nullable;
 import org.hibernate.dialect.Dialect;
+import org.hibernate.dialect.identifier.spi.IdentifierSupport;
 import org.hibernate.type.spi.TypeConfiguration;
 
 import static java.lang.Boolean.parseBoolean;
 import static java.lang.Character.isLetter;
 import static org.hibernate.internal.util.StringHelper.WHITESPACE;
+import static org.hibernate.internal.util.collections.ArrayHelper.contains;
 
 /**
  * Parses SQL fragments specified in mapping documents. The SQL fragment
@@ -91,15 +95,53 @@ public final class Template {
 			= Set.of("date", "time", "timestamp");
 
 	private static final String PUNCTUATION = "=><!+-*/()',|&`";
+	// Punctuation which is usually left as part of a token, since the
+	// recognition of qualified names, named parameters, and the like
+	// depends on it, but which does delimit a token when we're looking
+	// for references to a given list of columns
+	private static final String OTHER_PUNCTUATION = ".:[]%^~?;@#{}\\";
 
 	public static final String TEMPLATE = "{@}";
 
 	private Template() {}
 
+	/**
+	 * Takes the custom SQL expression used to read a column and interpolates the default
+	 * {@linkplain #TEMPLATE placeholder value}, which is {@value #TEMPLATE}, using it to
+	 * qualify every reference to one of the given columns. No other identifier occurring
+	 * in the expression is qualified.
+	 * <p>
+	 * An occurrence of the name of a column is not a reference to the column if it occurs
+	 * in a quoted string, as part of a longer identifier, as part of a qualified name, or
+	 * as the name of a function.
+	 * <p>
+	 * As usual, any backtick-quoted identifier is re-quoted using the native quoted
+	 * identifier syntax of the database.
+	 *
+	 * @param fragment The SQL expression into which to interpolate the placeholder value
+	 * @param dialect The dialect to apply
+	 * @param columnNames The names of the columns, quoted using the native quoted
+	 *                    identifier syntax of the database where necessary
+	 * @return The rendered SQL fragment
+	 *
+	 * @since 8.1
+	 */
+	public static @Nonnull String renderTransformerReadFragment(
+			@Nonnull String fragment,
+			@Nonnull Dialect dialect,
+			@Nonnull String... columnNames) {
+		return renderTemplate( fragment, TEMPLATE, dialect, null, columnNames );
+	}
+
+	/**
+	 * @deprecated Use {@link #renderTransformerReadFragment(String, Dialect, String...)},
+	 *             since this operation replaces every occurrence of the name of a column,
+	 *             even in a quoted string, or as part of a longer identifier.
+	 */
+	@Deprecated(since = "8.1", forRemoval = true)
 	public static String renderTransformerReadFragment(
 			String fragment,
 			String... columnNames) {
-		// NOTE : would need access to SessionFactoryImplementor to make this configurable
 		for ( String columnName : columnNames ) {
 			fragment = fragment.replace( columnName, TEMPLATE + '.' + columnName );
 		}
@@ -142,6 +184,19 @@ public final class Template {
 			String alias,
 			Dialect dialect,
 			TypeConfiguration typeConfiguration) {
+		return renderTemplate( sql, alias, dialect, typeConfiguration, null );
+	}
+
+	/**
+	 * @param columnNames The names of the columns to qualify, or {@code null} if
+	 *                    every unqualified column name should be qualified
+	 */
+	private static @Nonnull String renderTemplate(
+			@Nonnull String sql,
+			@Nonnull String alias,
+			@Nonnull Dialect dialect,
+			@Nullable TypeConfiguration typeConfiguration,
+			@Nullable String[] columnNames) {
 
 		// IMPL NOTE: The basic process here is to tokenize the incoming string and to iterate over each token
 		//		in turn. As we process each token, we set a series of flags used to indicate the type of context in
@@ -155,8 +210,12 @@ public final class Template {
 		//      lookahead is truly necessary, use lookPastBlankTokens() with the pre-tokenized list.
 
 		final var identifierSupport = dialect.getIdentifierSupport();
+		// When we're given the names of the columns to qualify, every
+		// punctuation character delimits a token, and so an unquoted
+		// identifier is always a token by itself
 		final String symbols = PUNCTUATION + WHITESPACE
-				+ identifierSupport.openQuote() + identifierSupport.closeQuote();
+				+ identifierSupport.openQuote() + identifierSupport.closeQuote()
+				+ ( columnNames == null ? "" : OTHER_PUNCTUATION );
 
 		// Tokenize the entire SQL string once into a list so that lookahead is O(1) indexed
 		// access rather than the O(N) re-scan that StringTokenizer.countTokens() performs.
@@ -219,7 +278,9 @@ public final class Template {
 				}
 				if ( isOpenQuote
 						&& !inFromClause // don't want to append alias to tokens inside the FROM clause
-						&& !endsWithDot( previousToken ) ) {
+						&& !endsWithDot( previousToken )
+						&& ( columnNames == null
+								|| isQuotedColumn( tokens, i, identifierSupport, columnNames ) ) ) {
 					result.append( alias ).append( '.' );
 				}
 			}
@@ -237,6 +298,17 @@ public final class Template {
 					quoted || quotedIdentifier || isQuoteCharacter;
 			if ( isQuoted || isWhitespace ) {
 				processedToken = token;
+			}
+			else if ( columnNames != null ) {
+				// we were given the names of the columns to qualify,
+				// so there's no need to guess which tokens are columns
+				final boolean isColumn =
+						contains( columnNames, token )
+							// not part of a qualified name
+							&& !endsWithDot( previousToken )
+							// not the name of a function
+							&& !isFunctionCall( nextToken, tokens, nextIndex );
+				processedToken = isColumn ? alias + '.' + token : token;
 			}
 			else if ( beforeTable ) {
 				processedToken = token;
@@ -345,6 +417,38 @@ public final class Template {
 		return isUnqualifiedIdentifier( token )
 			&& !isKeyword( lcToken, wasAfterCurrent, dialect, typeConfiguration )
 			&& !isLiteral( lcToken, nextToken, tokens, nextIndex );
+	}
+
+	/**
+	 * Is the quoted identifier beginning at the given index one of the given column names?
+	 *
+	 * @param tokens the full pre-tokenized list
+	 * @param openQuoteIndex the index of the token which opens the quoted identifier
+	 * @param columnNames the column names, quoted using the given quote characters
+	 */
+	private static boolean isQuotedColumn(
+			@Nonnull List<String> tokens, int openQuoteIndex,
+			@Nonnull IdentifierSupport identifierSupport,
+			@Nonnull String[] columnNames) {
+		final char closeQuote = identifierSupport.closeQuote();
+		final boolean backtick = "`".equals( tokens.get( openQuoteIndex ) );
+		final var quotedName = new StringBuilder().append( identifierSupport.openQuote() );
+		for ( int i = openQuoteIndex + 1; i < tokens.size(); i++ ) {
+			final String token = tokens.get( i );
+			if ( backtick ? "`".equals( token ) : closeQuote == token.charAt( 0 ) ) {
+				quotedName.append( closeQuote );
+				for ( String columnName : columnNames ) {
+					if ( columnName.contentEquals( quotedName ) ) {
+						return true;
+					}
+				}
+				return false;
+			}
+			else {
+				quotedName.append( token );
+			}
+		}
+		return false;
 	}
 
 	private static boolean isFunctionCall(String nextToken, List<String> tokens, int nextIndex) {

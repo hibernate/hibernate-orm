@@ -35,6 +35,8 @@ import jakarta.persistence.Version;
 
 import org.hibernate.Hibernate;
 import org.hibernate.ScrollMode;
+import org.hibernate.property.access.spi.PropertyAccessorService;
+import org.hibernate.orm.test.accessor.support.CountingAccessorService;
 import org.hibernate.annotations.BatchSize;
 import org.hibernate.annotations.Cache;
 import org.hibernate.annotations.CacheConcurrencyStrategy;
@@ -44,6 +46,7 @@ import org.hibernate.annotations.FetchMode;
 import org.hibernate.annotations.SortNatural;
 import org.hibernate.cfg.CacheSettings;
 import org.hibernate.cfg.StatisticsSettings;
+import org.hibernate.metamodel.mapping.EmbeddableValuedModelPart;
 import org.hibernate.metamodel.spi.ValueAccess;
 import org.hibernate.usertype.CompositeUserType;
 import org.hibernate.testing.bytecode.enhancement.extension.BytecodeEnhanced;
@@ -55,6 +58,7 @@ import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.hibernate.testing.orm.junit.Setting;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -86,10 +90,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 		DeferredCollectionSetterTest.BatchRoot.class,
 		DeferredCollectionSetterTest.PropertyBatchOwner.class,
 		DeferredCollectionSetterTest.FieldBatchOwner.class,
+		DeferredCollectionSetterTest.OnDemandOwner.class,
 		DeferredCollectionSetterTest.MutatingEmbeddedOwner.class,
 		DeferredCollectionSetterTest.MutatingValues.class
 })
-@ServiceRegistry(settings = {
+@ServiceRegistry(services = @ServiceRegistry.Service(
+		role = PropertyAccessorService.class,
+		impl = CountingAccessorService.class
+), settings = {
 		@Setting(name = CacheSettings.USE_SECOND_LEVEL_CACHE, value = "true"),
 		@Setting(name = CacheSettings.USE_QUERY_CACHE, value = "true"),
 		@Setting(name = StatisticsSettings.GENERATE_STATISTICS, value = "true")
@@ -97,6 +105,16 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @SessionFactory
 @BytecodeEnhanced(runNotEnhancedAsWell = true)
 class DeferredCollectionSetterTest {
+	@BeforeAll
+	void noSelectiveWritersAtStartup(SessionFactoryScope scope) {
+		assertTrue( accessorFactory( scope ).getGeneratedWriters().isEmpty() );
+	}
+
+	private CountingAccessorService accessorFactory(SessionFactoryScope scope) {
+		return (CountingAccessorService) scope.getSessionFactory().getServiceRegistry()
+				.requireService( PropertyAccessorService.class );
+	}
+
 	@BeforeEach
 	void setUp(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
@@ -165,6 +183,11 @@ class DeferredCollectionSetterTest {
 			mixed.eager.addAll( List.of( "a", "b", "c" ) );
 			mixed.lazy.addAll( List.of( "x", "y" ) );
 			session.persist( mixed );
+			var onDemand = new OnDemandOwner();
+			onDemand.id = 1;
+			onDemand.label = "lazy";
+			onDemand.elements.addAll( List.of( "a", "b" ) );
+			session.persist( onDemand );
 			var snapshot = new SnapshotOwner();
 			snapshot.id = 1;
 			snapshot.values.description = "snapshot";
@@ -428,6 +451,29 @@ class DeferredCollectionSetterTest {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-14399")
+	void selectiveWriterGeneratedOnlyWhenNeeded(SessionFactoryScope scope) {
+		var generated = accessorFactory( scope ).getGeneratedWriters();
+		assertEquals( 0, generated.getOrDefault( OnDemandOwner.class, 0 ) );
+		scope.inSession( session -> {
+			var owner = session.find( OnDemandOwner.class, 1 );
+			assertFalse( Hibernate.isInitialized( owner.elements ) );
+		} );
+		assertEquals( 0, generated.getOrDefault( OnDemandOwner.class, 0 ) );
+		for ( int i = 0; i < 2; i++ ) {
+			scope.inSession( session -> {
+				var owner = session.createSelectionQuery(
+						"from DeferredOnDemandOwner o join fetch o.elements",
+						OnDemandOwner.class
+				).getSingleResult();
+				assertEquals( List.of( "a", "b" ), owner.elements );
+				assertEquals( "lazy", owner.label );
+			} );
+			assertEquals( 1, generated.getOrDefault( OnDemandOwner.class, 0 ) );
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-14399")
 	void polymorphicEmbeddableJdbc(SessionFactoryScope scope) {
 		scope.inSession( session -> {
 			var owner = session.find( PolyOwner.class, 1 );
@@ -678,6 +724,58 @@ class DeferredCollectionSetterTest {
 			) );
 		}
 		assertEquals( 0, scope.getSessionFactory().getStatistics().getPrepareStatementCount() );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-14399")
+	void generatedWriterSkipsCollectionSetters(SessionFactoryScope scope) {
+		var persister = scope.getSessionFactory().getMappingMetamodel().getEntityDescriptor( Owner.class );
+		var writer = persister.getRepresentationStrategy().getCollectionSkippingWriter();
+		assertNotNull( writer );
+		var values = new Object[persister.getNumberOfAttributeMappings()];
+		values[persister.findAttributeMapping( "version" ).getStateArrayPosition()] = 7;
+		var owner = new Owner();
+		var ordered = owner.ordered;
+		writer.set( owner, values );
+		assertEquals( 7, owner.version );
+		assertSame( ordered, owner.ordered );
+		assertTrue( owner.calls.isEmpty() );
+		assertTrue( owner.seen.isEmpty() );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-14399")
+	void generatedWriterSkipsInheritedCollections(SessionFactoryScope scope) {
+		var persister = scope.getSessionFactory().getMappingMetamodel().getEntityDescriptor( DerivedOwner.class );
+		var writer = persister.getRepresentationStrategy().getCollectionSkippingWriter();
+		assertNotNull( writer );
+		var values = new Object[persister.getNumberOfAttributeMappings()];
+		values[persister.findAttributeMapping( "name" ).getStateArrayPosition()] = "assigned";
+		var owner = new DerivedOwner();
+		var elements = owner.elements;
+		var extra = owner.extra;
+		writer.set( owner, values );
+		assertEquals( "assigned", owner.name );
+		assertSame( elements, owner.elements );
+		assertSame( extra, owner.extra );
+		assertEquals( 0, owner.calls );
+		assertEquals( 0, owner.extraCalls );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-14399")
+	void generatedEmbeddableWriterSkipsAllProperties(SessionFactoryScope scope) {
+		var persister = scope.getSessionFactory().getMappingMetamodel().getEntityDescriptor( EmbeddedOwner.class );
+		var embedded = (EmbeddableValuedModelPart) persister.findAttributeMapping( "values" );
+		var mapping = embedded.getEmbeddableTypeDescriptor();
+		var writer = mapping.getRepresentationStrategy().getCollectionSkippingWriter();
+		assertNotNull( writer );
+		var values = new Values();
+		var elements = values.elements;
+		writer.set( values, new Object[mapping.getNumberOfAttributeMappings()] );
+		assertSame( elements, values.elements );
+		assertEquals( 0, values.calls );
+		assertEquals( 0, accessorFactory( scope ).getGeneratedWriters().getOrDefault( Values.class, 0 ) );
 	}
 
 	@Test
@@ -1416,6 +1514,41 @@ class DeferredCollectionSetterTest {
 		@BatchSize(size = 16)
 		@OrderColumn
 		List<String> elements = new ArrayList<>();
+	}
+
+	@Entity(name = "DeferredOnDemandOwner")
+	@Access(AccessType.PROPERTY)
+	static class OnDemandOwner {
+		int id;
+		String label;
+		List<String> elements = new ArrayList<>();
+
+		@Id
+		public int getId() {
+			return id;
+		}
+
+		public void setId(int id) {
+			this.id = id;
+		}
+
+		public String getLabel() {
+			return label;
+		}
+
+		public void setLabel(String label) {
+			this.label = label;
+		}
+
+		@ElementCollection
+		@OrderColumn
+		public List<String> getElements() {
+			return elements;
+		}
+
+		public void setElements(List<String> elements) {
+			this.elements = elements;
+		}
 	}
 
 	@Entity(name = "DeferredMutatingEmbeddedOwner")

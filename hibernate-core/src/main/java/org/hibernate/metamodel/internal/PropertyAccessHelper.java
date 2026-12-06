@@ -4,7 +4,10 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.Member;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.util.BitSet;
 import java.util.Collection;
+import java.util.List;
+import java.util.function.Supplier;
 
 import jakarta.annotation.Nullable;
 
@@ -105,6 +108,60 @@ class PropertyAccessHelper {
 				: null;
 		return new MultiValueAccessors( reader, writer );
 	}
+
+	static @Nullable Supplier<MultiValueWriter> prepareCollectionSkippingWriter(
+			PropertyAccessorService accessorService,
+			Class<?> clazz,
+			List<Property> properties,
+			List<PropertyAccess> propertyAccesses
+	) {
+		BitSet skipped = null;
+		for ( int i = 0; i < properties.size(); i++ ) {
+			if ( properties.get( i ).getValue() instanceof org.hibernate.mapping.Collection collection
+					&& !collection.isArray()
+					&& !propertyAccesses.get( i ).canSetUninitializedCollection() ) {
+				if ( skipped == null ) {
+					skipped = new BitSet( properties.size() );
+				}
+				skipped.set( i );
+			}
+		}
+		if ( skipped == null ) {
+			return null;
+		}
+		final var members = extractSetterMembers( propertyAccesses );
+		if ( members == null ) {
+			return null;
+		}
+		if ( skipped.cardinality() == properties.size() ) {
+			return () -> NO_OP_WRITER;
+		}
+		final var skippedProperties = skipped;
+		return new Supplier<>() {
+			private volatile boolean initialized;
+			private MultiValueWriter writer;
+
+			@Override
+			public MultiValueWriter get() {
+				if ( !initialized ) {
+					synchronized ( this ) {
+						if ( !initialized ) {
+							try {
+								writer = accessorService.createCollectionSkippingWriter( clazz, skippedProperties, members );
+							}
+							catch (Exception e) {
+								// Use individual property access when generation is unavailable.
+							}
+							initialized = true;
+						}
+					}
+				}
+				return writer;
+			}
+		};
+	}
+
+	private static final MultiValueWriter NO_OP_WRITER = (instance, values) -> {};
 
 	private static @Nullable MultiValueReader tryMultiValueReader(
 			AccessorFactory factory, Class<?> clazz, Member[] members) {

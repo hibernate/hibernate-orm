@@ -1,6 +1,12 @@
 package org.hibernate.property.access.spi;
 
+import java.lang.reflect.Member;
+import java.util.BitSet;
+
+import jakarta.annotation.Nullable;
+
 import org.hibernate.accessor.AccessorFactory;
+import org.hibernate.accessor.MultiValueWriter;
 import org.hibernate.service.Service;
 
 /**
@@ -18,4 +24,17 @@ import org.hibernate.service.Service;
 public interface PropertyAccessorService extends Service {
 
 	AccessorFactory hibernateAccessorFactory();
+
+	/**
+	 * Create a bulk writer which omits the selected collection properties while
+	 * retaining their positions in the input values array. Return {@code null}
+	 * when this service does not support selective bulk assignment.
+	 */
+	default @Nullable MultiValueWriter createCollectionSkippingWriter(
+			Class<?> declaringClass,
+			BitSet skippedProperties,
+			Member... members
+	) {
+		return null;
+	}
 }

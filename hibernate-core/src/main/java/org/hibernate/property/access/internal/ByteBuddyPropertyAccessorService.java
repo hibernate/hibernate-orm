@@ -1,9 +1,12 @@
 package org.hibernate.property.access.internal;
 
 import java.lang.invoke.MethodHandles;
+import java.lang.reflect.Member;
+import java.util.BitSet;
 import java.util.Map;
 
 import org.hibernate.accessor.AccessorFactory;
+import org.hibernate.accessor.MultiValueWriter;
 import org.hibernate.property.access.spi.PropertyAccessorService;
 
 /**
@@ -28,5 +31,14 @@ public class ByteBuddyPropertyAccessorService implements PropertyAccessorService
 	@Override
 	public AccessorFactory hibernateAccessorFactory() {
 		return factory;
+	}
+
+	@Override
+	public MultiValueWriter createCollectionSkippingWriter(
+			Class<?> declaringClass,
+			BitSet skippedProperties,
+			Member... members
+	) {
+		return factory.multiValueWriter( declaringClass, skippedProperties, members );
 	}
 }

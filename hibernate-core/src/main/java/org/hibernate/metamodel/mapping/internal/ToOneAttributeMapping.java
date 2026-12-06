@@ -2450,7 +2450,7 @@ public class ToOneAttributeMapping
 								lazyTableGroup,
 								true,
 								creationState.getLoadQueryInfluencers().getEnabledFilters(),
-								creationState.applyOnlyLoadByKeyFilters(),
+								true,
 								null,
 								creationState
 						);

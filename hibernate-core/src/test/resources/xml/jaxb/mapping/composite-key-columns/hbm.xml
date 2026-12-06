@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE hibernate-mapping PUBLIC
+        "-//Hibernate/Hibernate Mapping DTD 3.0//EN"
+        "http://www.hibernate.org/dtd/hibernate-mapping-3.0.dtd">
+<hibernate-mapping default-access="field">
+    <class name="org.hibernate.orm.test.boot.jaxb.mapping.HbmTransformationJaxbTests$SizedKeyEntity"
+           entity-name="SizedKeyEntity" table="sized_key_entity">
+        <composite-id name="id"
+                      class="org.hibernate.orm.test.boot.jaxb.mapping.HbmTransformationJaxbTests$SizedKey">
+            <key-property name="partOne" type="big_decimal">
+                <column name="first_key" precision="17" scale="5"/>
+            </key-property>
+            <key-property name="partTwo" type="big_decimal">
+                <column name="second_key" precision="9" scale="2"/>
+            </key-property>
+        </composite-id>
+    </class>
+</hibernate-mapping>

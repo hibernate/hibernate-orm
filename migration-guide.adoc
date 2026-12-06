@@ -138,6 +138,19 @@ In particular, an alias declared by `join parent.children child` refers to an in
 so `size(child)` is invalid. Use `size(parent.children)` for the collection's cardinality,
 or `count(child)` to count the joined rows after applying the query's restrictions.
 
+[[entity-keyed-map-outer-joins]]
+=== Outer joins of entity-keyed maps
+
+An explicit inner join to the association used as a derived map key now rejects null keys,
+including when it follows a left, right, or full join of the map.
+Previously, reusing the map-key join could incorrectly retain null-key values or unmatched owners.
+
+For entity-valued maps with a stored entity key in a join table, a restriction or soft deletion
+of the key hides the membership, not the value itself.
+A right or full join therefore still returns a visible value whose only membership has a hidden key,
+with a null owner and stored map key.
+Applications relying on the previous omission of these values should review their query predicates.
+
 [[collection-audit-tables]]
 === Audit tables for element collections and join tables
 

@@ -1,5 +1,6 @@
 package org.hibernate.orm.test.mapping.encrypted;
 
+import java.util.Base64;
 import java.util.Set;
 
 import jakarta.persistence.Column;
@@ -23,6 +24,7 @@ import org.hibernate.dialect.H2Dialect;
 import org.hibernate.dialect.OracleDialect;
 import org.hibernate.dialect.PostgreSQLDialect;
 import org.hibernate.dialect.SpannerPostgreSQLDialect;
+import org.hibernate.encryption.internal.StandardEncryptionKeyProvider;
 import org.hibernate.encryption.spi.EncryptionKeyProvider;
 import org.hibernate.mapping.BasicValue;
 import org.hibernate.type.SqlTypes;
@@ -74,9 +76,9 @@ class EncryptedMappingTest {
 			final var firstContext = first.getBootstrapContext();
 			final var secondContext = second.getBootstrapContext();
 			try {
-				final var key = firstContext.getEncryptionKey();
-				assertThat( firstContext.getEncryptionKey() ).isSameAs( key );
-				assertThat( secondContext.getEncryptionKey() ).isNotSameAs( key );
+				final var key = firstContext.getEncryptionKeys();
+				assertThat( firstContext.getEncryptionKeys() ).isSameAs( key );
+				assertThat( secondContext.getEncryptionKeys() ).isNotSameAs( key );
 				assertThat( firstContext.getConfigurationService().getSettings() )
 						.containsEntry( AvailableSettings.ENCRYPTION_KEY, EncryptedAttributeTest.KEY );
 			}
@@ -120,6 +122,77 @@ class EncryptedMappingTest {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void versionedKeys() {
+		final byte[] key = Base64.getDecoder().decode( EncryptedAttributeTest.KEY );
+		final byte[] newKey = Base64.getDecoder().decode( EncryptedKeyRotationTest.NEW_KEY );
+
+		final var rotated = new StandardEncryptionKeyProvider(
+				" 3:" + EncryptedKeyRotationTest.NEW_KEY + ", 1:" + EncryptedAttributeTest.KEY, null );
+		assertThat( rotated.getKeyVersion() ).isEqualTo( 3 );
+		assertThat( rotated.getKey() ).isEqualTo( newKey );
+		assertThat( rotated.getEarlierKeys() ).containsOnlyKeys( 1 );
+		assertThat( rotated.getEarlierKeys().get( 1 ) ).isEqualTo( key );
+		assertThat( rotated.getIndexKey() ).isEqualTo( key );
+
+		final var unversioned = new StandardEncryptionKeyProvider( EncryptedAttributeTest.KEY, null );
+		assertThat( unversioned.getKeyVersion() ).isEqualTo( 1 );
+		assertThat( unversioned.getEarlierKeys() ).isEmpty();
+		assertThat( unversioned.getIndexKey() ).isEqualTo( key );
+
+		final var withIndexKey = new StandardEncryptionKeyProvider(
+				"2:" + EncryptedKeyRotationTest.NEW_KEY, EncryptedAttributeTest.KEY );
+		assertThat( withIndexKey.getIndexKey() ).isEqualTo( key );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void invalidVersionedKeys() {
+		final String key = EncryptedAttributeTest.KEY;
+		final String newKey = EncryptedKeyRotationTest.NEW_KEY;
+		for ( String keys : new String[] {
+				"0:" + key, "256:" + key, "x:" + key, ":" + key, "2:",
+				"2:" + key + ",2:" + newKey, key + "," + newKey, "2:" + key + ",,1:" + newKey
+		} ) {
+			final var provider = new StandardEncryptionKeyProvider( keys, null );
+			assertThatThrownBy( () -> {
+				provider.getKey();
+				provider.getEarlierKeys();
+			} )
+					.isInstanceOf( MappingException.class )
+					.hasMessageNotContaining( key )
+					.hasMessageNotContaining( newKey );
+		}
+		assertThatThrownBy( () -> new StandardEncryptionKeyProvider( key, "invalid" ).getIndexKey() )
+				.isInstanceOf( MappingException.class )
+				.hasMessageContaining( AvailableSettings.ENCRYPTION_INDEX_KEY );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void blindIndexRequiresIndexKey() {
+		try ( var registry = builder()
+				.applySetting( AvailableSettings.ENCRYPTION_KEY, "2:" + EncryptedKeyRotationTest.NEW_KEY ).build() ) {
+			// with no key of version 1, there is no default index key
+			assertThatThrownBy( () -> new MetadataSources( registry )
+					.addAnnotatedClass( EncryptedBlindIndexTest.Account.class ).buildMetadata() )
+					.isInstanceOf( MappingException.class )
+					.hasStackTraceContaining( "requires an index key" );
+			// which an attribute without a blind index does not need
+			final var metadata = new MetadataSources( registry )
+					.addAnnotatedClass( EncryptedAttributeTest.Secret.class ).buildMetadata();
+			assertThat( metadata.getEntityBinding( EncryptedAttributeTest.Secret.class.getName() ) ).isNotNull();
+		}
+		try ( var registry = builder()
+				.applySetting( AvailableSettings.ENCRYPTION_KEY, "2:" + EncryptedKeyRotationTest.NEW_KEY )
+				.applySetting( AvailableSettings.ENCRYPTION_INDEX_KEY, EncryptedAttributeTest.KEY ).build() ) {
+			final var metadata = new MetadataSources( registry )
+					.addAnnotatedClass( EncryptedBlindIndexTest.Account.class ).buildMetadata();
+			assertThat( metadata.getEntityBinding( EncryptedBlindIndexTest.Account.class.getName() ) ).isNotNull();
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
 	void unusedKeyIsNotValidated() {
 		try ( var registry = builder().applySetting( AvailableSettings.ENCRYPTION_KEY, "invalid" ).build() ) {
 			final var metadata = new MetadataSources( registry ).addAnnotatedClass( Unencrypted.class ).buildMetadata();
@@ -140,7 +213,8 @@ class EncryptedMappingTest {
 			assertThatThrownBy( () -> new MetadataSources( registry )
 					.addAnnotatedClass( EncryptedAttributeTest.Secret.class ).buildMetadata() )
 					.isInstanceOf( MappingException.class )
-					.hasRootCauseMessage( "@Encrypted requires 'hibernate.encryption.key' to contain a Base64-encoded random 32-byte key" );
+					.hasRootCauseMessage( "@Encrypted requires 'hibernate.encryption.key' to contain a Base64-encoded random 32-byte key,"
+							+ " or a comma-separated list of versioned keys of the form 'version:key', the current key first" );
 		}
 	}
 

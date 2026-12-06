@@ -179,6 +179,7 @@ import org.hibernate.sql.ast.spi.query.update.Assignment;
 import org.hibernate.sql.ast.spi.query.update.UpdateStatement;
 import org.hibernate.sql.exec.ExecutionException;
 import org.hibernate.sql.exec.internal.FilterJdbcParameter;
+import org.hibernate.sql.exec.internal.IndexJdbcParameter;
 import org.hibernate.sql.exec.internal.JdbcParameterBindingImpl;
 import org.hibernate.sql.exec.internal.LimitJdbcParameter;
 import org.hibernate.sql.exec.internal.OffsetJdbcParameter;
@@ -387,6 +388,9 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	private JdbcParameterBindings jdbcParameterBindings;
 	private Map<JdbcParameter, JdbcParameterBinding> appliedParameterBindings = Collections.emptyMap();
 	private SqlAstNodeRenderingMode parameterRenderingMode = SqlAstNodeRenderingMode.DEFAULT;
+	// Whether the statement is an entity or collection mutation, whose parameters
+	// are not bound by JdbcParameterBindings
+	private boolean tableMutation;
 	private final ParameterMarkerStrategy parameterMarkerStrategy;
 
 	private final Stack<Clause> clauseStack = new StandardStack<>();
@@ -573,6 +577,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		this.lockOptions = null;
 		this.limit = null;
 		this.scrollExecution = false;
+		this.tableMutation = false;
 		setLockingTarget( null );
 		setOffsetParameter( null );
 		setLimitParameter( null );
@@ -982,6 +987,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			this.jdbcParameterBindings = jdbcParameterBindings;
 			final var statement = statementStack.pop();
 			if ( statement instanceof TableMutation<?> tableMutation ) {
+				this.tableMutation = true;
 				return translateTableMutation( tableMutation );
 			}
 			else {
@@ -10271,7 +10277,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			final var index = castNonNull( index( column ) );
 			final List<Expression> indexes = new ArrayList<>( inListPredicate.getListExpressions().size() );
 			for ( var expression : inListPredicate.getListExpressions() ) {
-				indexes.add( index.of( expression ) );
+				indexes.add( indexOf( index, expression ) );
 			}
 			renderInListPredicate( new InListPredicate( indexColumn( column, index ), indexes,
 					inListPredicate.isNegated(), inListPredicate.getExpressionType() ) );
@@ -10988,12 +10994,12 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 				final var lhsColumn = indexedColumn( lhs );
 				if ( lhsColumn != null && isSingleValue( rhs ) ) {
 					final var index = castNonNull( index( lhsColumn ) );
-					return new ComparisonPredicate( indexColumn( lhsColumn, index ), comparison.getOperator(), index.of( rhs ) );
+					return new ComparisonPredicate( indexColumn( lhsColumn, index ), comparison.getOperator(), indexOf( index, rhs ) );
 				}
 				final var rhsColumn = indexedColumn( rhs );
 				if ( rhsColumn != null && isSingleValue( lhs ) ) {
 					final var index = castNonNull( index( rhsColumn ) );
-					return new ComparisonPredicate( index.of( lhs ), comparison.getOperator(), indexColumn( rhsColumn, index ) );
+					return new ComparisonPredicate( indexOf( index, lhs ), comparison.getOperator(), indexColumn( rhsColumn, index ) );
 				}
 				return null;
 			}
@@ -11001,6 +11007,55 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 				return null;
 			}
 		}
+	}
+
+	/// The index of the given value compared with an indexed column. The index of a
+	/// literal is [computed][Index#compute] here, and the index of a query parameter
+	/// when the statement is executed, if [possible][Index#isComputable], so that the
+	/// database does not compute it, and the value of the literal does not occur in
+	/// the SQL.
+	private @Nonnull Expression indexOf(@Nonnull Index index, @Nonnull Expression value) {
+		if ( value instanceof Literal literal ) {
+			final var type = literal.getJdbcMapping();
+			if ( index.isComputable( type ) ) {
+				final Object computed = index.compute( type.convertToRelationalValue( literal.getLiteralValue() ),
+						type, getSessionFactory().getWrapperOptions() );
+				if ( computed != null ) {
+					return new JdbcLiteral<>( computed, index.getJdbcMapping() );
+				}
+			}
+		}
+		else {
+			final var parameter = queryParameter( value );
+			if ( parameter != null ) {
+				final var type = parameter.getExpressionType();
+				if ( type != null && index.isComputable( type.getSingleJdbcMapping() ) ) {
+					return new IndexJdbcParameter( index, parameter );
+				}
+			}
+		}
+		return index.of( value );
+	}
+
+	/// The given expression, if it is a parameter whose value is bound by the
+	/// [JdbcParameterBindings] of the statement, and is rendered as a parameter
+	private @Nullable JdbcParameter queryParameter(@Nonnull Expression expression) {
+		final JdbcParameter parameter;
+		if ( expression instanceof SqmParameterInterpretation interpretation
+				&& interpretation.getResolvedExpression() instanceof JdbcParameter resolved ) {
+			parameter = resolved;
+		}
+		else if ( expression instanceof JdbcParameter jdbcParameter ) {
+			parameter = jdbcParameter;
+		}
+		else {
+			return null;
+		}
+		return tableMutation || parameter.getParameterBinder().isSessionBound()
+				|| parameterRenderingMode == SqlAstNodeRenderingMode.INLINE_PARAMETERS
+				|| parameterRenderingMode == SqlAstNodeRenderingMode.INLINE_ALL_PARAMETERS
+						? null
+						: parameter;
 	}
 
 	/// The given expression, if it is a column with an [index][ColumnValueTransformer.Index]

@@ -10,6 +10,7 @@ import jakarta.annotation.Nullable;
 import org.hibernate.Incubating;
 import org.hibernate.SPI;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.hibernate.type.SqlTypes.LONG32VARBINARY;
 
 /**
@@ -28,13 +29,13 @@ public interface EncryptionSupport {
 	 * Material derived from the configured key, each bound to a parameter of a pattern.
 	 */
 	enum KeyMaterial {
-		/** The configured key, as Base64 text. */
+		/** The key with the version of the ciphertext, as Base64 text. */
 		BASE64_KEY,
-		/** The 32 bytes of the configured key. */
+		/** The 32 bytes of the key with the version of the ciphertext. */
 		KEY,
 		/**
 		 * A 32-byte HMAC-SHA256 key: the HMAC-SHA256 of the ASCII bytes of
-		 * {@code org.hibernate.encryption.mac}, keyed by the configured key.
+		 * {@code org.hibernate.encryption.mac}, keyed by the {@link #KEY}.
 		 */
 		MAC_KEY,
 		/** The {@link #MAC_KEY} padded to 64 bytes and XORed with {@code 0x36}, the inner pad of HMAC. */
@@ -44,9 +45,9 @@ public interface EncryptionSupport {
 		/**
 		 * A 32-byte HMAC-SHA256 key for the blind index of a column: the HMAC-SHA256
 		 * of the UTF-8 bytes of {@code org.hibernate.encryption.index:}<em>table</em>{@code :}<em>column</em>,
-		 * keyed by the configured key, where <em>table</em> and <em>column</em> are the
-		 * unquoted names of the table and of the column holding the ciphertext, in
-		 * lowercase.
+		 * keyed by the {@linkplain org.hibernate.encryption.spi.EncryptionKeyProvider#getIndexKey
+		 * index key}, where <em>table</em> and <em>column</em> are the unquoted names
+		 * of the table and of the column holding the ciphertext, in lowercase.
 		 */
 		INDEX_KEY,
 		/** The {@link #INDEX_KEY} padded to 64 bytes and XORed with {@code 0x36}, the inner pad of HMAC. */
@@ -130,5 +131,23 @@ public interface EncryptionSupport {
 	 */
 	default List<KeyMaterial> getIndexKeyMaterial() {
 		return List.of( KeyMaterial.INDEX_KEY );
+	}
+
+	/**
+	 * The bytes of the given string of which the {@linkplain #indexPattern index pattern}
+	 * computes the HMAC-SHA256, or {@code null} if its index is null, so that a blind
+	 * index can be computed without the database. By default, its UTF-8 encoding.
+	 */
+	default @Nullable byte[] indexedBytes(@Nonnull String value) {
+		return value.getBytes( UTF_8 );
+	}
+
+	/**
+	 * The bytes of the given binary value of which the {@linkplain #indexPattern index pattern}
+	 * computes the HMAC-SHA256, or {@code null} if its index is null, so that a blind
+	 * index can be computed without the database. By default, the value itself.
+	 */
+	default @Nullable byte[] indexedBytes(@Nonnull byte[] value) {
+		return value;
 	}
 }

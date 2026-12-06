@@ -70,7 +70,7 @@ public class EncryptedBinder implements AttributeBinder<Encrypted> {
 		if ( indexed && support.indexPattern( binary ) == null ) {
 			throw invalid( role, "cannot have an index column on " + dialect );
 		}
-		final var key = context.getBootstrapContext().getEncryptionKey();
+		final var keys = context.getBootstrapContext().getEncryptionKeys();
 		// The JDBC type describes the plaintext, the column the ciphertext
 		final int columnTypeCode = support.getColumnTypeCode();
 		column.setSqlTypeCode( columnTypeCode );
@@ -82,7 +82,7 @@ public class EncryptedBinder implements AttributeBinder<Encrypted> {
 		final String indexColumn = indexed
 				? bindIndexColumn( role, indexColumnName, value, column, table, property, context ).getQuotedName( dialect )
 				: null;
-		column.setValueTransformer( new EncryptionTransformer( support, key, binary, types,
+		column.setValueTransformer( new EncryptionTransformer( support, keys, binary, types,
 				table.getName(), column.getName(), indexColumn ) );
 	}
 

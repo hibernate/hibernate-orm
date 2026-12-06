@@ -2023,7 +2023,7 @@ public class VaultKeyProvider implements EncryptionKeyProvider {
 }
 ----
 
-Hibernate requests the key once, during bootstrap, and only when the mapping has an encrypted attribute.
+Hibernate requests the keys once, during bootstrap, and only when the mapping has an encrypted attribute.
 
 Since indexes on encrypted columns are useless, the table may be augmented by a _blind index_ column:
 
@@ -2047,13 +2047,35 @@ Here, `secret` holds the encrypted ciphertext, and `secret_indexed` holds an ind
 |===
 
 Encryption is randomized.
-On every database, the stored value is a single byte holding the version of the key, currently always 1, followed by the ciphertext.
+On every database, the stored value is a single byte holding the <<mapping-column-encrypted-key-rotation,version of the key>>, followed by the ciphertext.
 For MySQL, MariaDB, and Oracle, which provide only unauthenticated AES-CBC, Hibernate stores the AES-256-CBC encryption, with a zero IV and PKCS#7 padding, of a fresh random 16-byte block, followed by the value, followed by the HMAC-SHA256 of the value.
 The first ciphertext block acts as an unpredictable IV for the remaining ciphertext and decryption discards this random prefix.
 `EncryptByPassPhrase` on SQL Server is also unauthenticated, so Hibernate encrypts the same sequence of random block, value, and HMAC, where the bytes of a string are its UTF-16LE encoding.
 The HMAC key is the HMAC-SHA256 of the ASCII string `org.hibernate.encryption.mac`, keyed by the configured key, so that other applications can read and write the same format.
 
 Reading a ciphertext which was modified in the database, or which was encrypted with a different key, fails with an error on every supported database.
+
+[[mapping-column-encrypted-key-rotation]]
+===== Key rotation
+
+Each key has a version between 1 and 255, and a key without a version has version 1.
+To rotate the key, list a new key, with a new version, before the earlier key:
+
+[source,properties]
+----
+hibernate.encryption.key=2:<new key>,1:<earlier key>
+----
+
+Hibernate encrypts values using the first key in the list, and decrypts each value using the key with the version stored with the value.
+Then re-encrypt the existing data, for example, by executing `update Entity set attribute = attribute`, in batches if the table is large.
+Once no value is encrypted using the earlier key, it may be removed from the list.
+Reading a value encrypted using a key which is not listed fails with an error.
+
+An `EncryptionKeyProvider` supplies the version of its current key by implementing `getKeyVersion()`, and the earlier keys by implementing `getEarlierKeys()`.
+
+The key of a <<mapping-column-encrypted-blind-index,blind index>> is not rotated, so that a lookup finds a row whether or not its value has been re-encrypted.
+By default, it is derived from the key with version 1.
+When that key is removed from the list, specify it using `hibernate.encryption.index_key`, or supply it by implementing `EncryptionKeyProvider.getIndexKey()`.
 
 [[mapping-column-encrypted-blind-index]]
 ===== Blind indexes
@@ -2071,13 +2093,14 @@ The named column holds the _blind index_ of the attribute, the HMAC-SHA256 of th
 Hibernate writes the blind index wherever it writes the attribute, including in HQL `insert` and `update` statements, and audit and history tables hold a copy of it.
 
 A predicate comparing the attribute with a value using `=`, `<>`, `in`, or `is distinct from` compares the blind index with the HMAC of the value instead, and so may use a database index.
+When the value is a query parameter or a literal, Hibernate computes its HMAC itself, so the comparison sends the database neither the value nor the key.
 Hibernate creates an index on the blind index, or a unique constraint, when the attribute is unique or a natural id.
 Loading by natural id uses the blind index.
 Other comparisons, including `like`, ordering, and comparisons of grouped values, decrypt the column.
 Comparison is exact: two strings are equal only if their bytes are equal, whatever the collation of the database.
 
 The HMAC is computed from the UTF-8 bytes of a string, or on SQL Server, from the UTF-16LE bytes of an `NVARCHAR`.
-The key is the HMAC-SHA256 of the UTF-8 string `org.hibernate.encryption.index:__table__:__column__`, keyed by the configured key, where _table_ and _column_ are the unquoted names of the table and of the column holding the ciphertext, as mapped, in lowercase.
+The key is the HMAC-SHA256 of the UTF-8 string `org.hibernate.encryption.index:__table__:__column__`, keyed by the <<mapping-column-encrypted-key-rotation,index key>>, where _table_ and _column_ are the unquoted names of the table and of the column holding the ciphertext, as mapped, in lowercase.
 Renaming either, other than by changing only its case, changes the key, and so requires the blind index to be computed again, for example by executing `update Entity set attribute = attribute`, which also computes the blind index of existing data when a blind index is added to an attribute.
 
 [IMPORTANT]
@@ -2092,7 +2115,7 @@ Native SQL which writes the column does not maintain its blind index.
 This feature encrypts database column storage. Entity state, caches, query parameters, and application logs may still contain plaintext.
 Use an encrypted JDBC connection: the database receives both the plaintext and the key.
 Native SQL bypasses the transformations.
-Adding `@Encrypted` to an existing column or changing the configured key requires an explicit data migration; Hibernate does not rotate keys or convert existing plaintext automatically.
+Adding `@Encrypted` to an existing column or <<mapping-column-encrypted-key-rotation,rotating the key>> requires an explicit data migration; Hibernate does not convert existing data automatically.
 ====
 
 [[mapping-column-read-and-write]]

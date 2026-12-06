@@ -81,7 +81,8 @@ class SessionFactorySettings {
 				JdbcSettings.JAKARTA_JDBC_PASSWORD,
 				JdbcSettings.USER,
 				JdbcSettings.PASS,
-				EncryptionSettings.ENCRYPTION_KEY );
+				EncryptionSettings.ENCRYPTION_KEY,
+				EncryptionSettings.ENCRYPTION_INDEX_KEY );
 	}
 
 	static String determineJndiName(

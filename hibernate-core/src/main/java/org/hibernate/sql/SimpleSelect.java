@@ -1,5 +1,6 @@
 package org.hibernate.sql;
 
+import jakarta.annotation.Nonnull;
 import org.hibernate.dialect.lock.spi.Operation;
 
 import org.hibernate.dialect.lock.spi.TransactionConcurrency;
@@ -151,6 +152,14 @@ public class SimpleSelect implements RestrictionRenderingContext {
 				addRestriction( columnNames[i] );
 			}
 		}
+		return this;
+	}
+
+	/**
+	 * Appends a restriction requiring the {@code columnName} to be null
+	 */
+	public @Nonnull SimpleSelect addColumnIsNullRestriction(@Nonnull String columnName) {
+		restrictions.add( new NullnessRestriction( columnName ) );
 		return this;
 	}
 

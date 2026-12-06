@@ -69,6 +69,8 @@ public abstract class AbstractSelectLockingStrategy implements LockingStrategy {
 		if ( lockable.isVersioned() ) {
 			select.addRestriction( lockable.getVersionColumnName() );
 		}
+		lockable.getRowLocator()
+				.applyNullRestrictions( lockable.getRootTableName(), select::addColumnIsNullRestriction );
 		if ( factory.getSessionFactoryOptions().isCommentsEnabled() ) {
 			select.setComment( lockMode + " lock " + lockable.getEntityName() );
 		}

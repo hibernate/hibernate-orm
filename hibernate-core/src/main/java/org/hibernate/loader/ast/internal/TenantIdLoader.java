@@ -104,11 +104,7 @@ public class TenantIdLoader {
 			select.addRestriction( selectable.getSelectionExpression() );
 		}
 		// Select only the current row when history shares the entity's physical table.
-		if ( persister.getTemporalMapping() != null
-				&& persister.getFactory().getSessionFactoryOptions().getTemporalTableStrategy()
-						== org.hibernate.temporal.TemporalTableStrategy.SINGLE_TABLE ) {
-			select.addWhereToken( persister.getTemporalMapping().getEndingColumnMapping().getSelectionExpression() + " is null" );
-		}
+		persister.getRowLocator().applyNullRestrictions( tableName, select::addColumnIsNullRestriction );
 		return select.toStatementString();
 	}
 

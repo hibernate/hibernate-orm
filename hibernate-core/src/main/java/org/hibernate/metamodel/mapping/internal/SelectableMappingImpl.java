@@ -13,6 +13,7 @@ import org.hibernate.metamodel.mapping.SelectableMapping;
 import org.hibernate.metamodel.mapping.SelectablePath;
 import org.hibernate.metamodel.spi.RuntimeModelCreationContext;
 
+import static org.hibernate.dialect.aggregate.internal.AggregateColumnDescriptorAdapter.memberName;
 import static org.hibernate.internal.util.NullnessUtil.castNonNull;
 
 /**
@@ -201,7 +202,7 @@ public class SelectableMappingImpl extends SqlTypedMappingImpl implements Select
 			valueTransformer = selectable.getValueTransformer();
 			selectablePath = parentPath == null
 					? null
-					: parentPath.append( column.getQuotedName( dialect ) );
+					: parentPath.append( memberName( column, dialect ) );
 		}
 		return new SelectableMappingImpl(
 				containingTableExpression,

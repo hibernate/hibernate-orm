@@ -6,6 +6,7 @@ import org.hibernate.query.sqm.tree.spi.select.SqmSelectClause;
 import org.hibernate.query.sqm.tree.spi.select.SqmSelectStatement;
 
 import static org.hibernate.internal.util.NullnessUtil.castNonNull;
+import static org.hibernate.processor.util.Constants.JAVA_OBJECT;
 
 
 public final class SqmTypeUtils {
@@ -17,7 +18,7 @@ public final class SqmTypeUtils {
 		final var selection = castNonNull( selectStatement.getSelection() );
 		if (selection instanceof SqmSelectClause from) {
 			return from.getSelectionItems().size() > 1
-					? "Object[]"
+					? JAVA_OBJECT + "[]"
 					: from.getSelectionItems().get(0).getJavaTypeName();
 		}
 		else if (selection instanceof JpaRoot<?> root) {

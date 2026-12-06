@@ -7,6 +7,10 @@ import java.util.Set;
 import java.util.StringTokenizer;
 import java.util.TreeSet;
 
+import javax.lang.model.util.Elements;
+
+import jakarta.annotation.Nonnull;
+import jakarta.annotation.Nullable;
 import org.hibernate.processor.model.ImportContext;
 
 import static java.lang.Character.isWhitespace;
@@ -23,8 +27,10 @@ public class ImportContextImpl implements ImportContext {
 	private final Set<String> imports = new TreeSet<>();
 	private final Set<String> staticImports = new TreeSet<>();
 	private final Map<String, String> simpleNames = new HashMap<>();
+	private final Map<String, Boolean> shadowedNames = new HashMap<>();
 
-	private String basePackage = "";
+	private final @Nullable String basePackage;
+	private final Elements elements;
 
 	private static final Map<String, String> PRIMITIVES = new HashMap<>();
 
@@ -43,8 +49,9 @@ public class ImportContextImpl implements ImportContext {
 
 	}
 
-	public ImportContextImpl(String basePackage) {
+	public ImportContextImpl(@Nullable String basePackage, @Nonnull Elements elements) {
 		this.basePackage = basePackage;
+		this.elements = elements;
 	}
 
 	/**
@@ -123,6 +130,11 @@ public class ImportContextImpl implements ImportContext {
 	private String unqualifyName(String qualifiedName) {
 		final var sourceQualifiedName = qualifiedName;
 		final var simpleName = unqualify( qualifiedName );
+		if ( inJavaLang( qualifiedName ) && isShadowed( simpleName ) ) {
+			// don't register the simple name, it
+			// belongs to the type which shadows it
+			return qualifiedName;
+		}
 		final boolean canBeSimple;
 		if ( simpleNames.containsKey( simpleName ) ) {
 			final var existing = simpleNames.get( simpleName );
@@ -197,6 +209,22 @@ public class ImportContextImpl implements ImportContext {
 
 	private boolean inJavaLang(String className) {
 		return "java.lang".equals( qualifier( className ) );
+	}
+
+	/**
+	 * Does the package of the generated class declare a type with the
+	 * given simple name? Such a type shadows the implicitly imported
+	 * type of the same name in {@code java.lang}.
+	 */
+	private boolean isShadowed(@Nonnull String simpleName) {
+		return shadowedNames.computeIfAbsent( simpleName,
+				name -> elements.getTypeElement( inBasePackage( name ) ) != null );
+	}
+
+	private @Nonnull String inBasePackage(@Nonnull String simpleName) {
+		return basePackage == null || basePackage.isEmpty()
+				? simpleName
+				: basePackage + '.' + simpleName;
 	}
 
 	public String generateImports() {

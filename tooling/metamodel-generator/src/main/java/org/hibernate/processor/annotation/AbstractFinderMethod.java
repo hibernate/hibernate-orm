@@ -171,7 +171,7 @@ public abstract class AbstractFinderMethod extends AbstractQueryMethod {
 
 	void modifiers(StringBuilder declaration) {
 		if ( belongsToDao ) {
-			declaration.append("@Override\n");
+			overrideAnnotation( declaration );
 			returnNullness( declaration );
 		}
 		declaration.append(belongsToDao ? "public " : "public static ");

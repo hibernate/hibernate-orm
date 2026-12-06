@@ -14,6 +14,7 @@ import java.util.List;
 
 import static org.hibernate.processor.annotation.AbstractAnnotatedMethod.parameterName;
 import static org.hibernate.processor.annotation.QueryOptionsSupport.stringLiteral;
+import static org.hibernate.processor.util.Constants.JAVA_OBJECT;
 import static org.hibernate.processor.util.Constants.LIST;
 import static org.hibernate.processor.util.Constants.MAP;
 import static org.hibernate.processor.util.Constants.STATEMENT_REFERENCE;
@@ -281,7 +282,9 @@ class StaticQueryMethod implements MetaAttribute {
 				list.append(", ");
 			}
 			list
-					.append("(Object) ")
+					.append('(')
+					.append(annotationMetaEntity.importType(JAVA_OBJECT))
+					.append(") ")
 					.append(parameterName(paramNames.get( i )));
 		}
 		return list.append("))").toString();

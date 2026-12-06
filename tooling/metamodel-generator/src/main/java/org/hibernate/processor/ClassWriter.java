@@ -1,5 +1,6 @@
 package org.hibernate.processor;
 
+import jakarta.annotation.Nonnull;
 import org.hibernate.processor.annotation.AnnotationMetaEntity;
 import org.hibernate.processor.annotation.InnerClassMetaAttribute;
 import org.hibernate.processor.model.MetaAttribute;
@@ -27,8 +28,10 @@ import java.util.List;
 
 import static org.hibernate.processor.util.Constants.ENTITY_LISTENER;
 import static org.hibernate.processor.util.Constants.JD_STATIC_METAMODEL;
+import static org.hibernate.processor.util.Constants.OVERRIDE;
 import static org.hibernate.processor.util.Constants.SPRING_COMPONENT;
 import static org.hibernate.processor.util.Constants.STATIC_METAMODEL;
+import static org.hibernate.processor.util.Constants.SUPPRESS_WARNINGS;
 import static org.hibernate.processor.util.TypeUtils.getGeneratedClassFullyQualifiedName;
 import static org.hibernate.processor.util.TypeUtils.isMemberType;
 
@@ -111,7 +114,7 @@ public final class ClassWriter {
 			}
 			var suppressedWarnings = context.getSuppressedWarnings();
 			if ( suppressedWarnings != null ) {
-				pw.println( writeSuppressWarnings( suppressedWarnings ) );
+				pw.println( writeSuppressWarnings( entity, suppressedWarnings ) );
 			}
 			entity.inheritedAnnotations()
 					.forEach( annotation -> {
@@ -142,12 +145,13 @@ public final class ClassWriter {
 
 			pw.println();
 
+			final var override = "@" + entity.importType( OVERRIDE );
 			for ( var metaMember : members ) {
 				if ( metaMember.hasTypedAttribute() ) {
 					metaMember.getAttributeDeclarationString().lines()
 							.forEach(line -> {
 								pw.println('\t' + line);
-								if ( line.trim().startsWith("@Override") ) {
+								if ( line.trim().startsWith( override ) ) {
 									metaMember.inheritedAnnotations()
 											.forEach(annotation -> {
 												pw.print('\t');
@@ -349,8 +353,11 @@ public final class ClassWriter {
 		return generatedAnnotation.toString();
 	}
 
-	private static String writeSuppressWarnings(String[] warnings) {
-		final var annotation = new StringBuilder("@SuppressWarnings({");
+	private static @Nonnull String writeSuppressWarnings(@Nonnull Metamodel entity, @Nonnull String[] warnings) {
+		final var annotation =
+				new StringBuilder( "@" )
+						.append( entity.importType( SUPPRESS_WARNINGS ) )
+						.append( "({" );
 		for (int i = 0; i < warnings.length; i++) {
 			if ( i>0 ) {
 				annotation.append(", ");

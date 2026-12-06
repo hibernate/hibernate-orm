@@ -9,6 +9,7 @@ import org.hibernate.query.sqm.tree.spi.select.SqmSelectStatement;
 
 import java.util.TreeSet;
 
+import static org.hibernate.processor.util.Constants.JAVA_OBJECT;
 import static org.hibernate.processor.util.Constants.NONNULL;
 import static org.hibernate.processor.util.StringUtil.nameToFieldName;
 
@@ -173,7 +174,7 @@ class NamedQueryMethod implements MetaAttribute {
 	private String parameterType(SqmParameter<?> param) {
 		final var expressible = param.getExpressible();
 		final var paramType = expressible == null ? "unknown" : expressible.getTypeName(); //getTypeName() can return "unknown"
-		return "unknown".equals(paramType) ? "Object" : annotationMeta.importType(paramType);
+		return annotationMeta.importType( "unknown".equals(paramType) ? JAVA_OBJECT : paramType );
 	}
 
 	@Override

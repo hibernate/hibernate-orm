@@ -127,7 +127,7 @@ public class XmlMetaEntity implements Metamodel {
 		this.clazzName = className;
 		this.packageName = pkg;
 		this.context = context;
-		this.importContext = new ImportContextImpl( pkg );
+		this.importContext = new ImportContextImpl( pkg, context.getElementUtils() );
 		this.element = element;
 		this.isMetaComplete = initIsMetaComplete( context, metaComplete );
 	}

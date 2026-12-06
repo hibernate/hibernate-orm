@@ -12,13 +12,6 @@ Describes the new features and capabilities added to Hibernate ORM in {version}.
 
 IMPORTANT: If migrating from earlier versions, be sure to also check out the link:{migrationGuide}[Migration Guide] for discussion of impactful changes.
 
-[[collection-property-setters]]
-== Reading fetched collections in property setters
-
-Hibernate invokes a collection property setter after loading the collection's contents when the collection is fetched eagerly or explicitly by a query.
-Setters may read or copy the fetched elements without observing an incomplete collection during hydration.
-See the link:{migrationGuide}#collection-property-setters[migration guide] for the change in setter invocation order.
-
 [[filtered-query-plan-caching]]
 == Query plan caching with filters
 

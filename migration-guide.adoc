@@ -54,13 +54,6 @@ This section describes changes to contracts (classes, interfaces, methods, etc.)
 
 This section describes changes to contracts (classes, interfaces, methods, etc.) which are considered https://hibernate.org/community/compatibility-policy/#spi[SPI].
 
-[[collection-loading-completion]]
-=== Collection loading completion
-
-Implementations of `LoadingCollectionEntry` must implement `registerCompletionAction()` and invoke the registered actions after initializing the collection and establishing its database snapshot and cache entry.
-Implementations of `JdbcValuesSourceProcessingState` must implement `registerCollectionAssignment()` and execute these assignments after completing collection loading and before post-load callbacks.
-These hooks allow Hibernate to defer collection property setters until their arguments are initialized.
-
 [[legacy-sybase-forced-follow-on-locking]]
 === Forced follow-on locking with legacy Sybase dialects
 
@@ -128,18 +121,6 @@ An audit row of an entity is no longer written from the state of an entity insta
 == Changes in Behavior
 
 This section describes changes in behavior that applications should be aware of.
-
-[[collection-property-setters]]
-=== Collection property setters during loading
-
-Hibernate now delays a collection property setter when the collection is being fetched, until its contents have been loaded.
-This applies to eager collections and to lazy collections fetched explicitly by a query.
-A setter which reads or copies its argument therefore sees the fetched elements instead of an incomplete collection.
-
-Applications must not rely on the previous order of setter invocation during hydration.
-Other properties may still be unset when a setter runs.
-An unfetched lazy collection is still passed as an uninitialized wrapper, and accessing it may initiate a load.
-Mutations made by a setter are applied after the collection's database snapshot is established, so they may be written at flush.
 
 [[stateless-auto-enabled-filters]]
 === Automatically enabled filters in stateless sessions

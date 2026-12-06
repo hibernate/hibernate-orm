@@ -64,12 +64,6 @@ When using property-based access, Hibernate uses the accessors for both reading 
 Annotate a getter with `@Transient` if its JavaBeans property should not be persistent.
 Business methods and association-management methods such as `addPhone()` and `removePhone()` are not persistent properties and do not require `@Transient`.
 
-When a collection is fetched as part of loading an entity, Hibernate delays its property setter until the collection contents are available.
-The setter may therefore inspect or copy the collection argument.
-This also applies to a lazy collection fetched explicitly by a query.
-An unfetched lazy collection is assigned as an uninitialized wrapper; accessing its contents in the setter may trigger a separate load.
-Other properties of the entity may still be unset when a setter is invoked.
-
 ===== Overriding the default access strategy
 
 Override the default access strategy with the Jakarta Persistence `@Access` annotation.

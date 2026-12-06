@@ -96,7 +96,6 @@ dependencies {
 
 	// JMH benchmarks
 	jmh libs.jdbc.h2
-	jmh project( ':hibernate-testing' )
 }
 
 jar {

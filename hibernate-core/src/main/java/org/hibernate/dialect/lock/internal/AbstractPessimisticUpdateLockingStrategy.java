@@ -111,6 +111,8 @@ public abstract class AbstractPessimisticUpdateLockingStrategy implements Lockin
 		update.addAssignment( lockable.getVersionColumnName() );
 		update.addRestriction( lockable.getRootTableIdentifierColumnNames() );
 		update.addRestriction( lockable.getVersionColumnName() );
+		lockable.getRowLocator()
+				.applyNullRestrictions( lockable.getRootTableName(), update::addColumnIsNullRestriction );
 		if ( factory.getSessionFactoryOptions().isCommentsEnabled() ) {
 			update.setComment( lockMode + " lock " + lockable.getEntityName() );
 		}

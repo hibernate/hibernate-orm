@@ -415,6 +415,7 @@ public abstract class AbstractEntityPersister
 	private final FetchStyle[] subclassPropertyFetchStyleClosure;
 
 	private final StateManagement stateManagement;
+	@SuppressWarnings("NullAway.Init") // Initialized by postInstantiate().
 	private RowLocator rowLocator;
 
 	@SuppressWarnings("NullAway.Init") // Initialized during mapping model creation.
@@ -2514,6 +2515,8 @@ public abstract class AbstractEntityPersister
 		}
 		findTableMapping( tableName, 0 ).getKeyMapping().forEachKeyColumn(
 				(index, column) -> select.addRestriction( column.getColumnName() ) );
+		// the current row, when the table holds other rows of the instance
+		getRowLocator().applyNullRestrictions( tableName, select::addColumnIsNullRestriction );
 		return select.setCurrentRead( true ).toStatementString();
 	}
 
@@ -3902,6 +3905,9 @@ public abstract class AbstractEntityPersister
 		tableMappings = buildTableMappings( bootEntityDescriptor );
 		filteredAssociationMapping = FilteredAssociationMapping.create( this );
 		tenantIdMapping = TenantIdMappingImpl.create( this );
+		// the coordinators, delegates, and loaders built from here on locate rows by it
+		rowLocator = RowLocator.create( this,
+				restrictions -> stateManagement.contributeRowRestrictions( this, restrictions ) );
 
 		final List<AttributeMapping> insertGeneratedAttributes =
 				hasInsertGeneratedProperties()
@@ -7427,14 +7433,7 @@ public abstract class AbstractEntityPersister
 	@Nonnull
 	@Override
 	public RowLocator getRowLocator() {
-		var locator = rowLocator;
-		if ( locator == null ) {
-			// immutable, and always built the same way, so a race is harmless
-			locator = RowLocator.create( this,
-					restrictions -> stateManagement.contributeRowRestrictions( this, restrictions ) );
-			rowLocator = locator;
-		}
-		return locator;
+		return rowLocator;
 	}
 
 	@Override

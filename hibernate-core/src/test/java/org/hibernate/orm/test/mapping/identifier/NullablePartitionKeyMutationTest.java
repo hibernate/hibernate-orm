@@ -12,6 +12,7 @@ import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.PartitionKey;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.RequiresDialectFeature;
 import org.hibernate.testing.orm.junit.SessionFactory;
@@ -117,6 +118,38 @@ public class NullablePartitionKeyMutationTest {
 			final var crate = session.find( VersionedCrate.class, 1 );
 			assertThat( crate.version ).isEqualTo( 1 );
 			session.remove( crate );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21368")
+	void updateVersionAloneWithPartitionKey(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			session.persist( new VersionedCrate( 1 ) );
+			final var crate = new VersionedCrate( 2 );
+			crate.region = "eu";
+			session.persist( crate );
+		} );
+		final var statements = scope.getCollectingStatementObserver();
+		statements.clear();
+		scope.inTransaction( session -> {
+			final var crate = session.find( VersionedCrate.class, 1 );
+			crate.version = crate.version + 1;
+			final var otherCrate = session.find( VersionedCrate.class, 2 );
+			otherCrate.version = otherCrate.version + 1;
+		} );
+		assertThat( statements.getSqlQueries() )
+				.anyMatch( sql -> sql.startsWith( "update partition_versioned_crate " )
+						&& sql.contains( "region is null" ) )
+				.anyMatch( sql -> sql.startsWith( "update partition_versioned_crate " )
+						&& sql.contains( "region" ) && !sql.contains( "region is null" ) );
+		scope.inTransaction( session -> {
+			final var crate = session.find( VersionedCrate.class, 1 );
+			assertThat( crate.version ).isEqualTo( 1 );
+			session.remove( crate );
+			final var otherCrate = session.find( VersionedCrate.class, 2 );
+			assertThat( otherCrate.version ).isEqualTo( 1 );
+			session.remove( otherCrate );
 		} );
 	}
 

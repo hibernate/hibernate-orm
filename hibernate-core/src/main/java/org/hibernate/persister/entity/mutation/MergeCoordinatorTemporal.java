@@ -54,8 +54,9 @@ public class MergeCoordinatorTemporal extends AbstractTemporalUpdateCoordinator 
 		for ( var column : tableMapping.getKeyMapping().getKeyColumns() ) {
 			select.addRestriction( column.getColumnName() );
 		}
-		return select.addWhereToken( temporalMapping.getEndingColumnMapping().getSelectionExpression() + " is null" )
-				.toStatementString();
+		entityPersister().getRowLocator()
+				.applyNullRestrictions( tableMapping.getTableName(), select::addColumnIsNullRestriction );
+		return select.toStatementString();
 	}
 
 	@Nullable

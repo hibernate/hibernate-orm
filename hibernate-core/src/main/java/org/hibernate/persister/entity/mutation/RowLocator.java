@@ -78,13 +78,16 @@ public final class RowLocator {
 	/// The number of key columns of every table, counting the copies held by auxiliary tables.
 	private final int keyColumnCount;
 	private final RowLocation unknownLocation;
-	private RowLocator upsertLocator;
+	private final RowLocator upsertLocator;
 
+	/// @param upsert whether this is the locator of an upsert,
+	///               which is its own upsert locator
 	private RowLocator(
 			@Nonnull EntityPersister persister,
 			@Nonnull List<KeyRestriction> keyRestrictions,
 			@Nonnull List<NullRestriction> nullRestrictions,
-			@Nonnull Map<String, AuxiliaryTable> auxiliaryTables) {
+			@Nonnull Map<String, AuxiliaryTable> auxiliaryTables,
+			boolean upsert) {
 		this.persister = persister;
 		this.keyRestrictions = keyRestrictions;
 		this.nullRestrictions = nullRestrictions;
@@ -102,6 +105,22 @@ public final class RowLocator {
 		}
 		keyColumnCount = count;
 		unknownLocation = new RowLocation( List.of(), count > 0 );
+		upsertLocator = upsert ? this : createUpsertLocator();
+	}
+
+	@Nonnull
+	private RowLocator createUpsertLocator() {
+		final var primaryKeyRestrictions =
+				new ArrayList<KeyRestriction>( keyRestrictions.size() );
+		for ( var restriction : keyRestrictions ) {
+			if ( restriction.primaryKey() ) {
+				primaryKeyRestrictions.add( restriction );
+			}
+		}
+		return primaryKeyRestrictions.size() == keyRestrictions.size()
+			&& nullRestrictions.isEmpty()
+				? this
+				: new RowLocator( persister, List.copyOf( primaryKeyRestrictions ), List.of(), auxiliaryTables, true );
 	}
 
 	/// Creates the row locator of the given entity, from its partition key,
@@ -125,21 +144,7 @@ public final class RowLocator {
 	/// null, since that is not something a primary key can express.
 	@Nonnull
 	public RowLocator forUpsert() {
-		var locator = upsertLocator;
-		if ( locator == null ) {
-			final var primaryKeyRestrictions = new ArrayList<KeyRestriction>( keyRestrictions.size() );
-			for ( var restriction : keyRestrictions ) {
-				if ( restriction.primaryKey() ) {
-					primaryKeyRestrictions.add( restriction );
-				}
-			}
-			// immutable, and always built the same way, so a race is harmless
-			locator = primaryKeyRestrictions.size() == keyRestrictions.size() && nullRestrictions.isEmpty()
-					? this
-					: new RowLocator( persister, List.copyOf( primaryKeyRestrictions ), List.of(), auxiliaryTables );
-			upsertLocator = locator;
-		}
-		return locator;
+		return upsertLocator;
 	}
 
 	/// Whether a row is located by the values of key columns, so that the
@@ -291,6 +296,24 @@ public final class RowLocator {
 			final var builder = builders.apply( persister.physicalTableNameForMutation( column ) );
 			if ( builder != null ) {
 				TenantIdHelper.applyTenantRestriction( persister, builder );
+			}
+		}
+	}
+
+	/// Restricts a statement which reads, locks, or updates the row of an
+	/// instance in the table with the given name, given only its identifier,
+	/// by the null restrictions of the table, so that it affects the row which
+	/// an update or delete of the instance would. No key column is compared,
+	/// since the state of the instance is unknown, and the tenant is not
+	/// restricted.
+	///
+	/// @param nullRestriction adds a restriction requiring the column with
+	///                        the given name to be null
+	public void applyNullRestrictions(@Nonnull String tableName, @Nonnull Consumer<String> nullRestriction) {
+		for ( int i = 0; i < nullRestrictions.size(); i++ ) {
+			final var restriction = nullRestrictions.get( i );
+			if ( restriction.tableName().equals( tableName ) ) {
+				nullRestriction.accept( restriction.column().getSelectionExpression() );
 			}
 		}
 	}
@@ -519,7 +542,8 @@ public final class RowLocator {
 					persister,
 					List.copyOf( keyRestrictions ),
 					List.copyOf( nullRestrictions ),
-					Map.copyOf( auxiliaryTables )
+					Map.copyOf( auxiliaryTables ),
+					false
 			);
 		}
 	}

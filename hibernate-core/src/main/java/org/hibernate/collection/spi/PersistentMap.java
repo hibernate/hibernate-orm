@@ -20,6 +20,8 @@ import org.hibernate.metamodel.mapping.PluralAttributeMapping;
 import org.hibernate.persister.collection.CollectionPersister;
 import org.hibernate.type.Type;
 
+import jakarta.annotation.Nonnull;
+
 
 /**
  * A persistent wrapper for a {@link java.util.Map}. Underlying collection
@@ -89,10 +91,19 @@ public class PersistentMap<K,E> extends AbstractPersistentCollection<E> implemen
 
 	@Override
 	public void initializeEmptyCollection(CollectionPersister persister) {
-		assert map == null;
+		assert map == null || isInitializing();
 		//noinspection unchecked
 		map = (Map<K,E>) persister.getCollectionSemantics().instantiateRaw( 0, persister );
 		endRead();
+	}
+
+	@Override
+	protected boolean initializeEmptyWhileLoading(@Nonnull CollectionPersister persister) {
+		if ( map == null ) {
+			//noinspection unchecked
+			map = (Map<K,E>) persister.getCollectionSemantics().instantiateRaw( 0, persister );
+		}
+		return true;
 	}
 
 	@Override
@@ -252,7 +263,6 @@ public class PersistentMap<K,E> extends AbstractPersistentCollection<E> implemen
 
 	public void injectLoadedState(PluralAttributeMapping attributeMapping, List<?> loadingState) {
 		assert isInitializing();
-		assert map == null;
 
 		final var collectionDescriptor = attributeMapping.getCollectionDescriptor();
 		final var collectionSemantics = collectionDescriptor.getCollectionSemantics();

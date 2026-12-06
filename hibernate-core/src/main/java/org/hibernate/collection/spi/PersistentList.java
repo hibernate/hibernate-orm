@@ -16,6 +16,8 @@ import org.hibernate.metamodel.mapping.PluralAttributeMapping;
 import org.hibernate.persister.collection.CollectionPersister;
 import org.hibernate.type.Type;
 
+import jakarta.annotation.Nonnull;
+
 /**
  * A persistent wrapper for a {@link java.util.List}. Underlying
  * collection is an {@code ArrayList}.
@@ -82,10 +84,19 @@ public class PersistentList<E> extends AbstractPersistentCollection<E> implement
 	@Override
 	@SuppressWarnings("unchecked")
 	public void initializeEmptyCollection(CollectionPersister persister) {
-		assert list == null;
+		assert list == null || isInitializing();
 		//noinspection unchecked
 		list = (List<E>) persister.getCollectionSemantics().instantiateRaw( 0, persister );
 		endRead();
+	}
+
+	@Override
+	protected boolean initializeEmptyWhileLoading(@Nonnull CollectionPersister persister) {
+		if ( list == null ) {
+			//noinspection unchecked
+			list = (List<E>) persister.getCollectionSemantics().instantiateRaw( 0, persister );
+		}
+		return true;
 	}
 
 	@Override
@@ -128,7 +139,6 @@ public class PersistentList<E> extends AbstractPersistentCollection<E> implement
 	@Override
 	public void injectLoadedState(PluralAttributeMapping attributeMapping, List<?> loadingStateList) {
 		assert isInitializing();
-		assert list == null;
 
 		final var collectionDescriptor = attributeMapping.getCollectionDescriptor();
 		final var collectionSemantics = collectionDescriptor.getCollectionSemantics();

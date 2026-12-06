@@ -17,6 +17,8 @@ import org.hibernate.metamodel.mapping.PluralAttributeMapping;
 import org.hibernate.persister.collection.CollectionPersister;
 import org.hibernate.type.Type;
 
+import jakarta.annotation.Nonnull;
+
 import static java.util.Collections.emptyMap;
 
 /**
@@ -108,7 +110,7 @@ public class PersistentBag<E> extends AbstractPersistentCollection<E> implements
 	}
 
 	public void injectLoadedState(PluralAttributeMapping attributeMapping, List<?> loadingState) {
-		assert collection == null;
+		assert collection == null || isInitializing();
 
 		final var collectionDescriptor = attributeMapping.getCollectionDescriptor();
 		final var collectionSemantics = collectionDescriptor.getCollectionSemantics();
@@ -248,10 +250,19 @@ public class PersistentBag<E> extends AbstractPersistentCollection<E> implements
 
 	@Override
 	public void initializeEmptyCollection(CollectionPersister persister) {
-		assert collection == null;
+		assert collection == null || isInitializing();
 		//noinspection unchecked
 		setCollection( (Collection<E>) persister.getCollectionSemantics().instantiateRaw( 0, persister ) );
 		endRead();
+	}
+
+	@Override
+	protected boolean initializeEmptyWhileLoading(@Nonnull CollectionPersister persister) {
+		if ( collection == null ) {
+			//noinspection unchecked
+			setCollection( (Collection<E>) persister.getCollectionSemantics().instantiateRaw( 0, persister ) );
+		}
+		return true;
 	}
 
 	@Override

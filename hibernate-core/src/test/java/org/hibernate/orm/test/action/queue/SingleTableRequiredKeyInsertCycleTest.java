@@ -3,8 +3,10 @@ package org.hibernate.orm.test.action.queue;
 import java.util.UUID;
 
 import org.hibernate.action.queue.internal.constraint.ForeignKey;
+import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.JiraKey;
+import org.hibernate.testing.orm.junit.RequiresDialectFeature;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.junit.jupiter.api.AfterEach;
@@ -61,6 +63,7 @@ public class SingleTableRequiredKeyInsertCycleTest {
 	}
 
 	@Test
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsTableCheck.class)
 	void requiresTheKeyForTheRowsTheCheckCovers(SessionFactoryScope scope) {
 		final var foreignKeys = scope.getSessionFactory().getMappingMetamodel().getConstraintModel()
 				.getOutboundForeignKeysForTable( "check_job" ).stream()

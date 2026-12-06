@@ -65,6 +65,17 @@ class GenericBasicAttributeTest {
 		assertFalse( getMetaModelSourceAsString( Book.class, true ).contains( "rawtypes" ) );
 	}
 
+	@Test
+	@WithClasses({ClassifiedBook.class, org.hibernate.processor.test.data.hhh21293.other.Class.class})
+	void classLiteralCastWorksWithAUserTypeNamedClass() throws Exception {
+		final String source = getMetaModelSourceAsString( ClassifiedBook.class, true );
+		assertTrue( source.contains( "(java.lang.Class<List<String>>) (java.lang.Class<?>) List.class" ), source );
+		final var field = getMetamodelClassFor( ClassifiedBook.class, true ).getDeclaredField( "tags" );
+		final var parameterizedType = assertInstanceOf( ParameterizedType.class, field.getGenericType() );
+		assertEquals( ClassifiedBook.class.getDeclaredField( "tags" ).getGenericType(),
+				parameterizedType.getActualTypeArguments()[1] );
+	}
+
 	private static void assertAttribute(String fieldName, Class<?> expectedRawType, Type expectedValueType)
 			throws NoSuchFieldException {
 		final var field = getMetamodelClassFor( Book.class, true ).getDeclaredField( fieldName );

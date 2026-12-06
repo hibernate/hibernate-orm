@@ -99,7 +99,8 @@ public class DataAnnotationMetaAttribute implements MetaAttribute {
 		}
 		else if ( hasGenericClassLiteral() ) {
 			// a class literal is raw, so cast it to the parameterized type of the attribute
-			return ", (Class<" + parent.importType( typeDeclaration ) + ">) (Class<?>) "
+			final String classType = parent.importType( "java.lang.Class" );
+			return ", (" + classType + "<" + parent.importType( typeDeclaration ) + ">) (" + classType + "<?>) "
 					+ parent.importType( classLiteralType ) + ".class";
 		}
 		else {

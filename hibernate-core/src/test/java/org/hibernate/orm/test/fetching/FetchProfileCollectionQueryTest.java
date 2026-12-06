@@ -12,6 +12,7 @@ import org.hibernate.Hibernate;
 import org.hibernate.dialect.Dialect;
 import org.hibernate.dialect.function.spi.WindowFunctionSupport;
 import org.hibernate.graph.GraphSemantic;
+import org.hibernate.query.IllegalQueryOperationException;
 import org.hibernate.query.internal.SelectionQueryImpl;
 import org.hibernate.query.sqm.sql.internal.StandardSqmTranslator;
 import org.hibernate.query.sqm.sql.spi.SqmTranslationRequest;
@@ -40,6 +41,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import static jakarta.persistence.FetchType.LAZY;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.hibernate.annotations.FetchMode.JOIN;
 import static org.hibernate.annotations.FetchMode.SELECT;
 import static org.hibernate.annotations.FetchMode.SUBSELECT;
@@ -348,16 +350,16 @@ class FetchProfileCollectionQueryTest {
 	}
 
 	@Test
-	void testScrollPaginationFallback(SessionFactoryScope scope) {
+	void testScrollSetOperationWithCollectionProfileIsRejected(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			session.enableFetchProfile( "eager" );
-			try ( var results = session.createQuery(
-					"from Parent p where p.id = 1 union all from Parent p where p.id = 1",
-					Parent.class ).setMaxResults( 1 ).scroll() ) {
-				assertThat( results.next() ).isTrue();
-				assertFetching( results.get(), "eager" );
-				assertThat( results.next() ).isFalse();
-			}
+			var inspector = scope.getCollectingStatementInspector();
+			inspector.clear();
+			var query = session.createQuery(
+					"from Parent p where p.id = 1 union all from Parent p where p.id = 1", Parent.class ).setMaxResults( 1 );
+			assertThat( assertThrows( IllegalQueryOperationException.class, query::scroll ) )
+					.hasMessageContaining( "Cannot stream or scroll a query combining set operations with collection fetches" );
+			inspector.assertExecutedCount( 0 );
 		} );
 	}
 

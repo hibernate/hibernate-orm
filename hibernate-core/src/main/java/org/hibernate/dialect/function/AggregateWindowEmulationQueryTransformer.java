@@ -319,13 +319,7 @@ public class AggregateWindowEmulationQueryTransformer implements QueryTransforme
 						);
 					}
 				}
-				outerQuerySpec.addSortSpecification(
-						new SortSpecification(
-								outerSortExpression,
-								sortSpecification.getSortOrder(),
-								sortSpecification.getNullPrecedence()
-						)
-				);
+				outerQuerySpec.addSortSpecification( sortSpecification.withSortExpression( outerSortExpression ) );
 			}
 			subQuerySpec.getSortSpecifications().clear();
 		}

@@ -268,7 +268,7 @@ public abstract class AbstractDomainPath implements DomainPath {
 		}
 
 		final var sortExpression = applyCollation( expression, collation, creationState );
-		ast.addSortSpecification( new SortSpecification( sortExpression, sortOrder, nullPrecedence ) );
+		ast.addSortSpecification( new SortSpecification( sortExpression, sortOrder, nullPrecedence ).asCollectionOrder() );
 	}
 
 	private static boolean selectClauseDoesNotContainOrderExpression(Expression expression, SelectClause selectClause) {

@@ -149,6 +149,62 @@ Schema, catalog, and audit column names configured by the owning entity's `@Audi
 and `@Audited.CollectionTable` may override the schema and catalog.
 Applications affected by the previous table-name collision must adjust their audit tables and queries to use separate collection audit tables.
 
+[[collection-fetch-streaming]]
+=== Streaming and scrolling with collection fetches
+
+Streaming and scrolling an HQL or Criteria query with collection fetches requires consecutive SQL rows for each logical result.
+Interleaved rows previously produced duplicate entities with incomplete collections.
+Additional tuple selections which varied within an owner could also be silently discarded.
+
+Hibernate now adds owner identifier tie-breakers when the requested ordering is constant for each owner.
+This covers queries without an explicit order, ordering by owner attributes or supported deterministic expressions, and ordering by part of a composite identifier.
+The tie-breakers follow the requested order and precede collection mapping order, so only otherwise tied owners change position.
+Hibernate still processes results incrementally without buffering the complete result.
+The added `ORDER BY` may require a database sort before the first row is returned, increasing latency and database resource use.
+
+Queries throw `IllegalQueryOperationException` if grouping cannot be established without changing the requested ordering.
+For example, `order by p.name, c.name` now throws because it can interleave parents sharing a name.
+Hibernate does not silently insert `p.id` before `c.name`, since that would change the requested ordering.
+Use a complete owner key before collection values:
+
+[source,hql]
+----
+select p from Parent p join fetch p.children c order by p.name, p.id, c.name
+----
+
+Equality restrictions on a complete owner identifier and non-null natural identifiers are recognized.
+Repeated occurrences of the same parameter, as in `where p.id = :id or p.id = :id`, are recognized independently of the bound value.
+Unrelated predicates do not disable validation: ranges and multi-value `in` restrictions still require safe grouping.
+Ordering expressions, including functions and joins reached through a collection, must be constant for an owner until a complete key has been ordered.
+
+Entity-valued ordering such as `order by p` and entity equality restrictions such as `where p = :parent` are recognized.
+Owner-dependent boolean expressions, `case` expressions, casts, supported deterministic functions, and collection counts such as `size(p.children)` may be ordered or selected.
+All conditions and result branches of a `case` expression must be constant for an owner.
+
+Owner attributes and dependent to-one values may be selected alongside the owner.
+A selection such as `select p, c.id` is rejected if the child identifier varies within the owner, even when the owner ordering is correct.
+A leading constructor projection containing a collection fetch is rejected when no synthetic result-row identifier is available, since the scrolling implementation cannot group its rows by an entity key.
+An embeddable selection before the owner is also rejected because its initializer cannot supply that entity key.
+Select the owner before the embeddable value, or use `getResultList()`.
+Scalar selections and constructors using only scalar values may precede the owner.
+
+Streaming and scrolling queries which combine set operations with collection fetches are not supported.
+This includes `union`, `intersect`, and `except`, with or without `all`, even if a particular query has safe ordering.
+Use `getResultList()`, or fetch the collections separately.
+Set operations without collection fetching remain supported for streaming and scrolling.
+
+A selected owner reached through an outer join may be null, including during backward scrolling.
+Values from the preserved side of a right or full join can vary between rows with the same null owner.
+Projections and ordering which can vary within this null-owner group are rejected.
+Right joins remain supported when predicates exclude the unmatched rows, or when the projected values and ordering are constant for each owner.
+For queries without set operations, grouping supplied by Hibernate's pagination and fetch-profile transformations remains supported.
+Unsupported expressions or query shapes are rejected instead of bypassing validation.
+Unknown functions, arbitrary subqueries, formulas, and custom SQL read expressions are not assumed deterministic.
+The exception identifies the offending ordering or projection item and distinguishes a value which may vary within an owner from an expression the check cannot verify.
+Use `getResultList()` when a query cannot be streamed with these guarantees.
+
+Native SQL queries are outside the scope of this validation.
+
 [[timezone-storage-property-access]]
 === Timezone column storage with property access
 

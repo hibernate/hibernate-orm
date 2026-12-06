@@ -189,6 +189,18 @@ public interface SelectionQuery<R> extends TypedQuery<R>, Query<R> {
 	 * <p>
 	 * The client should call {@link Stream#close()} after processing the
 	 * stream so that resources are freed as soon as possible.
+	 * <p>
+	 * When an HQL or criteria query fetches a collection, its SQL results must
+	 * be ordered so that all rows for each returned entity are consecutive.
+	 * Hibernate adds identifier tie-breakers when this preserves the requested
+	 * ordering. An ordering which may interleave owners is rejected, as is a
+	 * projection whose additional values may vary within an owner and be lost.
+	 * Order by the returned entity's complete identifier before collection
+	 * values and select only values constant for each owner, or use
+	 * {@link #getResultList()}.
+	 * Queries combining set operations with collection fetching cannot be
+	 * streamed or scrolled. Use {@link #getResultList()}, or fetch the
+	 * collections separately.
 	 *
 	 * @return The results as a {@link Stream}
 	 *
@@ -209,6 +221,18 @@ public interface SelectionQuery<R> extends TypedQuery<R>, Query<R> {
 	 * <p>
 	 * The client should call {@link Stream#close()} after processing the
 	 * stream so that resources are freed as soon as possible.
+	 * <p>
+	 * When an HQL or criteria query fetches a collection, its SQL results must
+	 * be ordered so that all rows for each returned entity are consecutive.
+	 * Hibernate adds identifier tie-breakers when this preserves the requested
+	 * ordering. An ordering which may interleave owners is rejected, as is a
+	 * projection whose additional values may vary within an owner and be lost.
+	 * Order by the returned entity's complete identifier before collection
+	 * values and select only values constant for each owner, or use
+	 * {@link #getResultList()}.
+	 * Queries combining set operations with collection fetching cannot be
+	 * streamed or scrolled. Use {@link #getResultList()}, or fetch the
+	 * collections separately.
 	 *
 	 * @return The results as a {@link Stream}
 	 *
@@ -304,6 +328,9 @@ public interface SelectionQuery<R> extends TypedQuery<R>, Query<R> {
 	 *          {@link java.sql.ResultSet}s, and so is not very
 	 *          portable between databases.
 	 *
+	 * @apiNote Collection fetching requires rows grouped by the returned entity.
+	 *          See {@link #getResultStream()} for the ordering requirements.
+	 *
 	 * @see #scroll(ScrollMode)
 	 */
 	@Override
@@ -318,6 +345,8 @@ public interface SelectionQuery<R> extends TypedQuery<R>, Query<R> {
 	 * {@link ScrollMode}.
 	 *
 	 * @apiNote Not every JDBC driver supports every {@link ScrollMode}.
+	 *          Collection fetching requires rows grouped by the returned entity.
+	 *          See {@link #getResultStream()} for the ordering requirements.
 	 */
 	@Override
 	@SuppressWarnings("removal")

@@ -1,6 +1,9 @@
 package org.hibernate.orm.test.where.annotations;
 
 import org.hibernate.Hibernate;
+import org.hibernate.annotations.Any;
+import org.hibernate.annotations.AnyDiscriminatorValue;
+import org.hibernate.annotations.AnyKeyJavaClass;
 import org.hibernate.annotations.Filter;
 import org.hibernate.annotations.FilterDef;
 import org.hibernate.testing.orm.junit.DomainModel;
@@ -13,15 +16,18 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 @DomainModel(annotatedClasses = {
 		ToOneLoadByKeyFilterTest.Owner.class,
+		ToOneLoadByKeyFilterTest.AnyOwner.class,
 		ToOneLoadByKeyFilterTest.TargetWithLoadFilter.class,
 		ToOneLoadByKeyFilterTest.TargetWithoutLoadFilter.class
 })
@@ -43,6 +49,14 @@ class ToOneLoadByKeyFilterTest {
 			session.persist( withLoadFilter );
 			session.persist( withoutLoadFilter );
 			session.persist( owner );
+			var firstAnyOwner = new AnyOwner();
+			firstAnyOwner.id = 1L;
+			firstAnyOwner.target = withLoadFilter;
+			var secondAnyOwner = new AnyOwner();
+			secondAnyOwner.id = 2L;
+			secondAnyOwner.target = withoutLoadFilter;
+			session.persist( firstAnyOwner );
+			session.persist( secondAnyOwner );
 		} );
 	}
 
@@ -95,6 +109,32 @@ class ToOneLoadByKeyFilterTest {
 	}
 
 	@ParameterizedTest
+	@CsvSource({ "find,false", "find,true", "fetch,false", "fetch,true" })
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21338")
+	void anyAssociationLoadingIgnoresQueryOnlyFilter(
+			String loading,
+			boolean enableLoadFilter,
+			SessionFactoryScope scope
+	) {
+		scope.inTransaction( session -> {
+			session.enableFilter( "queryOnly" );
+			if ( enableLoadFilter ) {
+				session.enableFilter( "byKey" );
+			}
+			for ( long id = 1; id <= 2; id++ ) {
+				var owner = loading.equals( "find" )
+						? session.find( AnyOwner.class, id )
+						: session.createQuery(
+								"from AnyFilterOwner o left join fetch o.target where o.id = :id",
+								AnyOwner.class
+						).setParameter( "id", id ).getSingleResult();
+				assertThat( owner.target ).isNotNull();
+				assertThat( owner.target.getName() ).isEqualTo( id == 1 ? "with load filter" : "without load filter" );
+			}
+		} );
+	}
+
+	@ParameterizedTest
 	@ValueSource(booleans = { false, true })
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21338")
 	void entityQueriesStillApplyQueryOnlyFilter(boolean enableLoadFilter, SessionFactoryScope scope) {
@@ -115,18 +155,45 @@ class ToOneLoadByKeyFilterTest {
 	@FilterDef(name = "byKey", defaultCondition = "1=1", applyToLoadByKey = true)
 	@Filter(name = "queryOnly")
 	@Filter(name = "byKey")
-	static class TargetWithLoadFilter {
+	static class TargetWithLoadFilter implements NamedTarget {
 		@Id
 		Long id;
 		String name;
+
+		@Override
+		public String getName() {
+			return name;
+		}
 	}
 
 	@Entity(name = "TargetWithoutLoadFilter")
 	@Filter(name = "queryOnly")
-	static class TargetWithoutLoadFilter {
+	static class TargetWithoutLoadFilter implements NamedTarget {
 		@Id
 		Long id;
 		String name;
+
+		@Override
+		public String getName() {
+			return name;
+		}
+	}
+
+	interface NamedTarget {
+		String getName();
+	}
+
+	@Entity(name = "AnyFilterOwner")
+	static class AnyOwner {
+		@Id
+		Long id;
+		@Any(fetch = FetchType.LAZY)
+		@AnyKeyJavaClass(Long.class)
+		@JoinColumn(name = "target_id")
+		@Column(name = "target_type")
+		@AnyDiscriminatorValue(discriminator = "with", entity = TargetWithLoadFilter.class)
+		@AnyDiscriminatorValue(discriminator = "without", entity = TargetWithoutLoadFilter.class)
+		NamedTarget target;
 	}
 
 	@Entity(name = "FilterOwner")

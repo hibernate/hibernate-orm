@@ -1085,9 +1085,7 @@ Filters declared on an entity apply to entity queries, but not to direct fetchin
 on the `@FilterDef`, that should be set to `true` in order to activate the filter with direct fetching.
 ====
 
-The same rule applies to HQL joins and fetch joins of to-one associations: each target-entity filter is applied only if its own `applyToLoadByKey` flag is `true`.
-Declaring another filter with `applyToLoadByKey = true` does not change this rule.
-Filters declared directly on associations have the behavior described above.
+Entity filters on HQL joins and fetch joins of to-one and `@Any` associations also require `applyToLoadByKey = true`.
 
 In the following example, the `activeAccount` filter is not taken into consideration when fetching an entity from the Persistence Context.
 On the other hand, the `minimumAmount` filter is taken into consideration, because its `applyToLoadByKey` flag is set to `true`.

@@ -123,3 +123,8 @@ Rules that override or supplement the XML:
 - Tests which verify dialect-specific features should not use `instanceof` or
   `getClass()` checks. Instead, rely on the `@RequiresDialect` or
   `@RequiresDialectFeature` annotations.
+
+## Starting test databases
+
+- Test databases run on podman or docker. A test database may be started via
+  the `./db.sh` script. Find more information in `README.adoc`.

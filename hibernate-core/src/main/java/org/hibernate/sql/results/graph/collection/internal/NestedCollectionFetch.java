@@ -5,29 +5,18 @@ import java.util.BitSet;
 import java.util.List;
 
 import jakarta.annotation.Nullable;
-import org.hibernate.dialect.function.json.MariaDBJsonArrayAggFunction;
-import org.hibernate.dialect.function.json.MySQLJsonArrayAggFunction;
 import org.hibernate.engine.FetchTiming;
 import org.hibernate.engine.spi.FetchOptions;
-import org.hibernate.engine.spi.SessionFactoryImplementor;
-import org.hibernate.metamodel.mapping.JdbcMappingContainer;
 import org.hibernate.metamodel.mapping.PluralAttributeMapping;
-import org.hibernate.query.sqm.function.FunctionRenderer;
-import org.hibernate.query.sqm.function.SelfRenderingFunctionSqlAstExpression;
-import org.hibernate.query.sqm.function.SelfRenderingOrderedSetAggregateFunctionSqlAstExpression;
 import org.hibernate.spi.NavigablePath;
-import org.hibernate.sql.ast.spi.SqlAstNode;
 import org.hibernate.sql.ast.spi.creation.SqlAstCreationState;
 import org.hibernate.sql.ast.spi.query.expression.Expression;
-import org.hibernate.sql.ast.spi.query.expression.JsonNullBehavior;
-import org.hibernate.sql.ast.spi.query.expression.SelfRenderingExpression;
 import org.hibernate.sql.ast.spi.query.from.SqlAstJoinType;
 import org.hibernate.sql.ast.spi.query.from.TableGroup;
 import org.hibernate.sql.ast.spi.query.select.QuerySpec;
 import org.hibernate.sql.ast.spi.query.select.SelectStatement;
 import org.hibernate.sql.ast.spi.query.select.SortSpecification;
 import org.hibernate.sql.ast.spi.query.select.SqlSelection;
-import org.hibernate.sql.ast.spi.translation.SqlAstTranslator;
 import org.hibernate.sql.results.graph.AssemblerCreationState;
 import org.hibernate.sql.results.graph.DomainResult;
 import org.hibernate.sql.results.graph.DomainResultCreationState;
@@ -38,10 +27,7 @@ import org.hibernate.sql.results.graph.Fetchable;
 import org.hibernate.sql.results.graph.InitializerParent;
 import org.hibernate.sql.results.graph.collection.CollectionInitializer;
 import org.hibernate.sql.results.internal.SqlSelectionImpl;
-import org.hibernate.sql.results.jdbc.internal.JsonArrayResultSet;
-import org.hibernate.sql.spi.SqlAppender;
-import org.hibernate.type.BasicType;
-import org.hibernate.type.SqlTypes;
+import org.hibernate.sql.results.jdbc.spi.NestedRowFormat;
 import org.hibernate.type.descriptor.java.JavaType;
 
 /**
@@ -54,9 +40,9 @@ import org.hibernate.type.descriptor.java.JavaType;
  * The fetches of the elements are created {@linkplain DomainResultCreationState#withSubquery
  * in the scope of the subquery}, just as they would be for the query of a collection loader,
  * and so the select list of the subquery is exactly the list of values the element
- * initializers read. Each element is aggregated as a positional JSON array of these
- * values, which the {@link NestedCollectionInitializer} reads as the rows of a
- * {@link JsonArrayResultSet}.
+ * initializers read. The rows are aggregated in the {@linkplain NestedRowFormat format}
+ * of the dialect, by default a JSON array of positional JSON arrays of these values, which
+ * the {@link NestedCollectionInitializer} reads as the rows of a {@link java.sql.ResultSet}.
  *
  * @author Khurelkhuyag
  *
@@ -66,7 +52,7 @@ public class NestedCollectionFetch extends CollectionFetch {
 	private FetchList fetches;
 	private List<SqlSelection> rowSelections;
 	private SqlSelection aggregateSelection;
-	private boolean counted;
+	private NestedRowFormat.Aggregate aggregate;
 	private @Nullable DomainResult<?> collectionKeyResult;
 
 	/**
@@ -80,22 +66,16 @@ public class NestedCollectionFetch extends CollectionFetch {
 			FetchParent fetchParent,
 			FetchOptions fetchOptions,
 			DomainResultCreationState creationState) {
-		final var creationContext = creationState.getSqlAstCreationState().getCreationContext();
-		if ( !creationContext.getDialect().supportsNestedCollectionFetch()
+		final var format = creationState.getSqlAstCreationState().getCreationContext().getDialect()
+				.getNestedRowFormat();
+		if ( format == null
 				// a collection of the element of a nested collection is fetched by a secondary select
 				|| creationState.isInSubquery()
 				|| !isSupported( fetchedAttribute ) ) {
 			return null;
 		}
-		final var functionRegistry = creationContext.getSqmFunctionRegistry();
-		if ( functionRegistry.findFunctionDescriptor( "json_array" ) instanceof FunctionRenderer jsonArray
-				&& functionRegistry.findFunctionDescriptor( "json_arrayagg" ) instanceof FunctionRenderer jsonArrayAgg ) {
-			final var fetch = new NestedCollectionFetch( fetchedPath, fetchedAttribute, fetchParent, fetchOptions );
-			return fetch.resolve( jsonArray, jsonArrayAgg, creationState ) ? fetch : null;
-		}
-		else {
-			return null;
-		}
+		final var fetch = new NestedCollectionFetch( fetchedPath, fetchedAttribute, fetchParent, fetchOptions );
+		return fetch.resolve( format, creationState ) ? fetch : null;
 	}
 
 	private static boolean isSupported(PluralAttributeMapping attribute) {
@@ -118,10 +98,7 @@ public class NestedCollectionFetch extends CollectionFetch {
 	 * every value they read can be decoded from JSON, the aggregate in the outer
 	 * query.
 	 */
-	private boolean resolve(
-			FunctionRenderer jsonArray,
-			FunctionRenderer jsonArrayAgg,
-			DomainResultCreationState creationState) {
+	private boolean resolve(NestedRowFormat format, DomainResultCreationState creationState) {
 		final var fetchedPath = getNavigablePath();
 		final var fetchedAttribute = getFetchedMapping();
 		final var sqlAstCreationState = creationState.getSqlAstCreationState();
@@ -153,43 +130,29 @@ public class NestedCollectionFetch extends CollectionFetch {
 		} );
 
 		rowSelections = subquery.getSelectClause().getSqlSelections();
-		if ( !isSupported( rowSelections ) ) {
+		if ( !isSupported( rowSelections, format ) ) {
 			return false;
 		}
 
 		// a virtual selection reads a value already in the row
-		final List<SqlAstNode> row = new ArrayList<>( rowSelections.size() + 1 );
+		final List<Expression> row = new ArrayList<>( rowSelections.size() );
 		for ( var selection : rowSelections ) {
 			if ( !selection.isVirtual() ) {
 				row.add( selection.getExpression() );
 			}
 		}
-		row.add( JsonNullBehavior.NULL );
+		aggregate = format.aggregate( row, orderBy, sqlAstCreationState );
+		if ( aggregate == null ) {
+			return false;
+		}
 
-		final BasicType<String> jsonType =
-				typeConfiguration.getBasicTypeRegistry().resolve( String.class, SqlTypes.JSON );
-		final var aggregate = new SelfRenderingOrderedSetAggregateFunctionSqlAstExpression<>(
-				"json_arrayagg",
-				jsonArrayAgg,
-				List.of( new SelfRenderingFunctionSqlAstExpression<>( "json_array", jsonArray, row, jsonType, jsonType ) ),
-				null,
-				orderBy,
-				jsonType,
-				// read the aggregated value as text
-				typeConfiguration.getBasicTypeForJavaType( String.class )
-		);
-
-		// group_concat silently truncates its result to group_concat_max_len,
-		// the number of rows is aggregated too, so that a truncation is detected
-		counted = jsonArrayAgg instanceof MySQLJsonArrayAggFunction
-				|| jsonArrayAgg instanceof MariaDBJsonArrayAggFunction;
 		final var aggregateQuery = new QuerySpec( false, 1 );
 		for ( var root : subquery.getFromClause().getRoots() ) {
 			aggregateQuery.getFromClause().addRoot( root );
 		}
 		aggregateQuery.applyPredicate( subquery.getWhereClauseRestrictions() );
-		aggregateQuery.getSelectClause()
-				.addSqlSelection( new SqlSelectionImpl( 0, counted ? new Counted( aggregate ) : aggregate ) );
+		final var aggregateExpression = aggregate.expression();
+		aggregateQuery.getSelectClause().addSqlSelection( new SqlSelectionImpl( 0, aggregateExpression ) );
 
 		final var keyDescriptor = fetchedAttribute.getKeyDescriptor();
 		collectionKeyResult = keyDescriptor.getTargetPart().isEntityIdentifierMapping()
@@ -197,7 +160,7 @@ public class NestedCollectionFetch extends CollectionFetch {
 				: keyDescriptor.createTargetDomainResult( fetchedPath, ownerTableGroup, getFetchParent(), creationState );
 		aggregateSelection = sqlAstCreationState.getSqlExpressionResolver().resolveSqlSelection(
 				new SelectStatement( aggregateQuery ),
-				typeConfiguration.getJavaTypeRegistry().resolveDescriptor( String.class ),
+				aggregateExpression.getExpressionType().getSingleJdbcMapping().getJavaTypeDescriptor(),
 				getFetchParent(),
 				typeConfiguration
 		);
@@ -209,35 +172,17 @@ public class NestedCollectionFetch extends CollectionFetch {
 	 * value is read from the row is left to its {@link SqlSelection#getJdbcValueExtractor()
 	 * extractor}, as usual.
 	 */
-	private static boolean isSupported(List<SqlSelection> selections) {
+	private static boolean isSupported(List<SqlSelection> selections, NestedRowFormat format) {
 		for ( var selection : selections ) {
 			final var expressionType = selection.getExpressionType();
 			if ( expressionType == null
 					|| expressionType.getJdbcTypeCount() != 1
-					|| !JsonArrayResultSet.supportsSqlType(
+					|| !format.supportsSqlType(
 							expressionType.getSingleJdbcMapping().getJdbcType().getDefaultSqlTypeCode() ) ) {
 				return false;
 			}
 		}
 		return true;
-	}
-
-	/**
-	 * Renders {@code concat('[',count(*),',',aggregate,']')}, that is, {@code [2,[[1,"a"],[2,"b"]]]},
-	 * which is null for an empty collection.
-	 */
-	private record Counted(Expression aggregate) implements SelfRenderingExpression {
-		@Override
-		public void renderToSql(SqlAppender sqlAppender, SqlAstTranslator<?> walker, SessionFactoryImplementor sf) {
-			sqlAppender.appendSql( "concat('[',count(*),','," );
-			aggregate.accept( walker );
-			sqlAppender.appendSql( ",']')" );
-		}
-
-		@Override
-		public JdbcMappingContainer getExpressionType() {
-			return aggregate.getExpressionType();
-		}
 	}
 
 	private static List<SortSpecification> orderBy(
@@ -294,7 +239,7 @@ public class NestedCollectionFetch extends CollectionFetch {
 				parent,
 				collectionKeyResult,
 				aggregateSelection,
-				counted,
+				aggregate,
 				rowSelections,
 				fetches.get( attribute.getElementDescriptor() ),
 				indexDescriptor == null ? null : fetches.get( indexDescriptor ),

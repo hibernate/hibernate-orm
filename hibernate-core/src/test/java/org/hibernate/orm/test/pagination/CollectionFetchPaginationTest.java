@@ -267,6 +267,45 @@ public class CollectionFetchPaginationTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21372")
+	void fetchJoinWithQueryOptionsReplacingLimitClause(SessionFactoryScope scope) {
+		scope.inTransaction( s -> {
+			// just as without the fetch join, a limit set via the query options
+			// replaces the offset and limit written in the query
+			final List<Book> books = s.createSelectionQuery(
+					"from Book b left join fetch b.authors order by b.isbn limit 1 offset 3",
+					Book.class
+			).setFirstResult( 1 ).setMaxResults( 2 ).list();
+
+			assertEquals( List.of( "isbn-1", "isbn-2" ), books.stream().map( Book::getIsbn ).toList() );
+			assertEquals( 3, books.get( 0 ).getAuthors().size() );
+			assertEquals( 3, books.get( 1 ).getAuthors().size() );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21372")
+	void fetchJoinWithPositionalEntityOrderBy(SessionFactoryScope scope) {
+		final CollectingStatementObserver sql = scope.getCollectingStatementObserver();
+		scope.inTransaction( s -> {
+			sql.clear();
+
+			final List<Book> books = s.createSelectionQuery(
+					"select b from Book b join fetch b.authors order by 1 desc",
+					Book.class
+			).setFirstResult( 1 ).setMaxResults( 2 ).list();
+
+			// the derived table must be ordered before it is limited
+			assertEquals( List.of( "isbn-3", "isbn-2" ), books.stream().map( Book::getIsbn ).toList() );
+			assertEquals( 3, books.get( 0 ).getAuthors().size() );
+			assertEquals( 3, books.get( 1 ).getAuthors().size() );
+
+			assertEquals( 1, sql.getSqlQueries().size() );
+			assertTrue( sql.getSqlQueries().get( 0 ).toLowerCase().contains( "from (select" ) );
+		} );
+	}
+
+	@Test
 	void entityGraphWithCollectionFetchAndMaxResults(SessionFactoryScope scope) {
 		final CollectingStatementObserver sql = scope.getCollectingStatementObserver();
 		scope.inTransaction( s -> {

@@ -27,6 +27,7 @@ import static org.hibernate.processor.util.Constants.MAPPED_SUPERCLASS;
 import static org.hibernate.processor.util.TypeUtils.getTargetEntity;
 import static org.hibernate.processor.util.TypeUtils.hasAnnotation;
 import static org.hibernate.processor.util.TypeUtils.isPluralAttribute;
+import static org.hibernate.processor.util.TypeUtils.extractClosestRealTypeAsString;
 import static org.hibernate.processor.util.TypeUtils.isPropertyGetter;
 import static org.hibernate.processor.util.TypeUtils.toArrayTypeString;
 import static org.hibernate.processor.util.TypeUtils.toPrimitiveTypeString;
@@ -110,7 +111,9 @@ public class DataMetaAttributeGenerationVisitor extends SimpleTypeVisitor8<DataA
 							type,
 							path
 					)
-					: dataAttribute( element, declaredType, type, type );
+					// keep the type arguments in the declaration, the class literal is necessarily raw
+					: dataAttribute( element, declaredType,
+							extractClosestRealTypeAsString( declaredType, context ), type );
 		}
 	}
 

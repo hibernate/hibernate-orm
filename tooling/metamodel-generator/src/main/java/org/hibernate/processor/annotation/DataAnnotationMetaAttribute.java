@@ -64,6 +64,9 @@ public class DataAnnotationMetaAttribute implements MetaAttribute {
 				.append("#")
 				.append(memberName)
 				.append( "}\n **/\n" )
+				.append( hasGenericClassLiteral()
+						? "@" + parent.importType( "java.lang.SuppressWarnings" ) + "(\"unchecked\")\n"
+						: "" )
 				.append( "public static final " )
 				.append( importedMetaType )
 				.append( typeArguments( className ) )
@@ -93,9 +96,25 @@ public class DataAnnotationMetaAttribute implements MetaAttribute {
 	}
 
 	private String classLiteralArgument() {
-		return classLiteralType == null
-				? ""
-				: ", " + parent.importType( classLiteralType ) + ".class";
+		if ( classLiteralType == null ) {
+			return "";
+		}
+		else if ( hasGenericClassLiteral() ) {
+			// a class literal is raw, so cast it to the parameterized type of the attribute
+			final String classType = parent.importType( "java.lang.Class" );
+			return ", (" + classType + "<" + parent.importType( typeDeclaration ) + ">) (" + classType + "<?>) "
+					+ parent.importType( classLiteralType ) + ".class";
+		}
+		else {
+			return ", " + parent.importType( classLiteralType ) + ".class";
+		}
+	}
+
+	/**
+	 * Is the attribute type parameterized, so that its class literal needs an unchecked cast?
+	 */
+	private boolean hasGenericClassLiteral() {
+		return classLiteralType != null && typeDeclaration.indexOf( '<' ) >= 0;
 	}
 
 	@Override

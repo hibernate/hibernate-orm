@@ -2370,7 +2370,8 @@ public class ToOneAttributeMapping
 							embeddablePathSb != null
 									? embeddablePathSb.append( getAttributeName() ).toString()
 									: getAttributeName();
-					if ( pathName.equals( indexPropertyName ) ) {
+					if ( pathName.equals( indexPropertyName )
+							&& ( requestedJoinType == null || joinType == SqlAstJoinType.LEFT ) ) {
 						final var indexTableGroup = pluralTableGroup.getIndexTableGroup();
 						// If this is the map key property, we can reuse the index table group
 						initializeIfNeeded( lhs, requestedJoinType, indexTableGroup );

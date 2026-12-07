@@ -1,0 +1,170 @@
+package org.hibernate.orm.test.query.hql;
+
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.JoinTable;
+import jakarta.persistence.ManyToMany;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.MapKey;
+import jakarta.persistence.OneToMany;
+import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.JiraKey;
+import org.hibernate.testing.orm.junit.SessionFactory;
+import org.hibernate.testing.orm.junit.SessionFactoryScope;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import java.util.HashMap;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
+
+@DomainModel(annotatedClasses = {
+		DerivedMapKeyJoinTest.Warehouse.class,
+		DerivedMapKeyJoinTest.StockItem.class,
+		DerivedMapKeyJoinTest.Product.class
+})
+@SessionFactory
+@JiraKey("HHH-21381")
+class DerivedMapKeyJoinTest {
+	@BeforeEach
+	void setUp(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			var product = new Product();
+			product.id = 1;
+			product.name = "Keyboard";
+			var stock = new StockItem();
+			stock.id = 3;
+			stock.product = product;
+			var itemWithNullKey = new StockItem();
+			itemWithNullKey.id = 2;
+			var warehouse = new Warehouse();
+			warehouse.id = 4;
+			warehouse.manyToManyItems.put( product, stock );
+			warehouse.oneToManyItems.put( product, stock );
+			warehouse.manyToManyItems.put( null, itemWithNullKey );
+			warehouse.oneToManyItems.put( null, itemWithNullKey );
+			session.persist( product );
+			session.persist( stock );
+			session.persist( itemWithNullKey );
+			session.persist( warehouse );
+
+			var emptyWarehouse = new Warehouse();
+			emptyWarehouse.id = 5;
+			session.persist( emptyWarehouse );
+		} );
+	}
+
+	@AfterEach
+	void tearDown(SessionFactoryScope scope) {
+		scope.dropData();
+	}
+
+	@ParameterizedTest
+	@CsvSource({
+			"left, manyToManyItems",
+			"left, oneToManyItems",
+			"right, manyToManyItems",
+			"right, oneToManyItems"
+	})
+	void innerJoinToDerivedMapKeyExcludesNullKeysAfterOuterMapJoin(
+			String outerJoinType,
+			String collectionAttribute,
+			SessionFactoryScope scope
+	) {
+		scope.inTransaction( session ->
+				assertThat( session.createQuery(
+						"select w.id, s.id, p.id, key(s).name from Warehouse w " + outerJoinType + " join w."
+						+ collectionAttribute + " s join s.product p",
+						Object[].class
+				).getResultList() )
+						.extracting( row -> row[0], row -> row[1], row -> row[2], row -> row[3] )
+						.containsExactly( tuple( 4, 3, 1, "Keyboard" ) ) );
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "manyToManyItems", "oneToManyItems" })
+	void leftJoinToDerivedMapKeyPreservesNullKeysAndEmptyOwners(
+			String collectionAttribute,
+			SessionFactoryScope scope
+	) {
+		scope.inTransaction( session ->
+				assertThat( session.createQuery(
+						"select w.id, s.id, p.id, p.name from Warehouse w left join w."
+						+ collectionAttribute + " s left join s.product p",
+						Object[].class
+				).getResultList() )
+						.extracting( row -> row[0], row -> row[1], row -> row[2], row -> row[3] )
+						.containsExactlyInAnyOrder(
+								tuple( 4, 3, 1, "Keyboard" ),
+								tuple( 4, 2, null, null ),
+								tuple( 5, null, null, null )
+						) );
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "manyToManyItems", "oneToManyItems" })
+	void innerJoinToDerivedMapKeyExcludesUnmatchedOwnersAfterInterveningRightJoin(
+			String collectionAttribute,
+			SessionFactoryScope scope
+	) {
+		scope.inTransaction( session -> {
+			assertThat( session.createQuery(
+					"select x.id from Warehouse w left join w." + collectionAttribute
+					+ " s right join Warehouse x on x.id = w.id and w.id = 4 where w.id is null",
+					Integer.class
+			).getResultList() ).containsExactly( 5 );
+			assertThat( session.createQuery(
+					"select x.id from Warehouse w left join w." + collectionAttribute
+					+ " s right join Warehouse x on x.id = w.id and w.id = 4"
+					+ " join s.product p where w.id is null",
+					Integer.class
+			).getResultList() ).isEmpty();
+			assertThat( session.createQuery(
+					"select x.id, s.id, p.id from Warehouse w left join w." + collectionAttribute
+					+ " s right join Warehouse x on x.id = w.id and w.id = 4 join s.product p",
+					Object[].class
+			).getResultList() )
+					.extracting( row -> row[0], row -> row[1], row -> row[2] )
+					.containsExactly( tuple( 4, 3, 1 ) );
+		} );
+	}
+
+	@Entity(name = "Warehouse")
+	static class Warehouse {
+		@Id
+		Integer id;
+
+		@ManyToMany
+		@JoinTable(name = "warehouse_derived_stock")
+		@MapKey(name = "product")
+		Map<Product, StockItem> manyToManyItems = new HashMap<>();
+
+		@OneToMany
+		@JoinColumn(name = "derived_warehouse_id")
+		@MapKey(name = "product")
+		Map<Product, StockItem> oneToManyItems = new HashMap<>();
+	}
+
+	@Entity(name = "StockItem")
+	static class StockItem {
+		@Id
+		Integer id;
+
+		@ManyToOne
+		@JoinColumn(name = "derived_product_id")
+		Product product;
+	}
+
+	@Entity(name = "Product")
+	static class Product {
+		@Id
+		Integer id;
+		String name;
+	}
+}

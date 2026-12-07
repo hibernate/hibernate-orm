@@ -147,6 +147,14 @@ In particular, an alias declared by `join parent.children child` refers to an in
 so `size(child)` is invalid. Use `size(parent.children)` for the collection's cardinality,
 or `count(child)` to count the joined rows after applying the query's restrictions.
 
+[[entity-keyed-map-outer-joins]]
+=== Inner joins to derived map-key associations
+
+For maps whose keys are derived from entity associations using `@MapKey`, explicit inner joins to
+the key association now exclude rows with a null association, including rows null-extended by preceding outer joins.
+Previously, reuse of the map-key SQL join could incorrectly preserve these rows.
+Use a left join to the key association when these rows should be preserved.
+
 [[collection-audit-tables]]
 === Audit tables for element collections and join tables
 

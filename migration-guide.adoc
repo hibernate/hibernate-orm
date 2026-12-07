@@ -107,42 +107,13 @@ Applications affected by the previous table-name collision must adjust their aud
 [[collection-fetch-streaming]]
 === Streaming and scrolling with collection fetches
 
-HQL and Criteria queries which join-fetch collections now use a materialized result list when incremental processing cannot preserve the query results.
+HQL and Criteria queries which join fetch collections now use a materialized result list when incremental processing cannot preserve the query results.
 This includes collection fetching introduced by entity graphs and fetch profiles.
 Previously, interleaved SQL rows could produce duplicate entities with incomplete collections, and tuple selections could be silently discarded.
 The fallback is equivalent to `getResultList().stream()` for streaming, or scrolling over that list.
-It preserves list ordering, duplicate handling, and pagination, but loads the entire result list before returning, even if only part of the stream is consumed.
+It preserves list ordering, duplicate handling, and pagination, but loads the entire result list into memory before returning, even if only part of the stream is consumed.
 
-Incremental collection fetching uses these rules:
-
-. Result-level `union`, `intersect`, and `except`, including `all`, require the list fallback.
-. When Hibernate transforms a query to identify each logical result row and group its fetched rows by a synthetic row number, tuple results and their ordering remain supported incrementally.
-. Otherwise, exactly one entity must be selected directly, without additional selections or constructor projections. It may be a root or a joined entity, and must be returned as an entity instance. Wrapping it in `Object[]` or `Tuple`, or applying a `TupleTransformer`, requires the list fallback.
-. Before the complete selected entity identifier in `order by`, only the entity itself, ordinary mapped attributes, paths through embedded attributes or inner/left to-one joins without additional `on`/`with` conditions, and supported deterministic scalar expressions over these values, literals, and parameters are supported.
-Other ordering expressions must follow the complete identifier explicitly written in the query.
-This includes plural-join values, unrelated roots, paths through right/full or additionally restricted joins, subqueries, aggregates, window functions, unrecognized functions, formulas, and custom SQL read expressions.
-. For a qualifying query, Hibernate appends any missing identifier columns after the explicit ordering. Collection mapping order comes last.
-
-Identifier restrictions in `where`, natural identifiers, and equivalent foreign keys do not replace explicit identifier ordering before other expressions.
-Every component of a composite identifier is required.
-Right and full joins are allowed; ordering by their values requires the selected entity identifier first.
-Supported scalar expressions include arithmetic, comparisons, boolean predicates, `case`, casts, and standard functions such as `lower`, `upper`, `length`, and `coalesce`.
-
-For example, `order by p.name` is made safe by appending `p.id`, while `order by p.name, c.name` uses the list fallback.
-To preserve incremental processing when ordering collection elements, write:
-
-[source,hql]
-----
-select p from Parent p join fetch p.children c order by p.name, p.id, c.name
-----
-
-The added ordering might require a database sort before the first row is returned.
-A `ResultListTransformer` also requires materialization for queries which join-fetch collections.
-The fallback preserves the list query's duplicate handling, including duplicate wrapped rows that older scrolling code discarded.
-Pagination of these results counts result rows, and may require fetching the collections before applying the offset and maximum in memory.
-The existing `hibernate.query.fail_on_pagination_over_collection_fetch` setting still applies; the `org.hibernate.limitInMemory` query hint explicitly permits in-memory pagination.
-Queries fetching only to-one associations are unaffected, and native SQL queries are outside this validation.
-See the `SelectionQuery.getResultStream()` Javadoc for the rules and memory implications.
+The Javadoc for `SelectionQuery.getResultStream()` specifies which queries with join fetched collections can be processed incrementally without this materialization fallback.
 
 [[timezone-storage-property-access]]
 === Timezone column storage with property access

@@ -362,21 +362,17 @@ include::{example-dir-query}/HQLTest.java[tags=hql-api-scroll-example]
 
 [NOTE]
 ====
-Collection fetching requires consecutive SQL rows for each logical result.
-Hibernate appends identifier ordering when this preserves the requested order.
-For ordering by collection elements, explicitly order by the selected entity's complete identifier first.
-If the query does not meet the incremental processing rules documented by
-link:{doc-javadoc-url}org/hibernate/query/SelectionQuery.html#getResultStream()[`SelectionQuery.getResultStream()`],
-Hibernate materializes the complete result list before streaming or scrolling it.
-The fallback preserves the list query results but uses memory for the entire result list.
-See <<fetching-query-limitations>> for other loading consequences.
+A query result containing fetched collections is only streamable if the elements of each collection occur in consecutive rows of the SQL result set.
+Therefore, the query must satisfy the incremental processing rules documented by
+link:{doc-javadoc-url}org/hibernate/query/SelectionQuery.html#getResultStream()[`SelectionQuery.getResultStream()`].
+If those rules are not satisfied, Hibernate materializes the complete result list into memory before returning the stream or scrollable result.
 ====
 
 [[jpql-api-stream]]
 ==== Streamed result sets
 
-`getResultStream()` normally exposes query results as a stream backed by JDBC resources.
-Collection-fetch queries which cannot be processed incrementally fall back to `getResultList().stream()` behavior, as described above.
+`getResultStream()` usually exposes query results as a stream backed by open JDBC resources.
+Queries with fetched collections that cannot be processed incrementally fall back to the behavior of `getResultList().stream()`, as described above.
 
 [IMPORTANT]
 ====

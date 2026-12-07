@@ -14,7 +14,6 @@ import jakarta.persistence.PessimisticLockScope;
 import jakarta.persistence.QueryFlushMode;
 import jakarta.persistence.TemporalType;
 import jakarta.persistence.Timeout;
-import jakarta.persistence.Tuple;
 import jakarta.persistence.TypedQuery;
 import jakarta.persistence.criteria.CriteriaQuery;
 import jakarta.persistence.criteria.CriteriaSelect;
@@ -191,54 +190,37 @@ public interface SelectionQuery<R> extends TypedQuery<R>, Query<R> {
 	 * The client should call {@link Stream#close()} after processing the
 	 * stream so that resources are freed as soon as possible.
 	 * <p>
-	 * An HQL or criteria query which join-fetches a collection is processed
-	 * incrementally only when all of the following rules are satisfied:
+	 * A query which fetches a collection can be processed incrementally
+	 * only when all of the following rules are satisfied:
 	 * <ol>
-	 * <li>The result query does not use {@code union}, {@code intersect}, or
-	 *     {@code except}, including their {@code all} variants.</li>
-	 * <li>Exactly one entity is selected directly, without additional selections
-	 *     or a constructor projection. The selected entity may be a root or a
-	 *     joined entity, and must be returned as an entity instance. Wrapping it
-	 *     in {@code Object[]} or {@link Tuple}, or applying a
-	 *     {@link TupleTransformer}, requires the list fallback.</li>
-	 * <li>Before the complete selected entity identifier in {@code order by},
-	 *     each item must be the entity itself, an ordinary mapped attribute, a path
-	 *     through embedded attributes or inner/left to-one joins without an
-	 *     additional {@code on}/{@code with} condition, or a supported
-	 *     deterministic scalar expression over such values, literals, and
-	 *     parameters. Other expressions must follow the complete identifier,
-	 *     explicitly ordered in the query. These include collection elements,
-	 *     unrelated roots, paths through right/full or additionally restricted
-	 *     joins, subqueries, aggregates, window functions, unrecognized functions,
-	 *     formulas, and custom SQL read expressions.</li>
+	 * <li>The result query does not use {@code union}, {@code intersect},
+	 *     or {@code except}.
+	 * <li>The {@code select} list must contain exactly one entity, without
+	 *     additional selections or constructor projection. The selected
+	 *     entity may be a root or a joined entity.
+	 * <li>The {@code order by} criteria must follow a constrained format.
+	 *     Before the complete selected entity identifier, each item must
+	 *     be the entity itself, an ordinary mapped attribute, a path
+	 *     through embedded attributes or inner/left to-one joins without
+	 *     an additional {@code on} condition, or a supported deterministic
+	 *     scalar expression over such values, literals, and parameters.
+	 *     Next, every identifier attribute of the entity must be listed.
+	 *     Any other ordering expression must come after the complete
+	 *     identifier. Missing identifier columns are automatically appended
+	 *     to the end of the {@code order by} list. Thus,
+	 *     {@code order by p.name, p.id, c.name} is accepted;
+	 *     {@code order by p.name} is accepted as a shorthand for
+	 *     {@code order by p.name, p.id};
+	 *     but {@code order by p.name, c.name} is rejected when {@code c}
+	 *     is a collection element.
+	 * <li>The query must be executed without a {@link ResultListTransformer}
+	 *     and, usually, without a {@link TupleTransformer} or result type
+	 *     constructor used to package the query results.
 	 * </ol>
-	 * Supported scalar expressions include arithmetic, comparisons, boolean
-	 * predicates, {@code case}, casts, and standard functions such as
-	 * {@code lower}, {@code upper}, {@code length}, and {@code coalesce}.
-	 * Identifier restrictions in {@code where}, natural identifiers, and
-	 * equivalent foreign keys do not replace the identifier ordering requirement.
-	 * Every component of a composite identifier is required.
 	 * <p>
-	 * For a qualifying query, Hibernate appends any missing identifier columns
-	 * after the explicit ordering, with collection mapping order last. Thus,
-	 * {@code order by p.name} qualifies, as does
-	 * {@code order by p.name, p.id, c.name}, but
-	 * {@code order by p.name, c.name} does not when {@code c} is a collection element.
-	 * The database might need to sort the results before returning the first row.
-	 * <p>
-	 * These rules also apply to collection join-fetching introduced by an entity
-	 * graph or fetch profile. Rules 2 and 3 do not apply when Hibernate transforms
-	 * the query to identify each logical result row and group its fetched rows
-	 * using a synthetic row number; this preserves tuple results and their ordering.
-	 * Queries fetching only to-one associations are unaffected.
-	 * <p>
-	 * If these requirements are not met, Hibernate materializes the complete
-	 * result list before returning the stream, effectively using
-	 * {@code getResultList().stream()}. This preserves the list query's results,
-	 * ordering, and pagination, but requires memory for the entire result list,
-	 * even if the stream is only partially consumed. For collection-fetch queries,
-	 * a {@link ResultListTransformer} also requires materialization of the list.
-	 * Native SQL queries are outside the scope of this validation.
+	 * If these requirements are not met, the complete result list is
+	 * materialized into memory before the stream is returned, which is
+	 * equivalent to calling {@code getResultList().stream()}.
 	 *
 	 * @return The results as a {@link Stream}
 	 *
@@ -261,7 +243,7 @@ public interface SelectionQuery<R> extends TypedQuery<R>, Query<R> {
 	 * stream so that resources are freed as soon as possible.
 	 * <p>
 	 * Collection fetching follows the incremental processing rules and
-	 * materialized-list fallback documented by {@link #getResultStream()}.
+	 * materialization fallback documented by {@link #getResultStream()}.
 	 *
 	 * @return The results as a {@link Stream}
 	 *
@@ -351,14 +333,14 @@ public interface SelectionQuery<R> extends TypedQuery<R>, Query<R> {
 	 * to the query results, with capabilities determined by the
 	 * {@linkplain org.hibernate.dialect.Dialect#defaultScrollMode
 	 * default scroll mode of the SQL dialect}.
+	 * <p>
+	 * Collection fetching follows the incremental processing rules and
+	 * materialization fallback documented by {@link #getResultStream()}.
 	 *
 	 * @apiNote The exact behavior of this method depends somewhat
 	 *          on the level of JDBC driver support for scrollable
 	 *          {@link java.sql.ResultSet}s, and so is not very
 	 *          portable between databases.
-	 *
-	 * @apiNote Collection fetching uses a materialized result list when incremental
-	 *          processing is not possible. See {@link #getResultStream()}.
 	 *
 	 * @see #scroll(ScrollMode)
 	 */
@@ -372,10 +354,11 @@ public interface SelectionQuery<R> extends TypedQuery<R>, Query<R> {
 	 * to the query results. The capabilities of the returned
 	 * {@link ScrollableResults} instance depend on the specified
 	 * {@link ScrollMode}.
+	 * <p>
+	 * Collection fetching follows the incremental processing rules and
+	 * materialization fallback documented by {@link #getResultStream()}.
 	 *
 	 * @apiNote Not every JDBC driver supports every {@link ScrollMode}.
-	 *          Collection fetching uses a materialized result list when incremental
-	 *          processing is not possible. See {@link #getResultStream()}.
 	 */
 	@Override
 	@SuppressWarnings("removal")

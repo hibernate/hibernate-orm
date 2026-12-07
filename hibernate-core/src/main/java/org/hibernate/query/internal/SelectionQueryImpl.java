@@ -1048,6 +1048,13 @@ public class SelectionQueryImpl<R>
 			public QueryOptions getQueryOptions() {
 				return QueryOptions.NONE;
 			}
+
+			@Override
+			@Nullable
+			public Class<?> getResultType() {
+				// The result type of this query is not that of its count query
+				return null;
+			}
 		};
 		final var queryPlan = buildConcreteQueryPlan(
 				getSqmStatement().createCountQuery(),
@@ -1415,11 +1422,6 @@ public class SelectionQueryImpl<R>
 			}
 		};
 		return new DelegatingDomainQueryExecutionContext( this ) {
-			@Override
-			public Class<?> getResultType() {
-				return SelectionQueryImpl.this.getResultType();
-			}
-
 			@Override
 	public QueryOptions getQueryOptions() {
 				return scrollQueryOptions;

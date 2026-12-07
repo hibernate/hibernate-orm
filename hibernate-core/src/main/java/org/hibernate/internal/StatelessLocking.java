@@ -74,11 +74,6 @@ public final class StatelessLocking {
 			public QueryOptions getQueryOptions() {
 				return effectiveQueryOptions;
 			}
-
-			@Override
-			public Class<?> getResultType() {
-				return context.getResultType();
-			}
 		};
 	}
 }

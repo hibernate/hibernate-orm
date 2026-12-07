@@ -29,6 +29,7 @@ import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.graph.GraphSemantic;
 import org.hibernate.graph.spi.RootGraphImplementor;
 import org.hibernate.internal.StatelessLocking;
+import org.hibernate.internal.scrollable.EmptyScrollableResults;
 import org.hibernate.internal.scrollable.ListScrollableResults;
 import org.hibernate.internal.util.OptionsHelper;
 import org.hibernate.internal.util.collections.IdentitySet;
@@ -1018,6 +1019,11 @@ public class SelectionQueryImpl<R>
 	private ScrollableResults<R> doScroll(ScrollMode scrollMode) {
 		final var statement = getSqmStatement();
 		final var queryOptions = getQueryOptions();
+		if ( queryOptions.getEffectiveLimit().getMaxRowsJpa() == 0 ) {
+			// The limit is hidden from the query plan when the query fetches
+			// collections, so a limit of zero results must be recognized here
+			return EmptyScrollableResults.instance();
+		}
 		final boolean hasLimit = hasLimit( statement, queryOptions );
 		final boolean containsCollectionFetches =
 				statement.containsCollectionFetches()

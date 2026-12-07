@@ -46,7 +46,7 @@ public class EmptyScrollableResults<R> implements ScrollableResults<R> {
 
 	@Override
 	public boolean last() {
-		return true;
+		return false;
 	}
 
 	@Override

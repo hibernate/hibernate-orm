@@ -1,4 +1,7 @@
 import org.apache.tools.ant.filters.ReplaceTokens
+import org.hibernate.orm.FileCommandLineArgumentProvider
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 
 plugins {
     id "local.publishing-java-module"
@@ -324,6 +327,44 @@ tasks.register('generateEnversStaticMetamodel', JavaCompile) {
 
     // put static metamodel classes back out to the source tree since they're version controlled.
     destinationDirectory = layout.projectDirectory.dir("src/main/java").asFile
+}
+
+def temporalProcessClasspath = layout.buildDirectory.file( 'tmp/temporal-preservation/runtime-classpath.txt' )
+def writeTemporalPreservationRuntimeClasspath = tasks.register( 'writeTemporalPreservationRuntimeClasspath' ) {
+    inputs.files( sourceSets.test.runtimeClasspath )
+    inputs.property( 'localPathList', provider { sourceSets.test.runtimeClasspath.asPath } )
+    outputs.file( temporalProcessClasspath )
+    outputs.doNotCacheIf( 'Contains local absolute classpath entries' ) { true }
+    dependsOn( sourceSets.test.runtimeClasspath )
+    doLast {
+        def destination = temporalProcessClasspath.get().asFile
+        destination.parentFile.mkdirs()
+        def temporary = Files.createTempFile( destination.parentFile.toPath(), 'classpath-', '.tmp' )
+        try {
+            Files.writeString( temporary, sourceSets.test.runtimeClasspath.asPath )
+            Files.move( temporary, destination.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING )
+        }
+        finally {
+            Files.deleteIfExists( temporary )
+        }
+    }
+}
+
+tasks.named( 'test', Test ) {
+    dependsOn( writeTemporalPreservationRuntimeClasspath )
+    def temporalReports = layout.buildDirectory.dir( 'reports/temporal-preservation/test' )
+    systemProperties.remove( 'hibernate.test.temporal.process.classpath_file' )
+    systemProperties.remove( 'hibernate.test.temporal.process.report_directory' )
+    jvmArgumentProviders.add( new FileCommandLineArgumentProvider(
+            'hibernate.test.temporal.process.classpath_file', temporalProcessClasspath.get(), project
+    ) )
+    jvmArgumentProviders.add( new FileCommandLineArgumentProvider(
+            'hibernate.test.temporal.process.report_directory', temporalReports.get(), project
+    ) )
+    doFirst {
+        project.delete( temporalReports.get().asFile )
+        temporalReports.get().asFile.mkdirs()
+    }
 }
 
 tasks.withType( Test.class ).configureEach { test ->

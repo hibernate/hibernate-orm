@@ -1,15 +1,20 @@
 package org.hibernate.temporal.audit;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
 
 import jakarta.persistence.CollectionTable;
 import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
+import jakarta.persistence.OneToMany;
 import org.hibernate.annotations.Audited;
 import org.hibernate.mapping.Column;
+import org.hibernate.mapping.Table;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.DomainModelScope;
+import org.hibernate.testing.orm.junit.Jira;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -19,9 +24,41 @@ import static org.junit.jupiter.api.Assertions.assertNotSame;
 
 @DomainModel(annotatedClasses = {
 		AuditCollectionTableMappingTest.Owner.class,
-		AuditCollectionTableMappingTest.PlainOwner.class
+		AuditCollectionTableMappingTest.PlainOwner.class,
+		AuditCollectionTableMappingTest.Department.class,
+		AuditCollectionTableMappingTest.Employee.class
 })
 class AuditCollectionTableMappingTest {
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20698")
+	void namesAuditTableForUnidirectionalOneToManyWithoutJoinColumn(DomainModelScope scope) {
+		assertThat( scope.getDomainModel().collectTableMappings() )
+				.extracting( Table::getName )
+				.contains( "my_custom_employees_audited" );
+		var collection = scope.getDomainModel().getCollectionBinding( Department.class.getName() + ".employees" );
+		assertThat( collection.getAuxiliaryTable() ).isNotNull();
+		assertThat( collection.getAuxiliaryTable().getName() ).isEqualTo( "my_custom_employees_audited" );
+	}
+
+	@Entity(name = "Department")
+	@Audited
+	static class Department {
+		@Id
+		long id;
+		String name;
+		@OneToMany
+		@Audited.CollectionTable(name = "my_custom_employees_audited")
+		List<Employee> employees = new ArrayList<>();
+	}
+
+	@Entity(name = "Employee")
+	@Audited
+	static class Employee {
+		@Id
+		long id;
+		String name;
+	}
+
 	@Test
 	void keepsEntityAuditTableSeparate(DomainModelScope scope) {
 		final var table = scope.getDomainModel()

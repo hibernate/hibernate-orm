@@ -189,6 +189,38 @@ public interface SelectionQuery<R> extends TypedQuery<R>, Query<R> {
 	 * <p>
 	 * The client should call {@link Stream#close()} after processing the
 	 * stream so that resources are freed as soon as possible.
+	 * <p>
+	 * A query which fetches a collection can be processed incrementally
+	 * only when all of the following rules are satisfied:
+	 * <ol>
+	 * <li>The result query does not use {@code union}, {@code intersect},
+	 *     or {@code except}.
+	 * <li>The {@code select} list must contain exactly one entity, without
+	 *     additional selections or constructor projection. The selected
+	 *     entity may be a root or a joined entity.
+	 * <li>The {@code order by} criteria must follow a constrained format.
+	 *     Before the complete selected entity identifier, each item must
+	 *     be the entity itself, an ordinary mapped attribute, a path
+	 *     through embedded attributes or inner/left to-one joins without
+	 *     an additional {@code on} condition, or a supported deterministic
+	 *     scalar expression over such values, literals, and parameters.
+	 *     Next, every identifier attribute of the entity must be listed.
+	 *     Any other ordering expression must come after the complete
+	 *     identifier. Missing identifier columns are automatically appended
+	 *     to the end of the {@code order by} list. Thus,
+	 *     {@code order by p.name, p.id, c.name} is accepted;
+	 *     {@code order by p.name} is accepted as a shorthand for
+	 *     {@code order by p.name, p.id};
+	 *     but {@code order by p.name, c.name} is rejected when {@code c}
+	 *     is a collection element.
+	 * <li>The query must be executed without a {@link ResultListTransformer}
+	 *     and, usually, without a {@link TupleTransformer} or result type
+	 *     constructor used to package the query results.
+	 * </ol>
+	 * <p>
+	 * If these requirements are not met, the complete result list is
+	 * materialized into memory before the stream is returned, which is
+	 * equivalent to calling {@code getResultList().stream()}.
 	 *
 	 * @return The results as a {@link Stream}
 	 *
@@ -209,6 +241,9 @@ public interface SelectionQuery<R> extends TypedQuery<R>, Query<R> {
 	 * <p>
 	 * The client should call {@link Stream#close()} after processing the
 	 * stream so that resources are freed as soon as possible.
+	 * <p>
+	 * Collection fetching follows the incremental processing rules and
+	 * materialization fallback documented by {@link #getResultStream()}.
 	 *
 	 * @return The results as a {@link Stream}
 	 *
@@ -298,6 +333,9 @@ public interface SelectionQuery<R> extends TypedQuery<R>, Query<R> {
 	 * to the query results, with capabilities determined by the
 	 * {@linkplain org.hibernate.dialect.Dialect#defaultScrollMode
 	 * default scroll mode of the SQL dialect}.
+	 * <p>
+	 * Collection fetching follows the incremental processing rules and
+	 * materialization fallback documented by {@link #getResultStream()}.
 	 *
 	 * @apiNote The exact behavior of this method depends somewhat
 	 *          on the level of JDBC driver support for scrollable
@@ -316,6 +354,9 @@ public interface SelectionQuery<R> extends TypedQuery<R>, Query<R> {
 	 * to the query results. The capabilities of the returned
 	 * {@link ScrollableResults} instance depend on the specified
 	 * {@link ScrollMode}.
+	 * <p>
+	 * Collection fetching follows the incremental processing rules and
+	 * materialization fallback documented by {@link #getResultStream()}.
 	 *
 	 * @apiNote Not every JDBC driver supports every {@link ScrollMode}.
 	 */

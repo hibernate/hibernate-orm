@@ -12,6 +12,8 @@ import org.hibernate.Hibernate;
 import org.hibernate.dialect.Dialect;
 import org.hibernate.dialect.function.spi.WindowFunctionSupport;
 import org.hibernate.graph.GraphSemantic;
+import org.hibernate.internal.scrollable.ListScrollableResults;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.query.internal.SelectionQueryImpl;
 import org.hibernate.query.sqm.sql.internal.StandardSqmTranslator;
 import org.hibernate.query.sqm.sql.spi.SqmTranslationRequest;
@@ -348,16 +350,21 @@ class FetchProfileCollectionQueryTest {
 	}
 
 	@Test
-	void testScrollPaginationFallback(SessionFactoryScope scope) {
+	@Jira("https://hibernate.atlassian.net/browse/HHH-16588")
+	void testScrollSetOperationWithCollectionProfileMaterializes(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			session.enableFetchProfile( "eager" );
-			try ( var results = session.createQuery(
-					"from Parent p where p.id = 1 union all from Parent p where p.id = 1",
-					Parent.class ).setMaxResults( 1 ).scroll() ) {
-				assertThat( results.next() ).isTrue();
-				assertFetching( results.get(), "eager" );
-				assertThat( results.next() ).isFalse();
+			var inspector = scope.getCollectingStatementInspector();
+			inspector.clear();
+			var query = session.createQuery(
+					"from Parent p where p.id = 1 union all from Parent p where p.id = 1", Parent.class ).setMaxResults( 1 );
+			try ( var rows = query.scroll() ) {
+				assertThat( rows ).isInstanceOf( ListScrollableResults.class );
+				assertThat( rows.next() ).isTrue();
+				assertFetching( rows.get(), "eager" );
+				assertThat( rows.next() ).isFalse();
 			}
+			inspector.assertExecutedCount( 1 );
 		} );
 	}
 

@@ -10,7 +10,10 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
+import jakarta.persistence.Tuple;
 
+import org.hibernate.Hibernate;
+import org.hibernate.HibernateException;
 import org.hibernate.ScrollMode;
 import org.hibernate.cfg.QuerySettings;
 import org.hibernate.graph.GraphSemantic;
@@ -19,6 +22,7 @@ import org.hibernate.jpa.HibernateHints;
 import org.hibernate.testing.jdbc.CollectingStatementObserver;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.RequiresDialectFeature;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.SessionFactory;
@@ -27,10 +31,13 @@ import org.hibernate.testing.orm.junit.Setting;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -109,6 +116,76 @@ public class CollectionFetchPaginationTest {
 			// limit must be inside a derived table, not on the outer fetch join
 			assertTrue( sql.getSqlQueries().get( 0 ).toLowerCase().contains( "from (select" ) );
 		} );
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = { false, true })
+	@Jira("https://hibernate.atlassian.net/browse/HHH-16588")
+	void implicitRootSelectionWithCollectionFetch(boolean stream, SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			var builder = session.getCriteriaBuilder();
+			var criteria = builder.createQuery( Book.class );
+			var root = criteria.from( Book.class );
+			root.fetch( "authors" );
+			criteria.orderBy( builder.asc( root.get( "isbn" ) ) );
+			var query = session.createSelectionQuery( criteria ).setMaxResults( 1 );
+			var sql = scope.getCollectingStatementObserver();
+			for ( int first = 0; first < 2; first++ ) {
+				session.clear();
+				sql.clear();
+				query.setFirstResult( first );
+				try ( var results = stream ? query.getResultStream() : query.getResultList().stream() ) {
+					var books = results.toList();
+					assertEquals( 1, books.size() );
+					assertEquals( "isbn-" + first, books.get( 0 ).getIsbn() );
+					assertTrue( Hibernate.isInitialized( books.get( 0 ).getAuthors() ) );
+					assertEquals( 3, books.get( 0 ).getAuthors().size() );
+				}
+				assertEquals( 1, sql.getSqlQueries().size() );
+				assertTrue( sql.getSqlQueries().get( 0 ).toLowerCase().contains( "from (select" ) );
+			}
+		} );
+	}
+
+	@ParameterizedTest
+	@ValueSource(classes = { Object[].class, Tuple.class })
+	@Jira("https://hibernate.atlassian.net/browse/HHH-16588")
+	void wrappedFetchPaginationMatchesList(Class<?> resultType, SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			var query = session.createQuery(
+					"select b from Book b join fetch b.authors order by b.isbn",
+					resultType
+			);
+			var sql = scope.getCollectingStatementObserver();
+			for ( int first : new int[] { 0, 1 } ) {
+				for ( int max : new int[] { 1, 2 } ) {
+					query.setFirstResult( first ).setMaxResults( max );
+					session.clear();
+					sql.clear();
+					assertWrappedBooks( query.getResultList(), first, max );
+					assertEquals( 1, sql.getSqlQueries().size() );
+					var listSql = sql.getSqlQueries().get( 0 );
+					assertTrue( listSql.toLowerCase().contains( "from (select" ) );
+					session.clear();
+					sql.clear();
+					try ( var stream = query.getResultStream() ) {
+						assertWrappedBooks( stream.toList(), first, max );
+					}
+					assertEquals( List.of( listSql ), sql.getSqlQueries() );
+				}
+			}
+		} );
+	}
+
+	private static void assertWrappedBooks(List<?> rows, int first, int max) {
+		assertEquals( 3 * max, rows.size() );
+		for ( int i = 0; i < rows.size(); i++ ) {
+			var row = rows.get( i );
+			var book = (Book) (row instanceof Tuple tuple ? tuple.get( 0 ) : ((Object[]) row)[0]);
+			assertEquals( "isbn-" + (first + i / 3), book.getIsbn() );
+			assertTrue( Hibernate.isInitialized( book.getAuthors() ) );
+			assertEquals( 3, book.getAuthors().size() );
+		}
 	}
 
 	@Test
@@ -351,29 +428,29 @@ public class CollectionFetchPaginationTest {
 	}
 
 	@Test
-	void fetchJoinWithCollectionOrderMaxResultsAsStream(SessionFactoryScope scope) {
+	@Jira("https://hibernate.atlassian.net/browse/HHH-16588")
+	void fetchJoinWithCollectionOrderMaxResultsAsStreamMaterializes(SessionFactoryScope scope) {
 		final CollectingStatementObserver sql = scope.getCollectingStatementObserver();
 		scope.inTransaction( s -> {
 			sql.clear();
-
-			final List<Book> books;
-			try ( var stream = s.createSelectionQuery(
+			var query = s.createSelectionQuery(
 					"from Book b left join fetch b.authors a where b.isbn like 'isbn-%' "
-					+ "order by a.name desc, b.title",
+							+ "order by a.name desc, b.title",
 					Book.class
-			).setMaxResults( 2 ).getResultStream() ) {
-				books = stream.distinct().toList();
+			).setMaxResults( 2 );
+			// The fallback honors the same explicit pagination policy as list execution.
+			assertThrows( HibernateException.class, query::getResultList );
+			assertThrows( HibernateException.class, query::getResultStream );
+			try ( var stream = query.setHint( HibernateHints.HINT_LIMIT_IN_MEMORY, true ).getResultStream() ) {
+				var books = stream.toList();
+				assertEquals( 2, books.size() );
+				assertEquals( "isbn-4", books.get( 0 ).getIsbn() );
+				assertEquals( "isbn-3", books.get( 1 ).getIsbn() );
+				for ( var book : books ) {
+					assertEquals( 3, book.getAuthors().size() );
+				}
 			}
-
-			assertEquals( 2, books.size() );
-			assertEquals( "isbn-4", books.get( 0 ).getIsbn() );
-			assertEquals( "isbn-3", books.get( 1 ).getIsbn() );
-			for ( Book b : books ) {
-				assertEquals( 3, b.getAuthors().size() );
-			}
-
-			// the limit can't be applied in this case, because the order by clause is weird
-			assertFalse( sql.getSqlQueries().get( 0 ).toLowerCase().contains( "from (select" ) );
+			assertEquals( 1, sql.getSqlQueries().size() );
 		} );
 	}
 

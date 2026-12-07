@@ -1,5 +1,7 @@
 package org.hibernate.internal.scrollable;
 
+import java.util.Objects;
+
 import org.hibernate.HibernateException;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.sql.results.jdbc.spi.RowProcessingState;
@@ -128,15 +130,11 @@ public class FetchingScrollableResultsImpl<R> extends AbstractScrollableResults<
 				// a change in the key value.  At that point, we are pointed at
 				// the last physical sequential row for the logical row in which
 				// we are interested in processing
-				boolean firstPass = true;
 				final var lastKey = getRowKey();
 				while ( getRowProcessingState().previous() ) {
 					final Object checkKey = getRowKey();
-					if ( firstPass ) {
-						firstPass = false;
+					if ( !Objects.equals( lastKey, checkKey ) ) {
 						keyToRead = checkKey;
-					}
-					if ( !lastKey.equals( checkKey ) ) {
 						break;
 					}
 				}
@@ -146,7 +144,7 @@ public class FetchingScrollableResultsImpl<R> extends AbstractScrollableResults<
 			// row with the key we are interested in loading
 			while ( getRowProcessingState().previous() ) {
 				final var checkKey = getRowKey();
-				if ( !keyToRead.equals( checkKey ) ) {
+				if ( !Objects.equals( keyToRead, checkKey ) ) {
 					break;
 				}
 			}
@@ -317,7 +315,7 @@ public class FetchingScrollableResultsImpl<R> extends AbstractScrollableResults<
 			while ( !resultProcessed ) {
 				if ( rowProcessingState.next() ) {
 					final Object entityKey2 = getRowKey();
-					if ( !entityKey.equals( entityKey2 ) ) {
+					if ( !Objects.equals( entityKey, entityKey2 ) ) {
 						resultProcessed = true;
 						last = false;
 					}

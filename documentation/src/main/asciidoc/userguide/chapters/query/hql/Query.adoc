@@ -348,7 +348,7 @@ Hibernate also releases open result resources at transaction completion, but app
 [[hql-api-scroll]]
 ==== Scrollable result sets
 
-`Query#scroll()` returns a `org.hibernate.ScrollableResults` which wraps an underlying JDBC scrollable `ResultSet`.
+`Query#scroll()` returns a `org.hibernate.ScrollableResults` which normally wraps an underlying JDBC scrollable `ResultSet`.
 Depending on the specified `ScrollMode`, and on the capabilities of the JDBC driver, the `ScrollableResults` may allow navigation of the `ResultSet` in either direction.
 
 [[hql-api-scroll-example]]
@@ -362,13 +362,17 @@ include::{example-dir-query}/HQLTest.java[tags=hql-api-scroll-example]
 
 [NOTE]
 ====
-Avoid collection fetch joins when streaming or scrolling. See <<fetching-query-limitations>> for loading consequences and link:{doc-query-language-url}#explicit-fetch-join[fetch joins] for language restrictions.
+A query result containing fetched collections is only streamable if the elements of each collection occur in consecutive rows of the SQL result set.
+Therefore, the query must satisfy the incremental processing rules documented by
+link:{doc-javadoc-url}org/hibernate/query/SelectionQuery.html#getResultStream()[`SelectionQuery.getResultStream()`].
+If those rules are not satisfied, Hibernate materializes the complete result list into memory before returning the stream or scrollable result.
 ====
 
 [[jpql-api-stream]]
 ==== Streamed result sets
 
-`getResultStream()` exposes query results as a stream backed by JDBC resources.
+`getResultStream()` usually exposes query results as a stream backed by open JDBC resources.
+Queries with fetched collections that cannot be processed incrementally fall back to the behavior of `getResultList().stream()`, as described above.
 
 [IMPORTANT]
 ====

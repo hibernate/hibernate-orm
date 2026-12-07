@@ -2,6 +2,8 @@ package org.hibernate.query.spi;
 
 import java.util.List;
 
+import jakarta.annotation.Nullable;
+
 import org.hibernate.Incubating;
 import org.hibernate.ScrollMode;
 import org.hibernate.ScrollableResults;
@@ -41,8 +43,11 @@ public interface SelectQueryPlan<R> extends QueryPlan {
 	List<R> performList(DomainQueryExecutionContext executionContext);
 
 	/**
-	 * Perform (execute) the query returning a ScrollableResults
+	 * Perform (execute) the query returning a ScrollableResults.
+	 * Returns {@code null}, without executing the SQL query, if the caller must
+	 * fall back to materializing the result list.
 	 */
+	@Nullable
 	ScrollableResults<R> performScroll(ScrollMode scrollMode, DomainQueryExecutionContext executionContext);
 
 }

@@ -29,6 +29,7 @@ import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.graph.GraphSemantic;
 import org.hibernate.graph.spi.RootGraphImplementor;
 import org.hibernate.internal.StatelessLocking;
+import org.hibernate.internal.scrollable.ListScrollableResults;
 import org.hibernate.internal.util.OptionsHelper;
 import org.hibernate.internal.util.collections.IdentitySet;
 import org.hibernate.metamodel.model.domain.PluralPersistentAttribute;
@@ -977,6 +978,9 @@ public class SelectionQueryImpl<R>
 	private List<R> doList() {
 		final var statement = getSqmStatement();
 		final var queryOptions = getQueryOptions();
+		if ( queryOptions.getEffectiveLimit().getMaxRowsJpa() == 0 ) {
+			return List.of();
+		}
 		final boolean hasLimit = hasLimit( statement, queryOptions );
 		final boolean containsCollectionFetches =
 				statement.containsCollectionFetches()
@@ -1015,9 +1019,24 @@ public class SelectionQueryImpl<R>
 				statement.containsCollectionFetches()
 						|| containsCollectionFetches( queryOptions )
 						|| hasLimit && hasCollectionFetchesViaFetchProfiles();
-		return resolveQueryPlan()
-				.performScroll( scrollMode,
-						scrollExecutionContext( statement, hasLimit, containsCollectionFetches ) );
+		final var results = resolveQueryPlan().performScroll(
+				scrollMode,
+				scrollExecutionContext( statement, hasLimit, containsCollectionFetches )
+		);
+		// Use list execution so pagination, transformations, and duplicate handling
+		// are identical to getResultList(), including for tuple and set queries.
+		if ( results != null ) {
+			return results;
+		}
+		boolean success = false;
+		try {
+			final var list = doList();
+			success = true;
+			return new ListScrollableResults<>( list );
+		}
+		finally {
+			getSession().afterOperation( success );
+		}
 	}
 
 	@Override
@@ -1355,6 +1374,11 @@ public class SelectionQueryImpl<R>
 			}
 		};
 		return new DelegatingDomainQueryExecutionContext( this ) {
+			@Override
+			public Class<?> getResultType() {
+				return SelectionQueryImpl.this.getResultType();
+			}
+
 			@Override
 	public QueryOptions getQueryOptions() {
 				return scrollQueryOptions;

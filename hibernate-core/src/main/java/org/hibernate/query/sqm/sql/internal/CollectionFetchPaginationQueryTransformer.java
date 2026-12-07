@@ -655,12 +655,7 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 							querySpec.getSelectClause().getSqlSelections().add( selection );
 							columnNames.add( "hib_gen_" + columnNames.size() );
 						}
-						innerSortSpecifications.add( new SortSpecification(
-								new SqlSelectionExpression( selection ),
-								sort.getSortOrder(),
-								sort.getNullPrecedence(),
-								sort.isIgnoreCase()
-						) );
+						innerSortSpecifications.add( sort.withSortExpression( new SqlSelectionExpression( selection ) ) );
 					}
 				}
 				else {
@@ -851,16 +846,7 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 			ColumnReferenceRewriter rewriter) {
 		final var sortExpression = sort.getSortExpression();
 		final var rewritten = rewriter.rewrite( sortExpression );
-		outer.addSortSpecification(
-				rewritten == sortExpression
-						? sort
-						: new SortSpecification(
-								rewritten,
-								sort.getSortOrder(),
-								sort.getNullPrecedence(),
-								sort.isIgnoreCase()
-						)
-		);
+		outer.addSortSpecification( sort.withSortExpression( rewritten ) );
 	}
 
 	private static boolean hasSortExpression(List<SortSpecification> sortSpecifications, Expression expression) {

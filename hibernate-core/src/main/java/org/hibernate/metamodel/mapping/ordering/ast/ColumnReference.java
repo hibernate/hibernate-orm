@@ -102,7 +102,7 @@ public class ColumnReference implements OrderingExpression, SequencePart {
 
 		final Expression sortExpression =
 				OrderingExpression.applyCollation( expression, collation, creationState );
-		ast.addSortSpecification( new SortSpecification( sortExpression, sortOrder, nullPrecedence ) );
+		ast.addSortSpecification( new SortSpecification( sortExpression, sortOrder, nullPrecedence ).asCollectionOrder() );
 	}
 
 	@Nullable

@@ -158,6 +158,17 @@ Schema, catalog, and audit column names configured by the owning entity's `@Audi
 and `@Audited.CollectionTable` may override the schema and catalog.
 Applications affected by the previous table-name collision must adjust their audit tables and queries to use separate collection audit tables.
 
+[[collection-fetch-streaming]]
+=== Streaming and scrolling with collection fetches
+
+HQL and Criteria queries which join fetch collections now use a materialized result list when incremental processing cannot preserve the query results.
+This includes collection fetching introduced by entity graphs and fetch profiles.
+Previously, interleaved SQL rows could produce duplicate entities with incomplete collections, and tuple selections could be silently discarded.
+The fallback is equivalent to `getResultList().stream()` for streaming, or scrolling over that list.
+It preserves list ordering, duplicate handling, and pagination, but loads the entire result list into memory before returning, even if only part of the stream is consumed.
+
+The Javadoc for `SelectionQuery.getResultStream()` specifies which queries with join fetched collections can be processed incrementally without this materialization fallback.
+
 [[timezone-storage-property-access]]
 === Timezone column storage with property access
 

@@ -34,6 +34,10 @@ public class WindowedScrollableResultsImpl<R> extends AbstractScrollableResults<
 		this.delegate = delegate;
 		this.firstRow = Math.max( firstRow, 0 );
 		this.maxRows = maxRows;
+		if ( maxRows != null && maxRows <= 0 ) {
+			// There are no results, and no need to read any rows to count them
+			resultSize = 0;
+		}
 	}
 
 	@Override

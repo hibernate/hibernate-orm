@@ -64,7 +64,9 @@ public class DataAnnotationMetaAttribute implements MetaAttribute {
 				.append("#")
 				.append(memberName)
 				.append( "}\n **/\n" )
-				.append( hasGenericClassLiteral() ? "@SuppressWarnings(\"unchecked\")\n" : "" )
+				.append( hasGenericClassLiteral()
+						? "@" + parent.importType( "java.lang.SuppressWarnings" ) + "(\"unchecked\")\n"
+						: "" )
 				.append( "public static final " )
 				.append( importedMetaType )
 				.append( typeArguments( className ) )

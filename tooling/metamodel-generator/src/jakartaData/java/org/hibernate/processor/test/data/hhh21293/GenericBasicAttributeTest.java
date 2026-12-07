@@ -66,10 +66,17 @@ class GenericBasicAttributeTest {
 	}
 
 	@Test
-	@WithClasses({ClassifiedBook.class, org.hibernate.processor.test.data.hhh21293.other.Class.class})
-	void classLiteralCastWorksWithAUserTypeNamedClass() throws Exception {
+	@WithClasses({
+			ClassifiedBook.class,
+			org.hibernate.processor.test.data.hhh21293.other.Class.class,
+			org.hibernate.processor.test.data.hhh21293.other.SuppressWarnings.class
+	})
+	void generatedCodeWorksWithUserTypesNamedLikeJavaLangTypes() throws Exception {
 		final String source = getMetaModelSourceAsString( ClassifiedBook.class, true );
 		assertTrue( source.contains( "(java.lang.Class<List<String>>) (java.lang.Class<?>) List.class" ), source );
+		assertTrue( source.contains(
+				"@java.lang.SuppressWarnings(\"unchecked\")\n\tpublic static final BasicAttribute<ClassifiedBook, List<String>> tags" ),
+				source );
 		final var field = getMetamodelClassFor( ClassifiedBook.class, true ).getDeclaredField( "tags" );
 		final var parameterizedType = assertInstanceOf( ParameterizedType.class, field.getGenericType() );
 		assertEquals( ClassifiedBook.class.getDeclaredField( "tags" ).getGenericType(),

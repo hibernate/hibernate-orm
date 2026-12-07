@@ -30,8 +30,6 @@ public interface SqlAstCreationState {
 		return getCreationContext().getSessionFactory().getQueryEngine().getCriteriaBuilder();
 	}
 
-	boolean applyOnlyLoadByKeyFilters();
-
 	void registerLockMode(String identificationVariable, LockMode explicitLockMode);
 
 	/**

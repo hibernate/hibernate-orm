@@ -181,11 +181,6 @@ public class LoaderSqlAstCreationState
 	}
 
 	@Override
-	public boolean applyOnlyLoadByKeyFilters() {
-		return true;
-	}
-
-	@Override
 	public void registerLockMode(@Nonnull String identificationVariable, @Nonnull LockMode explicitLockMode) {
 		throw new UnsupportedOperationException( "Registering lock modes should only be done for result set mappings" );
 	}

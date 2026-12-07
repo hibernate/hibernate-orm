@@ -71,6 +71,7 @@ import org.hibernate.query.sqm.spi.InterpretationsKeySource;
 import org.hibernate.query.sqm.spi.SqmStatementAccess;
 import org.hibernate.query.sqm.tree.spi.AbstractSqmDmlStatement;
 import org.hibernate.query.sqm.tree.spi.SqmStatement;
+import org.hibernate.query.sqm.tree.spi.domain.SqmPolymorphicRootDescriptor;
 import org.hibernate.query.sqm.sql.spi.BaseSqmToSqlAstConverter;
 import org.hibernate.query.sqm.tree.spi.expression.SqmLiteral;
 import org.hibernate.query.sqm.tree.spi.expression.SqmParameter;
@@ -1000,7 +1001,8 @@ public class SelectionQueryImpl<R>
 						.performList( listExecutionContext(
 								hasLimit,
 								containsCollectionFetches,
-								limitInMemory
+								limitInMemory,
+								paginationInSql
 						) );
 		return needsDistinct
 				? handleDistinct( applyLimitInMemory, statement, list )
@@ -1260,9 +1262,19 @@ public class SelectionQueryImpl<R>
 		final SelectQueryPlan<R>[] aggregatedQueryPlans = new SelectQueryPlan[ concreteSqmStatements.length ];
 		// todo (6.0) : we want to make sure that certain thing (ResultListTransformer, etc) only get applied at the aggregator-level
 		for ( int i = 0, length = concreteSqmStatements.length; i < length; i++ ) {
+			// The offset and fetch clause apply to the concatenated results, and
+			// are interpreted by the aggregated plan. These statements are copies.
+			final var queryPart = concreteSqmStatements[i].getQueryPart();
+			queryPart.setOffsetExpression( null );
+			queryPart.setFetchExpression( null );
 			aggregatedQueryPlans[i] = buildConcreteQueryPlan( concreteSqmStatements[i] );
 		}
-		return new AggregatedSelectQueryPlanImpl<>( aggregatedQueryPlans );
+		return new AggregatedSelectQueryPlanImpl<>(
+				aggregatedQueryPlans,
+				concreteSqmStatements,
+				getSqmStatement(),
+				domainParameterXref
+		);
 	}
 
 	protected SelectQueryPlan<R> buildConcreteQueryPlan(SqmSelectStatement<R> concreteSqmStatement) {
@@ -1353,32 +1365,48 @@ public class SelectionQueryImpl<R>
 	private DomainQueryExecutionContext listExecutionContext(
 			boolean hasLimit,
 			boolean containsCollectionFetches,
-			boolean limitInMemory) {
+			boolean limitInMemory,
+			boolean paginationInSql) {
 		if ( limitInMemory ) {
-			return limitOmittingExecutionContext();
+			return limitOmittingExecutionContext( true );
 		}
 		else if ( hasLimit && containsCollectionFetches ) {
-			if ( !isPaginationPushedToDerivedTable() ) {
+			if ( !paginationInSql ) {
 				errorOrLogForPaginationWithCollectionFetch();
 			}
-			return limitOmittingExecutionContext();
+			return limitOmittingExecutionContext( !paginationInSql );
 		}
 		else {
 			return this;
 		}
 	}
 
-	private DomainQueryExecutionContext limitOmittingExecutionContext() {
+	/**
+	 * An execution context which hides the limit of the query options from the
+	 * SQL translator, and which lets the query plan know when the pagination is
+	 * applied in memory to the list it returns.
+	 */
+	private DomainQueryExecutionContext limitOmittingExecutionContext(boolean limitInMemory) {
 		final var originalQueryOptions = getQueryOptions();
-		final var normalizedQueryOptions =
+		final var limitOmittingQueryOptions =
 				omitSqlQueryOptions( originalQueryOptions, true, false );
+		final var normalizedQueryOptions =
+				limitInMemory && originalQueryOptions.isLimitInMemoryEnabled() != TRUE
+						? new DelegatingQueryOptions( limitOmittingQueryOptions ) {
+							@Override
+							@Nonnull
+							public Boolean isLimitInMemoryEnabled() {
+								return TRUE;
+							}
+						}
+						: limitOmittingQueryOptions;
 		if ( originalQueryOptions == normalizedQueryOptions ) {
 			return this;
 		}
 		else {
 			return new DelegatingDomainQueryExecutionContext( this ) {
 				@Override
-	public QueryOptions getQueryOptions() {
+				public QueryOptions getQueryOptions() {
 					return normalizedQueryOptions;
 				}
 			};
@@ -1523,6 +1551,11 @@ public class SelectionQueryImpl<R>
 	}
 
 	private static boolean isEntityRoot(SqmRoot<?> root, MappingMetamodelImplementor metamodel) {
+		if ( root.getReferencedPathSource() instanceof SqmPolymorphicRootDescriptor<?> ) {
+			// The query is split into one query for each entity which extends or
+			// implements the type, and each of those paginates in its own derived table
+			return true;
+		}
 		final var javaType = root.getJavaType();
 		return javaType != null && metamodel.findEntityDescriptor( javaType ) != null;
 	}
@@ -1547,22 +1580,18 @@ public class SelectionQueryImpl<R>
 	}
 
 	private List<R> handleDistinct(boolean applyLimit, SqmSelectStatement<?> statement, List<R> list) {
-		int includedCount = -1;
 		// NOTE: 'firstRow' is zero-based
 		final int first = applyLimit ? first( true, statement ) : 0;
 		final int max = applyLimit ? max( true, statement, list ) : -1;
 		final List<R> distinctList = new ArrayList<>( list.size() );
 		final IdentitySet<Object> distinction = new IdentitySet<>( list.size() );
-		for ( final R result : list) {
-			if ( distinction.add( result ) ) {
-				includedCount++;
-				if ( includedCount >= first ) {
-					distinctList.add( result );
-					// NOTE: 'max-1' because 'first' is zero-based while 'max' is not
-					if ( max >= 0 && includedCount - first >= max - 1 ) {
-						break;
-					}
-				}
+		int distinctCount = 0;
+		for ( final R result : list ) {
+			if ( max >= 0 && distinctList.size() >= max ) {
+				break;
+			}
+			if ( distinction.add( result ) && distinctCount++ >= first ) {
+				distinctList.add( result );
 			}
 		}
 		return distinctList;

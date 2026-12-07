@@ -221,6 +221,12 @@ public interface SelectionQuery<R> extends TypedQuery<R>, Query<R> {
 	 * If these requirements are not met, the complete result list is
 	 * materialized into memory before the stream is returned, which is
 	 * equivalent to calling {@code getResultList().stream()}.
+	 * <p>
+	 * The result list is also materialized for a query with implicit
+	 * polymorphism, where a type named in the {@code from} clause is
+	 * not itself an entity, but is extended or implemented by more than
+	 * one entity, so that a separate SQL query is executed for each of
+	 * those entities.
 	 *
 	 * @return The results as a {@link Stream}
 	 *

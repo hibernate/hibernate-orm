@@ -1,6 +1,15 @@
 Hibernate 7 Changelog
 =======================
 
+Changes in 7.4.18.Final (December 07, 2026)
+------------------------------------------------------------------------------------------------------------------------
+
+https://hibernate.atlassian.net/projects/HHH/versions/40547
+
+
+** Bug
+    * HHH-17819 Using hibernate-core 6.4.4.final query is going in infinite loop
+
 Changes in 7.4.17.Final (November 19, 2026)
 ------------------------------------------------------------------------------------------------------------------------
 

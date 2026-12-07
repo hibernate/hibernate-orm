@@ -515,6 +515,7 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 	private boolean containsCollectionFetches;
 	private final Set<TableGroup> profileCollectionFetches = new HashSet<>();
 	private final boolean preserveQueryRows;
+	private final boolean rootIdentifiesQueryRows;
 	private boolean trackSelectionsForGroup;
 	private SyntheticTableGroupDescriptor syntheticTableGroupDescriptor;
 
@@ -574,6 +575,12 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 
 		if ( statement instanceof SqmSelectStatement<?> selectStatement ) {
 			preserveQueryRows = shouldPreserveQueryRows( selectStatement, request );
+			// A root which occurs once already identifies its result, so the rows which
+			// a collection of the root introduces are merged without numbering them. A
+			// scrollable result has only the numbering to tell where a result ends.
+			rootIdentifiesQueryRows = preserveQueryRows
+					&& !request.queryOptions().isScrollExecution()
+					&& selectStatement.producesOneResultPerRoot();
 			// NOTE: note the difference here between `JpaSelection#getSelectionItems`
 			//		and `SqmSelectClause#getSelections`.
 			//
@@ -604,6 +611,7 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 		else {
 			this.domainResults = null;
 			preserveQueryRows = false;
+			rootIdentifiesQueryRows = false;
 			this.entityGraphTraversalState = null;
 		}
 
@@ -623,6 +631,9 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 
 	private boolean shouldPreserveQueryRows(
 			SqmSelectStatement<?> selectStatement, SqmTranslationRequest<?> request) {
+		if ( !request.loadQueryInfluencers().hasEnabledFetchProfiles() ) {
+			return false;
+		}
 		final var selections = selectStatement.getQueryPart().getFirstQuerySpec().getSelectClause().getSelections();
 		final var selectedType = selections.size() == 1
 				? selections.get( 0 ).getSelectableNode().getJavaTypeIfKnown()
@@ -2188,7 +2199,7 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 		}
 
 		if ( sqlQueryPart.isRoot() && sqlQueryPart == sqlQueryPart.getFirstQuerySpec()
-				&& needsResultRowIdentifier() ) {
+				&& needsResultRowIdentifier( sqlQueryPart.getFirstQuerySpec() ) ) {
 			if ( canPushPaginationDown( sqmQueryPart, sqlQueryPart.getFirstQuerySpec() ) ) {
 				applyPushedDownOffsetAndFetch( sqmQueryPart, sqlQueryPart );
 			}
@@ -2270,8 +2281,40 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 		inferrableTypeAccessStack.pop();
 	}
 
-	private boolean needsResultRowIdentifier() {
-		return preserveQueryRows && !profileCollectionFetches.isEmpty();
+	private boolean needsResultRowIdentifier(@Nonnull QuerySpec sqlQuerySpec) {
+		return preserveQueryRows
+			&& !profileCollectionFetches.isEmpty()
+			&& !( rootIdentifiesQueryRows && isEveryProfileCollectionFetchedOnRoot( sqlQuerySpec ) );
+	}
+
+	/**
+	 * Whether every collection fetched by a fetch profile belongs to the root of
+	 * the given query. A collection of an associated entity is shared by every
+	 * root with that entity, and then only the rows of one result of the query
+	 * may contribute its elements, which requires that the rows are numbered.
+	 */
+	private boolean isEveryProfileCollectionFetchedOnRoot(@Nonnull QuerySpec sqlQuerySpec) {
+		final var roots = sqlQuerySpec.getFromClause().getRoots();
+		if ( roots.size() != 1 ) {
+			return false;
+		}
+		final var rootPath = roots.get( 0 ).getNavigablePath();
+		final var fromClauseIndex = getFromClauseIndex();
+		for ( var collectionTableGroup : profileCollectionFetches ) {
+			var ownerPath = collectionTableGroup.getNavigablePath().getParent();
+			while ( ownerPath != null && !ownerPath.equals( rootPath ) ) {
+				// An embeddable belongs to the entity which holds it
+				final var ownerTableGroup = fromClauseIndex.findTableGroup( ownerPath );
+				if ( ownerTableGroup == null || !ownerTableGroup.isVirtual() ) {
+					return false;
+				}
+				ownerPath = ownerPath.getParent();
+			}
+			if ( ownerPath == null ) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	private boolean canPushPaginationDown(SqmQueryPart<?> sqmQueryPart, QuerySpec sqlQuerySpec) {

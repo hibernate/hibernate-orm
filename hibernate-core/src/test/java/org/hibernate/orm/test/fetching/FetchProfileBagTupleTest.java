@@ -13,7 +13,9 @@ import org.hibernate.annotations.FetchProfile;
 import org.hibernate.Hibernate;
 import org.hibernate.annotations.FetchProfileOverride;
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.JiraKey;
+import org.hibernate.testing.orm.junit.RequiresDialectFeature;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
@@ -30,8 +32,33 @@ import static org.assertj.core.api.Assertions.assertThat;
 @JiraKey("HHH-21316")
 class FetchProfileBagTupleTest {
 	@ParameterizedTest
-	@ValueSource(strings = { "children", "tags" })
-	void testQueryDuplicatesDoNotMultiplyBagElements(String profile, SessionFactoryScope scope) {
+	@ValueSource(strings = {
+			"select c, c.parent from Child c order by c.id",
+			"select c, p from Child c join c.parent p order by c.id"
+	})
+	@RequiresDialectFeature(feature = FetchProfileCollectionQueryTest.SupportsRowNumbering.class)
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21376")
+	void testBagOfEntitySharedByResults(String hql, SessionFactoryScope scope) {
+		createParentWithChildren( scope );
+		try {
+			scope.inTransaction( session -> {
+				session.enableFetchProfile( "children" );
+				var rows = session.createSelectionQuery( hql, Object[].class ).getResultList();
+				assertThat( rows ).hasSize( 3 );
+				// every child has the same parent, whose children are fetched just once
+				for ( var row : rows ) {
+					var parent = (Parent) row[1];
+					assertThat( Hibernate.isInitialized( parent.children ) ).isTrue();
+					assertThat( parent.children ).hasSize( 3 );
+				}
+			} );
+		}
+		finally {
+			scope.dropData();
+		}
+	}
+
+	private static void createParentWithChildren(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			var parent = new Parent();
 			parent.id = 1;
@@ -45,6 +72,12 @@ class FetchProfileBagTupleTest {
 				session.persist( child );
 			}
 		} );
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "children", "tags" })
+	void testQueryDuplicatesDoNotMultiplyBagElements(String profile, SessionFactoryScope scope) {
+		createParentWithChildren( scope );
 		try {
 			for ( int execution = 0; execution < 2; execution++ ) {
 				final boolean cacheHit = execution > 0;

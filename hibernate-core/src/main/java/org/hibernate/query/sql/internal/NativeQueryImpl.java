@@ -1123,6 +1123,13 @@ public class NativeQueryImpl<R>
 			public QueryOptions getQueryOptions() {
 				return QueryOptions.NONE;
 			}
+
+			@Override
+			@Nullable
+			public Class<?> getResultType() {
+				// The result type of this query is not that of its count query
+				return null;
+			}
 		};
 		return createCountQueryPlan().executeQuery( context, SingleResultConsumer.instance() );
 	}

@@ -3,6 +3,8 @@ package org.hibernate.sql.ast.spi.query.from;
 import java.util.List;
 import java.util.function.Consumer;
 
+import jakarta.annotation.Nonnull;
+
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.metamodel.mapping.PluralAttributeMapping;
 import org.hibernate.spi.NavigablePath;
@@ -126,6 +128,11 @@ public class OneToManyTableGroup extends AbstractColumnReferenceQualifier implem
 		if ( join.getJoinedGroup() != elementTableGroup ) {
 			elementTableGroup.addTableGroupJoin( join );
 		}
+	}
+
+	@Override
+	public void removeTableGroupJoin(@Nonnull TableGroupJoin join) {
+		elementTableGroup.removeTableGroupJoin( join );
 	}
 
 	@Override

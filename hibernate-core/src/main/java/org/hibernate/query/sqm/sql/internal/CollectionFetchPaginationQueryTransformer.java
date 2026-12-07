@@ -30,7 +30,6 @@ import org.hibernate.sql.ast.spi.query.expression.QueryTransformer;
 import org.hibernate.sql.ast.spi.query.expression.SqlSelectionExpression;
 import org.hibernate.sql.ast.spi.query.expression.SqlTupleContainer;
 import org.hibernate.sql.ast.spi.query.from.LazyTableGroup;
-import org.hibernate.sql.ast.spi.query.from.VirtualTableGroup;
 import org.hibernate.sql.ast.spi.query.predicate.ExistsPredicate;
 import org.hibernate.sql.ast.spi.query.predicate.FilterPredicate;
 import org.hibernate.sql.ast.spi.query.from.AbstractTableGroup;
@@ -1204,14 +1203,17 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 		return null;
 	}
 
-	private static boolean hasFetchedPluralReachable(TableGroup group) {
+	private static boolean hasFetchedPluralReachable(@Nonnull TableGroup group) {
 		for ( var join : group.getTableGroupJoins() ) {
 			final var joined = join.getJoinedGroup();
-			if ( joined.isFetched() ) {
-				if ( joined instanceof PluralTableGroup
-						|| hasFetchedPluralReachable( joined ) ) {
-					return true;
-				}
+			if ( joined.isFetched() && joined instanceof PluralTableGroup
+					|| hasFetchedPluralReachable( joined ) ) {
+				return true;
+			}
+		}
+		for ( var join : group.getNestedTableGroupJoins() ) {
+			if ( hasFetchedPluralReachable( join.getJoinedGroup() ) ) {
+				return true;
 			}
 		}
 		return false;
@@ -1219,23 +1221,31 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 
 	/**
 	 * Collect every fetched plural {@code TableGroupJoin} reachable from
-	 * {@code group} either directly or through a chain of fetched singulars,
-	 * pairing each with its parent {@code TableGroup} so the rewrite can
-	 * detach it from the right place.
+	 * {@code group} either directly, through a chain of fetched singulars,
+	 * through an embeddable, or through joins which are not fetched, pairing
+	 * each with its parent {@code TableGroup} so the rewrite can detach it
+	 * from the right place. A join which is not fetched stays in the inner
+	 * query, where it belongs to the rows being limited, and the columns of
+	 * a joined entity which the moved fetch or the outer query refers to are
+	 * absorbed.
 	 */
-	private void collectMovedPluralFetches(TableGroup group, List<MovedJoin> out) {
+	private void collectMovedPluralFetches(@Nonnull TableGroup group, @Nonnull List<MovedJoin> out) {
 		for ( var join : group.getTableGroupJoins() ) {
 			final var joined = join.getJoinedGroup();
-			if ( joined.isFetched() && !(joined instanceof VirtualTableGroup) ) {
-				if ( joined instanceof PluralTableGroup
-						&& ( profileCollectionFetches == null || profileCollectionFetches.contains( joined ) ) ) {
-					out.add( new MovedJoin( group, join ) );
-				}
-				else {
-					// Walk through fetched singulars looking for nested plural fetches.
-					collectMovedPluralFetches( joined, out );
-				}
+			if ( joined.isFetched()
+					&& joined instanceof PluralTableGroup
+					&& ( profileCollectionFetches == null || profileCollectionFetches.contains( joined ) ) ) {
+				out.add( new MovedJoin( group, join ) );
 			}
+			else {
+				// Walk through fetched singulars, through embeddables, and through
+				// joins which are not fetched, looking for nested plural fetches.
+				collectMovedPluralFetches( joined, out );
+			}
+		}
+		// An implicit join in an ON clause is a nested join of its parent
+		for ( var join : group.getNestedTableGroupJoins() ) {
+			collectMovedPluralFetches( join.getJoinedGroup(), out );
 		}
 	}
 

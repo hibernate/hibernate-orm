@@ -1511,11 +1511,11 @@ public class SelectionQueryImpl<R>
 			return false;
 		}
 		// The transformer only rewrites when at least one root contributes a
-		// fetched plural join (directly, or through a chain of fetched
-		// singulars). Without that, the converter leaves the limit on the
-		// original query spec; if the runtime suppresses the in-memory fallback
-		// here too, the query silently returns unpaginated results. Match the
-		// converter's preconditions.
+		// fetched plural join (directly, or through any chain of joins, as
+		// when the query selects a joined entity). Without that, the converter
+		// leaves the limit on the original query spec; if the runtime suppresses
+		// the in-memory fallback here too, the query silently returns unpaginated
+		// results. Match the converter's preconditions.
 		return hasAnyReachableFetchedPlural( roots, sessionFactory.getMappingMetamodel() )
 			|| !setOperation && hasCollectionFetchesViaGraphOrProfile( roots, sessionFactory.getMappingMetamodel() );
 	}
@@ -1566,14 +1566,18 @@ public class SelectionQueryImpl<R>
 		return javaType != null && metamodel.findEntityDescriptor( javaType ) != null;
 	}
 
-	private static boolean hasReachableFetchedPluralJoin(SqmFrom<?, ?> from) {
+	private static boolean isFetchedPluralJoin(@Nonnull SqmFrom<?, ?> join) {
+		return join instanceof SqmAttributeJoin<?, ?> attributeJoin
+			&& attributeJoin.isFetched()
+			&& attributeJoin.getAttribute() instanceof PluralPersistentAttribute<?, ?, ?>;
+	}
+
+	private static boolean hasReachableFetchedPluralJoin(@Nonnull SqmFrom<?, ?> from) {
 		for ( var join : from.getSqmJoins() ) {
-			if ( join instanceof SqmAttributeJoin<?, ?> attributeJoin
-					&& attributeJoin.isFetched() ) {
-				if ( attributeJoin.getAttribute() instanceof PluralPersistentAttribute<?, ?, ?>
-						|| hasReachableFetchedPluralJoin( attributeJoin ) ) {
-					return true;
-				}
+			// A collection fetched on a joined entity, or on an embeddable, is moved
+			// out of the derived table just like one fetched on the root entity
+			if ( isFetchedPluralJoin( join ) || hasReachableFetchedPluralJoin( join ) ) {
+				return true;
 			}
 		}
 		// Joins created on a treat() are registered on the treated path, not on the original one.

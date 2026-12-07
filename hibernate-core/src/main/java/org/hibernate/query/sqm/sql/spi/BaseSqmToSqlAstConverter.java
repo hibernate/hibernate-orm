@@ -2531,27 +2531,22 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 	private static Set<SqmPath<?>> collectNonPluralPaths(SqmFromClause fromClause) {
 		final var nonPluralPaths = new HashSet<SqmPath<?>>();
 		for ( var root : fromClause.getRoots() ) {
-			collectPaths( root, nonPluralPaths, true );
+			collectPaths( root, nonPluralPaths );
 		}
 		return nonPluralPaths;
 	}
 
-	private static void collectPaths(SqmFrom<?, ?> from, HashSet<SqmPath<?>> paths, boolean nonPluralFetchOnly) {
+	private static void collectPaths(@Nonnull SqmFrom<?, ?> from, @Nonnull HashSet<SqmPath<?>> paths) {
 		paths.add( from );
 		for ( var sqmJoin : from.getSqmJoins() ) {
-			if ( nonPluralFetchOnly
-					&& sqmJoin instanceof SqmAttributeJoin<?,?> attributeJoin
-					&& attributeJoin.isFetched() ) {
-				if ( !(sqmJoin instanceof AbstractSqmPluralJoin<?, ?, ?>) ) {
-					collectPaths( sqmJoin, paths, true );
-				}
-			}
-			else {
-				collectPaths( sqmJoin, paths, false );
+			// A fetched plural join is moved out of the derived table, along
+			// with every join below it, wherever it occurs in the from clause
+			if ( !( sqmJoin instanceof AbstractSqmPluralJoin<?, ?, ?> pluralJoin && pluralJoin.isFetched() ) ) {
+				collectPaths( sqmJoin, paths );
 			}
 		}
 		for ( var sqmTreat : from.getSqmTreats() ) {
-			collectPaths( sqmTreat, paths, nonPluralFetchOnly );
+			collectPaths( sqmTreat, paths );
 		}
 	}
 
@@ -2598,17 +2593,22 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 
 	/**
 	 * True when a fetched plural join is reachable from {@code group} either
-	 * directly or through a chain of fetched singular joins. The transformer's
-	 * move pass mirrors this walk.
+	 * directly, through a chain of fetched singular joins, through an
+	 * embeddable, or through joins which are not fetched, as when the query
+	 * selects a joined entity. The transformer's move pass mirrors this walk.
 	 */
-	private static boolean hasFetchedPluralReachable(TableGroup group) {
+	private static boolean hasFetchedPluralReachable(@Nonnull TableGroup group) {
 		for ( var join : group.getTableGroupJoins() ) {
 			final var joined = join.getJoinedGroup();
-			if ( joined.isFetched() ) {
-				if ( joined instanceof PluralTableGroup
-						|| hasFetchedPluralReachable( joined ) ) {
-					return true;
-				}
+			if ( joined.isFetched() && joined instanceof PluralTableGroup
+					|| hasFetchedPluralReachable( joined ) ) {
+				return true;
+			}
+		}
+		// An implicit join in an ON clause is a nested join of its parent
+		for ( var join : group.getNestedTableGroupJoins() ) {
+			if ( hasFetchedPluralReachable( join.getJoinedGroup() ) ) {
+				return true;
 			}
 		}
 		return false;

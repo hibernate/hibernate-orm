@@ -74,7 +74,7 @@ public class SingleStatementBatchImpl implements SingleStatementBatch {
 					key.toLoggableString()
 			);
 		}
-		statementBinders = operation.canRetry() ? new StatementBinder[batchSizeToUse] : null;
+		statementBinders = operation.getExpectation().canRetry() ? new StatementBinder[batchSizeToUse] : null;
 	}
 
 	@Override

@@ -52,6 +52,7 @@ import org.hibernate.query.named.internal.SqmSelectionMemento;
 import org.hibernate.query.spi.DelegatingQueryOptions;
 import org.hibernate.query.spi.DomainQueryExecutionContext;
 import org.hibernate.query.spi.HqlInterpretation;
+import org.hibernate.query.spi.Limit;
 import org.hibernate.query.spi.MutableQueryOptions;
 import org.hibernate.query.spi.MutationQueryImplementor;
 import org.hibernate.query.spi.ParameterMetadataImplementor;
@@ -76,6 +77,7 @@ import org.hibernate.query.sqm.tree.spi.expression.SqmParameter;
 import org.hibernate.query.sqm.tree.spi.from.SqmAttributeJoin;
 import org.hibernate.query.sqm.tree.spi.from.SqmFrom;
 import org.hibernate.query.sqm.tree.spi.from.SqmRoot;
+import org.hibernate.query.sqm.tree.spi.select.SqmQueryGroup;
 import org.hibernate.query.sqm.tree.spi.select.SqmQuerySpec;
 import org.hibernate.query.sqm.tree.spi.select.SqmSelectStatement;
 import org.hibernate.sql.results.internal.TupleMetadata;
@@ -1289,16 +1291,46 @@ public class SelectionQueryImpl<R>
 		return queryOptions.hasLimit() || sqm.getFetch() != null || sqm.getOffset() != null;
 	}
 
+	// Pagination applied in memory follows the rule of the SQL translator:
+	// a limit set via the query options replaces both the offset and the
+	// fetch clause of the query itself.
+
 	protected int first(boolean hasLimit, SqmSelectStatement<?> sqmStatement) {
-		return !hasLimit || getQueryOptions().getLimit().getFirstRow() == null
-				? getIntegerLiteral( sqmStatement.getOffset() )
-				: getQueryOptions().getLimit().getFirstRow();
+		final var limit = getQueryOptions().getLimit();
+		return hasLimit && !limit.isEmpty()
+				? limit.getFirstRowJpa()
+				: getIntegerLiteral( sqmStatement.getOffset() );
 	}
 
 	protected int max(boolean hasLimit, SqmSelectStatement<?> sqmStatement, List<R> list) {
-		return !hasLimit || getQueryOptions().getLimit().getMaxRows() == null
-				? getMaxRows( sqmStatement, list.size() )
-				: getQueryOptions().getLimit().getMaxRows();
+		final var limit = getQueryOptions().getLimit();
+		if ( hasLimit && !limit.isEmpty() ) {
+			final var maxRows = limit.getMaxRows();
+			return maxRows == null ? -1 : maxRows;
+		}
+		else {
+			return getMaxRows( sqmStatement, list.size() );
+		}
+	}
+
+	/**
+	 * The offset and limit which a scrollable result applies in memory. A
+	 * percentage of the results cannot be resolved without reading them all.
+	 */
+	@Nonnull
+	private Limit scrollLimit(@Nonnull SqmSelectStatement<?> statement) {
+		final var limit = getQueryOptions().getLimit();
+		if ( limit.isEmpty() ) {
+			final var fetchClauseType = statement.getFetchClauseType();
+			final int max =
+					fetchClauseType == PERCENT_ONLY || fetchClauseType == PERCENT_WITH_TIES
+							? -1
+							: getMaxRows( statement, 0 );
+			return new Limit( getIntegerLiteral( statement.getOffset() ), max < 0 ? null : max );
+		}
+		else {
+			return limit;
+		}
 	}
 
 	protected boolean needsDistinct(boolean containsCollectionFetches, boolean hasLimit, SqmSelectStatement<?> sqmStatement) {
@@ -1360,10 +1392,19 @@ public class SelectionQueryImpl<R>
 				applyLimitInScrollableResults || pushedDown
 						? omitSqlQueryOptions( queryOptions, true, false )
 						: queryOptions;
+		// The scrollable result reads the window it applies from the original
+		// limit, which must therefore also reflect pagination written in the query.
+		final var scrollLimit = applyLimitInScrollableResults ? scrollLimit( statement ) : null;
 		final var scrollQueryOptions = new DelegatingQueryOptions( normalizedQueryOptions ) {
 			@Override
 	public boolean isScrollExecution() {
 				return true;
+			}
+
+			@Override
+			@Nonnull
+			public Limit peekOriginalLimit() {
+				return scrollLimit == null ? super.peekOriginalLimit() : scrollLimit;
 			}
 
 			@Override
@@ -1402,9 +1443,18 @@ public class SelectionQueryImpl<R>
 			return false;
 		}
 		final var queryPart = getSqmStatement().getQueryPart();
-		if ( !( queryPart instanceof SqmQuerySpec<?> spec ) ) {
+		final boolean setOperation = !( queryPart instanceof SqmQuerySpec<?> );
+		if ( setOperation
+				&& !( queryPart instanceof SqmQueryGroup<?> queryGroup
+						&& BaseSqmToSqlAstConverter.canPaginateInDerivedTable(
+								queryGroup,
+								sessionFactory.getJdbcServices().getDialect()
+						) ) ) {
+			// The derived table is then over the set operation itself, which
+			// requires that every operand selects just the same root entity
 			return false;
 		}
+		final var spec = queryPart.getFirstQuerySpec();
 		final var roots = spec.getFromClause().getRoots();
 		if ( roots.isEmpty() ) {
 			return false;
@@ -1412,7 +1462,7 @@ public class SelectionQueryImpl<R>
 		// "fetch first N percent rows" pushed into the inner derived table needs
 		// either native PERCENT support in a subquery or window-function-based
 		// emulation; HSQLDB has neither. Mirror the converter's bail.
-		final var fetchClauseType = spec.getFetchClauseType();
+		final var fetchClauseType = queryPart.getFetchClauseType();
 		if ( fetchClauseType == PERCENT_ONLY || fetchClauseType == PERCENT_WITH_TIES ) {
 			final var dialect = sessionFactory.getJdbcServices().getDialect();
 			if ( !dialect.getFetchClauseSupport().supports( PERCENT_ONLY )
@@ -1431,7 +1481,7 @@ public class SelectionQueryImpl<R>
 		// here too, the query silently returns unpaginated results. Match the
 		// converter's preconditions.
 		return hasAnyReachableFetchedPlural( roots, sessionFactory.getMappingMetamodel() )
-			|| hasCollectionFetchesViaGraphOrProfile( roots, sessionFactory.getMappingMetamodel() );
+			|| !setOperation && hasCollectionFetchesViaGraphOrProfile( roots, sessionFactory.getMappingMetamodel() );
 	}
 
 	private boolean hasCollectionFetchesViaGraphOrProfile(
@@ -1570,7 +1620,7 @@ public class SelectionQueryImpl<R>
 			return numericLiteral.getLiteralValue().intValue();
 		}
 		else if ( expression instanceof SqmParameter<Number> parameterExpression ) {
-			final Number number = getParameterValue( parameterExpression );
+			final Number number = parameterValue( parameterExpression );
 			return number == null ? 0 : number.intValue();
 		}
 		else {
@@ -1599,11 +1649,17 @@ public class SelectionQueryImpl<R>
 			return numericLiteral.getLiteralValue();
 		}
 		else if ( expression instanceof SqmParameter<Number> numericParameter ) {
-			return getParameterValue( numericParameter );
+			return parameterValue( numericParameter );
 		}
 		else {
 			throw new IllegalArgumentException( "Can't get max rows value from: " + expression );
 		}
+	}
+
+	@Nullable
+	private Number parameterValue(@Nonnull SqmParameter<Number> parameter) {
+		// the parameter of the query to which the given node of the SQM tree belongs
+		return (Number) getParameterValue( domainParameterXref.getQueryParameter( parameter ) );
 	}
 
 

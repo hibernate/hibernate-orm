@@ -186,6 +186,26 @@ public class SqmQuerySpec<T> extends SqmQueryPart<T>
 		return true;
 	}
 
+	/**
+	 * Does this query select just its root, which is its only root, and the same
+	 * entity as the root of the given query? Then a row of this query and a row
+	 * of the given query are the same row when they hold the same instance.
+	 */
+	public boolean selectsSameRootAs(@Nonnull SqmQuerySpec<?> querySpec) {
+		final var roots = fromClause.getRoots();
+		final var selections = selectClause.getSelections();
+		if ( roots.size() != 1 || selections.size() != 1 ) {
+			return false;
+		}
+		else {
+			final var root = roots.get( 0 );
+			final var otherRoots = querySpec.getFromClause().getRoots();
+			return selections.get( 0 ).getSelectableNode() == root
+				&& !otherRoots.isEmpty()
+				&& root.getEntityName().equals( otherRoots.get( 0 ).getEntityName() );
+		}
+	}
+
 	public boolean containsCollectionFetches() {
 		final List<SqmFrom<?, ?>> fromNodes = new ArrayList<>( fromClause.getRoots() );
 		while ( !fromNodes.isEmpty() ) {

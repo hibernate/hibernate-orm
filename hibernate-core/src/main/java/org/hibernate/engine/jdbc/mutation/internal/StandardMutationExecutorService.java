@@ -10,13 +10,10 @@ import org.hibernate.engine.jdbc.mutation.spi.JdbcValueBindingsImplementor;
 import org.hibernate.engine.jdbc.mutation.spi.JdbcValueDescriptorAccess;
 import org.hibernate.engine.jdbc.mutation.spi.MutationExecutorService;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
-import org.hibernate.internal.util.config.ConfigurationHelper;
 import org.hibernate.sql.spi.mutation.MutationOperation;
 import org.hibernate.sql.model.MutationOperationGroup;
 import org.hibernate.sql.spi.mutation.jdbc.PreparableMutationOperation;
 import org.hibernate.sql.spi.mutation.SelfExecutingUpdateOperation;
-
-import static org.hibernate.cfg.BatchSettings.STATEMENT_BATCH_SIZE;
 
 /**
  * Standard {@link MutationExecutorService} implementation
@@ -26,14 +23,7 @@ import static org.hibernate.cfg.BatchSettings.STATEMENT_BATCH_SIZE;
  * @author Steve Ebersole
  */
 public class StandardMutationExecutorService implements MutationExecutorService {
-	private final int globalBatchSize;
-
 	public StandardMutationExecutorService(Map<String, Object> configurationValues) {
-		this( ConfigurationHelper.getInt( STATEMENT_BATCH_SIZE, configurationValues, 1 ) );
-	}
-
-	public StandardMutationExecutorService(int globalBatchSize) {
-		this.globalBatchSize = globalBatchSize;
 	}
 
 	@Override
@@ -43,10 +33,7 @@ public class StandardMutationExecutorService implements MutationExecutorService 
 			JdbcValueBindingsFactory bindingsFactory,
 			SharedSessionContractImplementor session) {
 		// decide whether to use batching - any number > one means to batch
-		final Integer sessionBatchSize = session.getJdbcBatchSize();
-		final int batchSizeToUse = sessionBatchSize == null
-				? globalBatchSize
-				: sessionBatchSize;
+		final var batchSizeToUse = session.getConfiguredJdbcBatchSize();
 
 		if ( operationGroup.getNumberOfOperations() == 1 ) {
 			final MutationOperation singleOperation = operationGroup.getSingleOperation();

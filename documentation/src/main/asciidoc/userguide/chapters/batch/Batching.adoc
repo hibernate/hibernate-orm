@@ -45,7 +45,8 @@ and database. A batch does not guarantee one server call.
 
 // suppress inspection "AsciiDocLinkResolve"
 The setting <<settings-hibernate.jdbc.batch_size,`hibernate.jdbc.batch_size`>> supplies the stateful-session default.
-Its default is zero; zero or a negative value disables batching. A size greater than one permits grouping
+When it is not set, Hibernate uses the dialect's default batch size with either the graph or legacy flush queue.
+Zero or a negative value disables batching. A size greater than one permits grouping
 multiple executions. The configured size is an upper bound, not a promise that every batch is full.
 Choose a starting size and measure representative workloads rather than assuming a universally optimal value.
 

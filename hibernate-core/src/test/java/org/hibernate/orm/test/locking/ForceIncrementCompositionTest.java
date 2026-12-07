@@ -22,6 +22,7 @@ import org.hibernate.annotations.CacheConcurrencyStrategy;
 import org.hibernate.boot.registry.StandardServiceRegistry;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.ServiceRegistryProducer;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
@@ -33,6 +34,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import static jakarta.persistence.PessimisticLockScope.EXTENDED;
@@ -75,6 +77,28 @@ class ForceIncrementCompositionTest implements ServiceRegistryProducer {
 	void cleanup( SessionFactoryScope scope ) {
 		scope.dropData();
 		scope.getSessionFactory().getCache().evictAllRegions();
+	}
+
+	@ParameterizedTest
+	@NullSource
+	@ValueSource(ints = { 0, 1, 5 })
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20294")
+	void pessimisticIncrementExecutesImmediately(Integer batchSize, SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			session.setJdbcBatchSize( batchSize );
+			var item = session.find( Item.class, 1 );
+			session.lock( item, PESSIMISTIC_FORCE_INCREMENT );
+			assertThat( item.version ).isEqualTo( 1 );
+			// Read through JDBC so the assertion cannot flush a pending batch.
+			session.doWork( connection -> {
+				try ( var statement = connection.prepareStatement( "select version from scheduled_force_item where id=1" );
+						var result = statement.executeQuery() ) {
+					assertThat( result.next() ).isTrue();
+					assertThat( result.getInt( 1 ) ).isEqualTo( 1 );
+				}
+			} );
+		} );
+		assertStored( scope, 1 );
 	}
 
 	static Stream<Arguments> transitions() {

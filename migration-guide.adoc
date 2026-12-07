@@ -129,6 +129,15 @@ Filters declared with `@FilterDef(autoEnabled = true)` are now enabled automatic
 Previously, stateless sessions ignored this setting.
 Applications which relied on unfiltered results must explicitly call `disableFilter()` on the stateless session.
 
+[[dialect-batch-size]]
+=== Dialect JDBC batch-size defaults
+
+Hibernate now consistently uses the dialect's default JDBC batch size when `hibernate.jdbc.batch_size` is not set.
+This enables batching for legacy flush queue mutations and for auxiliary audit and history writes under the graph flush queue where the dialect provides a default.
+H2, PostgreSQL, Oracle, and HSQLDB use a default batch size of 15.
+Set `hibernate.jdbc.batch_size=0` to retain execution without batching.
+Forced version increments execute immediately even when batching is enabled.
+
 [[size-function-argument]]
 === Collection-valued arguments to `size()`
 

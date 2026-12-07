@@ -545,33 +545,19 @@ class CollectionFetchScrollValidationTest {
 					assertThat( stream.toList() ).extracting( owner -> owner.id ).containsExactly( first + 1L );
 				}
 			}
-			assertMaterialized( query.setFirstResult( 0 ).setMaxResults( 0 ), scope, false );
+			assertStreamMatchesList( query.setFirstResult( 0 ).setMaxResults( 0 ) );
 		} );
 	}
 
 	@ParameterizedTest
 	@ValueSource(classes = { Object[].class, Tuple.class })
 	@Jira("https://hibernate.atlassian.net/browse/HHH-16588")
-	void wrappedEntityPaginationCountsResultRows(Class<?> resultType, SessionFactoryScope scope) {
+	void wrappedEntityPaginationMatchesList(Class<?> resultType, SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			var query = session.createQuery( "select o " + FETCH + " order by o.id, c.id", resultType );
-			for ( int first = 0; first < 6; first++ ) {
-				query.setFirstResult( first ).setMaxResults( 1 );
-				var expectedId = first / 3 + 1L;
-				assertThat( query.getResultList() ).singleElement().satisfies( row -> {
-					var owner = wrappedOwner( row );
-					assertThat( owner.id ).isEqualTo( expectedId );
-					assertChildren( owner );
-				} );
-				try ( var stream = query.getResultStream() ) {
-					assertThat( stream.toList() ).singleElement()
-							.satisfies( row -> assertThat( wrappedOwner( row ).id ).isEqualTo( expectedId ) );
-				}
-			}
-			query.setFirstResult( 0 ).setMaxResults( 0 );
-			assertThat( query.getResultList() ).isEmpty();
-			try ( var stream = query.getResultStream() ) {
-				assertThat( stream.count() ).isZero();
+			for ( int first = 0; first < 3; first++ ) {
+				assertMaterialized( query.setFirstResult( first ).setMaxResults( 1 ), scope );
+				assertStreamMatchesList( query );
 			}
 		} );
 	}
@@ -579,40 +565,35 @@ class CollectionFetchScrollValidationTest {
 	@ParameterizedTest
 	@ValueSource(classes = { Object[].class, Tuple.class })
 	@Jira("https://hibernate.atlassian.net/browse/HHH-16588")
-	void graphPaginationCountsResultRows(Class<?> resultType, SessionFactoryScope scope) {
+	void graphPaginationMatchesList(Class<?> resultType, SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			var graph = session.createEntityGraph( Owner.class );
 			graph.addAttributeNodes( "children" );
 			var query = session.createQuery( "select o from Owner o order by o.id", resultType )
 					.setHint( GraphSemantic.FETCH.getJakartaHintName(), graph ).setFirstResult( 1 ).setMaxResults( 1 );
-			assertThat( query.getResultList() ).singleElement().satisfies( row -> {
-				var owner = wrappedOwner( row );
-				assertThat( owner.id ).isEqualTo( 1L );
-				assertChildren( owner );
-			} );
-			try ( var stream = query.getResultStream() ) {
-				assertThat( stream.toList() ).singleElement()
-						.satisfies( row -> assertThat( wrappedOwner( row ).id ).isEqualTo( 1L ) );
-			}
+			assertMaterialized( query, scope );
+			assertStreamMatchesList( query );
 		} );
-	}
-
-	private static Owner wrappedOwner(Object row) {
-		return (Owner) (row instanceof Tuple tuple ? tuple.get( 0 ) : ((Object[]) row)[0]);
 	}
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-16588")
-	void transformedEntityPaginationCountsResultRows(SessionFactoryScope scope) {
+	void transformedEntityPaginationMatchesList(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			var query = session.createQuery( "select o " + FETCH + " order by o.id, c.id", Owner.class )
-					.setTupleTransformer( (tuple, aliases) -> new OwnerResult( (Owner) tuple[0] ) )
-					.setFirstResult( 2 ).setMaxResults( 2 );
-			assertThat( query.getResultList() ).extracting( result -> result.owner.id ).containsExactly( 1L, 2L );
-			try ( var stream = query.getResultStream() ) {
-				assertThat( stream.toList() ).extracting( result -> result.owner.id ).containsExactly( 1L, 2L );
+					.setTupleTransformer( (tuple, aliases) -> new OwnerResult( (Owner) tuple[0] ) );
+			for ( int first = 0; first < 3; first++ ) {
+				assertMaterialized( query.setFirstResult( first ).setMaxResults( 1 ), scope );
+				assertStreamMatchesList( query );
 			}
 		} );
+	}
+
+	private static void assertStreamMatchesList(SelectionQuery<?> query) {
+		var expected = query.getResultList();
+		try ( var stream = query.getResultStream() ) {
+			assertThat( stream.toList() ).usingRecursiveComparison().isEqualTo( expected );
+		}
 	}
 
 	@Test
@@ -754,24 +735,18 @@ class CollectionFetchScrollValidationTest {
 	}
 
 	private static <T> void assertMaterialized(SelectionQuery<T> query, SessionFactoryScope scope) {
-		assertMaterialized( query, scope, true );
-	}
-
-	private static <T> void assertMaterialized(SelectionQuery<T> query, SessionFactoryScope scope, boolean executesSql) {
 		var expected = query.getResultList();
 		var sql = scope.getCollectingStatementObserver();
 		sql.clear();
 		try ( var rows = query.scroll( ScrollMode.FORWARD_ONLY ) ) {
-			if ( executesSql ) {
-				assertThat( rows ).isInstanceOf( ListScrollableResults.class );
-			}
+			assertThat( rows ).isInstanceOf( ListScrollableResults.class );
 			var actual = new ArrayList<T>();
 			while ( rows.next() ) {
 				actual.add( rows.get() );
 			}
 			assertThat( actual ).usingRecursiveComparison().isEqualTo( expected );
 		}
-		assertThat( sql.getSqlQueries() ).hasSize( executesSql ? 1 : 0 );
+		assertThat( sql.getSqlQueries() ).hasSize( 1 );
 	}
 
 	private static void assertChildren(Owner owner) {

@@ -55,6 +55,7 @@ public class ContainerManagedLifecycleStrategy implements BeanLifecycleStrategy 
 
 		Instance<B> instance;
 		B beanInstance;
+		boolean initialized;
 
 		private AbstractBeanImpl(
 				Class<B> beanType,
@@ -72,7 +73,7 @@ public class ContainerManagedLifecycleStrategy implements BeanLifecycleStrategy 
 
 		@Override
 		public synchronized B getBeanInstance() {
-			if ( beanInstance == null ) {
+			if ( !initialized ) {
 				initialize();
 			}
 			return beanInstance;
@@ -80,7 +81,7 @@ public class ContainerManagedLifecycleStrategy implements BeanLifecycleStrategy 
 
 		@Override
 		public synchronized void initialize() {
-			if ( beanInstance != null ) {
+			if ( initialized ) {
 				return;
 			}
 
@@ -97,6 +98,7 @@ public class ContainerManagedLifecycleStrategy implements BeanLifecycleStrategy 
 				instance = null;
 			}
 
+			initialized = true;
 			this.beanManager = null;
 		}
 
@@ -104,7 +106,7 @@ public class ContainerManagedLifecycleStrategy implements BeanLifecycleStrategy 
 
 		@Override
 		public synchronized void release() {
-			if ( beanInstance == null ) {
+			if ( !initialized ) {
 				return;
 			}
 
@@ -114,12 +116,15 @@ public class ContainerManagedLifecycleStrategy implements BeanLifecycleStrategy 
 					return;
 				}
 
-				instance.destroy( beanInstance );
+				if ( beanInstance != null ) {
+					instance.destroy( beanInstance );
+				}
 			}
 			catch (ContextNotActiveException e) {
 				BEANS_MSG_LOGGER.errorDestroyingManagedBeanInstanceContextNotActive( instance, e );
 			}
 			finally {
+				initialized = false;
 				beanInstance = null;
 				instance = null;
 				beanManager = null;

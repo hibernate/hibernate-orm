@@ -10,16 +10,23 @@ import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import jakarta.enterprise.context.Dependent;
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.enterprise.inject.Produces;
+import jakarta.inject.Named;
 
+import org.hibernate.boot.MetadataSources;
 import org.hibernate.cfg.AvailableSettings;
+import org.hibernate.context.spi.CurrentTenantIdentifierResolver;
+import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.resource.beans.container.spi.BeanContainer;
 import org.hibernate.resource.beans.internal.FallbackBeanInstanceProducer;
 import org.hibernate.resource.beans.spi.BeanInstanceCaching;
+import org.hibernate.resource.beans.spi.BeanInstanceProducer;
 import org.hibernate.resource.beans.spi.ManagedBeanRegistry;
 import org.hibernate.orm.test.cdi.general.mixed.HostedBean;
 import org.hibernate.orm.test.cdi.general.mixed.InjectedHostedBean;
 import org.hibernate.orm.test.cdi.testsupport.CdiContainer;
 import org.hibernate.orm.test.cdi.testsupport.CdiContainerScope;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.util.ServiceRegistryUtil;
 
 import org.junit.jupiter.api.Test;
@@ -31,6 +38,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -68,6 +76,131 @@ class BeanContainerLifecycleTest {
 					new CacheOptions( false ), FallbackBeanInstanceProducer.INSTANCE ) );
 			container.stop();
 			assertEquals( 1, jpaInstance.destructions );
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20278")
+	@CdiContainer(beanClasses = ApplicationBean.class)
+	void extensionsWithoutTenantBeans(CdiContainerScope cdi) {
+		try ( var services = ServiceRegistryUtil.serviceRegistryBuilder()
+				.applySetting( AvailableSettings.JAKARTA_CDI_BEAN_MANAGER, cdi.getBeanManager() )
+				.applySetting( AvailableSettings.ALLOW_EXTENSIONS_IN_CDI, true )
+				.build();
+				var factory = new MetadataSources( services ).buildMetadata().buildSessionFactory() ) {
+			assertNull( factory.unwrap( SessionFactoryImplementor.class ).getCurrentTenantIdentifierResolver() );
+		}
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "immediate", "delayed", "extended" })
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20278")
+	@CdiContainer(beanClasses = ApplicationBean.class)
+	void nullFallbackIsInitializedOnce(String access, CdiContainerScope cdi) {
+		try ( var services = ServiceRegistryUtil.serviceRegistryBuilder()
+				.applySetting(
+						AvailableSettings.JAKARTA_CDI_BEAN_MANAGER,
+						access.equals( "extended" ) ? cdi.getExtendedBeanManager() : cdi.getBeanManager()
+				)
+				.applySetting( AvailableSettings.DELAY_CDI_ACCESS, access.equals( "delayed" ) )
+				.build() ) {
+			var container = services.requireService( ManagedBeanRegistry.class ).getBeanContainer();
+			var fallback = new NullBeanProducer();
+			var bean = container.getBean(
+					CurrentTenantIdentifierResolver.class,
+					new CacheOptions( false ),
+					fallback
+			);
+			var namedBean = container.getBean(
+					"missingTenantIdentifierResolver",
+					CurrentTenantIdentifierResolver.class,
+					new CacheOptions( false ),
+					fallback
+			);
+			if ( access.equals( "extended" ) ) {
+				cdi.triggerReadyForUse();
+			}
+			assertNull( bean.getBeanInstance() );
+			assertNull( namedBean.getBeanInstance() );
+			bean.initialize();
+			namedBean.initialize();
+			assertNull( bean.getBeanInstance() );
+			assertNull( namedBean.getBeanInstance() );
+			assertEquals( 2, fallback.invocations );
+			container.releaseBean( bean );
+			container.releaseBean( namedBean );
+			assertEquals( 2, fallback.invocations );
+		}
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "immediate", "delayed", "extended" })
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20278")
+	@CdiContainer(beanClasses = NullCdiBeanProducer.class)
+	void nullCdiBeanCanBeReleased(String access, CdiContainerScope cdi) {
+		try ( var services = ServiceRegistryUtil.serviceRegistryBuilder()
+				.applySetting(
+						AvailableSettings.JAKARTA_CDI_BEAN_MANAGER,
+						access.equals( "extended" ) ? cdi.getExtendedBeanManager() : cdi.getBeanManager()
+				)
+				.applySetting( AvailableSettings.DELAY_CDI_ACCESS, access.equals( "delayed" ) )
+				.build() ) {
+			var container = services.requireService( ManagedBeanRegistry.class ).getBeanContainer();
+			var fallback = new NullBeanProducer();
+			var bean = container.getBean(
+					ApplicationBean.class,
+					new CacheOptions( false ),
+					fallback
+			);
+			var namedBean = container.getBean(
+					"nullApplicationBean",
+					ApplicationBean.class,
+					new CacheOptions( false ),
+					fallback
+			);
+			if ( access.equals( "extended" ) ) {
+				cdi.triggerReadyForUse();
+			}
+			assertNull( bean.getBeanInstance() );
+			assertNull( namedBean.getBeanInstance() );
+			assertNull( bean.getBeanInstance() );
+			assertNull( namedBean.getBeanInstance() );
+			assertEquals( 2, cdi.getContainer().select( NullCdiBeanProducer.class ).get().getInvocations() );
+			assertEquals( 0, fallback.invocations );
+			container.releaseBean( bean );
+			container.stop();
+		}
+	}
+
+	@ApplicationScoped
+	public static class NullCdiBeanProducer {
+		private int invocations;
+
+		@Produces
+		@Dependent
+		@Named("nullApplicationBean")
+		ApplicationBean produce() {
+			invocations++;
+			return null;
+		}
+
+		public int getInvocations() {
+			return invocations;
+		}
+	}
+
+	private static class NullBeanProducer implements BeanInstanceProducer {
+		int invocations;
+
+		@Override
+		public <B> B produceBeanInstance(Class<B> beanType) {
+			invocations++;
+			return null;
+		}
+
+		@Override
+		public <B> B produceBeanInstance(String name, Class<B> beanType) {
+			return produceBeanInstance( beanType );
 		}
 	}
 

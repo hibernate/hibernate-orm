@@ -26,9 +26,11 @@ import org.hibernate.engine.jdbc.spi.JdbcCoordinator;
 import org.hibernate.engine.spi.SessionImplementor;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
+import org.hibernate.jdbc.Expectation;
 import org.hibernate.resource.jdbc.spi.LogicalConnectionImplementor;
 import org.hibernate.sql.exec.spi.JdbcParameterBinder;
 import org.hibernate.sql.spi.mutation.jdbc.PreparableMutationOperation;
+import org.hibernate.testing.orm.junit.Jira;
 
 import org.junit.jupiter.api.Test;
 
@@ -46,6 +48,7 @@ import static org.mockito.Mockito.when;
 /// @author Steve Ebersole
 class BatchingExecutionMonitorTest {
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21315")
 	void monitoringSurroundsBatchExecutionRatherThanBatchPopulation() {
 		final var session = mock( SessionImplementor.class );
 		final var jdbcCoordinator = mock( JdbcCoordinator.class );
@@ -57,6 +60,7 @@ class BatchingExecutionMonitorTest {
 		final var tableDescriptor = mock( TableDescriptor.class );
 		final var shapeKey = new StatementShapeKey( "collection_table", MutationKind.UPDATE, 0 );
 		final var jdbcOperation = mock( PreparableMutationOperation.class );
+		when( jdbcOperation.getExpectation() ).thenReturn( Expectation.RowCount.INSTANCE );
 		when( jdbcOperation.canBeBatched( shapeKey, 5 ) ).thenReturn( true );
 		final var bindPlan = mock( BindPlan.class );
 		doReturn( List.of( mock( JdbcParameterBinder.class ) ) ).when( jdbcOperation ).getParameterBinders();
@@ -103,6 +107,7 @@ class BatchingExecutionMonitorTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21315")
 	void failedBatchSuppressesSemanticCompletion() {
 		final var session = mock( SessionImplementor.class );
 		final var jdbcCoordinator = mock( JdbcCoordinator.class );
@@ -113,6 +118,7 @@ class BatchingExecutionMonitorTest {
 
 		final var shapeKey = new StatementShapeKey( "collection_table", MutationKind.UPDATE, 0 );
 		final var jdbcOperation = mock( PreparableMutationOperation.class );
+		when( jdbcOperation.getExpectation() ).thenReturn( Expectation.RowCount.INSTANCE );
 		when( jdbcOperation.canBeBatched( shapeKey, 5 ) ).thenReturn( true );
 		doReturn( List.of( mock( JdbcParameterBinder.class ) ) ).when( jdbcOperation ).getParameterBinders();
 		final var operation = new FlushOperation(
@@ -154,6 +160,7 @@ class BatchingExecutionMonitorTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21315")
 	void groupedRowsRetainPerRowBindingAndResultChecksWithOneCompletion() throws SQLException {
 		final var session = mock( SessionImplementor.class );
 		final var sessionFactory = mock( SessionFactoryImplementor.class );
@@ -167,6 +174,7 @@ class BatchingExecutionMonitorTest {
 		final var tableDescriptor = mock( TableDescriptor.class );
 		final var shapeKey = new StatementShapeKey( "collection_table", MutationKind.INSERT, 0 );
 		final var jdbcOperation = mock( PreparableMutationOperation.class );
+		when( jdbcOperation.getExpectation() ).thenReturn( Expectation.RowCount.INSTANCE );
 		when( jdbcOperation.canBeBatched( shapeKey, 5 ) ).thenReturn( true );
 		doReturn( List.of( mock( JdbcParameterBinder.class ) ) ).when( jdbcOperation ).getParameterBinders();
 		final var bindPlan = new RecordingGroupedBindPlan( 4 );

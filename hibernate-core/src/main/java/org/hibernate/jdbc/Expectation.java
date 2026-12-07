@@ -58,6 +58,17 @@ public interface Expectation {
 	}
 
 	/**
+	 * Whether a statement using this expectation may be retried after a unique
+	 * constraint violation. For batching, {@link #verifyOutcome} must also accept
+	 * {@link PreparedStatement#EXECUTE_FAILED} so failed statements can be retried.
+	 *
+	 * @since 8.1
+	 */
+	default boolean canRetry() {
+		return false;
+	}
+
+	/**
 	 * The number of JDBC parameters this expectation uses. For example,
 	 * {@link OutParameter} requires a single OUT parameter for reading
 	 * back the number of affected rows.
@@ -187,7 +198,12 @@ public interface Expectation {
 	 * @since 8.0
 	 */
 	class RetryableRowCount implements Expectation {
-		public static final RowCount INSTANCE = new RowCount();
+		public static final RetryableRowCount INSTANCE = new RetryableRowCount();
+
+		@Override
+		public boolean canRetry() {
+			return true;
+		}
 
 		@Override
 		public final void verifyOutcome(int rowCount, PreparedStatement statement, int batchPosition, String sql) {

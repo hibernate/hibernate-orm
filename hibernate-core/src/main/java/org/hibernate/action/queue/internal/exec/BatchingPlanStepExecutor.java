@@ -199,7 +199,7 @@ public class BatchingPlanStepExecutor extends StandardPlanStepExecutor implement
 	private JdbcValueBindings getReusableValueBindings(
 			PreparableMutationOperation preparable,
 			FlushOperation flushOperation) {
-		if ( preparable.canRetry() ) {
+		if ( preparable.getExpectation().canRetry() ) {
 			// A retried batch binds its rows again, so each row keeps its own values
 			return new JdbcValueBindings( flushOperation.getMutatingTableDescriptor(), preparable );
 		}

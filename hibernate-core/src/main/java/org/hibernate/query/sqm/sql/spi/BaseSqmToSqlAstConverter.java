@@ -2211,7 +2211,16 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 			// can apply the requested slice in memory instead.
 		}
 		else if ( !containsCollectionFetches || !currentClauseStack.isEmpty() ) {
-			applyOffsetAndFetch( sqmQueryPart, sqlQueryPart );
+			if ( sqlQueryPart.isRoot() && currentClauseStack.isEmpty() && isQueryOptionsLimitHidden()
+					&& getDialect().getSubquerySupport().supports( OFFSET ) ) {
+				// The caller expected a derived table to apply the limit, but nothing
+				// fetches a collection after all, so the limit applies to the query itself.
+				// On a dialect with no such derived table, the caller paginates in memory.
+				applyQueryOptionsOffsetAndFetch( sqlQueryPart );
+			}
+			else {
+				applyOffsetAndFetch( sqmQueryPart, sqlQueryPart );
+			}
 		}
 		else if ( sqlQueryPart instanceof QuerySpec sqlQuerySpec
 				&& canPushPaginationDown( sqmQueryPart, sqlQuerySpec ) ) {
@@ -2225,6 +2234,16 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 		// else: strip the root offset/fetch (the in-memory fallback in
 		// SelectionQueryImpl slices the parent list after execution),
 		// unless this is a query group, see visitQueryGroup()
+	}
+
+	/**
+	 * Whether the caller hid the limit of the query options from the SQL translator,
+	 * since the limit must apply to the root entities of a query which fetches
+	 * collections, and never to its joined rows.
+	 */
+	private boolean isQueryOptionsLimitHidden() {
+		return queryOptions.getLimit().isEmpty()
+			&& !queryOptions.peekOriginalLimit().isEmpty();
 	}
 
 	/**

@@ -75,6 +75,26 @@ public abstract class SqmQueryPart<T> implements SqmVisitableNode, JpaQueryPart<
 
 	public abstract boolean isSimpleQueryPart();
 
+	/**
+	 * Does every instance of the root entity occur in exactly one result of this
+	 * query, when any fetched collection is disregarded? Then rows which repeat an
+	 * instance of the root differ only in the elements of fetched collections, and
+	 * so belong to the same result of the query.
+	 */
+	public abstract boolean producesOneResultPerRoot();
+
+	/**
+	 * Are the rows of this query which repeat the entities it selects a single
+	 * result of the query, whatever its result type? This is the case when the
+	 * query {@linkplain #producesOneResultPerRoot produces one result for each
+	 * instance of its root}. It is also the case when such rows can't be told
+	 * apart but for the elements of fetched collections, since the query selects
+	 * nothing but entities and state of those entities, and nothing in its from
+	 * clause multiplies its rows, but for those entities, and whatever they are
+	 * navigated from.
+	 */
+	public abstract boolean mergesRepeatedEntities();
+
 	@Override
 	public @Nonnull NodeBuilder nodeBuilder() {
 		return nodeBuilder;

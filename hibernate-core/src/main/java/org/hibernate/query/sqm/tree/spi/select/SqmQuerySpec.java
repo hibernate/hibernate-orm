@@ -14,6 +14,7 @@ import jakarta.persistence.criteria.BooleanExpression;
 import org.hibernate.Internal;
 import org.hibernate.metamodel.mapping.CollectionPart;
 import org.hibernate.metamodel.model.domain.EmbeddableDomainType;
+import org.hibernate.metamodel.model.domain.EntityDomainType;
 import org.hibernate.query.SemanticException;
 import org.hibernate.query.criteria.JpaExpression;
 import org.hibernate.query.criteria.JpaOrder;
@@ -24,13 +25,18 @@ import org.hibernate.query.criteria.JpaSelection;
 import org.hibernate.query.common.FetchClauseType;
 import org.hibernate.query.sqm.spi.NodeBuilder;
 import org.hibernate.query.sqm.spi.SemanticQueryWalker;
+import org.hibernate.query.sqm.internal.SqmPathVisitor;
 import org.hibernate.query.sqm.internal.SqmUtil;
 import org.hibernate.query.sqm.sql.spi.SqmToSqlAstConverter;
 import org.hibernate.query.sqm.tree.spi.SqmCacheable;
 import org.hibernate.query.sqm.tree.spi.SqmCopyContext;
+import org.hibernate.query.sqm.tree.spi.SqmJoinType;
 import org.hibernate.query.sqm.tree.spi.SqmNode;
 import org.hibernate.query.sqm.tree.spi.SqmRenderContext;
 import org.hibernate.query.sqm.tree.spi.domain.SqmEntityValuedSimplePath;
+import org.hibernate.query.sqm.tree.spi.domain.SqmPath;
+import org.hibernate.query.sqm.tree.spi.domain.SqmPathWrapper;
+import org.hibernate.query.sqm.tree.spi.domain.SqmPluralValuedSimplePath;
 import org.hibernate.query.sqm.tree.spi.expression.SqmAliasedNodeRef;
 import org.hibernate.query.sqm.tree.spi.expression.SqmExpression;
 import org.hibernate.query.sqm.tree.spi.from.SqmAttributeJoin;
@@ -163,20 +169,166 @@ public class SqmQuerySpec<T> extends SqmQueryPart<T>
 			// If we select anything but the query root, let's be pessimistic about unique results
 			return false;
 		}
-		final List<SqmFrom<?, ?>> fromNodes =
-				new ArrayList<>( sqmRoot.getSqmJoins().size() + 1 );
-		fromNodes.add( sqmRoot );
+		return !altersCardinality( sqmRoot, false );
+	}
+
+	/**
+	 * Does this query select its single root, and produce exactly one result for
+	 * each instance of the root, when any fetched collection is disregarded? Then
+	 * rows which repeat an instance of the root differ only in the elements of
+	 * fetched collections, and so belong to the same result of the query, whether
+	 * the root is selected alone, or along with other items, or as an argument of
+	 * an instantiation.
+	 * <p>
+	 * This is never the case when the query selects a collection, or something
+	 * which belongs to an element of a collection, since then each element of the
+	 * collection is a distinct result. Nor is it the case when the query selects
+	 * something by way of an outer join with a restriction, since the restriction
+	 * might refer to an element of a fetched collection, or by way of a right or
+	 * full join, since such a join produces results which have no instance of the
+	 * root.
+	 */
+	@Override
+	public boolean producesOneResultPerRoot() {
+		if ( fromClause.getRoots().size() != 1 ) {
+			return false;
+		}
+		final var sqmRoot = fromClause.getRoots().get( 0 );
+		boolean selectsRoot = false;
+		for ( var selection : selectClause.getSelections() ) {
+			final var node = selection.getSelectableNode();
+			if ( selectsCollection( node ) || selectsMoreThanStateOfRoot( node ) ) {
+				return false;
+			}
+			selectsRoot = selectsRoot || selects( node, sqmRoot );
+		}
+		return selectsRoot && !altersCardinality( sqmRoot, true );
+	}
+
+	/**
+	 * A query which selects nothing but entities, and state of the entities it
+	 * selects, holds the same values in every row which repeats those entities.
+	 * When nothing in its from clause multiplies its rows, but for the entities
+	 * themselves, and whatever they are navigated from, such rows can't be told
+	 * apart but for the elements of fetched collections, and so they are merged
+	 * into one result, just as a list of the entities themselves holds each
+	 * instance once.
+	 */
+	@Override
+	public boolean mergesRepeatedEntities() {
+		return producesOneResultPerRoot() || selectsOnlyEntitiesAndTheirState();
+	}
+
+	private boolean selectsOnlyEntitiesAndTheirState() {
+		final List<SqmPath<?>> paths = new ArrayList<>();
+		for ( var selection : selectClause.getSelections() ) {
+			if ( !collectSelectedPaths( selection.getSelectableNode(), paths ) ) {
+				return false;
+			}
+		}
+		final Set<NavigablePath> entities = new HashSet<>();
+		final Set<NavigablePath> navigated = new HashSet<>();
+		for ( var path : paths ) {
+			if ( path.getNodeType() instanceof EntityDomainType<?> ) {
+				entities.add( path.getNavigablePath() );
+				collectNavigatedPaths( path, navigated );
+			}
+		}
+		if ( entities.isEmpty() ) {
+			return false;
+		}
+		for ( var path : paths ) {
+			if ( !isStateOfEntity( path, entities ) ) {
+				return false;
+			}
+		}
+		return joinsNothingElseWithRows( navigated );
+	}
+
+	/**
+	 * Collect the paths selected by the given node, unless it selects something
+	 * which is not a path, or a collection, or something which belongs to an
+	 * element of a fetched collection.
+	 */
+	private static boolean collectSelectedPaths(
+			@Nonnull SqmSelectableNode<?> node,
+			@Nonnull List<SqmPath<?>> paths) {
+		if ( node instanceof SqmPath<?> path ) {
+			paths.add( path );
+			return !( path instanceof SqmPluralValuedSimplePath<?> )
+				&& !belongsToCollectionElement( path );
+		}
+		else {
+			final boolean[] onlyPaths = { true };
+			node.visitSubSelectableNodes( subnode -> {
+				if ( subnode == node || !collectSelectedPaths( subnode, paths ) ) {
+					onlyPaths[0] = false;
+				}
+			} );
+			return onlyPaths[0];
+		}
+	}
+
+	/**
+	 * Is the given path one of the given entities, or does it navigate from one
+	 * of them by way of singular attributes, so that it is determined by the
+	 * entity?
+	 */
+	private static boolean isStateOfEntity(@Nonnull SqmPath<?> path, @Nonnull Set<NavigablePath> entities) {
+		SqmPath<?> current = path;
+		while ( current != null ) {
+			if ( entities.contains( current.getNavigablePath() ) ) {
+				return true;
+			}
+			else if ( !( current instanceof SqmPathWrapper<?, ?> )
+					&& ( current instanceof SqmFrom<?, ?>
+							? !isSingularJoin( current ) || isUndeterminedOuterJoin( current )
+							: current instanceof SqmPluralValuedSimplePath<?> ) ) {
+				// An element of a collection is not determined by the owner of the
+				// collection, and nor is anything joined other than by an attribute
+				return false;
+			}
+			current = navigatedFrom( current );
+		}
+		return false;
+	}
+
+	/**
+	 * Collect the given path, along with every path from which it navigates.
+	 */
+	private static void collectNavigatedPaths(@Nonnull SqmPath<?> path, @Nonnull Set<NavigablePath> navigated) {
+		SqmPath<?> current = path;
+		while ( current != null ) {
+			navigated.add( current.getNavigablePath() );
+			if ( current instanceof SqmJoin<?, ?>
+					&& !( current instanceof SqmAttributeJoin<?, ?> )
+					&& !( current instanceof SqmPathWrapper<?, ?> ) ) {
+				// Something which is joined, but not by way of an attribute, navigates from nothing
+				return;
+			}
+			current = navigatedFrom( current );
+		}
+	}
+
+	/**
+	 * Is every element of the from clause one of the given paths, or else a join
+	 * which can't multiply the rows of the query, since it is fetched, or is an
+	 * inner or left join of a singular attribute?
+	 */
+	private boolean joinsNothingElseWithRows(@Nonnull Set<NavigablePath> navigated) {
+		final List<SqmFrom<?, ?>> fromNodes = new ArrayList<>();
+		for ( var root : fromClause.getRoots() ) {
+			if ( !navigated.contains( root.getNavigablePath() ) ) {
+				return false;
+			}
+			fromNodes.add( root );
+		}
 		while ( !fromNodes.isEmpty() ) {
 			final var fromNode = fromNodes.remove( fromNodes.size() - 1 );
 			for ( var sqmJoin : fromNode.getSqmJoins() ) {
-				if ( sqmJoin instanceof SqmAttributeJoin<?, ?> join ) {
-					if ( join.getAttribute().isCollection() ) {
-						// Collection joins always alter cardinality
-						return false;
-					}
-				}
-				else {
-					// For now, consider all non-attribute joins as cardinality altering
+				if ( !navigated.contains( sqmJoin.getNavigablePath() )
+						&& !( sqmJoin instanceof SqmAttributeJoin<?, ?> join && join.isFetched() )
+						&& !( isSingularJoin( sqmJoin ) && !addsRows( sqmJoin ) ) ) {
 					return false;
 				}
 				fromNodes.add( sqmJoin );
@@ -184,6 +336,44 @@ public class SqmQuerySpec<T> extends SqmQueryPart<T>
 			fromNodes.addAll( fromNode.getSqmTreats() );
 		}
 		return true;
+	}
+
+	/**
+	 * The path from which the given path navigates, or the path of the enclosing
+	 * query which it correlates, or the path which it treats.
+	 */
+	@Nullable
+	private static SqmPath<?> navigatedFrom(@Nonnull SqmPath<?> path) {
+		return path instanceof SqmPathWrapper<?, ?> wrapper
+				? wrapper.getWrappedPath()
+				: path.getLhs();
+	}
+
+	private static boolean isSingularJoin(@Nonnull SqmPath<?> path) {
+		return path instanceof SqmAttributeJoin<?, ?> join
+			&& !join.getAttribute().isCollection();
+	}
+
+	/**
+	 * Is the given path a right or full join? Then it produces rows for which
+	 * there is no instance of the entity from which it navigates.
+	 */
+	private static boolean addsRows(@Nonnull SqmPath<?> path) {
+		return path instanceof SqmJoin<?, ?> join
+			&& ( join.getSqmJoinType() == SqmJoinType.RIGHT
+				|| join.getSqmJoinType() == SqmJoinType.FULL );
+	}
+
+	/**
+	 * Is the given path an outer join which is not determined by the entity from
+	 * which it navigates? A left join with a restriction produces a null whenever
+	 * its restriction is not satisfied, whatever the restriction refers to, and
+	 * a right or full join produces instances which belong to no such entity.
+	 */
+	private static boolean isUndeterminedOuterJoin(@Nonnull SqmPath<?> path) {
+		return path instanceof SqmJoin<?, ?> join
+			&& ( addsRows( join )
+				|| join.getSqmJoinType() == SqmJoinType.LEFT && join.getJoinPredicate() != null );
 	}
 
 	/**
@@ -204,6 +394,104 @@ public class SqmQuerySpec<T> extends SqmQueryPart<T>
 				&& !otherRoots.isEmpty()
 				&& root.getEntityName().equals( otherRoots.get( 0 ).getEntityName() );
 		}
+	}
+
+	private static boolean selects(@Nonnull SqmSelectableNode<?> node, @Nonnull SqmRoot<?> sqmRoot) {
+		if ( node == sqmRoot ) {
+			return true;
+		}
+		else {
+			final boolean[] selected = { false };
+			node.visitSubSelectableNodes( subnode -> {
+				if ( subnode != node && selects( subnode, sqmRoot ) ) {
+					selected[0] = true;
+				}
+			} );
+			return selected[0];
+		}
+	}
+
+	private static boolean selectsCollection(@Nonnull SqmSelectableNode<?> node) {
+		if ( node instanceof SqmPluralValuedSimplePath<?> ) {
+			return true;
+		}
+		else {
+			final boolean[] selected = { false };
+			node.visitSubSelectableNodes( subnode -> {
+				if ( subnode != node && selectsCollection( subnode ) ) {
+					selected[0] = true;
+				}
+			} );
+			return selected[0];
+		}
+	}
+
+	/**
+	 * Does the given node refer to something which is not determined by the root
+	 * of the query, since it belongs to an element of a collection, or navigates
+	 * from an outer join with a restriction, or from a right or full join?
+	 */
+	private static boolean selectsMoreThanStateOfRoot(@Nonnull SqmSelectableNode<?> node) {
+		final boolean[] selected = { false };
+		node.accept( new SqmPathVisitor( path -> {
+			if ( belongsToCollectionElement( path ) || navigatesFromUndeterminedOuterJoin( path ) ) {
+				selected[0] = true;
+			}
+		} ) );
+		return selected[0];
+	}
+
+	private static boolean navigatesFromUndeterminedOuterJoin(@Nonnull SqmPath<?> path) {
+		SqmPath<?> current = path;
+		while ( current != null ) {
+			if ( isUndeterminedOuterJoin( current ) ) {
+				return true;
+			}
+			current = navigatedFrom( current );
+		}
+		return false;
+	}
+
+	/**
+	 * Is the given path a fetched collection join, or does it navigate from a
+	 * fetched collection join, or from an implicitly joined collection?
+	 */
+	private static boolean belongsToCollectionElement(@Nonnull SqmPath<?> path) {
+		SqmPath<?> current = path;
+		while ( current != null ) {
+			if ( current instanceof SqmAttributeJoin<?, ?> join
+					? join.isFetched() && join.getAttribute().isCollection()
+					: current != path && current instanceof SqmPluralValuedSimplePath<?> ) {
+				return true;
+			}
+			current = navigatedFrom( current );
+		}
+		return false;
+	}
+
+	private static boolean altersCardinality(@Nonnull SqmRoot<?> sqmRoot, boolean ignoreCollectionFetches) {
+		final List<SqmFrom<?, ?>> fromNodes =
+				new ArrayList<>( sqmRoot.getSqmJoins().size() + 1 );
+		fromNodes.add( sqmRoot );
+		while ( !fromNodes.isEmpty() ) {
+			final var fromNode = fromNodes.remove( fromNodes.size() - 1 );
+			for ( var sqmJoin : fromNode.getSqmJoins() ) {
+				if ( sqmJoin instanceof SqmAttributeJoin<?, ?> join ) {
+					if ( join.getAttribute().isCollection()
+							&& !( ignoreCollectionFetches && join.isFetched() ) ) {
+						// Collection joins always alter cardinality
+						return true;
+					}
+				}
+				else {
+					// For now, consider all non-attribute joins as cardinality altering
+					return true;
+				}
+				fromNodes.add( sqmJoin );
+			}
+			fromNodes.addAll( fromNode.getSqmTreats() );
+		}
+		return false;
 	}
 
 	public boolean containsCollectionFetches() {

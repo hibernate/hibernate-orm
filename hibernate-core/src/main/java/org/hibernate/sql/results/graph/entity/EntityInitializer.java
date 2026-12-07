@@ -52,6 +52,16 @@ public interface EntityInitializer<Data extends InitializerData> extends Initial
 		return entityKey;
 	}
 
+	/** The key of the entity after the current row has been initialized. */
+	default @Nullable EntityKey getEntityKey(RowProcessingState rowProcessingState) {
+		final var data = getData( rowProcessingState );
+		final var identifier = getEntityIdentifier( data );
+		return identifier == null ? null : rowProcessingState.getSession().generateEntityKey(
+				identifier,
+				getConcreteDescriptor( data )
+		);
+	}
+
 	/** The stored key when a restriction excluded this association's target. */
 	default @Nullable Object getFilteredAssociationKey(RowProcessingState rowProcessingState) {
 		return null;

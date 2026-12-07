@@ -209,6 +209,20 @@ public class SqmSelectStatement<T> extends AbstractSqmSelectQuery<T>
 			|| querySpec.producesUniqueResults();
 	}
 
+	/**
+	 * @see SqmQueryPart#producesOneResultPerRoot()
+	 */
+	public boolean producesOneResultPerRoot() {
+		return getQueryPart().producesOneResultPerRoot();
+	}
+
+	/**
+	 * @see SqmQueryPart#mergesRepeatedEntities()
+	 */
+	public boolean mergesRepeatedEntities() {
+		return getQueryPart().mergesRepeatedEntities();
+	}
+
 	public boolean containsCollectionFetches() {
 		return containsCollectionFetches( getQueryPart() );
 	}

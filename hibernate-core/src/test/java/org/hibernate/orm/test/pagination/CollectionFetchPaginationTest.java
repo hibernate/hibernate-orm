@@ -178,11 +178,11 @@ public class CollectionFetchPaginationTest {
 	}
 
 	private static void assertWrappedBooks(List<?> rows, int first, int max) {
-		assertEquals( 3 * max, rows.size() );
+		assertEquals( max, rows.size() );
 		for ( int i = 0; i < rows.size(); i++ ) {
 			var row = rows.get( i );
 			var book = (Book) (row instanceof Tuple tuple ? tuple.get( 0 ) : ((Object[]) row)[0]);
-			assertEquals( "isbn-" + (first + i / 3), book.getIsbn() );
+			assertEquals( "isbn-" + (first + i), book.getIsbn() );
 			assertTrue( Hibernate.isInitialized( book.getAuthors() ) );
 			assertEquals( 3, book.getAuthors().size() );
 		}

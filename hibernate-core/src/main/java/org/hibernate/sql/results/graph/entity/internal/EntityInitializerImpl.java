@@ -597,6 +597,11 @@ public class EntityInitializerImpl
 	}
 
 	@Override
+	public @Nullable EntityKey getEntityKey(RowProcessingState rowProcessingState) {
+		return getData( rowProcessingState ).entityKey;
+	}
+
+	@Override
 	public void resetResolvedEntityRegistrations(RowProcessingState rowProcessingState) {
 		final var data = getData( rowProcessingState );
 		if ( data.getState() == State.RESOLVED ) {

@@ -321,7 +321,7 @@ public class FetchGraphTest {
 
 					var query = session.createQuery( qry, Object[].class );
 					var expected = query.getResultList();
-					assertThat( expected.size(), is( 2 ) );
+					assertThat( expected.size(), is( 1 ) );
 					try (ScrollableResults<Object[]> scrollableResults = query.scroll()) {
 						int i = 0;
 						while ( scrollableResults.next() ) {

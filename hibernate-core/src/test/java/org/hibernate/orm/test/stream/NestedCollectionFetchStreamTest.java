@@ -81,7 +81,7 @@ public class NestedCollectionFetchStreamTest {
 					Tuple.class
 			);
 			var expected = query.getResultList();
-			assertThat( expected ).hasSize( 3 );
+			assertThat( expected ).hasSize( 1 );
 			try ( var stream = query.getResultStream() ) {
 				var list = stream.toList();
 				assertThat( list ).usingRecursiveComparison().isEqualTo( expected );

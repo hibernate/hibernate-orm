@@ -399,8 +399,8 @@ class FetchProfileCollectionQueryTest {
 			session.enableFetchProfile( "eager" );
 			var rows = session.createQuery( "select p, p.id from Parent p order by p.id", Object[].class )
 					.getResultList();
-			// Dialects without row numbering retain the existing tuple result semantics.
-			assertThat( rows ).extracting( row -> row[1] ).containsExactly( 1, 1, 1, 2 );
+			// Without row numbering, rows which repeat the selected entity are merged.
+			assertThat( rows ).extracting( row -> row[1] ).containsExactly( 1, 2 );
 			assertFetching( (Parent) rows.get( 0 )[0], "eager" );
 		} );
 	}
@@ -587,7 +587,7 @@ class FetchProfileCollectionQueryTest {
 			var rows = session.createQuery(
 					"select p, p.id from Parent p left join fetch p.children order by p.id", Object[].class )
 					.getResultList();
-			assertThat( rows ).hasSize( 4 );
+			assertThat( rows ).hasSize( 2 );
 			assertFetching( (Parent) rows.get( 0 )[0], "eager" );
 		} );
 	}

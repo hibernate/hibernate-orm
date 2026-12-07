@@ -2,19 +2,24 @@ package org.hibernate.sql.results.internal;
 
 import java.lang.reflect.Array;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
+import java.util.function.Consumer;
 
 import org.hibernate.engine.spi.EntityKey;
 import org.hibernate.internal.build.AllowReflection;
 import org.hibernate.sql.results.graph.DomainResultAssembler;
 import org.hibernate.sql.results.graph.Initializer;
 import org.hibernate.sql.results.graph.InitializerData;
+import org.hibernate.sql.results.graph.entity.EntityInitializer;
 import org.hibernate.sql.results.jdbc.spi.JdbcValuesMappingResolution;
 import org.hibernate.sql.results.jdbc.spi.RowProcessingState;
 import org.hibernate.sql.results.spi.RowReader;
 import org.hibernate.sql.results.spi.RowTransformer;
 import org.hibernate.type.descriptor.java.JavaType;
 
+import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 
 /**
@@ -34,6 +39,8 @@ public class StandardRowReader<T> implements RowReader<T> {
 
 	private final ComponentType componentType;
 	private final Class<?> resultElementClass;
+	private @Nullable EntityInitializer<?>[] mergeInitializers;
+	private @Nullable ResultEntityKeys mergeKeys;
 
 	public StandardRowReader(
 			JdbcValuesMappingResolution jdbcValuesMappingResolution,
@@ -124,6 +131,37 @@ public class StandardRowReader<T> implements RowReader<T> {
 	}
 
 	@Override
+	public @Nullable Object resolveResultEntityKeys(@Nonnull RowProcessingState rowProcessingState) {
+		EntityKey singleKey = null;
+		List<EntityKey> keys = null;
+		int count = 0;
+		boolean hasEntity = false;
+		for ( var resultInitializer : resultInitializers ) {
+			final var entityInitializer = resultInitializer.asEntityInitializer();
+			if ( entityInitializer != null ) {
+				final var entityKey = entityInitializer.resolveEntityKeyOnly( rowProcessingState );
+				hasEntity = hasEntity || entityKey != null;
+				if ( count == 0 ) {
+					singleKey = entityKey;
+				}
+				else {
+					if ( keys == null ) {
+						keys = new ArrayList<>( resultInitializers.length );
+						keys.add( singleKey );
+					}
+					keys.add( entityKey );
+				}
+				count++;
+			}
+		}
+		if ( count > 0 ) {
+			finishUpRow();
+		}
+		// A row with no entity has no fetched collection, and so repeats no other row
+		return keys == null ? singleKey : hasEntity ? keys : null;
+	}
+
+	@Override
 	public boolean hasCollectionInitializers() {
 		return hasCollectionInitializers;
 	}
@@ -140,6 +178,86 @@ public class StandardRowReader<T> implements RowReader<T> {
 	public void readCollectionFetchRow(RowProcessingState rowProcessingState) {
 		coordinateInitializers();
 		finishUpRow();
+	}
+
+	@Override
+	public boolean readMergedRow(
+			RowProcessingState rowProcessingState,
+			Set<Object> entityKeys,
+			Consumer<T> resultConsumer
+	) {
+		coordinateInitializers();
+		final boolean added = addResultEntityKeys( rowProcessingState, entityKeys );
+		if ( added ) {
+			resultConsumer.accept( getResult( rowProcessingState ) );
+		}
+		finishUpRow();
+		return added;
+	}
+
+	private boolean addResultEntityKeys(RowProcessingState rowProcessingState, Set<Object> entityKeys) {
+		if ( mergeInitializers == null ) {
+			final List<EntityInitializer<?>> entities = new ArrayList<>();
+			for ( var initializer : resultInitializers ) {
+				final var entityInitializer = initializer.asEntityInitializer();
+				if ( entityInitializer != null ) {
+					entities.add( entityInitializer );
+				}
+			}
+			mergeInitializers = entities.toArray( EntityInitializer<?>[]::new );
+			if ( mergeInitializers.length > 1 ) {
+				mergeKeys = new ResultEntityKeys( mergeInitializers.length );
+			}
+		}
+		if ( mergeInitializers.length == 0 ) {
+			return true;
+		}
+		else if ( mergeInitializers.length == 1 ) {
+			final var key = mergeInitializers[0].getEntityKey( rowProcessingState );
+			return key == null || entityKeys.add( key );
+		}
+		else {
+			assert mergeKeys != null;
+			boolean hasEntity = false;
+			for ( int i = 0; i < mergeInitializers.length; i++ ) {
+				final var key = mergeInitializers[i].getEntityKey( rowProcessingState );
+				mergeKeys.keys[i] = key;
+				hasEntity = hasEntity || key != null;
+			}
+			if ( !hasEntity ) {
+				return true;
+			}
+			else if ( entityKeys.contains( mergeKeys ) ) {
+				return false;
+			}
+			else {
+				// The mutable lookup key is never retained by the set.
+				entityKeys.add( new ResultEntityKeys( mergeKeys.keys.clone() ) );
+				return true;
+			}
+		}
+	}
+
+	private static final class ResultEntityKeys {
+		private final EntityKey[] keys;
+
+		private ResultEntityKeys(int size) {
+			this( new EntityKey[size] );
+		}
+
+		private ResultEntityKeys(EntityKey[] keys) {
+			this.keys = keys;
+		}
+
+		@Override
+		public boolean equals(Object other) {
+			return other instanceof ResultEntityKeys that && Arrays.equals( keys, that.keys );
+		}
+
+		@Override
+		public int hashCode() {
+			return Arrays.hashCode( keys );
+		}
 	}
 
 	@AllowReflection

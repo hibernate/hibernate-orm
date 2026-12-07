@@ -1,11 +1,14 @@
 package org.hibernate.sql.results.spi;
 
 import java.util.List;
+import java.util.Set;
+import java.util.function.Consumer;
 
 import org.hibernate.engine.spi.EntityKey;
 import org.hibernate.sql.results.jdbc.spi.RowProcessingState;
 import org.hibernate.type.descriptor.java.JavaType;
 
+import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 
 /**
@@ -47,12 +50,40 @@ public interface RowReader<R> {
 		readRow( processingState );
 	}
 
+	/// Load the current row, assembling a result only when its entity keys have
+	/// not been seen before. A row whose selected entities are all null is kept.
+	default boolean readMergedRow(
+			RowProcessingState processingState,
+			Set<Object> entityKeys,
+			Consumer<R> resultConsumer
+	) {
+		final var keys = resolveResultEntityKeys( processingState );
+		final boolean added = keys == null || entityKeys.add( keys );
+		if ( added ) {
+			resultConsumer.accept( readRow( processingState ) );
+		}
+		else {
+			readCollectionFetchRow( processingState );
+		}
+		return added;
+	}
+
 	/**
 	 * Called at the end of processing all rows
 	 */
 	void finishUp(RowProcessingState processingState);
 
 	@Nullable EntityKey resolveSingleResultEntityKey(RowProcessingState rowProcessingState);
+
+	/// Resolve the keys of the entities which belong to the result of the current
+	/// JDBC row, without reading the row. Rows with equal keys repeat the same
+	/// entities, and differ only in the elements of fetched collections.
+	///
+	/// @return an object holding the keys, or `null` if no entity belongs to the result,
+	///         or if every entity which belongs to it is null
+	default @Nullable Object resolveResultEntityKeys(@Nonnull RowProcessingState rowProcessingState) {
+		return resolveSingleResultEntityKey( rowProcessingState );
+	}
 
 	boolean hasCollectionInitializers();
 

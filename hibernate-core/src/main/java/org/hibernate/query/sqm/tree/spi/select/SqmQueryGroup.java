@@ -138,6 +138,47 @@ public class SqmQueryGroup<T> extends SqmQueryPart<T> implements JpaQueryGroup<T
 		return this;
 	}
 
+	/**
+	 * A set operation which removes duplicate rows returns each instance of the
+	 * root in one row, apart from the rows which repeat it for an element of a
+	 * fetched collection, when every operand selects just its root, and the same
+	 * entity in every operand, since the operands always have the same fetches.
+	 * That holds whatever the operators of any nested set operations. On the other
+	 * hand, a set operation which retains duplicate rows may return an instance in
+	 * more than one of its results.
+	 */
+	@Override
+	public boolean producesOneResultPerRoot() {
+		return !retainsDuplicates( setOperator )
+			&& selectsSameRootAs( getFirstQuerySpec() );
+	}
+
+	@Override
+	public boolean mergesRepeatedEntities() {
+		return producesOneResultPerRoot();
+	}
+
+	private boolean selectsSameRootAs(@Nonnull SqmQuerySpec<?> firstQuerySpec) {
+		for ( var queryPart : queryParts ) {
+			if ( queryPart instanceof SqmQueryGroup<?> queryGroup ) {
+				if ( !queryGroup.selectsSameRootAs( firstQuerySpec ) ) {
+					return false;
+				}
+			}
+			else if ( !queryPart.getFirstQuerySpec().selectsSameRootAs( firstQuerySpec ) ) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	private static boolean retainsDuplicates(@Nonnull SetOperator setOperator) {
+		return switch ( setOperator ) {
+			case UNION, INTERSECT, EXCEPT -> false;
+			case UNION_ALL, INTERSECT_ALL, EXCEPT_ALL -> true;
+		};
+	}
+
 	@Override
 	public void validateQueryStructureAndFetchOwners() {
 		final SqmQuerySpec<T> firstQuerySpec = getFirstQuerySpec();

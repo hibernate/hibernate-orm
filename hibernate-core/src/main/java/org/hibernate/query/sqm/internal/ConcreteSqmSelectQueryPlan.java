@@ -88,6 +88,8 @@ public class ConcreteSqmSelectQueryPlan<R> implements SelectQueryPlan<R> {
 		this.domainParameterXref = domainParameterXref;
 
 		final boolean producesUniqueResults = sqm.producesUniqueResults();
+		// A fetched collection never multiplies the results of such a query
+		final boolean mergesRepeatedEntities = sqm.mergesRepeatedEntities();
 		RowTransformer<R> precomputedRowTransformer;
 		try {
 			precomputedRowTransformer = determineRowTransformer( sqm, resultType, tupleMetadata );
@@ -154,7 +156,9 @@ public class ConcreteSqmSelectQueryPlan<R> implements SelectQueryPlan<R> {
 						(Class<R>) executionContext.getResultType(),
 						producesUniqueResults && !containsCollectionFetches( sqmInterpretation.statement() )
 								? ListResultsConsumer.UniqueSemantic.NONE
-								: ListResultsConsumer.UniqueSemantic.ALLOW,
+								: mergesRepeatedEntities
+										? ListResultsConsumer.UniqueSemantic.MERGE
+										: ListResultsConsumer.UniqueSemantic.ALLOW,
 						resultCountEstimate( sqmInterpretation, jdbcParameterBindings, executionContext )
 				);
 			}

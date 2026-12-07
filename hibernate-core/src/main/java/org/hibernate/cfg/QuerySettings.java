@@ -235,10 +235,13 @@ public interface QuerySettings {
 	 * better chance of hitting the cache if the number of possible {@code IN} clause
 	 * parameter list lengths is smaller.
 	 * <p>
-	 * When this setting is enabled, we expand the number of bind parameters to an
-	 * integer power of two: 4, 8, 16, 32, 64. Thus, if 5, 6, or 7 arguments are bound
-	 * to a parameter, a SQL statement with 8 bind parameters in the {@code IN} clause
-	 * will be used, and null will be bound to the left-over parameters.
+	 * When this setting is enabled, we expand the number of bind parameters to the
+	 * next integer power of two: 4, 8, 16, 32, 64. Thus, if 5, 6, or 7 arguments are
+	 * bound to a parameter, a SQL statement with 8 bind parameters in the {@code IN}
+	 * clause will be used, and the last argument will be bound to the left-over
+	 * parameters.
+	 *
+	 * @settingDefault {@code false}
 	 *
 	 * @since 5.2
 	 */

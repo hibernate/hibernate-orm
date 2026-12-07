@@ -499,7 +499,7 @@ public class DiscriminatedAssociationMapping implements MappingType, FetchOption
 					entityTableGroup,
 					true,
 					enabledFilters,
-					creationState.applyOnlyLoadByKeyFilters(),
+					true,
 					null,
 					creationState
 			);

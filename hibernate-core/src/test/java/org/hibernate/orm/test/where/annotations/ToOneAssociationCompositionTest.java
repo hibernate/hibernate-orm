@@ -7,6 +7,7 @@ import org.hibernate.annotations.SQLRestriction;
 import org.hibernate.annotations.SqlFragmentAlias;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.RequiresDialectFeature;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
@@ -43,6 +44,7 @@ class ToOneAssociationCompositionTest {
 	@ParameterizedTest
 	@ValueSource(strings = { "find", "fetch", "native" })
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsNestedJoinGroups.class)
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21338")
 	void targetAndAssociationPredicatesComposeAcrossTables(String loading, SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			for ( long id = 1; id <= 5; id++ ) {
@@ -78,10 +80,9 @@ class ToOneAssociationCompositionTest {
 								+ "left join fetch o.details.filtered where o.id=:id", Owner.class )
 								.setParameter( "id", id ).getSingleResult();
 					};
-					final boolean includedByEntityFilter = !loading.equals( "fetch" ) || category != 2;
-					assertThat( owner.details.sql != null ).isEqualTo( includedByEntityFilter && id == 1 );
+					assertThat( owner.details.sql != null ).isEqualTo( id == 1 );
 					assertThat( owner.details.filtered != null )
-							.isEqualTo( includedByEntityFilter && id != 2 && id != 3 && (id == 4 ? 2 : 1) == category );
+							.isEqualTo( id != 2 && id != 3 && (id == 4 ? 2 : 1) == category );
 					owner.details.note = "changed";
 				}
 			} );

@@ -3,8 +3,10 @@ package org.hibernate.orm.test.boot.jaxb.mapping;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.Serializable;
 import java.io.StringReader;
 import java.io.StringWriter;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
@@ -43,6 +45,7 @@ import org.hibernate.boot.jaxb.mapping.spi.JaxbSingularFetchModeImpl;
 import org.hibernate.boot.registry.classloading.spi.ClassLoaderService;
 import org.hibernate.boot.spi.MetadataImplementor;
 import org.hibernate.boot.xsd.MappingXsdSupport;
+import org.hibernate.mapping.Column;
 import org.hibernate.mapping.Formula;
 import org.hibernate.mapping.OneToOne;
 import org.hibernate.mapping.PersistentClass;
@@ -51,6 +54,7 @@ import org.hibernate.mapping.ToOne;
 import org.hibernate.orm.test.boot.jaxb.JaxbHelper;
 import org.hibernate.orm.test.onetoone.formula.Person;
 
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.ServiceRegistryScope;
@@ -1107,6 +1111,90 @@ public class HbmTransformationJaxbTests {
 			assertThat( embeddedId.getGenericGenerator().getClazz() )
 					.isEqualTo( "org.hibernate.orm.test.boot.jaxb.mapping.compositeidgenerator.OrderIdGenerator" );
 		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21330")
+	public void testCompositeKeyPropertyColumns(ServiceRegistryScope scope) {
+		transformAndVerify( "xml/jaxb/mapping/composite-key-columns/hbm.xml", scope, transformed -> {
+			var attributes = transformed.getEmbeddables().get( 0 ).getAttributes().getBasicAttributes();
+			assertThat( attributes ).hasSize( 2 );
+			var firstColumn = attributes.get( 0 ).getColumn();
+			assertThat( firstColumn ).isNotNull();
+			assertThat( firstColumn.getName() ).isEqualTo( "first_key" );
+			assertThat( firstColumn.getPrecision() ).isEqualTo( 17 );
+			assertThat( firstColumn.getScale() ).isEqualTo( 5 );
+			var secondColumn = attributes.get( 1 ).getColumn();
+			assertThat( secondColumn ).isNotNull();
+			assertThat( secondColumn.getName() ).isEqualTo( "second_key" );
+			assertThat( secondColumn.getPrecision() ).isEqualTo( 9 );
+			assertThat( secondColumn.getScale() ).isEqualTo( 2 );
+
+			var writer = new StringWriter();
+			assertThatCode( () -> JAXBContext.newInstance( JaxbEntityMappingsImpl.class ).createMarshaller()
+					.marshal( transformed, writer ) ).doesNotThrowAnyException();
+			var metadata = new MetadataSources( scope.getRegistry() )
+					.addInputStream( new ByteArrayInputStream( writer.toString().getBytes( StandardCharsets.UTF_8 ) ) )
+					.buildMetadata();
+			var table = metadata.getEntityBindings().iterator().next().getTable();
+			var first = table.getColumn( new Column( "first_key" ) );
+			assertThat( first ).isNotNull();
+			assertThat( first.getPrecision() ).isEqualTo( 17 );
+			assertThat( first.getScale() ).isEqualTo( 5 );
+			var second = table.getColumn( new Column( "second_key" ) );
+			assertThat( second ).isNotNull();
+			assertThat( second.getPrecision() ).isEqualTo( 9 );
+			assertThat( second.getScale() ).isEqualTo( 2 );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21330")
+	public void testCompositeKeyManyToOneColumns(ServiceRegistryScope scope) {
+		transformAndVerify( "xml/jaxb/mapping/composite-key-association-columns/hbm.xml", scope, transformed -> {
+			var writer = new StringWriter();
+			assertThatCode( () -> JAXBContext.newInstance( JaxbEntityMappingsImpl.class ).createMarshaller()
+					.marshal( transformed, writer ) ).doesNotThrowAnyException();
+			var metadata = new MetadataSources( scope.getRegistry() )
+					.addInputStream( new ByteArrayInputStream( writer.toString().getBytes( StandardCharsets.UTF_8 ) ) )
+					.buildMetadata();
+			for ( var entityName : List.of( "NamedAssociationKeyEntity", "FlatAssociationKeyEntity" ) ) {
+				var table = metadata.getEntityBinding( HbmTransformationJaxbTests.class.getName() + "$" + entityName ).getTable();
+				assertThat( table.getColumns() ).extracting( Column::getName )
+						.containsExactlyInAnyOrder( "parent_fk", "sequence_number" );
+				assertThat( table.getPrimaryKey().getColumns() ).extracting( Column::getName )
+						.containsExactlyInAnyOrder( "parent_fk", "sequence_number" );
+				assertThat( table.getForeignKeys() ).singleElement().satisfies( foreignKey ->
+						assertThat( foreignKey.getColumns() ).extracting( Column::getName ).containsExactly( "parent_fk" ) );
+			}
+		} );
+	}
+
+	public static class KeyParent {
+		Long id;
+	}
+
+	public static class NamedAssociationKeyEntity {
+		AssociationKey id;
+	}
+
+	public static class AssociationKey implements Serializable {
+		KeyParent parent;
+		int sequence;
+	}
+
+	public static class FlatAssociationKeyEntity implements Serializable {
+		KeyParent parent;
+		int sequence;
+	}
+
+	public static class SizedKeyEntity {
+		SizedKey id;
+	}
+
+	public static class SizedKey implements Serializable {
+		BigDecimal partOne;
+		BigDecimal partTwo;
 	}
 
 	@Test

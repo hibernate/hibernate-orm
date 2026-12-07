@@ -835,11 +835,6 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 		return loadQueryInfluencers;
 	}
 
-	@Override
-	public boolean applyOnlyLoadByKeyFilters() {
-		return false;
-	}
-
 	public FromClauseIndex getFromClauseIndex() {
 		return (FromClauseIndex) getFromClauseAccess();
 	}

@@ -11,11 +11,9 @@ import java.util.function.Consumer;
 import java.util.regex.Pattern;
 
 import org.hibernate.Filter;
-import org.hibernate.engine.spi.LoadQueryInfluencers;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.mapping.FilterConfiguration;
 import org.hibernate.metamodel.mapping.JdbcMapping;
-import org.hibernate.metamodel.mapping.Restrictable;
 import org.hibernate.persister.entity.EntityNameUse;
 import org.hibernate.persister.filter.FilterAliasGenerator;
 import org.hibernate.sql.Template;
@@ -164,24 +162,6 @@ public class FilterHelper {
 			}
 		}
 		return false;
-	}
-
-	public static void applyBaseRestrictions(
-			@Nonnull Consumer<Predicate> predicateConsumer,
-			@Nonnull Restrictable restrictable,
-			@Nonnull TableGroup rootTableGroup,
-			boolean useIdentificationVariable,
-			@Nonnull LoadQueryInfluencers loadQueryInfluencers,
-			@Nonnull SqlAstCreationState astCreationState) {
-		restrictable.applyBaseRestrictions(
-				predicateConsumer,
-				rootTableGroup,
-				useIdentificationVariable,
-				loadQueryInfluencers.getEnabledFilters(),
-				astCreationState.applyOnlyLoadByKeyFilters(),
-				null,
-				astCreationState
-		);
 	}
 
 	public void applyEnabledFilters(

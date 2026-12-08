@@ -123,6 +123,10 @@ final class CollectionFetchScrollValidator {
 		final boolean numbered =
 				spec.getSelectClause().getSqlSelections().stream()
 						.anyMatch( selection -> selection instanceof ResultRowIdentifierSelection );
+		if ( numbered && sqm.mergesRepeatedEntities() && !sqm.producesOneResultPerRoot() ) {
+			// Different query rows may still represent the same selected entities.
+			return false;
+		}
 		if ( results.size() != 1 || !(results.get( 0 ) instanceof EntityResult<?> entity) ) {
 			return numbered;
 		}
@@ -132,9 +136,9 @@ final class CollectionFetchScrollValidator {
 			return numbered;
 		}
 		if ( numbered ) {
-			// A list of entities holds an entity just once, even when the rows of
-			// the query repeat it, and the row numbers do not group those rows.
-			return false;
+			// Row numbers suffice when each root is already a distinct result.
+			// Otherwise, list execution must merge repeated entities.
+			return sqm.producesOneResultPerRoot();
 		}
 		final var group = translation.getFromClauseAccess().findTableGroup( entity.getNavigablePath() );
 		if ( group == null ) {

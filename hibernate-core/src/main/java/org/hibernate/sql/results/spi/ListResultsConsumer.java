@@ -171,7 +171,9 @@ public class ListResultsConsumer<R> implements ResultsConsumer<List<R>, R> {
 			final int initialCollectionSize = Math.min( jdbcValues.getResultCountEstimate(), INITIAL_COLLECTION_SIZE_LIMIT );
 			final var results = createResults( isEntityResultType, domainResultJavaType, initialCollectionSize );
 			final int rowIdentifierPosition = jdbcValues.getValuesMapping().getResultRowIdentifierPosition();
-			final int readRows = rowIdentifierPosition < 0
+			// Numbering isolates collection elements; it does not change whether
+			// repeated selected entities are merged into one query result.
+			final int readRows = rowIdentifierPosition < 0 || uniqueSemantic == UniqueSemantic.MERGE
 					? readRows( rowProcessingState, rowReader, isEntityResultType, results )
 					: readResultRows( rowProcessingState, rowReader, isEntityResultType, results );
 			if ( readRows > 1 ) {

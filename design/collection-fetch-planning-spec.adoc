@@ -1,0 +1,679 @@
+:toc: left
+:toclevels: 3
+:sectanchors:
+:numbered:
+= Collection Fetch Query Transformations
+
+Status: Draft implementation specification for https://github.com/hibernate/hibernate-orm/pull/14304[HHH-20911, PR #14304].
+
+Implementation described: `b449f5c85b1c2eafbfe6b8557207944896b0412a`, 2026-12-08.
+
+This document describes the transformation decisions in the current branch,
+including the pagination transformation inherited from PR #14303.
+It distinguishes the intended semantic contract from implementation exceptions.
+It does not approve those exceptions or claim that all query shapes are supported.
+
+== Purpose and semantic contract
+
+A collection fetch supplies the state of an association of a selected entity.
+An ordinary join participates in determining the query's results.
+These are different roles even when they name the same association.
+
+The contract for this work is:
+
+* Equivalent collection fetches requested by HQL, Criteria, or an entity graph
+  have the same effect on result construction and collection initialization.
+  A graph does not change the selection list.
+* An existing fetch join for the association and owner may satisfy another
+  request to fetch it. An ordinary join does not, in general, satisfy that request.
+* Fetching does not introduce extra tuple or constructor results. Existing rules
+  for merging repeated selected entities still apply.
+* Collection contents, including genuine duplicate bag elements, are preserved.
+* Numbering rows does not, by itself, make a query eligible for incremental
+  scrolling or streaming.
+* An explicit inner fetch join retains its filtering effect. A graph fetch is
+  not a request to impose that inner-join restriction.
+
+Explicit fetch joins whose fetched elements are also used in restrictions or
+projections retain their compatibility behavior. This work does not repair or
+reject, for example, `left join fetch p.children c where c.active = true`.
+Such a query is not equivalent to restricting an ordinary join and independently
+fetching the complete association.
+
+== Three independent decisions
+
+[cols="1,2,2",options="header"]
+|===
+|Decision |Purpose |Consequence
+|Separate collection fetching from query rows
+|Give each original query row an identity before fetch joins multiply it
+|A derived table and a hidden row identifier, even without pagination
+|Push pagination into a derived table
+|Apply the requested page before collection fetching expands its rows
+|A derived table, with or without a hidden row identifier
+|Prepare incremental execution
+|Ensure all rows needed for one returned result can be consumed together
+|Validate ordering and sometimes add ordering terms; otherwise materialize
+|===
+
+Numbering is therefore neither a replacement for the derived table nor a
+general-purpose pagination algorithm. The derived table establishes the rows
+which are numbered or paginated; the outer joins fetch their collections.
+Numbering the already expanded outer rows would give each collection element
+a different identity and would not solve the problem.
+
+The hidden identifier described here is also distinct from row numbers which a
+dialect's SQL translator might introduce to emulate `offset`, `fetch`, percent
+pagination, or pagination with ties.
+
+== Terminology and predicates
+
+Source row::
+A row of the query with the moved collection fetch joins removed, but with its
+ordinary joins, restrictions, grouping, and applicable inner-fetch existence
+restrictions retained. It is not necessarily a distinct entity. Different source
+rows may contain the same selected entity, and result merging may subsequently
+combine them.
+
+Fetch row::
+A row produced after joining the fetched collections to a source row.
+
+Single entity result (`E`)::
+Exactly one top-level SQM selection, whose selectable node is an `SqmPath`, whose
+Java type is a mapped entity, with no tuple transformer. The requested result type
+is absent, `Object`, or a mapped entity type. A constructor expression does not
+qualify merely because the class it constructs is mapped as an entity.
+
+One result per root (`U`)::
+`SqmQuerySpec.producesOneResultPerRoot()`: there is one root, that root is selected
+(possibly inside a compound selection or constructor), the selections do not
+depend on collection elements or undetermined outer joins, and the from-clause
+cardinality check succeeds when collection fetches are disregarded. This is a
+structural SQM test, not a uniqueness check against data.
+
+Merge repeated entities (`M`)::
+`SqmQuerySpec.mergesRepeatedEntities()`: either `U`, or all selected values are
+selected entities and their determined state, with no other independent source
+of rows. The latter test walks compound selections, accepts state reached through
+appropriate singular paths, and rejects fetched collection elements and
+non-path expressions. It permits selecting a joined entity; it does not require
+selecting the query root.
+
+Fetches belong to the root (`R(F)`)::
+There is exactly one SQL root, and the owner of every collection in the fetch set
+`F` is that root or is reached from it only through virtual table groups, such as
+embeddables. An actual to-one join fails this test, even if its mapping is
+one-to-one. A nested collection owner also fails it.
+
+Can number (`N`)::
+The dialect supports window functions, or the SQM function registry has a
+function named `rownum`. Window functions are preferred when both are available.
+
+Bag (`B(F)`)::
+At least one collection in `F` has classification `BAG` or `ID_BAG`.
+
+The exact SQM cardinality predicates are shared result-processing policy, not
+new rules introduced by the SQL transformation. In particular, row identifiers
+must not override `M`.
+
+== Resolving and sharing fetch joins
+
+`BaseSqmToSqlAstConverter.createFetch()` first constructs a `FetchPlan` and then
+uses the same join-resolution and result-construction path for the requested fetch.
+
+. Look for an explicit query fetch at the association's navigable path.
+. Traverse the entity graph, including when a query fetch already exists, so its
+  subgraph may request additional nested fetches.
+. An existing query fetch determines the fetch of that association. Otherwise
+  apply the graph's strategy, or, in its absence, enabled fetch profiles and the
+  relevant mapping timing. Existing depth, circularity, and subquery restrictions
+  still apply to implicit fetching.
+. Resolve the existing table group at the fetch path. If creation is necessary,
+  look on the owner for a fetched join of the same model part. Join types must
+  match, except that an existing inner fetch may satisfy a requested left fetch.
+. If no such fetch exists, create a fetched join. Do not select an ordinary join
+  as the substitute merely because it names the same association.
+. Register resolved collection fetches for the transformation decisions below.
+
+Consequently, a graph plus an existing fetch join does not require a second
+fetch join. An ordinary join plus a graph fetch usually requires two joins:
+one determines source rows, the other initializes the collection. Mapping-level
+collection ordering is applied to a reused fetch as well as a newly created one.
+
+== When rows are numbered
+
+The converter considers the following routes in order. These describe when a
+transformation is requested; the SQL AST validation described later may still
+refuse it.
+
+=== Common normalization
+
+This route applies only to a top-level SQL `QuerySpec`, with all these prerequisites:
+
+* The SQM query part is a single `SqmQuerySpec`, not a set operation.
+* `N` is true.
+* `referencesCollectionFetches()` is false: the query does not use a fetched
+  collection element in its selection, restriction, grouping, having clause, or
+  join predicate, or introduce an ordinary join descending from that element.
+* If there are explicit SQM collection fetches, the ordering guard described
+  below accepts the query.
+* At least one collection fetch was actually resolved in the SQL result graph.
+
+Let `F` be all those resolved collection fetches. Number source rows exactly when:
+
+[source,text]
+----
+not (U and R(F))
+and
+((not E and not M) or B(F))
+----
+
+This condition has two purposes. A projection which cannot use entity merging
+needs to retain each source row without multiplying it by fetched elements.
+A bag needs protection when different source rows can fetch the same collection.
+Both purposes are unnecessary when the root already identifies the result and
+all fetched collections belong directly to that root.
+
+The selected set `F` is moved outside the source query and its rows are numbered.
+This happens whether or not a page was requested. Pagination is included in the
+source query only if the independent pushdown gates accept it.
+
+=== Existing fetch-profile compatibility route
+
+If the common route does not select a fetch set, the converter retains its older
+fetch-profile behavior. It requires enabled profiles, no explicit SQM collection
+fetch, `N`, and a result which fails `hasEntityResultType()`.
+
+`hasEntityResultType()` is the older Java-type test: one selected mapped entity
+Java type, no tuple transformer, and the same requested-type conditions as `E`.
+Unlike `E`, it does not require an entity path selection.
+
+Let `P` be the collection joins actually fetched by a profile with this policy.
+Number them when `P` is nonempty, except when all three of the following hold:
+
+* execution is not scrolling;
+* `U` is true;
+* `R(P)` is true.
+
+This route is deliberately recorded separately: it is a compatibility exception,
+not the general contract for graph or query fetching.
+
+=== Numbering in the pagination-only route
+
+If neither route above selects a fetch set, but the query qualifies for pagination
+pushdown, the older pagination transformer may also number rows. It does so when:
+
+* this is the root SQL query;
+* `N` is true; and
+* a fetched collection's owner also has an ordinary join of that same collection
+  model part (`fetchesJoinedCollection`).
+
+This detection is shared by HQL, Criteria, graphs, and profiles. This route does
+not repeat the common normalization predicate. Its constructor also retains the
+older incremental-result flag; see <<implementation-boundaries>>.
+
+=== Decision order
+
+[source,text]
+----
+if a numbering route selects a fetch set:
+    apply the effective page only if pushdown is allowed
+    register a transformer which moves that set and numbers source rows
+else if root execution requests pagination in memory:
+    omit SQL pagination
+else if there are no collection fetches, or this is a nested clause:
+    use ordinary SQL pagination
+else if a QuerySpec qualifies for pagination pushdown:
+    apply the effective page
+    register the pagination transformer, with optional numbering as above
+else:
+    omit collection-fetch pagination from this SQL query
+    use the runtime fallback, or the separate set-operation path
+----
+
+The explicit in-memory hint does not disable common numbering: the first branch
+precedes that hint's branch. It disables SQL pagination of the source rows.
+
+=== Representative decisions
+
+This table assumes common normalization is eligible, numbering is supported,
+and any requested page passes the pushdown gates. It excludes the separate
+profile compatibility route. "Number" means the hidden source-row identifier,
+not dialect pagination emulation.
+
+[cols="3,1,1,1",options="header"]
+|===
+|Query shape |Page requested |Derived table |Number
+|Select the sole root; fetch its collection; no ordinary row-multiplying join
+|No |No |No
+|Same query
+|Yes |Yes |No
+|Select the root; ordinarily join its collection and also fetch that bag
+|Either |Yes |Yes
+|Same query, fetching a set instead of a bag
+|No |No |No
+|Same set query
+|Yes |Yes |Yes, via the pagination-only route
+|Select `(p, p.id)`; ordinarily join `p.children`; also fetch the collection
+|Either |Yes |Yes, for bags and sets
+|Select the sole root; fetch a bag owned by an associated entity
+|Either |Yes |Yes
+|Select the sole root and its state, or construct a result from them; fetch
+only collections directly owned by the root; no other source of rows
+|No |No |No
+|===
+
+The pagination-only route intentionally appears in the table: the implemented
+decision is not simply "bags need numbers, sets do not".
+
+== When pagination is pushed into a derived table
+
+For a single query specification, all the following must hold:
+
+* Pagination is present: an SQM offset/fetch clause, or, at the root, a nonempty
+  original query-options limit.
+* Pagination in memory is not enabled for this execution.
+* The dialect supports `OFFSET` in subqueries. This capability is checked even
+  for a request containing only a maximum row count.
+* A root contributes a reachable fetched plural join. The search may descend
+  through singular joins and embeddables, so fetching a joined entity's collection
+  is eligible; selecting the root is not required.
+* The ordering guard accepts the query.
+* Percent pagination is either supported natively through `PERCENT_ONLY`, or the
+  dialect supports window functions for its emulation. The same test applies to
+  `PERCENT_WITH_TIES`.
+
+`SelectionQueryImpl` predicts these conditions before compilation so it can hide
+the outer SQL limit and decide whether to slice results in memory. Its root check
+requires entity roots. Additional predictor/transformer differences are listed
+in <<implementation-boundaries>>.
+
+An API limit replaces both the SQM offset and fetch, rather than combining with
+them. The pushed API limit binds both values, using offset zero and maximum
+`Integer.MAX_VALUE` for unspecified components, so the SQL plan can be reused.
+Otherwise the original SQM offset, fetch expression, and fetch-clause type are used.
+
+=== Ordering guard
+
+Despite its name, `ordersByPluralFetchBeforeOwner()` currently rejects *any*
+ordering path within an explicitly fetched plural join or its descendants.
+It does not stop rejecting after the owner identifier has been ordered.
+For example, both `order by c.id, p.id` and `order by p.id, c.id` are rejected when
+`c` is the fetched collection alias.
+
+Ordinary join paths remain available for ordering. Selection aliases and ordinal
+references are resolved to the corresponding selected expression before checking.
+
+This guard is more conservative than the incremental-scrolling ordering rule.
+Being allowed to scroll incrementally does not imply pagination can be pushed down.
+
+== Single-query SQL transformation
+
+=== Validate and identify what moves
+
+The transformer chooses the first root with a reachable fetched plural join.
+That root must be an `AbstractTableGroup` for an entity with a named primary table.
+It is the primary root used to name and construct the derived table; it need not
+be the entity selected by the user.
+
+For common/profile normalization, only collection joins in the selected set move,
+including eligible joins under other roots. For the pagination-only transformer,
+reachable plural fetches under the primary root move. In either case, moving a
+plural join moves its whole subtree. The traversal does not detach its nested
+fetches separately. Ordinary joins and singular fetch joins above the moved
+collection remain inside the source query.
+
+The transformer discovers columns needed outside the source query and checks
+that each reference to an inner alias belongs to the available from-clause tree.
+If it cannot construct this representation, it returns the original query.
+This is structural validation, not a proof of equivalence for arbitrary SQL.
+
+=== Retain inner-fetch restrictions
+
+For each moved `INNER` plural fetch join with a nonnull join predicate, add a
+correlated `exists` predicate to the source query. It uses that join predicate
+and the fetched table group, including its subtree. Thus a parent without a
+matching element cannot occupy a page position and then disappear in the outer join.
+A left fetch does not add this predicate.
+
+For a many-to-many association, the existence check may use just the collection
+table when the predicate does not refer to nested target aliases and all nested
+join predicates are simple association predicates. Otherwise it retains the
+full joined subtree. The single-query outer join retains its original join type.
+
+=== Rebuild the inner projection
+
+The source query's select clause is rebuilt to expose:
+
+* the primary entity's identifier, discriminator, version, and other mapped
+  primary-table columns, with duplicate column names removed;
+* columns from remaining joins, secondary tables, or inheritance tables needed
+  by outer selections, moved join predicates, or ordering;
+* expressions which must be evaluated before fetch expansion.
+
+Absorbed columns receive derived-table column names and all outer references to
+them are rewritten. Formula expressions retain their expression semantics and
+receive generated projection names. Synthetic discriminator placeholders are
+not treated as ordinary primary-table columns.
+
+In the normalization routes with an explicit fetch set, original non-column
+selection expressions which do not depend on moved fetch aliases are projected
+inside, under generated `hibernate_expr_...` names. This includes scalar
+constructor arguments; it avoids reevaluating them once per fetched element.
+This expression-projection step is not enabled by the pagination-only constructor.
+
+The original domain-result selections are saved before this rewrite. The outer
+query restores them at their original values-array positions and preserves their
+virtual-selection flags. No new HQL selection item is introduced.
+
+=== Split ordering and apply the page
+
+Entity and tuple sort expressions are flattened into their component expressions.
+All original ordering terms are retained for the outer query. Only terms which
+can be evaluated without the moved fetch aliases remain inside, and inner
+ordering is retained only when the inner query has pagination. Additional sort
+expressions needed outside are exposed as generated inner selections.
+
+The effective offset/fetch belongs to this inner source query. The outer fetch
+query has no corresponding row limit, so all elements for its source rows can
+be read. Mapping-level collection ordering is retained in the outer result.
+
+=== Number the source rows, when requested
+
+With window support, append `row_number() over ()` to the source query's
+projection. It is an identity, not a rank in the user ordering; it does not use
+`partition by`, and its value is not a user-visible row position.
+Dialect rendering may adapt this expression to its SQL syntax.
+
+If the source query is `distinct`, put it in another derived table *before*
+adding the row number. Otherwise the unique number would defeat `distinct`.
+Although the shared row-number helper can generate `dense_rank` in other uses,
+this transform's distinct wrapper means that branch is not used here.
+
+If windows are unavailable, use the registered `rownum` function. In this case,
+always add the extra wrapper so numbering occurs after grouping and pagination.
+With windows and no `distinct`, numbering is evaluated in the paginated source
+query, so retained identifiers need not start at one or be consecutive.
+
+The generated column is named `hibernate_row_nr`, with underscores appended on
+name collision. It is exposed through a hidden `ResultRowIdentifierSelection`
+with a `Long` mapping, beyond the original result selections.
+
+=== Restore the fetch joins outside
+
+Make the source query, or its numbering wrapper, the derived root of a new
+outer query. Reattach the moved plural fetch subtrees, rewrite references through
+the derived projection, and restore the original result selections and ordering.
+Existing collection-filter predicates and their bindings move with the fetch.
+
+For older scroll-transformer paths, an additional ordering step groups rows by
+the hidden source-row identifier, or by the primary-root identifier when there
+is no hidden identifier. Common normalization enables this step only for the
+existing profile incremental-result policy. Single-entity ordering is ultimately
+validated against the *selected* entity by `CollectionFetchScrollValidator`.
+
+== SQL examples
+
+These are schematic SQL shapes. Real SQL includes required mapped columns,
+generated column names, dialect pagination syntax, and mapping-level ordering.
+
+=== Paginated root fetch: derived table without numbering
+
+For `select p from Parent p left join fetch p.children order by p.id`, with a
+maximum of ten results and a supported dialect:
+
+[source,sql]
+----
+select p.*, f.*
+from (
+    select p.*
+    from parent p
+    order by p.id
+    fetch first 10 rows only
+) p
+left join child f on f.parent_id = p.id
+order by p.id
+----
+
+Here `U` and `R(F)` hold. No row identifier is needed, even if `children` is a bag.
+Without pagination, this example requires neither transformation.
+
+=== Ordinary collection join plus a fetch: numbering even without pagination
+
+For `select p, p.id from Parent p join p.children c`, plus a graph fetching
+`children`, or the equivalent additional `left join fetch p.children`:
+
+[source,sql]
+----
+select p.id, p.name, p.id, f.*, p.hibernate_row_nr
+from (
+    select p.id, p.name, row_number() over () as hibernate_row_nr
+    from parent p
+    join child c on c.parent_id = p.id
+) p
+left join child f on f.parent_id = p.id
+----
+
+The ordinary join remains inside. Its distinct source rows get distinct hidden
+identifiers even when their selected values happen to be equal. The fetch rows
+for each identifier contribute one tuple result. The collection loader accepts
+one source row's contributions per collection, preserving genuine bag duplicates.
+Adding a supported page puts the page inside the numbered derived table.
+
+=== Inner fetch adds an existence restriction
+
+The first example with `join fetch` instead of `left join fetch` has this shape:
+
+[source,sql]
+----
+select p.*, f.*
+from (
+    select p.*
+    from parent p
+    where exists (select 1 from child c where c.parent_id = p.id)
+    order by p.id
+    fetch first 10 rows only
+) p
+join child f on f.parent_id = p.id
+order by p.id
+----
+
+The two appearances of the collection table have different roles: qualification
+before pagination and collection initialization afterwards.
+
+=== Numbering a distinct source query
+
+[source,sql]
+----
+select p.*, f.*
+from (
+    select s.*, row_number() over () as hibernate_row_nr
+    from (
+        select distinct ...
+        from ...
+    ) s
+) p
+left join child f on ...
+----
+
+There are two derived-table boundaries because distinctness must be decided
+before numbering, and numbering must precede collection expansion.
+
+== Set operations
+
+A set operation uses a separate pagination transformation, with stricter gates:
+
+* It is the root query, with a resolved collection fetch, an effective page, no
+  in-memory pagination request, and the relevant dialect pagination support.
+* The dialect supports `UNION_IN_SUBQUERY`.
+* Recursively, no operand has its own ordering, offset, or fetch clause.
+* Every leaf selects exactly its sole root, and all leaves select the same
+  entity name.
+* Fetch structure is compatible. Join types below a fetched collection must
+  agree. The type of the moved plural fetch itself may differ between operands.
+* SQL operand validation succeeds: primary entity and exposed column shapes
+  agree, absorbed columns have matching JDBC types, and overall ordering can be
+  resolved against the operand selections.
+
+Each operand retains ordinary joins and gains the appropriate inner-fetch
+`exists` predicates. Its fetch joins are removed and its inner projection is
+rebuilt. The set operators and their nesting are retained.
+
+The transformed shape is:
+
+[source,text]
+----
+outer collection fetches
+    over a SELECT applying the overall ordering and page
+        over the set operation of the rewritten source operands
+----
+
+The additional SELECT applies the page to the complete set result and avoids
+joining a directly limited set operation, a shape not handled correctly by all
+databases. The outer selections and fetch structure come from the first operand.
+Moved inner joins with predicates become left joins in this shared outer query:
+their filtering effect is already retained in the relevant operand, while other
+operands may intentionally retain parents with empty collections.
+
+This path does *not* add the hidden source-row identifier. It is not the common
+tuple normalization algorithm. Queries with collection fetching and set
+operations continue to materialize for scrolling.
+
+== Result construction, collection loading, and scrolling
+
+=== Result construction
+
+Without a hidden identifier, existing result-consumer policies apply.
+With one, repeated fetch rows for a source identifier normally construct the
+result once and then only initialize fetched state. Entity result lists still
+apply their existing identity-based uniqueness policy where appropriate.
+
+When the query has `MERGE` semantics and collection initializers, and its result
+is not a plain entity result or has a tuple transformer, `ListResultsConsumer`
+still uses `readMerged()`. It groups using selected entity keys, not hidden source
+identifiers. Thus introducing numbering does not change the existing decision
+to merge repeated selected entities in tuples or constructors.
+
+=== Collection loading
+
+`LoadingCollectionEntryImpl` remembers the first nonnull source identifier
+contributing to a loading collection. It accepts all contributions with that
+identifier and ignores contributions with other identifiers. Without an
+identifier, it follows the existing loading behavior.
+
+It does not remove equal elements. Two genuine occurrences of an element within
+the accepted source row remain two occurrences. This solves multiplication from
+*different source rows*; it does not solve every Cartesian product within one
+source row, for example between independent fetched collections.
+
+=== Incremental execution
+
+If there is no collection fetch, this validator adds no restriction.
+With collection fetching, SQM or SQL set operations require materialization.
+
+A single actual entity result, without a tuple transformer or an incompatible
+requested result wrapper, may execute incrementally whether or not it was
+numbered. The selected entity may be a root or a joined entity. Its complete
+identifier must be available through any derived-table layers.
+
+Before all identifier columns have appeared as ordinary, case-sensitive ordering
+terms, each order expression must be supported and stable for the selected entity.
+Stable columns include its mapped state and state reached through initialized,
+unrestricted inner/left to-one joins and embeddables. Collection elements and
+restricted joins are not accepted as stable paths. Supported expressions include
+literals, parameters, arithmetic, supported CASE/predicates, and the explicit
+deterministic-function allowlist in `CollectionFetchScrollValidator`.
+
+After the complete identifier has appeared, later ordering terms need not pass
+that stability check. Missing identifier columns are appended in ascending order
+after explicit query ordering and before mapping-level collection ordering.
+If validation fails, execution materializes instead.
+
+Tuple, array, constructor, and transformed results do not acquire incremental
+eligibility merely from common normalization. Their exception is the hidden
+selection's `supportsIncrementalResults` flag. The common path sets that flag
+only when the existing profile row-preservation policy is active; older
+constructors retain their earlier default, as recorded below.
+
+`FetchingScrollableResultsImpl` groups a plain single-entity result by the
+selected entity key even when numbering is present. Other eligible numbered
+results use the hidden identifier. Fetch rows are consumed before a result is
+returned. Numbering and entity grouping serve distinct purposes.
+
+=== Pagination fallback
+
+When the facade predicts that SQL pushdown is unavailable, it suppresses the SQL
+limit and applies the page during result processing. List execution may load
+the full qualifying result. Scroll execution carries the effective limit into
+its scroll context; materialized cases still use list execution.
+
+For list execution, an implicit fallback logs the collection-fetch pagination
+warning, or throws when `hibernate.query.fail_on_pagination_over_collection_fetch`
+is enabled. Explicitly requesting in-memory pagination follows its own branch.
+Numbering may still protect collection/result contents on these paths; it does
+not turn the fallback into database pagination or make its cost disappear.
+
+[[implementation-boundaries]]
+== Implementation boundaries and unresolved differences
+
+These observations come from the code paths at the recorded revision. They are
+not newly demonstrated failures for every possible query shape, and are not
+additional agreed semantics.
+
+. *Ordering guard is stronger than its name and comment.* Any explicit fetched
+  collection ordering reference blocks common normalization and pagination
+  pushdown, including a reference after the owner identifier. The scroll validator
+  permits the latter ordering. These two decisions must not be conflated.
+. *No-numbering dialects retain an asymmetric predictor guard.*
+  `SelectionQueryImpl.isPaginationPushedToDerivedTable()` refuses graph/profile
+  fetching of an ordinarily joined bag when `N` is false. This extra guard is
+  not expressed for explicit query fetches in the same form. Its comment still
+  refers to ordinary-join reuse; the shared fetch resolver no longer performs
+  that reuse. General bag correctness cannot be inferred from this fallback.
+. *The pagination-only constructor still marks numbered results incremental.*
+  Its default `supportsIncrementalResults` is true, whereas common normalization
+  explicitly limits that flag to the profile policy. If the common guard rejects
+  a query but this route numbers it, the validator can accept a nonentity result
+  via that flag. This is a remaining path to audit against the agreed tuple rules.
+. *Pagination is decided before all SQL validation completes.* The transformer
+  can return its input unchanged after the facade has predicted pushdown.
+  There is no success/failure acknowledgement from the transformer back to that
+  predictor. A refusal must therefore not be assumed to trigger memory fallback
+  automatically. The root checks are also not identical: the SQL helper stops
+  at the first qualifying root; the facade checks all roots.
+. *Numbering protects repetitions across source rows.* It is not a universal
+  repair for multiple fetched collections, restricted fetched aliases, or bag
+  multiplication within a single source row. Existing multiple-bag restrictions
+  remain relevant. The set-operation transformer does not add this protection.
+. *Projection rewriting has its own limits.* It widens the inner SQL selection
+  to the columns needed by the outer query, and only the explicit-fetch-set
+  constructors project non-column expressions before expansion. The presence of
+  numbering alone is not a proof of equivalence for arbitrary distinct, grouped,
+  aggregate, or constructor queries.
+
+== Implementation and regression references
+
+Paths below are relative to the repository root.
+
+[cols="1,2",options="header"]
+|===
+|Responsibility |Implementation
+|Fetch resolution and transformation decisions
+|`hibernate-core/src/main/java/org/hibernate/query/sqm/sql/spi/BaseSqmToSqlAstConverter.java`: `determineFetchPlan`, `resolveFetchJoin`, `collectionFetchesToNumber`, `visitOrderByOffsetAndFetch`, `canPushPaginationDown`
+|SQL rewriting and numbering
+|`hibernate-core/src/main/java/org/hibernate/query/sqm/sql/internal/CollectionFetchPaginationQueryTransformer.java`: `operand`, both `transform` paths, `numberQueryRows`, `outerQuerySpec`
+|SQM result cardinality and fetch-alias detection
+|`hibernate-core/src/main/java/org/hibernate/query/sqm/tree/spi/select/SqmQuerySpec.java`: `producesOneResultPerRoot`, `mergesRepeatedEntities`, `referencesCollectionFetches`
+|Pagination prediction and fallback
+|`hibernate-core/src/main/java/org/hibernate/query/internal/SelectionQueryImpl.java`: `doList`, `isPaginationPushedToDerivedTable`, `listExecutionContext`, `scrollExecutionContext`
+|Incremental eligibility and ordering
+|`hibernate-core/src/main/java/org/hibernate/query/sqm/internal/CollectionFetchScrollValidator.java`: `prepare`, `Ordering.prepare`, `supportedExpression`
+|Result and collection processing
+|`hibernate-core/src/main/java/org/hibernate/sql/results/spi/ListResultsConsumer.java`, `hibernate-core/src/main/java/org/hibernate/sql/results/internal/LoadingCollectionEntryImpl.java`, `hibernate-core/src/main/java/org/hibernate/internal/scrollable/FetchingScrollableResultsImpl.java`
+|===
+
+Relevant existing regression families include `CollectionFetchPaginationAppliedGraphTest`,
+`EntityGraphAndJoinTest`, the other `CollectionFetchPagination*` tests,
+`UnionCollectionFetchPaginationTest`, `CollectionFetchScrollValidationTest`, and
+`CollectionFetchScrollValidatorTest`. These cover representative cases, not a
+proof of the general invariants for every query and dialect.

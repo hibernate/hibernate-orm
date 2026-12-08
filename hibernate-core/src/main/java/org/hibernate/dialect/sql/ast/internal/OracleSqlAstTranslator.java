@@ -570,10 +570,10 @@ public class OracleSqlAstTranslator<T extends JdbcOperation> extends SqlAstTrans
 	}
 
 	@Override
-	public void visitInListPredicate(InListPredicate predicate) {
+	protected void renderInListPredicate(InListPredicate predicate) {
 		final var lhs = unwrapSingleElementTuple( predicate.getTestExpression() );
 		if ( !isJsonExpression( lhs ) || predicate.getListExpressions().isEmpty() ) {
-			super.visitInListPredicate( predicate );
+			super.renderInListPredicate( predicate );
 			return;
 		}
 		final var operator = predicate.isNegated() ? ComparisonOperator.NOT_EQUAL : ComparisonOperator.EQUAL;

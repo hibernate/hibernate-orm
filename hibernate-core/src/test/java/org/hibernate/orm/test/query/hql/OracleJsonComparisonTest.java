@@ -15,6 +15,7 @@ import org.hibernate.cfg.DialectSpecificSettings;
 import org.hibernate.dialect.OracleDialect;
 import org.hibernate.metamodel.mapping.BasicValuedModelPart;
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.RequiresDialect;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.SessionFactory;
@@ -40,6 +41,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 ///
 /// @author Steve Ebersole
 @RequiresDialect(OracleDialect.class)
+@Jira("https://hibernate.atlassian.net/browse/HHH-21270")
 @DomainModel(annotatedClasses = OracleJsonComparisonTest.Document.class)
 @SessionFactory
 @ServiceRegistry(settings = @Setting(name = AvailableSettings.DIALECT_NATIVE_PARAM_MARKERS, value = "true"))

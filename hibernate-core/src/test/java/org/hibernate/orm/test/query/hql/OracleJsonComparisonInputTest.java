@@ -10,6 +10,7 @@ import java.util.List;
 
 import org.hibernate.dialect.OracleDialect;
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.RequiresDialect;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
@@ -26,6 +27,7 @@ import org.junit.jupiter.api.Test;
 class OracleJsonComparisonInputTest {
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21270")
 	void comparisonInputs(SessionFactoryScope scope) {
 		scope.inSession( session -> session.doWork( connection -> {
 			final var metadata = connection.getMetaData();

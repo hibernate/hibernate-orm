@@ -1,0 +1,229 @@
+package org.hibernate;
+
+import jakarta.annotation.Nonnull;
+import jakarta.annotation.Nullable;
+
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
+
+/// Executes a single HQL or criteria insert, update, or delete statement many
+/// times, once for each of a series of parameter sets called _rows_, sending
+/// the rows to the database in JDBC batches.
+///
+/// An insert statement may have an `on conflict` clause, and so a batch may be
+/// used to upsert many rows.
+///
+/// A `Batch` is obtained from a session by calling
+/// [SharedSessionContract#createBatch(String, Option...)] or
+/// [SharedSessionContract#createBatch(jakarta.persistence.criteria.CriteriaStatement, Option...)].
+/// The statement is completely validated when the batch is created.
+///
+/// ```java
+/// try ( var batch = session.createBatch(
+///         "update Book set price = :price where isbn = :isbn",
+///         new Batch.Size( 500 ) ) ) {
+///     for ( var change : changes ) {
+///         batch.add( row -> row
+///                 .setParameter( "price", change.price() )
+///                 .setParameter( "isbn", change.isbn() ) );
+///     }
+///     batch.execute();
+/// }
+/// ```
+///
+/// ## Sending rows
+///
+/// Rows are sent to the database in _chunks_ of the batch size. A chunk is sent
+/// as soon as it is full, that is, by the call to [#add] which adds its last
+/// row. The call to [#execute()] sends any remaining rows. So SQL is executed,
+/// and might fail, before `execute()` is called.
+///
+/// A row which has been added but not yet sent is not visible to any other
+/// operation performed via the session.
+///
+/// ## Lifecycle
+///
+/// A batch may be used only once, and only within the transaction in which it
+/// was created. It ends when [#execute()] or [#close()] is called, or when a
+/// chunk fails. An attempt to commit the transaction while a batch is still
+/// open results in an exception and the rollback of the transaction. Closing
+/// the session while a batch is still open abandons the work of the
+/// transaction, including any rows of the batch which were already sent.
+///
+/// ## Parameter types
+///
+/// The type of every parameter is determined from the statement when the batch
+/// is created, and never from the values bound to it. If the type of a parameter
+/// cannot be determined from its position in the statement, the batch cannot be
+/// created. In HQL, such a parameter may be given a type using `cast()`. An
+/// argument of a parameter typed by a `cast()` is bound according to its own
+/// type, and the target type of the cast is used to bind a null argument.
+///
+/// ## Failure
+///
+/// If the database rejects a chunk, the batch ends, the transaction is marked
+/// for rollback, and a [org.hibernate.batch.BatchExecutionException] is thrown.
+///
+/// @apiNote A `Batch` is not a query. It has nothing in common with
+///          [org.hibernate.query.MutationQuery] except for the statements it
+///          accepts.
+///
+/// @see SharedSessionContract#createBatch(String, Option...)
+///
+/// @since 8.1
+///
+/// @author Steve Ebersole
+@Incubating(since = "8.1")
+public interface Batch extends AutoCloseable {
+
+	/// Bind the parameters of one row, and add the row to this batch.
+	///
+	/// The given function is called immediately, and must set every parameter
+	/// of the statement. If the function throws an exception, or fails to set a
+	/// parameter, the row is discarded, but this batch remains usable.
+	///
+	/// If the row completes a chunk, the chunk is sent to the database.
+	///
+	/// @param binder a function which sets the parameters of the row
+	///
+	/// @return `this`, for method chaining
+	///
+	/// @throws IllegalStateException if this batch has ended, or if the
+	///         function did not set every parameter
+	/// @throws org.hibernate.batch.BatchExecutionException if a chunk was sent
+	///         and failed
+	@Nonnull
+	Batch add(@Nonnull Consumer<? super Row> binder);
+
+	/// Add one row for each of the given items, in iteration order, as if by
+	/// calling [#add] for each item.
+	///
+	/// If an exception occurs, it is propagated and the remaining items are not
+	/// added.
+	///
+	/// @param items the items, each of which supplies the values of one row
+	/// @param binder a function which sets the parameters of a row from an item
+	///
+	/// @return `this`, for method chaining
+	@Nonnull
+	<T> Batch addAll(@Nonnull Iterable<? extends T> items, @Nonnull BiConsumer<? super Row, ? super T> binder);
+
+	/// Send any rows which have not yet been sent to the database, and end
+	/// this batch.
+	///
+	/// If no row was ever added, nothing is sent.
+	///
+	/// @return the outcome of the whole batch, including rows sent by earlier
+	///         calls to [#add]
+	///
+	/// @throws IllegalStateException if this batch has ended
+	/// @throws org.hibernate.batch.BatchExecutionException if the chunk failed
+	@Nonnull
+	BatchResult execute();
+
+	/// End this batch, discarding any rows which have not yet been sent to the
+	/// database. Rows which were already sent are not affected.
+	///
+	/// Does nothing if this batch has already ended.
+	@Override
+	void close();
+
+	/// Allows the parameters of one row of a [Batch] to be set.
+	///
+	/// An instance is passed to the function given to [Batch#add] and must not
+	/// be used after that function returns.
+	///
+	/// Every value is validated against the type of its parameter, which was
+	/// determined when the batch was created. Setting a parameter more than once
+	/// keeps the last value.
+	interface Row {
+		/// Set the value of the named parameter for this row.
+		///
+		/// @param name the name of the parameter
+		/// @param value the value, which may be `null`
+		///
+		/// @return `this`, for method chaining
+		@Nonnull
+		Row setParameter(@Nonnull String name, @Nullable Object value);
+
+		/// Set the value of the ordinal parameter for this row.
+		///
+		/// @param position the label of the ordinal parameter
+		/// @param value the value, which may be `null`
+		///
+		/// @return `this`, for method chaining
+		@Nonnull
+		Row setParameter(int position, @Nullable Object value);
+	}
+
+	/// An option which may be passed when a [Batch] is created.
+	///
+	/// @apiNote Batch options are unrelated to the options accepted by queries
+	///          and statements.
+	///
+	/// @see Size
+	/// @see JdbcStatementLimit
+	/// @see EntityArguments
+	interface Option {
+	}
+
+	/// Specifies the batch size, that is, the maximum number of rows sent to
+	/// the database in one JDBC batch.
+	///
+	/// A size of 1 or less means that no size is specified by this option.
+	/// In that case the JDBC batch size of the session is used, and if no JDBC
+	/// batch size is defined for the session either, an
+	/// [org.hibernate.batch.UndefinedBatchSizeException] is thrown.
+	///
+	/// @param size the batch size
+	///
+	/// @see SharedSessionContract#setJdbcBatchSize(Integer)
+	/// @see org.hibernate.cfg.BatchSettings#STATEMENT_BATCH_SIZE
+	record Size(int size) implements Option {
+	}
+
+	/// Specifies whether an entity passed as the argument of a parameter might
+	/// be an uninitialized proxy.
+	///
+	/// This option matters only when the statement compares a parameter with
+	/// an association which references a unique key of the associated entity
+	/// other than its primary key.
+	enum EntityArguments implements Option {
+		/// Every entity passed as the argument of a parameter is initialized.
+		/// A row with an argument which does not have the required unique key
+		/// available is rejected by [Batch#add] with an
+		/// [IllegalArgumentException]. This is the default.
+		INITIALIZED,
+		/// An entity passed as the argument of a parameter might be an
+		/// uninitialized proxy. The unique key is looked up in the database,
+		/// by a subquery, for every row.
+		POSSIBLY_UNINITIALIZED
+	}
+
+	/// Allows a statement which translates to more than one JDBC statement to
+	/// be batched, and specifies the maximum number of JDBC statements.
+	///
+	/// By default, a batch may be created only for a statement which
+	/// translates to exactly one JDBC statement. A limit of 1 or less is the
+	/// same as not passing this option.
+	///
+	/// When a statement translates to several JDBC statements, each JDBC
+	/// statement gets its own JDBC batch, and for each chunk the JDBC batches
+	/// are executed one after the other. So every row of the chunk is
+	/// processed by the first JDBC statement before any row is processed by
+	/// the second.
+	///
+	/// This is **not** the same as executing the statement once for each
+	/// row. The outcome may be different if the restriction of the statement
+	/// depends on data which the statement itself changes, since then a row
+	/// might not see the effect of an earlier row of the same chunk. Only use
+	/// this option when the rows of the batch do not affect one another.
+	///
+	/// @apiNote Not every statement which translates to several JDBC
+	///          statements may be batched. In particular, a statement which is
+	///          executed via a temporary table may not be batched.
+	///
+	/// @param limit the maximum number of JDBC statements
+	record JdbcStatementLimit(int limit) implements Option {
+	}
+}

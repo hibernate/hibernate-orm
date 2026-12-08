@@ -9,6 +9,7 @@ import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.metamodel.mapping.internal.SqlTypedMappingImpl;
 import org.hibernate.sql.ast.spi.query.predicate.FilterPredicate.FilterFragmentParameter;
 import org.hibernate.sql.exec.ExecutionException;
+import org.hibernate.sql.exec.spi.JdbcParameterBinder;
 import org.hibernate.sql.exec.spi.SessionJdbcParameter;
 
 /// A filter parameter read from the session executing the statement.
@@ -27,6 +28,18 @@ public final class FilterJdbcParameter extends SessionJdbcParameter {
 		filterName = parameter.getFilterName();
 		parameterName = parameter.getParameterName();
 		this.valueIndex = valueIndex;
+	}
+
+	/// Obtain a binder which binds the value this parameter has in the given
+	/// session now, whatever happens to the filter later.
+	@Nonnull
+	public JdbcParameterBinder captureSessionValue(@Nonnull SharedSessionContractImplementor session) {
+		final var jdbcMapping = getExpressionType();
+		final Object value = jdbcMapping.convertToRelationalValue( getSessionValue( session ) );
+		return (statement, startPosition, jdbcParameterBindings, executionContext) -> {
+			//noinspection unchecked
+			jdbcMapping.getJdbcValueBinder().bind( statement, value, startPosition, executionContext.getSession() );
+		};
 	}
 
 	@Nullable

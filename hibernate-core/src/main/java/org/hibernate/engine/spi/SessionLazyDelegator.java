@@ -23,6 +23,7 @@ import jakarta.persistence.criteria.CriteriaStatement;
 import jakarta.persistence.metamodel.EntityType;
 import jakarta.persistence.metamodel.Metamodel;
 import jakarta.persistence.sql.ResultSetMapping;
+import org.hibernate.Batch;
 import org.hibernate.CacheMode;
 import org.hibernate.Filter;
 import org.hibernate.FlushMode;
@@ -806,6 +807,18 @@ public abstract class SessionLazyDelegator implements Session {
 	@Nonnull
 	public <R> SelectionQuery<R> createSelectionQuery(@Nonnull CriteriaQuery<R> criteria) {
 		return this.delegate().createSelectionQuery( criteria );
+	}
+
+	@Override
+	@Nonnull
+	public Batch createBatch(@Nonnull String hqlString, Batch.Option... options) {
+		return this.delegate().createBatch( hqlString, options );
+	}
+
+	@Override
+	@Nonnull
+	public Batch createBatch(@Nonnull CriteriaStatement<?> criteriaStatement, Batch.Option... options) {
+		return this.delegate().createBatch( criteriaStatement, options );
 	}
 
 	@Override

@@ -26,6 +26,7 @@ import jakarta.persistence.criteria.CriteriaStatement;
 import jakarta.persistence.metamodel.EntityType;
 import jakarta.persistence.metamodel.Metamodel;
 import jakarta.persistence.sql.ResultSetMapping;
+import org.hibernate.Batch;
 import org.hibernate.CacheMode;
 import org.hibernate.Filter;
 import org.hibernate.FlushMode;
@@ -894,6 +895,18 @@ public class SessionDelegatorBaseImpl implements SessionImplementor {
 			@Nonnull Class<T> resultClass) {
 		//noinspection resource
 		return queryDelegate().createNativeQuery( sqlString, resultSetMappingName, resultClass );
+	}
+
+	@Override
+	@Nonnull
+	public Batch createBatch(@Nonnull String hqlString, Batch.Option... options) {
+		return delegate.createBatch( hqlString, options );
+	}
+
+	@Override
+	@Nonnull
+	public Batch createBatch(@Nonnull CriteriaStatement<?> criteriaStatement, Batch.Option... options) {
+		return delegate.createBatch( criteriaStatement, options );
 	}
 
 	@Override

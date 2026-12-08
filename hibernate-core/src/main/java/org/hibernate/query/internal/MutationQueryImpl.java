@@ -257,6 +257,31 @@ public class MutationQueryImpl<T>
 		return queryPlan;
 	}
 
+	/**
+	 * Build a new, uncached plan for this statement, for use by a
+	 * {@link org.hibernate.Batch}. The plan held in the interpretation cache
+	 * cannot be shared with a batch, since it may hold an interpretation built
+	 * from bound parameter values.
+	 */
+	public NonSelectQueryPlan buildNonSelectQueryPlanForBatch() {
+		return buildNonSelectQueryPlan();
+	}
+
+	/**
+	 * Create the parameter bindings for one row of a {@link org.hibernate.Batch}.
+	 * The bindings have no bound values, apart from the values of any criteria
+	 * literals, but keep the parameter types of the bindings of this query.
+	 */
+	public QueryParameterBindings createRowBindingsForBatch() {
+		final var factory = getSession().getFactory();
+		final var rowBindings =
+				parameterBindings instanceof QueryParameterBindingsImpl bindings
+						? bindings.copyWithoutValues( factory )
+						: parameterMetadata.createBindings( factory );
+		bindValueBindCriteriaParameters( domainParameterXref, rowBindings );
+		return rowBindings;
+	}
+
 	private NonSelectQueryPlan buildNonSelectQueryPlan() {
 		// To get here, the SQM statement has already been
 		// validated to be a non-select variety

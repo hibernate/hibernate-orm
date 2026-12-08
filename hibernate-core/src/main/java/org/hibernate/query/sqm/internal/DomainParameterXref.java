@@ -54,6 +54,7 @@ public class DomainParameterXref implements SqmParameterMapping {
 
 	private Map<SqmParameter<?>,List<SqmParameter<?>>> expansions;
 	private Set<AssociationKeyAccess> associationKeyAccesses;
+	private boolean lookupAssociationKeys;
 
 	private DomainParameterXref() {
 		sqmParamsByQueryParam = new LinkedHashMap<>( 0 );
@@ -68,6 +69,7 @@ public class DomainParameterXref implements SqmParameterMapping {
 				(IdentityHashMap<SqmParameter<?>, QueryParameterImplementor<?>>)
 						that.queryParamBySqmParam.clone();
 		parameterResolutions = that.parameterResolutions;
+		lookupAssociationKeys = that.lookupAssociationKeys;
 	}
 
 	private DomainParameterXref(
@@ -119,6 +121,18 @@ public class DomainParameterXref implements SqmParameterMapping {
 
 	public DomainParameterXref copy() {
 		return new DomainParameterXref( this );
+	}
+
+	/// A copy for a translation which must not depend on the entities bound to parameters.
+	public DomainParameterXref lookingUpAssociationKeys() {
+		final var copy = copy();
+		copy.lookupAssociationKeys = true;
+		return copy;
+	}
+
+	@Override
+	public boolean lookupAssociationKeys() {
+		return lookupAssociationKeys;
 	}
 
 	/// Each cached translation owns its expansions and its assumptions about the bound entity keys.

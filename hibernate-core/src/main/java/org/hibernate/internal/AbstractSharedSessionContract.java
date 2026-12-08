@@ -20,6 +20,7 @@ import jakarta.persistence.criteria.CriteriaStatement;
 import jakarta.persistence.metamodel.Metamodel;
 import jakarta.persistence.sql.EntityMapping;
 import jakarta.persistence.sql.ResultSetMapping;
+import org.hibernate.Batch;
 import org.hibernate.CacheMode;
 import org.hibernate.EntityNameResolver;
 import org.hibernate.StatementObserver;
@@ -38,6 +39,8 @@ import org.hibernate.Transaction;
 import org.hibernate.UnknownEntityTypeException;
 import org.hibernate.binder.internal.TenantIdBinder;
 import org.hibernate.boot.spi.SessionFactoryOptions;
+import org.hibernate.batch.internal.BatchImpl;
+import org.hibernate.batch.internal.BatchRegistry;
 import org.hibernate.bytecode.enhance.spi.interceptor.SessionAssociationMarkers;
 import org.hibernate.cache.spi.CacheTransactionSynchronization;
 import org.hibernate.dialect.Dialect;
@@ -225,6 +228,7 @@ abstract class AbstractSharedSessionContract
 
 	private final boolean autoJoinTransactions;
 	private final boolean isTransactionCoordinatorShared;
+	private transient BatchRegistry batchRegistry;
 	/// The session whose transaction this session shares, if any. A changeset
 	/// belongs to a transaction, so its identifier, and the history and audit
 	/// work pending for it, are held by the session which owns the transaction.
@@ -1059,6 +1063,7 @@ abstract class AbstractSharedSessionContract
 	public void close() {
 		checkSessionReentrancy();
 		if ( !closed || waitingForAutoClose ) {
+			abandonOpenBatches();
 			try {
 				delayedAfterCompletion();
 			}
@@ -1796,6 +1801,53 @@ abstract class AbstractSharedSessionContract
 	public MutationQuery createMutationQuery(String hql) {
 		checksBeforeQueryCreation();
 		return buildHqlMutationQuery( hql, interpretHql( hql ) );
+	}
+
+	@Override
+	@Nonnull
+	public Batch createBatch(@Nonnull String hql, Batch.Option... options) {
+		checksBeforeQueryCreation();
+		final var query = (MutationQueryImpl<?>) buildHqlMutationQuery( hql, interpretHql( hql ) );
+		return BatchImpl.create( query, options, this, batchRegistry() );
+	}
+
+	@Override
+	@Nonnull
+	public Batch createBatch(@Nonnull CriteriaStatement<?> criteriaStatement, Batch.Option... options) {
+		checksBeforeQueryCreation();
+		final var query = new MutationQueryImpl<>( (SqmDmlStatement<?>) criteriaStatement, this );
+		applyQuerySettingsAndHints( query );
+		return BatchImpl.create( query, options, this, batchRegistry() );
+	}
+
+	private BatchRegistry batchRegistry() {
+		if ( batchRegistry == null ) {
+			batchRegistry = new BatchRegistry();
+		}
+		return batchRegistry;
+	}
+
+	/**
+	 * End any {@link Batch} which is still open, and, if there was one, abandon
+	 * the work of the transaction, since rows of the batch which were already
+	 * sent to the database must not be kept.
+	 */
+	private void abandonOpenBatches() {
+		if ( batchRegistry != null && batchRegistry.endAll() ) {
+			try {
+				if ( isTransactionInProgress() ) {
+					if ( isTransactionCoordinatorShared || factory.transactionCoordinatorBuilder.isJta() ) {
+						markForRollbackOnly();
+					}
+					else {
+						accessTransaction().rollback();
+					}
+				}
+			}
+			catch (RuntimeException e) {
+				SESSION_LOGGER.debug( "Unable to roll back transaction with open Batch when closing session", e );
+			}
+		}
 	}
 
 	private <T> MutationQueryImplementor<T> buildHqlMutationQuery(String hql, HqlInterpretation<T> interpretation) {

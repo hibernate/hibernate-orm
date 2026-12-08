@@ -41,6 +41,13 @@ import java.util.function.Consumer;
 /// A row which has been added but not yet sent is not visible to any other
 /// operation performed via the session.
 ///
+/// By default, pending changes to entities are flushed only once, before the
+/// first chunk is sent, and according to the flush mode of the session. A
+/// change made to an entity after that is not flushed before a later chunk is
+/// sent. So if rows of the batch depend on changes to entities made while the
+/// rows are being added, call [Session#flush()] explicitly, or specify
+/// [Flush#EVERY_CHUNK].
+///
 /// ## Lifecycle
 ///
 /// A batch may be used only once, and only within the transaction in which it
@@ -164,6 +171,7 @@ public interface Batch extends AutoCloseable {
 	/// @see Size
 	/// @see JdbcStatementLimit
 	/// @see EntityArguments
+	/// @see Flush
 	interface Option {
 	}
 
@@ -198,6 +206,24 @@ public interface Batch extends AutoCloseable {
 		/// uninitialized proxy. The unique key is looked up in the database,
 		/// by a subquery, for every row.
 		POSSIBLY_UNINITIALIZED
+	}
+
+	/// Specifies when pending changes to entities are flushed to the database
+	/// while the rows of the batch are being sent.
+	///
+	/// This option has no effect for a [StatelessSession], which never has
+	/// pending changes to entities.
+	enum Flush implements Option {
+		/// The session is flushed before the first chunk is sent, if required
+		/// by the flush mode of the session, exactly as it would be before
+		/// the statement was executed as a query. It is not flushed before
+		/// any later chunk. This is the default.
+		FIRST_CHUNK,
+		/// The session is flushed before every chunk is sent, regardless of
+		/// the flush mode of the session. Each flush checks every entity
+		/// associated with the session for changes, so this can be costly
+		/// for a session with many entities.
+		EVERY_CHUNK
 	}
 
 	/// Allows a statement which translates to more than one JDBC statement to

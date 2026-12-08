@@ -4,14 +4,11 @@ import jakarta.annotation.Nonnull;
 import jakarta.persistence.TransactionRequiredException;
 import org.hibernate.Batch;
 import org.hibernate.BatchResult;
-import org.hibernate.HibernateException;
 import org.hibernate.Timeouts;
 import org.hibernate.action.internal.BulkOperationCleanupAction;
 import org.hibernate.batch.BatchExecutionException;
 import org.hibernate.batch.UnbatchableStatementException;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
-import org.hibernate.engine.spi.TransactionCompletionCallbacks.AfterCompletionCallback;
-import org.hibernate.engine.spi.TransactionCompletionCallbacks.BeforeCompletionCallback;
 import org.hibernate.query.internal.MutationQueryImpl;
 import org.hibernate.query.spi.QueryParameterBindings;
 import org.hibernate.sql.exec.internal.FilterJdbcParameter;
@@ -45,6 +42,7 @@ public final class BatchImpl implements Batch {
 	private final SharedSessionContractImplementor session;
 	private final BatchPlan plan;
 	private final int batchSize;
+	private final boolean flushEveryChunk;
 	private final BatchRegistry registry;
 	// the parameter binders for each operation of the plan
 	private final List<List<JdbcParameterBinder>> parameterBinders;
@@ -68,11 +66,13 @@ public final class BatchImpl implements Batch {
 			SharedSessionContractImplementor session,
 			BatchPlan plan,
 			int batchSize,
+			boolean flushEveryChunk,
 			BatchRegistry registry) {
 		this.query = query;
 		this.session = session;
 		this.plan = plan;
 		this.batchSize = batchSize;
+		this.flushEveryChunk = flushEveryChunk;
 		this.registry = registry;
 		this.parameterBinders = captureParameterBinders( plan, session );
 	}
@@ -123,11 +123,15 @@ public final class BatchImpl implements Batch {
 				resolvedOptions.statementLimit(),
 				resolvedOptions.lookupAssociationKeys()
 		);
-		final var batch = new BatchImpl( query, session, plan, resolvedOptions.batchSize(), registry );
-		registry.register( batch );
-		final var completionCallbacks = session.getTransactionCompletionCallbacks();
-		completionCallbacks.registerCallback( (BeforeCompletionCallback) batch::beforeTransactionCompletion );
-		completionCallbacks.registerCallback( (AfterCompletionCallback) batch::afterTransactionCompletion );
+		final var batch = new BatchImpl(
+				query,
+				session,
+				plan,
+				resolvedOptions.batchSize(),
+				resolvedOptions.flushEveryChunk(),
+				registry
+		);
+		registry.register( batch, session );
 		return batch;
 	}
 
@@ -176,8 +180,15 @@ public final class BatchImpl implements Batch {
 	}
 
 	private void checkOpen() {
-		if ( !ended && session.isClosed() ) {
-			end();
+		if ( !ended ) {
+			if ( session.isClosed() ) {
+				end();
+			}
+			else {
+				// In JTA, a background rollback may have deferred completion
+				// callbacks until this thread next uses the session.
+				session.prepareForQueryExecution( true );
+			}
 		}
 		if ( ended ) {
 			throw new IllegalStateException( "Batch has ended" );
@@ -317,15 +328,21 @@ public final class BatchImpl implements Batch {
 						commentsEnabled,
 						jdbcServices.getDialect()
 				);
-				statements[i] = statementPreparer.prepareStatement( sql[i] );
-				if ( Timeouts.isRealTimeout( timeout ) ) {
-					try {
+				try {
+					statements[i] = statementPreparer.prepareStatement( sql[i] );
+					if ( Timeouts.isRealTimeout( timeout ) ) {
 						statements[i].setQueryTimeout( Timeouts.getTimeoutInSeconds( timeout ) );
 					}
-					catch (SQLException e) {
-						throw jdbcServices.getSqlExceptionHelper()
-								.convert( e, "JDBC exception setting timeout of batch", sql[i] );
-					}
+				}
+				catch (SQLException e) {
+					end();
+					throw jdbcServices.getSqlExceptionHelper()
+							.convert( e, "JDBC exception preparing batch", sql[i] );
+				}
+				catch (RuntimeException e) {
+					// the batch is unusable without its JDBC statements
+					end();
+					throw e;
 				}
 			}
 		}
@@ -333,13 +350,23 @@ public final class BatchImpl implements Batch {
 
 	/// Execute the JDBC batches, sending every pending row to the database.
 	private void sendChunk() {
-		if ( !chunkSent ) {
+		if ( flushEveryChunk ) {
+			// requested explicitly, so regardless of the flush mode of the session
+			session.flush();
+		}
+		else if ( !chunkSent ) {
 			session.autoFlushIfRequired( plan.affectedTableNames() );
+		}
+		if ( flushEveryChunk || !chunkSent ) {
 			// execute any JDBC batch held by the session for entity operations
 			session.getJdbcCoordinator().executeBatch();
 		}
-		for ( var unit : plan.units() ) {
-			BulkOperationCleanupAction.schedule( session, unit.statement() );
+		if ( !chunkSent || !session.isEventSource() ) {
+			// a stateful session cleans up again when the transaction completes,
+			// so for it, it is enough to schedule the cleanup once
+			for ( var unit : plan.units() ) {
+				BulkOperationCleanupAction.schedule( session, unit.statement() );
+			}
 		}
 
 		final var eventListenerManager = session.getEventListenerManager();
@@ -391,13 +418,22 @@ public final class BatchImpl implements Batch {
 						: null;
 		final long rowsSentBeforeFailure = sentRows;
 		end();
-		session.markForRollbackOnly();
-		return new BatchExecutionException(
+		final var exception = new BatchExecutionException(
 				"Batch failed and the transaction was marked for rollback: " + cause.getMessage(),
 				cause,
 				rowsSentBeforeFailure,
 				updateCounts
 		);
+		try {
+			// StatelessSession.markForRollbackOnly() deliberately does nothing,
+			// but a partially applied statement batch must never be committed.
+			session.accessTransaction().markRollbackOnly();
+		}
+		catch (RuntimeException markingFailure) {
+			// the transaction might already have completed
+			exception.addSuppressed( markingFailure );
+		}
+		return exception;
 	}
 
 	/// End this batch, discarding any pending rows and releasing the JDBC
@@ -428,18 +464,7 @@ public final class BatchImpl implements Batch {
 		}
 	}
 
-	private void beforeTransactionCompletion(SharedSessionContractImplementor session) {
-		if ( !ended ) {
-			end();
-			throw new HibernateException(
-					"Transaction may not be committed while a Batch is open"
-							+ " (call 'execute()' or 'close()' before committing): "
-							+ query.getQueryString()
-			);
-		}
-	}
-
-	private void afterTransactionCompletion(boolean success, SharedSessionContractImplementor session) {
-		end();
+	String getStatementText() {
+		return query.getQueryString();
 	}
 }

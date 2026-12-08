@@ -433,6 +433,8 @@ public class SessionImpl
 				// Original HEM close behavior
 				checkSessionFactoryOpen();
 				checkOpenOrWaitingForAutoClose();
+				// Abandon batches at logical close, even when physical close is deferred.
+				abandonOpenBatches();
 				if ( !isTransactionInProgressAndNotMarkedForRollback() ) {
 					super.close();
 				}

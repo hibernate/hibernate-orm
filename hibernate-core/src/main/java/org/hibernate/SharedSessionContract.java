@@ -6,12 +6,15 @@ import jakarta.persistence.EntityGraph;
 import jakarta.persistence.EntityHandler;
 import jakarta.persistence.FindOption;
 import jakarta.persistence.StatementReference;
+import jakarta.persistence.TransactionRequiredException;
 import jakarta.persistence.TypedQuery;
 import jakarta.persistence.TypedQueryReference;
 import jakarta.persistence.criteria.CriteriaQuery;
 import jakarta.persistence.criteria.CriteriaSelect;
 import jakarta.persistence.criteria.CriteriaStatement;
 import jakarta.persistence.sql.ResultSetMapping;
+import org.hibernate.batch.UnbatchableStatementException;
+import org.hibernate.batch.UndefinedBatchSizeException;
 import org.hibernate.graph.RootGraph;
 import org.hibernate.jdbc.ReturningWork;
 import org.hibernate.jdbc.Work;
@@ -536,9 +539,9 @@ public interface SharedSessionContract extends EntityHandler, AutoCloseable, Ser
 	 * 		or {@linkplain Batch#close() closed} before the current transaction is committed
 	 *
 	 * @throws IllegalMutationQueryException if the given HQL query is a {@code select} query
-	 * @throws jakarta.persistence.TransactionRequiredException if there is no active transaction
-	 * @throws org.hibernate.batch.UndefinedBatchSizeException if no JDBC batch size is defined
-	 * @throws org.hibernate.batch.UnbatchableStatementException if the statement cannot be executed via JDBC batching
+	 * @throws TransactionRequiredException if there is no active transaction
+	 * @throws UndefinedBatchSizeException if no JDBC batch size is defined
+	 * @throws UnbatchableStatementException if the statement cannot be executed via JDBC batching
 	 *
 	 * @see Batch
 	 *
@@ -563,9 +566,9 @@ public interface SharedSessionContract extends EntityHandler, AutoCloseable, Ser
 	 * @return The batch, which must be {@linkplain Batch#execute() executed}
 	 * 		or {@linkplain Batch#close() closed} before the current transaction is committed
 	 *
-	 * @throws jakarta.persistence.TransactionRequiredException if there is no active transaction
-	 * @throws org.hibernate.batch.UndefinedBatchSizeException if no JDBC batch size is defined
-	 * @throws org.hibernate.batch.UnbatchableStatementException if the statement cannot be executed via JDBC batching
+	 * @throws TransactionRequiredException if there is no active transaction
+	 * @throws UndefinedBatchSizeException if no JDBC batch size is defined
+	 * @throws UnbatchableStatementException if the statement cannot be executed via JDBC batching
 	 *
 	 * @see Batch
 	 *

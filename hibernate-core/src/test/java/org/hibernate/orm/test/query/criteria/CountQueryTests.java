@@ -9,6 +9,7 @@ import org.hibernate.annotations.Imported;
 import org.hibernate.dialect.DB2Dialect;
 import org.hibernate.dialect.HSQLDialect;
 import org.hibernate.dialect.MySQLDialect;
+import org.hibernate.dialect.SQLServerDialect;
 import org.hibernate.dialect.SpannerDialect;
 import org.hibernate.dialect.SybaseDialect;
 import org.hibernate.engine.spi.SessionImplementor;
@@ -635,6 +636,67 @@ public class CountQueryTests {
 			assertEquals( 3L, session.createSelectionQuery( hql, ParentEntity.class ).getResultCount() );
 			assertEquals( 3L, session.createSelectionQuery( hql, Object[].class ).getResultCount() );
 		} );
+	}
+
+	@ParameterizedTest
+	@ValueSource( strings = {
+			"select c.parent from ChildEntity c where c.id = 3",
+			"select c.parent.description from ChildEntity c where c.id = 3",
+			"select max(c.id) from ChildEntity c where c.id < 0",
+			"select count(*) from ChildEntity c where c.id < 0",
+			"select coalesce(max(c.id), 0) + 1 from ChildEntity c where c.id < 0",
+			"select (select max(other.id) from ChildEntity other) from ChildEntity c where c.id < 0",
+			"select c.id from ChildEntity c where c.id = 3 group by c.id order by max(c.parent.description)",
+			"select c.id from ChildEntity c group by c.id having count(*) > 1",
+			"select d.parent from (select c.parent as parent from ChildEntity c where c.id = 3) d",
+			"select d.id from (select c.parent as parent, c.id as id from ChildEntity c where c.id = 3) d order by d.parent"
+	} )
+	@RequiresDialectFeature( feature = DialectFeatureChecks.SupportsSubqueryInSelect.class )
+	@Jira( "https://hibernate.atlassian.net/browse/HHH-21388" )
+	void existsPreservesQuerySemantics(String hql, SessionFactoryScope scope) {
+		scope.inTransaction( session -> assertExists( session, hql ) );
+	}
+
+	@ParameterizedTest
+	@ValueSource( strings = {
+			"select c.id from ChildEntity c order by c.id offset 10 rows",
+			"select max(c.id) from ChildEntity c where c.id < 0 offset 1 rows",
+			"select distinct c.parent.id from ChildEntity c order by c.parent.id offset 3 rows",
+			"select distinct c.id from ChildEntity c order by c.id offset 1 rows",
+			"select c.id from ChildEntity c group by c.id having count(*) > 1 order by 1 offset 1 rows",
+			"select c.description, c.id from ChildEntity c order by 2 offset 1 rows",
+			"select c.id, c.id from ChildEntity c order by 2 offset 10 rows"
+	} )
+	@RequiresDialectFeature( feature = DialectFeatureChecks.SupportsOffsetInSubquery.class )
+	@Jira( "https://hibernate.atlassian.net/browse/HHH-21388" )
+	void existsPreservesQueryLimits(String hql, SessionFactoryScope scope) {
+		scope.inTransaction( session -> assertExists( session, hql ) );
+	}
+
+	@Test
+	@SkipForDialect( dialectClass = HSQLDialect.class, reason = "HSQLDB rejects a fetch clause with no rows" )
+	@RequiresDialectFeature( feature = DialectFeatureChecks.SupportsOffsetInSubquery.class )
+	@Jira( "https://hibernate.atlassian.net/browse/HHH-21388" )
+	void existsPreservesEmptyLimit(SessionFactoryScope scope) {
+		scope.inTransaction( session -> assertExists( session, "select c.id from ChildEntity c fetch first 0 rows only" ) );
+	}
+
+	@Test
+	@SkipForDialect(
+			dialectClass = SQLServerDialect.class,
+			reason = "SQL Server rejects the emulation of an offset for a distinct query which selects a literal"
+	)
+	@RequiresDialectFeature( feature = DialectFeatureChecks.SupportsOffsetInSubquery.class )
+	@Jira( "https://hibernate.atlassian.net/browse/HHH-21388" )
+	void existsPreservesLimitOfDistinctLiteral(SessionFactoryScope scope) {
+		scope.inTransaction( session -> assertExists( session, "select distinct 1 from ChildEntity c offset 1 rows" ) );
+	}
+
+	private static void assertExists(SessionImplementor session, String hql) {
+		final var criteria = session.getCriteriaBuilder().createQuery( hql, Object[].class );
+		final boolean exists = !session.createQuery( criteria ).getResultList().isEmpty();
+		assertEquals( exists, session.createQuery( criteria.createExistsQuery() ).getSingleResult() );
+		assertEquals( exists, !session.createQuery( criteria ).getResultList().isEmpty() );
 	}
 
 	@BeforeEach

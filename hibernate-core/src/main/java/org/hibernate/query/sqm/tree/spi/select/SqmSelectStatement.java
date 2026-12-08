@@ -616,23 +616,7 @@ public class SqmSelectStatement<T> extends AbstractSqmSelectQuery<T>
 	public SqmSelectStatement<Long> createCountQuery() {
 		final SqmSelectStatement<Long> copy = createCopy( noParamCopyContext(), Long.class );
 		final SqmQueryPart<Long> queryPart = copy.getQueryPart();
-		if ( queryPart instanceof SqmQuerySpec<?> querySpec
-				&& !querySpec.isDistinct()
-				&& querySpec.getFetch() == null && querySpec.getOffset() == null ) {
-			// Removing ORDER BY must preserve aggregates and implicit joins which
-			// affect the result count. Keep those expressions in the projection.
-			for ( var sort : querySpec.getSortSpecifications() ) {
-				final var expression = sortExpressionToPreserve( sort.getSortExpression() );
-				if ( expression != null
-						&& ( querySpec.getGroupingExpressions().isEmpty() && hasAggregateFunctions( expression )
-							|| hasImplicitJoins( expression ) ) ) {
-					querySpec.getSelectClause().addSelection( new SqmSelection<>(
-							expression,
-							nodeBuilder()
-					) );
-				}
-			}
-		}
+		preserveOrderByExpressions( queryPart );
 		if ( queryPart instanceof SqmQuerySpec<?> querySpec
 				&& querySpec.getGroupingExpressions().isEmpty()
 				&& querySpec.getHavingClausePredicate() == null
@@ -686,6 +670,26 @@ public class SqmSelectStatement<T> extends AbstractSqmSelectQuery<T>
 		}
 		query.addCteStatements( copy.getCteStatementMap() );
 		return query;
+	}
+
+	private void preserveOrderByExpressions(SqmQueryPart<?> queryPart) {
+		if ( queryPart instanceof SqmQuerySpec<?> querySpec
+				&& !querySpec.isDistinct()
+				&& querySpec.getFetch() == null && querySpec.getOffset() == null ) {
+			// Removing ORDER BY must preserve aggregates and implicit joins which
+			// affect the result count. Keep those expressions in the projection.
+			for ( var sort : querySpec.getSortSpecifications() ) {
+				final var expression = sortExpressionToPreserve( sort.getSortExpression() );
+				if ( expression != null
+						&& ( querySpec.getGroupingExpressions().isEmpty() && hasAggregateFunctions( expression )
+							|| hasImplicitJoins( expression ) ) ) {
+					querySpec.getSelectClause().addSelection( new SqmSelection<>(
+							expression,
+							nodeBuilder()
+					) );
+				}
+			}
+		}
 	}
 
 	private static @Nullable SqmExpression<?> sortExpressionToPreserve(SqmExpression<?> expression) {
@@ -1040,31 +1044,57 @@ public class SqmSelectStatement<T> extends AbstractSqmSelectQuery<T>
 	public SqmSelectStatement<Boolean> createExistsQuery() {
 		final SqmSelectStatement<?> copy = createCopy( noParamCopyContext(), Object.class );
 		final SqmQueryPart<?> queryPart = copy.getQueryPart();
-		//TODO: detect queries with no 'group by', but aggregate functions
-		//      in 'select' list (we don't even need to hit the database to
-		//      know they return exactly one row)
-		if ( queryPart.isSimpleQueryPart() ) {
-			final SqmQuerySpec<?> querySpec = (SqmQuerySpec<?>) queryPart;
-			querySpec.setDistinct( false );
-			if ( querySpec.getGroupingExpressions().isEmpty() ) {
-				for ( SqmRoot<?> root : querySpec.getRootList() ) {
+		if ( queryPart instanceof SqmQuerySpec<?> querySpec ) {
+			if ( querySpec.getFetch() == null && querySpec.getOffset() == null ) {
+				querySpec.setDistinct( false );
+			}
+			preserveOrderByExpressions( queryPart );
+			if ( !querySpec.isDistinct()
+					&& querySpec.getGroupingExpressions().isEmpty()
+					&& querySpec.getHavingClausePredicate() == null
+					&& !hasAggregateFunctions( querySpec )
+					&& !selectsImplicitJoins( querySpec ) ) {
+				for ( var root : querySpec.getRootList() ) {
 					root.removeLeftFetchJoins();
 				}
+				// An order by clause which is kept may refer to an item of the select list
+				resolveSelectionReferences( querySpec );
 				querySpec.getSelectClause().setSelection( nodeBuilder().literal( 1 ) );
 			}
 		}
+		makeSelectedJoinsExplicit( queryPart );
 		//TODO: do some deeper analysis for unions (simplify their select lists)
 		aliasSelections( queryPart );
-		@SuppressWarnings("unchecked")
-		final SqmSubQuery<?> subquery =
-				new SqmSubQuery<>( copy, (SqmQueryPart<Object>) queryPart, Object.class, nodeBuilder() );
-		final SqmSelectStatement<Boolean> query = nodeBuilder().createQuery( Boolean.class );
-		query.select( nodeBuilder().exists( subquery ) );
-		if ( subquery.getFetch() == null && subquery.getOffset() == null ) {
-			subquery.getQueryPart().setOrderByClause( null );
+		if ( queryPart.getFetchExpression() == null && queryPart.getOffsetExpression() == null ) {
+			queryPart.setOrderByClause( null );
 		}
-		query.addCteStatements( getCteStatementMap() );
+		final SqmSelectStatement<Boolean> query = nodeBuilder().createQuery( Boolean.class );
+		@SuppressWarnings("unchecked")
+		final var queryPartObject = (SqmQueryPart<Object>) queryPart;
+		final SqmSubQuery<?> subquery;
+		if ( hasLimitOverDistinctRows( queryPart ) ) {
+			// MySQL and MariaDB ignore distinct and group by in an exists subquery
+			// even when the subquery has a limit, so the rows go in a derived table.
+			final SqmSubQuery<Integer> outer = query.subquery( Integer.class );
+			outer.from( new SqmSubQuery<>( outer, queryPartObject, Object.class, nodeBuilder() ) );
+			outer.select( nodeBuilder().literal( 1 ) );
+			subquery = outer;
+		}
+		else {
+			subquery = new SqmSubQuery<>( copy, queryPartObject, Object.class, nodeBuilder() );
+		}
+		query.select( nodeBuilder().exists( subquery ) );
+		query.addCteStatements( copy.getCteStatementMap() );
 		return query;
+	}
+
+	private static boolean hasLimitOverDistinctRows(SqmQueryPart<?> queryPart) {
+		return ( queryPart.getFetchExpression() != null || queryPart.getOffsetExpression() != null )
+			&& !( queryPart instanceof SqmQuerySpec<?> querySpec
+					&& !querySpec.isDistinct()
+					&& querySpec.getGroupingExpressions().isEmpty()
+					&& querySpec.getHavingClausePredicate() == null
+					&& !hasAggregateFunctions( querySpec ) );
 	}
 
 	/**

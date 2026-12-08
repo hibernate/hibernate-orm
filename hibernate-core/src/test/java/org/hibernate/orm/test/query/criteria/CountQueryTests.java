@@ -7,6 +7,7 @@ import java.util.Map;
 
 import org.hibernate.annotations.Imported;
 import org.hibernate.dialect.DB2Dialect;
+import org.hibernate.dialect.HSQLDialect;
 import org.hibernate.dialect.MySQLDialect;
 import org.hibernate.dialect.SpannerDialect;
 import org.hibernate.dialect.SybaseDialect;
@@ -542,6 +543,57 @@ public class CountQueryTests {
 				session,
 				"select distinct c.id, max(c.parent.description) from ChildEntity c group by c.id order by max(c.parent.description)"
 		) );
+	}
+
+	@ParameterizedTest
+	@ValueSource( strings = {
+			"select c.id from ChildEntity c fetch first 1 row only",
+			"select c.id from ChildEntity c order by c.id offset 1 rows fetch first 2 rows only",
+			"select c.id from ChildEntity c order by c.id offset 10 rows",
+			"select max(c.id) from ChildEntity c fetch first 1 row only",
+			"select count(*) from ChildEntity c offset 1 rows",
+			"select distinct c.parent.id from ChildEntity c order by c.parent.id fetch first 2 rows only",
+			"select c.id from ChildEntity c order by 1 fetch first 2 rows only",
+			"select c.description as d, c.id from ChildEntity c order by d desc, 2 offset 1 rows",
+			"select c.id, c.id from ChildEntity c order by 2 fetch first 2 rows only",
+			"select c.id, c.description, c.id from ChildEntity c order by 3 fetch first 2 rows only"
+	} )
+	@RequiresDialectFeature( feature = DialectFeatureChecks.SupportsOffsetInSubquery.class )
+	@Jira( "https://hibernate.atlassian.net/browse/HHH-21392" )
+	void limitedResultCounts(String hql, SessionFactoryScope scope) {
+		scope.inTransaction( session -> assertResultCount( session, hql ) );
+	}
+
+	@Test
+	@SkipForDialect( dialectClass = HSQLDialect.class, reason = "HSQLDB rejects a fetch clause with no rows" )
+	@RequiresDialectFeature( feature = DialectFeatureChecks.SupportsOffsetInSubquery.class )
+	@Jira( "https://hibernate.atlassian.net/browse/HHH-21392" )
+	void emptyLimitResultCount(SessionFactoryScope scope) {
+		scope.inTransaction( session -> assertResultCount(
+				session,
+				"select c.id from ChildEntity c fetch first 0 rows only"
+		) );
+	}
+
+	@Test
+	@RequiresDialectFeature( feature = DialectFeatureChecks.SupportsOffsetInSubquery.class )
+	@Jira( "https://hibernate.atlassian.net/browse/HHH-21392" )
+	void queryLimitsArePreservedButExecutionLimitsAreIgnored(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var hql = "select c.id from ChildEntity c order by c.id fetch first 2 rows only";
+			final var query = session.createSelectionQuery( hql, Long.class )
+					.setFirstResult( 1 ).setMaxResults( 1 );
+			assertEquals( 2L, query.getResultCount() );
+
+			final var builder = session.getCriteriaBuilder();
+			final var criteria = builder.createQuery( Long.class );
+			final var child = criteria.from( ChildEntity.class );
+			criteria.select( child.get( "id" ) );
+			criteria.orderBy( builder.asc( child.get( "id" ) ) );
+			criteria.offset( 1 ).fetch( 2 );
+			assertEquals( 2L, session.createQuery( criteria.createCountQuery() ).getSingleResult() );
+			assertEquals( 2, session.createQuery( criteria ).getResultList().size() );
+		} );
 	}
 
 	@ParameterizedTest

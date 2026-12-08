@@ -3,7 +3,6 @@ package org.hibernate.query.sqm.internal;
 import org.hibernate.query.sqm.spi.BaseSemanticQueryWalker;
 import org.hibernate.query.sqm.tree.spi.SqmVisitableNode;
 import org.hibernate.query.sqm.tree.spi.expression.SqmAggregateFunction;
-import org.hibernate.query.sqm.tree.spi.expression.SqmAliasedNodeRef;
 import org.hibernate.query.sqm.tree.spi.expression.SqmFunction;
 import org.hibernate.query.sqm.tree.spi.expression.SqmOver;
 import org.hibernate.query.sqm.tree.spi.select.SqmQuerySpec;
@@ -21,18 +20,11 @@ public final class SqmAggregateFunctionChecker extends BaseSemanticQueryWalker {
 	public static boolean hasAggregateFunctions(SqmQuerySpec<?> querySpec) {
 		final var checker = new SqmAggregateFunctionChecker();
 		checker.visitSelectClause( querySpec.getSelectClause() );
-		for ( var sort : querySpec.getSortSpecifications() ) {
-			if ( !( sort.getSortExpression() instanceof SqmAliasedNodeRef ) ) {
-				checker.visitSortSpecification( sort );
-			}
-		}
+		checker.visitOrderByClause( querySpec.getOrderByClause() );
 		return checker.aggregate;
 	}
 
 	public static boolean hasAggregateFunctions(SqmVisitableNode node) {
-		if ( node instanceof SqmAliasedNodeRef ) {
-			return false;
-		}
 		final var checker = new SqmAggregateFunctionChecker();
 		node.accept( checker );
 		return checker.aggregate;

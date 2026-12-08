@@ -30,6 +30,7 @@ import org.hibernate.query.sqm.tree.spi.domain.SqmTreatedPath;
 import org.hibernate.query.sqm.tree.spi.expression.AsWrapperSqmExpression;
 import org.hibernate.query.sqm.tree.spi.expression.JpaCriteriaParameter;
 import org.hibernate.query.sqm.tree.spi.expression.SqmAggregateFunction;
+import org.hibernate.query.sqm.tree.spi.expression.SqmAliasedNodeRef;
 import org.hibernate.query.sqm.tree.spi.expression.SqmAny;
 import org.hibernate.query.sqm.tree.spi.expression.SqmAnyDiscriminatorValue;
 import org.hibernate.query.sqm.tree.spi.expression.SqmBinaryArithmetic;
@@ -688,7 +689,11 @@ public abstract class BaseSemanticQueryWalker implements SemanticQueryWalker<Obj
 
 	@Override
 	public Object visitSortSpecification(SqmSortSpecification sortSpecification) {
-		sortSpecification.getSortExpression().accept( this );
+		final var sortExpression = sortSpecification.getSortExpression();
+		// A reference to an item of the select list is visited along with the select list
+		if ( !( sortExpression instanceof SqmAliasedNodeRef ) ) {
+			sortExpression.accept( this );
+		}
 		return sortSpecification;
 	}
 
@@ -705,7 +710,12 @@ public abstract class BaseSemanticQueryWalker implements SemanticQueryWalker<Obj
 	@Override
 	public Object visitGroupByClause(List<SqmExpression<?>> groupByClauseExpressions) {
 		if ( groupByClauseExpressions != null ) {
-			groupByClauseExpressions.forEach( e -> e.accept( this ) );
+			for ( var expression : groupByClauseExpressions ) {
+				// A reference to an item of the select list is visited along with the select list
+				if ( !( expression instanceof SqmAliasedNodeRef ) ) {
+					expression.accept( this );
+				}
+			}
 		}
 		return groupByClauseExpressions;
 	}

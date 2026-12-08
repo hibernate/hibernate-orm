@@ -326,6 +326,7 @@ public interface SelectionQuery<R> extends TypedQuery<R>, Query<R> {
 	 * returned by calling {@link #getResultList()} with no
 	 * {@linkplain #getFirstResult() offset} or
 	 * {@linkplain #getMaxResults() limit} applied to the query.
+	 * Offset and fetch clauses written into the query itself are honored.
 	 * Repeated entity references arising from ordinary joins are counted as
 	 * separate query results unless the query is {@code distinct}, even when
 	 * result materialization removes those repeats from the returned list.

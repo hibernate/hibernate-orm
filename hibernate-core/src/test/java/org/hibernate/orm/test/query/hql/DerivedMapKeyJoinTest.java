@@ -135,6 +135,75 @@ class DerivedMapKeyJoinTest {
 		} );
 	}
 
+	@ParameterizedTest
+	@ValueSource(strings = { "manyToManyItems", "oneToManyItems" })
+	void innerJoinToDerivedMapKeyFiltersRowsWithoutSelectingTheKey(
+			String collectionAttribute,
+			SessionFactoryScope scope
+	) {
+		scope.inTransaction( session ->
+				assertThat( session.createQuery(
+						"select w.id, s.id from Warehouse w left join w."
+						+ collectionAttribute + " s join s.product p",
+						Object[].class
+				).getResultList() )
+						.extracting( row -> row[0], row -> row[1] )
+						.containsExactly( tuple( 4, 3 ) ) );
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "manyToManyItems", "oneToManyItems" })
+	void innerJoinToDerivedMapKeyFiltersRowsAfterNestedCollectionJoin(
+			String collectionAttribute,
+			SessionFactoryScope scope
+	) {
+		scope.inTransaction( session ->
+				assertThat( session.createQuery(
+						"select w.id, s.id, p.id, key(s).name from Warehouse w left join w."
+						+ collectionAttribute + " s on s.id <> 99 join s.product p",
+						Object[].class
+				).getResultList() )
+						.extracting( row -> row[0], row -> row[1], row -> row[2], row -> row[3] )
+						.containsExactly( tuple( 4, 3, 1, "Keyboard" ) ) );
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "manyToManyItems", "oneToManyItems" })
+	void rightJoinAfterInnerJoinToDerivedMapKeyStillPreservesUnmatchedOwners(
+			String collectionAttribute,
+			SessionFactoryScope scope
+	) {
+		scope.inTransaction( session ->
+				assertThat( session.createQuery(
+						"select x.id, w.id, s.id, p.id, key(s).name from Warehouse w left join w."
+						+ collectionAttribute + " s join s.product p"
+						+ " right join Warehouse x on x.id = w.id",
+						Object[].class
+				).getResultList() )
+						.extracting( row -> row[0], row -> row[1], row -> row[2], row -> row[3], row -> row[4] )
+						.containsExactlyInAnyOrder(
+								tuple( 4, 4, 3, 1, "Keyboard" ),
+								tuple( 5, null, null, null, null )
+						) );
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "manyToManyItems", "oneToManyItems" })
+	void rightAttributeJoinAfterInnerJoinToDerivedMapKeyStillPreservesUnmatchedProducts(
+			String collectionAttribute,
+			SessionFactoryScope scope
+	) {
+		scope.inTransaction( session ->
+				assertThat( session.createQuery(
+						"select q.id, w.id, s.id, p.id from Warehouse w left join w."
+						+ collectionAttribute + " s join s.product p"
+						+ " right join s.alternateProduct q",
+						Object[].class
+				).getResultList() )
+						.extracting( row -> row[0], row -> row[1], row -> row[2], row -> row[3] )
+						.containsExactly( tuple( 1, null, null, null ) ) );
+	}
+
 	@Entity(name = "Warehouse")
 	static class Warehouse {
 		@Id
@@ -159,6 +228,9 @@ class DerivedMapKeyJoinTest {
 		@ManyToOne
 		@JoinColumn(name = "derived_product_id")
 		Product product;
+
+		@ManyToOne
+		Product alternateProduct;
 	}
 
 	@Entity(name = "Product")

@@ -66,6 +66,7 @@ import org.hibernate.sql.ast.spi.creation.FromClauseAccess;
 import org.hibernate.sql.ast.spi.creation.SqlAliasBase;
 import org.hibernate.sql.ast.spi.creation.SqlAliasStemHelper;
 import org.hibernate.sql.ast.spi.creation.SqlAstCreationState;
+import org.hibernate.sql.ast.spi.creation.SqlAstQueryNodeProcessingState;
 import org.hibernate.sql.ast.spi.query.select.SqlSelection;
 import org.hibernate.sql.ast.spi.query.from.CorrelatedTableGroup;
 import org.hibernate.sql.ast.spi.query.from.LazyTableGroup;
@@ -2371,7 +2372,8 @@ public class ToOneAttributeMapping
 									? embeddablePathSb.append( getAttributeName() ).toString()
 									: getAttributeName();
 					if ( pathName.equals( indexPropertyName )
-							&& ( requestedJoinType == null || joinType == SqlAstJoinType.LEFT ) ) {
+							&& ( requestedJoinType == null || joinType == SqlAstJoinType.LEFT
+									|| tryUpgradeMapKeyJoin( pluralTableGroup, creationState ) ) ) {
 						final var indexTableGroup = pluralTableGroup.getIndexTableGroup();
 						// If this is the map key property, we can reuse the index table group
 						initializeIfNeeded( lhs, requestedJoinType, indexTableGroup );
@@ -2483,6 +2485,61 @@ public class ToOneAttributeMapping
 		);
 
 		return join;
+	}
+
+	private static boolean tryUpgradeMapKeyJoin(
+			PluralTableGroup pluralTableGroup,
+			SqlAstCreationState creationState
+	) {
+		if ( !( creationState.getCurrentProcessingState() instanceof SqlAstQueryNodeProcessingState processingState ) ) {
+			return false;
+		}
+		for ( var root : processingState.getFromClause().getRoots() ) {
+			if ( hasRightOrFullJoin( root ) ) {
+				continue;
+			}
+			final var indexJoin = findNonNestedJoin( root, pluralTableGroup.getIndexTableGroup() );
+			if ( indexJoin != null ) {
+				final var elementTableGroup = pluralTableGroup.getElementTableGroup();
+				if ( !elementTableGroup.getTableGroupJoins().contains( indexJoin ) ) {
+					pluralTableGroup.removeTableGroupJoin( indexJoin );
+					elementTableGroup.addTableGroupJoin( indexJoin );
+				}
+				indexJoin.setJoinType( SqlAstJoinType.INNER );
+				indexJoin.getJoinedGroup().getPrimaryTableReference();
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private static @Nullable TableGroupJoin findNonNestedJoin(TableGroup tableGroup, TableGroup joinedGroup) {
+		for ( var join : tableGroup.getTableGroupJoins() ) {
+			if ( join.getJoinedGroup() == joinedGroup ) {
+				return join;
+			}
+			final var matchingJoin = findNonNestedJoin( join.getJoinedGroup(), joinedGroup );
+			if ( matchingJoin != null ) {
+				return matchingJoin;
+			}
+		}
+		return null;
+	}
+
+	private static boolean hasRightOrFullJoin(TableGroup tableGroup) {
+		for ( var join : tableGroup.getTableGroupJoins() ) {
+			if ( join.getJoinType() == SqlAstJoinType.RIGHT
+					|| join.getJoinType() == SqlAstJoinType.FULL
+					|| hasRightOrFullJoin( join.getJoinedGroup() ) ) {
+				return true;
+			}
+		}
+		for ( var join : tableGroup.getNestedTableGroupJoins() ) {
+			if ( hasRightOrFullJoin( join.getJoinedGroup() ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**

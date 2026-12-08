@@ -5,6 +5,7 @@ import java.util.Map;
 
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.cfg.AvailableSettings;
+import org.hibernate.dialect.SpannerPostgreSQLDialect;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.Jira;
@@ -13,6 +14,7 @@ import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.Setting;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
+import org.hibernate.testing.orm.junit.SkipForDialect;
 import org.hibernate.type.SqlTypes;
 
 import jakarta.persistence.AttributeOverride;
@@ -68,10 +70,15 @@ class AggregateParameterBindingTest {
 	}
 
 	@Test
-	void singleMemberPredicateAndAssignment(SessionFactoryScope scope) {
+	@SkipForDialect(dialectClass = SpannerPostgreSQLDialect.class, reason = "Spanner doesn't support comparing JSONB type")
+	void singleMemberPredicate(SessionFactoryScope scope) {
 		scope.inTransaction( session -> assertEquals( 1, session.createQuery(
 				"from SingleAggregateParameterHolder h where h.address=:value", SingleHolder.class )
 				.setParameter( "value", singleAddress( "Main" ) ).getResultList().size() ) );
+	}
+
+	@Test
+	void singleMemberAssignment(SessionFactoryScope scope) {
 		scope.inTransaction( session -> assertEquals( 1, session.createMutationQuery(
 				"update SingleAggregateParameterHolder h set h.address=:value where h.id=1" )
 				.setParameter( "value", singleAddress( "Changed" ) ).executeUpdate() ) );
@@ -79,6 +86,7 @@ class AggregateParameterBindingTest {
 	}
 
 	@Test
+	@SkipForDialect(dialectClass = SpannerPostgreSQLDialect.class, reason = "Spanner doesn't support comparing JSONB type")
 	void multiMemberPredicates(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			for ( var predicate : List.of( "h.aggregate=:value", ":value=h.aggregate" ) ) {
@@ -91,6 +99,7 @@ class AggregateParameterBindingTest {
 	}
 
 	@Test
+	@SkipForDialect(dialectClass = SpannerPostgreSQLDialect.class, reason = "Spanner doesn't support comparing JSONB type")
 	void aggregateListParameter(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			final var query = session.createQuery(
@@ -102,6 +111,7 @@ class AggregateParameterBindingTest {
 	}
 
 	@Test
+	@SkipForDialect(dialectClass = SpannerPostgreSQLDialect.class, reason = "Spanner doesn't support comparing JSONB type")
 	void nullableParameter(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			final var query = session.createQuery(
@@ -113,6 +123,7 @@ class AggregateParameterBindingTest {
 	}
 
 	@Test
+	@SkipForDialect(dialectClass = SpannerPostgreSQLDialect.class, reason = "Spanner doesn't support comparing JSONB type")
 	void nullableJsonMapParameter(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			final var query = session.createQuery(
@@ -124,6 +135,7 @@ class AggregateParameterBindingTest {
 	}
 
 	@Test
+	@SkipForDialect(dialectClass = SpannerPostgreSQLDialect.class, reason = "Spanner doesn't support comparing JSONB type")
 	void positionalParameter(SessionFactoryScope scope) {
 		scope.inTransaction( session -> assertEquals( 1L, session.createQuery(
 				"from AggregateParameterHolder h where h.aggregate=?1", Holder.class )
@@ -131,6 +143,7 @@ class AggregateParameterBindingTest {
 	}
 
 	@Test
+	@SkipForDialect(dialectClass = SpannerPostgreSQLDialect.class, reason = "Spanner doesn't support comparing JSONB type")
 	void criteriaParameter(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			final var builder = session.getCriteriaBuilder();
@@ -143,6 +156,7 @@ class AggregateParameterBindingTest {
 	}
 
 	@Test
+	@SkipForDialect(dialectClass = SpannerPostgreSQLDialect.class, reason = "Spanner doesn't support comparing JSONB type")
 	void reusedCriteriaParameter(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			final var builder = session.getCriteriaBuilder();
@@ -160,6 +174,7 @@ class AggregateParameterBindingTest {
 	}
 
 	@Test
+	@SkipForDialect(dialectClass = SpannerPostgreSQLDialect.class, reason = "Spanner doesn't support comparing JSONB type")
 	void reusedAggregateAndFlattenedParameter(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			for ( var predicate : List.of(
@@ -174,6 +189,7 @@ class AggregateParameterBindingTest {
 	}
 
 	@Test
+	@SkipForDialect(dialectClass = SpannerPostgreSQLDialect.class, reason = "Spanner doesn't support comparing JSONB type")
 	void reusedDifferentAggregateMappings(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			for ( var predicate : List.of(

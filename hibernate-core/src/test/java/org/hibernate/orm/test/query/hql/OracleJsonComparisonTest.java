@@ -1,5 +1,6 @@
 package org.hibernate.orm.test.query.hql;
 
+import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.sql.Types;
 import java.util.ArrayList;
@@ -43,6 +44,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 @SessionFactory
 @ServiceRegistry(settings = @Setting(name = AvailableSettings.DIALECT_NATIVE_PARAM_MARKERS, value = "true"))
 public class OracleJsonComparisonTest {
+	private static final String DOCUMENT_WITH_JSON_NULL = "{\"value\":null}";
 
 	/// Exercise fallback JSON binding, positional markers, and list padding together.
 	///
@@ -70,7 +72,7 @@ public class OracleJsonComparisonTest {
 		insert( scope, 1, "{\"a\":1,\"nested\":{\"b\":2}}", "{ \"nested\":{\"b\":2}, \"a\":1.0 }" );
 		insert( scope, 2, "{\"a\":2}", "{\"a\":3}" );
 		insert( scope, 3, null, null );
-		insert( scope, 4, "null", "null" );
+		insert( scope, 4, DOCUMENT_WITH_JSON_NULL, DOCUMENT_WITH_JSON_NULL );
 	}
 
 	@AfterEach
@@ -111,14 +113,14 @@ public class OracleJsonComparisonTest {
 			final var query = session.createQuery( "select case when d.document=:value then 'T'"
 					+ " when not (d.document=:value) then 'F' else 'U' end"
 					+ " from OracleJsonDocument d order by d.id", String.class );
-			assertEquals( List.of( "F", "F", "U", "T" ), query.setParameter( "value", "null" ).getResultList() );
+			assertEquals( List.of( "F", "F", "U", "T" ), query.setParameter( "value", DOCUMENT_WITH_JSON_NULL ).getResultList() );
 		} );
 	}
 
 	@Test
 	void oneNullDistinctness(SessionFactoryScope scope) {
-		insert( scope, 5, null, "null" );
-		insert( scope, 6, "null", null );
+		insert( scope, 5, null, DOCUMENT_WITH_JSON_NULL );
+		insert( scope, 6, DOCUMENT_WITH_JSON_NULL, null );
 		assertIds( scope, "d.id>=5 and d.document is distinct from d.otherDocument", List.of( 5L, 6L ) );
 		assertIds( scope, "d.id>=5 and d.document is not distinct from d.otherDocument", List.of() );
 		assertIds( scope, "d.id>=5 and not (d.document<>d.otherDocument)", List.of() );
@@ -133,7 +135,7 @@ public class OracleJsonComparisonTest {
 			assertEquals( List.of( 1L ), query.setParameter( "value", "{\"nested\":{\"b\":2},\"a\":1e0}" ).getResultList() );
 			assertEquals( List.of( 1L, 2L, 3L, 4L ), query.setParameter( "value", null ).getResultList() );
 			assertEquals( List.of( 4L ), session.createQuery( "select d.id from OracleJsonDocument d"
-					+ " where ?1=d.document", Long.class ).setParameter( 1, "null" ).getResultList() );
+					+ " where ?1=d.document", Long.class ).setParameter( 1, DOCUMENT_WITH_JSON_NULL ).getResultList() );
 		} );
 	}
 
@@ -152,7 +154,7 @@ public class OracleJsonComparisonTest {
 				assertEquals( negated ? List.of( "T", "T", "T", "T" ) : List.of( "F", "F", "F", "F" ),
 						query.setParameterList( "values", List.of() ).getResultList() );
 				assertEquals( negated ? List.of( "T", "T", "U", "F" ) : List.of( "F", "F", "U", "T" ),
-						query.setParameterList( "values", List.of( "null", "null", "null" ) ).getResultList() );
+						query.setParameterList( "values", List.of( DOCUMENT_WITH_JSON_NULL, DOCUMENT_WITH_JSON_NULL, DOCUMENT_WITH_JSON_NULL ) ).getResultList() );
 			}
 		} );
 	}
@@ -167,12 +169,75 @@ public class OracleJsonComparisonTest {
 	void jsonValueKinds(SessionFactoryScope scope) {
 		insert( scope, 5, "[1,2]", "[2,1]" );
 		insert( scope, 6, "[1,2]", "[1,2,3]" );
-		insert( scope, 7, "\"1\"", "1" );
-		insert( scope, 8, "true", "\"true\"" );
+		insert( scope, 7, "{\"value\":\"1\"}", "{\"value\":1}" );
+		insert( scope, 8, "{\"value\":true}", "{\"value\":\"true\"}" );
 		insert( scope, 9, "{}", "{\"missing\":null}" );
-		insert( scope, 10, "1.0", "1e0" );
+		insert( scope, 10, "{\"value\":1.0}", "{\"value\":1e0}" );
 		assertIds( scope, "d.id>=5 and d.document=d.otherDocument", List.of( 10L ) );
 		assertIds( scope, "d.id>=5 and d.document<>d.otherDocument", List.of( 5L, 6L, 7L, 8L, 9L ) );
+	}
+
+	@Test
+	@RequiresDialect(value = OracleDialect.class, majorVersion = 21,
+			comment = "Top-level JSON scalars require Oracle 21c or newer")
+	void topLevelScalarComparisons(SessionFactoryScope scope) {
+		insert( scope, 5, "null", "null" );
+		insert( scope, 6, "\"1\"", "1" );
+		insert( scope, 7, "true", "\"true\"" );
+		insert( scope, 8, "1.0", "1e0" );
+		insert( scope, 9, "false", "false" );
+		assertIds( scope, "d.id>=5 and d.document=d.otherDocument", List.of( 5L, 8L, 9L ) );
+		assertIds( scope, "d.id>=5 and d.document<>d.otherDocument", List.of( 6L, 7L ) );
+		scope.inTransaction( session -> {
+			final var values = List.of( "null", "\"1\"", "true", "1e0", "false" );
+			for ( int i = 0; i < values.size(); i++ ) {
+				for ( var predicate : List.of( "d.document=:value", ":value=d.document" ) ) {
+					assertEquals( List.of( 5L + i ), session.createQuery(
+							"select d.id from OracleJsonDocument d where " + predicate, Long.class )
+							.setParameter( "value", values.get( i ) ).getResultList(), predicate );
+				}
+			}
+		} );
+	}
+
+	@Test
+	@RequiresDialect(value = OracleDialect.class, majorVersion = 21,
+			comment = "Top-level JSON null requires Oracle 21c or newer")
+	void topLevelJsonNullSemantics(SessionFactoryScope scope) {
+		insert( scope, 5, "null", "null" );
+		insert( scope, 6, null, "null" );
+		insert( scope, 7, "null", null );
+		assertIds( scope, "d.id>=5 and d.document is not distinct from d.otherDocument", List.of( 5L ) );
+		assertIds( scope, "d.id>=5 and d.document is distinct from d.otherDocument", List.of( 6L, 7L ) );
+		scope.inTransaction( session -> {
+			final var query = session.createQuery( "select case when d.document=:value then 'T'"
+					+ " when not (d.document=:value) then 'F' else 'U' end"
+					+ " from OracleJsonDocument d where d.id>=5 order by d.id", String.class );
+			assertEquals( List.of( "T", "U", "T" ), query.setParameter( "value", "null" ).getResultList() );
+			assertEquals( List.of( "U", "U", "U" ), query.setParameter( "value", null ).getResultList() );
+			final var optional = session.createQuery( "select d.id from OracleJsonDocument d"
+					+ " where d.id>=5 and (:value is null or d.document=:value) order by d.id", Long.class );
+			assertEquals( List.of( 5L, 6L, 7L ), optional.setParameter( "value", null ).getResultList() );
+			assertEquals( List.of( 5L, 7L ), optional.setParameter( "value", "null" ).getResultList() );
+			assertEquals( List.of( 5L, 6L, 7L ), optional.setParameter( "value", null ).getResultList() );
+			assertEquals( List.of( 5L, 7L ), session.createQuery(
+						"select d.id from OracleJsonDocument d where d.document=?1 order by d.id", Long.class )
+						.setParameter( 1, "null" ).getResultList() );
+			final var builder = session.getCriteriaBuilder();
+			final var criteria = builder.createQuery( Long.class );
+			final var root = criteria.from( Document.class );
+			final var value = builder.parameter( String.class, "value" );
+			criteria.select( root.get( "id" ) ).where( builder.equal( value, root.get( "document" ) ) )
+					.orderBy( builder.asc( root.get( "id" ) ) );
+			assertEquals( List.of( 5L, 7L ), session.createQuery( criteria ).setParameter( value, "null" ).getResultList() );
+			for ( boolean negated : List.of( false, true ) ) {
+				final var predicate = "d.document " + (negated ? "not in" : "in") + " :values";
+				assertEquals( List.of( negated ? "F" : "T", "U", negated ? "F" : "T" ), session.createQuery(
+						"select case when " + predicate + " then 'T' when not (" + predicate
+								+ ") then 'F' else 'U' end from OracleJsonDocument d where d.id>=5 order by d.id", String.class )
+						.setParameterList( "values", Arrays.asList( "null", null ) ).getResultList() );
+			}
+		} );
 	}
 
 	@Test
@@ -293,7 +358,7 @@ public class OracleJsonComparisonTest {
 			final var root = criteria.from( Document.class );
 			final var value = builder.parameter( String.class, "value" );
 			criteria.select( root.get( "id" ) ).where( builder.equal( value, root.get( "document" ) ) );
-			assertEquals( List.of( 4L ), session.createQuery( criteria ).setParameter( value, "null" ).getResultList() );
+			assertEquals( List.of( 4L ), session.createQuery( criteria ).setParameter( value, DOCUMENT_WITH_JSON_NULL ).getResultList() );
 		} );
 	}
 
@@ -344,7 +409,7 @@ public class OracleJsonComparisonTest {
 						statement.setNull( i + 2, Types.BLOB );
 					}
 					else {
-						statement.setBytes( i + 2, value.getBytes( StandardCharsets.UTF_8 ) );
+						statement.setBlob( i + 2, new ByteArrayInputStream( value.getBytes( StandardCharsets.UTF_8 ) ) );
 					}
 				}
 				statement.setBytes( 4, new byte[] { 1, 2 } );

@@ -268,7 +268,11 @@ object member order, insignificant whitespace, and equivalent numeric representa
 no longer make otherwise equal JSON documents unequal. Array element order remains significant.
 
 SQL `NULL` retains SQL three-valued comparison semantics and is distinct from a JSON document
-containing JSON `null`. Duplicate object keys have no deterministic equality guarantee.
+containing JSON `null`. These comparisons apply to JSON documents supported by the server:
+Oracle 19c supports objects and arrays, including nested JSON `null`, but does not gain
+support for top-level JSON scalars. Top-level JSON `null` and other scalars require Oracle
+21c or newer with the appropriate database compatibility level.
+Duplicate object keys have no deterministic equality guarantee.
 Invalid non-null JSON raises a database error when evaluated by the comparison.
 No schema or data migration is required. Ordering and subquery membership are outside this change.
 

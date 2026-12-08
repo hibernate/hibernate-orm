@@ -4,11 +4,15 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
+import jakarta.annotation.Nonnull;
+
 import org.hibernate.CacheMode;
 import org.hibernate.cache.spi.QueryKey;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.query.TupleTransformer;
+import org.hibernate.query.spi.Limit;
+import org.hibernate.query.spi.QueryOptions;
 import org.hibernate.sql.exec.internal.lock.LockingHelper;
 import org.hibernate.sql.exec.internal.lock.DirectLockingCompletion;
 import org.hibernate.sql.exec.spi.ExecutionContext;
@@ -355,7 +359,7 @@ public class JdbcSelectExecutorStandardImpl implements JdbcSelectExecutor {
 
 			queryResultsCacheKey = QueryKey.from(
 					jdbcSelect,
-					queryOptions.getLimit(),
+					resultCacheLimit( queryOptions ),
 					executionContext.getQueryParameterBindings(),
 					session
 			);
@@ -386,7 +390,7 @@ public class JdbcSelectExecutorStandardImpl implements JdbcSelectExecutor {
 			if ( cacheable && cacheMode.isPutEnabled() ) {
 				queryResultsCacheKey = QueryKey.from(
 						jdbcSelect,
-						queryOptions.getLimit(),
+						resultCacheLimit( queryOptions ),
 						executionContext.getQueryParameterBindings(),
 						session
 				);
@@ -423,6 +427,21 @@ public class JdbcSelectExecutorStandardImpl implements JdbcSelectExecutor {
 		}
 
 		return result;
+	}
+
+	/**
+	 * The limit which belongs to the key of a cached query result. A limit which
+	 * is hidden from the SQL translator is still applied by the statement, to the
+	 * derived table of a query which fetches collections, and so each page has a
+	 * result of its own. A limit which is applied in memory is applied to the
+	 * complete list of results, which is cached just once.
+	 */
+	@Nonnull
+	private static Limit resultCacheLimit(@Nonnull QueryOptions queryOptions) {
+		final var limit = queryOptions.getLimit();
+		return limit.isEmpty() && queryOptions.isLimitInMemoryEnabled() != Boolean.TRUE
+				? queryOptions.peekOriginalLimit()
+				: limit;
 	}
 
 	private static AbstractJdbcValues resolveJdbcValues(

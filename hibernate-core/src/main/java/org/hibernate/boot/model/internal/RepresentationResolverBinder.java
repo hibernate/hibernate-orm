@@ -2,8 +2,10 @@ package org.hibernate.boot.model.internal;
 
 import org.hibernate.annotations.ManagedTypeRepresentationResolver;
 import org.hibernate.boot.spi.MetadataBuildingContext;
+import org.hibernate.models.ModelsException;
 import org.hibernate.models.spi.AnnotationTarget;
 import org.hibernate.models.spi.ClassDetails;
+import org.hibernate.models.spi.ClassDetailsRegistry;
 
 import static org.hibernate.internal.util.StringHelper.isEmpty;
 import static org.hibernate.internal.util.StringHelper.qualifier;
@@ -31,7 +33,7 @@ public final class RepresentationResolverBinder {
 			MetadataBuildingContext context) {
 		final var classDetails = isEmpty( className )
 				? null
-				: context.getMetadataCollector().getClassDetailsRegistry().findClassDetails( className );
+				: classDetails( context.getMetadataCollector().getClassDetailsRegistry(), className );
 		return resolve( classDetails, className, documentPackage, context );
 	}
 
@@ -52,17 +54,42 @@ public final class RepresentationResolverBinder {
 		}
 		final String packageName = isEmpty( className ) ? documentPackage : qualifier( className );
 		if ( !isEmpty( packageName ) ) {
-			declared = declaredOn( classDetailsRegistry.findPackageDetails( packageName ) );
+			declared = declaredOn( packageDetails( classDetailsRegistry, packageName ) );
 			if ( declared != null ) {
 				return declared;
 			}
 		}
-		final var javaClass = classDetails == null || isEmpty( className ) ? null : classDetails.toJavaClass();
-		if ( javaClass != null && javaClass.getModule().isNamed() ) {
-			return declaredOn( context.getBootstrapContext().getModelsContext().getModuleDetailsRegistry()
-					.resolveModuleDetails( javaClass.getModule().getName() ) );
+		return classDetails != null && classDetails.isRealClass() ? declaredOn( classDetails.getModule() ) : null;
+	}
+
+	/**
+	 * The class details of a class that might not be registered yet, for example one mapped only in
+	 * {@code hbm.xml}, or {@code null} if the name does not identify a class.
+	 */
+	private static ClassDetails classDetails(ClassDetailsRegistry registry, String className) {
+		final var registered = registry.findClassDetails( className );
+		if ( registered != null ) {
+			return registered;
 		}
-		return null;
+		try {
+			return registry.resolveClassDetails( className );
+		}
+		catch (ModelsException e) {
+			return null;
+		}
+	}
+
+	private static ClassDetails packageDetails(ClassDetailsRegistry registry, String packageName) {
+		final var registered = registry.findPackageDetails( packageName );
+		if ( registered != null ) {
+			return registered;
+		}
+		try {
+			return registry.resolvePackageDetails( packageName );
+		}
+		catch (ModelsException e) {
+			return null;
+		}
 	}
 
 	private static Class<? extends org.hibernate.metamodel.spi.ManagedTypeRepresentationResolver> declaredOn(

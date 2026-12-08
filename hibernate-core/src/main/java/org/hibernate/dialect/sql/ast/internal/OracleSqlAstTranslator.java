@@ -561,12 +561,24 @@ public class OracleSqlAstTranslator<T extends JdbcOperation> extends SqlAstTrans
 		appendSql( " is null or " );
 		rhs.accept( this );
 		appendSql( nullSafe ? " is null then 0 when json_equal(" : " is null then null when json_equal(" );
-		lhs.accept( this );
+		renderJsonComparisonOperand( lhs );
 		appendSql( ',' );
-		rhs.accept( this );
+		renderJsonComparisonOperand( rhs );
 		appendSql( " error on error) then 1 else 0 end=" );
 		appendSql( operator == ComparisonOperator.EQUAL || operator == ComparisonOperator.NOT_DISTINCT_FROM
 				? '1' : '0' );
+	}
+
+	private void renderJsonComparisonOperand(Expression expression) {
+		if ( getDialect().getVersion().isSame( 21 ) ) {
+			// Oracle 21c's JSON_EQUAL accepts top-level scalars only as native JSON.
+			appendSql( "json(" );
+			expression.accept( this );
+			appendSql( CLOSE_PARENTHESIS );
+		}
+		else {
+			expression.accept( this );
+		}
 	}
 
 	@Override

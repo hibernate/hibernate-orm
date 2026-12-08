@@ -523,6 +523,12 @@ public interface HibernateAnnotations {
 			EnumSet.of( Kind.CLASS, Kind.ANNOTATION, Kind.PACKAGE, Kind.MODULE ),
 			true
 	);
+	CompleteAnnotationDescriptor<ManagedTypeRepresentationResolver, ManagedTypeRepresentationResolverAnnotation> MANAGED_TYPE_REPRESENTATION_RESOLVER = new CompleteAnnotationDescriptor<>(
+			ManagedTypeRepresentationResolver.class,
+			ManagedTypeRepresentationResolverAnnotation.class,
+			EnumSet.of( Kind.CLASS, Kind.PACKAGE, Kind.MODULE ),
+			false
+	);
 	CompleteAnnotationDescriptor<JavaTypeRegistration, JavaTypeRegistrationAnnotation> JAVA_TYPE_REGISTRATION = new CompleteAnnotationDescriptor<>(
 			JavaTypeRegistration.class,
 			JavaTypeRegistrationAnnotation.class,

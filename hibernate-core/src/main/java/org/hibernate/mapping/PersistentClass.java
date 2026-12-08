@@ -1,5 +1,7 @@
 package org.hibernate.mapping;
 
+import org.hibernate.metamodel.spi.ManagedTypeRepresentationResolver;
+import org.hibernate.Incubating;
 import org.hibernate.Internal;
 import org.hibernate.MappingException;
 import org.hibernate.Remove;
@@ -1331,5 +1333,23 @@ public abstract sealed class PersistentClass
 	}
 
 	public void createConstraints(MetadataBuildingContext context) {
+	}
+
+	private Class<? extends ManagedTypeRepresentationResolver> representationResolver;
+
+	/**
+	 * The {@link ManagedTypeRepresentationResolver} declared for this type, or {@code null} for the
+	 * bootstrap default.
+	 *
+	 * @see org.hibernate.annotations.ManagedTypeRepresentationResolver
+	 */
+	@Incubating(since = "8.1")
+	public Class<? extends ManagedTypeRepresentationResolver> getRepresentationResolver() {
+		return representationResolver;
+	}
+
+	@Incubating(since = "8.1")
+	public void setRepresentationResolver(Class<? extends ManagedTypeRepresentationResolver> representationResolver) {
+		this.representationResolver = representationResolver;
 	}
 }

@@ -114,3 +114,10 @@ An attribute annotated `@Encrypted(indexColumn = "...")` also has a blind index,
 
 This is currently supported on PostgreSQL with `pgcrypto`, MySQL, MariaDB 11.2+, Oracle, and SQL Server 2017+.
 See the link:{userGuideBase}#mapping-column-encrypted[user guide] for database setup, limitations, and security considerations.
+
+[[managed-type-representation-resolver]]
+== Declaring a `ManagedTypeRepresentationResolver`
+
+Integrators whose entities and embeddables are not plain Java classes can now supply the `ManagedTypeRepresentationResolver` that decides how their instances are created and accessed.
+It is declared with `@ManagedTypeRepresentationResolver` on a class, package or module, or with `<managed-type-representation-resolver/>` in `mapping.xml`; the closest declaration wins.
+See the user guide's section on dynamic models.

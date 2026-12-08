@@ -10,6 +10,7 @@ import org.hibernate.annotations.SoftDelete;
 
 import org.hibernate.testing.jdbc.SQLStatementInspector;
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
@@ -184,6 +185,19 @@ class ToOneSQLRestrictionGroupByTest {
 				"select c.id from Child c order by c.parent, c.id", Long.class ).getResultList() );
 		assertThat( ids ).containsExactlyInAnyOrder( 10L, 11L, 12L, 13L );
 		assertNoInnerJoin( inspector );
+	}
+
+	@Test
+	@Jira( "https://hibernate.atlassian.net/browse/HHH-19065" )
+	void orderByAssociationCount(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var hql = "select c.id from Child c order by c.parent, c.id";
+			final var query = session.createSelectionQuery( hql, Long.class );
+			assertThat( query.getResultList() ).hasSize( 4 );
+			assertThat( query.getResultCount() ).isEqualTo( 4L );
+			final var criteria = session.getCriteriaBuilder().createQuery( hql, Long.class );
+			assertThat( session.createQuery( criteria.createCountQuery() ).getSingleResult() ).isEqualTo( 4L );
+		} );
 	}
 
 	@Test

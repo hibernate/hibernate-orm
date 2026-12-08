@@ -657,8 +657,8 @@ public class AttributeFactory {
 			// When an entity uses a type variable, bound by a mapped superclass, for an embedded id,
 			// we will not create a model part for the component, but we still need the representation strategy here,
 			// in order to discover the property members to expose on the JPA metamodel
-			return ownerBootDescriptor.getBuildingContext().getBootstrapContext()
-							.getRepresentationStrategySelector()
+			return ManagedTypeRepresentationResolvers.resolverFor( ownerBootDescriptor.getRepresentationResolver(),
+							ownerBootDescriptor.getBuildingContext().getBootstrapContext() )
 							.resolveStrategy( ownerBootDescriptor, null,
 									metadataContext.getRuntimeModelCreationContext() );
 		}

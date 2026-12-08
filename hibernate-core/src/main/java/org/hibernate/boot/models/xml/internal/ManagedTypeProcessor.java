@@ -1,5 +1,7 @@
 package org.hibernate.boot.models.xml.internal;
 
+import org.hibernate.boot.models.annotations.internal.ManagedTypeRepresentationResolverAnnotation;
+import org.hibernate.boot.jaxb.mapping.spi.JaxbManagedTypeRepresentationResolverImpl;
 import java.util.List;
 
 import org.hibernate.MappingException;
@@ -198,6 +200,7 @@ public class ManagedTypeProcessor {
 		XmlAnnotationHelper.applyEntity( jaxbEntity, classDetails, xmlDocumentContext );
 		XmlAnnotationHelper.applyInheritance( jaxbEntity, classDetails, xmlDocumentContext );
 		applyCaching( jaxbEntity, classDetails, xmlDocumentContext );
+		applyRepresentationResolver( jaxbEntity.getManagedTypeRepresentationResolver(), jaxbRoot, classDetails, xmlDocumentContext );
 		XmlAnnotationHelper.applyTemporalVersioning( jaxbEntity.getTemporalVersioning(), classDetails, xmlDocumentContext );
 		XmlAnnotationHelper.applyAudited( jaxbEntity.getAudited(), classDetails, xmlDocumentContext );
 		XmlAnnotationHelper.applyChangelog( jaxbEntity.getChangelog(), classDetails, xmlDocumentContext );
@@ -402,6 +405,30 @@ public class ManagedTypeProcessor {
 								xmlDocumentContext.getModelBuildingContext() );
 		annotationUsage.value( accessType );
 		target.addAnnotationUsage( annotationUsage );
+	}
+
+	/**
+	 * Applies {@code <managed-type-representation-resolver/>}: the managed type's own element, otherwise the
+	 * one at the root of its mapping document.
+	 */
+	@SuppressWarnings("unchecked")
+	private static void applyRepresentationResolver(
+			JaxbManagedTypeRepresentationResolverImpl jaxbResolver,
+			JaxbEntityMappingsImpl jaxbRoot,
+			MutableClassDetails classDetails,
+			XmlDocumentContext xmlDocumentContext) {
+		final var effective = jaxbResolver != null || jaxbRoot == null
+				? jaxbResolver
+				: jaxbRoot.getManagedTypeRepresentationResolver();
+		if ( effective == null ) {
+			return;
+		}
+		final var usage =
+				(ManagedTypeRepresentationResolverAnnotation)
+						classDetails.replaceAnnotationUsage( HibernateAnnotations.MANAGED_TYPE_REPRESENTATION_RESOLVER,
+								xmlDocumentContext.getModelBuildingContext() );
+		final Class<?> resolverClass = xmlDocumentContext.resolveJavaType( effective.getClazz() ).toJavaClass();
+		usage.value( (Class<? extends org.hibernate.metamodel.spi.ManagedTypeRepresentationResolver>) resolverClass );
 	}
 
 	private static void applyCaching(
@@ -741,6 +768,8 @@ public class ManagedTypeProcessor {
 			XmlDocumentContext xmlDocumentContext) {
 		classDetails.applyAnnotationUsage( JpaAnnotations.EMBEDDABLE,
 				xmlDocumentContext.getModelBuildingContext() );
+		applyRepresentationResolver( jaxbEmbeddable.getManagedTypeRepresentationResolver(),
+				xmlDocumentContext.getXmlDocument().getRoot(), classDetails, xmlDocumentContext );
 
 		if ( classAccessType != null ) {
 			final var accessUsage = (AccessJpaAnnotation)

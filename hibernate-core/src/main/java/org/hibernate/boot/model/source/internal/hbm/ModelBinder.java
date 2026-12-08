@@ -1,5 +1,6 @@
 package org.hibernate.boot.model.source.internal.hbm;
 
+import org.hibernate.boot.model.internal.RepresentationResolverBinder;
 import org.hibernate.AssertionFailure;
 import org.hibernate.annotations.OnDeleteAction;
 import org.hibernate.annotations.SourceType;
@@ -326,6 +327,11 @@ public class ModelBinder {
 		entityDescriptor.setEntityName( entityName );
 		entityDescriptor.setJpaEntityName( entityNamingSource.getJpaEntityName() );
 		entityDescriptor.setClassName( entityNamingSource.getClassName() );
+		entityDescriptor.setRepresentationResolver( RepresentationResolverBinder.resolve(
+				entityNamingSource.getClassName(),
+				sourceDocument.getEffectiveDefaults().getDefaultPackageName(),
+				sourceDocument
+		) );
 		final String jpaEntityName = entityDescriptor.getJpaEntityName();
 		final String className = entityDescriptor.getClassName();
 		if ( jpaEntityName != null && className != null ) {
@@ -2404,6 +2410,11 @@ public class ModelBinder {
 			String containingClassName,
 			String propertyName) {
 		BOOT_LOGGER.bindingComponent( role );
+		componentBinding.setRepresentationResolver( RepresentationResolverBinder.resolve(
+				explicitComponentClassName,
+				sourceDocument.getEffectiveDefaults().getDefaultPackageName(),
+				sourceDocument
+		) );
 		if ( isNotEmpty( explicitComponentClassName ) ) {
 			try {
 				final Class<?> componentClass =

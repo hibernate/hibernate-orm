@@ -1,5 +1,6 @@
 package org.hibernate.persister.entity;
 
+import org.hibernate.metamodel.internal.ManagedTypeRepresentationResolvers;
 import org.hibernate.ObjectNotFoundException;
 
 import org.hibernate.dialect.sql.ast.spi.SqlAstTranslationRequest;
@@ -613,7 +614,8 @@ public abstract class AbstractEntityPersister
 		// ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 		representationStrategy =
-				creationContext.getBootstrapContext().getRepresentationStrategySelector()
+				ManagedTypeRepresentationResolvers.resolverFor(
+								persistentClass.getRepresentationResolver(), creationContext.getBootstrapContext() )
 						.resolveStrategy( persistentClass, this, creationContext );
 		javaType = representationStrategy.getLoadJavaType();
 		assert javaType != null;

@@ -2355,6 +2355,12 @@ public class ModelBinder {
 					propertyName
 			);
 		}
+		// after the class is known, whether explicit, from a CompositeUserType, inferred, or none
+		componentBinding.setRepresentationResolver( RepresentationResolverBinder.resolve(
+				componentBinding.isDynamic() ? null : componentBinding.getComponentClassName(),
+				sourceDocument.getEffectiveDefaults().getDefaultPackageName(),
+				sourceDocument
+		) );
 
 		// todo : anything else to pass along?
 		bindAllCompositeAttributes( sourceDocument, embeddableSource, componentBinding );
@@ -2410,11 +2416,6 @@ public class ModelBinder {
 			String containingClassName,
 			String propertyName) {
 		BOOT_LOGGER.bindingComponent( role );
-		componentBinding.setRepresentationResolver( RepresentationResolverBinder.resolve(
-				explicitComponentClassName,
-				sourceDocument.getEffectiveDefaults().getDefaultPackageName(),
-				sourceDocument
-		) );
 		if ( isNotEmpty( explicitComponentClassName ) ) {
 			try {
 				final Class<?> componentClass =

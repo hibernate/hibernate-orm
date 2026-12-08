@@ -1310,6 +1310,7 @@ public class EmbeddableBinder {
 			value.setTypeName( referencedValue.getTypeName() );
 			value.setTypeParameters( referencedValue.getTypeParameters() );
 			value.setComponentClassName( referencedValue.getComponentClassName() );
+			value.setRepresentationResolver( referencedValue.getRepresentationResolver() );
 
 
 			for ( var referencedComponentProperty : referencedValue.getProperties() ) {

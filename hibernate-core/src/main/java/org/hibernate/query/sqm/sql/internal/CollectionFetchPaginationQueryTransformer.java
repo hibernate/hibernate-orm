@@ -14,7 +14,6 @@ import jakarta.annotation.Nullable;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.metamodel.CollectionClassification;
 import org.hibernate.metamodel.mapping.EntityMappingType;
-import org.hibernate.metamodel.mapping.JdbcMapping;
 import org.hibernate.metamodel.mapping.SelectableConsumer;
 import org.hibernate.metamodel.mapping.SelectableMapping;
 import org.hibernate.query.SortDirection;
@@ -99,18 +98,21 @@ import static org.hibernate.sql.ast.spi.query.from.SqlAstJoinType.*;
  * inside, so their duplicate results retain distinct row numbers.
  * <p>
  * The rows of the derived table are also numbered when the query itself joins
- * a collection which an entity graph or fetch profile fetches. The join of the
+ * a collection which is also fetched. The join of the
  * query remains inside, where it determines the rows which are paginated, and
  * so the derived table has a row for each element of the collection. The fetch
  * join outside then produces every element once for each of those rows, and
  * the row number lets a collection take its elements from just one of them.
+ * For entity results, this also applies without pagination when ordinary joins
+ * repeat a bag's owner. The supplied collection fetches have already been
+ * resolved from the query, graph, profiles, and mapping defaults.
  *
  * @author Gavin King
  */
 public class CollectionFetchPaginationQueryTransformer implements QueryTransformer {
 	private final boolean groupRowsByOwnerForScroll;
 	private final boolean numberQueryRows;
-	private final Set<TableGroup> profileCollectionFetches;
+	private final Set<TableGroup> collectionFetches;
 
 	public CollectionFetchPaginationQueryTransformer(boolean groupRowsByOwnerForScroll) {
 		this( groupRowsByOwnerForScroll, false );
@@ -121,17 +123,20 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 	}
 
 	public CollectionFetchPaginationQueryTransformer(
-			boolean groupRowsByOwnerForScroll, Set<TableGroup> profileCollectionFetches) {
-		this( groupRowsByOwnerForScroll, profileCollectionFetches != null, profileCollectionFetches );
+			boolean groupRowsByOwnerForScroll,
+			Set<TableGroup> collectionFetches
+	) {
+		this( groupRowsByOwnerForScroll, collectionFetches != null, collectionFetches );
 	}
 
 	private CollectionFetchPaginationQueryTransformer(
 			boolean groupRowsByOwnerForScroll,
 			boolean numberQueryRows,
-			@Nullable Set<TableGroup> profileCollectionFetches) {
+			@Nullable Set<TableGroup> collectionFetches
+	) {
 		this.groupRowsByOwnerForScroll = groupRowsByOwnerForScroll;
 		this.numberQueryRows = numberQueryRows;
-		this.profileCollectionFetches = profileCollectionFetches;
+		this.collectionFetches = collectionFetches;
 	}
 
 	/**
@@ -522,7 +527,8 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 			}
 			final var absorbedColumns = absorption.values().iterator();
 			for ( var absorbedColumn : operand.absorption.values() ) {
-				if ( absorbedColumns.next().jdbcMapping != absorbedColumn.jdbcMapping ) {
+				if ( absorbedColumns.next().columnReference.getJdbcMapping()
+						!= absorbedColumn.columnReference.getJdbcMapping() ) {
 					return false;
 				}
 			}
@@ -538,7 +544,7 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 				&& primaryRoot.getPrimaryTableReference() instanceof NamedTableReference primaryTableReference ) {
 			final String primaryAlias = primaryTableReference.getIdentificationVariable();
 			final var movedJoins = collectMovedJoins( primaryRoot );
-			if ( profileCollectionFetches != null ) {
+			if ( collectionFetches != null ) {
 				for ( var root : roots ) {
 					if ( root != primaryRoot ) {
 						collectMovedPluralFetches( root, movedJoins );
@@ -573,7 +579,7 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 	private Map<Expression, ColumnReference> collectProjectedExpressions(
 			QuerySpec querySpec, Set<String> outerAliases, String primaryAlias) {
 		final Map<Expression, ColumnReference> projectedExpressions = new LinkedHashMap<>();
-		if ( profileCollectionFetches != null ) {
+		if ( collectionFetches != null ) {
 			for ( var selection : querySpec.getSelectClause().getSqlSelections() ) {
 				final var expression = selection.getExpression();
 				if ( expression.getColumnReference() == null
@@ -960,20 +966,17 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 		for ( var entry : absorption.entrySet() ) {
 			final var absorbedKey = entry.getKey();
 			final var absorbedColumn = entry.getValue();
-			final String exposedName = absorbedKey.qualifier() + "_" + absorbedKey.columnName();
+			final var columnReference = absorbedColumn.columnReference;
+			final String exposedName = columnReference.isColumnExpressionFormula()
+					? "hibernate_formula_" + sqlSelections.size()
+					: absorbedKey.qualifier() + "_" + absorbedKey.columnName();
 			// Expose the absorbed column under a stable derived-table column name and
 			// remember that name so outer ColumnReferences can be rewritten to it.
 			sqlSelections.add(
 					new ResolvedSqlSelection(
 							sqlSelections.size(),
-							new ColumnReference(
-									absorbedKey.qualifier(),
-									absorbedKey.columnName(),
-									false,
-									absorbedColumn.readExpression,
-									absorbedColumn.jdbcMapping
-							),
-							(BasicType<?>) absorbedColumn.jdbcMapping
+							columnReference,
+							(BasicType<?>) columnReference.getJdbcMapping()
 					)
 			);
 			columnNames.add( exposedName );
@@ -1275,7 +1278,7 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 			final var joined = join.getJoinedGroup();
 			if ( joined.isFetched()
 					&& joined instanceof PluralTableGroup
-					&& ( profileCollectionFetches == null || profileCollectionFetches.contains( joined ) ) ) {
+					&& ( collectionFetches == null || collectionFetches.contains( joined ) ) ) {
 				out.add( new MovedJoin( group, join ) );
 			}
 			else {
@@ -1337,12 +1340,11 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 	}
 
 	private static class AbsorbedColumn {
-		final JdbcMapping jdbcMapping;
-		final String readExpression;
+		final ColumnReference columnReference;
 		String exposedName;
-		private AbsorbedColumn(JdbcMapping jdbcMapping, String readExpression) {
-			this.jdbcMapping = jdbcMapping;
-			this.readExpression = readExpression;
+
+		private AbsorbedColumn(ColumnReference columnReference) {
+			this.columnReference = columnReference;
 		}
 	}
 
@@ -1366,7 +1368,7 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 			if ( qualifier != null && !outerAliases.contains( qualifier ) ) {
 				absorption.computeIfAbsent(
 						new AbsorbedKey( qualifier, columnReference.getColumnExpression() ),
-						k -> new AbsorbedColumn( columnReference.getJdbcMapping(), columnReference.getReadExpression() )
+						k -> new AbsorbedColumn( columnReference )
 				);
 			}
 		}

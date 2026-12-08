@@ -441,6 +441,65 @@ public class SqmQuerySpec<T> extends SqmQueryPart<T>
 		return selected[0];
 	}
 
+	/**
+	 * Whether a fetched collection contributes selected values or restrictions,
+	 * instead of just initializing an association. Such explicit fetch joins
+	 * retain their existing behavior when ordinary collection fetches are moved
+	 * outside the query which determines the results.
+	 */
+	public boolean referencesCollectionFetches() {
+		if ( !containsCollectionFetches() ) {
+			return false;
+		}
+		final boolean[] referenced = { false };
+		final var visitor = new SqmPathVisitor( path -> {
+			if ( belongsToCollectionElement( path ) ) {
+				referenced[0] = true;
+			}
+		} ) {
+			@Override
+			public Object visitGroupByClause(List<SqmExpression<?>> expressions) {
+				for ( var expression : expressions ) {
+					visitExpression( expression );
+				}
+				return expressions;
+			}
+
+			@Override
+			public Object visitSortSpecification(SqmSortSpecification specification) {
+				visitExpression( specification.getSortExpression() );
+				return specification;
+			}
+
+			private void visitExpression(SqmExpression<?> expression) {
+				// Aliased expressions have already been visited in the select clause.
+				if ( !( expression instanceof SqmAliasedNodeRef ) ) {
+					expression.accept( this );
+				}
+			}
+		};
+		visitor.visitSelectClause( selectClause );
+		visitor.visitWhereClause( whereClause );
+		visitor.visitHavingClause( havingClausePredicate );
+		visitor.visitGroupByClause( groupByClauseExpressions );
+		final List<SqmFrom<?, ?>> fromNodes = new ArrayList<>( fromClause.getRoots() );
+		while ( !fromNodes.isEmpty() ) {
+			final var from = fromNodes.remove( fromNodes.size() - 1 );
+			for ( var join : from.getSqmJoins() ) {
+				if ( !( join instanceof SqmAttributeJoin<?, ?> attributeJoin && attributeJoin.isFetched() )
+						&& belongsToCollectionElement( join ) ) {
+					return true;
+				}
+				if ( join.getJoinPredicate() != null ) {
+					join.getJoinPredicate().accept( visitor );
+				}
+				fromNodes.add( join );
+			}
+			fromNodes.addAll( from.getSqmTreats() );
+		}
+		return referenced[0];
+	}
+
 	private static boolean navigatesFromUndeterminedOuterJoin(@Nonnull SqmPath<?> path) {
 		SqmPath<?> current = path;
 		while ( current != null ) {

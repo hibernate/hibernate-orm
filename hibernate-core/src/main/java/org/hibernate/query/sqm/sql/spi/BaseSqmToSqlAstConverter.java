@@ -515,13 +515,15 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 	 */
 	private Map<String, String> cteNameMapping;
 	private boolean containsCollectionFetches;
-	private final Set<TableGroup> profileCollectionFetches = new HashSet<>();
+	private final Set<TableGroup> rowPreservingCollectionFetches = new HashSet<>();
+	private final Set<TableGroup> collectionFetches = new HashSet<>();
+	private final boolean separateCollectionFetches;
 	private final boolean preserveQueryRows;
 	private final boolean entityResult;
 	private final boolean rootIdentifiesQueryRows;
 	/**
-	 * Whether a collection fetch also has a separate join in the query. Every row of the query then
-	 * occurs once for each element of the collection.
+	 * Whether a collection fetch also has a separate join in the query. Every
+	 * row of the query then occurs once for each element of the collection.
 	 */
 	private boolean fetchesJoinedCollection;
 	private boolean trackSelectionsForGroup;
@@ -583,6 +585,11 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 
 		if ( statement instanceof SqmSelectStatement<?> selectStatement ) {
 			entityResult = isEntityResult( selectStatement, request );
+			separateCollectionFetches = entityResult
+					&& selectStatement.getQueryPart() instanceof SqmQuerySpec<?> spec
+					&& !spec.referencesCollectionFetches()
+					&& ( !spec.containsCollectionFetches() || !ordersByPluralFetchBeforeOwner( spec ) )
+					&& canNumberQueryRows( creationContext.getSessionFactory() );
 			preserveQueryRows = shouldPreserveQueryRows( selectStatement, request );
 			// A root which occurs once already identifies its result, so the rows which
 			// a collection of the root introduces are merged without numbering them. A
@@ -621,6 +628,7 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 			this.domainResults = null;
 			preserveQueryRows = false;
 			entityResult = false;
+			separateCollectionFetches = false;
 			rootIdentifiesQueryRows = false;
 			this.entityGraphTraversalState = null;
 		}
@@ -2213,13 +2221,17 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 			}
 		}
 
-		if ( sqlQueryPart.isRoot() && sqlQueryPart == sqlQueryPart.getFirstQuerySpec()
-				&& needsResultRowIdentifier( sqlQueryPart.getFirstQuerySpec() ) ) {
+		final var numberedFetches = sqlQueryPart.isRoot() && sqlQueryPart instanceof QuerySpec spec
+				? collectionFetchesToNumber( spec )
+				: Set.<TableGroup>of();
+		if ( !numberedFetches.isEmpty() ) {
 			if ( canPushPaginationDown( sqmQueryPart, sqlQueryPart.getFirstQuerySpec() ) ) {
 				applyPushedDownOffsetAndFetch( sqmQueryPart, sqlQueryPart );
 			}
 			registerQueryTransformer( new CollectionFetchPaginationQueryTransformer(
-					queryOptions.isScrollExecution(), profileCollectionFetches ) );
+					queryOptions.isScrollExecution(),
+					numberedFetches
+			) );
 		}
 		else if ( sqlQueryPart.isRoot() && queryOptions.isLimitInMemoryEnabled() == TRUE ) {
 			// Suppress SQL-level pagination for the top-level query so the runtime
@@ -2322,26 +2334,48 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 		inferrableTypeAccessStack.pop();
 	}
 
-	private boolean needsResultRowIdentifier(@Nonnull QuerySpec sqlQuerySpec) {
-		return preserveQueryRows
-			&& !profileCollectionFetches.isEmpty()
-			&& !( rootIdentifiesQueryRows && isEveryProfileCollectionFetchedOnRoot( sqlQuerySpec ) );
+	private Set<TableGroup> collectionFetchesToNumber(QuerySpec sqlQuerySpec) {
+		if ( separateCollectionFetches && !collectionFetches.isEmpty() ) {
+			final var select = (SqmSelectStatement<?>) statement;
+			// Incremental entity execution completes collections before advancing to
+			// another result. When each root occurs once, this already prevents a
+			// shared association from accumulating elements from multiple roots.
+			final boolean rootIdentifiesFetch = select.producesOneResultPerRoot()
+					&& ( queryOptions.isScrollExecution() || isEveryCollectionFetchedOnRoot( sqlQuerySpec, collectionFetches ) );
+			if ( !rootIdentifiesFetch
+					&& collectionFetches.stream().anyMatch( group -> isBag(
+							((PluralAttributeMapping) group.getModelPart()).getMappedType()
+									.getCollectionSemantics().getCollectionClassification()
+					) ) ) {
+				return collectionFetches;
+			}
+		}
+		// This is the existing policy for tuple and constructor results. Entity
+		// fetch normalization must not extend it to additional result shapes.
+		if ( preserveQueryRows && !rowPreservingCollectionFetches.isEmpty()
+				&& !( rootIdentifiesQueryRows && isEveryCollectionFetchedOnRoot( sqlQuerySpec, rowPreservingCollectionFetches ) ) ) {
+			return rowPreservingCollectionFetches;
+		}
+		return Set.of();
 	}
 
 	/**
-	 * Whether every collection fetched by a fetch profile belongs to the root of
+	 * Whether every given collection fetch belongs to the root of
 	 * the given query. A collection of an associated entity is shared by every
 	 * root with that entity, and then only the rows of one result of the query
 	 * may contribute its elements, which requires that the rows are numbered.
 	 */
-	private boolean isEveryProfileCollectionFetchedOnRoot(@Nonnull QuerySpec sqlQuerySpec) {
+	private boolean isEveryCollectionFetchedOnRoot(
+			QuerySpec sqlQuerySpec,
+			Set<TableGroup> fetches
+	) {
 		final var roots = sqlQuerySpec.getFromClause().getRoots();
 		if ( roots.size() != 1 ) {
 			return false;
 		}
 		final var rootPath = roots.get( 0 ).getNavigablePath();
 		final var fromClauseIndex = getFromClauseIndex();
-		for ( var collectionTableGroup : profileCollectionFetches ) {
+		for ( var collectionTableGroup : fetches ) {
 			var ownerPath = collectionTableGroup.getNavigablePath().getParent();
 			while ( ownerPath != null && !ownerPath.equals( rootPath ) ) {
 				// An embeddable belongs to the entity which holds it
@@ -3900,25 +3934,30 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 			treatPredicates = null;
 			hasPredicate = joinPredicate != null;
 		}
-		final var joinedTableGroupJoin =
-				((TableGroupJoinProducer) modelPart)
-						.createTableGroupJoin(
-								sqmJoinNavigablePath,
-								ownerTableGroup,
-								sqmJoin.getExplicitAlias(),
-								null,
-								sqmJoinType.getCorrespondingSqlJoinType(),
-								sqmJoin.isFetched(),
-								hasPredicate,
-								this
-						);
+		final var producer = (TableGroupJoinProducer) modelPart;
+		final var joinedTableGroupJoin = sqmJoin.isFetched()
+				? createFetchJoin(
+						sqmJoinNavigablePath,
+						ownerTableGroup,
+						producer,
+						sqmJoin.getExplicitAlias(),
+						sqmJoinType.getCorrespondingSqlJoinType(),
+						hasPredicate
+				)
+				: producer.createTableGroupJoin(
+						sqmJoinNavigablePath,
+						ownerTableGroup,
+						sqmJoin.getExplicitAlias(),
+						null,
+						sqmJoinType.getCorrespondingSqlJoinType(),
+						false,
+						hasPredicate,
+						this
+				);
 		final var joinedTableGroup = joinedTableGroupJoin.getJoinedGroup();
 
 		if ( pathSource instanceof PluralPersistentAttribute ) {
 			assert modelPart instanceof PluralAttributeMapping;
-			if ( sqmJoin.isFetched() ) {
-				containsCollectionFetches = true;
-			}
 		}
 		else {
 			// Since this is an explicit join, we force the initialization of a possible lazy table group
@@ -9491,177 +9530,19 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 								.getSelections( sqlSelectionsToTrack.getKey() )
 								.size();
 
-		final String alias;
-		FetchTiming fetchTiming = fetchable.getMappedFetchOptions().getTiming();
-		boolean joined = false;
-		boolean profileFetchApplied = false;
-
-		final Integer maxDepth = getCreationContext().getMaximumFetchDepth();
-		final var fromClauseIndex = getFromClauseIndex();
-		final var fetchedJoin = fromClauseIndex.findFetchedJoinByPath( resolvedNavigablePath );
-
-		boolean explicitFetch = false;
-		EntityGraphTraversalState.TraversalResult traversalResult = null;
-
-		TableGroup joinedTableGroup = null;
-
-		final NavigablePath fetchablePath;
-		if ( fetchedJoin != null ) {
-			fetchablePath = fetchedJoin.getNavigablePath();
-			// there was an explicit fetch in the SQM
-			//		there should be a TableGroupJoin registered for this `fetchablePath` already
-			assert fromClauseIndex.getTableGroup( fetchedJoin.getNavigablePath() ) != null;
-
-			if ( fetchedJoin.isFetched() ) {
-				fetchTiming = FetchTiming.IMMEDIATE;
-			}
-			joined = true;
-			alias = fetchedJoin.getExplicitAlias();
-			explicitFetch = true;
-
-			if ( entityGraphTraversalState != null ) {
-				// Still do traverse the entity graph even if we encounter a fetch join
-				traversalResult = entityGraphTraversalState.traverse(
-						fetchParent,
-						fetchable,
-						isKeyFetchable
-				);
-				registerFetchOptions( fetchablePath, traversalResult.getFetchOptions() );
-			}
+		final var queryFetch = getFromClauseIndex().findFetchedJoinByPath( resolvedNavigablePath );
+		final var fetchPath = queryFetch == null ? resolvedNavigablePath : queryFetch.getNavigablePath();
+		final var traversalResult = entityGraphTraversalState != null
+				&& ( queryFetch != null || !( fetchable instanceof CollectionPart ) )
+				? entityGraphTraversalState.traverse( fetchParent, fetchable, isKeyFetchable )
+				: null;
+		if ( traversalResult != null ) {
+			registerFetchOptions( fetchPath, traversalResult.getFetchOptions() );
 		}
-		else {
-			fetchablePath = resolvedNavigablePath;
-			// there was not an explicit fetch in the SQM
-			alias = null;
-
-			if ( !( fetchable instanceof CollectionPart ) ) {
-				if ( entityGraphTraversalState != null ) {
-					traversalResult = entityGraphTraversalState.traverse( fetchParent, fetchable, isKeyFetchable );
-					final var fetchStrategy = traversalResult.getFetchStrategy();
-					registerFetchOptions( fetchablePath, traversalResult.getFetchOptions() );
-					if ( fetchStrategy != null ) {
-						fetchTiming = fetchStrategy.getFetchTiming();
-						joined = fetchStrategy.isJoined();
-						if ( shouldExplicitFetch( maxDepth, fetchable ) ) {
-							explicitFetch = true;
-						}
-					}
-				}
-				else if ( getLoadQueryInfluencers().hasEnabledFetchProfiles() ) {
-					// There is no point in checking the fetch profile if it can't affect this fetchable
-//					if ( fetchTiming != FetchTiming.IMMEDIATE || fetchable.incrementFetchDepth() ) {
-						final String fetchableRole = fetchable.getNavigableRole().getFullPath();
-						for ( String enabledFetchProfileName :
-								getLoadQueryInfluencers().getEnabledFetchProfileNames() ) {
-							final var enabledFetchProfile =
-									getCreationContext().getFetchProfile( enabledFetchProfileName );
-							final var profileFetch = enabledFetchProfile.getFetchByRole( fetchableRole );
-							if ( profileFetch != null ) {
-								profileFetchApplied = true;
-								fetchTiming = profileFetch.getTiming();
-								joined = fetchTiming == FetchTiming.IMMEDIATE
-										&& ( joined || profileFetch.getMethod() == FetchStyle.JOIN );
-								if ( profileFetch.getMethod() == FetchStyle.SUBSELECT ) {
-									registerFetchOptions( fetchablePath,
-											FetchOptions.of( null, null, null, FetchMethod.BY_SUBQUERY ) );
-								}
-								else if ( profileFetch.getMethod() == FetchStyle.NESTED ) {
-									registerFetchOptions( fetchablePath,
-											FetchOptions.of( null, null, null, FetchMethod.NESTED ) );
-								}
-								if ( shouldExplicitFetch( maxDepth, fetchable ) ) {
-									explicitFetch = true;
-								}
-								if ( currentBagRole != null
-										&& fetchable instanceof PluralAttributeMapping pluralAttributeMapping ) {
-									final var collectionClassification =
-											pluralAttributeMapping.getMappedType()
-													.getCollectionSemantics()
-													.getCollectionClassification();
-									if ( collectionClassification == CollectionClassification.BAG ) {
-										// To avoid a MultipleBagFetchException due to fetch profiles in a circular model,
-										// we skip join fetching in case we encounter an existing bag role
-										joined = false;
-									}
-								}
-							}
-//						}
-					}
-				}
-			}
-
-			// lastly, account for any app-defined max-fetch-depth
-			if ( maxDepth != null && fetchDepth >= maxDepth ) {
-				joined = false;
-			}
-
-			// the rows of a subquery are the elements of a collection, a joined collection would repeat them
-			if ( joined && subqueryDepth > 0 && fetchable instanceof PluralAttributeMapping ) {
-				joined = false;
-			}
-
-			if ( joined && fetchable instanceof TableGroupJoinProducer joinProducer ) {
-				final boolean profileCollectionFetch = profileFetchApplied
-						&& fetchable.asAttributeMapping() != null
-						&& fetchable.asAttributeMapping().asPluralAttributeMapping() != null;
-				joinedTableGroup = fromClauseIndex.resolveTableGroup(
-						fetchablePath,
-						np -> {
-							// generate the join
-							final TableGroup tableGroup;
-							final var lhs = fromClauseIndex.getTableGroup( fetchParent.getNavigablePath() );
-							final var compatibleTableGroup =
-									lhs.findCompatibleJoinedGroup( joinProducer,
-											joinProducer.getDefaultSqlAstJoinType( lhs ) );
-							final var queryPart = getCurrentSqmQueryPart();
-							if ( compatibleTableGroup == null || profileCollectionFetch && preserveQueryRows
-									// If the compatible table group is used in the where clause it cannot be reused for fetching
-									|| ( queryPart != null && queryPart.getFirstQuerySpec()
-											.whereClauseContains( compatibleTableGroup.getNavigablePath(), this ) )
-									// Nor can it be reused when it belongs to the rows which are paginated
-									|| isCollectionFetchedOutsidePagination( joinProducer, queryPart ) ) {
-								// Entity results register collection fetches below, regardless of their source.
-								if ( !entityResult && compatibleTableGroup != null
-										&& joinProducer instanceof PluralAttributeMapping ) {
-									fetchesJoinedCollection = true;
-								}
-								final var tableGroupJoin = joinProducer.createTableGroupJoin(
-										fetchablePath,
-										lhs,
-										alias,
-										null,
-										null,
-										true,
-										false,
-										BaseSqmToSqlAstConverter.this
-								);
-								lhs.addTableGroupJoin( tableGroupJoin );
-								tableGroup = tableGroupJoin.getJoinedGroup();
-							}
-							else {
-								tableGroup = compatibleTableGroup;
-								if ( joinProducer instanceof PluralAttributeMapping attributeMapping ) {
-									final var orderByFragment =
-											attributeMapping.getOrderByFragment();
-									if ( orderByFragment != null ) {
-										applyOrdering( tableGroup, orderByFragment );
-									}
-									final var manyToManyOrderByFragment =
-											attributeMapping.getManyToManyOrderByFragment();
-									if ( manyToManyOrderByFragment != null ) {
-										applyOrdering( tableGroup, manyToManyOrderByFragment );
-									}
-								}
-							}
-							// and return the joined group
-							return tableGroup;
-						}
-				);
-				if ( profileCollectionFetch ) {
-					profileCollectionFetches.add( joinedTableGroup );
-				}
-			}
-		}
+		final var plan = determineFetchPlan( fetchPath, fetchable, queryFetch, traversalResult );
+		final var joinedTableGroup = plan.joined() && fetchable instanceof TableGroupJoinProducer producer
+				? resolveFetchJoin( plan, fetchParent, producer )
+				: null;
 
 		final boolean incrementFetchDepth = fetchable.incrementFetchDepth();
 		try {
@@ -9669,14 +9550,21 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 				fetchDepth++;
 			}
 			// There is no need to check for circular fetches if this is an explicit fetch
-			if ( !explicitFetch && !isResolvingCircularFetch() ) {
+			if ( !plan.explicit() && !isResolvingCircularFetch() ) {
 				final var biDirectionalFetch =
-						fetchable.resolveCircularFetch( fetchablePath, fetchParent, fetchTiming, this );
+						fetchable.resolveCircularFetch( plan.path(), fetchParent, plan.timing(), this );
 				if ( biDirectionalFetch != null ) {
 					return biDirectionalFetch;
 				}
 			}
-			final var fetch = buildFetch( fetchablePath, fetchParent, fetchable, fetchTiming, joined, alias );
+			final var fetch = buildFetch(
+					plan.path(),
+					fetchParent,
+					fetchable,
+					plan.timing(),
+					plan.joined(),
+					plan.alias()
+			);
 
 			if ( sqlSelectionsToTrack != null ) {
 				final var selections = currentSqlSelectionCollector().getSelections( sqlSelectionsToTrack.getKey() );
@@ -9686,10 +9574,10 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 
 			if ( fetch != null && fetch.getTiming() == FetchTiming.IMMEDIATE ) {
 				if ( fetchable instanceof TableGroupJoinProducer ) {
-					if ( joined && fetchable instanceof PluralAttributeMapping pluralAttributeMapping ) {
-						registerCollectionFetch( fetchParent, pluralAttributeMapping );
+					if ( plan.joined() && fetchable instanceof PluralAttributeMapping pluralAttributeMapping ) {
+						registerCollectionFetch( fetchParent, pluralAttributeMapping, joinedTableGroup );
 					}
-					if ( joinedTableGroup != null ) {
+					if ( joinedTableGroup != null && !plan.projectionRegistered() ) {
 						final var actualTableGroup =
 								joinedTableGroup instanceof PluralTableGroup pluralTableGroup
 										? pluralTableGroup.getElementTableGroup()
@@ -9741,15 +9629,181 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 		}
 	}
 
-	private void registerCollectionFetch(FetchParent fetchParent, PluralAttributeMapping collection) {
+	/**
+	 * The fetch requested for an attribute, after interpreting the query, graph,
+	 * profiles, and mapping defaults. Join resolution and result construction use
+	 * this description independently of where the request originated.
+	 */
+	private record FetchPlan(
+			NavigablePath path,
+			FetchTiming timing,
+			boolean joined,
+			boolean explicit,
+			String alias,
+			boolean preserveQueryRows,
+			boolean projectionRegistered
+	) {
+	}
+
+	private FetchPlan determineFetchPlan(
+			NavigablePath path,
+			Fetchable fetchable,
+			SqmAttributeJoin<?, ?> queryFetch,
+			EntityGraphTraversalState.TraversalResult traversalResult
+	) {
+		var timing = fetchable.getMappedFetchOptions().getTiming();
+		if ( queryFetch != null ) {
+			assert getFromClauseIndex().findTableGroup( path ) != null;
+			return new FetchPlan(
+					path,
+					queryFetch.isFetched() ? FetchTiming.IMMEDIATE : timing,
+					true,
+					true,
+					queryFetch.getExplicitAlias(),
+					false,
+					true
+			);
+		}
+
+		boolean joined = false;
+		boolean explicit = false;
+		boolean preserveRows = false;
+		final var maxDepth = getCreationContext().getMaximumFetchDepth();
+		if ( !( fetchable instanceof CollectionPart ) ) {
+			if ( traversalResult != null ) {
+				final var strategy = traversalResult.getFetchStrategy();
+				if ( strategy != null ) {
+					timing = strategy.getFetchTiming();
+					joined = strategy.isJoined();
+					explicit = shouldExplicitFetch( maxDepth, fetchable );
+				}
+			}
+			else if ( getLoadQueryInfluencers().hasEnabledFetchProfiles() ) {
+				final var role = fetchable.getNavigableRole().getFullPath();
+				for ( var profileName : getLoadQueryInfluencers().getEnabledFetchProfileNames() ) {
+					final var profile = getCreationContext().getFetchProfile( profileName );
+					final var fetch = profile.getFetchByRole( role );
+					if ( fetch != null ) {
+						preserveRows = preserveQueryRows;
+						timing = fetch.getTiming();
+						joined = timing == FetchTiming.IMMEDIATE
+								&& ( joined || fetch.getMethod() == FetchStyle.JOIN );
+						if ( fetch.getMethod() == FetchStyle.SUBSELECT ) {
+							registerFetchOptions( path, FetchOptions.of( null, null, null, FetchMethod.BY_SUBQUERY ) );
+						}
+						else if ( fetch.getMethod() == FetchStyle.NESTED ) {
+							registerFetchOptions( path, FetchOptions.of( null, null, null, FetchMethod.NESTED ) );
+						}
+						explicit = shouldExplicitFetch( maxDepth, fetchable );
+						if ( currentBagRole != null && fetchable instanceof PluralAttributeMapping collection
+								&& collection.getMappedType().getCollectionSemantics().getCollectionClassification()
+										== CollectionClassification.BAG ) {
+							// Profiles may encounter the same bag again while traversing a circular model.
+							joined = false;
+						}
+					}
+				}
+			}
+		}
+		if ( maxDepth != null && fetchDepth >= maxDepth ) {
+			joined = false;
+		}
+		// A collection subquery returns its elements, which another joined collection would repeat.
+		if ( subqueryDepth > 0 && fetchable instanceof PluralAttributeMapping ) {
+			joined = false;
+		}
+		return new FetchPlan( path, timing, joined, explicit, null, preserveRows, false );
+	}
+
+	private TableGroup resolveFetchJoin(
+			FetchPlan plan,
+			FetchParent fetchParent,
+			TableGroupJoinProducer producer
+	) {
+		final var index = getFromClauseIndex();
+		final var group = index.resolveTableGroup(
+				plan.path(),
+				path -> {
+					final var owner = index.getTableGroup( fetchParent.getNavigablePath() );
+					final var compatible = owner.findCompatibleJoinedGroup(
+							producer,
+							producer.getDefaultSqlAstJoinType( owner )
+					);
+					if ( compatible != null && canReuseFetchJoin( plan, producer, compatible ) ) {
+						if ( producer instanceof PluralAttributeMapping collection ) {
+							applyCollectionOrdering( compatible, collection );
+						}
+						return compatible;
+					}
+					if ( !entityResult && compatible != null && producer instanceof PluralAttributeMapping ) {
+						// Preserve the existing numbering policy for non-entity results.
+						fetchesJoinedCollection = true;
+					}
+					final var join = createFetchJoin( path, owner, producer, plan.alias(), null, false );
+					owner.addTableGroupJoin( join );
+					return join.getJoinedGroup();
+				}
+		);
+		if ( plan.preserveQueryRows() && producer instanceof PluralAttributeMapping ) {
+			rowPreservingCollectionFetches.add( group );
+		}
+		return group;
+	}
+
+	private boolean canReuseFetchJoin(
+			FetchPlan plan,
+			TableGroupJoinProducer producer,
+			TableGroup candidate
+	) {
+		final var queryPart = getCurrentSqmQueryPart();
+		// Reusing a fetch join does not mix fetching with an ordinary query join.
+		// In particular, a graph must not duplicate a fetch already in the query.
+		return candidate.isFetched()
+				|| !( ( plan.preserveQueryRows() || separateCollectionFetches ) && producer instanceof PluralAttributeMapping )
+						&& ( queryPart == null || !queryPart.getFirstQuerySpec().whereClauseContains( candidate.getNavigablePath(), this ) )
+						&& !isCollectionFetchedOutsidePagination( producer, queryPart );
+	}
+
+	private TableGroupJoin createFetchJoin(
+			NavigablePath path,
+			TableGroup owner,
+			TableGroupJoinProducer producer,
+			String alias,
+			SqlAstJoinType joinType,
+			boolean hasPredicate
+	) {
+		final var join = producer.createTableGroupJoin( path, owner, alias, null, joinType, true, hasPredicate, this );
+		if ( producer instanceof PluralAttributeMapping ) {
+			containsCollectionFetches = true;
+		}
+		return join;
+	}
+
+	private void applyCollectionOrdering(TableGroup group, PluralAttributeMapping collection) {
+		final var orderBy = collection.getOrderByFragment();
+		if ( orderBy != null ) {
+			applyOrdering( group, orderBy );
+		}
+		final var manyToManyOrderBy = collection.getManyToManyOrderByFragment();
+		if ( manyToManyOrderBy != null ) {
+			applyOrdering( group, manyToManyOrderBy );
+		}
+	}
+
+	private void registerCollectionFetch(
+			FetchParent fetchParent,
+			PluralAttributeMapping collection,
+			TableGroup group
+	) {
 		containsCollectionFetches = true;
+		collectionFetches.add( group );
 		if ( entityResult && !fetchesJoinedCollection ) {
 			final var owner = getFromClauseIndex().getTableGroup( fetchParent.getNavigablePath() );
 			// A separate ordinary join repeats the fetched collection for every query row.
 			// Detect it in the SQL AST for HQL, Criteria, graphs, and profiles alike.
 			fetchesJoinedCollection = owner.getTableGroupJoins().stream()
 					.map( TableGroupJoin::getJoinedGroup )
-					.anyMatch( group -> group.getModelPart() == collection && !group.isFetched() );
+					.anyMatch( joined -> joined.getModelPart() == collection && !joined.isFetched() );
 		}
 	}
 

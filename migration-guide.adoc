@@ -258,7 +258,7 @@ An implicit join of a collection, for example `element(c.legs)` in the `where` c
 When an entity graph or fetch profile fetches the same collection, the collection is now fetched by a join of its own, with every one of its elements, and the query returns an entity once for each row of the implicit join.
 Previously, the fetch and the implicit join shared one join, and so a restriction on the implicit join left the fetched collection incomplete.
 
-[[timezone-storage-property-access]]
+[[oracle-json-comparisons]]
 === Oracle JSON comparisons
 
 Whole-JSON equality, inequality, null-safe distinctness, and list membership on Oracle
@@ -276,6 +276,7 @@ Duplicate object keys have no deterministic equality guarantee.
 Invalid non-null JSON raises a database error when evaluated by the comparison.
 No schema or data migration is required. Ordering and subquery membership are outside this change.
 
+[[timezone-storage-property-access]]
 === Timezone column storage with property access
 
 `@TimeZoneStorage(COLUMN)` on property-access attributes now maps and persists both the temporal value and UTC offset.

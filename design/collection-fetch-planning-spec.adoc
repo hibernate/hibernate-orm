@@ -6,7 +6,9 @@
 
 Status: Draft implementation specification for https://github.com/hibernate/hibernate-orm/pull/14304[HHH-20911, PR #14304].
 
-Implementation described: `b449f5c85b1c2eafbfe6b8557207944896b0412a`, 2026-12-08.
+Implementation described: PR #14304, including the pagination streaming fix of 2026-12-08.
+
+Historical reproductions below identify behavior before that fix.
 
 This document describes the transformation decisions in the current branch,
 including the pagination transformation inherited from PR #14303.
@@ -92,7 +94,8 @@ are selected. The left fetch expands those four source rows into eight physical
 SQL rows. Result construction must remove that fetch expansion, returning four
 tuples whose owner has both children initialized.
 
-At the recorded revision, a focused H2 probe with `setMaxResults(100)` returned
+At `b449f5c85b1`, before the pagination streaming fix, an H2 probe with
+`setMaxResults(100)` returned
 two tuples from `getResultList()` and four from both scrolling and streaming.
 The same happened with an entity graph instead of the explicit fetch join.
 The list result is wrong. Making scrolling match that list would retain the bug.
@@ -105,6 +108,85 @@ in https://github.com/hibernate/hibernate-orm/pull/14297[PR #14297]. That change
 was intended to remove fetch-induced repetitions, but its classifier also
 allows merging distinct source rows which select the same entities.
 The implementation correction is tracked separately from this fetch-planning PR.
+The streaming fix described below restores materialization, which still inherits
+this incorrect list multiplicity until the separate HHH-20178 fix is applied.
+
+
+[[pagination-streaming-fix]]
+=== Pagination streaming regression fixed in this PR
+
+Use the same Owner/Child mapping above, but with exactly one owner and ten
+children, with IDs 11 through 20, all belonging to that owner. The query is:
+
+[source,hql]
+----
+select o, c
+from Owner o
+join o.children c
+left join fetch o.children
+order by rand()
+----
+
+There are ten distinct ordinary-query tuples. `setMaxResults(100)` leaves all
+ten; `setMaxResults(3)` would retain three. Fetching must initialize all ten
+children of the owner in either case without adding tuples.
+
+Before the fix, the pagination-only transformer marked numbered tuples eligible
+for incremental execution. The outer ordering evaluated `rand()` on expanded
+fetch rows, which separated rows belonging to the same source identifier.
+Scrolling returned repeated tuples and prematurely completed the collection.
+An H2 run returned 85 scroll results and 89 stream results, with one child in
+the fetched collection; the erroneous counts depend on the random ordering.
+List execution returned the correct ten tuples with ten children. The merged
+baseline materialized explicit fetch joins correctly; the graph variant already
+had this problem. This PR had extended it to explicit fetch joins.
+
+The pagination transformer now defaults incremental-result eligibility to false.
+Numbering is still used where needed for collection and result construction.
+Tuple execution follows the documented materialization policy, while the common
+fetch-profile path retains its explicit eligibility decision. Pagination remains
+in the SQL derived table where supported: materializing the fetched page does
+not mean moving pagination into memory.
+
+The permanent regression tests use the existing fixture of two owners with
+three children each. Their ordinary query has six tuples; limits of 2 and 100
+return two and six tuples respectively, with three initialized children per
+owner. They cover list, scroll, and stream execution, graph and explicit fetching,
+and stable and random ordering. They assert materialization directly, so detection
+does not depend on a particular random order.
+
+[[no-numbering-bag-regression]]
+=== Remaining regression on dialects without numbering
+
+On an actual Sybase ASE database, use one parent with ID 1 and two children with
+IDs 11 and 12, both belonging to it. Map `Parent.children` as a bag (`List<Child>`
+with `@Bag`), and `Child.parent` as many-to-one. The query is:
+
+[source,hql]
+----
+select p, c
+from Parent p
+join p.children c
+left join fetch p.children
+order by p.id, c.id
+----
+
+The graph variant omits the fetch join and applies a graph fetching `children`.
+Both queries must return two tuples, each referencing the same parent whose bag
+contains exactly `[11, 12]`, in unspecified collection order. A maximum of 100
+does not reduce those two source rows.
+
+Both PR variants return two tuples but load `[11, 12, 11, 12]` into the bag.
+This happens without pagination and with `setMaxResults(100)`. The merged baseline
+already had the explicit-fetch bug, but its graph path reused the ordinary join
+and loaded the two elements once in this unrestricted example. Removing that
+reuse introduces the graph regression. General ordinary-join reuse is not a
+valid solution: restrictions on the ordinary join may exclude collection elements.
+
+Sybase supplies neither window functions nor `rownum`, so the common numbering
+route cannot run. In-memory pagination does not repair collection loading.
+This case still needs a strategy that preserves complete bag contents without
+collapsing genuine duplicates, for example fetching the collection separately.
 
 == Three independent decisions
 
@@ -279,8 +361,8 @@ pushdown, the older pagination transformer may also number rows. It does so when
   model part (`fetchesJoinedCollection`).
 
 This detection is shared by HQL, Criteria, graphs, and profiles. This route does
-not repeat the common normalization predicate. Its constructor also retains the
-older incremental-result flag; see <<implementation-boundaries>>.
+not repeat the common normalization predicate. Its constructor defaults the
+incremental-result flag to false; see <<pagination-streaming-fix>>.
 
 === Decision order
 
@@ -664,8 +746,8 @@ If validation fails, execution materializes instead.
 Tuple, array, constructor, and transformed results do not acquire incremental
 eligibility merely from common normalization. Their exception is the hidden
 selection's `supportsIncrementalResults` flag. The common path sets that flag
-only when the existing profile row-preservation policy is active; older
-constructors retain their earlier default, as recorded below.
+only when the existing profile row-preservation policy is active. The
+pagination-only constructors default that flag to false.
 
 `FetchingScrollableResultsImpl` groups a plain single-entity result by the
 selected entity key even when numbering is present. Other eligible numbered
@@ -688,10 +770,11 @@ not turn the fallback into database pagination or make its cost disappear.
 [[implementation-boundaries]]
 == Implementation boundaries and unresolved differences
 
-These observations come from the code paths at the recorded revision. The
-ordinary-join multiplicity regression above was demonstrated on H2; the other
-observations are not demonstrated failures for every possible query shape.
-None of these exceptions adds an agreed semantic rule.
+The ordinary-join multiplicity regression was demonstrated on H2, and the
+remaining bag-loading regression on Sybase ASE. Other observations below describe
+code boundaries, not demonstrated failures for every possible query shape.
+None of these exceptions adds an agreed semantic rule. The independent pagination
+streaming regression has been fixed as described in <<pagination-streaming-fix>>.
 
 . *Entity-key merging can remove ordinary-query rows.* The inherited HHH-20178
   classifier accepts unselected navigational ancestors without proving their
@@ -707,15 +790,8 @@ None of these exceptions adds an agreed semantic rule.
   fetching of an ordinarily joined bag when `N` is false. This extra guard is
   not expressed for explicit query fetches in the same form. Its comment still
   refers to ordinary-join reuse; the shared fetch resolver no longer performs
-  that reuse. General bag correctness cannot be inferred from this fallback.
-. *The pagination-only constructor still marks numbered results incremental.*
-  Its default `supportsIncrementalResults` is true, whereas common normalization
-  explicitly limits that flag to the profile policy. If the common guard rejects
-  a query but this route numbers it, the validator can accept a nonentity result
-  via that flag. This path is exercised by <<ordinary-join-multiplicity>>, where
-  scrolling returns the correct four tuples and the list incorrectly returns
-  two. List/scroll equality alone therefore cannot establish correctness.
-  Incremental eligibility must be assessed separately from result multiplicity.
+  that reuse. The collection-content regression is confirmed on Sybase ASE;
+  see <<no-numbering-bag-regression>> for the model, data, and results.
 . *Pagination is decided before all SQL validation completes.* The transformer
   can return its input unchanged after the facade has predicted pushdown.
   There is no success/failure acknowledgement from the transformer back to that

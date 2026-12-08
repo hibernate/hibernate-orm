@@ -143,7 +143,8 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 			boolean numberQueryRows,
 			@Nullable Set<TableGroup> collectionFetches
 	) {
-		this( groupRowsByOwnerForScroll, numberQueryRows, collectionFetches, true );
+		// Numbering identifies source rows but does not establish safe incremental execution.
+		this( groupRowsByOwnerForScroll, numberQueryRows, collectionFetches, false );
 	}
 
 	private CollectionFetchPaginationQueryTransformer(

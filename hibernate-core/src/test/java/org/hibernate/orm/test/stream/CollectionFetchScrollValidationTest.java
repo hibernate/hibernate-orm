@@ -190,6 +190,72 @@ class CollectionFetchScrollValidationTest {
 	}
 
 	@ParameterizedTest
+	@ValueSource(booleans = { false, true })
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20911")
+	void paginatedTupleFetchingMaterializes(boolean graph, SessionFactoryScope scope) {
+		assertPaginatedTupleFetching( scope, graph, "o.id, c.id" );
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = { false, true })
+	@RequiresDialectFeature(feature = SupportsRand.class)
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20911")
+	void randomlyOrderedPaginatedTupleFetchingMaterializes(boolean graph, SessionFactoryScope scope) {
+		assertPaginatedTupleFetching( scope, graph, "rand()" );
+	}
+
+	private static void assertPaginatedTupleFetching(
+			SessionFactoryScope scope,
+			boolean graph,
+			String ordering
+	) {
+		// Two owners with three children each produce six ordinary-query tuples.
+		// Fetching initializes three children per owner without adding results.
+		for ( int max : new int[] { 2, 100 } ) {
+			for ( var execution : List.of( "list", "scroll", "stream" ) ) {
+				scope.inTransaction( session -> {
+					var query = session.createSelectionQuery(
+							"select o, c from Owner o join o.children c"
+									+ ( graph ? "" : " left join fetch o.children" )
+									+ " order by " + ordering,
+							Object[].class
+					).setMaxResults( max );
+					if ( graph ) {
+						var fetchGraph = session.createEntityGraph( Owner.class );
+						fetchGraph.addAttributeNodes( "children" );
+						query.setHint( GraphSemantic.FETCH.getJakartaHintName(), fetchGraph );
+					}
+					final List<Object[]> results;
+					if ( execution.equals( "list" ) ) {
+						results = query.getResultList();
+					}
+					else if ( execution.equals( "stream" ) ) {
+						try ( var stream = query.getResultStream() ) {
+							results = stream.peek( row -> assertChildren( (Owner) row[0] ) ).toList();
+						}
+					}
+					else {
+						results = new ArrayList<>();
+						try ( var rows = query.scroll( ScrollMode.FORWARD_ONLY ) ) {
+							assertThat( rows ).isInstanceOf( ListScrollableResults.class );
+							while ( rows.next() ) {
+								assertChildren( (Owner) rows.get()[0] );
+								results.add( rows.get() );
+							}
+						}
+					}
+					assertThat( results ).hasSize( Math.min( max, 6 ) );
+					assertThat( results ).extracting( row -> ( (Child) row[1] ).id ).doesNotHaveDuplicates();
+					assertThat( results ).allSatisfy( row -> {
+						assertChildren( (Owner) row[0] );
+						assertThat( ( (Child) row[1] ).owner ).isSameAs( row[0] );
+					} );
+				} );
+			}
+		}
+	}
+
+	@ParameterizedTest
 	@ValueSource(booleans = { true, false })
 	@RequiresDialectFeature(feature = SupportsRand.class)
 	@Jira("https://hibernate.atlassian.net/browse/HHH-16588")

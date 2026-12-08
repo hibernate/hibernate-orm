@@ -19,9 +19,11 @@ import org.hibernate.query.criteria.JpaRoot;
 import org.hibernate.query.criteria.JpaSubQuery;
 import org.hibernate.query.sqm.tree.spi.SqmVisitableNode;
 
+import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.RequiresDialect;
+import org.hibernate.testing.orm.junit.RequiresDialectFeature;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.junit.jupiter.api.AfterEach;
@@ -76,6 +78,7 @@ public class CorrelatedJoinRenderingTest {
 	}
 
 	@Test
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsOuterReferenceInOnClause.class)
 	public void entityJoinAfterAttributeJoin(SessionFactoryScope scope) {
 		assertRendered( scope, List.of( 1 ), (cb, query, subquery, correlated) -> {
 			final var item = correlated.join( "items" );

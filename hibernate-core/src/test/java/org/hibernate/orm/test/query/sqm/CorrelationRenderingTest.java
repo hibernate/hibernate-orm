@@ -138,6 +138,7 @@ public class CorrelationRenderingTest {
 	}
 
 	@Test
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsCorrelatedAttributeJoin.class)
 	public void leftJoinOfCorrelatedJoin(SessionFactoryScope scope) {
 		scope.inSession( session -> {
 			final var cb = session.getCriteriaBuilder();
@@ -161,6 +162,7 @@ public class CorrelationRenderingTest {
 			"Parent p join Item i on i.parent = p",
 			"Parent p cross join Item i"
 	})
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsOuterReferenceInOnClause.class)
 	public void entityJoinAfterCorrelatedPathRoot(String outerFrom, SessionFactoryScope scope) {
 		scope.inSession( session -> {
 			assertRendersItself( session, List.of( 3 ), """
@@ -210,6 +212,7 @@ public class CorrelationRenderingTest {
 
 	@ParameterizedTest
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsSubqueryInSelect.class)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsCorrelatedAttributeJoin.class)
 	@ValueSource(strings = { "join Tag u on u.id = t.id", "left join Tag u on u.id = t.id and u.name = 'red'" })
 	public void countWithEntityJoinAfterTwoCorrelatedCollections(String entityJoin, SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
@@ -279,6 +282,7 @@ public class CorrelationRenderingTest {
 	}
 
 	@Test
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsCorrelatedAttributeJoin.class)
 	public void leftJoinOnOuterPathWithLocalPredicate(SessionFactoryScope scope) {
 		scope.inSession( session -> assertRendersItself( session, List.of( 2 ), """
 				select p.id from Parent p where exists (
@@ -289,6 +293,7 @@ public class CorrelationRenderingTest {
 	}
 
 	@Test
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsCorrelatedAttributeJoin.class)
 	public void rightJoinPreservesUnmatchedItem(SessionFactoryScope scope) {
 		assertPreservesUnmatchedItem( scope, "right" );
 	}

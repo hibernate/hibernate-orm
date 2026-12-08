@@ -93,16 +93,6 @@ public class CorrelatedPathJoinTest {
 				arguments( "p.items i left join i.parent q join Item x on x.id = i.id", List.of( 2, 1, 0 ) ),
 				// two paths from the same outer alias
 				arguments( "p.items i join p.tags t", List.of( 4, 1, 0 ) ),
-				arguments( "p.items i join p.tags t join Tag u on u.name = 'red'", List.of( 4, 1, 0 ) ),
-				arguments( "p.items i join p.tags t join Item y on y.id = i.id", List.of( 4, 1, 0 ) ),
-				arguments( "p.items i join p.tags t join Parent z on z.id = i.parent.id and z.name <> t.name", List.of( 4, 1, 0 ) ),
-				arguments( "p.items i join p.tags t cross join Tag u", List.of( 8, 2, 0 ) ),
-				arguments( "p.items i join p.tags t join (select y.id as id from Tag y) d on d.id = t.id", List.of( 4, 1, 0 ) ),
-				arguments( "p.items i join p.tags t join i.parent q on q.id = p.id join Tag u on u.id = t.id", List.of( 4, 1, 0 ) ),
-				// an entity join between two paths, and three paths
-				arguments( "p.items i join Tag u on u.name = 'red' join p.tags t", List.of( 4, 1, 0 ) ),
-				arguments( "p.items i left join Item x on x.id = i.id join p.tags t", List.of( 4, 1, 0 ) ),
-				arguments( "p.items i join p.tags t join Tag u on u.id = t.id join p.animals a join Item y on y.id = i.id", List.of( 8, 1, 0 ) ),
 				// a path from the outer query which follows an entity
 				arguments( "Item x join p.items i where x.id = i.id", List.of( 2, 1, 0 ) ),
 				arguments( "Item x, p.items i where x.id = i.id", List.of( 2, 1, 0 ) ),
@@ -118,6 +108,31 @@ public class CorrelatedPathJoinTest {
 				"select (select cast(count(*) as Integer) from " + fromClause + ") from Parent p order by p.id" ) );
 	}
 
+	static Stream<Arguments> fromClausesWithTwoPathsAndOtherJoins() {
+		return Stream.of(
+				// two paths from the same outer alias, and another join
+				arguments( "p.items i join p.tags t join Tag u on u.name = 'red'", List.of( 4, 1, 0 ) ),
+				arguments( "p.items i join p.tags t join Item y on y.id = i.id", List.of( 4, 1, 0 ) ),
+				arguments( "p.items i join p.tags t join Parent z on z.id = i.parent.id and z.name <> t.name", List.of( 4, 1, 0 ) ),
+				arguments( "p.items i join p.tags t cross join Tag u", List.of( 8, 2, 0 ) ),
+				arguments( "p.items i join p.tags t join (select y.id as id from Tag y) d on d.id = t.id", List.of( 4, 1, 0 ) ),
+				arguments( "p.items i join p.tags t join i.parent q on q.id = p.id join Tag u on u.id = t.id", List.of( 4, 1, 0 ) ),
+				// an entity join between two paths, and three paths
+				arguments( "p.items i join Tag u on u.name = 'red' join p.tags t", List.of( 4, 1, 0 ) ),
+				arguments( "p.items i left join Item x on x.id = i.id join p.tags t", List.of( 4, 1, 0 ) ),
+				arguments( "p.items i join p.tags t join Tag u on u.id = t.id join p.animals a join Item y on y.id = i.id", List.of( 8, 1, 0 ) )
+		);
+	}
+
+	@ParameterizedTest
+	@MethodSource("fromClausesWithTwoPathsAndOtherJoins")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsSubqueryInSelect.class)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsCorrelatedAttributeJoin.class)
+	public void countPerParentWithTwoPathsAndOtherJoins(String fromClause, List<Integer> expected, SessionFactoryScope scope) {
+		scope.inSession( session -> assertRendered( session, expected,
+				"select (select cast(count(*) as Integer) from " + fromClause + ") from Parent p order by p.id" ) );
+	}
+
 	static Stream<Arguments> fromClausesWithLeftJoinOfSecondPath() {
 		return Stream.of(
 				arguments( "p.items i left join p.tags t on t.name = 'red'", List.of( 2, 1, 0 ) ),
@@ -128,6 +143,7 @@ public class CorrelatedPathJoinTest {
 	@ParameterizedTest
 	@MethodSource("fromClausesWithLeftJoinOfSecondPath")
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsSubqueryInSelect.class)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsNestedJoinGroups.class)
 	public void countPerParentWithLeftJoinOfSecondPath(String fromClause, List<Integer> expected, SessionFactoryScope scope) {
 		scope.inSession( session -> {
 			final String hql =
@@ -195,6 +211,7 @@ public class CorrelatedPathJoinTest {
 	}
 
 	@Test
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsCorrelatedAttributeJoin.class)
 	public void leftJoinOfOuterToOnePath(SessionFactoryScope scope) {
 		scope.inSession( session -> assertRendered( session, List.of( 1, 2, 3 ), """
 				select i.id from Item i where exists (
@@ -205,6 +222,8 @@ public class CorrelatedPathJoinTest {
 	}
 
 	@Test
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsNestedJoinGroups.class)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsCorrelatedAttributeJoin.class)
 	public void manyToManyPathAfterEntity(SessionFactoryScope scope) {
 		scope.inSession( session -> {
 			assertRendered( session, List.of( 1 ), """
@@ -223,6 +242,7 @@ public class CorrelatedPathJoinTest {
 	}
 
 	@Test
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsCorrelatedAttributeJoin.class)
 	public void pathsFromDifferentOuterAliasesAfterEntity(SessionFactoryScope scope) {
 		scope.inSession( session -> assertRendered( session, List.of( 1 ), """
 				select distinct p.id from Parent p join p.items oi where exists (
@@ -255,6 +275,7 @@ public class CorrelatedPathJoinTest {
 	}
 
 	@Test
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsCorrelatedAttributeJoin.class)
 	public void outerPathThenLeftJoinThenRightJoin(SessionFactoryScope scope) {
 		scope.inSession( session -> assertRendered( session, List.of( 1, 2 ), """
 				select p.id from Parent p where exists (
@@ -266,6 +287,7 @@ public class CorrelatedPathJoinTest {
 	}
 
 	@Test
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsCorrelatedAttributeJoin.class)
 	public void resultCount(SessionFactoryScope scope) {
 		scope.inSession( session -> {
 			assertEquals( 2L, session.createSelectionQuery( """

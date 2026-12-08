@@ -4595,7 +4595,9 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 				final var compatibleTableGroup =
 						compatibleLeftJoin != null
 								? compatibleLeftJoin.getJoinedGroup()
-								: parentTableGroup.findCompatibleJoinedGroup( joinProducer, SqlAstJoinType.INNER );
+								: joinProducer instanceof PluralAttributeMapping
+										? null
+										: parentTableGroup.findCompatibleJoinedGroup( joinProducer, SqlAstJoinType.INNER );
 				if ( compatibleTableGroup == null ) {
 					final var tableGroupJoin = joinProducer.createTableGroupJoin(
 							joinedPath.getNavigablePath(),

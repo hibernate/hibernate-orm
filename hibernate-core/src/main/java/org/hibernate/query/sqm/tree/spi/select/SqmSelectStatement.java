@@ -2,6 +2,7 @@ package org.hibernate.query.sqm.tree.spi.select;
 
 import jakarta.annotation.Nullable;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -635,6 +636,7 @@ public class SqmSelectStatement<T> extends AbstractSqmSelectQuery<T>
 		if ( queryPart instanceof SqmQuerySpec<?> querySpec
 				&& querySpec.getGroupingExpressions().isEmpty()
 				&& querySpec.getHavingClausePredicate() == null
+				&& querySpec.getFetch() == null && querySpec.getOffset() == null
 				&& !hasAggregateFunctions( querySpec )
 				// the selection does not contribute any joins, so it may be replaced
 				&& !selectsImplicitJoins( querySpec ) ) {
@@ -644,9 +646,7 @@ public class SqmSelectStatement<T> extends AbstractSqmSelectQuery<T>
 				// no element, so test for the existence of an element
 				replaceFetchJoins( copy, querySpec );
 				querySpec.getSelectClause().setSelection( nodeBuilder().count() );
-				if ( querySpec.getFetch() == null && querySpec.getOffset() == null ) {
-					querySpec.setOrderByClause( null );
-				}
+				querySpec.setOrderByClause( null );
 				return copy;
 			}
 			final boolean countRoots = countsRoots( querySpec );
@@ -664,9 +664,7 @@ public class SqmSelectStatement<T> extends AbstractSqmSelectQuery<T>
 								? nodeBuilder().countDistinct( querySpec.getRootList().get( 0 ) )
 								: nodeBuilder().count()
 				);
-				if ( querySpec.getFetch() == null && querySpec.getOffset() == null ) {
-					querySpec.setOrderByClause( null );
-				}
+				querySpec.setOrderByClause( null );
 				return copy;
 			}
 		}
@@ -1081,6 +1079,9 @@ public class SqmSelectStatement<T> extends AbstractSqmSelectQuery<T>
 				// The subquery needs an explicit select list.
 				selectClause.setSelection( querySpec.getImplicitSelection() );
 			}
+			// The select list is flattened and its duplicates removed, and
+			// so an item of the order by clause may not refer to its position.
+			resolveSelectionReferences( querySpec );
 			final LinkedHashSet<JpaSelection<?>> newSelections = new LinkedHashSet<>();
 			aliasSelection( querySpec.getSelection(), newSelections );
 			final JpaSelection<?> selection =
@@ -1092,6 +1093,33 @@ public class SqmSelectStatement<T> extends AbstractSqmSelectQuery<T>
 		}
 		else {
 			( (SqmQueryGroup<?>) queryPart ).getQueryParts().forEach( this::aliasSelections );
+		}
+	}
+
+	private static void resolveSelectionReferences(@Nonnull SqmQuerySpec<?> querySpec) {
+		final var orderByClause = querySpec.getOrderByClause();
+		if ( orderByClause != null && orderByClause.hasPositionalSortItem() ) {
+			final var selections = querySpec.getSelectClause().getSelections();
+			final List<SqmSortSpecification> sortSpecifications = new ArrayList<>();
+			for ( var sort : orderByClause.getSortSpecifications() ) {
+				if ( sort.getSortExpression() instanceof SqmAliasedNodeRef ref
+						&& ref.getNavigablePath() == null
+						&& ref.getPosition() <= selections.size()
+						&& selections.get( ref.getPosition() - 1 ).getSelectableNode()
+								instanceof SqmExpression<?> expression
+						&& !expression.isCompoundSelection() ) {
+					sortSpecifications.add( new SqmSortSpecification(
+							expression,
+							sort.getSortDirection(),
+							sort.getNullPrecedence(),
+							sort.isIgnoreCase()
+					) );
+				}
+				else {
+					sortSpecifications.add( sort );
+				}
+			}
+			orderByClause.setSortSpecifications( sortSpecifications );
 		}
 	}
 

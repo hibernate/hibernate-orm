@@ -897,6 +897,21 @@ abstract public class DialectFeatureChecks {
 		}
 	}
 
+	public static class SupportsCorrelatedAttributeJoin implements DialectFeatureCheck {
+		public boolean apply(Dialect dialect) {
+			// the ON condition of such a join can refer to the enclosing query,
+			// which CUBRID does not allow
+			return !( dialect instanceof CUBRIDDialect );
+		}
+	}
+
+	public static class SupportsOuterReferenceInOnClause implements DialectFeatureCheck {
+		public boolean apply(Dialect dialect) {
+			// CUBRID does not allow a reference to an enclosing query in an ON condition
+			return !( dialect instanceof CUBRIDDialect );
+		}
+	}
+
 	public static class SupportsFullJoin implements DialectFeatureCheck {
 		public boolean apply(Dialect dialect) {
 			// Derby and CUBRID do not support FULL [OUTER] JOIN

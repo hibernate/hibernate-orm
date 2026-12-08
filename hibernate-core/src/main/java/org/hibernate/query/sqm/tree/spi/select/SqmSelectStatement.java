@@ -48,6 +48,7 @@ import static java.util.Collections.emptySet;
 import static java.util.Collections.newSetFromMap;
 import static java.util.Collections.unmodifiableList;
 import static java.util.Collections.unmodifiableSet;
+import static org.hibernate.query.sqm.internal.SqmAggregateFunctionChecker.hasAggregateFunctions;
 import static org.hibernate.query.sqm.spi.SqmQuerySource.CRITERIA;
 import static org.hibernate.query.sqm.tree.spi.SqmCopyContext.noParamCopyContext;
 import static org.hibernate.query.sqm.tree.spi.SqmJoinType.FULL;
@@ -599,11 +600,24 @@ public class SqmSelectStatement<T> extends AbstractSqmSelectQuery<T>
 	public SqmSelectStatement<Long> createCountQuery() {
 		final SqmSelectStatement<Long> copy = createCopy( noParamCopyContext(), Long.class );
 		final SqmQueryPart<Long> queryPart = copy.getQueryPart();
-		//TODO: detect queries with no 'group by', but aggregate functions
-		//      in 'select' list (we don't even need to hit the database to
-		//      know they return exactly one row)
 		if ( queryPart instanceof SqmQuerySpec<?> querySpec
-				&& querySpec.getGroupingExpressions().isEmpty() ) {
+				&& !querySpec.isDistinct() && querySpec.getGroupingExpressions().isEmpty()
+				&& querySpec.getFetch() == null && querySpec.getOffset() == null ) {
+			// An aggregate used only for ordering still forms an implicit group.
+			// Keep it in the projection when the ordering itself is removed.
+			for ( var sort : querySpec.getSortSpecifications() ) {
+				if ( hasAggregateFunctions( sort.getSortExpression() ) ) {
+					querySpec.getSelectClause().addSelection( new SqmSelection<>(
+							sort.getSortExpression(),
+							nodeBuilder()
+					) );
+				}
+			}
+		}
+		if ( queryPart instanceof SqmQuerySpec<?> querySpec
+				&& querySpec.getGroupingExpressions().isEmpty()
+				&& querySpec.getHavingClausePredicate() == null
+				&& !hasAggregateFunctions( querySpec ) ) {
 			if ( !querySpec.isDistinct() && removesFetchJoins( querySpec ) ) {
 				// a fetch join never adds results, but an inner fetch
 				// join of a collection removes the results which have

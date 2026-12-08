@@ -4,6 +4,9 @@ import java.time.LocalDate;
 import java.util.List;
 
 import org.hibernate.annotations.Imported;
+import org.hibernate.dialect.DB2Dialect;
+import org.hibernate.dialect.MySQLDialect;
+import org.hibernate.dialect.SpannerDialect;
 import org.hibernate.dialect.SybaseDialect;
 import org.hibernate.engine.spi.SessionImplementor;
 import org.hibernate.query.criteria.HibernateCriteriaBuilder;
@@ -22,9 +25,12 @@ import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.RequiresDialectFeature;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
+import org.hibernate.testing.orm.junit.SkipForDialect;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -352,6 +358,73 @@ public class CountQueryTests {
 					Tuple.class
 			) );
 		} );
+	}
+
+	@ParameterizedTest
+	@ValueSource( strings = {
+			"select max(c.id) from Contact c",
+			"select max(c.id) from Contact c where c.id < 0",
+			"select count(*) from Contact c where c.id < 0",
+			"select coalesce(max(c.id), 0) + 1 from Contact c",
+			"select new list(max(c.id), count(*)) from Contact c"
+	} )
+	@Jira( "https://hibernate.atlassian.net/browse/HHH-21382" )
+	void aggregateResultCounts(String hql, SessionFactoryScope scope) {
+		scope.inTransaction( session -> assertResultCount( session, hql ) );
+	}
+
+	@Test
+	@SkipForDialect(
+			dialectClass = MySQLDialect.class,
+			reason = "MySQL rejects aggregate functions used only in ORDER BY"
+	)
+	@SkipForDialect(
+			dialectClass = SpannerDialect.class,
+			reason = "Spanner rejects aggregate functions used only in ORDER BY"
+	)
+	@SkipForDialect(
+			dialectClass = DB2Dialect.class,
+			matchSubTypes = true,
+			reason = "DB2 rejects aggregate functions used only in ORDER BY"
+	)
+	@Jira( "https://hibernate.atlassian.net/browse/HHH-21382" )
+	void aggregateUsedOnlyInOrderByCounts(SessionFactoryScope scope) {
+		scope.inTransaction( session -> assertResultCount(
+				session,
+				"select 1 from Contact c order by max(c.id)"
+		) );
+	}
+
+	@Test
+	@RequiresDialectFeature( feature = DialectFeatureChecks.SupportsSubqueryInSelect.class )
+	@Jira( "https://hibernate.atlassian.net/browse/HHH-21382" )
+	void scalarSubqueryDoesNotAggregateOuterQuery(SessionFactoryScope scope) {
+		scope.inTransaction( session -> assertResultCount(
+				session,
+				"select (select max(other.id) from Contact other) from Contact c"
+		) );
+	}
+
+	@ParameterizedTest
+	@ValueSource( strings = {
+			"select max(c.id) over () from Contact c",
+			"select max(c.id) over () from Contact c where c.id < 0",
+			"select sum(sum(c.id)) over () from Contact c",
+			"select row_number() over (order by max(c.id)) from Contact c"
+	} )
+	@RequiresDialectFeature( feature = DialectFeatureChecks.SupportsWindowFunctions.class )
+	@Jira( "https://hibernate.atlassian.net/browse/HHH-21382" )
+	void windowResultCounts(String hql, SessionFactoryScope scope) {
+		scope.inTransaction( session -> assertResultCount( session, hql ) );
+	}
+
+	private static void assertResultCount(SessionImplementor session, String hql) {
+		final var query = session.createSelectionQuery( hql, Object[].class );
+		final int size = query.getResultList().size();
+		assertEquals( size, query.getResultCount() );
+		final var criteria = session.getCriteriaBuilder().createQuery( hql, Object[].class );
+		assertEquals( size, session.createQuery( criteria.createCountQuery() ).getSingleResult() );
+		assertEquals( size, session.createQuery( criteria ).getResultList().size() );
 	}
 
 	@BeforeEach

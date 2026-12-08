@@ -56,7 +56,7 @@ public class H2AggregateSupport extends AggregateSupportImpl {
 			case JSON:
 				final String readExpression = aggregateParentReadExpression.isEmpty() ?
 						columnExpression
-						: "(" + aggregateParentReadExpression + ").\"" + columnExpression + "\"";
+						: "(" + aggregateParentReadExpression + ").\"" + StringHelper.unquote( columnExpression ) + "\"";
 				switch ( column.getJdbcMapping().getJdbcType().getDefaultSqlTypeCode() ) {
 					case JSON:
 					case JSON_ARRAY:
@@ -263,11 +263,11 @@ public class H2AggregateSupport extends AggregateSupportImpl {
 			for ( Map.Entry<String, JsonWriteExpression> entry : subExpressions.entrySet() ) {
 				final String column = entry.getKey();
 				final JsonWriteExpression value = entry.getValue();
-				final String subPath = path + ".\"" + column + "\"";
+				final String subPath = path + ".\"" + StringHelper.unquote( column ) + "\"";
 				sb.append( separator );
 				if ( value instanceof AggregateJsonWriteExpression ) {
 					sb.append( '\'' );
-					sb.append( column );
+					sb.append( StringHelper.unquote( column ) );
 					sb.append( "':coalesce(" );
 					value.append( sb, subPath, translator, expression );
 					sb.append( ",json_object())" );
@@ -333,7 +333,7 @@ public class H2AggregateSupport extends AggregateSupportImpl {
 				SqlAstTranslator<?> translator,
 				AggregateColumnWriteExpression expression) {
 			sb.append( '\'' );
-			sb.append( selectableMapping.getSelectableName() );
+			sb.append( StringHelper.unquote( selectableMapping.getSelectableName() ) );
 			sb.append( "':" );
 			sb.append( customWriteExpressionStart );
 			// We use NO_UNTYPED here so that expressions which require type inference are casted explicitly,
@@ -359,7 +359,7 @@ public class H2AggregateSupport extends AggregateSupportImpl {
 				SqlAstTranslator<?> translator,
 				AggregateColumnWriteExpression expression) {
 			sb.append( '\'' );
-			sb.append( selectableMapping.getSelectableName() );
+			sb.append( StringHelper.unquote( selectableMapping.getSelectableName() ) );
 			sb.append( "':" );
 			sb.append( path );
 		}

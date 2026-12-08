@@ -165,10 +165,10 @@ public class MySQLAggregateSupport extends AggregateSupportImpl {
 
 	private String queryExpression(String aggregateParentReadExpression, String columnExpression) {
 		if ( jsonType ) {
-			return "nullif(json_extract(" + aggregateParentReadExpression + ",'$." + columnExpression + "'),cast('null' as json))";
+			return "nullif(json_extract(" + aggregateParentReadExpression + ",'$." + StringHelper.unquote( columnExpression ) + "'),cast('null' as json))";
 		}
 		else {
-			return "nullif(json_extract(" + aggregateParentReadExpression + ",'$." + columnExpression + "'),'null')";
+			return "nullif(json_extract(" + aggregateParentReadExpression + ",'$." + StringHelper.unquote( columnExpression ) + "'),'null')";
 		}
 	}
 
@@ -318,7 +318,7 @@ public class MySQLAggregateSupport extends AggregateSupportImpl {
 				sb.append( ',' );
 				if ( value instanceof AggregateJsonWriteExpression ) {
 					sb.append( "'$." );
-					sb.append( column );
+					sb.append( StringHelper.unquote( column ) );
 					sb.append( "',json_set(coalesce(" );
 					sb.append( subPath );
 					sb.append( ",json_object())" );
@@ -396,7 +396,7 @@ public class MySQLAggregateSupport extends AggregateSupportImpl {
 				SqlAstTranslator<?> translator,
 				AggregateColumnWriteExpression expression) {
 			sb.append( "'$." );
-			sb.append( selectableMapping.getSelectableName() );
+			sb.append( StringHelper.unquote( selectableMapping.getSelectableName() ) );
 			sb.append( "'," );
 			sb.append( customWriteExpressionStart );
 			// We use NO_UNTYPED here so that expressions which require type inference are casted explicitly,

@@ -35,6 +35,7 @@ import org.hibernate.type.descriptor.java.PrimitiveByteArrayJavaType;
 
 import static java.lang.Character.isLetter;
 import static java.lang.Character.isLetterOrDigit;
+import static org.hibernate.internal.util.StringHelper.unquote;
 import static org.hibernate.type.descriptor.jdbc.StructHelper.getSubPart;
 import static org.hibernate.type.descriptor.jdbc.StructHelper.instantiate;
 
@@ -453,7 +454,7 @@ public class XmlHelper {
 						if ( string.charAt( i + 1 ) == '/' ) {
 							// This is a closing tag
 							assert tagName != null;
-							final int selectableMapping = getSelectableMapping( embeddableMappingType, tagName );
+							final int selectableMapping = getSelectableMapping( embeddableMappingType, tagName, options );
 							values[selectableMapping] = fromString(
 									embeddableMappingType,
 									string,
@@ -466,7 +467,7 @@ public class XmlHelper {
 						}
 						else {
 							// Nested tag
-							final int selectableIndex = getSelectableMapping( embeddableMappingType, tagName );
+							final int selectableIndex = getSelectableMapping( embeddableMappingType, tagName, options );
 							final SelectableMapping selectable = embeddableMappingType.getJdbcValueSelectable(
 									selectableIndex
 							);
@@ -759,7 +760,7 @@ public class XmlHelper {
 			final Object attributeValue = attributeValues == null ? null : attributeValues[i];
 			final ValuedModelPart attributeMapping = getSubPart( embeddableMappingType, i );
 			if ( attributeMapping instanceof SelectableMapping selectable ) {
-				final String tagName = selectable.getSelectableName();
+				final String tagName = unquote( selectable.getSelectableName(), options.getDialect() );
 				sb.append( '<' );
 				sb.append( tagName );
 				if ( attributeValue == null ) {
@@ -783,7 +784,9 @@ public class XmlHelper {
 			else if ( attributeMapping instanceof EmbeddedAttributeMapping ) {
 				final EmbeddableMappingType mappingType = (EmbeddableMappingType) attributeMapping.getMappedType();
 				final SelectableMapping aggregateMapping = mappingType.getAggregateMapping();
-				final String tagName = aggregateMapping == null ? null : aggregateMapping.getSelectableName();
+				final String tagName = aggregateMapping == null
+						? null
+						: unquote( aggregateMapping.getSelectableName(), options.getDialect() );
 				if ( tagName != null ) {
 					sb.append( '<' );
 					sb.append( tagName );
@@ -965,8 +968,13 @@ public class XmlHelper {
 
 	private static int getSelectableMapping(
 			EmbeddableMappingType embeddableMappingType,
-			String name) {
-		final int selectableIndex = embeddableMappingType.getSelectableIndex( name );
+			String name,
+			WrapperOptions options) {
+		int selectableIndex = embeddableMappingType.getSelectableIndex( name );
+		if ( selectableIndex == -1 ) {
+			selectableIndex = embeddableMappingType.getSelectableIndex(
+					options.getDialect().getIdentifierSupport().toQuotedIdentifier( name ) );
+		}
 		if ( selectableIndex == -1 ) {
 			throw new IllegalArgumentException(
 					String.format(

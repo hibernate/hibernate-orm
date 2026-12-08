@@ -126,7 +126,7 @@ public class LazyTableGroup extends DelegatingTableGroup {
 	@Override
 	public List<TableGroupJoin> getTableGroupJoins() {
 		if ( tableGroup == null ) {
-			return nestedTableGroupJoins == null ? Collections.emptyList() : nestedTableGroupJoins;
+			return tableGroupJoins == null ? Collections.emptyList() : tableGroupJoins;
 		}
 		else {
 			return tableGroup.getTableGroupJoins();
@@ -136,7 +136,7 @@ public class LazyTableGroup extends DelegatingTableGroup {
 	@Override
 	public List<TableGroupJoin> getNestedTableGroupJoins() {
 		if ( tableGroup == null ) {
-			return tableGroupJoins == null ? Collections.emptyList() : tableGroupJoins;
+			return nestedTableGroupJoins == null ? Collections.emptyList() : nestedTableGroupJoins;
 		}
 		else {
 			return tableGroup.getNestedTableGroupJoins();

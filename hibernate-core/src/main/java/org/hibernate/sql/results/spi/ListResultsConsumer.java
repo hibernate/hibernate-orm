@@ -173,7 +173,10 @@ public class ListResultsConsumer<R> implements ResultsConsumer<List<R>, R> {
 			final int rowIdentifierPosition = jdbcValues.getValuesMapping().getResultRowIdentifierPosition();
 			final int readRows = rowIdentifierPosition < 0
 					? readRows( rowProcessingState, rowReader, isEntityResultType, results )
-					: readResultRows( rowProcessingState, rowReader, isEntityResultType, results );
+					: uniqueSemantic == UniqueSemantic.MERGE && rowReader.hasCollectionInitializers()
+							&& ( !isEntityResultType || rowProcessingState.getQueryOptions().getTupleTransformer() != null )
+							? readMerged( rowProcessingState, rowReader, results )
+							: readResultRows( rowProcessingState, rowReader, isEntityResultType, results );
 			if ( readRows > 1 ) {
 				jdbcValuesSourceProcessingState.registerSubselects();
 			}

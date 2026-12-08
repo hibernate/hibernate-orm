@@ -103,8 +103,8 @@ import static org.hibernate.sql.ast.spi.query.from.SqlAstJoinType.*;
  * so the derived table has a row for each element of the collection. The fetch
  * join outside then produces every element once for each of those rows, and
  * the row number lets a collection take its elements from just one of them.
- * For entity results, this also applies without pagination when ordinary joins
- * repeat a bag's owner. The supplied collection fetches have already been
+ * This also applies without pagination when ordinary joins repeat a bag's
+ * owner or when fetched rows must be merged into a tuple or constructor result. The supplied collection fetches have already been
  * resolved from the query, graph, profiles, and mapping defaults.
  *
  * @author Gavin King
@@ -112,6 +112,7 @@ import static org.hibernate.sql.ast.spi.query.from.SqlAstJoinType.*;
 public class CollectionFetchPaginationQueryTransformer implements QueryTransformer {
 	private final boolean groupRowsByOwnerForScroll;
 	private final boolean numberQueryRows;
+	private final boolean incrementalResults;
 	private final Set<TableGroup> collectionFetches;
 
 	public CollectionFetchPaginationQueryTransformer(boolean groupRowsByOwnerForScroll) {
@@ -129,14 +130,32 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 		this( groupRowsByOwnerForScroll, collectionFetches != null, collectionFetches );
 	}
 
+	public CollectionFetchPaginationQueryTransformer(
+			boolean groupRowsByOwnerForScroll,
+			Set<TableGroup> collectionFetches,
+			boolean incrementalResults
+	) {
+		this( groupRowsByOwnerForScroll, true, collectionFetches, incrementalResults );
+	}
+
 	private CollectionFetchPaginationQueryTransformer(
 			boolean groupRowsByOwnerForScroll,
 			boolean numberQueryRows,
 			@Nullable Set<TableGroup> collectionFetches
 	) {
+		this( groupRowsByOwnerForScroll, numberQueryRows, collectionFetches, true );
+	}
+
+	private CollectionFetchPaginationQueryTransformer(
+			boolean groupRowsByOwnerForScroll,
+			boolean numberQueryRows,
+			@Nullable Set<TableGroup> collectionFetches,
+			boolean incrementalResults
+	) {
 		this.groupRowsByOwnerForScroll = groupRowsByOwnerForScroll;
 		this.numberQueryRows = numberQueryRows;
 		this.collectionFetches = collectionFetches;
+		this.incrementalResults = incrementalResults;
 	}
 
 	/**
@@ -658,7 +677,7 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 		return new NumberedQuery( inner, new ColumnReference( primaryAlias, columnName, false, null, type ) );
 	}
 
-	private static void addResultRowIdentifierSelection(
+	private void addResultRowIdentifierSelection(
 			QuerySpec outer, int valuesArrayPosition, ColumnReference resultRowIdentifier) {
 		int jdbcPosition = 1;
 		for ( var selection : outer.getSelectClause().getSqlSelections() ) {
@@ -667,8 +686,12 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 			}
 		}
 		outer.getSelectClause().addSqlSelection( new ResultRowIdentifierSelection(
-				jdbcPosition, valuesArrayPosition, resultRowIdentifier,
-				(BasicType<?>) resultRowIdentifier.getJdbcMapping() ) );
+				jdbcPosition,
+				valuesArrayPosition,
+				resultRowIdentifier,
+				(BasicType<?>) resultRowIdentifier.getJdbcMapping(),
+				incrementalResults
+		) );
 	}
 
 	private List<MovedJoin> collectMovedJoins(TableGroup primaryRoot) {

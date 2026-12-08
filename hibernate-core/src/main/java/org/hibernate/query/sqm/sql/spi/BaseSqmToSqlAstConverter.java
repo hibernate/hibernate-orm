@@ -517,7 +517,7 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 	private boolean containsCollectionFetches;
 	private final Set<TableGroup> rowPreservingCollectionFetches = new HashSet<>();
 	private final Set<TableGroup> collectionFetches = new HashSet<>();
-	private final boolean separateCollectionFetches;
+	private final boolean normalizeCollectionFetches;
 	private final boolean preserveQueryRows;
 	private final boolean entityResult;
 	private final boolean rootIdentifiesQueryRows;
@@ -585,8 +585,7 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 
 		if ( statement instanceof SqmSelectStatement<?> selectStatement ) {
 			entityResult = isEntityResult( selectStatement, request );
-			separateCollectionFetches = entityResult
-					&& selectStatement.getQueryPart() instanceof SqmQuerySpec<?> spec
+			normalizeCollectionFetches = selectStatement.getQueryPart() instanceof SqmQuerySpec<?> spec
 					&& !spec.referencesCollectionFetches()
 					&& ( !spec.containsCollectionFetches() || !ordersByPluralFetchBeforeOwner( spec ) )
 					&& canNumberQueryRows( creationContext.getSessionFactory() );
@@ -628,7 +627,7 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 			this.domainResults = null;
 			preserveQueryRows = false;
 			entityResult = false;
-			separateCollectionFetches = false;
+			normalizeCollectionFetches = false;
 			rootIdentifiesQueryRows = false;
 			this.entityGraphTraversalState = null;
 		}
@@ -655,13 +654,26 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 		return request.loadQueryInfluencers().hasEnabledFetchProfiles()
 				&& !selectStatement.containsCollectionFetches()
 				&& canNumberQueryRows( creationContext.getSessionFactory() )
-				&& !entityResult;
+				&& !hasEntityResultType( selectStatement, request );
 	}
 
 	private boolean isEntityResult(
 			SqmSelectStatement<?> selectStatement,
 			SqmTranslationRequest<?> request
 	) {
+		final var selections = selectStatement.getQueryPart().getFirstQuerySpec().getSelectClause().getSelections();
+		return selections.size() == 1
+				&& selections.get( 0 ).getSelectableNode() instanceof SqmPath<?>
+				&& hasEntityResultType( selectStatement, request );
+	}
+
+	private boolean hasEntityResultType(
+			SqmSelectStatement<?> selectStatement,
+			SqmTranslationRequest<?> request
+	) {
+		// A constructor may return a mapped Java class without selecting an entity.
+		// Keep the old profile policy based on Java types, while entity execution
+		// additionally requires an entity-valued path in the selection list.
 		final var selections = selectStatement.getQueryPart().getFirstQuerySpec().getSelectClause().getSelections();
 		final var selectedType = selections.size() == 1
 				? selections.get( 0 ).getSelectableNode().getJavaTypeIfKnown()
@@ -2228,9 +2240,13 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 			if ( canPushPaginationDown( sqmQueryPart, sqlQueryPart.getFirstQuerySpec() ) ) {
 				applyPushedDownOffsetAndFetch( sqmQueryPart, sqlQueryPart );
 			}
+			// Numbering identifies the rows before fetching. It does not by itself
+			// make a tuple or constructor projection eligible for incremental execution.
+			final boolean incrementalResults = preserveQueryRows && !rowPreservingCollectionFetches.isEmpty();
 			registerQueryTransformer( new CollectionFetchPaginationQueryTransformer(
-					queryOptions.isScrollExecution(),
-					numberedFetches
+					queryOptions.isScrollExecution() && incrementalResults,
+					numberedFetches,
+					incrementalResults
 			) );
 		}
 		else if ( sqlQueryPart.isRoot() && queryOptions.isLimitInMemoryEnabled() == TRUE ) {
@@ -2335,23 +2351,21 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 	}
 
 	private Set<TableGroup> collectionFetchesToNumber(QuerySpec sqlQuerySpec) {
-		if ( separateCollectionFetches && !collectionFetches.isEmpty() ) {
+		if ( normalizeCollectionFetches && !collectionFetches.isEmpty() ) {
 			final var select = (SqmSelectStatement<?>) statement;
-			// Incremental entity execution completes collections before advancing to
-			// another result. When each root occurs once, this already prevents a
-			// shared association from accumulating elements from multiple roots.
 			final boolean rootIdentifiesFetch = select.producesOneResultPerRoot()
-					&& ( queryOptions.isScrollExecution() || isEveryCollectionFetchedOnRoot( sqlQuerySpec, collectionFetches ) );
+					&& isEveryCollectionFetchedOnRoot( sqlQuerySpec, collectionFetches );
 			if ( !rootIdentifiesFetch
-					&& collectionFetches.stream().anyMatch( group -> isBag(
-							((PluralAttributeMapping) group.getModelPart()).getMappedType()
-									.getCollectionSemantics().getCollectionClassification()
-					) ) ) {
+					&& ( !entityResult && !select.mergesRepeatedEntities()
+							|| collectionFetches.stream().anyMatch( group -> isBag(
+									((PluralAttributeMapping) group.getModelPart()).getMappedType()
+											.getCollectionSemantics().getCollectionClassification()
+							) ) ) ) {
 				return collectionFetches;
 			}
 		}
-		// This is the existing policy for tuple and constructor results. Entity
-		// fetch normalization must not extend it to additional result shapes.
+		// Retain the existing fetch-profile handling when the query cannot use
+		// the common normalization, for example when it references fetched elements.
 		if ( preserveQueryRows && !rowPreservingCollectionFetches.isEmpty()
 				&& !( rootIdentifiesQueryRows && isEveryCollectionFetchedOnRoot( sqlQuerySpec, rowPreservingCollectionFetches ) ) ) {
 			return rowPreservingCollectionFetches;
@@ -2443,31 +2457,6 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 			// whole query, and never to an operand of a set operation.
 			return false;
 		}
-	}
-
-	/**
-	 * Whether a collection fetched by an entity graph or fetch profile needs a
-	 * join of its own, even though the given query already joins the collection.
-	 * The join of the query determines which rows the query has, and so it stays
-	 * in the derived table which paginates those rows, whereas a join which
-	 * fetches the collection must be applied to the rows of the page. The rows
-	 * of the derived table are then numbered, since the query has a row for each
-	 * element of the collection, and every one of them would fetch it again.
-	 * Without any way to number the rows, a bag would hold each element once for
-	 * each row, and so the join of the query fetches it, and the caller paginates
-	 * the query in memory.
-	 */
-	private boolean isCollectionFetchedOutsidePagination(
-			@Nonnull TableGroupJoinProducer joinProducer,
-			@Nullable SqmQueryPart<?> sqmQueryPart) {
-		return joinProducer instanceof PluralAttributeMapping pluralAttributeMapping
-			&& sqmQueryPart instanceof SqmQuerySpec<?>
-			&& statement instanceof SqmSelectStatement<?> selectStatement
-			&& selectStatement.getQueryPart() == sqmQueryPart
-			&& isPaginatedInDerivedTable( sqmQueryPart, true )
-			&& ( canNumberQueryRows( creationContext.getSessionFactory() )
-					|| !isBag( pluralAttributeMapping.getMappedType().getCollectionSemantics()
-							.getCollectionClassification() ) );
 	}
 
 	private boolean canPushPaginationDown(
@@ -9725,19 +9714,12 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 				plan.path(),
 				path -> {
 					final var owner = index.getTableGroup( fetchParent.getNavigablePath() );
-					final var compatible = owner.findCompatibleJoinedGroup(
-							producer,
-							producer.getDefaultSqlAstJoinType( owner )
-					);
-					if ( compatible != null && canReuseFetchJoin( plan, producer, compatible ) ) {
+					final var compatible = findFetchJoin( owner, producer );
+					if ( compatible != null ) {
 						if ( producer instanceof PluralAttributeMapping collection ) {
 							applyCollectionOrdering( compatible, collection );
 						}
 						return compatible;
-					}
-					if ( !entityResult && compatible != null && producer instanceof PluralAttributeMapping ) {
-						// Preserve the existing numbering policy for non-entity results.
-						fetchesJoinedCollection = true;
 					}
 					final var join = createFetchJoin( path, owner, producer, plan.alias(), null, false );
 					owner.addTableGroupJoin( join );
@@ -9750,18 +9732,19 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 		return group;
 	}
 
-	private boolean canReuseFetchJoin(
-			FetchPlan plan,
-			TableGroupJoinProducer producer,
-			TableGroup candidate
-	) {
-		final var queryPart = getCurrentSqmQueryPart();
-		// Reusing a fetch join does not mix fetching with an ordinary query join.
-		// In particular, a graph must not duplicate a fetch already in the query.
-		return candidate.isFetched()
-				|| !( ( plan.preserveQueryRows() || separateCollectionFetches ) && producer instanceof PluralAttributeMapping )
-						&& ( queryPart == null || !queryPart.getFirstQuerySpec().whereClauseContains( candidate.getNavigablePath(), this ) )
-						&& !isCollectionFetchedOutsidePagination( producer, queryPart );
+	private TableGroup findFetchJoin(TableGroup owner, TableGroupJoinProducer producer) {
+		final var requestedType = producer.getDefaultSqlAstJoinType( owner );
+		for ( var join : owner.getTableGroupJoins() ) {
+			final var group = join.getJoinedGroup();
+			// Ordinary joins define query rows and restrictions. Only a fetch of
+			// this association can satisfy another request to initialize it.
+			if ( group.isFetched() && group.getModelPart() == producer
+					&& ( join.getJoinType() == requestedType
+							|| requestedType == SqlAstJoinType.LEFT && join.getJoinType() == SqlAstJoinType.INNER ) ) {
+				return group;
+			}
+		}
+		return null;
 	}
 
 	private TableGroupJoin createFetchJoin(
@@ -9797,7 +9780,7 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 	) {
 		containsCollectionFetches = true;
 		collectionFetches.add( group );
-		if ( entityResult && !fetchesJoinedCollection ) {
+		if ( !fetchesJoinedCollection ) {
 			final var owner = getFromClauseIndex().getTableGroup( fetchParent.getNavigablePath() );
 			// A separate ordinary join repeats the fetched collection for every query row.
 			// Detect it in the SQL AST for HQL, Criteria, graphs, and profiles alike.

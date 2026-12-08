@@ -120,21 +120,17 @@ final class CollectionFetchScrollValidator {
 		final var spec = (QuerySpec) statement.getQueryPart();
 		// This transformation groups collection rows by the original result row,
 		// preserving tuple values and duplicate results independently of entity keys.
-		final boolean numbered =
+		final boolean incrementalNumberedResults =
 				spec.getSelectClause().getSqlSelections().stream()
-						.anyMatch( selection -> selection instanceof ResultRowIdentifierSelection );
+						.anyMatch( selection -> selection instanceof ResultRowIdentifierSelection identifier
+								&& identifier.supportsIncrementalResults() );
 		if ( results.size() != 1 || !(results.get( 0 ) instanceof EntityResult<?> entity) ) {
-			return numbered;
+			return incrementalNumberedResults;
 		}
 		final var resultType = executionContext.getResultType();
 		if ( options.getTupleTransformer() != null
 				|| resultType != null && !resultType.isAssignableFrom( entity.getResultJavaType().getJavaTypeClass() ) ) {
-			return numbered;
-		}
-		if ( numbered ) {
-			// A list of entities holds an entity just once, even when the rows of
-			// the query repeat it, and the row numbers do not group those rows.
-			return false;
+			return incrementalNumberedResults;
 		}
 		final var group = translation.getFromClauseAccess().findTableGroup( entity.getNavigablePath() );
 		if ( group == null ) {
@@ -182,18 +178,25 @@ final class CollectionFetchScrollValidator {
 				final var reference = derived.getPrimaryTableReference();
 				final var queryPart = reference.getQueryPart();
 				if ( queryPart instanceof QuerySpec inner ) {
+					// Native rownum and DISTINCT may introduce more than one derived
+					// table. Follow the selected entity's columns through every layer.
+					inner.getFromClause().getRoots().forEach( this::collectProjectedColumns );
 					final var selections = inner.getSelectClause().getSqlSelections();
 					final var names = reference.getColumnNames();
 					for ( int i = 0; i < selections.size(); i++ ) {
 						final var column = plainColumn( selections.get( i ).getExpression() );
 						if ( column != null ) {
-							projectedColumns.put( key( column ), new ColumnReference(
+							final var projected = new ColumnReference(
 									reference.getIdentificationVariable(),
 									names.get( i ),
 									false,
 									null,
 									column.getJdbcMapping()
-							) );
+							);
+							final var columnKey = key( column );
+							projectedColumns.replaceAll( (original, current) ->
+									key( current ).equals( columnKey ) ? projected : current );
+							projectedColumns.put( columnKey, projected );
 						}
 					}
 				}

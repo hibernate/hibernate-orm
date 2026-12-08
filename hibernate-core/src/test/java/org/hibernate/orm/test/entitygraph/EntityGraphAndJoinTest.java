@@ -7,6 +7,7 @@ import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -39,6 +40,7 @@ import static org.hibernate.jpa.SpecHints.HINT_SPEC_FETCH_GRAPH;
 @SessionFactory( useCollectingStatementInspector = true )
 @Jira( "https://hibernate.atlassian.net/browse/HHH-17629" )
 @Jira( "https://hibernate.atlassian.net/browse/HHH-18378" )
+@Jira("https://hibernate.atlassian.net/browse/HHH-20911")
 public class EntityGraphAndJoinTest {
 	@BeforeAll
 	public void setUp(SessionFactoryScope scope) {
@@ -50,6 +52,29 @@ public class EntityGraphAndJoinTest {
 			session.persist( new Person( "Marco", a1 ) );
 			session.persist( new Person( "Andrea", a2 ) );
 		} );
+	}
+
+	@AfterAll
+	void dropData(SessionFactoryScope scope) {
+		scope.dropData();
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20911")
+	void graphReusesExplicitFetchJoin(SessionFactoryScope scope) {
+		for ( var join : List.of( "join fetch", "left join fetch" ) ) {
+			scope.inTransaction( session -> {
+				final var inspector = scope.getCollectingStatementInspector();
+				inspector.clear();
+				final var people = session.createQuery( "select p from Person p " + join + " p.address", Person.class )
+						.setHint( HINT_SPEC_FETCH_GRAPH, session.getEntityGraph( "test-graph" ) )
+						.getResultList();
+				assertThat( people ).hasSize( 2 );
+				assertThat( people ).extracting( person -> person.getAddress().getId() ).containsExactlyInAnyOrder( 1L, 2L );
+				inspector.assertExecutedCount( 1 );
+				inspector.assertNumberOfOccurrenceInQuery( 0, "join", 1 );
+			} );
+		}
 	}
 
 	@Test
@@ -111,7 +136,9 @@ public class EntityGraphAndJoinTest {
 			// No order by, there is no guarantee of the data order.
 			assertThat( resultList.stream().map( p -> p.getAddress().getId() ) ).containsExactlyInAnyOrder( 1L, 2L );
 			inspector.assertExecutedCount( 1 );
-			inspector.assertNumberOfOccurrenceInQuery( 0, "join", where ? 2 : 1 );
+			// Fetching uses its own join. An unused ordinary left join may be
+			// omitted, but an inner join or a restricted join still defines query rows.
+			inspector.assertNumberOfOccurrenceInQuery( 0, "join", leftJoin && !where ? 1 : 2 );
 		} );
 	}
 

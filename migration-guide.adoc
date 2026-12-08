@@ -169,6 +169,19 @@ It preserves list ordering, duplicate handling, and pagination, but loads the en
 
 The Javadoc for `SelectionQuery.getResultStream()` specifies which queries with join fetched collections can be processed incrementally without this materialization fallback.
 
+[[collection-fetch-planning]]
+=== Entity graphs and query fetch joins
+
+Entity graphs and HQL or Criteria fetch joins now share collection fetch planning.
+An existing fetch join is reused when a graph fetches the same association.
+An ordinary query join is kept separate from fetching, since its restrictions and row multiplicity belong to the query.
+This may add joins to SQL previously generated for an entity graph, including for queries without pagination.
+
+Where SQL row numbering is supported, it prevents repeated query rows from multiplying fetched bag elements and prevents fetching from multiplying tuple or constructor results.
+For example, `select p, p.id from Parent p join p.children c` with a graph fetching `children` and the same query with an additional `left join fetch p.children` preserve the same query rows and collection contents.
+Duplicate values actually stored in a bag are retained.
+The existing rules for merging repeated selected entities and for incremental scrolling still apply; row numbering alone does not make additional tuple or constructor projections eligible for streaming.
+
 [[timezone-storage-property-access]]
 === Timezone column storage with property access
 

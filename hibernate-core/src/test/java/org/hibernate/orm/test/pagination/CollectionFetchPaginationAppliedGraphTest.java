@@ -30,6 +30,7 @@ import org.hibernate.dialect.function.spi.WindowFunctionSupport;
 import org.hibernate.dialect.sql.ast.spi.SubquerySupport;
 import org.hibernate.graph.GraphSemantic;
 import org.hibernate.graph.RootGraph;
+import org.hibernate.internal.scrollable.ListScrollableResults;
 import org.hibernate.jpa.HibernateHints;
 import org.hibernate.query.SelectionQuery;
 
@@ -498,19 +499,211 @@ class CollectionFetchPaginationAppliedGraphTest {
 		}
 	}
 
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20911")
+	@RequiresDialectFeature(feature = PaginatesNumberedRows.class)
+	void tuplesPreserveQueryRowsWithEitherFetchSource(SessionFactoryScope scope) {
+		for ( var fetching : List.of( Fetching.GRAPH, Fetching.LOAD_GRAPH, Fetching.EXPLICIT ) ) {
+			for ( int first : new int[] { 0, 1 } ) {
+				for ( boolean scroll : List.of( false, true ) ) {
+					scope.inTransaction( session -> {
+						final var query = fetching.query(
+								session,
+								"select p, p.id from Parent p join p.children c",
+								"",
+								Object[].class
+						);
+						if ( first > 0 ) {
+							query.setFirstResult( first ).setMaxResults( 3 );
+						}
+						final List<Object[]> rows;
+						if ( scroll ) {
+							rows = new ArrayList<>();
+							try ( var results = query.scroll( ScrollMode.FORWARD_ONLY ) ) {
+								assertThat( results ).isInstanceOf( ListScrollableResults.class );
+								while ( results.next() ) {
+									rows.add( results.get() );
+								}
+							}
+						}
+						else {
+							rows = query.getResultList();
+						}
+						final var expected = first == 0 ? ROW_PARENT_IDS : List.of( 1, 2, 2 );
+						assertThat( rows ).extracting( row -> (Integer) row[1] ).containsExactlyElementsOf( expected );
+						assertParents( fetching.name(), rows.stream().map( row -> (Parent) row[0] ).toList(), expected );
+					} );
+				}
+			}
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20911")
+	@RequiresDialectFeature(feature = PaginatesNumberedRows.class)
+	void joinedEntityFetchingRemainsIncremental(SessionFactoryScope scope) {
+		for ( var fetching : Fetching.values() ) {
+			for ( var ordering : List.of( "p.id", "abs(p.id)" ) ) {
+				scope.inTransaction( session -> {
+					final var query = fetching.query(
+							session,
+							"select p from Child c join c.parent p",
+							"",
+							Parent.class,
+							ordering
+					);
+					final var ids = new ArrayList<Integer>();
+					try ( var rows = query.scroll( ScrollMode.SCROLL_INSENSITIVE ) ) {
+						assertThat( rows ).isNotInstanceOf( ListScrollableResults.class );
+						while ( rows.next() ) {
+							final var parent = rows.get();
+							assertParents( fetching.name(), List.of( parent ), List.of( parent.id ) );
+							ids.add( parent.id );
+						}
+						assertThat( ids ).containsExactlyElementsOf( PARENT_IDS );
+						assertThat( rows.previous() ).isTrue();
+						assertThat( rows.get().id ).isEqualTo( 4 );
+						assertThat( rows.previous() ).isTrue();
+						assertThat( rows.get().id ).isEqualTo( 3 );
+					}
+				} );
+			}
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20911")
+	@RequiresDialectFeature(feature = PaginatesNumberedRows.class)
+	void entityConstructorRemainsAProjection(SessionFactoryScope scope) {
+		for ( var fetching : Fetching.values() ) {
+			scope.inTransaction( session -> {
+				final var query = fetching.query(
+						session,
+						"select new " + Parent.class.getName() + "(p) from Parent p join p.children c",
+						""
+				);
+				final var parents = new ArrayList<Parent>();
+				try ( var rows = query.scroll( ScrollMode.FORWARD_ONLY ) ) {
+					assertThat( rows ).isInstanceOf( ListScrollableResults.class );
+					while ( rows.next() ) {
+						parents.add( rows.get() );
+					}
+				}
+				assertParents( fetching.name(), parents, ROW_PARENT_IDS );
+				assertThat( parents.get( 0 ) ).isNotSameAs( parents.get( 1 ) );
+			} );
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20911")
+	@RequiresDialectFeature(feature = PaginatesNumberedRows.class)
+	void restrictedInnerJoinDoesNotRestrictFetching(SessionFactoryScope scope) {
+		for ( var fetching : Fetching.values() ) {
+			assertResults(
+					scope,
+					fetching.name(),
+					session -> fetching.query( session, "select p from Parent p join p.children c on c.id = p.id * 10 + 1", "" ),
+					PARENT_IDS
+			);
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20911")
+	@RequiresDialectFeature(feature = PaginatesNumberedRows.class)
+	void tuplesOfRepeatedJoinedEntitiesStillMerge(SessionFactoryScope scope) {
+		for ( var fetching : List.of( Fetching.GRAPH, Fetching.LOAD_GRAPH, Fetching.EXPLICIT ) ) {
+			scope.inTransaction( session -> {
+				final var rows = fetching.query(
+						session,
+						"select p, p.id from Child c join c.parent p",
+						"",
+						Object[].class
+				).getResultList();
+				assertThat( rows ).extracting( row -> (Integer) row[1] ).containsExactlyElementsOf( PARENT_IDS );
+				assertParents( fetching.name(), rows.stream().map( row -> (Parent) row[0] ).toList(), PARENT_IDS );
+			} );
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20911")
+	@RequiresDialectFeature(feature = PaginatesNumberedRows.class)
+	void tupleGraphReusesQueryFetch(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var inspector = scope.getCollectingStatementInspector();
+			inspector.clear();
+			final var rows = session.createSelectionQuery(
+					"select p, p.id from Parent p join p.children c left join fetch p.children order by p.id",
+					Object[].class
+			).setHint( GraphSemantic.FETCH.getJakartaHintName(), children( session ) ).getResultList();
+			assertParents( "graph and query fetch", rows.stream().map( row -> (Parent) row[0] ).toList(), ROW_PARENT_IDS );
+			assertThat( inspector.getSqlQueries() ).hasSize( 1 );
+			// One ordinary join and one fetch join, shared by the graph and query.
+			assertThat( inspector.getSqlQueries().get( 0 ).split( "graph_child", -1 ) ).hasSize( 3 );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20911")
+	@RequiresDialectFeature(feature = PaginatesNumberedRows.class)
+	void tupleFetchingPreservesRepeatedBagElements(SessionFactoryScope scope) {
+		for ( boolean applyGraph : List.of( false, true ) ) {
+			scope.inTransaction( session -> {
+				final var query = session.createSelectionQuery(
+						"select p, p.id from Parent p join p.tags t"
+								+ ( applyGraph ? "" : " left join fetch p.tags" ) + " order by p.id",
+						Object[].class
+				);
+				if ( applyGraph ) {
+					final var graph = session.createEntityGraph( Parent.class );
+					graph.addAttributeNodes( "tags" );
+					query.setHint( GraphSemantic.FETCH.getJakartaHintName(), graph );
+				}
+				final var rows = query.getResultList();
+				assertThat( rows ).extracting( row -> (Integer) row[1] ).containsExactlyElementsOf( ROW_PARENT_IDS );
+				assertThat( rows ).allSatisfy( row -> {
+					final var parent = (Parent) row[0];
+					assertThat( Hibernate.isInitialized( parent.tags ) ).isTrue();
+					assertThat( parent.tags ).containsExactly( "tag", "tag" );
+				} );
+			} );
+		}
+	}
+
 	enum Fetching {
 		GRAPH, LOAD_GRAPH, PROFILE, EXPLICIT;
 
 		SelectionQuery<Parent> query(Session session, String from, String where) {
+			return query( session, from, where, Parent.class );
+		}
+
+		<R> SelectionQuery<R> query(
+				Session session,
+				String from,
+				String where,
+				Class<R> resultType
+		) {
+			return query( session, from, where, resultType, "p.id" );
+		}
+
+		<R> SelectionQuery<R> query(
+				Session session,
+				String from,
+				String where,
+				Class<R> resultType,
+				String ordering
+		) {
 			if ( this == PROFILE ) {
 				session.enableFetchProfile( "parent-children" );
 			}
 			final var query = session.createSelectionQuery(
-					from + ( this == EXPLICIT ? " left join fetch p.children" : "" ) + where + " order by p.id",
-					Parent.class
+					from + ( this == EXPLICIT ? " left join fetch p.children" : "" ) + where + " order by " + ordering,
+					resultType
 			);
 			if ( this == GRAPH || this == LOAD_GRAPH ) {
-				query.setEntityGraph( children( session ), this == GRAPH ? GraphSemantic.FETCH : GraphSemantic.LOAD );
+				query.setHint( ( this == GRAPH ? GraphSemantic.FETCH : GraphSemantic.LOAD ).getJakartaHintName(), children( session ) );
 			}
 			return query;
 		}
@@ -597,6 +790,15 @@ class CollectionFetchPaginationAppliedGraphTest {
 			fetchOverrides = @FetchOverride(entity = Parent.class, association = "children", mode = FetchMode.JOIN)
 	)
 	static class Parent {
+		Parent() {
+		}
+
+		public Parent(Parent source) {
+			id = source.id;
+			nextId = source.nextId;
+			children = source.children;
+		}
+
 		@Id
 		Integer id;
 		@Formula("id + 1")

@@ -4,6 +4,7 @@ import java.util.Objects;
 
 import org.hibernate.HibernateException;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
+import org.hibernate.sql.results.graph.entity.EntityResult;
 import org.hibernate.sql.results.jdbc.spi.RowProcessingState;
 import org.hibernate.sql.results.jdbc.spi.JdbcValues;
 import org.hibernate.sql.results.jdbc.spi.JdbcValuesSourceProcessingOptions;
@@ -40,8 +41,17 @@ public class FetchingScrollableResultsImpl<R> extends AbstractScrollableResults<
 				persistenceContext
 		);
 
-		rowIdentifierPosition = jdbcValues.getValuesMapping().getResultRowIdentifierPosition();
+		final var mapping = jdbcValues.getValuesMapping();
+		final var results = mapping.getDomainResults();
 		final var queryOptions = jdbcValuesSourceProcessingState.getQueryOptions();
+		final var resultType = rowReader.getDomainResultResultJavaType();
+		// Entity results group by the selected entity, even when a row number
+		// keeps repeated query rows from contributing the same collection twice.
+		final boolean entityResult = results.size() == 1
+				&& results.get( 0 ) instanceof EntityResult<?> entity
+				&& queryOptions.getTupleTransformer() == null
+				&& ( resultType == null || resultType.isAssignableFrom( entity.getResultJavaType().getJavaTypeClass() ) );
+		rowIdentifierPosition = entityResult ? -1 : mapping.getResultRowIdentifierPosition();
 		maxPosition =
 				queryOptions.isLimitInMemoryEnabled() == Boolean.TRUE
 						? null

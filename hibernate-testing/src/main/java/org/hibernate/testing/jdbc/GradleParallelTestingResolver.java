@@ -11,6 +11,7 @@ import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
 import java.nio.channels.OverlappingFileLockException;
 import java.util.Map;
+import java.util.Locale;
 import java.util.Properties;
 
 /**
@@ -162,7 +163,7 @@ public class GradleParallelTestingResolver {
 		// sequence file will be stored within the target sub-folder of gradle modules with parallel tests enabled
 		// we use the parent process handle because Gradle forks JVMs
 		final File sequenceFile = new File( new File( System.getProperty( "user.dir" ), "target" ),
-				String.format( "%d.sequence", ProcessHandle.current().parent().get().pid() ) );
+				String.format( Locale.ROOT, "%d.sequence", ProcessHandle.current().parent().get().pid() ) );
 
 		// we'll rely on file system locks
 		try (RandomAccessFile file = new RandomAccessFile( sequenceFile, "rws" )) {

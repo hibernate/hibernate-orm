@@ -19,6 +19,7 @@ import org.hibernate.testing.envers.junit.EnversTest;
 import org.hibernate.testing.orm.junit.BeforeClassTemplate;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.DomainModelScope;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
@@ -48,6 +49,9 @@ import static org.junit.jupiter.api.Assertions.fail;
 public class DefaultTrackingEntitiesTest {
 	private Integer steId = null;
 	private Integer siteId = null;
+	protected Number addedRevision;
+	private Number modifiedRevision;
+	private Number deletedRevision;
 
 	@BeforeClassTemplate
 	public void initData(SessionFactoryScope scope) {
@@ -75,6 +79,12 @@ public class DefaultTrackingEntitiesTest {
 			em.remove( ste );
 			em.remove( site );
 			em.getTransaction().commit();
+
+			var revisions = AuditReaderFactory.get( em ).getRevisions( StrIntTestEntity.class, siteId );
+			assertEquals( 3, revisions.size() );
+			addedRevision = revisions.get( 0 );
+			modifiedRevision = revisions.get( 1 );
+			deletedRevision = revisions.get( 2 );
 		} );
 	}
 
@@ -92,13 +102,14 @@ public class DefaultTrackingEntitiesTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21087")
 	public void testTrackAddedEntities(SessionFactoryScope scope) {
 		StrTestEntity ste = new StrTestEntity( "x", steId );
 		StrIntTestEntity site = new StrIntTestEntity( "y", 1, siteId );
 
 		scope.inSession( em -> {
 			assertTrue( TestTools.checkCollection(
-					getCrossTypeRevisionChangesReader( em ).findEntities( 1 ),
+					getCrossTypeRevisionChangesReader( em ).findEntities( addedRevision ),
 					ste,
 					site
 			) );
@@ -106,25 +117,27 @@ public class DefaultTrackingEntitiesTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21087")
 	public void testTrackModifiedEntities(SessionFactoryScope scope) {
 		StrIntTestEntity site = new StrIntTestEntity( "y", 2, siteId );
 
 		scope.inSession( em -> {
 			assertTrue( TestTools.checkCollection(
-					getCrossTypeRevisionChangesReader( em ).findEntities( 2 ),
+					getCrossTypeRevisionChangesReader( em ).findEntities( modifiedRevision ),
 					site
 			) );
 		} );
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21087")
 	public void testTrackDeletedEntities(SessionFactoryScope scope) {
 		StrTestEntity ste = new StrTestEntity( null, steId );
 		StrIntTestEntity site = new StrIntTestEntity( null, null, siteId );
 
 		scope.inSession( em -> {
 			assertTrue( TestTools.checkCollection(
-					getCrossTypeRevisionChangesReader( em ).findEntities( 3 ),
+					getCrossTypeRevisionChangesReader( em ).findEntities( deletedRevision ),
 					site,
 					ste
 			) );
@@ -132,20 +145,22 @@ public class DefaultTrackingEntitiesTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21087")
 	public void testFindChangesInInvalidRevision(SessionFactoryScope scope) {
 		scope.inSession( em -> {
-			assertTrue( getCrossTypeRevisionChangesReader( em ).findEntities( 4 ).isEmpty() );
+			assertTrue( getCrossTypeRevisionChangesReader( em ).findEntities( deletedRevision.intValue() + 1 ).isEmpty() );
 		} );
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21087")
 	public void testTrackAddedEntitiesGroupByRevisionType(SessionFactoryScope scope) {
 		StrTestEntity ste = new StrTestEntity( "x", steId );
 		StrIntTestEntity site = new StrIntTestEntity( "y", 1, siteId );
 
 		scope.inSession( em -> {
 			Map<RevisionType, List<Object>> result = getCrossTypeRevisionChangesReader( em )
-					.findEntitiesGroupByRevisionType( 1 );
+					.findEntitiesGroupByRevisionType( addedRevision );
 			assertTrue( TestTools.checkCollection( result.get( RevisionType.ADD ), site, ste ) );
 			assertTrue( TestTools.checkCollection( result.get( RevisionType.MOD ) ) );
 			assertTrue( TestTools.checkCollection( result.get( RevisionType.DEL ) ) );
@@ -153,12 +168,13 @@ public class DefaultTrackingEntitiesTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21087")
 	public void testTrackModifiedEntitiesGroupByRevisionType(SessionFactoryScope scope) {
 		StrIntTestEntity site = new StrIntTestEntity( "y", 2, siteId );
 
 		scope.inSession( em -> {
 			Map<RevisionType, List<Object>> result = getCrossTypeRevisionChangesReader( em )
-					.findEntitiesGroupByRevisionType( 2 );
+					.findEntitiesGroupByRevisionType( modifiedRevision );
 			assertTrue( TestTools.checkCollection( result.get( RevisionType.ADD ) ) );
 			assertTrue( TestTools.checkCollection( result.get( RevisionType.MOD ), site ) );
 			assertTrue( TestTools.checkCollection( result.get( RevisionType.DEL ) ) );
@@ -166,13 +182,14 @@ public class DefaultTrackingEntitiesTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21087")
 	public void testTrackDeletedEntitiesGroupByRevisionType(SessionFactoryScope scope) {
 		StrTestEntity ste = new StrTestEntity( null, steId );
 		StrIntTestEntity site = new StrIntTestEntity( null, null, siteId );
 
 		scope.inSession( em -> {
 			Map<RevisionType, List<Object>> result = getCrossTypeRevisionChangesReader( em )
-					.findEntitiesGroupByRevisionType( 3 );
+					.findEntitiesGroupByRevisionType( deletedRevision );
 			assertTrue( TestTools.checkCollection( result.get( RevisionType.ADD ) ) );
 			assertTrue( TestTools.checkCollection( result.get( RevisionType.MOD ) ) );
 			assertTrue( TestTools.checkCollection( result.get( RevisionType.DEL ), site, ste ) );
@@ -180,13 +197,14 @@ public class DefaultTrackingEntitiesTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21087")
 	public void testFindChangedEntitiesByRevisionTypeADD(SessionFactoryScope scope) {
 		StrTestEntity ste = new StrTestEntity( "x", steId );
 		StrIntTestEntity site = new StrIntTestEntity( "y", 1, siteId );
 
 		scope.inSession( em -> {
 			assertTrue( TestTools.checkCollection(
-					getCrossTypeRevisionChangesReader( em ).findEntities( 1, RevisionType.ADD ),
+					getCrossTypeRevisionChangesReader( em ).findEntities( addedRevision, RevisionType.ADD ),
 					ste,
 					site
 			) );
@@ -194,25 +212,27 @@ public class DefaultTrackingEntitiesTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21087")
 	public void testFindChangedEntitiesByRevisionTypeMOD(SessionFactoryScope scope) {
 		StrIntTestEntity site = new StrIntTestEntity( "y", 2, siteId );
 
 		scope.inSession( em -> {
 			assertTrue( TestTools.checkCollection(
-					getCrossTypeRevisionChangesReader( em ).findEntities( 2, RevisionType.MOD ),
+					getCrossTypeRevisionChangesReader( em ).findEntities( modifiedRevision, RevisionType.MOD ),
 					site
 			) );
 		} );
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21087")
 	public void testFindChangedEntitiesByRevisionTypeDEL(SessionFactoryScope scope) {
 		StrTestEntity ste = new StrTestEntity( null, steId );
 		StrIntTestEntity site = new StrIntTestEntity( null, null, siteId );
 
 		scope.inSession( em -> {
 			assertTrue( TestTools.checkCollection(
-					getCrossTypeRevisionChangesReader( em ).findEntities( 3, RevisionType.DEL ),
+					getCrossTypeRevisionChangesReader( em ).findEntities( deletedRevision, RevisionType.DEL ),
 					ste,
 					site
 			) );
@@ -220,6 +240,7 @@ public class DefaultTrackingEntitiesTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21087")
 	public void testFindEntityTypesChangedInRevision(SessionFactoryScope scope) {
 		scope.inSession( em -> {
 			assertEquals(
@@ -227,12 +248,12 @@ public class DefaultTrackingEntitiesTest {
 							Pair.make( StrTestEntity.class.getName(), StrTestEntity.class ),
 							Pair.make( StrIntTestEntity.class.getName(), StrIntTestEntity.class )
 					),
-					getCrossTypeRevisionChangesReader( em ).findEntityTypes( 1 )
+					getCrossTypeRevisionChangesReader( em ).findEntityTypes( addedRevision )
 			);
 
 			assertEquals(
 					TestTools.makeSet( Pair.make( StrIntTestEntity.class.getName(), StrIntTestEntity.class ) ),
-					getCrossTypeRevisionChangesReader( em ).findEntityTypes( 2 )
+					getCrossTypeRevisionChangesReader( em ).findEntityTypes( modifiedRevision )
 			);
 
 			assertEquals(
@@ -240,7 +261,7 @@ public class DefaultTrackingEntitiesTest {
 							Pair.make( StrTestEntity.class.getName(), StrTestEntity.class ),
 							Pair.make( StrIntTestEntity.class.getName(), StrIntTestEntity.class )
 					),
-					getCrossTypeRevisionChangesReader( em ).findEntityTypes( 3 )
+					getCrossTypeRevisionChangesReader( em ).findEntityTypes( deletedRevision )
 			);
 		} );
 	}

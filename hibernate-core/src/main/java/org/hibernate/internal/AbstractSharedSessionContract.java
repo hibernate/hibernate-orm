@@ -1824,12 +1824,13 @@ abstract class AbstractSharedSessionContract extends AbstractExtensible
 	 * the work of the transaction, since rows of the batch which were already
 	 * sent to the database must not be kept.
 	 */
-	private void abandonOpenBatches() {
+	protected final void abandonOpenBatches() {
 		if ( batchRegistry != null && batchRegistry.endAll() ) {
 			try {
 				if ( isTransactionInProgress() ) {
 					if ( isTransactionCoordinatorShared || factory.transactionCoordinatorBuilder.isJta() ) {
-						markForRollbackOnly();
+						// A stateless session's markForRollbackOnly() is a no-op.
+						accessTransaction().markRollbackOnly();
 					}
 					else {
 						accessTransaction().rollback();
@@ -1837,7 +1838,7 @@ abstract class AbstractSharedSessionContract extends AbstractExtensible
 				}
 			}
 			catch (RuntimeException e) {
-				SESSION_LOGGER.debug( "Unable to roll back transaction with open Batch when closing session", e );
+				SESSION_LOGGER.warn( "Unable to roll back transaction with open Batch when closing session", e );
 			}
 		}
 	}

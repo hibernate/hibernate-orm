@@ -270,7 +270,21 @@ So `add()` may execute SQL, and rows already sent are visible to later queries i
 whereas rows which have been added but not yet sent are not.
 Calling `execute()` sends any remaining rows.
 
-Any pending changes to entities which affect the tables of the statement are flushed before the first rows are sent.
+By default, any pending changes to entities which affect the tables of the statement are flushed before the first rows
+are sent, according to the flush mode of the session, just as they would be before the statement was executed as a query.
+
+[IMPORTANT]
+====
+By default, this flush happens once. A change made to an entity after the first rows were sent is not flushed before later rows are sent.
+If rows of the batch depend on entities which are persisted or modified while the rows are being added, for example
+through a foreign key, call `flush()` explicitly, make the changes before creating the batch, or pass `Batch.Flush.EVERY_CHUNK`.
+====
+
+The option `Batch.Flush.EVERY_CHUNK` flushes the session each time rows are about to be sent, regardless of the
+flush mode of the session, even `FlushMode.MANUAL`.
+Each such flush checks every entity associated with the session for changes, which is costly for a session holding many entities,
+so prefer an explicit `flush()` at the points where entities actually change.
+The option has no effect for a `StatelessSession`.
 
 [[batch-statement-lifecycle]]
 ==== Lifecycle and transactions

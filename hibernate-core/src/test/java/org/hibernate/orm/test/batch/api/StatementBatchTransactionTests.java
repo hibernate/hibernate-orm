@@ -73,6 +73,30 @@ public class StatementBatchTransactionTests {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21393")
+	void successiveTransactions(SessionFactoryScope scope) {
+		// an open batch is detected in every transaction of a session
+		scope.inSession( session -> {
+			rollbackWithOpenBatch( session );
+			commitWithOpenBatch( session, 3 );
+			commitWithOpenBatch( session, 3 );
+			final var transaction = session.beginTransaction();
+			addThings( session.createBatch( INSERT_THING, new Batch.Size( 2 ) ), 3 ).execute();
+			transaction.commit();
+			commitWithOpenBatch( session, 0 );
+		} );
+		assertCount( scope, 3 );
+		scope.inStatelessSession( session -> {
+			final var transaction = session.beginTransaction();
+			session.createBatch( INSERT_THING, new Batch.Size( 2 ) );
+			transaction.rollback();
+			commitWithOpenBatch( session, 0 );
+			commitWithOpenBatch( session, 0 );
+		} );
+		assertCount( scope, 3 );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21393")
 	void commitWithEndedBatches(SessionFactoryScope scope) {
 		scope.inSession( session -> {
 			final var transaction = session.beginTransaction();

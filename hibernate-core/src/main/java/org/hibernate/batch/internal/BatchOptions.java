@@ -10,9 +10,14 @@ import org.hibernate.engine.spi.SharedSessionContractImplementor;
 /// @param statementLimit the maximum number of JDBC statements, always at least 1
 /// @param lookupAssociationKeys whether a unique key referenced by an association is
 ///        looked up in the database instead of being read from an entity argument
+/// @param flushEveryChunk whether the session is flushed before every chunk
 ///
 /// @author Steve Ebersole
-record BatchOptions(int batchSize, int statementLimit, boolean lookupAssociationKeys) {
+record BatchOptions(
+		int batchSize,
+		int statementLimit,
+		boolean lookupAssociationKeys,
+		boolean flushEveryChunk) {
 
 	/// Resolve the given options against the given session.
 	///
@@ -23,6 +28,7 @@ record BatchOptions(int batchSize, int statementLimit, boolean lookupAssociation
 		Batch.Size size = null;
 		Batch.JdbcStatementLimit limit = null;
 		Batch.EntityArguments entityArguments = null;
+		Batch.Flush flush = null;
 		if ( options != null ) {
 			for ( var option : options ) {
 				if ( option instanceof Batch.Size sizeOption ) {
@@ -43,6 +49,12 @@ record BatchOptions(int batchSize, int statementLimit, boolean lookupAssociation
 					}
 					entityArguments = entityArgumentsOption;
 				}
+				else if ( option instanceof Batch.Flush flushOption ) {
+					if ( flush != null ) {
+						throw duplicateOption( "Batch.Flush" );
+					}
+					flush = flushOption;
+				}
 				else if ( option != null ) {
 					throw new IllegalArgumentException( "Unknown Batch.Option: " + option );
 				}
@@ -51,7 +63,8 @@ record BatchOptions(int batchSize, int statementLimit, boolean lookupAssociation
 		return new BatchOptions(
 				resolveBatchSize( size, session ),
 				limit == null || limit.limit() <= 1 ? 1 : limit.limit(),
-				entityArguments == Batch.EntityArguments.POSSIBLY_UNINITIALIZED
+				entityArguments == Batch.EntityArguments.POSSIBLY_UNINITIALIZED,
+				flush == Batch.Flush.EVERY_CHUNK
 		);
 	}
 

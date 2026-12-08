@@ -26,8 +26,11 @@ The contract for this work is:
   A graph does not change the selection list.
 * An existing fetch join for the association and owner may satisfy another
   request to fetch it. An ordinary join does not, in general, satisfy that request.
-* Fetching does not introduce extra tuple or constructor results. Existing rules
-  for merging repeated selected entities still apply.
+* Ordinary joins determine result multiplicity as in ANSI SQL. Projecting away
+  a source column does not remove duplicate result tuples without `distinct`.
+* Collection fetching removes only the extra result repetitions introduced by
+  the fetch itself. It must preserve the multiplicity of the ordinary query.
+  An inner fetch may filter results whose owners have no matching elements.
 * Collection contents, including genuine duplicate bag elements, are preserved.
 * Numbering rows does not, by itself, make a query eligible for incremental
   scrolling or streaming.
@@ -39,6 +42,69 @@ projections retain their compatibility behavior. This work does not repair or
 reject, for example, `left join fetch p.children c where c.active = true`.
 Such a query is not equivalent to restricting an ordinary join and independently
 fetching the complete association.
+
+[[ordinary-join-multiplicity]]
+=== Ordinary join multiplicity: confirmed regression
+
+Consider this relevant part of a mapping:
+
+[source,java]
+----
+@Entity
+class Owner {
+    @Id Long id;
+    @OneToMany(mappedBy = "owner") Set<Child> children;
+}
+
+@Entity
+class Child {
+    @Id Long id;
+    @ManyToOne Owner owner;
+}
+----
+
+There is one owner with ID 1, and two children with IDs 11 and 12, both belonging
+to that owner. The query is:
+
+[source,hql]
+----
+select o, c
+from Child x
+join x.owner o
+join o.children c
+left join fetch o.children
+order by o.id, c.id
+----
+
+The ordinary joins produce these four source rows:
+
+[cols="1,1,1",options="header"]
+|===
+|`x.id` |`o.id` |`c.id`
+|11 |1 |11
+|12 |1 |11
+|11 |1 |12
+|12 |1 |12
+|===
+
+The result contains four tuples, even though only two different `(o, c)` pairs
+are selected. The left fetch expands those four source rows into eight physical
+SQL rows. Result construction must remove that fetch expansion, returning four
+tuples whose owner has both children initialized.
+
+At the recorded revision, a focused H2 probe with `setMaxResults(100)` returned
+two tuples from `getResultList()` and four from both scrolling and streaming.
+The same happened with an entity graph instead of the explicit fetch join.
+The list result is wrong. Making scrolling match that list would retain the bug.
+The streaming count in this example does not establish general incremental
+execution eligibility; that remains a separate decision.
+
+The erroneous merge classifier was introduced by
+https://github.com/hibernate/hibernate-orm/commit/a48de8c8cd3889b3e46b6ef3dbf708c0013778bf[HHH-20178],
+in https://github.com/hibernate/hibernate-orm/pull/14297[PR #14297]. That change
+was intended to remove fetch-induced repetitions, but its classifier also
+allows merging distinct source rows which select the same entities.
+The implementation correction is tracked separately from this fetch-planning PR.
 
 == Three independent decisions
 
@@ -92,12 +158,14 @@ cardinality check succeeds when collection fetches are disregarded. This is a
 structural SQM test, not a uniqueness check against data.
 
 Merge repeated entities (`M`)::
-`SqmQuerySpec.mergesRepeatedEntities()`: either `U`, or all selected values are
-selected entities and their determined state, with no other independent source
-of rows. The latter test walks compound selections, accepts state reached through
-appropriate singular paths, and rejects fetched collection elements and
-non-path expressions. It permits selecting a joined entity; it does not require
-selecting the query root.
+The implemented predicate `SqmQuerySpec.mergesRepeatedEntities()`: either `U`,
+or `selectsOnlyEntitiesAndTheirState()` succeeds. The latter test walks compound
+selections, accepts state reached through appropriate singular paths, and rejects
+fetched collection elements and non-path expressions. Its from-clause check
+accepts ancestors of selected entity paths, even when those ancestors contribute
+distinct source rows. It permits selecting a joined entity without the root.
+This is an implementation classifier, not a valid general definition of result
+identity; see <<ordinary-join-multiplicity>>.
 
 Fetches belong to the root (`R(F)`)::
 There is exactly one SQL root, and the owner of every collection in the fetch set
@@ -112,9 +180,11 @@ function named `rownum`. Window functions are preferred when both are available.
 Bag (`B(F)`)::
 At least one collection in `F` has classification `BAG` or `ID_BAG`.
 
-The exact SQM cardinality predicates are shared result-processing policy, not
-new rules introduced by the SQL transformation. In particular, row identifiers
-must not override `M`.
+These SQM predicates describe classifications used by the current implementation.
+They are not semantic authority: `M` can incorrectly discard ordinary-query
+multiplicity. The decision formula below records the implementation without
+endorsing that classification. Correct result identity must preserve source rows
+while removing only repetitions introduced by fetching.
 
 == Resolving and sharing fetch joins
 
@@ -548,11 +618,13 @@ With one, repeated fetch rows for a source identifier normally construct the
 result once and then only initialize fetched state. Entity result lists still
 apply their existing identity-based uniqueness policy where appropriate.
 
-When the query has `MERGE` semantics and collection initializers, and its result
-is not a plain entity result or has a tuple transformer, `ListResultsConsumer`
+When the query is assigned the `MERGE` policy and has collection initializers,
+and its result is not a plain entity result or has a tuple transformer,
+`ListResultsConsumer`
 still uses `readMerged()`. It groups using selected entity keys, not hidden source
-identifiers. Thus introducing numbering does not change the existing decision
-to merge repeated selected entities in tuples or constructors.
+identifiers. Consequently, source numbering does not currently prevent the
+incorrect merging of distinct source rows in <<ordinary-join-multiplicity>>.
+This describes a regression, not the intended tuple or constructor semantics.
 
 === Collection loading
 
@@ -616,10 +688,16 @@ not turn the fallback into database pagination or make its cost disappear.
 [[implementation-boundaries]]
 == Implementation boundaries and unresolved differences
 
-These observations come from the code paths at the recorded revision. They are
-not newly demonstrated failures for every possible query shape, and are not
-additional agreed semantics.
+These observations come from the code paths at the recorded revision. The
+ordinary-join multiplicity regression above was demonstrated on H2; the other
+observations are not demonstrated failures for every possible query shape.
+None of these exceptions adds an agreed semantic rule.
 
+. *Entity-key merging can remove ordinary-query rows.* The inherited HHH-20178
+  classifier accepts unselected navigational ancestors without proving their
+  identity is determined by the selected entities. The list consumer then merges
+  distinct source rows even when their hidden row identifiers differ.
+  See <<ordinary-join-multiplicity>> for the model, data, and expected results.
 . *Ordering guard is stronger than its name and comment.* Any explicit fetched
   collection ordering reference blocks common normalization and pagination
   pushdown, including a reference after the owner identifier. The scroll validator
@@ -634,7 +712,10 @@ additional agreed semantics.
   Its default `supportsIncrementalResults` is true, whereas common normalization
   explicitly limits that flag to the profile policy. If the common guard rejects
   a query but this route numbers it, the validator can accept a nonentity result
-  via that flag. This is a remaining path to audit against the agreed tuple rules.
+  via that flag. This path is exercised by <<ordinary-join-multiplicity>>, where
+  scrolling returns the correct four tuples and the list incorrectly returns
+  two. List/scroll equality alone therefore cannot establish correctness.
+  Incremental eligibility must be assessed separately from result multiplicity.
 . *Pagination is decided before all SQL validation completes.* The transformer
   can return its input unchanged after the facade has predicted pushdown.
   There is no success/failure acknowledgement from the transformer back to that

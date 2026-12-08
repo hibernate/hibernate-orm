@@ -132,6 +132,12 @@ public class SimpleDeleteQueryPlan extends SimpleNonSelectQueryPlan {
 	}
 
 	@Override
+	protected List<JdbcOperationQueryMutation> getPrecedingOperations() {
+		final var deletes = collectionTableDeletes;
+		return deletes == null ? List.of() : List.copyOf( deletes );
+	}
+
+	@Override
 	protected int execute(CacheableSqmInterpretation<MutationStatement, JdbcOperationQueryMutation> sqmInterpretation, JdbcParameterBindings jdbcParameterBindings, ExecutionContext executionContext) {
 		final SessionFactoryImplementor factory = executionContext.getSession().getFactory();
 		final JdbcMutationExecutor jdbcMutationExecutor = factory.getJdbcServices().getJdbcMutationExecutor();

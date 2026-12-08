@@ -1816,7 +1816,7 @@ XML mapping documents are now validated against their schema by default, as docu
 Previously, validation was disabled when this setting was absent, allowing invalid attributes to be silently ignored.
 Applications with invalid `orm.xml` or `hbm.xml` documents must correct their mappings or explicitly set `hibernate.validate_xml=false` to disable validation.
 
-[[timezone-storage-property-access]]
+[[oracle-json-comparisons]]
 === Oracle JSON comparisons
 
 Whole-JSON equality, inequality, null-safe distinctness, and list membership on Oracle
@@ -1834,6 +1834,7 @@ Duplicate object keys have no deterministic equality guarantee.
 Invalid non-null JSON raises a database error when evaluated by the comparison.
 No schema or data migration is required. Ordering and subquery membership are outside this change.
 
+[[timezone-storage-property-access]]
 === Timezone column storage with property access
 
 `@TimeZoneStorage(COLUMN)` on property-access attributes now maps and persists both the temporal value and UTC offset.

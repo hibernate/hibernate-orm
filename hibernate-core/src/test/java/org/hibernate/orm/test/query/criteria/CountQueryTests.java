@@ -1,7 +1,9 @@
 package org.hibernate.orm.test.query.criteria;
 
 import java.time.LocalDate;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import org.hibernate.annotations.Imported;
 import org.hibernate.dialect.DB2Dialect;
@@ -14,6 +16,7 @@ import org.hibernate.query.criteria.JpaCriteriaQuery;
 import org.hibernate.query.criteria.JpaCteCriteria;
 import org.hibernate.query.criteria.JpaParameterExpression;
 import org.hibernate.query.criteria.JpaRoot;
+import org.hibernate.query.sqm.tree.spi.select.SqmSelectStatement;
 
 import org.hibernate.testing.orm.domain.StandardDomainModel;
 import org.hibernate.testing.orm.domain.contacts.Address;
@@ -39,7 +42,9 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Inheritance;
 import jakarta.persistence.InheritanceType;
+import jakarta.persistence.ManyToMany;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.OneToMany;
 import jakarta.persistence.MappedSuperclass;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Tuple;
@@ -62,6 +67,7 @@ import static org.junit.jupiter.api.Assertions.fail;
 				CountQueryTests.BaseAttribs.class,
 				CountQueryTests.IdBased.class,
 				CountQueryTests.ParentEntity.class,
+				CountQueryTests.SpecialParentEntity.class,
 				CountQueryTests.ChildEntity.class,
 		}
 )
@@ -344,6 +350,31 @@ public class CountQueryTests {
 		} );
 	}
 
+	@ParameterizedTest
+	@ValueSource( strings = {
+			"select c.id from ChildEntity c order by 1",
+			"select c.id as childId from ChildEntity c order by childId",
+			"select c.id from ChildEntity c order by c.parent",
+			"select c.id from ChildEntity c order by c.parent.id",
+			"select c.addresses from Contact c",
+			"select c.id, c.addresses from Contact c",
+			"select elements(c.addresses) from Contact c",
+			"select keys(p.parentsByChild) from ParentEntity p",
+			"select max(c.id) as maximum from ChildEntity c order by maximum",
+			"select max(c.id) from ChildEntity c order by 1"
+	} )
+	@Jira( "https://hibernate.atlassian.net/browse/HHH-19065" )
+	void selectionAndOrderingCounts(String hql, SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var query = session.createSelectionQuery( hql, Object[].class );
+			final int size = query.getResultList().size();
+			assertEquals( size, query.getResultCount() );
+			final var criteria = session.getCriteriaBuilder().createQuery( hql, Object[].class );
+			assertEquals( size, session.createQuery( criteria.createCountQuery() ).getSingleResult() );
+			assertEquals( size, query.getResultList().size() );
+		} );
+	}
+
 	@Test
 	@Jira( "https://hibernate.atlassian.net/browse/HHH-18357" )
 	public void testJoinedEntityPath(SessionFactoryScope scope) {
@@ -427,6 +458,133 @@ public class CountQueryTests {
 		assertEquals( size, session.createQuery( criteria ).getResultList().size() );
 	}
 
+	@ParameterizedTest
+	@ValueSource( strings = {
+			"select c.parent from ChildEntity c",
+			"select treat(c.parent as SpecialParentEntity) from ChildEntity c",
+			"select c.parent.description from ChildEntity c",
+			"select upper(c.parent.description) from ChildEntity c",
+			"select coalesce(c.parent.description, 'missing') from ChildEntity c",
+			"select new list(c.id, c.parent.description) from ChildEntity c",
+			"select new list(c.parent, c.id) from ChildEntity c",
+			"select c.id, c.parent.id from ChildEntity c",
+			"select c.id, p.description from ChildEntity c left join c.parent p",
+			"select c.id from ChildEntity c order by c.parent.description",
+			"select c.id from Contact c order by c.alternativeContact.alternativeContact",
+			"select c.parent.description from ChildEntity c left join c.parent p",
+			"select c.alternativeContact.alternativeContact from Contact c",
+			"select c, c.alternativeContact.id from Contact c left join fetch c.addresses",
+			"select p.children from ParentEntity p",
+			"select c.parent.children from ChildEntity c",
+			"select c.alternativeContact.addresses from Contact c"
+	} )
+	@Jira( "https://hibernate.atlassian.net/browse/HHH-19065" )
+	void implicitJoinCounts(String hql, SessionFactoryScope scope) {
+		scope.inTransaction( session -> assertResultCount( session, hql ) );
+	}
+
+	@Test
+	@Jira( "https://hibernate.atlassian.net/browse/HHH-19065" )
+	void collectionSelectionCount(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var builder = session.getCriteriaBuilder();
+			final var criteria = builder.createQuery( Object.class );
+			final var parent = criteria.from( ParentEntity.class );
+			criteria.select( parent.get( "children" ) );
+			final long size = session.createQuery( criteria ).getResultList().size();
+			assertEquals( size, session.createQuery( criteria ).getResultCount() );
+			assertEquals( size, session.createQuery( criteria.createCountQuery() ).getSingleResult() );
+		} );
+	}
+
+	@ParameterizedTest
+	@ValueSource( strings = {
+			"select c from ParentEntity p join p.children c",
+			"select distinct c from ParentEntity p join p.children c",
+			"select c from ParentEntity p left join p.children c on c.id < 0",
+			"select distinct key(m) from ParentEntity p left join p.parentsByChild m",
+			"select element(p.children) from ParentEntity p",
+			"select element(p.children).parent from ParentEntity p",
+			"select c.parent from ParentEntity p join p.children c",
+			"select key(m) from ParentEntity p join p.parentsByChild m",
+			"select value(m) from ParentEntity p join p.parentsByChild m",
+			"select key(m).parent from ParentEntity p join p.parentsByChild m"
+	} )
+	@Jira( "https://hibernate.atlassian.net/browse/HHH-19065" )
+	void collectionPartCounts(String hql, SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			assertResultCount( session, hql );
+			final var criteria = session.getCriteriaBuilder().createQuery( hql, Object[].class );
+			// The count query of each part of a collection can be rendered
+			assertTrue( ( (SqmSelectStatement<?>) criteria.createCountQuery() ).toHqlString().startsWith( "select count(*)" ) );
+		} );
+	}
+
+	@ParameterizedTest
+	@ValueSource( strings = {
+			"select c.id from ChildEntity c group by c.id order by max(c.parent.description)",
+			"select max(c.id) from ChildEntity c group by c.id order by max(c.parent.description)",
+			"select c.parent.id from ChildEntity c group by c.parent.id order by max(c.parent.description)"
+	} )
+	@Jira( "https://hibernate.atlassian.net/browse/HHH-21390" )
+	void groupedOrderingCounts(String hql, SessionFactoryScope scope) {
+		scope.inTransaction( session -> assertResultCount( session, hql ) );
+	}
+
+	@Test
+	@SkipForDialect(
+			dialectClass = SpannerDialect.class,
+			reason = "Spanner rejects ORDER BY of an aggregate function after SELECT DISTINCT"
+	)
+	@Jira( "https://hibernate.atlassian.net/browse/HHH-21390" )
+	void distinctGroupedOrderingCount(SessionFactoryScope scope) {
+		scope.inTransaction( session -> assertResultCount(
+				session,
+				"select distinct c.id, max(c.parent.description) from ChildEntity c group by c.id order by max(c.parent.description)"
+		) );
+	}
+
+	@ParameterizedTest
+	@ValueSource( strings = {
+			"select d.parent from (select c.parent as parent from ChildEntity c) d",
+			"select d.parent.id from (select c.parent as parent from ChildEntity c) d",
+			"select p from (select c.parent as parent from ChildEntity c) d join d.parent p",
+			"select p from (select c.parent as parent from ChildEntity c) d left join d.parent p",
+			"select d.parent.description from (select c.parent as parent from ChildEntity c) d",
+			"select d.id from (select c.parent as parent, c.id as id from ChildEntity c) d order by d.parent"
+	} )
+	@Jira( "https://hibernate.atlassian.net/browse/HHH-21391" )
+	void derivedEntityCounts(String hql, SessionFactoryScope scope) {
+		scope.inTransaction( session -> assertResultCount( session, hql ) );
+	}
+
+	@Test
+	@RequiresDialectFeature( feature = DialectFeatureChecks.SupportsRecursiveCtes.class )
+	@Jira( "https://hibernate.atlassian.net/browse/HHH-21391" )
+	void cteEntityCount(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			assertResultCount(
+					session,
+					"with parents as (select c.parent as parent from ChildEntity c) select d.parent from parents d"
+			);
+			assertResultCount(
+					session,
+					"with parents as (select c.parent as parent, c.id as id from ChildEntity c) "
+							+ "select d.id from parents d order by d.parent"
+			);
+		} );
+	}
+
+	@Test
+	@Jira( "https://hibernate.atlassian.net/browse/HHH-21391" )
+	void entityCountsPreserveLogicalRows(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var hql = "select d.parent from (select c.parent as parent from ChildEntity c) d";
+			assertEquals( 3L, session.createSelectionQuery( hql, ParentEntity.class ).getResultCount() );
+			assertEquals( 3L, session.createSelectionQuery( hql, Object[].class ).getResultCount() );
+		} );
+	}
+
 	@BeforeEach
 	public void prepareTestData(SessionFactoryScope scope) {
 		scope.inTransaction( (session) -> {
@@ -501,7 +659,7 @@ public class CountQueryTests {
 			session.persist( c8 );
 			session.persist( c7 );
 
-			final ParentEntity p1 = new ParentEntity( "parent_1", 1L );
+			final ParentEntity p1 = new SpecialParentEntity( "parent_1", 1L );
 			final ParentEntity p2 = new ParentEntity( "parent_2", 2L );
 			final ChildEntity c1 = new ChildEntity( "child_1", 1L, p1 );
 			final ChildEntity c2 = new ChildEntity( "child_2", 2L, p2 );
@@ -509,6 +667,11 @@ public class CountQueryTests {
 			session.persist( p2 );
 			session.persist( c1 );
 			session.persist( c2 );
+			final var c3 = new ChildEntity( "no_parent", 3L, null );
+			session.persist( c3 );
+			session.persist( new ChildEntity( "another_child", 4L, p1 ) );
+			p1.parentsByChild.put( c1, p2 );
+			p1.parentsByChild.put( c3, p1 );
 		} );
 	}
 
@@ -580,10 +743,26 @@ public class CountQueryTests {
 
 	@Entity( name = "ParentEntity" )
 	static class ParentEntity extends IdBased {
+		@OneToMany( mappedBy = "parent" )
+		private List<ChildEntity> children;
+
+		@ManyToMany
+		private Map<ChildEntity, ParentEntity> parentsByChild = new HashMap<>();
+
 		public ParentEntity() {
 		}
 
 		public ParentEntity(String description, Long id) {
+			super( description, id );
+		}
+	}
+
+	@Entity( name = "SpecialParentEntity" )
+	static class SpecialParentEntity extends ParentEntity {
+		public SpecialParentEntity() {
+		}
+
+		public SpecialParentEntity(String description, Long id) {
 			super( description, id );
 		}
 	}

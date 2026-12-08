@@ -3883,8 +3883,11 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 		else {
 			// Since this is an explicit join, we force the initialization of a possible lazy table group
 			// to retain the cardinality, but only if this is a non-trivial attribute join.
-			// Left or inner singular attribute joins without a predicate can be safely optimized away
-			if ( hasPredicate || sqmJoinType != SqmJoinType.INNER && sqmJoinType != SqmJoinType.LEFT ) {
+			// An entity key exported by a derived table may be null or refer to a missing
+			// row, so an explicit inner join must still filter it even if only its key is read.
+			if ( hasPredicate
+					|| sqmJoinType == SqmJoinType.INNER && modelPart instanceof AnonymousTupleEntityValuedModelPart
+					|| sqmJoinType != SqmJoinType.INNER && sqmJoinType != SqmJoinType.LEFT ) {
 				joinedTableGroup.getPrimaryTableReference();
 			}
 		}

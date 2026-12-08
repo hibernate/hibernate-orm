@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.function.Consumer;
 
 import jakarta.annotation.Nullable;
+import org.hibernate.metamodel.mapping.CollectionPart;
 import org.hibernate.query.sqm.tree.spi.SqmCacheable;
 import org.hibernate.query.sqm.tree.spi.SqmCopyContext;
 import org.hibernate.query.sqm.tree.spi.SqmJoinType;
@@ -14,6 +15,8 @@ import org.hibernate.query.sqm.tree.spi.domain.SqmCorrelatedRootJoin;
 import org.hibernate.query.sqm.tree.spi.domain.SqmCteRoot;
 import org.hibernate.query.sqm.tree.spi.domain.SqmDerivedRoot;
 import org.hibernate.query.sqm.tree.spi.domain.SqmFunctionRoot;
+import org.hibernate.query.sqm.tree.spi.domain.SqmMapJoin;
+import org.hibernate.query.sqm.tree.spi.domain.SqmPluralPartJoin;
 import org.hibernate.query.sqm.tree.spi.domain.SqmTreatedPath;
 import org.hibernate.query.sqm.tree.spi.predicate.SqmPredicate;
 
@@ -244,6 +247,21 @@ public class SqmFromClause implements Serializable, SqmCacheable {
 		}
 		else if ( sqmJoin instanceof SqmFunctionJoin<?> functionJoin ) {
 			functionJoin.getFunction().appendHqlString( sb, context );
+		}
+		else if ( sqmJoin instanceof SqmPluralPartJoin<?, ?> pluralPartJoin ) {
+			// For example, join key(m) k
+			final var lhs = pluralPartJoin.getLhs();
+			final var nature = CollectionPart.Nature.fromName( pluralPartJoin.getReferencedPathSource().getPathName() );
+			if ( nature == CollectionPart.Nature.ELEMENT ) {
+				sb.append( "element(" );
+			}
+			else if ( nature == CollectionPart.Nature.INDEX ) {
+				sb.append( lhs instanceof SqmMapJoin<?, ?, ?> ? "key(" : "index(" );
+			}
+			else {
+				throw new UnsupportedOperationException( "Unsupported join: " + sqmJoin );
+			}
+			sb.append( lhs.resolveAlias( context ) ).append( ')' );
 		}
 		else {
 			throw new UnsupportedOperationException( "Unsupported join: " + sqmJoin );

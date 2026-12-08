@@ -85,7 +85,7 @@ public class SqmTreatedBagJoin<L, R, S extends R> extends SqmBagJoin<L, S> imple
 						wrappedPath.copy( context ),
 						treatTarget,
 						getExplicitAlias(),
-						isFetched()
+						context.copyFetchedFlag() && isFetched()
 				)
 		);
 		copyTo( path, context );

@@ -88,6 +88,11 @@ public interface SqmFrom<L, R> extends SqmVisitableNode, SqmPath<R>, JpaFrom<L, 
 	void addSqmJoin(@Nonnull SqmJoin<R, ?> join);
 
 	/**
+	 * Remove an associated join and its descendants from the ordered join list.
+	 */
+	void removeSqmJoin(@Nonnull SqmJoin<R, ?> join);
+
+	/**
 	 * Visit all associated joins
 	 */
 	void visitSqmJoins(@Nonnull Consumer<SqmJoin<R, ?>> consumer);
@@ -97,6 +102,11 @@ public interface SqmFrom<L, R> extends SqmVisitableNode, SqmPath<R>, JpaFrom<L, 
 	 */
 	@Nonnull
 	List<SqmTreatedFrom<L,R,?>> getSqmTreats();
+
+	/**
+	 * Remove an associated treat and the joins declared on it.
+	 */
+	void removeSqmTreat(@Nonnull SqmTreatedFrom<L, R, ?> treat);
 
 	default boolean hasTreats() {
 		return !isEmpty( getSqmTreats() );

@@ -327,11 +327,12 @@ public interface SelectionQuery<R> extends TypedQuery<R>, Query<R> {
 	 * {@linkplain #getFirstResult() offset} or
 	 * {@linkplain #getMaxResults() limit} applied to the query.
 	 * Offset and fetch clauses written into the query itself are honored.
-	 * Repeated entity references arising from ordinary joins are counted as
-	 * separate query results unless the query is {@code distinct}, even when
-	 * result materialization removes those repeats from the returned list.
+	 * A fetch join never adds results, and so the rows which a fetched
+	 * collection adds to the query are not counted, but each row of an
+	 * ordinary join is counted as a separate result, just as in SQL,
+	 * unless the query is {@code distinct}.
 	 *
-	 * @return the size of the list that would be returned
+	 * @return the number of query results
 	 *
 	 * @since 6.5
 	 */

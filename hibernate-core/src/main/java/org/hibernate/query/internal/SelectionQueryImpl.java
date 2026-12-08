@@ -110,8 +110,11 @@ import static org.hibernate.query.internal.QueryHelper.buildTupleMetadata;
 import static org.hibernate.query.internal.QueryHelper.determineResultType;
 import static org.hibernate.query.internal.SqlOmittingQueryOptions.omitSqlQueryOptions;
 import static org.hibernate.query.sqm.internal.AppliedGraphs.containsCollectionFetches;
+import static org.hibernate.query.sqm.internal.AppliedGraphs.fetchesCollection;
 import static org.hibernate.query.sqm.internal.SqmInterpretationsKey.createInterpretationsKey;
 import static org.hibernate.query.sqm.internal.SqmUtil.validateCriteriaQuery;
+import static org.hibernate.query.sqm.sql.internal.CollectionFetchPaginationQueryTransformer.canNumberQueryRows;
+import static org.hibernate.query.sqm.sql.internal.CollectionFetchPaginationQueryTransformer.isBag;
 import static org.hibernate.query.sqm.tree.spi.SqmCopyContext.noParamCopyContext;
 import static org.hibernate.query.sqm.tree.spi.SqmCopyContext.simpleContext;
 
@@ -1516,8 +1519,20 @@ public class SelectionQueryImpl<R>
 		// leaves the limit on the original query spec; if the runtime suppresses
 		// the in-memory fallback here too, the query silently returns unpaginated
 		// results. Match the converter's preconditions.
+		final boolean fetchedByGraphOrProfile =
+				!setOperation && hasCollectionFetchesViaGraphOrProfile( roots, sessionFactory.getMappingMetamodel() );
+		if ( fetchedByGraphOrProfile && !canNumberQueryRows( sessionFactory )
+				&& joinsFetchedBag( roots, sessionFactory.getMappingMetamodel() ) ) {
+			// A collection which the query joins is fetched through a join of its
+			// own, outside the derived table, whose rows are then numbered so that
+			// just one row of the query contributes the elements of the collection.
+			// Without any way to number the rows, a bag would hold each element once
+			// for each row, and so the join of the query is the join which fetches
+			// the bag, and the query is paginated in memory.
+			return false;
+		}
 		return hasAnyReachableFetchedPlural( roots, sessionFactory.getMappingMetamodel() )
-			|| !setOperation && hasCollectionFetchesViaGraphOrProfile( roots, sessionFactory.getMappingMetamodel() );
+			|| fetchedByGraphOrProfile;
 	}
 
 	private boolean hasCollectionFetchesViaGraphOrProfile(
@@ -1564,6 +1579,54 @@ public class SelectionQueryImpl<R>
 		}
 		final var javaType = root.getJavaType();
 		return javaType != null && metamodel.findEntityDescriptor( javaType ) != null;
+	}
+
+	private boolean joinsFetchedBag(@Nonnull List<SqmRoot<?>> roots, @Nonnull MappingMetamodelImplementor metamodel) {
+		for ( var root : roots ) {
+			if ( joinsFetchedBag( root, metamodel ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Whether the query joins a bag which the entity graph also fetches. A fetch
+	 * profile is not examined so closely, and is taken to fetch any bag at all.
+	 */
+	private boolean joinsFetchedBag(@Nonnull SqmFrom<?, ?> from, @Nonnull MappingMetamodelImplementor metamodel) {
+		for ( var join : from.getSqmJoins() ) {
+			if ( join instanceof SqmAttributeJoin<?, ?> attributeJoin
+					&& !attributeJoin.isFetched()
+					&& attributeJoin.getAttribute() instanceof PluralPersistentAttribute<?, ?, ?> attribute
+					&& isMappedAsBag( from, attribute, metamodel )
+					&& ( fetchesCollection( getQueryOptions(), attribute ) || hasCollectionFetchesViaFetchProfiles() )
+					|| joinsFetchedBag( join, metamodel ) ) {
+				return true;
+			}
+		}
+		for ( var treat : from.getSqmTreats() ) {
+			if ( joinsFetchedBag( treat, metamodel ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * A list with no order column is a bag, which only its mapping reveals. The
+	 * collection of an owner which is not an entity is taken to be a bag.
+	 */
+	private static boolean isMappedAsBag(
+			@Nonnull SqmFrom<?, ?> owner,
+			@Nonnull PluralPersistentAttribute<?, ?, ?> attribute,
+			@Nonnull MappingMetamodelImplementor metamodel) {
+		final var javaType = owner.getJavaType();
+		final var entity = javaType == null ? null : metamodel.findEntityDescriptor( javaType );
+		final var attributeMapping = entity == null ? null : entity.findAttributeMapping( attribute.getName() );
+		final var collection = attributeMapping == null ? null : attributeMapping.asPluralAttributeMapping();
+		return collection == null
+			|| isBag( collection.getMappedType().getCollectionSemantics().getCollectionClassification() );
 	}
 
 	private static boolean isFetchedPluralJoin(@Nonnull SqmFrom<?, ?> join) {

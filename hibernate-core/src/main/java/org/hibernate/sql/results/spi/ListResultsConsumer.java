@@ -19,6 +19,7 @@ import org.hibernate.type.descriptor.java.JavaType;
 import org.hibernate.type.descriptor.java.spi.EntityJavaType;
 import org.hibernate.type.spi.TypeConfiguration;
 
+import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 
 /**
@@ -172,7 +173,7 @@ public class ListResultsConsumer<R> implements ResultsConsumer<List<R>, R> {
 			final int rowIdentifierPosition = jdbcValues.getValuesMapping().getResultRowIdentifierPosition();
 			final int readRows = rowIdentifierPosition < 0
 					? readRows( rowProcessingState, rowReader, isEntityResultType, results )
-					: readResultRows( rowProcessingState, rowReader, results );
+					: readResultRows( rowProcessingState, rowReader, isEntityResultType, results );
 			if ( readRows > 1 ) {
 				jdbcValuesSourceProcessingState.registerSubselects();
 			}
@@ -284,19 +285,33 @@ public class ListResultsConsumer<R> implements ResultsConsumer<List<R>, R> {
 		return readRows;
 	}
 
-	private static <R> int readResultRows(
-			RowProcessingState rowProcessingState,
-			RowReader<R> rowReader,
-			Results<R> results) {
+	private int readResultRows(
+			@Nonnull RowProcessingState rowProcessingState,
+			@Nonnull RowReader<R> rowReader,
+			boolean isEntityResultType,
+			@Nonnull Results<R> results) {
+		// Each row of the query is a result, but a list of entities holds an entity
+		// just once, even when a join of the query repeats it, just as in readRows()
+		final boolean unique =
+				isEntityResultType && isAllowOrFilter()
+						&& rowProcessingState.getQueryOptions().getTupleTransformer() == null;
 		final var identifiers = new HashSet<>();
 		int readRows = 0;
 		while ( rowProcessingState.next() ) {
-			final boolean added = identifiers.add( rowProcessingState.getResultRowIdentifier() );
-			if ( added ) {
-				results.add( rowReader.readRow( rowProcessingState ) );
+			final boolean added;
+			if ( identifiers.add( rowProcessingState.getResultRowIdentifier() ) ) {
+				final var result = rowReader.readRow( rowProcessingState );
+				if ( unique ) {
+					added = results.addUnique( result );
+				}
+				else {
+					results.add( result );
+					added = true;
+				}
 			}
 			else {
 				rowReader.readCollectionFetchRow( rowProcessingState );
+				added = false;
 			}
 			rowProcessingState.finishRowProcessing( added );
 			readRows++;

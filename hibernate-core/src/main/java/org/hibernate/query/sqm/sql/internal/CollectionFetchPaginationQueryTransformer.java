@@ -11,6 +11,8 @@ import java.util.Map;
 import java.util.Set;
 
 import jakarta.annotation.Nullable;
+import org.hibernate.engine.spi.SessionFactoryImplementor;
+import org.hibernate.metamodel.CollectionClassification;
 import org.hibernate.metamodel.mapping.EntityMappingType;
 import org.hibernate.metamodel.mapping.JdbcMapping;
 import org.hibernate.metamodel.mapping.SelectableConsumer;
@@ -95,21 +97,60 @@ import static org.hibernate.sql.ast.spi.query.from.SqlAstJoinType.*;
  * inside the derived table lets the result consumer load every collection row
  * while assembling each query result once. Explicit non-fetch joins remain
  * inside, so their duplicate results retain distinct row numbers.
+ * <p>
+ * The rows of the derived table are also numbered when the query itself joins
+ * a collection which an entity graph or fetch profile fetches. The join of the
+ * query remains inside, where it determines the rows which are paginated, and
+ * so the derived table has a row for each element of the collection. The fetch
+ * join outside then produces every element once for each of those rows, and
+ * the row number lets a collection take its elements from just one of them.
  *
  * @author Gavin King
  */
 public class CollectionFetchPaginationQueryTransformer implements QueryTransformer {
 	private final boolean groupRowsByOwnerForScroll;
+	private final boolean numberQueryRows;
 	private final Set<TableGroup> profileCollectionFetches;
 
 	public CollectionFetchPaginationQueryTransformer(boolean groupRowsByOwnerForScroll) {
-		this( groupRowsByOwnerForScroll, null );
+		this( groupRowsByOwnerForScroll, false );
+	}
+
+	public CollectionFetchPaginationQueryTransformer(boolean groupRowsByOwnerForScroll, boolean numberQueryRows) {
+		this( groupRowsByOwnerForScroll, numberQueryRows, null );
 	}
 
 	public CollectionFetchPaginationQueryTransformer(
 			boolean groupRowsByOwnerForScroll, Set<TableGroup> profileCollectionFetches) {
+		this( groupRowsByOwnerForScroll, profileCollectionFetches != null, profileCollectionFetches );
+	}
+
+	private CollectionFetchPaginationQueryTransformer(
+			boolean groupRowsByOwnerForScroll,
+			boolean numberQueryRows,
+			@Nullable Set<TableGroup> profileCollectionFetches) {
 		this.groupRowsByOwnerForScroll = groupRowsByOwnerForScroll;
+		this.numberQueryRows = numberQueryRows;
 		this.profileCollectionFetches = profileCollectionFetches;
+	}
+
+	/**
+	 * Whether the rows of a derived table can be numbered, either by a window
+	 * function, or by a native function.
+	 */
+	public static boolean canNumberQueryRows(@Nonnull SessionFactoryImplementor factory) {
+		return factory.getJdbcServices().getDialect().getWindowFunctionSupport().supports( WINDOW_FUNCTIONS )
+			|| factory.getQueryEngine().getSqmFunctionRegistry().findFunctionDescriptor( "rownum" ) != null;
+	}
+
+	/**
+	 * Whether a collection of the given kind holds an element once for each row
+	 * it is read from, so that it must take its elements from just one row of a
+	 * query which repeats its owner.
+	 */
+	public static boolean isBag(@Nonnull CollectionClassification classification) {
+		return classification == CollectionClassification.BAG
+			|| classification == CollectionClassification.ID_BAG;
 	}
 
 	@Override
@@ -137,7 +178,7 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 				prepareInnerSortSpecifications( querySpec, operand.outerAliases(), primaryAlias, columnNames );
 		var inner = querySpec.asSubQuery();
 		final ColumnReference resultRowIdentifier;
-		if ( profileCollectionFetches != null ) {
+		if ( numberQueryRows ) {
 			final var numbered = numberQueryRows( inner, converter, operand.primaryRoot(),
 					primaryAlias, operand.primaryTableExpression(), columnNames );
 			inner = numbered.querySpec();

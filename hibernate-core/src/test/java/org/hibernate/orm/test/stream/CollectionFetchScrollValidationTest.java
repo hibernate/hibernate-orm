@@ -237,16 +237,15 @@ class CollectionFetchScrollValidationTest {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-16588")
-	@Jira("https://hibernate.atlassian.net/browse/HHH-20911")
-	void ownerScalarsAndConstructorsMatchList(SessionFactoryScope scope) {
+	void ownerScalarsAndConstructorsAlsoMaterialize(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
-			assertScrollMatchesList( session.createSelectionQuery( "select o, o.name " + FETCH, Object[].class ), scope );
+			assertMaterialized( session.createSelectionQuery( "select o, o.name " + FETCH, Object[].class ), scope );
 			var builder = session.getCriteriaBuilder();
 			var criteria = builder.createQuery( OwnerResult.class );
 			var owner = criteria.from( Owner.class );
 			owner.fetch( "children" );
 			criteria.select( builder.construct( OwnerResult.class, owner ) );
-			assertScrollMatchesList( session.createQuery( criteria ), scope );
+			assertMaterialized( session.createQuery( criteria ), scope );
 			try ( var stream = session.createQuery( criteria ).getResultStream() ) {
 				assertThat( stream.toList() ).allSatisfy( result -> assertChildren( result.owner ) );
 			}
@@ -258,7 +257,6 @@ class CollectionFetchScrollValidationTest {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-16588")
-	@Jira("https://hibernate.atlassian.net/browse/HHH-20911")
 	void transformedResultsUseListSemantics(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			var query = session.createQuery( FETCH + " order by o.id", Owner.class )
@@ -266,7 +264,7 @@ class CollectionFetchScrollValidationTest {
 			try ( var stream = query.getResultStream() ) {
 				assertThat( stream.toList() ).extracting( owner -> owner.id ).containsExactly( 2L );
 			}
-			assertScrollMatchesList( session.createQuery( "select o " + FETCH, Tuple.class ), scope );
+			assertMaterialized( session.createQuery( "select o " + FETCH, Tuple.class ), scope );
 		} );
 	}
 
@@ -554,12 +552,11 @@ class CollectionFetchScrollValidationTest {
 	@ParameterizedTest
 	@ValueSource(classes = { Object[].class, Tuple.class })
 	@Jira("https://hibernate.atlassian.net/browse/HHH-16588")
-	@Jira("https://hibernate.atlassian.net/browse/HHH-20911")
 	void wrappedEntityPaginationMatchesList(Class<?> resultType, SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			var query = session.createQuery( "select o " + FETCH + " order by o.id, c.id", resultType );
 			for ( int first = 0; first < 3; first++ ) {
-				assertScrollMatchesList( query.setFirstResult( first ).setMaxResults( 1 ), scope );
+				assertMaterialized( query.setFirstResult( first ).setMaxResults( 1 ), scope );
 				assertStreamMatchesList( query );
 			}
 		} );
@@ -568,27 +565,25 @@ class CollectionFetchScrollValidationTest {
 	@ParameterizedTest
 	@ValueSource(classes = { Object[].class, Tuple.class })
 	@Jira("https://hibernate.atlassian.net/browse/HHH-16588")
-	@Jira("https://hibernate.atlassian.net/browse/HHH-20911")
 	void graphPaginationMatchesList(Class<?> resultType, SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			var graph = session.createEntityGraph( Owner.class );
 			graph.addAttributeNodes( "children" );
 			var query = session.createQuery( "select o from Owner o order by o.id", resultType )
 					.setHint( GraphSemantic.FETCH.getJakartaHintName(), graph ).setFirstResult( 1 ).setMaxResults( 1 );
-			assertScrollMatchesList( query, scope );
+			assertMaterialized( query, scope );
 			assertStreamMatchesList( query );
 		} );
 	}
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-16588")
-	@Jira("https://hibernate.atlassian.net/browse/HHH-20911")
 	void transformedEntityPaginationMatchesList(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			var query = session.createQuery( "select o " + FETCH + " order by o.id, c.id", Owner.class )
 					.setTupleTransformer( (tuple, aliases) -> new OwnerResult( (Owner) tuple[0] ) );
 			for ( int first = 0; first < 3; first++ ) {
-				assertScrollMatchesList( query.setFirstResult( first ).setMaxResults( 1 ), scope );
+				assertMaterialized( query.setFirstResult( first ).setMaxResults( 1 ), scope );
 				assertStreamMatchesList( query );
 			}
 		} );
@@ -740,25 +735,11 @@ class CollectionFetchScrollValidationTest {
 	}
 
 	private static <T> void assertMaterialized(SelectionQuery<T> query, SessionFactoryScope scope) {
-		assertScrollMatchesList( query, scope, true );
-	}
-
-	private static <T> void assertScrollMatchesList(SelectionQuery<T> query, SessionFactoryScope scope) {
-		assertScrollMatchesList( query, scope, false );
-	}
-
-	private static <T> void assertScrollMatchesList(
-			SelectionQuery<T> query,
-			SessionFactoryScope scope,
-			boolean requiresMaterialization
-	) {
 		var expected = query.getResultList();
 		var sql = scope.getCollectingStatementObserver();
 		sql.clear();
 		try ( var rows = query.scroll( ScrollMode.FORWARD_ONLY ) ) {
-			if ( requiresMaterialization ) {
-				assertThat( rows ).isInstanceOf( ListScrollableResults.class );
-			}
+			assertThat( rows ).isInstanceOf( ListScrollableResults.class );
 			var actual = new ArrayList<T>();
 			while ( rows.next() ) {
 				actual.add( rows.get() );

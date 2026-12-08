@@ -149,7 +149,7 @@ public class CollectionFetchPaginationTest {
 
 	@ParameterizedTest
 	@ValueSource(classes = { Object[].class, Tuple.class })
-	@Jira("https://hibernate.atlassian.net/browse/HHH-20911")
+	@Jira("https://hibernate.atlassian.net/browse/HHH-16588")
 	void wrappedFetchPaginationMatchesList(Class<?> resultType, SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			var query = session.createQuery(
@@ -171,8 +171,7 @@ public class CollectionFetchPaginationTest {
 					try ( var stream = query.getResultStream() ) {
 						assertWrappedBooks( stream.toList(), first, max );
 					}
-					assertEquals( 1, sql.getSqlQueries().size() );
-					assertTrue( sql.getSqlQueries().get( 0 ).toLowerCase().contains( "from (select" ) );
+					assertEquals( List.of( listSql ), sql.getSqlQueries() );
 				}
 			}
 		} );

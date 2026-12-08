@@ -55,6 +55,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.TemporalType;
 import org.hibernate.LockOptions;
 import org.hibernate.ScrollMode;
+import org.hibernate.annotations.OnDeleteAction;
 import org.hibernate.boot.model.FunctionContributions;
 import org.hibernate.boot.model.TypeContributions;
 import org.hibernate.cfg.AvailableSettings;
@@ -1191,6 +1192,15 @@ public class SpannerDialect extends Dialect implements CurrentTemporalSupport, T
 	@SPI({ IMPLEMENT, SUPPLY })
 	public UniqueDelegate getUniqueDelegate() {
 		return SPANNER_UNIQUE_DELEGATE;
+	}
+
+	@Override
+	@SPI({ USE, IMPLEMENT })
+	public boolean supportsOnDeleteAction(OnDeleteAction action) {
+		return switch ( action ) {
+			case NO_ACTION, CASCADE, SET_NULL -> true;
+			default -> false;
+		};
 	}
 
 	@Override

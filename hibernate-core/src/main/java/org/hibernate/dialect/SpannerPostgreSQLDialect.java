@@ -38,7 +38,6 @@ import org.hibernate.dialect.aggregate.spi.FunctionalDependencyAnalysisSupport;
 
 import org.hibernate.dialect.sql.ast.spi.CteSupport;
 import org.hibernate.dialect.sql.ast.spi.MutationSyntaxSupport;
-import org.hibernate.dialect.sql.ast.spi.PredicateSupport;
 import org.hibernate.dialect.sql.ast.spi.RowValueSupport;
 import org.hibernate.dialect.sql.ast.spi.SingleRowTableSupport;
 import org.hibernate.dialect.sql.ast.spi.SubquerySupport;
@@ -50,6 +49,7 @@ import org.hibernate.LockOptions;
 import org.hibernate.JDBCException;
 import org.hibernate.ScrollMode;
 import org.hibernate.Timeouts;
+import org.hibernate.annotations.OnDeleteAction;
 import org.hibernate.boot.model.FunctionContributions;
 import org.hibernate.boot.model.TypeContributions;
 import org.hibernate.cfg.AvailableSettings;
@@ -72,7 +72,6 @@ import org.hibernate.dialect.function.array.SpannerPostgreSQLArrayConcatElementF
 import org.hibernate.dialect.function.array.SpannerPostgreSQLArrayTrimEmulation;
 import org.hibernate.dialect.function.array.SpannerPostgreSQLArrayReplaceFunction;
 import org.hibernate.dialect.function.array.SpannerPostgreSQLArrayRemoveFunction;
-import org.hibernate.dialect.function.array.SpannerPostgreSQLArrayRemoveIndexFunction;
 import org.hibernate.dialect.function.SpannerPostgreSQLRegexpLikeFunction;
 import org.hibernate.dialect.function.SpannerPostgreSQLTruncFunction;
 import org.hibernate.dialect.lock.PessimisticLockStyle;
@@ -337,7 +336,6 @@ public class SpannerPostgreSQLDialect extends PostgreSQLDialect implements Curre
 		functionRegistry.register( "array_trim", new SpannerPostgreSQLArrayTrimEmulation() );
 		functionRegistry.register( "array_replace", new SpannerPostgreSQLArrayReplaceFunction() );
 		functionRegistry.register( "array_remove", new SpannerPostgreSQLArrayRemoveFunction() );
-		functionRegistry.register( "array_remove_index", new SpannerPostgreSQLArrayRemoveIndexFunction( true ) );
 		functionRegistry.register( "array_contains", new ArrayContainsOperatorFunction( false, functionContributions.getTypeConfiguration() ) );
 		functionRegistry.register( "array_includes", new ArrayIncludesOperatorFunction( false, functionContributions.getTypeConfiguration() ) );
 		functionRegistry.register( "array_includes_nullable", new ArrayIncludesOperatorFunction( true, functionContributions.getTypeConfiguration() ) );
@@ -364,6 +362,7 @@ public class SpannerPostgreSQLDialect extends PostgreSQLDialect implements Curre
 		functionFactory.arrayGet_bracket();
 		functionFactory.arraySlice_operator();
 		functionFactory.arrayReplace();
+		functionFactory.arrayRemoveIndex_unnest( true );
 		functionFactory.arrayReverse_unnest();
 		functionFactory.arraySort_unnest();
 		functionFactory.arrayToString_postgresql();
@@ -769,13 +768,6 @@ public class SpannerPostgreSQLDialect extends PostgreSQLDialect implements Curre
 	}
 
 	@Override
-	public PredicateSupport getPredicateSupport() {
-		return PredicateSupport.builder( super.getPredicateSupport() )
-				.noCaseInsensitiveLikeOperator()
-				.build();
-	}
-
-	@Override
 	@SPI({ USE, IMPLEMENT })
 	public boolean isCurrentTimestampStable() {
 		// Spanner timestamps may differ between statements in one transaction.
@@ -828,6 +820,15 @@ public class SpannerPostgreSQLDialect extends PostgreSQLDialect implements Curre
 	@SPI({ IMPLEMENT, SUPPLY })
 	public org.hibernate.dialect.schema.spi.SchemaCommentSupport getSchemaCommentSupport() {
 		return org.hibernate.dialect.schema.spi.SchemaCommentSupports.sqlComment();
+	}
+
+	@Override
+	@SPI({ USE, IMPLEMENT })
+	public boolean supportsOnDeleteAction(OnDeleteAction action) {
+		return switch ( action ) {
+			case NO_ACTION, CASCADE, SET_NULL -> true;
+			default -> false;
+		};
 	}
 
 	@Override

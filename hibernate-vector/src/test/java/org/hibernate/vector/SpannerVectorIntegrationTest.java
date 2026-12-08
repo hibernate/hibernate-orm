@@ -9,6 +9,7 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.dialect.Dialect;
 import org.hibernate.dialect.SpannerDialect;
 import org.hibernate.dialect.SpannerPostgreSQLDialect;
+import org.hibernate.engine.spi.SessionImplementor;
 import org.hibernate.sql.spi.SqlAppender;
 import org.hibernate.sql.spi.StringBuilderSqlAppender;
 import org.hibernate.testing.orm.junit.DomainModel;
@@ -271,25 +272,12 @@ public class SpannerVectorIntegrationTest {
 
 	@Test
 	public void testApproximateDistanceFunctions(SessionFactoryScope scope) {
-		final Dialect dialect = scope.getSessionFactory().getJdbcServices().getDialect();
-		if ( dialect instanceof SpannerPostgreSQLDialect ) {
-			// Cloud Spanner Emulator (1.5.57) does not support spanner.approx_*_distance ANN functions in PostgreSQL dialect yet
-			return;
-		}
+		final boolean pg = scope.getSessionFactory().getJdbcServices().getDialect() instanceof SpannerPostgreSQLDialect;
 
 		scope.inTransaction( em -> {
-			em.createNativeQuery(
-					"CREATE VECTOR INDEX idx_dve_cosine ON DimensionedVectorEntity(v_float) " +
-							"WHERE v_float IS NOT NULL OPTIONS (distance_type = 'COSINE')"
-			).executeUpdate();
-			em.createNativeQuery(
-					"CREATE VECTOR INDEX idx_dve_euclidean ON DimensionedVectorEntity(v_float) " +
-							"WHERE v_float IS NOT NULL OPTIONS (distance_type = 'EUCLIDEAN')"
-			).executeUpdate();
-			em.createNativeQuery(
-					"CREATE VECTOR INDEX idx_dve_dot_product ON DimensionedVectorEntity(v_float) " +
-							"WHERE v_float IS NOT NULL OPTIONS (distance_type = 'DOT_PRODUCT')"
-			).executeUpdate();
+			createVectorIndex( em, pg, "idx_dve_cosine", "COSINE" );
+			createVectorIndex( em, pg, "idx_dve_euclidean", "EUCLIDEAN" );
+			createVectorIndex( em, pg, "idx_dve_dot_product", "DOT_PRODUCT" );
 		} );
 
 		try {
@@ -374,22 +362,27 @@ public class SpannerVectorIntegrationTest {
 		}
 		finally {
 			scope.inTransaction( em -> {
-				try {
-					em.createNativeQuery( "DROP VECTOR INDEX idx_dve_cosine" ).executeUpdate();
-				}
-				catch (Exception ignored) {
-				}
-				try {
-					em.createNativeQuery( "DROP VECTOR INDEX idx_dve_euclidean" ).executeUpdate();
-				}
-				catch (Exception ignored) {
-				}
-				try {
-					em.createNativeQuery( "DROP VECTOR INDEX idx_dve_dot_product" ).executeUpdate();
-				}
-				catch (Exception ignored) {
-				}
+				dropVectorIndex( em, pg, "idx_dve_cosine" );
+				dropVectorIndex( em, pg, "idx_dve_euclidean" );
+				dropVectorIndex( em, pg, "idx_dve_dot_product" );
 			} );
+		}
+	}
+
+	private static void createVectorIndex(SessionImplementor em, boolean pg, String name, String distanceType) {
+		final String sql = pg
+				? "create index " + name + " on DimensionedVectorEntity using scann (v_float) "
+						+ "with (distance_type = '" + distanceType + "') where v_float is not null"
+				: "CREATE VECTOR INDEX " + name + " ON DimensionedVectorEntity(v_float) "
+						+ "WHERE v_float IS NOT NULL OPTIONS (distance_type = '" + distanceType + "')";
+		em.createNativeQuery( sql ).executeUpdate();
+	}
+
+	private static void dropVectorIndex(SessionImplementor em, boolean pg, String name) {
+		try {
+			em.createNativeQuery( (pg ? "drop index " : "DROP VECTOR INDEX ") + name ).executeUpdate();
+		}
+		catch (Exception ignored) {
 		}
 	}
 

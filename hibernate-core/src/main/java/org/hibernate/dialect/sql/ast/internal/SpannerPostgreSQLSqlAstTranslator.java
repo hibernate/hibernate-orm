@@ -21,8 +21,6 @@ import org.hibernate.sql.ast.spi.query.select.QuerySpec;
 import org.hibernate.query.sqm.ComparisonOperator;
 import org.hibernate.sql.exec.spi.JdbcOperation;
 
-import static org.hibernate.sql.ast.spi.query.SqlAstTreeHelper.isNullLiteral;
-
 public class SpannerPostgreSQLSqlAstTranslator<T extends JdbcOperation> extends PostgreSQLSqlAstTranslator<T> {
 
 	public SpannerPostgreSQLSqlAstTranslator(
@@ -113,13 +111,6 @@ public class SpannerPostgreSQLSqlAstTranslator<T extends JdbcOperation> extends 
 
 	@Override
 	protected void renderComparison(Expression lhs, ComparisonOperator operator, Expression rhs) {
-		if ( ( operator == ComparisonOperator.DISTINCT_FROM || operator == ComparisonOperator.NOT_DISTINCT_FROM )
-				&& isNullLiteral( lhs ) && isNullLiteral( rhs ) ) {
-			appendSql( "cast(null as int) " );
-			appendSql( operator.sqlText() );
-			appendSql( " cast(null as int)" );
-			return;
-		}
 		if ( rhs instanceof Every every ) {
 			SelectStatement subquery = every.getSubquery();
 			if ( subquery.getQueryPart() instanceof QuerySpec querySpec ) {

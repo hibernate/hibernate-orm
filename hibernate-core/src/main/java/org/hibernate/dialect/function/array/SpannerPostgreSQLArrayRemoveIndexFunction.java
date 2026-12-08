@@ -16,11 +16,12 @@ import static org.hibernate.query.sqm.produce.function.FunctionParameterType.ANY
 import static org.hibernate.query.sqm.produce.function.FunctionParameterType.INTEGER;
 
 /**
- * Spanner PostgreSQL specific emulation of array_remove_index.
+ * Legacy Spanner PostgreSQL emulation of {@code array_remove_index}.
  *
- * Spanner does not support the {@code IS DISTINCT FROM} operator, so this
- * emulation uses a null-safe inequality check using {@code coalesce}.
+ * @deprecated Spanner PostgreSQL now supports {@code IS DISTINCT FROM};
+ *             use {@link ArrayRemoveIndexUnnestFunction} instead.
  */
+@Deprecated(since = "8.1", forRemoval = true)
 public class SpannerPostgreSQLArrayRemoveIndexFunction extends AbstractSqmSelfRenderingFunctionDescriptor {
 
 	private final boolean castEmptyArrayLiteral;

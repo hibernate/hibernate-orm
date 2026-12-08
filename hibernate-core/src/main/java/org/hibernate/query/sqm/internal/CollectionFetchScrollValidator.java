@@ -118,18 +118,22 @@ final class CollectionFetchScrollValidator {
 			return false;
 		}
 		final var spec = (QuerySpec) statement.getQueryPart();
-		if ( spec.getSelectClause().getSqlSelections().stream()
-				.anyMatch( selection -> selection instanceof ResultRowIdentifierSelection ) ) {
-			// This transformation groups collection rows by the original result row,
-			// preserving tuple values and duplicate results independently of entity keys.
-			return true;
-		}
+		// This transformation groups collection rows by the original result row,
+		// preserving tuple values and duplicate results independently of entity keys.
+		final boolean numbered =
+				spec.getSelectClause().getSqlSelections().stream()
+						.anyMatch( selection -> selection instanceof ResultRowIdentifierSelection );
 		if ( results.size() != 1 || !(results.get( 0 ) instanceof EntityResult<?> entity) ) {
-			return false;
+			return numbered;
 		}
 		final var resultType = executionContext.getResultType();
 		if ( options.getTupleTransformer() != null
 				|| resultType != null && !resultType.isAssignableFrom( entity.getResultJavaType().getJavaTypeClass() ) ) {
+			return numbered;
+		}
+		if ( numbered ) {
+			// A list of entities holds an entity just once, even when the rows of
+			// the query repeat it, and the row numbers do not group those rows.
 			return false;
 		}
 		final var group = translation.getFromClauseAccess().findTableGroup( entity.getNavigablePath() );

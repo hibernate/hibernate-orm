@@ -11,6 +11,7 @@ import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import org.hibernate.Batch;
 import org.hibernate.BatchResult;
+import org.hibernate.FlushMode;
 import org.hibernate.Hibernate;
 import org.hibernate.SessionEventListener;
 import org.hibernate.batch.BatchExecutionException;
@@ -58,6 +59,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 public class StatementBatchTests {
 	private static final String INSERT_ITEM =
 			"insert into Item (id, name, quantity, total) values (:id, :name, :quantity, :total)";
+	private static final String UPDATE_QUANTITY =
+			"update Item set quantity = :quantity where id = :id";
 
 	@AfterEach
 	void cleanup(SessionFactoryScope scope) {
@@ -587,6 +590,111 @@ public class StatementBatchTests {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21393")
+	void flushOnlyBeforeFirstChunk(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var batch = session.createBatch( UPDATE_QUANTITY, new Batch.Size( 2 ) );
+			// only the entities persisted before the first chunk are flushed
+			assertResult( persistAndUpdate( session, batch ), 4, 2 );
+		} );
+		assertQuantities( scope, 101, 102, 3, 4 );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21393")
+	void flushEveryChunk(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var batch = session.createBatch(
+					UPDATE_QUANTITY,
+					new Batch.Size( 2 ),
+					Batch.Flush.EVERY_CHUNK
+			);
+			assertResult( persistAndUpdate( session, batch ), 4, 4 );
+		} );
+		assertQuantities( scope, 101, 102, 103, 104 );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21393")
+	void flushEveryChunkWithManualFlushMode(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			session.setHibernateFlushMode( FlushMode.MANUAL );
+			final var unflushed = session.createBatch( UPDATE_QUANTITY, new Batch.Size( 2 ) );
+			// by default, the flush mode of the session is respected
+			assertResult( persistAndUpdate( session, unflushed ), 4, 0 );
+
+			final var flushed = session.createBatch(
+					UPDATE_QUANTITY,
+					new Batch.Size( 2 ),
+					Batch.Flush.EVERY_CHUNK
+			);
+			for ( int i = 1; i <= 4; i++ ) {
+				final int id = i;
+				flushed.add( row -> row.setParameter( "id", id ).setParameter( "quantity", 200 + id ) );
+			}
+			assertResult( flushed.execute(), 4, 4 );
+		} );
+		assertQuantities( scope, 201, 202, 203, 204 );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21393")
+	void flushEveryChunkStateless(SessionFactoryScope scope) {
+		scope.inStatelessTransaction( session -> {
+			final var batch = session.createBatch(
+					INSERT_ITEM,
+					new Batch.Size( 2 ),
+					Batch.Flush.EVERY_CHUNK
+			);
+			for ( int i = 1; i <= 3; i++ ) {
+				final int id = i;
+				batch.add( row -> row.setParameter( "id", id )
+						.setParameter( "name", "item" + id )
+						.setParameter( "quantity", id )
+						.setParameter( "total", null ) );
+			}
+			assertResult( batch.execute(), 3, 3 );
+		} );
+		assertQuantities( scope, 1, 2, 3 );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21393")
+	void flushSpecifiedTwice(SessionFactoryScope scope) {
+		scope.inTransaction( session -> assertThrows(
+				IllegalArgumentException.class,
+				() -> session.createBatch(
+						UPDATE_QUANTITY,
+						new Batch.Size( 2 ),
+						Batch.Flush.EVERY_CHUNK,
+						Batch.Flush.FIRST_CHUNK
+				)
+		) );
+	}
+
+	/// Persist four items, two before each chunk of two rows, each row
+	/// adding 100 to the quantity of an item.
+	private static BatchResult persistAndUpdate(SessionImplementor session, Batch batch) {
+		for ( int i = 1; i <= 4; i++ ) {
+			final int id = i;
+			if ( id % 2 == 1 ) {
+				session.persist( new Item( id, "item" + id, id ) );
+				session.persist( new Item( id + 1, "item" + ( id + 1 ), id + 1 ) );
+			}
+			batch.add( row -> row.setParameter( "id", id ).setParameter( "quantity", 100 + id ) );
+		}
+		return batch.execute();
+	}
+
+	private static void assertQuantities(SessionFactoryScope scope, Integer... expected) {
+		scope.inTransaction( session -> assertEquals(
+				List.of( expected ),
+				session.createSelectionQuery( "select quantity from Item order by id", Integer.class )
+						.getResultList()
+		) );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21393")
 	void entityValuedParameter(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			for ( int i = 1; i <= 5; i++ ) {
@@ -658,6 +766,46 @@ public class StatementBatchTests {
 			assertNull( session.find( Entry.class, 1 ) );
 			assertNull( session.find( Entry.class, 2 ) );
 			assertNotNull( session.find( Entry.class, 3 ) );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21393")
+	void entityAssignedToUniqueKeyAssociation(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			for ( int i = 1; i <= 2; i++ ) {
+				final var account = new Account();
+				account.id = i;
+				account.code = "account" + i;
+				session.persist( account );
+			}
+			for ( int i = 1; i <= 4; i++ ) {
+				final var entry = new Entry();
+				entry.id = i;
+				session.persist( entry );
+			}
+		} );
+		for ( var entityArguments : Batch.EntityArguments.values() ) {
+			scope.inTransaction( session -> {
+				final var loaded = session.find( Account.class, 1 );
+				final var reference = session.getReference( Account.class, 2 );
+				final int firstId = entityArguments == Batch.EntityArguments.INITIALIZED ? 1 : 3;
+				final var batch = session.createBatch(
+						"update Entry set account = :account where id = :id",
+						new Batch.Size( 5 ),
+						entityArguments
+				);
+				batch.add( row -> row.setParameter( "id", firstId ).setParameter( "account", loaded ) );
+				batch.add( row -> row.setParameter( "id", firstId + 1 ).setParameter( "account", reference ) );
+				assertResult( batch.execute(), 2, 2 );
+			} );
+		}
+		scope.inTransaction( session -> {
+			final var codes = session.createNativeQuery(
+					"select account_code from batch_entry order by id",
+					String.class
+			).getResultList();
+			assertEquals( List.of( "account1", "account2", "account1", "account2" ), codes );
 		} );
 	}
 

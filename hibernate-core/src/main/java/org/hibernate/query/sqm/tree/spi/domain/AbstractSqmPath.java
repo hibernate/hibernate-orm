@@ -99,7 +99,7 @@ public abstract class AbstractSqmPath<T> extends AbstractSqmExpression<T> implem
 	}
 
 	private static boolean samePath(@Nonnull SqmPath<?> lhs, @Nonnull SqmPath<?> targetLhs) {
-		return lhs.getNavigablePath() == targetLhs.getNavigablePath();
+		return lhs.getNavigablePath().equals( targetLhs.getNavigablePath() );
 	}
 
 	private boolean isPolymorphicRoot(@Nonnull SqmPath<?> lhs) {
@@ -374,7 +374,8 @@ public abstract class AbstractSqmPath<T> extends AbstractSqmExpression<T> implem
 	}
 
 	private @Nullable NavigablePath getRealParentPath(@Nonnull NavigablePath realParent, @Nonnull NavigablePath parent) {
-		if ( parent == realParent ) {
+		// A treat of a correlation has a path equal to, but not the same as, the treat it correlates
+		if ( parent.equals( realParent ) ) {
 			return null;
 		}
 		else {
@@ -394,7 +395,7 @@ public abstract class AbstractSqmPath<T> extends AbstractSqmExpression<T> implem
 						: null;
 			}
 			else if ( CollectionPart.Nature.fromNameExact( realParent.getLocalName() ) != null ) {
-				return parent == realParentParent
+				return parent.equals( realParentParent )
 						? null
 						: parent.append( realParent.getLocalName() );
 			}

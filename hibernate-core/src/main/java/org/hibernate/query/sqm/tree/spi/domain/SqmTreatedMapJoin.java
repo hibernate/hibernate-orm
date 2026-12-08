@@ -84,7 +84,7 @@ public class SqmTreatedMapJoin<L, K, V, S extends V> extends SqmMapJoin<L, K, S>
 						wrappedPath.copy( context ),
 						treatTarget,
 						getExplicitAlias(),
-						isFetched()
+						context.copyFetchedFlag() && isFetched()
 				)
 		);
 		copyTo( path, context );

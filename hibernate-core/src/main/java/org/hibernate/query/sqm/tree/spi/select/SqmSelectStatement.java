@@ -3,7 +3,6 @@ package org.hibernate.query.sqm.tree.spi.select;
 import jakarta.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.IdentityHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -31,13 +30,7 @@ import org.hibernate.query.sqm.tree.spi.domain.SqmPath;
 import org.hibernate.query.sqm.tree.spi.domain.SqmPluralValuedSimplePath;
 import org.hibernate.query.sqm.tree.spi.cte.SqmCteStatement;
 import org.hibernate.query.sqm.tree.spi.expression.SqmParameter;
-import org.hibernate.query.sqm.tree.spi.from.SqmAttributeJoin;
 import org.hibernate.query.sqm.tree.spi.from.SqmFrom;
-import org.hibernate.query.sqm.tree.spi.from.SqmJoin;
-import org.hibernate.query.sqm.tree.spi.from.SqmRoot;
-import org.hibernate.query.sqm.tree.spi.predicate.SqmPredicate;
-
-import java.util.HashMap;
 import org.hibernate.metamodel.mapping.ForeignKeyDescriptor;
 import org.hibernate.metamodel.mapping.internal.ToOneAttributeMapping;
 import org.hibernate.metamodel.model.domain.EntityDomainType;
@@ -51,7 +44,7 @@ import org.hibernate.query.sqm.tree.spi.expression.SqmAliasedNodeRef;
 import org.hibernate.query.sqm.tree.spi.expression.SqmExpression;
 import org.hibernate.query.sqm.tuple.internal.AnonymousTupleType;
 import org.hibernate.spi.NavigablePath;
-import static org.hibernate.query.sqm.internal.SqmMappingModelHelper.resolveMappingModelExpressible;
+
 import jakarta.persistence.Tuple;
 import jakarta.persistence.criteria.AbstractQuery;
 import jakarta.persistence.criteria.Expression;
@@ -61,14 +54,14 @@ import jakarta.persistence.criteria.Selection;
 import jakarta.persistence.metamodel.EntityType;
 
 import static java.util.Collections.emptySet;
-import static java.util.Collections.newSetFromMap;
 import static java.util.Collections.unmodifiableList;
 import static java.util.Collections.unmodifiableSet;
 import static org.hibernate.query.sqm.internal.SqmAggregateFunctionChecker.hasAggregateFunctions;
+import static org.hibernate.query.sqm.internal.SqmFetchJoinRemover.removeFetchJoins;
+import static org.hibernate.query.sqm.internal.SqmMappingModelHelper.resolveMappingModelExpressible;
 import static org.hibernate.query.sqm.spi.SqmQuerySource.CRITERIA;
 import static org.hibernate.query.sqm.tree.spi.SqmCopyContext.noParamCopyContext;
 import static org.hibernate.query.sqm.tree.spi.SqmJoinType.FULL;
-import static org.hibernate.query.sqm.tree.spi.SqmJoinType.LEFT;
 import static org.hibernate.query.sqm.tree.spi.SqmJoinType.RIGHT;
 import static org.hibernate.query.sqm.tree.spi.jpa.ParameterCollector.collectParameters;
 
@@ -616,46 +609,51 @@ public class SqmSelectStatement<T> extends AbstractSqmSelectQuery<T>
 	public SqmSelectStatement<Long> createCountQuery() {
 		final SqmSelectStatement<Long> copy = createCopy( noParamCopyContext(), Long.class );
 		final SqmQueryPart<Long> queryPart = copy.getQueryPart();
-		preserveOrderByExpressions( queryPart );
+		// Whether the rows of the query which a fetched collection repeats are
+		// merged into one result for each root, decided before the fetch joins
+		// are removed, after which those joins would look like ordinary joins
+		final boolean oneResultPerRoot =
+				queryPart instanceof SqmQuerySpec<?> spec
+						&& spec.containsCollectionFetches()
+						&& spec.producesOneResultPerRoot();
+		removeOrderBy( queryPart );
+		// A fetch join never adds results, but an inner fetch join of a collection
+		// removes the results which have no element, so it becomes a test for the
+		// existence of an element, unless something else refers to it
+		final boolean retainsCollectionFetch = removeFetchJoins( copy );
 		if ( queryPart instanceof SqmQuerySpec<?> querySpec
-				&& querySpec.getGroupingExpressions().isEmpty()
-				&& querySpec.getHavingClausePredicate() == null
+				&& !groupsRows( querySpec )
 				&& querySpec.getFetch() == null && querySpec.getOffset() == null
-				&& !hasAggregateFunctions( querySpec )
 				// the selection does not contribute any joins, so it may be replaced
 				&& !selectsImplicitJoins( querySpec ) ) {
-			if ( !querySpec.isDistinct() && removesFetchJoins( querySpec ) ) {
-				// a fetch join never adds results, but an inner fetch
-				// join of a collection removes the results which have
-				// no element, so test for the existence of an element
-				replaceFetchJoins( copy, querySpec );
-				querySpec.getSelectClause().setSelection( nodeBuilder().count() );
-				querySpec.setOrderByClause( null );
-				return copy;
-			}
-			final boolean countRoots = countsRoots( querySpec );
+			// A collection fetch join which could not be removed is now an ordinary
+			// join, whose rows repeat the root, but each root has just one result
+			final boolean countRoots =
+					retainsCollectionFetch && oneResultPerRoot
+						|| querySpec.isDistinct()
+							&& selectsOnlyRoot( querySpec )
+							// A right or full join produces null roots, which a
+							// count of the distinct roots would not include
+							&& !hasRightOrFullJoin( querySpec.getRootList().get( 0 ) );
 			if ( countRoots || !querySpec.isDistinct() ) {
-				// we can just remove any fetch joins and
-				// replace the select list with count(*),
-				// or with a count of the distinct roots,
-				// when each root has just one result
-				for ( SqmRoot<?> root : querySpec.getRootList() ) {
-					root.removeLeftFetchJoins();
-				}
 				querySpec.setDistinct( false );
 				querySpec.getSelectClause().setSelection(
 						countRoots
 								? nodeBuilder().countDistinct( querySpec.getRootList().get( 0 ) )
 								: nodeBuilder().count()
 				);
-				querySpec.setOrderByClause( null );
 				return copy;
 			}
 		}
-		// we have to wrap query in an outer query, where a fetch join
-		// would just be a join, which might add rows, so remove fetch
-		// joins from the query wherever we can
-		removeFetchJoins( copy, queryPart );
+		// We have to wrap the query in an outer query.
+		if ( retainsCollectionFetch && oneResultPerRoot
+				&& queryPart instanceof SqmQuerySpec<?> querySpec
+				&& querySpec.getSortSpecifications().isEmpty() ) {
+			// A collection fetch join which could not be removed is now an ordinary
+			// join, whose rows repeat the root, but each root has just one result,
+			// which the limit of the query applies to
+			querySpec.setDistinct( true );
+		}
 		//TODO: do some deeper analysis for unions (simplify their select lists)
 		// An entity-valued selection becomes a foreign key in a derived query.
 		// Make its join explicit before that optimization can omit it.
@@ -665,31 +663,44 @@ public class SqmSelectStatement<T> extends AbstractSqmSelectQuery<T>
 		final SqmSubQuery<?> subquery = new SqmSubQuery<>( query, queryPart, Long.class, nodeBuilder() );
 		query.from( subquery );
 		query.select( nodeBuilder().count() );
-		if ( subquery.getFetch() == null && subquery.getOffset() == null ) {
-			subquery.getQueryPart().setOrderByClause( null );
-		}
 		query.addCteStatements( copy.getCteStatementMap() );
 		return query;
 	}
 
-	private void preserveOrderByExpressions(SqmQueryPart<?> queryPart) {
-		if ( queryPart instanceof SqmQuerySpec<?> querySpec
-				&& !querySpec.isDistinct()
-				&& querySpec.getFetch() == null && querySpec.getOffset() == null ) {
-			// Removing ORDER BY must preserve aggregates and implicit joins which
-			// affect the result count. Keep those expressions in the projection.
-			for ( var sort : querySpec.getSortSpecifications() ) {
-				final var expression = sortExpressionToPreserve( sort.getSortExpression() );
-				if ( expression != null
-						&& ( querySpec.getGroupingExpressions().isEmpty() && hasAggregateFunctions( expression )
-							|| hasImplicitJoins( expression ) ) ) {
-					querySpec.getSelectClause().addSelection( new SqmSelection<>(
-							expression,
-							nodeBuilder()
-					) );
+	/**
+	 * The order of the results of a query affects neither their number nor their
+	 * existence, even when the query has a limit of its own, unless the limit
+	 * includes ties, and so the {@code order by} clause is removed, before it can
+	 * keep a fetch join which is of use only to it.
+	 */
+	private void removeOrderBy(SqmQueryPart<?> queryPart) {
+		if ( !limitsWithTies( queryPart ) ) {
+			if ( queryPart instanceof SqmQuerySpec<?> querySpec && !querySpec.isDistinct() ) {
+				// Removing ORDER BY must preserve aggregates and implicit joins which
+				// affect the result count. Keep those expressions in the projection.
+				for ( var sort : querySpec.getSortSpecifications() ) {
+					final var expression = sortExpressionToPreserve( sort.getSortExpression() );
+					if ( expression != null
+							&& ( querySpec.getGroupingExpressions().isEmpty() && hasAggregateFunctions( expression )
+								|| hasImplicitJoins( expression ) ) ) {
+						querySpec.getSelectClause().addSelection( new SqmSelection<>(
+								expression,
+								nodeBuilder()
+						) );
+					}
 				}
 			}
+			queryPart.setOrderByClause( null );
 		}
+	}
+
+	private static boolean limitsWithTies(SqmQueryPart<?> queryPart) {
+		if ( queryPart.getFetchExpression() == null ) {
+			return false;
+		}
+		final var fetchClauseType = queryPart.getFetchClauseType();
+		return fetchClauseType == FetchClauseType.ROWS_WITH_TIES
+			|| fetchClauseType == FetchClauseType.PERCENT_WITH_TIES;
 	}
 
 	private static @Nullable SqmExpression<?> sortExpressionToPreserve(SqmExpression<?> expression) {
@@ -831,192 +842,6 @@ public class SqmSelectStatement<T> extends AbstractSqmSelectQuery<T>
 		return implicitJoins[0];
 	}
 
-	/**
-	 * Remove the fetch joins of every query of the given query part, wherever
-	 * they {@linkplain #removesFetchJoins may be removed}.
-	 */
-	private void removeFetchJoins(@Nonnull SqmSelectStatement<?> statement, @Nonnull SqmQueryPart<?> queryPart) {
-		if ( queryPart.isSimpleQueryPart() ) {
-			final SqmQuerySpec<?> querySpec = queryPart.getFirstQuerySpec();
-			if ( removesFetchJoins( querySpec ) ) {
-				replaceFetchJoins( statement, querySpec );
-			}
-		}
-		else {
-			for ( var part : ( (SqmQueryGroup<?>) queryPart ).getQueryParts() ) {
-				removeFetchJoins( statement, part );
-			}
-		}
-	}
-
-	/**
-	 * Remove the fetch joins of the given query, replacing each inner fetch
-	 * join of a collection with a test for the existence of an element.
-	 */
-	private void replaceFetchJoins(@Nonnull SqmSelectStatement<?> statement, @Nonnull SqmQuerySpec<?> querySpec) {
-		for ( SqmRoot<?> root : querySpec.getRootList() ) {
-			root.removeFetchJoins( fetch -> querySpec.applyPredicate( existsElement( statement, fetch ) ) );
-		}
-	}
-
-	/**
-	 * Whether every fetch join of the given query may be removed from its count
-	 * query, replacing each inner fetch join of a collection with a test for the
-	 * existence of an element. That's the case when nothing but other fetch joins
-	 * refers to what a fetch join fetches, and when an inner fetch join of a
-	 * collection, and every inner fetch join below it, is unrestricted.
-	 */
-	private static boolean removesFetchJoins(@Nonnull SqmQuerySpec<?> querySpec) {
-		final Set<SqmFrom<?, ?>> fetched = newSetFromMap( new IdentityHashMap<>() );
-		final List<SqmJoin<?, ?>> otherJoins = new ArrayList<>();
-		for ( var root : querySpec.getRootList() ) {
-			if ( !collectRemovedFetches( root, fetched, otherJoins, false ) ) {
-				return false;
-			}
-		}
-		if ( fetched.isEmpty() ) {
-			return false;
-		}
-		final boolean[] refersToFetched = { false };
-		final var visitor = new SqmPathVisitor( path -> {
-			for ( SqmPath<?> lhs = path; lhs != null; lhs = lhs.getLhs() ) {
-				if ( fetched.contains( lhs ) ) {
-					refersToFetched[0] = true;
-				}
-			}
-		} );
-		for ( var selection : querySpec.getSelectClause().getSelections() ) {
-			selection.getSelectableNode().accept( visitor );
-		}
-		final var restriction = querySpec.getRestriction();
-		if ( restriction != null ) {
-			restriction.accept( visitor );
-		}
-		for ( var expression : querySpec.getGroupByClauseExpressions() ) {
-			expression.accept( visitor );
-		}
-		final var having = querySpec.getHavingClausePredicate();
-		if ( having != null ) {
-			having.accept( visitor );
-		}
-		final var orderByClause = querySpec.getOrderByClause();
-		if ( orderByClause != null ) {
-			for ( var sortSpecification : orderByClause.getSortSpecifications() ) {
-				sortSpecification.getSortExpression().accept( visitor );
-			}
-		}
-		for ( var join : otherJoins ) {
-			final var predicate = join.getJoinPredicate();
-			if ( predicate != null ) {
-				predicate.accept( visitor );
-			}
-		}
-		return !refersToFetched[0];
-	}
-
-	/**
-	 * Collect the left fetch joins and the inner fetch joins of collections of the
-	 * given element of the from clause, and whatever belongs to them, which are
-	 * removed from the count query, and the joins which are kept.
-	 *
-	 * @return {@code false} if a removed fetch join can't be removed
-	 */
-	private static boolean collectRemovedFetches(
-			@Nonnull SqmFrom<?, ?> from,
-			@Nonnull Set<SqmFrom<?, ?>> fetched,
-			@Nonnull List<SqmJoin<?, ?>> otherJoins,
-			boolean treated) {
-		for ( var join : from.getSqmJoins() ) {
-			final boolean left = join.getSqmJoinType() == LEFT;
-			if ( join instanceof SqmAttributeJoin<?, ?> attributeJoin && attributeJoin.isFetched()
-					&& ( left || attributeJoin.getAttribute().isCollection() ) ) {
-				// an element of a treated collection can't be tested by correlation
-				if ( !left && treated || !collectFetched( join, fetched, left ) ) {
-					return false;
-				}
-			}
-			else {
-				otherJoins.add( join );
-				if ( !collectRemovedFetches( join, fetched, otherJoins, treated ) ) {
-					return false;
-				}
-			}
-		}
-		for ( var treat : from.getSqmTreats() ) {
-			if ( !collectRemovedFetches( treat, fetched, otherJoins, true ) ) {
-				return false;
-			}
-		}
-		return true;
-	}
-
-	/**
-	 * Collect the given fetch join, and the fetch joins below it.
-	 *
-	 * @return {@code false} if a join below it is not a fetch join, or something
-	 *         below it is treated, or if it is tested for existence, but it or an
-	 *         inner fetch join below it is restricted
-	 */
-	private static boolean collectFetched(
-			@Nonnull SqmJoin<?, ?> fetch,
-			@Nonnull Set<SqmFrom<?, ?>> fetched,
-			boolean removedOnly) {
-		if ( !removedOnly && fetch.getJoinPredicate() != null
-				|| !fetch.getSqmTreats().isEmpty() ) {
-			return false;
-		}
-		fetched.add( fetch );
-		for ( var join : fetch.getSqmJoins() ) {
-			if ( !( join instanceof SqmAttributeJoin<?, ?> attributeJoin && attributeJoin.isFetched() )
-					|| !collectFetched( join, fetched, removedOnly || join.getSqmJoinType() == LEFT ) ) {
-				return false;
-			}
-		}
-		return true;
-	}
-
-	/**
-	 * A test for the existence of an element of the collection which the given
-	 * inner fetch join fetches, and of whatever the inner fetch joins below it
-	 * fetch.
-	 */
-	private @Nonnull SqmPredicate existsElement(
-			@Nonnull SqmSelectStatement<?> statement,
-			@Nonnull SqmAttributeJoin<?, ?> fetch) {
-		final var subquery = statement.subquery( Integer.class );
-		final SqmFrom<?, ?> owner = subquery.correlate( fetch.getLhs() );
-		joinFetched( owner.join( fetch.getAttribute().getName() ), fetch );
-		subquery.select( nodeBuilder().literal( 1 ) );
-		return nodeBuilder().exists( subquery );
-	}
-
-	private static void joinFetched(@Nonnull SqmFrom<?, ?> join, @Nonnull SqmFrom<?, ?> fetch) {
-		for ( var nested : fetch.getSqmJoins() ) {
-			if ( nested.getSqmJoinType() != LEFT && nested instanceof SqmAttributeJoin<?, ?> attributeJoin ) {
-				joinFetched( join.join( attributeJoin.getAttribute().getName() ), attributeJoin );
-			}
-		}
-	}
-
-	/**
-	 * Whether the list of results of the given query holds just one result for
-	 * each instance of its root, even though its rows might repeat the root,
-	 * either because the rows of fetched collections are merged into the result
-	 * for the root, or because the query selects nothing but distinct roots.
-	 */
-	private static boolean countsRoots(@Nonnull SqmQuerySpec<?> querySpec) {
-		if ( querySpec.containsCollectionFetches() && querySpec.producesOneResultPerRoot() ) {
-			return true;
-		}
-		else {
-			// A right or full join produces null roots, which a
-			// count of the distinct roots would not include
-			return querySpec.isDistinct()
-				&& selectsOnlyRoot( querySpec )
-				&& !hasRightOrFullJoin( querySpec.getRootList().get( 0 ) );
-		}
-	}
-
 	private static boolean selectsOnlyRoot(@Nonnull SqmQuerySpec<?> querySpec) {
 		final var roots = querySpec.getRootList();
 		final var selections = querySpec.getSelectClause().getSelections();
@@ -1044,30 +869,23 @@ public class SqmSelectStatement<T> extends AbstractSqmSelectQuery<T>
 	public SqmSelectStatement<Boolean> createExistsQuery() {
 		final SqmSelectStatement<?> copy = createCopy( noParamCopyContext(), Object.class );
 		final SqmQueryPart<?> queryPart = copy.getQueryPart();
-		if ( queryPart instanceof SqmQuerySpec<?> querySpec ) {
-			if ( querySpec.getFetch() == null && querySpec.getOffset() == null ) {
-				querySpec.setDistinct( false );
-			}
-			preserveOrderByExpressions( queryPart );
-			if ( !querySpec.isDistinct()
-					&& querySpec.getGroupingExpressions().isEmpty()
-					&& querySpec.getHavingClausePredicate() == null
-					&& !hasAggregateFunctions( querySpec )
-					&& !selectsImplicitJoins( querySpec ) ) {
-				for ( var root : querySpec.getRootList() ) {
-					root.removeLeftFetchJoins();
-				}
-				// An order by clause which is kept may refer to an item of the select list
-				resolveSelectionReferences( querySpec );
-				querySpec.getSelectClause().setSelection( nodeBuilder().literal( 1 ) );
-			}
+		if ( queryPart instanceof SqmQuerySpec<?> querySpec
+				&& querySpec.getFetch() == null && querySpec.getOffset() == null ) {
+			querySpec.setDistinct( false );
+		}
+		removeOrderBy( queryPart );
+		removeFetchJoins( copy );
+		if ( queryPart instanceof SqmQuerySpec<?> querySpec
+				&& !querySpec.isDistinct()
+				&& !groupsRows( querySpec )
+				&& !selectsImplicitJoins( querySpec ) ) {
+			// An order by clause which is kept may refer to an item of the select list
+			resolveSelectionReferences( querySpec );
+			querySpec.getSelectClause().setSelection( nodeBuilder().literal( 1 ) );
 		}
 		makeSelectedJoinsExplicit( queryPart );
 		//TODO: do some deeper analysis for unions (simplify their select lists)
 		aliasSelections( queryPart );
-		if ( queryPart.getFetchExpression() == null && queryPart.getOffsetExpression() == null ) {
-			queryPart.setOrderByClause( null );
-		}
 		final SqmSelectStatement<Boolean> query = nodeBuilder().createQuery( Boolean.class );
 		@SuppressWarnings("unchecked")
 		final var queryPartObject = (SqmQueryPart<Object>) queryPart;
@@ -1092,9 +910,15 @@ public class SqmSelectStatement<T> extends AbstractSqmSelectQuery<T>
 		return ( queryPart.getFetchExpression() != null || queryPart.getOffsetExpression() != null )
 			&& !( queryPart instanceof SqmQuerySpec<?> querySpec
 					&& !querySpec.isDistinct()
-					&& querySpec.getGroupingExpressions().isEmpty()
-					&& querySpec.getHavingClausePredicate() == null
-					&& !hasAggregateFunctions( querySpec ) );
+					&& !groupsRows( querySpec ) );
+	}
+
+	/// Whether the query combines its rows into groups, explicitly, or implicitly
+	/// with an aggregate function.
+	private static boolean groupsRows(@Nonnull SqmQuerySpec<?> querySpec) {
+		return !querySpec.getGroupingExpressions().isEmpty()
+			|| querySpec.getHavingClausePredicate() != null
+			|| hasAggregateFunctions( querySpec );
 	}
 
 	/**

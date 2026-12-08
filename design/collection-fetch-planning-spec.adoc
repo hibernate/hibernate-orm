@@ -156,7 +156,7 @@ and stable and random ordering. They assert materialization directly, so detecti
 does not depend on a particular random order.
 
 [[no-numbering-bag-regression]]
-=== Collection fetching on dialects without numbering
+=== Remaining regression on dialects without numbering
 
 On an actual Sybase ASE database, use one parent with ID 1 and two children with
 IDs 11 and 12, both belonging to it. Map `Parent.children` as a bag (`List<Child>`
@@ -176,64 +176,17 @@ Both queries must return two tuples, each referencing the same parent whose bag
 contains exactly `[11, 12]`, in unspecified collection order. A maximum of 100
 does not reduce those two source rows.
 
-Before the secondary-loading correction, both PR variants returned two tuples but loaded `[11, 12, 11, 12]` into the bag.
-This happened without pagination and with `setMaxResults(100)`. The merged baseline
+Both PR variants return two tuples but load `[11, 12, 11, 12]` into the bag.
+This happens without pagination and with `setMaxResults(100)`. The merged baseline
 already had the explicit-fetch bug, but its graph path reused the ordinary join
 and loaded the two elements once in this unrestricted example. Removing that
-reuse introduced the graph regression. General ordinary-join reuse is not a
+reuse introduces the graph regression. General ordinary-join reuse is not a
 valid solution: restrictions on the ordinary join may exclude collection elements.
 
 Sybase supplies neither window functions nor `rownum`, so the common numbering
 route cannot run. In-memory pagination does not repair collection loading.
-The shared fetch planner now uses secondary collection loading for this case.
-It returns two tuples and initializes `[11, 12]`, with one source statement and
-one collection statement. A bag containing two occurrences of the same value
-still contains both occurrences.
-
-The secondary route applies when all of the following hold:
-
-* The requested fetch is a joined collection.
-* The collection is a bag or identifier bag, or the result is not a single entity
-  and the existing selected-entity classifier does not merge repeated entities.
-* The dialect has neither window functions nor `rownum`.
-* The query does not produce one result per root, or the collection is not
-  fetched directly on the query root.
-* The compatibility guards for referenced fetch aliases and explicit ordering
-  of fetched collection elements do not exclude normalization.
-* The statement has a single query specification, rather than a set operation,
-  and this is not a collection subquery whose own elements are its results.
-
-For each such collection, the planner:
-
-. Removes the fetch join from the source SQL, leaving ordinary joins intact.
-. Builds a collection loader from the removed table group and its requested
-  fetch subtree. This retains explicit nested fetches, graph subgraphs, collection
-  filters, and mapping-level collection ordering.
-. Replaces owner-key references in the collection join predicate with JDBC
-  parameters for the secondary statement.
-. For an inner fetch, adds a correlated `exists` predicate to the source query
-  to preserve its filtering effect. A left fetch adds no such predicate.
-. Loads the collection after the source entities have been initialized, before
-  results are delivered. Empty collections are finalized normally. If the bag
-  was already initialized, its requested nested fetches are still processed.
-. Reuses the prepared collection loader when the same fetched owner is selected
-  more than once. A graph and an explicit fetch of the same association continue
-  to share the same fetch request.
-
-The same route protects tuple multiplicity for sets and other collection types
-when the existing result policy does not merge selected entities. For example,
-one parent with three children, an ordinary join, and `select p, p.id` still
-produces three tuples when its child set is fetched.
-
-This adds one collection statement per loaded owner and affected collection;
-it does not deduplicate bag values. The existing multiple-bag validation and
-tuple/constructor materialization policy are retained. Ordered single-entity
-scrolling remains eligible for incremental execution.
-
-This correction does not change the pagination facade's existing fallback:
-where it already requires in-memory pagination, that remains in-memory
-pagination. Secondary loading repairs collection contents; it does not claim
-to move that page into SQL.
+This case remains unresolved. The fix must retain joined collection fetching
+and preserve complete bag contents, including genuine duplicate elements.
 
 == Three independent decisions
 
@@ -817,8 +770,8 @@ not turn the fallback into database pagination or make its cost disappear.
 [[implementation-boundaries]]
 == Implementation boundaries and unresolved differences
 
-The ordinary-join multiplicity regression was demonstrated on H2. The bag-loading
-regression on Sybase ASE is fixed by the secondary route above. Other observations below describe
+The ordinary-join multiplicity regression was demonstrated on H2, and the
+remaining bag-loading regression on Sybase ASE. Other observations below describe
 code boundaries, not demonstrated failures for every possible query shape.
 None of these exceptions adds an agreed semantic rule. The independent pagination
 streaming regression has been fixed as described in <<pagination-streaming-fix>>.
@@ -837,9 +790,8 @@ streaming regression has been fixed as described in <<pagination-streaming-fix>>
   fetching of an ordinarily joined bag when `N` is false. This extra guard is
   not expressed for explicit query fetches in the same form. Its comment still
   refers to ordinary-join reuse; the shared fetch resolver no longer performs
-  that reuse. Secondary loading now preserves collection contents on both paths;
-  see <<no-numbering-bag-regression>> for the model, data, and loading strategy.
-  The facade's pagination prediction is unchanged by that correction.
+  that reuse. The collection-content regression is confirmed on Sybase ASE;
+  see <<no-numbering-bag-regression>> for the model, data, and results.
 . *Pagination is decided before all SQL validation completes.* The transformer
   can return its input unchanged after the facade has predicted pushdown.
   There is no success/failure acknowledgement from the transformer back to that

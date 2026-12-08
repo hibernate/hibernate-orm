@@ -9,7 +9,6 @@ import org.hibernate.MappingException;
 import org.hibernate.annotations.NotFoundAction;
 import org.hibernate.cache.MutableCacheKeyBuilder;
 import org.hibernate.engine.internal.FilteredAssociationState;
-import org.hibernate.sql.results.graph.collection.internal.CollectionDomainResult;
 import org.hibernate.sql.results.graph.entity.internal.RestrictedForeignKeyResult;
 import org.hibernate.temporal.TemporalTableStrategy;
 import org.hibernate.engine.FetchStyle;
@@ -1432,13 +1431,8 @@ public class ToOneAttributeMapping
 			hasBidirectionalFetchParent = true;
 		}
 		else if ( CollectionPart.Nature.fromNameExact( parentNavigablePath.getLocalName() ) != null ) {
+			referencedNavigablePath = getReferencedNavigablePath( creationState, parentNavigablePath.getParent() );
 			hasBidirectionalFetchParent = fetchParent instanceof Fetch fetch && fetch.getFetchParent() instanceof Fetch;
-			// A collection result is loaded separately from its owner even when
-			// it retains the navigable path of a fetch in the original query.
-			referencedNavigablePath = fetchParent instanceof Fetch fetch
-					&& fetch.getFetchParent() instanceof CollectionDomainResult
-						? null
-						: getReferencedNavigablePath( creationState, parentNavigablePath.getParent() );
 		}
 		else {
 			referencedNavigablePath = getReferencedNavigablePath( creationState, parentNavigablePath );

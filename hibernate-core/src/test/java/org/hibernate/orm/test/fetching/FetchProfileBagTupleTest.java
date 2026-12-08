@@ -76,7 +76,6 @@ class FetchProfileBagTupleTest {
 
 	@ParameterizedTest
 	@ValueSource(strings = { "children", "tags" })
-	@Jira("https://hibernate.atlassian.net/browse/HHH-20911")
 	void testQueryDuplicatesDoNotMultiplyBagElements(String profile, SessionFactoryScope scope) {
 		createParentWithChildren( scope );
 		try {
@@ -99,10 +98,7 @@ class FetchProfileBagTupleTest {
 						assertThat( Hibernate.isInitialized( parent.tags ) ).isTrue();
 						assertThat( parent.tags ).containsExactlyInAnyOrder( "same", "same", "other" );
 					}
-					final boolean secondaryLoad = !new FetchProfileCollectionQueryTest.SupportsRowNumbering()
-							.apply( scope.getSessionFactory().getJdbcServices().getDialect() );
-					// Without numbering, the query cache holds source rows; the bag is loaded separately.
-					inspector.assertExecutedCount( ( cacheHit ? 0 : 1 ) + ( secondaryLoad ? 1 : 0 ) );
+					inspector.assertExecutedCount( cacheHit ? 0 : 1 );
 				} );
 			}
 		}

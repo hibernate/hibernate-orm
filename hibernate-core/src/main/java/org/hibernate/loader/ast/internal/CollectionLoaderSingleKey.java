@@ -71,24 +71,6 @@ public class CollectionLoaderSingleKey implements CollectionLoader {
 						.translate( NO_BINDINGS, QueryOptions.NONE );
 	}
 
-	/**
-	 * A collection loader retaining the fetch subtree planned for a query fetch.
-	 */
-	public CollectionLoaderSingleKey(
-			PluralAttributeMapping attributeMapping,
-			SelectStatement sqlAst,
-			JdbcParametersList jdbcParameters,
-			SessionFactoryImplementor sessionFactory
-	) {
-		this.attributeMapping = attributeMapping;
-		this.keyJdbcCount = attributeMapping.getKeyDescriptor().getJdbcTypeCount();
-		this.sqlAst = sqlAst;
-		this.jdbcParameters = jdbcParameters;
-		this.jdbcSelect = sessionFactory.getJdbcServices().getJdbcEnvironment().getSqlAstTranslatorFactory()
-				.buildTranslator( new SqlAstTranslationRequest.Select( sessionFactory, sqlAst ) )
-				.translate( NO_BINDINGS, QueryOptions.NONE );
-	}
-
 	@Nonnull
 	@Override
 	public PluralAttributeMapping getLoadable() {

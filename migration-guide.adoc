@@ -180,6 +180,9 @@ This may add joins to SQL previously generated for an entity graph, including fo
 Where SQL row numbering is supported, it prevents repeated query rows from multiplying fetched bag elements and prevents fetching from multiplying tuple or constructor results.
 For example, `select p, p.id from Parent p join p.children c` with a graph fetching `children` and the same query with an additional `left join fetch p.children` preserve the same query rows and collection contents.
 Duplicate values actually stored in a bag are retained.
+On dialects with neither window functions nor `rownum`, a collection requiring this protection is fetched in a secondary statement per loaded owner, retaining nested fetches, collection filters, and collection ordering.
+An inner fetch still filters owners by collection existence.
+This preserves bag contents without changing the existing pagination fallback on these dialects.
 The existing rules for merging repeated selected entities and for incremental scrolling still apply; row numbering alone does not make additional tuple or constructor projections eligible for streaming.
 
 [[timezone-storage-property-access]]

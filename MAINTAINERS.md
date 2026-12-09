@@ -20,7 +20,9 @@ Continuous integration happens on GitHub Actions,
 using [RunsOn Fleet](https://runs-on.com/) for self-hosted runners,
 with some jobs still on a self-hosted Jenkins instance at https://ci.hibernate.org.
 
-Below is a list of all notable workflows/jobs.
+### CI configuration
+
+For CI credential setup, see the [shared CI credentials action](https://github.com/hibernate/.github/tree/main/actions/load-ci-credentials).
 
 ### Tips
 

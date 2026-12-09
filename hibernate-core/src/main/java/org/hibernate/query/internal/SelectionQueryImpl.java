@@ -23,7 +23,6 @@ import org.hibernate.Locking;
 import org.hibernate.ScrollMode;
 import org.hibernate.ScrollableResults;
 import org.hibernate.UnknownProfileException;
-import org.hibernate.dialect.function.spi.WindowFunctionSupport;
 import org.hibernate.engine.spi.LoadQueryInfluencers;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.graph.GraphSemantic;
@@ -62,6 +61,7 @@ import org.hibernate.query.spi.QueryParameterBindings;
 import org.hibernate.query.spi.SelectQueryPlan;
 import org.hibernate.query.spi.SelectionQueryImplementor;
 import org.hibernate.query.sqm.spi.SqmQuerySource;
+import org.hibernate.query.sqm.internal.CollectionFetchPaginationHelper;
 import org.hibernate.query.sqm.internal.AppliedFetchProfiles;
 import org.hibernate.query.sqm.internal.AggregatedSelectQueryPlanImpl;
 import org.hibernate.query.sqm.internal.ConcreteSqmSelectQueryPlan;
@@ -78,8 +78,6 @@ import org.hibernate.query.sqm.tree.spi.expression.SqmParameter;
 import org.hibernate.query.sqm.tree.spi.from.SqmAttributeJoin;
 import org.hibernate.query.sqm.tree.spi.from.SqmFrom;
 import org.hibernate.query.sqm.tree.spi.from.SqmRoot;
-import org.hibernate.query.sqm.tree.spi.select.SqmQueryGroup;
-import org.hibernate.query.sqm.tree.spi.select.SqmQuerySpec;
 import org.hibernate.query.sqm.tree.spi.select.SqmSelectStatement;
 import org.hibernate.sql.results.internal.TupleMetadata;
 import org.hibernate.sql.results.spi.SingleResultConsumer;
@@ -97,7 +95,6 @@ import java.util.function.BooleanSupplier;
 import static java.lang.Boolean.TRUE;
 import static org.hibernate.Timeouts.WAIT_FOREVER_MILLI;
 import static org.hibernate.cfg.QuerySettings.FAIL_ON_PAGINATION_OVER_COLLECTION_FETCH;
-import static org.hibernate.dialect.sql.ast.spi.SubquerySupport.Feature.OFFSET;
 import static org.hibernate.query.KeyedPage.KeyInterpretation.KEY_OF_FIRST_ON_NEXT_PAGE;
 import static org.hibernate.query.internal.QueryLogging.QUERY_MESSAGE_LOGGER;
 import static org.hibernate.query.common.FetchClauseType.PERCENT_ONLY;
@@ -1468,47 +1465,22 @@ public class SelectionQueryImpl<R>
 	 * The pagination is pushed down into a derived table over the root entity by
 	 * {@code BaseSqmToSqlAstConverter}'s
 	 * {@code CollectionFetchPaginationQueryTransformer}, so the in-memory slice
-	 * after execution is unnecessary and no warning needs to be logged. These
-	 * conditions must stay in sync with the transformer's preconditions.
+	 * after execution is unnecessary and no warning needs to be logged. The SQM
+	 * and dialect conditions are shared with the converter; fetch availability
+	 * is checked here.
 	 */
 	protected boolean isPaginationPushedToDerivedTable() {
-		if ( getQueryOptions().isLimitInMemoryEnabled() == TRUE ) {
-			return false;
-		}
 		final var sessionFactory = getSessionFactory();
-		if ( !sessionFactory.getJdbcServices().getDialect().getSubquerySupport().supports( OFFSET ) ) {
-			return false;
-		}
 		final var queryPart = getSqmStatement().getQueryPart();
-		final boolean setOperation = !( queryPart instanceof SqmQuerySpec<?> );
-		if ( setOperation
-				&& !( queryPart instanceof SqmQueryGroup<?> queryGroup
-						&& BaseSqmToSqlAstConverter.canPaginateInDerivedTable(
-								queryGroup,
-								sessionFactory.getJdbcServices().getDialect()
-						) ) ) {
-			// The derived table is then over the set operation itself, which
-			// requires that every operand selects just the same root entity
+		if ( getQueryOptions().isLimitInMemoryEnabled() == TRUE
+				|| !CollectionFetchPaginationHelper.isEligibleForDerivedTable(
+						queryPart,
+						sessionFactory.getJdbcServices().getDialect()
+				) ) {
 			return false;
 		}
-		final var spec = queryPart.getFirstQuerySpec();
-		final var roots = spec.getFromClause().getRoots();
+		final var roots = queryPart.getFirstQuerySpec().getFromClause().getRoots();
 		if ( roots.isEmpty() ) {
-			return false;
-		}
-		// "fetch first N percent rows" pushed into the inner derived table needs
-		// either native PERCENT support in a subquery or window-function-based
-		// emulation; HSQLDB has neither. Mirror the converter's bail.
-		final var fetchClauseType = queryPart.getFetchClauseType();
-		if ( fetchClauseType == PERCENT_ONLY || fetchClauseType == PERCENT_WITH_TIES ) {
-			final var dialect = sessionFactory.getJdbcServices().getDialect();
-			if ( !dialect.getFetchClauseSupport().supports( PERCENT_ONLY )
-					&& !dialect.getWindowFunctionSupport()
-							.supports( WindowFunctionSupport.Feature.WINDOW_FUNCTIONS ) ) {
-				return false;
-			}
-		}
-		if ( BaseSqmToSqlAstConverter.ordersByPluralFetchBeforeOwner( spec ) ) {
 			return false;
 		}
 		// The transformer only rewrites when at least one root contributes a

@@ -517,6 +517,8 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 			@Nonnull SqmToSqlAstConverter converter) {
 		final String primaryAlias = operand.primaryAlias();
 		final var outer = new QuerySpec( root, 1 );
+		// the outer query returns the results, and locks the rows of its entities
+		outer.applyLockingOf( operand.querySpec() );
 		final var derivedRoot = createDerivedRoot(
 				converter,
 				operand.primaryRoot(),

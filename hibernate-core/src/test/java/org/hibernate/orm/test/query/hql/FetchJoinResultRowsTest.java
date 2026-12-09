@@ -269,6 +269,58 @@ class FetchJoinResultRowsTest {
 	}
 
 	@Test
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsOffsetInSubquery.class)
+	void lockedPaginatedFetch(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var owners = session.createSelectionQuery(
+					"select o from Owner o left join fetch o.items order by o.id", Owner.class )
+					.setLockMode( LockModeType.PESSIMISTIC_WRITE )
+					.setMaxResults( 2 )
+					.getResultList();
+			assertThat( owners ).extracting( owner -> owner.id ).containsExactly( 1, 2 );
+			assertThat( owners ).allSatisfy( owner ->
+					assertThat( session.getLockMode( owner ) ).isEqualTo( LockModeType.PESSIMISTIC_WRITE ) );
+			assertThat( owners.get( 0 ).items ).extracting( item -> item.id ).containsExactlyInAnyOrder( 11, 12 );
+		} );
+	}
+
+	@Test
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsOffsetInSubquery.class)
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21397")
+	void lockedPaginatedJoinWithFetch(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var owners = session.createSelectionQuery(
+					"select o from Owner o join o.tags t left join fetch o.items order by o.id, t.id", Owner.class )
+					.setLockMode( LockModeType.PESSIMISTIC_WRITE )
+					.setMaxResults( 2 )
+					.getResultList();
+			assertThat( owners ).extracting( owner -> owner.id ).containsExactly( 1, 1 );
+			assertThat( owners.get( 0 ) ).isSameAs( owners.get( 1 ) );
+			assertThat( session.getLockMode( owners.get( 0 ) ) ).isEqualTo( LockModeType.PESSIMISTIC_WRITE );
+			assertThat( owners.get( 0 ).items ).extracting( item -> item.id ).containsExactlyInAnyOrder( 11, 12 );
+		} );
+	}
+
+	@Test
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsOffsetInSubquery.class)
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21397")
+	void lockedPaginatedJoinWithInnerFetch(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			// the rows of the join are numbered in the derived table, which no
+			// database can lock, even when it can lock a derived table which limits its rows
+			final var owners = session.createSelectionQuery(
+					"select o from Owner o join o.tags t join fetch o.items order by o.id, t.id", Owner.class )
+					.setLockMode( LockModeType.PESSIMISTIC_WRITE )
+					.setMaxResults( 2 )
+					.getResultList();
+			assertThat( owners ).extracting( owner -> owner.id ).containsExactly( 1, 1 );
+			assertThat( owners.get( 0 ) ).isSameAs( owners.get( 1 ) );
+			assertThat( session.getLockMode( owners.get( 0 ) ) ).isEqualTo( LockModeType.PESSIMISTIC_WRITE );
+			assertThat( owners.get( 0 ).items ).extracting( item -> item.id ).containsExactlyInAnyOrder( 11, 12 );
+		} );
+	}
+
+	@Test
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsWindowFunctions.class)
 	void entityGraphDoesNotMultiplyResults(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {

@@ -2567,6 +2567,50 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		}
 	}
 
+	/// Whether a locking clause of a query locks the rows which a derived table
+	/// in its `from` clause reads, when the derived table limits its rows, as when
+	/// a query which fetches a collection is paginated in a derived table over its
+	/// root entity. If not, the root entities read from such a derived table are
+	/// locked by follow-on locking. Some databases reject such a locking clause,
+	/// and others accept it, but don't lock the rows. The root entities read from
+	/// a derived table which numbers its rows are always locked by follow-on
+	/// locking, since a window function prevents a locking clause.
+	@Incubating(since = "8.1")
+	@SPI(IMPLEMENT)
+	protected boolean canLockRowsOfLimitedDerivedTable() {
+		return false;
+	}
+
+	/// Does the given query lock a root which it reads from a derived table whose
+	/// rows a locking clause can't lock?
+	private boolean locksRootOfUnlockableDerivedTable(@Nonnull QuerySpec querySpec) {
+		final var rootPathsForLocking = querySpec.getRootPathsForLocking();
+		if ( rootPathsForLocking != null ) {
+			for ( var root : querySpec.getFromClause().getRoots() ) {
+				if ( root instanceof QueryPartTableGroup derivedTable
+						&& rootPathsForLocking.contains( root.getNavigablePath() ) ) {
+					final var queryPart = derivedTable.getPrimaryTableReference().getQueryPart();
+					if ( numbersRows( queryPart )
+							|| queryPart.hasOffsetOrFetchClause() && !canLockRowsOfLimitedDerivedTable() ) {
+						return true;
+					}
+				}
+			}
+		}
+		return false;
+	}
+
+	private static boolean numbersRows(@Nonnull QueryPart queryPart) {
+		if ( queryPart instanceof QuerySpec querySpec ) {
+			for ( var selection : querySpec.getSelectClause().getSqlSelections() ) {
+				if ( selection.getExpression() instanceof Over<?> ) {
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
 	@Incubating(since = "8.0")
 	@SPI(IMPLEMENT)
 	protected boolean supportsUnionInInsertTopLevelSelect() {
@@ -2823,6 +2867,17 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 				switch ( followOnStrategy ) {
 					case DISALLOW -> throw new IllegalQueryOperationException(
 							"Locking with aggregate functions is not supported" );
+					case IGNORE -> {
+						return LockStrategy.NONE;
+					}
+					default -> strategy = LockStrategy.FOLLOW_ON;
+				}
+			}
+
+			if ( locksRootOfUnlockableDerivedTable( querySpec ) ) {
+				switch ( followOnStrategy ) {
+					case DISALLOW -> throw new IllegalQueryOperationException(
+							"Locking the rows of a derived table which limits or numbers its rows is not supported" );
 					case IGNORE -> {
 						return LockStrategy.NONE;
 					}

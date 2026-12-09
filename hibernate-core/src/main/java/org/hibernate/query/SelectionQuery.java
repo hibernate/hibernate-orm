@@ -594,6 +594,45 @@ public interface SelectionQuery<R> extends TypedQuery<R>, Query<R> {
 
 	/**
 	 * {@inheritDoc}
+	 * <p>
+	 * The offset and limit are always applied by the database unless the
+	 * query fetches a collection, via {@code join fetch}, an entity graph,
+	 * or a fetch profile. A query which fetches a collection is paginated
+	 * by the database, in a derived table over its root entity, only when
+	 * all of the following rules are satisfied:
+	 * <ol>
+	 * <li>Every item in the {@code from} clause is an entity, and not a
+	 *     subquery, CTE, or set-returning function.
+	 * <li>Collections are fetched for at most one item of the {@code from}
+	 *     clause, and for whatever is joined to it.
+	 * <li>The {@code order by} criteria do not refer to an element of a
+	 *     fetched collection, nor to anything joined via such an element.
+	 * <li>If the query uses {@code union}, {@code intersect}, or
+	 *     {@code except}, then every operand selects exactly one entity,
+	 *     its root, the same entity in every operand, without an
+	 *     {@code order by}, offset, or limit of its own, and every join
+	 *     below a fetched collection has the same join type in every
+	 *     operand.
+	 * <li>The database supports offset and fetch in a subquery, and, for
+	 *     a set operation, a set operation in a subquery. A query with
+	 *     {@code fetch first n percent} also requires support for window
+	 *     functions.
+	 * <li>Unless the entities which the query selects determine each of
+	 *     its rows, as when it selects just its root entity and joins no
+	 *     collection, the database supports window functions or a row
+	 *     number function, which number the rows of the query.
+	 * </ol>
+	 * <p>
+	 * If these requirements are not met, the complete result list is
+	 * read into memory, and the offset and limit are applied to it.
+	 * A warning is logged, or, if
+	 * {@value org.hibernate.cfg.QuerySettings#FAIL_ON_PAGINATION_OVER_COLLECTION_FETCH}
+	 * is enabled, an exception is thrown.
+	 * <p>
+	 * For a query with implicit polymorphism, the offset and limit apply
+	 * to the concatenated results of the SQL queries executed for each
+	 * entity, and each of those queries is limited to the remainder of
+	 * the page.
 	 */
 	@Override
 	@Nonnull
@@ -607,6 +646,9 @@ public interface SelectionQuery<R> extends TypedQuery<R>, Query<R> {
 
 	/**
 	 * {@inheritDoc}
+	 * <p>
+	 * Whether the offset is applied by the database or in memory follows
+	 * the rules documented by {@link #setMaxResults(int)}.
 	 */
 	@Override
 	@Nonnull
@@ -614,6 +656,9 @@ public interface SelectionQuery<R> extends TypedQuery<R>, Query<R> {
 
 	/**
 	 * Set the {@linkplain Page page} of results to return.
+	 * <p>
+	 * Whether the page is selected by the database or in memory follows
+	 * the rules documented by {@link #setMaxResults(int)}.
 	 *
 	 * @see Page
 	 *

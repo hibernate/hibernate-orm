@@ -12,8 +12,12 @@ import jakarta.persistence.OneToMany;
 
 import org.hibernate.Hibernate;
 import org.hibernate.Session;
+import org.hibernate.annotations.FetchMode;
+import org.hibernate.annotations.FetchProfile;
+import org.hibernate.annotations.FetchProfile.FetchOverride;
 import org.hibernate.dialect.Dialect;
 import org.hibernate.dialect.MariaDBDialect;
+import org.hibernate.graph.GraphSemantic;
 import org.hibernate.jpa.HibernateHints;
 import org.hibernate.query.SelectionQuery;
 import org.hibernate.query.sqm.SetOperator;
@@ -41,7 +45,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * the owners, unless pagination in memory is requested.
  * <p>
  * The operands need not fetch the collection with the same type of join. An
- * inner join only discards the owners of its own operand.
+ * inner join only discards the owners of its own operand. The collection may
+ * also be fetched by an entity graph or a fetch profile.
  */
 @DomainModel(annotatedClasses = {
 		UnionCollectionFetchPaginationTest.Author.class,
@@ -105,6 +110,12 @@ public class UnionCollectionFetchPaginationTest {
 	private static final String NESTED_INNER_AND_LEFT =
 			"(select a from Author a join fetch a.books b join fetch b.reviews where a.id <= 2"
 					+ " union select a from Author a left join fetch a.books b left join fetch b.reviews where a.id >= 4)"
+					+ " order by 1";
+
+	// authors 1 and 2 in the first operand, 2, 3, 4 and 5 in the second, without a fetch join
+	private static final String UNION_WITHOUT_FETCH =
+			"(select a from Author a where a.id <= 2"
+					+ " union select a from Author a where a.id >= 2)"
 					+ " order by 1";
 
 	@BeforeAll
@@ -205,6 +216,13 @@ public class UnionCollectionFetchPaginationTest {
 	}
 
 	private static void assertPaginatedInDerivedTable(SessionFactoryScope scope, String... queries) {
+		assertPaginatedInDerivedTable( scope, query -> query, queries );
+	}
+
+	private static void assertPaginatedInDerivedTable(
+			SessionFactoryScope scope,
+			UnaryOperator<SelectionQuery<Author>> fetch,
+			String... queries) {
 		final var inspector = scope.getCollectingStatementInspector();
 		final List<UnaryOperator<SelectionQuery<Author>>> paginations = List.of(
 				query -> query.setFirstResult( 1 ).setMaxResults( 2 ),
@@ -215,7 +233,8 @@ public class UnionCollectionFetchPaginationTest {
 			for ( var pagination : paginations ) {
 				inspector.clear();
 				scope.inTransaction( session ->
-						pagination.apply( session.createSelectionQuery( hql, Author.class ) ).getResultList() );
+						pagination.apply( fetch.apply( session.createSelectionQuery( hql, Author.class ) ) )
+								.getResultList() );
 				// the books are fetched by the one query, which limits its authors in a derived table
 				assertEquals( 1, inspector.getSqlQueries().size() );
 				assertTrue( inspector.getSqlQueries().get( 0 ).contains( " from (select " ) );
@@ -268,6 +287,40 @@ public class UnionCollectionFetchPaginationTest {
 		assertAuthors( scope, NESTED_INNER_AND_LEFT, query -> query.setMaxResults( 10 ), 1, 2, 4, 5 );
 		assertAuthors( scope, NESTED_INNER_AND_LEFT, query -> query.setFirstResult( 1 ).setMaxResults( 2 ), 2, 4 );
 		assertAuthors( scope, NESTED_INNER_AND_LEFT, query -> query.setFirstResult( 2 ), 4, 5 );
+	}
+
+	@Test
+	void entityGraph(SessionFactoryScope scope) {
+		final var fetch = fetchByEntityGraph( scope );
+		assertAuthors( scope, UNION_WITHOUT_FETCH, fetch, 1, 2, 3, 4, 5 );
+		assertAuthors( scope, UNION_WITHOUT_FETCH, query -> fetch.apply( query ).setMaxResults( 2 ), 1, 2 );
+		assertAuthors( scope, UNION_WITHOUT_FETCH,
+				query -> fetch.apply( query ).setFirstResult( 1 ).setMaxResults( 3 ), 2, 3, 4 );
+		assertAuthors( scope, UNION_WITHOUT_FETCH, query -> fetch.apply( query ).setFirstResult( 3 ), 4, 5 );
+	}
+
+	@Test
+	void fetchProfile(SessionFactoryScope scope) {
+		final UnaryOperator<SelectionQuery<Author>> fetch = query -> query.enableFetchProfile( "author-books" );
+		assertAuthors( scope, UNION_WITHOUT_FETCH, fetch, 1, 2, 3, 4, 5 );
+		assertAuthors( scope, UNION_WITHOUT_FETCH, query -> fetch.apply( query ).setMaxResults( 2 ), 1, 2 );
+		assertAuthors( scope, UNION_WITHOUT_FETCH,
+				query -> fetch.apply( query ).setFirstResult( 1 ).setMaxResults( 3 ), 2, 3, 4 );
+		assertAuthors( scope, UNION_WITHOUT_FETCH, query -> fetch.apply( query ).setFirstResult( 3 ), 4, 5 );
+	}
+
+	@Test
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsOffsetInSubquery.class)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsUnionInSubquery.class)
+	void paginatesEntityGraphAndFetchProfileInDerivedTable(SessionFactoryScope scope) {
+		assertPaginatedInDerivedTable( scope, fetchByEntityGraph( scope ), UNION_WITHOUT_FETCH );
+		assertPaginatedInDerivedTable( scope, query -> query.enableFetchProfile( "author-books" ), UNION_WITHOUT_FETCH );
+	}
+
+	private static UnaryOperator<SelectionQuery<Author>> fetchByEntityGraph(SessionFactoryScope scope) {
+		final var graph = scope.getSessionFactory().createEntityGraph( Author.class );
+		graph.addAttributeNodes( "books" );
+		return query -> query.setEntityGraph( graph, GraphSemantic.FETCH );
 	}
 
 	@Test
@@ -327,6 +380,10 @@ public class UnionCollectionFetchPaginationTest {
 	}
 
 	@Entity(name = "Author")
+	@FetchProfile(
+			name = "author-books",
+			fetchOverrides = @FetchOverride(entity = Author.class, association = "books", mode = FetchMode.JOIN)
+	)
 	public static class Author {
 		@Id
 		Integer id;

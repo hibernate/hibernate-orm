@@ -5,6 +5,7 @@ import org.hibernate.query.internal.SelectionQueryImpl;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.RequiresDialectFeature;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.SessionFactory;
@@ -28,11 +29,13 @@ import static org.hibernate.cfg.QuerySettings.FAIL_ON_PAGINATION_OVER_COLLECTION
 @JiraKey("HHH-21314")
 class FetchProfilePaginationFailureTest {
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21372")
 	void testPaginationFallbackFailure(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			session.enableFetchProfile( "eager" );
+			// an operand with a limit of its own is not paginated in a derived table
 			assertThatThrownBy( () -> session.createQuery(
-					"from Parent p where p.id = 1 union all from Parent p where p.id = 1",
+					"(from Parent p where p.id = 1 order by p.id limit 1) union all (from Parent p where p.id = 1)",
 					FetchProfileCollectionQueryTest.Parent.class ).setMaxResults( 1 ).getResultList() )
 					.isInstanceOf( HibernateException.class )
 					.hasMessageContaining( FAIL_ON_PAGINATION_OVER_COLLECTION_FETCH );

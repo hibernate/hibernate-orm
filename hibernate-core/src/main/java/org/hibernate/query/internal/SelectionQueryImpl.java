@@ -1525,7 +1525,7 @@ public class SelectionQueryImpl<R>
 		// the in-memory fallback here too, the query silently returns unpaginated
 		// results. Match the converter's preconditions.
 		final boolean fetchedByGraphOrProfile =
-				!setOperation && hasCollectionFetchesViaGraphOrProfile( roots, sessionFactory.getMappingMetamodel() );
+				hasCollectionFetchesViaGraphOrProfile( roots, sessionFactory.getMappingMetamodel() );
 		if ( !hasAnyReachableFetchedPlural( roots, sessionFactory.getMappingMetamodel() )
 				&& !fetchedByGraphOrProfile ) {
 			return false;

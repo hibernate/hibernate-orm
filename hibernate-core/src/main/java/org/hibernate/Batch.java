@@ -2,6 +2,7 @@ package org.hibernate;
 
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
+import jakarta.persistence.Parameter;
 
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
@@ -95,8 +96,11 @@ public interface Batch extends AutoCloseable {
 	///
 	/// @return `this`, for method chaining
 	///
-	/// @throws IllegalStateException if this batch has ended, or if the
-	///         function did not set every parameter
+	/// @throws IllegalStateException if this batch has ended, if the function
+	///         did not set every parameter, or if the function ended this batch
+	/// @throws IllegalArgumentException if a parameter was set to a value which
+	///         is not acceptable, for example, to multiple values, or to an
+	///         entity which does not have a required unique key available
 	/// @throws org.hibernate.batch.BatchExecutionException if a chunk was sent
 	///         and failed
 	@Nonnull
@@ -161,6 +165,20 @@ public interface Batch extends AutoCloseable {
 		/// @return `this`, for method chaining
 		@Nonnull
 		Row setParameter(int position, @Nullable Object value);
+
+		/// Set the value of the given parameter for this row.  This form is used with
+		/// criteria parameter references created using
+		/// [jakarta.persistence.criteria.CriteriaBuilder#parameter(Class)].
+		///
+		/// @param parameter a parameter of the criteria statement
+		/// @param value the value, which may be `null`
+		///
+		/// @return `this`, for method chaining
+		///
+		/// @throws IllegalArgumentException if the given parameter is not a
+		///         parameter of the statement
+		@Nonnull
+		<T> Row setParameter(@Nonnull Parameter<T> parameter, @Nullable T value);
 	}
 
 	/// An option which may be passed when a [Batch] is created.
@@ -178,16 +196,22 @@ public interface Batch extends AutoCloseable {
 	/// Specifies the batch size, that is, the maximum number of rows sent to
 	/// the database in one JDBC batch.
 	///
-	/// A size of 1 or less means that no size is specified by this option.
-	/// In that case the JDBC batch size of the session is used, and if no JDBC
-	/// batch size is defined for the session either, an
+	/// A size of 1 means that no size is specified by this option. In that
+	/// case the JDBC batch size of the session is used, and if no JDBC batch
+	/// size is defined for the session either, an
 	/// [org.hibernate.batch.UndefinedBatchSizeException] is thrown.
 	///
-	/// @param size the batch size
+	/// @param size the batch size, which must be positive
 	///
 	/// @see SharedSessionContract#setJdbcBatchSize(Integer)
 	/// @see org.hibernate.cfg.BatchSettings#STATEMENT_BATCH_SIZE
 	record Size(int size) implements Option {
+		/// @throws IllegalArgumentException if the size is not positive
+		public Size {
+			if ( size <= 0 ) {
+				throw new IllegalArgumentException( "Batch size must be positive: " + size );
+			}
+		}
 	}
 
 	/// Specifies whether an entity passed as the argument of a parameter might
@@ -230,8 +254,8 @@ public interface Batch extends AutoCloseable {
 	/// be batched, and specifies the maximum number of JDBC statements.
 	///
 	/// By default, a batch may be created only for a statement which
-	/// translates to exactly one JDBC statement. A limit of 1 or less is the
-	/// same as not passing this option.
+	/// translates to exactly one JDBC statement. A limit of 1 is the same as
+	/// not passing this option.
 	///
 	/// When a statement translates to several JDBC statements, each JDBC
 	/// statement gets its own JDBC batch, and for each chunk the JDBC batches
@@ -249,7 +273,14 @@ public interface Batch extends AutoCloseable {
 	///          statements may be batched. In particular, a statement which is
 	///          executed via a temporary table may not be batched.
 	///
-	/// @param limit the maximum number of JDBC statements
+	/// @param limit the maximum number of JDBC statements, which must be
+	///        positive
 	record JdbcStatementLimit(int limit) implements Option {
+		/// @throws IllegalArgumentException if the limit is not positive
+		public JdbcStatementLimit {
+			if ( limit <= 0 ) {
+				throw new IllegalArgumentException( "JDBC statement limit must be positive: " + limit );
+			}
+		}
 	}
 }

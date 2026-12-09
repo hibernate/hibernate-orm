@@ -140,7 +140,11 @@ public final class BatchImpl implements Batch {
 	public Batch add(@Nonnull Consumer<? super Row> binder) {
 		requireNonNull( binder, "binder" );
 		checkOpen();
-		addRow( bindRow( binder ) );
+		final var bindings = bindRow( binder );
+		if ( ended ) {
+			throw new IllegalStateException( "Batch was ended by the function binding the row" );
+		}
+		addRow( bindings );
 		return this;
 	}
 
@@ -199,7 +203,7 @@ public final class BatchImpl implements Batch {
 	/// that it bound every parameter.
 	private QueryParameterBindings bindRow(Consumer<? super Row> binder) {
 		final var bindings = query.createRowBindingsForBatch();
-		final var row = new RowImpl( bindings );
+		final var row = new RowImpl( query, bindings );
 		try {
 			binder.accept( row );
 		}
@@ -350,16 +354,24 @@ public final class BatchImpl implements Batch {
 
 	/// Execute the JDBC batches, sending every pending row to the database.
 	private void sendChunk() {
-		if ( flushEveryChunk ) {
-			// requested explicitly, so regardless of the flush mode of the session
-			session.flush();
+		try {
+			if ( flushEveryChunk ) {
+				// requested explicitly, so regardless of the flush mode of the session
+				session.flush();
+			}
+			else if ( !chunkSent ) {
+				session.autoFlushIfRequired( plan.affectedTableNames() );
+			}
+			if ( flushEveryChunk || !chunkSent ) {
+				// execute any JDBC batch held by the session for entity operations
+				session.getJdbcCoordinator().executeBatch();
+			}
 		}
-		else if ( !chunkSent ) {
-			session.autoFlushIfRequired( plan.affectedTableNames() );
-		}
-		if ( flushEveryChunk || !chunkSent ) {
-			// execute any JDBC batch held by the session for entity operations
-			session.getJdbcCoordinator().executeBatch();
+		catch (RuntimeException e) {
+			// the pending rows cannot be sent, so do not leave them to be
+			// sent along with a later row
+			end();
+			throw e;
 		}
 		if ( !chunkSent || !session.isEventSource() ) {
 			// a stateful session cleans up again when the transaction completes,

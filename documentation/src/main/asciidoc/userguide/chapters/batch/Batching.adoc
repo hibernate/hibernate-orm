@@ -249,6 +249,9 @@ BatchResult result =
 ----
 
 A batch may be created by a stateful session or by a stateless session, from HQL or from a `CriteriaStatement`.
+A parameter of a row is set by name or by position.
+For a criteria statement only, it may also be set by passing the `Parameter` object which was used to build the statement,
+which is the only way to set a criteria parameter with no name.
 Named and native statements are not currently supported.
 
 [[batch-statement-size]]
@@ -285,6 +288,11 @@ flush mode of the session, even `FlushMode.MANUAL`.
 Each such flush checks every entity associated with the session for changes, which is costly for a session holding many entities,
 so prefer an explicit `flush()` at the points where entities actually change.
 The option has no effect for a `StatelessSession`.
+
+Filters enabled for the session apply to the statement as they would if it were executed as a query,
+but they are applied when the batch is created.
+The values of the filter parameters in effect at that moment are used for every row,
+and enabling or disabling a filter while the batch is open has no effect on the batch.
 
 [[batch-statement-lifecycle]]
 ==== Lifecycle and transactions

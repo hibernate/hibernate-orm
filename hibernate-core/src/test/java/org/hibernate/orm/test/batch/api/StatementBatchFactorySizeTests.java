@@ -34,8 +34,6 @@ public class StatementBatchFactorySizeTests {
 			assertEquals( 2, executionsForTenRows( session ) );
 			// an option which specifies no size falls through to the factory
 			assertEquals( 2, executionsForTenRows( session, new Batch.Size( 1 ) ) );
-			assertEquals( 2, executionsForTenRows( session, new Batch.Size( 0 ) ) );
-			assertEquals( 2, executionsForTenRows( session, new Batch.Size( -1 ) ) );
 			// as does a session which specifies no size
 			session.setJdbcBatchSize( 1 );
 			assertEquals( 2, executionsForTenRows( session ) );

@@ -2,7 +2,9 @@ package org.hibernate.batch.internal;
 
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
+import jakarta.persistence.Parameter;
 import org.hibernate.Batch;
+import org.hibernate.query.internal.MutationQueryImpl;
 import org.hibernate.query.spi.QueryParameterBinding;
 import org.hibernate.query.spi.QueryParameterBindings;
 
@@ -11,10 +13,12 @@ import org.hibernate.query.spi.QueryParameterBindings;
 ///
 /// @author Steve Ebersole
 final class RowImpl implements Batch.Row {
+	private final MutationQueryImpl<?> query;
 	private final QueryParameterBindings bindings;
 	private boolean active = true;
 
-	RowImpl(QueryParameterBindings bindings) {
+	RowImpl(MutationQueryImpl<?> query, QueryParameterBindings bindings) {
+		this.query = query;
 		this.bindings = bindings;
 	}
 
@@ -36,6 +40,14 @@ final class RowImpl implements Batch.Row {
 	public Batch.Row setParameter(int position, @Nullable Object value) {
 		checkActive();
 		bind( bindings.getBinding( position ), value );
+		return this;
+	}
+
+	@Override
+	@Nonnull
+	public <T> Batch.Row setParameter(@Nonnull Parameter<T> parameter, @Nullable T value) {
+		checkActive();
+		bind( bindings.getBinding( query.resolveParameterForBatch( parameter ) ), value );
 		return this;
 	}
 

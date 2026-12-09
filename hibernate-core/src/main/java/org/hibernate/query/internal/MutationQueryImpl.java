@@ -39,6 +39,7 @@ import org.hibernate.query.spi.NonSelectQueryPlan;
 import org.hibernate.query.spi.ParameterMetadataImplementor;
 import org.hibernate.query.spi.QueryImplementor;
 import org.hibernate.query.spi.QueryParameterBindings;
+import org.hibernate.query.spi.QueryParameterImplementor;
 import org.hibernate.query.spi.SelectionQueryImplementor;
 import org.hibernate.query.sqm.internal.AggregatedNonSelectQueryPlanImpl;
 import org.hibernate.query.sqm.internal.DomainParameterXref;
@@ -265,6 +266,28 @@ public class MutationQueryImpl<T>
 	 */
 	public NonSelectQueryPlan buildNonSelectQueryPlanForBatch() {
 		return buildNonSelectQueryPlan();
+	}
+
+	/**
+	 * Resolve a parameter object passed to a row of a {@link org.hibernate.Batch}
+	 * to the parameter of this query it represents.
+	 *
+	 * @throws IllegalArgumentException if it is not a parameter of this query
+	 */
+	public QueryParameterImplementor<?> resolveParameterForBatch(Parameter<?> parameter) {
+		if ( parameter instanceof QueryParameterImplementor<?> parameterImplementor ) {
+			final QueryParameterImplementor<?> resolved;
+			try {
+				resolved = getQueryParameter( parameterImplementor );
+			}
+			catch (RuntimeException e) {
+				throw new IllegalArgumentException( "Not a parameter of the statement: " + parameter, e );
+			}
+			if ( resolved != null ) {
+				return resolved;
+			}
+		}
+		throw new IllegalArgumentException( "Not a parameter of the statement: " + parameter );
 	}
 
 	/**

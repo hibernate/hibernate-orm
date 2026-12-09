@@ -92,7 +92,7 @@ public class StatementBatchMultiStatementTests {
 					() -> session.createBatch( DELETE_ARTICLE, new Batch.Size( 5 ) )
 			);
 			assertEquals( DELETE_ARTICLE, exception.getStatement() );
-			for ( int limit : new int[] {-1, 0, 1, 2} ) {
+			for ( int limit : new int[] {1, 2} ) {
 				assertThrows(
 						UnbatchableStatementException.class,
 						() -> session.createBatch(
@@ -108,7 +108,7 @@ public class StatementBatchMultiStatementTests {
 			session.createBatch(
 					"update Article set title = :title where id = :id",
 					new Batch.Size( 5 ),
-					new Batch.JdbcStatementLimit( 0 )
+					new Batch.JdbcStatementLimit( 1 )
 			).close();
 		} );
 	}

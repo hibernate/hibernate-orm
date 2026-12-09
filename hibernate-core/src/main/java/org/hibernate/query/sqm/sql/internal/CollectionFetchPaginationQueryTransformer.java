@@ -58,6 +58,7 @@ import static java.util.Collections.emptyList;
 import static org.hibernate.query.sqm.sql.internal.ResultRowIdentifierQueryTransformer.addResultRowIdentifierSelection;
 import static org.hibernate.metamodel.mapping.EntityDiscriminatorMapping.DISCRIMINATOR_ROLE_NAME;
 import static org.hibernate.dialect.function.spi.WindowFunctionSupport.Feature.WINDOW_FUNCTIONS;
+import static org.hibernate.sql.ast.spi.query.SqlAstTreeHelper.hasFetchedPluralReachable;
 import static org.hibernate.sql.ast.spi.query.from.SqlAstJoinType.*;
 
 /**
@@ -1359,22 +1360,6 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 			}
 		}
 		return null;
-	}
-
-	private static boolean hasFetchedPluralReachable(@Nonnull TableGroup group) {
-		for ( var join : group.getTableGroupJoins() ) {
-			final var joined = join.getJoinedGroup();
-			if ( joined.isFetched() && joined instanceof PluralTableGroup
-					|| hasFetchedPluralReachable( joined ) ) {
-				return true;
-			}
-		}
-		for ( var join : group.getNestedTableGroupJoins() ) {
-			if ( hasFetchedPluralReachable( join.getJoinedGroup() ) ) {
-				return true;
-			}
-		}
-		return false;
 	}
 
 	/**

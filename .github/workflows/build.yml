@@ -40,6 +40,10 @@ name: CI Build
 
 on:
   workflow_call:
+    secrets:
+      CREDENTIALS_CI_SERVICE_ACCOUNT_TOKEN:
+        description: 'Used by trusted CI runs; unavailable on fork pull requests'
+        required: false
     inputs:
       initial-build-runs-on:
         description: 'Runner label for the initial build and checks jobs'
@@ -129,6 +133,12 @@ jobs:
           restore-keys: |
             gradle-${{ runner.os }}-
 
+      - name: Load develocity credential
+        id: credentials
+        uses: hibernate/.github/actions/load-ci-credentials@932c3edd9834c9d0571ce24df3fcf2fa809a060d
+        with:
+          credential: develocity
+          service-account-token: ${{ secrets.CREDENTIALS_CI_SERVICE_ACCOUNT_TOKEN }}
       - name: Run build script
         run: |
           read -ra common_gradle_args <<< "$COMMON_GRADLE_ARGS"
@@ -136,7 +146,7 @@ jobs:
         env:
           CI_TASK: ciCompile
           POPULATE_REMOTE_GRADLE_CACHE: ${{ github.event_name != 'pull_request' && github.repository == 'hibernate/hibernate-orm' && 'true' || 'false' }}
-          DEVELOCITY_ACCESS_KEY: "${{ secrets.DEVELOCITY_ACCESS_KEY }}"
+          DEVELOCITY_ACCESS_KEY: "${{ steps.credentials.outputs.develocity-access-key }}"
 
       - name: Create build cache tarball
         run: tar -czf gradle-build-cache.tgz -C ~ .gradle/caches/build-cache-1
@@ -209,6 +219,12 @@ jobs:
           tar -xzf gradle-build-cache.tgz -C ~
           rm gradle-build-cache.tgz
 
+      - name: Load develocity credential
+        id: credentials
+        uses: hibernate/.github/actions/load-ci-credentials@932c3edd9834c9d0571ce24df3fcf2fa809a060d
+        with:
+          credential: develocity
+          service-account-token: ${{ secrets.CREDENTIALS_CI_SERVICE_ACCOUNT_TOKEN }}
       - name: Run build script
         run: |
           read -ra common_gradle_args <<< "$COMMON_GRADLE_ARGS"
@@ -217,7 +233,7 @@ jobs:
           RDBMS: h2
           RELEASE_PREPARE: "true"
           POPULATE_REMOTE_GRADLE_CACHE: ${{ github.event_name != 'pull_request' && github.repository == 'hibernate/hibernate-orm' && 'true' || 'false' }}
-          DEVELOCITY_ACCESS_KEY: "${{ secrets.DEVELOCITY_ACCESS_KEY }}"
+          DEVELOCITY_ACCESS_KEY: "${{ steps.credentials.outputs.develocity-access-key }}"
 
       - name: Upload GitHub Actions artifact for the Develocity build scan
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -368,6 +384,12 @@ jobs:
           fi
 
       # --- Build and test ---
+      - name: Load develocity credential
+        id: credentials
+        uses: hibernate/.github/actions/load-ci-credentials@932c3edd9834c9d0571ce24df3fcf2fa809a060d
+        with:
+          credential: develocity
+          service-account-token: ${{ secrets.CREDENTIALS_CI_SERVICE_ACCOUNT_TOKEN }}
       - name: Run build script
         run: |
           read -ra gradle_args <<< "$COMMON_GRADLE_ARGS"
@@ -410,7 +432,7 @@ jobs:
           JAVA_LAUNCHER_ARGS: ${{ matrix.java-launcher-args || '' }}
           GRADLE_ARGS_MATRIX: ${{ matrix.gradle-args || '' }}
           POPULATE_REMOTE_GRADLE_CACHE: ${{ github.event_name != 'pull_request' && github.repository == 'hibernate/hibernate-orm' && 'true' || 'false' }}
-          DEVELOCITY_ACCESS_KEY: "${{ secrets.DEVELOCITY_ACCESS_KEY }}"
+          DEVELOCITY_ACCESS_KEY: "${{ steps.credentials.outputs.develocity-access-key }}"
 
       # --- Artifacts ---
       - name: Upload GitHub Actions artifact for the Develocity build scan
@@ -576,13 +598,19 @@ jobs:
           restore-keys: |
             gradle-${{ runner.os }}-
 
+      - name: Load develocity credential
+        id: credentials
+        uses: hibernate/.github/actions/load-ci-credentials@932c3edd9834c9d0571ce24df3fcf2fa809a060d
+        with:
+          credential: develocity
+          service-account-token: ${{ secrets.CREDENTIALS_CI_SERVICE_ACCOUNT_TOKEN }}
       - name: Run build script
         run: |
           read -ra common_gradle_args <<< "$COMMON_GRADLE_ARGS"
           ./gradlew "${common_gradle_args[@]}" formatChecks
         env:
           POPULATE_REMOTE_GRADLE_CACHE: ${{ github.event_name != 'pull_request' && github.repository == 'hibernate/hibernate-orm' && 'true' || 'false' }}
-          DEVELOCITY_ACCESS_KEY: "${{ secrets.DEVELOCITY_ACCESS_KEY }}"
+          DEVELOCITY_ACCESS_KEY: "${{ steps.credentials.outputs.develocity-access-key }}"
 
       - name: Upload GitHub Actions artifact for the Develocity build scan
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

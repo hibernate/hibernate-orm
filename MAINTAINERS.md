@@ -22,6 +22,9 @@ with some jobs still on a self-hosted Jenkins instance at https://ci.hibernate.o
 
 ### CI configuration
 
+For regular CI runner labels and organization defaults, see the
+[shared CI runner guide](https://github.com/hibernate/.github/blob/main/README.md#ci-runner-selection).
+
 For CI credential setup, see the [shared CI credentials action](https://github.com/hibernate/.github/tree/main/actions/load-ci-credentials).
 
 ### Tips

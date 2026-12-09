@@ -50,7 +50,7 @@ jobs:
       # require the use of -Dnet.bytebuddy.experimental=true.
       # Make sure to remove that argument as soon as possible
       # -- generally that requires upgrading bytebuddy after the JDK goes GA.
-      # Omit runner-var so nightly jobs use free GitHub-hosted runners.
+      # Omit runner-property so nightly jobs use free GitHub-hosted runners.
       # Longer runtimes are acceptable for nightlies and avoid RunsOn charges.
       matrix-json: >-
         [

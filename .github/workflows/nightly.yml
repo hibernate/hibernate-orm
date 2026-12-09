@@ -32,8 +32,6 @@ jobs:
     permissions:
       contents: read
     with:
-      # Nightly jobs run on free runners (queue times don't matter).
-      #
       # --- Databases ---
       # Minimum supported versions: test with the oldest database versions
       # still in the support matrix.
@@ -52,26 +50,23 @@ jobs:
       # require the use of -Dnet.bytebuddy.experimental=true.
       # Make sure to remove that argument as soon as possible
       # -- generally that requires upgrading bytebuddy after the JDK goes GA.
+      # Omit runner-var so nightly jobs use free GitHub-hosted runners.
+      # Longer runtimes are acceptable for nightlies and avoid RunsOn charges.
       matrix-json: >-
         [
           { "name": "mysql 8.4", "rdbms": "mysql_8_4" },
           { "name": "mariadb 10.6", "rdbms": "mariadb_10_6" },
           { "name": "postgis 15", "rdbms": "postgis_15" },
-          { "name": "edb 15", "rdbms": "edb_15",
-            "runs-on": "runs-on/fleet=linux-standard/env=ibm" },
+          { "name": "edb 15", "rdbms": "edb_15" },
           { "name": "db2 11.5", "rdbms": "db2_11_5",
             "timeout": 180,
-            "gradle-args": "-Ptest.threads=1",
-            "runs-on": "runs-on/fleet=linux-standard/env=ibm" },
-          { "name": "mssql 2017", "rdbms": "mssql_2017",
-            "runs-on": "runs-on/fleet=linux-standard/env=ibm" },
+            "gradle-args": "-Ptest.threads=1" },
+          { "name": "mssql 2017", "rdbms": "mssql_2017" },
           { "name": "informix", "rdbms": "informix",
             "gradle-args": "-Ptest.threads=1" },
-          { "name": "JDK", "java-test-version": "21",
-            "runs-on": "runs-on/fleet=linux-standard/env=commonhaus" },
+          { "name": "JDK", "java-test-version": "21" },
           { "name": "JDK", "java-test-version": "27",
-            "java-launcher-args": "--enable-preview --illegal-final-field-mutation=deny",
-            "runs-on": "runs-on/fleet=linux-standard/env=commonhaus" },
+            "java-launcher-args": "--enable-preview --illegal-final-field-mutation=deny" },
           { "name": "JDK", "java-test-version": "28",
             "java-test-from": "jdk.java.net",
             "java-launcher-args": "--enable-preview --illegal-final-field-mutation=deny -Dnet.bytebuddy.experimental=true",

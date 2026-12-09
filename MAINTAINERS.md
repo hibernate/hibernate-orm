@@ -95,7 +95,8 @@ for information about how to execute similar builds from the commandline.
 https://github.com/hibernate/hibernate-orm/actions/workflows/nightly.yml
 
 This workflow runs additional environments that are too expensive for every push/PR,
-plus a reproducible build check across maintained branches.
+plus a reproducible build check across maintained branches. All jobs use free GitHub-hosted
+runners because longer runtimes are acceptable for nightly builds.
 
 * Minimum-version database compatibility
 * Additional databases not tested on every push

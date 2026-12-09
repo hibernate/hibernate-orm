@@ -1195,6 +1195,15 @@ public class SpannerDialect extends Dialect implements CurrentTemporalSupport, T
 
 	@Override
 	@SPI({ USE, IMPLEMENT })
+	public boolean supportsOnDeleteAction(org.hibernate.annotations.OnDeleteAction action) {
+		return switch ( action ) {
+			case NO_ACTION, CASCADE, SET_NULL -> true;
+			case RESTRICT, SET_DEFAULT -> false;
+		};
+	}
+
+	@Override
+	@SPI({ USE, IMPLEMENT })
 	public String renderAddConstraint(
 			org.hibernate.dialect.constraint.spi.ForeignKeyConstraintRequest request) {
 		// Spanner requires the referenced columns to specify in all cases, including

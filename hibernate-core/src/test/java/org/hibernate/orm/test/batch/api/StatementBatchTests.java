@@ -5,6 +5,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.Id;
+import jakarta.persistence.IdClass;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
@@ -29,6 +30,7 @@ import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -53,7 +55,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 		StatementBatchTests.Item.class,
 		StatementBatchTests.Document.class,
 		StatementBatchTests.Account.class,
-		StatementBatchTests.Entry.class
+		StatementBatchTests.Entry.class,
+		StatementBatchTests.MatchDemoEntity.class
 })
 @SessionFactory(useCollectingStatementInspector = true)
 public class StatementBatchTests {
@@ -105,6 +108,67 @@ public class StatementBatchTests {
 			final var seven = session.find( Item.class, 7 );
 			assertEquals( 7, seven.quantity );
 			assertEquals( "name7", seven.name );
+		} );
+	}
+
+	/// The use case which motivated the API: matching rows from two sources
+	/// by a composite key, where each source supplies one of two nullable
+	/// keys, and each parameter is used both in the values list and in the
+	/// conflict action.
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21393")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsUpsertOrMerge.class)
+	void upsertMatching(SessionFactoryScope scope) {
+		final var hql = "insert into MatchDemoEntity (matchingDate, matchingCategory, foreignKey1, foreignKey2, isMatched)"
+				+ " values (:matchingDate, :matchingCategory, :foreignKey1, :foreignKey2, 0)"
+				+ " on conflict (matchingDate, matchingCategory)"
+				+ " do update set foreignKey1 = coalesce(foreignKey1, :foreignKey1),"
+				+ " foreignKey2 = coalesce(foreignKey2, :foreignKey2),"
+				+ " isMatched = 1";
+		final var firstDay = LocalDate.of( 2026, 1, 1 );
+		final var inspector = scope.getCollectingStatementInspector();
+		scope.inTransaction( session -> {
+			final var executions = countBatchExecutions( session );
+			inspector.clear();
+			// the first source supplies the first key for days 0 to 6
+			final var batch = session.createBatch( hql, new Batch.Size( 3 ) );
+			for ( int i = 0; i < 7; i++ ) {
+				final int day = i;
+				batch.add( row -> row.setParameter( "matchingDate", firstDay.plusDays( day ) )
+						.setParameter( "matchingCategory", 1 )
+						.setParameter( "foreignKey1", 100L + day )
+						.setParameter( "foreignKey2", null ) );
+			}
+			assertEquals( 7, batch.execute().getRowsExecuted() );
+			inspector.assertExecutedCount( 1 );
+			assertEquals( 3, executions.size() );
+		} );
+		scope.inTransaction( session -> {
+			// the second source supplies the second key for days 5 to 9
+			final var result = session.createBatch( hql, new Batch.Size( 3 ) )
+					.addAll(
+							List.of( 5, 6, 7, 8, 9 ),
+							(row, day) -> row.setParameter( "matchingDate", firstDay.plusDays( day ) )
+									.setParameter( "matchingCategory", 1 )
+									.setParameter( "foreignKey1", null )
+									.setParameter( "foreignKey2", 200L + day )
+					)
+					.execute();
+			assertEquals( 5, result.getRowsExecuted() );
+		} );
+		scope.inTransaction( session -> {
+			final var matches = session.createSelectionQuery(
+					"from MatchDemoEntity order by matchingDate",
+					MatchDemoEntity.class
+			).getResultList();
+			assertEquals( 10, matches.size() );
+			for ( int day = 0; day < 10; day++ ) {
+				final var match = matches.get( day );
+				assertEquals( firstDay.plusDays( day ), match.matchingDate );
+				assertEquals( day < 7 ? 100L + day : null, match.foreignKey1 );
+				assertEquals( day >= 5 ? 200L + day : null, match.foreignKey2 );
+				assertEquals( day == 5 || day == 6 ? 1 : 0, match.isMatched );
+			}
 		} );
 	}
 
@@ -923,6 +987,22 @@ public class StatementBatchTests {
 		@ManyToOne(fetch = FetchType.LAZY)
 		@JoinColumn(name = "account_code", referencedColumnName = "code")
 		Account account;
+	}
+
+	@Entity(name = "MatchDemoEntity")
+	@Table(name = "batch_match")
+	@IdClass(MatchId.class)
+	public static class MatchDemoEntity {
+		@Id
+		LocalDate matchingDate;
+		@Id
+		Integer matchingCategory;
+		Long foreignKey1;
+		Long foreignKey2;
+		Integer isMatched;
+	}
+
+	public record MatchId(LocalDate matchingDate, Integer matchingCategory) {
 	}
 
 	@Entity(name = "Document")

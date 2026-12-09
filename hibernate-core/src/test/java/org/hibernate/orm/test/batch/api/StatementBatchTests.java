@@ -53,6 +53,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /// @author Steve Ebersole
 @DomainModel(annotatedClasses = {
 		StatementBatchTests.Item.class,
+		StatementBatchTests.UpsertItem.class,
 		StatementBatchTests.Document.class,
 		StatementBatchTests.Account.class,
 		StatementBatchTests.Entry.class,
@@ -75,15 +76,15 @@ public class StatementBatchTests {
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsUpsertOrMerge.class)
 	void upsert(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
-			session.persist( new Item( 1, "one", 100 ) );
-			session.persist( new Item( 2, "two", 200 ) );
+			session.persist( new UpsertItem( 1, "one", 100 ) );
+			session.persist( new UpsertItem( 2, "two", 200 ) );
 		} );
 		final var inspector = scope.getCollectingStatementInspector();
 		scope.inTransaction( session -> {
 			final var executions = countBatchExecutions( session );
 			inspector.clear();
 			final var batch = session.createBatch(
-					"insert into Item (id, name, quantity) values (:id, :name, :quantity)"
+					"insert into UpsertItem (id, name, quantity) values (:id, :name, :quantity)"
 							+ " on conflict (id) do update set quantity = excluded.quantity",
 					new Batch.Size( 3 )
 			);
@@ -99,13 +100,16 @@ public class StatementBatchTests {
 			assertEquals( 3, executions.size() );
 		} );
 		scope.inTransaction( session -> {
-			assertEquals( 7L, count( session ) );
-			final var one = session.find( Item.class, 1 );
+			assertEquals(
+					7L,
+					session.createSelectionQuery( "select count(*) from UpsertItem", Long.class ).getSingleResult()
+			);
+			final var one = session.find( UpsertItem.class, 1 );
 			// updated
 			assertEquals( 1, one.quantity );
 			assertEquals( "one", one.name );
 			// inserted
-			final var seven = session.find( Item.class, 7 );
+			final var seven = session.find( UpsertItem.class, 7 );
 			assertEquals( 7, seven.quantity );
 			assertEquals( "name7", seven.name );
 		} );
@@ -1056,6 +1060,24 @@ public class StatementBatchTests {
 		}
 
 		Item(Integer id, String name, Integer quantity) {
+			this.id = id;
+			this.name = name;
+			this.quantity = quantity;
+		}
+	}
+
+	@Entity(name = "UpsertItem")
+	@Table(name = "batch_upsert_item")
+	public static class UpsertItem {
+		@Id
+		Integer id;
+		String name;
+		Integer quantity;
+
+		UpsertItem() {
+		}
+
+		UpsertItem(Integer id, String name, Integer quantity) {
 			this.id = id;
 			this.name = name;
 			this.quantity = quantity;

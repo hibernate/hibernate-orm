@@ -1,0 +1,170 @@
+package org.hibernate.orm.test.fetching;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+
+import org.hibernate.testing.orm.junit.DialectFeatureChecks.SupportsRowNumbering;
+import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.Jira;
+import org.hibernate.testing.orm.junit.RequiresDialectFeature;
+import org.hibernate.testing.orm.junit.SessionFactory;
+import org.hibernate.testing.orm.junit.SessionFactoryScope;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.ManyToMany;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.OneToMany;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/// When the identifiers of the entities which make up a row of a query which
+/// fetches a collection don't identify the row, the rows of the query must be
+/// numbered, and a database which can't number them rejects the query.
+@DomainModel(annotatedClasses = {
+		CollectionFetchUnidentifiedRowsTest.Book.class,
+		CollectionFetchUnidentifiedRowsTest.Author.class,
+		CollectionFetchUnidentifiedRowsTest.Editor.class,
+		CollectionFetchUnidentifiedRowsTest.Review.class
+})
+@SessionFactory
+class CollectionFetchUnidentifiedRowsTest {
+
+	// the bag holds the same author twice, so two rows of the join have the same identifiers
+	private static final String REPEATED_ELEMENT =
+			"select b from Book b join b.authors a left join fetch b.reviews";
+
+	// the rows which the fetch adds would be counted
+	private static final String GROUPED =
+			"select b, count(e) from Book b join b.editors e left join fetch b.reviews group by b";
+
+	@BeforeAll
+	void createData(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var author = new Author( 1 );
+			session.persist( author );
+			final var book = new Book( 1 );
+			book.authors.add( author );
+			book.authors.add( author );
+			session.persist( book );
+			for ( int i = 1; i <= 3; i++ ) {
+				session.persist( new Editor( i, book ) );
+			}
+			for ( int i = 1; i <= 2; i++ ) {
+				session.persist( new Review( i, book ) );
+			}
+		} );
+	}
+
+	@AfterAll
+	void dropData(SessionFactoryScope scope) {
+		scope.dropData();
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20178")
+	@RequiresDialectFeature(feature = SupportsRowNumbering.class)
+	void repeatedElementOfBag(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var books = session.createSelectionQuery( REPEATED_ELEMENT, Book.class ).getResultList();
+			assertThat( books ).hasSize( 2 );
+			assertThat( books.get( 0 ) ).isSameAs( books.get( 1 ) );
+			assertThat( books.get( 0 ).reviews ).hasSize( 2 );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20178")
+	@RequiresDialectFeature(feature = SupportsRowNumbering.class)
+	void groupedRows(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var rows = session.createSelectionQuery( GROUPED, Object[].class ).getResultList();
+			assertThat( rows ).hasSize( 1 );
+			assertThat( ( (Book) rows.get( 0 )[0] ).reviews ).hasSize( 2 );
+			assertThat( ( (Number) rows.get( 0 )[1] ).intValue() ).isEqualTo( 3 );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20178")
+	@RequiresDialectFeature(feature = SupportsRowNumbering.class, reverse = true)
+	void rejectedWithoutRowNumbering(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			assertThatThrownBy( () -> session.createSelectionQuery( REPEATED_ELEMENT, Book.class ).getResultList() )
+					.hasStackTraceContaining( "joins a collection which may hold an element more than once" );
+			assertThatThrownBy( () -> session.createSelectionQuery( GROUPED, Object[].class ).getResultList() )
+					.hasStackTraceContaining( "groups its rows" );
+		} );
+	}
+
+	@Entity(name = "Book")
+	static class Book {
+		@Id
+		Integer id;
+		@ManyToMany
+		List<Author> authors = new ArrayList<>();
+		@OneToMany(mappedBy = "book")
+		Set<Editor> editors = new HashSet<>();
+		@OneToMany(mappedBy = "book")
+		Set<Review> reviews = new HashSet<>();
+
+		Book() {
+		}
+
+		Book(Integer id) {
+			this.id = id;
+		}
+	}
+
+	@Entity(name = "Author")
+	static class Author {
+		@Id
+		Integer id;
+
+		Author() {
+		}
+
+		Author(Integer id) {
+			this.id = id;
+		}
+	}
+
+	@Entity(name = "Editor")
+	static class Editor {
+		@Id
+		Integer id;
+		@ManyToOne
+		Book book;
+
+		Editor() {
+		}
+
+		Editor(Integer id, Book book) {
+			this.id = id;
+			this.book = book;
+		}
+	}
+
+	@Entity(name = "Review")
+	static class Review {
+		@Id
+		Integer id;
+		@ManyToOne
+		Book book;
+
+		Review() {
+		}
+
+		Review(Integer id, Book book) {
+			this.id = id;
+			this.book = book;
+		}
+	}
+}

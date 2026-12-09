@@ -4,6 +4,7 @@ import static org.hibernate.internal.util.NullnessUtil.castNonNull;
 
 import jakarta.annotation.Nonnull;
 
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -12,10 +13,12 @@ import org.hibernate.annotations.NotFoundAction;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.mapping.Collection;
 import org.hibernate.mapping.Column;
+import org.hibernate.mapping.Constraint;
 import org.hibernate.mapping.IndexedCollection;
 import org.hibernate.mapping.ManyToOne;
 import org.hibernate.mapping.Map;
 import org.hibernate.mapping.SimpleValue;
+import org.hibernate.mapping.Table;
 import org.hibernate.mapping.Value;
 import org.hibernate.metamodel.mapping.AssociationKey;
 import org.hibernate.metamodel.mapping.BasicEntityIdentifierMapping;
@@ -79,6 +82,7 @@ public class ManyToManyCollectionPart extends AbstractEntityCollectionPart
 	private ForeignKeyDescriptor foreignKey;
 	@SuppressWarnings("NullAway.Init") // Assigned during mapping model initialization.
 	private ValuedModelPart fkTargetModelPart;
+	private final boolean unique;
 
 	public ManyToManyCollectionPart(
 			Nature nature,
@@ -97,11 +101,52 @@ public class ManyToManyCollectionPart extends AbstractEntityCollectionPart
 			NotFoundAction notFoundAction,
 			MappingModelCreationProcess creationProcess) {
 		super( nature, collectionBootDescriptor, collectionDescriptor, associatedEntityDescriptor, notFoundAction, creationProcess );
+		unique = nature == Nature.ELEMENT
+				&& hasUniqueKey( collectionBootDescriptor.getElement(), collectionBootDescriptor.getCollectionTable() );
+	}
+
+	/// Whether a primary key or unique key of the collection table has no column
+	/// which is not a column of the given element.
+	private static boolean hasUniqueKey(Value element, Table collectionTable) {
+		if ( element.hasFormula() ) {
+			return false;
+		}
+		final var columns = element.getColumns();
+		for ( var column : columns ) {
+			if ( column.isUnique() ) {
+				return true;
+			}
+		}
+		final var primaryKey = collectionTable.getPrimaryKey();
+		if ( primaryKey != null && isKeyOf( primaryKey, columns ) ) {
+			return true;
+		}
+		for ( var uniqueKey : collectionTable.getUniqueKeys().values() ) {
+			if ( isKeyOf( uniqueKey, columns ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private static boolean isKeyOf(Constraint key, List<Column> columns) {
+		final var keyColumns = key.getColumns();
+		return !keyColumns.isEmpty() && columns.containsAll( keyColumns );
 	}
 
 	@Override
 	public Cardinality getCardinality() {
 		return Cardinality.MANY_TO_MANY;
+	}
+
+	/// Whether an element belongs to at most one row of the collection table,
+	/// since a primary key or unique key of the table has no column which is
+	/// not a column of the element. A one-to-many association which is mapped
+	/// to a join table has such a key, and so does a many-to-many association
+	/// with a unique inverse join column. Then even a bag never holds the same
+	/// element twice.
+	public boolean isUnique() {
+		return unique;
 	}
 
 	@Nonnull

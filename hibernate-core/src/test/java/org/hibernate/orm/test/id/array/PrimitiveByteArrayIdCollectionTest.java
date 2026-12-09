@@ -11,6 +11,7 @@ import org.hibernate.dialect.MySQLDialect;
 import org.hibernate.dialect.OracleDialect;
 import org.hibernate.stat.spi.StatisticsImplementor;
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
@@ -23,6 +24,7 @@ import java.util.HashSet;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 
 
 @SkipForDialect(dialectClass = MySQLDialect.class, majorVersion = 5, reason = "BLOB/TEXT column 'id' used in key specification without a key length")
@@ -94,6 +96,26 @@ public class PrimitiveByteArrayIdCollectionTest {
 				}
 		);
 
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20178")
+	public void testRowsOfJoinWithFetchedCollection(SessionFactoryScope scope) {
+		scope.inTransaction(
+				session -> {
+					// each child is a row of the query, identified along with its parent,
+					// whose identifier is an array, and the fetch adds no further results
+					final var parents =
+							session.createSelectionQuery(
+											"select p from Child c join c.parent p left join fetch p.children order by c.id",
+											Parent.class
+									)
+									.getResultList();
+					assertEquals( 2, parents.size() );
+					assertSame( parents.get( 0 ), parents.get( 1 ) );
+					assertEquals( 2, parents.get( 0 ).children.size() );
+				}
+		);
 	}
 
 	@Entity(name = "Parent")

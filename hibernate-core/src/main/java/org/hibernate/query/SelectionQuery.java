@@ -617,9 +617,7 @@ public interface SelectionQuery<R> extends TypedQuery<R>, Query<R> {
 	 *     functions.
 	 * <li>Unless the entities which the query selects determine each of
 	 *     its rows, as when it selects just its root entity and joins no
-	 *     collection, the database supports window functions or a row
-	 *     number function, which number the rows of the query, and the
-	 *     query is not {@code distinct}.
+	 *     collection, the query is not {@code distinct}.
 	 * </ol>
 	 * <p>
 	 * If these requirements are not met, the complete result list is

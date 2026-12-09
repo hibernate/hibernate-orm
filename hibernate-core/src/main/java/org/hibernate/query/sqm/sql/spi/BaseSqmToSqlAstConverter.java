@@ -689,15 +689,41 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 	 * unless the entities it selects identify its rows, only an identifier of the
 	 * row tells which rows a fetch join added to it.
 	 * <p>
-	 * When possible, the rows are {@linkplain #numbersRowsInDerivedTable numbered
-	 * in a derived table} which holds the query without its fetched collections.
-	 * Otherwise, the identifiers of the entities which make up the row identify
-	 * it, and the query is read in full, and paginated in memory.
+	 * The rows are identified in one of two ways:
+	 * <ul>
+	 * <li>by the identifiers of the elements of the from clause which make up a
+	 *     row, which the query then selects, or
+	 * <li>by {@linkplain #numbersRowsInDerivedTable numbering them in a derived
+	 *     table} which holds the query without its fetched collections, when the
+	 *     query is paginated in the derived table, or when the identifiers don't
+	 *     identify its rows.
+	 * </ul>
 	 * <p>
-	 * The rows of a {@code distinct} query are neither numbered nor identified,
-	 * since its results are its distinct selections, which are found in memory.
+	 * A query which is paginated in a derived table by a database which cannot
+	 * number its rows selects the identifiers in the derived table, in place of
+	 * a row number.
+	 * <p>
+	 * The identifiers don't identify the rows of a query which:
+	 * <ul>
+	 * <li>has a root or join which is a subquery, a CTE, or a set-returning
+	 *     function, and so has no identifier,
+	 * <li>joins, without fetching it, a collection which has a collection table
+	 *     with no key that identifies its rows, that is, a bag with neither a
+	 *     collection id nor a unique key on its element, which may hold an
+	 *     element more than once, or a collection whose index or element has a
+	 *     column of a type which cannot be compared, or
+	 * <li>groups its rows, or selects an aggregate or window function, whose
+	 *     value the rows which a fetched collection adds would change.
+	 * </ul>
+	 * <p>
+	 * A database which cannot number the rows of a query, since it has neither
+	 * window functions nor a row number function, rejects such a query with a
+	 * {@link QueryException}. A {@code distinct} query is never rejected, since
+	 * its results are its distinct selections, which are found in memory, and
+	 * so its rows are neither numbered nor identified.
 	 *
 	 * @see SqmQueryPart#mergesRepeatedEntities()
+	 * @see ResultRowIdentifierQueryTransformer
 	 */
 	public static boolean identifiesFetchedRows(@Nonnull SqmSelectStatement<?> selectStatement) {
 		final var queryPart = selectStatement.getQueryPart();
@@ -722,6 +748,41 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 		// the results of a distinct query are its distinct selections, and not
 		// its rows, so numbering the rows would paginate the wrong thing
 		return !selectStatement.usesDistinct() && canNumberQueryRows( factory );
+	}
+
+	/**
+	 * Whether the rows of the given query, which {@linkplain #identifiesFetchedRows
+	 * must be identified}, may be paginated in a derived table which holds the
+	 * query without its fetched collections. The rows of the derived table are
+	 * either {@linkplain #numbersRowsInDerivedTable numbered}, or else the derived
+	 * table holds the identifiers of the elements which make up each row. When
+	 * those identifiers don't identify the rows, a database which cannot number
+	 * them rejects the query, whether it is paginated or not.
+	 */
+	public static boolean paginatesRowsInDerivedTable(@Nonnull SqmSelectStatement<?> selectStatement) {
+		// the results of a distinct query are its distinct selections, and not
+		// its rows, so they are found, and then paginated, in memory
+		return !selectStatement.usesDistinct();
+	}
+
+	/// Why the identifiers of the elements which make up a row of a query which
+	/// fetches a collection don't identify the row, or `null` if they do.
+	private static @Nullable String unidentifiedRowsReason(
+			@Nullable ResultRowIdentifierQueryTransformer rowIdentifiers,
+			boolean computesAcrossRows) {
+		if ( rowIdentifiers == null ) {
+			return "joins an element which is neither an entity nor an element of a collection";
+		}
+		else if ( rowIdentifiers.getUnidentifiedRowsReason() != null ) {
+			return rowIdentifiers.getUnidentifiedRowsReason();
+		}
+		else if ( computesAcrossRows ) {
+			// the rows which the fetch adds would be grouped or aggregated
+			return "groups its rows, or computes an aggregate or window function";
+		}
+		else {
+			return null;
+		}
 	}
 
 	/**
@@ -2300,33 +2361,54 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 			// The results of a distinct query are its distinct selections, which are
 			// found in memory as the query is read in full, and then paginated, and
 			// so its rows are neither numbered nor identified
-			if ( numbersRowsInDerivedTable( selectStatement, creationContext.getSessionFactory() ) ) {
-				// The rows of the query are numbered in a derived table, with the fetched
-				// collections joined outside, so that the rows which they add to a row of
-				// the query are merged into one result, whether it is paginated or not
-				if ( canPushPaginationDown( sqmQueryPart, sqlQueryPart.getFirstQuerySpec() ) ) {
-					applyPushedDownOffsetAndFetch( sqmQueryPart, sqlQueryPart );
+			if ( !selectStatement.usesDistinct() ) {
+				final var querySpec = selectStatement.getQueryPart().getFirstQuerySpec();
+				final var rowIdentifiers =
+						ResultRowIdentifierQueryTransformer.create(
+								querySpec.getFromElementsOfRows(),
+								getFromClauseAccess(),
+								creationContext.getMappingMetamodel()
+						);
+				final String unidentifiedRows =
+						unidentifiedRowsReason( rowIdentifiers, querySpec.computesAcrossRows() );
+				final boolean paginatedInDerivedTable =
+						canPushPaginationDown( sqmQueryPart, sqlQueryPart.getFirstQuerySpec() );
+				if ( numbersRowsInDerivedTable( selectStatement, creationContext.getSessionFactory() )
+						&& ( paginatedInDerivedTable || unidentifiedRows != null ) ) {
+					// The rows of the query are numbered in a derived table, with the fetched
+					// collections joined outside, so that the rows which they add to a row of
+					// the query are merged into one result. This is required when the query
+					// is paginated in the derived table, or when the identifiers of the
+					// elements which make up a row don't identify it, or when a value is
+					// computed across rows, which the rows a fetch adds would change.
+					if ( paginatedInDerivedTable ) {
+						applyPushedDownOffsetAndFetch( sqmQueryPart, sqlQueryPart );
+					}
+					registerQueryTransformer(
+							new CollectionFetchPaginationQueryTransformer( queryOptions.isScrollExecution(), true )
+					);
 				}
-				registerQueryTransformer(
-						new CollectionFetchPaginationQueryTransformer( queryOptions.isScrollExecution(), true )
-				);
-			}
-			else if ( !selectStatement.usesDistinct() ) {
-				// The identifiers of the entities which make up a row identify it, and so
-				// the query is read in full, and the caller paginates it in memory
-				final var transformer = ResultRowIdentifierQueryTransformer.create(
-						selectStatement.getQueryPart().getFirstQuerySpec().getFromElementsOfRows(),
-						getFromClauseAccess(),
-						creationContext.getMappingMetamodel()
-				);
-				if ( transformer == null ) {
+				else if ( unidentifiedRows != null ) {
 					throw new QueryException(
 							"Query fetches a collection, but the rows of the query cannot be identified,"
-									+ " since it joins an element which is not an entity, and the database"
+									+ " since it " + unidentifiedRows + ", and the database"
 									+ " cannot number the rows of a query"
 					);
 				}
-				registerQueryTransformer( transformer );
+				else if ( paginatedInDerivedTable ) {
+					// Otherwise, the identifiers of the elements which make up a row identify
+					// it, and the derived table which paginates the query holds them in place
+					// of a row number
+					applyPushedDownOffsetAndFetch( sqmQueryPart, sqlQueryPart );
+					registerQueryTransformer(
+							new CollectionFetchPaginationQueryTransformer( queryOptions.isScrollExecution(), rowIdentifiers )
+					);
+				}
+				else {
+					// A query with no limit, or which can't be paginated in a derived table,
+					// and is read in full, and paginated in memory, selects the identifiers
+					registerQueryTransformer( rowIdentifiers );
+				}
 			}
 		}
 		else if ( sqlQueryPart.isRoot() && queryOptions.isLimitInMemoryEnabled() == TRUE ) {
@@ -2489,9 +2571,9 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 			return false;
 		}
 		else if ( root && identifiesFetchedRows()
-				&& !numbersRowsInDerivedTable( (SqmSelectStatement<?>) statement, creationContext.getSessionFactory() ) ) {
-			// The rows of the query are identified by the identifiers of the entities
-			// which make them up, and so the caller paginates the query in memory
+				&& !paginatesRowsInDerivedTable( (SqmSelectStatement<?>) statement ) ) {
+			// The results of the query are its distinct selections, which the caller
+			// finds in memory, and so the caller also paginates the query in memory
 			return false;
 		}
 		else if ( isPercentFetch( sqmQueryPart ) && !canRenderPercentFetchInSubquery() ) {

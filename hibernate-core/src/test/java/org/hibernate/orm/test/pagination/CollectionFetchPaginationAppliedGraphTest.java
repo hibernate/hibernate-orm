@@ -23,7 +23,6 @@ import org.hibernate.annotations.FetchProfile;
 import org.hibernate.annotations.FetchProfile.FetchOverride;
 import org.hibernate.cfg.QuerySettings;
 import org.hibernate.dialect.Dialect;
-import org.hibernate.dialect.function.spi.WindowFunctionSupport;
 import org.hibernate.dialect.sql.ast.spi.SubquerySupport;
 import org.hibernate.graph.GraphSemantic;
 import org.hibernate.graph.RootGraph;
@@ -157,7 +156,7 @@ class CollectionFetchPaginationAppliedGraphTest {
 	}
 
 	@Test
-	@RequiresDialectFeature(feature = PaginatesNumberedRows.class)
+	@RequiresDialectFeature(feature = PaginatesInDerivedTable.class)
 	void maxResults(SessionFactoryScope scope) {
 		// both rows belong to the first parent
 		assertPage( scope, query -> query.setMaxResults( 2 ), 0, 2 );
@@ -165,20 +164,20 @@ class CollectionFetchPaginationAppliedGraphTest {
 	}
 
 	@Test
-	@RequiresDialectFeature(feature = PaginatesNumberedRows.class)
+	@RequiresDialectFeature(feature = PaginatesInDerivedTable.class)
 	void firstResult(SessionFactoryScope scope) {
 		assertPage( scope, query -> query.setFirstResult( 3 ), 3, Integer.MAX_VALUE );
 	}
 
 	@Test
-	@RequiresDialectFeature(feature = PaginatesNumberedRows.class)
+	@RequiresDialectFeature(feature = PaginatesInDerivedTable.class)
 	void firstResultAndMaxResults(SessionFactoryScope scope) {
 		assertPage( scope, query -> query.setFirstResult( 1 ).setMaxResults( 2 ), 1, 2 );
 		assertPage( scope, query -> query.setFirstResult( 2 ).setMaxResults( 4 ), 2, 4 );
 	}
 
 	@Test
-	@RequiresDialectFeature(feature = PaginatesNumberedRows.class)
+	@RequiresDialectFeature(feature = PaginatesInDerivedTable.class)
 	void paginatesInDerivedTable(SessionFactoryScope scope) {
 		final var inspector = scope.getCollectingStatementInspector();
 		for ( var testCase : CASES ) {
@@ -193,7 +192,7 @@ class CollectionFetchPaginationAppliedGraphTest {
 	}
 
 	@Test
-	@RequiresDialectFeature(feature = PaginatesNumberedRows.class)
+	@RequiresDialectFeature(feature = PaginatesInDerivedTable.class)
 	void joinRestrictedInWhereClause(SessionFactoryScope scope) {
 		scope.inTransaction( session -> assertParents(
 				"join restricted in the where clause",
@@ -228,10 +227,9 @@ class CollectionFetchPaginationAppliedGraphTest {
 	}
 
 	@Test
-	@RequiresDialectFeature(feature = PaginatesNumberedRows.class, reverse = true)
+	@RequiresDialectFeature(feature = PaginatesInDerivedTable.class, reverse = true)
 	void failsInsteadOfPaginatingInMemory(SessionFactoryScope scope) {
-		// with no derived table to limit, or no way to number its rows, the limit
-		// could only be applied in memory
+		// with no derived table to limit, the limit could only be applied in memory
 		for ( var testCase : CASES ) {
 			scope.inTransaction( session -> assertThatThrownBy(
 					() -> testCase.query.apply( session ).setMaxResults( 2 ).getResultList() )
@@ -255,7 +253,7 @@ class CollectionFetchPaginationAppliedGraphTest {
 	}
 
 	@Test
-	@RequiresDialectFeature(feature = PaginatesNumberedRows.class)
+	@RequiresDialectFeature(feature = PaginatesInDerivedTable.class)
 	void parentAndChild(SessionFactoryScope scope) {
 		// every row of the query is a result, and so nothing merges the rows of a parent
 		final Function<Session, SelectionQuery<Object[]>> query =
@@ -342,14 +340,25 @@ class CollectionFetchPaginationAppliedGraphTest {
 
 	/**
 	 * The rows of the query are limited in a derived table, where they are also
-	 * numbered, so that just one row of a parent contributes its children.
+	 * numbered, or else identified by the identifiers of the elements which make
+	 * them up, so that just one row of a parent contributes its children.
+	 */
+	public static class PaginatesInDerivedTable implements DialectFeatureCheck {
+		@Override
+		public boolean apply(Dialect dialect) {
+			return dialect.getSubquerySupport().supports( SubquerySupport.Feature.OFFSET );
+		}
+	}
+
+	/**
+	 * The rows of the query are limited in a derived table, where they are also
+	 * numbered, as they must be when the query joins a collection of values.
 	 */
 	public static class PaginatesNumberedRows implements DialectFeatureCheck {
 		@Override
 		public boolean apply(Dialect dialect) {
 			return dialect.getSubquerySupport().supports( SubquerySupport.Feature.OFFSET )
-				&& ( dialect.getWindowFunctionSupport().supports( WindowFunctionSupport.Feature.WINDOW_FUNCTIONS )
-						|| DialectFeatureChecks.definesFunction( dialect, "rownum" ) );
+				&& new DialectFeatureChecks.SupportsRowNumbering().apply( dialect );
 		}
 	}
 

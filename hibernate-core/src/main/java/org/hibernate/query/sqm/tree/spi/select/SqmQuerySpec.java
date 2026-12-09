@@ -237,7 +237,7 @@ public class SqmQuerySpec<T> extends SqmQueryPart<T>
 	 * whose value depends on rows of the query other than the row it belongs to?
 	 * A subquery is evaluated for each row, and so it does not count.
 	 */
-	private boolean computesAcrossRows() {
+	public boolean computesAcrossRows() {
 		if ( groupsRows() ) {
 			return true;
 		}

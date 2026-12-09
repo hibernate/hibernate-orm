@@ -19,7 +19,8 @@ import org.hibernate.sql.results.jdbc.spi.JdbcValuesSourceProcessingState;
 import org.hibernate.sql.results.jdbc.spi.RowProcessingState;
 import org.hibernate.sql.results.spi.RowReader;
 
-import static java.util.Arrays.asList;
+import static java.util.Arrays.deepEquals;
+import static java.util.Arrays.deepHashCode;
 
 /**
  * Standard RowProcessingState implementation
@@ -61,16 +62,36 @@ public class RowProcessingStateStandardImpl extends BaseExecutionContext impleme
 	public Object getResultRowIdentifier() {
 		return switch ( resultRowIdentifierPositions.length ) {
 			case 0 -> null;
-			case 1 -> getJdbcValue( resultRowIdentifierPositions[0] );
+			case 1 -> {
+				// usually the number of the row
+				final Object value = getJdbcValue( resultRowIdentifierPositions[0] );
+				yield value != null && value.getClass().isArray()
+						? new ResultRowIdentifier( new Object[] { value } )
+						: value;
+			}
 			default -> {
-				// the identifiers of the elements of the from clause, some of which may be null
 				final var values = new Object[resultRowIdentifierPositions.length];
 				for ( int i = 0; i < values.length; i++ ) {
 					values[i] = getJdbcValue( resultRowIdentifierPositions[i] );
 				}
-				yield asList( values );
+				yield new ResultRowIdentifier( values );
 			}
 		};
+	}
+
+	/// The identifiers of the elements of the from clause which make up a row of
+	/// the query, some of which may be null. An identifier may be an array, as a
+	/// binary identifier is, and so two arrays with the same elements are equal.
+	private record ResultRowIdentifier(Object[] values) {
+		@Override
+		public boolean equals(Object other) {
+			return other instanceof ResultRowIdentifier that && deepEquals( values, that.values );
+		}
+
+		@Override
+		public int hashCode() {
+			return deepHashCode( values );
+		}
 	}
 
 	@Override

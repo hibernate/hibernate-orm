@@ -8,7 +8,10 @@ import java.util.Set;
 
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
-import org.hibernate.metamodel.mapping.EntityMappingType;
+import org.hibernate.action.queue.spi.decompose.collection.CollectionMutationTarget;
+import org.hibernate.metamodel.mapping.ModelPart;
+import org.hibernate.metamodel.mapping.PluralAttributeMapping;
+import org.hibernate.metamodel.mapping.internal.ManyToManyCollectionPart;
 import org.hibernate.metamodel.spi.MappingMetamodelImplementor;
 import org.hibernate.query.SortDirection;
 import org.hibernate.query.sqm.sql.spi.SqmToSqlAstConverter;
@@ -26,60 +29,188 @@ import org.hibernate.sql.ast.spi.query.select.SortSpecification;
 import org.hibernate.sql.results.internal.ResultRowIdentifierSelection;
 import org.hibernate.type.BasicType;
 
-/// Selects the identifiers of the entities which make up a row of a query, that
+import static org.hibernate.query.sqm.sql.internal.CollectionFetchPaginationQueryTransformer.isBag;
+
+/// Selects the identifiers of the elements which make up a row of a query, that
 /// is, of every element of its from clause but those fetched by a join of a
 /// collection, as the identifier of the row. A fetch join never changes the
 /// number of results of a query, and so the rows which a fetch join adds to a
 /// row of the query, which repeat these identifiers, are merged into one result.
+///
+/// An entity is identified by its identifier, and an element of a collection
+/// which has a collection table by a key of the row of that table which holds
+/// it, see [#collectionRowKey].
 ///
 /// The query is also ordered by these identifiers, after the order which it
 /// specifies, but before any ordering by the elements of a fetched collection,
 /// so that the rows which a fetch join adds to a row of the query are read
 /// together with it, as scrolling the results requires.
 ///
-/// This is used when the rows of the query can't be numbered in a derived table,
-/// and so the query is read in full, and paginated in memory.
+/// This is used when the rows of the query are not numbered in a derived table.
+/// When the query is paginated, and the database cannot number its rows, its
+/// pagination is applied in a derived table, if possible, which then holds
+/// these identifiers in place of a row number, or else the query is read in
+/// full, and paginated in memory. When the identifiers
+/// [don't identify the rows][#getUnidentifiedRowsReason], the rows must be
+/// numbered instead, and a database which cannot number them rejects the query.
 ///
 /// @see CollectionFetchPaginationQueryTransformer
+/// @see org.hibernate.query.sqm.sql.spi.BaseSqmToSqlAstConverter#identifiesFetchedRows
 public class ResultRowIdentifierQueryTransformer implements QueryTransformer {
-	private final List<TableGroup> tableGroups;
-	private final List<EntityMappingType> entities;
+	private final List<RowElement> elements;
+	private final @Nullable String unidentifiedRowsReason;
+
+	/// An element of the from clause which belongs to the rows of the query, and
+	/// the part whose columns identify it: the identifier of an entity, or a key
+	/// of a row of the table of a collection.
+	private record RowElement(@Nonnull TableGroup tableGroup, @Nonnull ModelPart identifier) {
+	}
 
 	private ResultRowIdentifierQueryTransformer(
-			@Nonnull List<TableGroup> tableGroups,
-			@Nonnull List<EntityMappingType> entities) {
-		this.tableGroups = tableGroups;
-		this.entities = entities;
+			@Nonnull List<RowElement> elements,
+			@Nullable String unidentifiedRowsReason) {
+		this.elements = elements;
+		this.unidentifiedRowsReason = unidentifiedRowsReason;
 	}
 
 	/// A transformer which identifies the rows made up of the given elements of
 	/// the from clause, or `null` if the rows can't be identified, since an
-	/// element which might multiply them has no identifier: a collection of
-	/// embeddable or basic values, or a root which is not an entity.
+	/// element which might multiply them is neither an entity nor an element of
+	/// a collection: a root or join which is a subquery or a function.
 	public static @Nullable ResultRowIdentifierQueryTransformer create(
 			@Nonnull List<SqmFrom<?, ?>> elementsOfRows,
 			@Nonnull FromClauseAccess fromClauseAccess,
 			@Nonnull MappingMetamodelImplementor metamodel) {
-		final List<TableGroup> tableGroups = new ArrayList<>( elementsOfRows.size() );
-		final List<EntityMappingType> entities = new ArrayList<>( elementsOfRows.size() );
+		final List<RowElement> elements = new ArrayList<>( elementsOfRows.size() );
+		String unidentifiedRowsReason = null;
 		for ( var element : elementsOfRows ) {
-			final var entity = metamodel.findEntityDescriptor(
-					element.getReferencedPathSource().getBindableJavaType() );
-			if ( entity == null ) {
-				if ( element instanceof SqmAttributeJoin<?, ?> join && !join.getAttribute().isCollection() ) {
-					// an embedded value never multiplies the rows
-					continue;
-				}
-				return null;
-			}
 			final var tableGroup = fromClauseAccess.findTableGroup( element.getNavigablePath() );
-			if ( tableGroup == null ) {
-				return null;
+			if ( tableGroup instanceof PluralTableGroup pluralTableGroup
+					&& !pluralTableGroup.getModelPart().getCollectionDescriptor().isOneToMany() ) {
+				// each row of the collection table is a row of the join
+				final var collection = pluralTableGroup.getModelPart();
+				final var key = collectionRowKey( collection );
+				if ( key != null ) {
+					elements.add( new RowElement( tableGroup, key ) );
+				}
+				else if ( unidentifiedRowsReason == null ) {
+					unidentifiedRowsReason =
+							isBag( collection.getCollectionDescriptor().getCollectionSemantics()
+									.getCollectionClassification() )
+									? "joins a collection which may hold an element more than once"
+									: "joins a collection whose index or element cannot be compared";
+				}
 			}
-			tableGroups.add( tableGroup );
-			entities.add( entity );
+			else {
+				final var entity = metamodel.findEntityDescriptor(
+						element.getReferencedPathSource().getBindableJavaType() );
+				if ( entity == null ) {
+					if ( element instanceof SqmAttributeJoin<?, ?> join && !join.getAttribute().isCollection() ) {
+						// an embedded value never multiplies the rows
+						continue;
+					}
+					return null;
+				}
+				if ( tableGroup == null ) {
+					return null;
+				}
+				elements.add( new RowElement( tableGroup, entity.getIdentifierMapping() ) );
+			}
 		}
-		return new ResultRowIdentifierQueryTransformer( tableGroups, entities );
+		return new ResultRowIdentifierQueryTransformer( elements, unidentifiedRowsReason );
+	}
+
+	/// The part of the given collection, which has a collection table, whose
+	/// columns identify a row of that table, along with the identifier of the
+	/// owner of the collection, or `null` if nothing identifies a row. Except
+	/// for a bag, this is the part by which a row of the collection is updated
+	/// or deleted:
+	///
+	/// - the table of a collection with a collection id has a surrogate key,
+	/// - a list or map has one row for each of its indexes or keys,
+	/// - a set, or a list or map whose index or key is not a column of the
+	///   table, but is computed from the element, holds an element just once,
+	///   and
+	/// - so does a bag of entities whose table has a
+	///   [unique key on the element][ManyToManyCollectionPart#isUnique], as a
+	///   one-to-many association which is mapped to a join table has.
+	///
+	/// Any other bag with no collection id may hold the same element twice, in
+	/// two rows which don't differ in any column. An index, a key, or an element
+	/// which is not an entity only identifies a row if its columns have types
+	/// which the database can order, with values which Java can compare.
+	private static @Nullable ModelPart collectionRowKey(@Nonnull PluralAttributeMapping collection) {
+		final var collectionIdentifier = collection.getIdentifierDescriptor();
+		if ( collectionIdentifier != null ) {
+			return isComparable( collectionIdentifier ) ? collectionIdentifier : null;
+		}
+		final var persister = collection.getCollectionDescriptor();
+		if ( isBag( persister.getCollectionSemantics().getCollectionClassification() ) ) {
+			return collection.getElementDescriptor() instanceof ManyToManyCollectionPart element
+				&& element.isUnique()
+					? element
+					: null;
+		}
+		final var index = collection.getIndexDescriptor();
+		final var key =
+				index != null
+					&& persister instanceof CollectionMutationTarget target
+					&& target.hasPhysicalIndexColumn()
+						? index
+						: collection.getElementDescriptor();
+		return key instanceof ManyToManyCollectionPart || isComparable( key ) ? key : null;
+	}
+
+	/// Whether every column of the given part of a collection can be ordered by
+	/// the database, and has values which are equal in Java just when they are
+	/// equal in the database.
+	private static boolean isComparable(@Nonnull ModelPart part) {
+		final boolean[] comparable = { true };
+		part.forEachSelectable( (index, selectable) -> {
+			if ( selectable.isFormula() || !selectable.getJdbcMapping().getJdbcType().isComparable() ) {
+				comparable[0] = false;
+			}
+		} );
+		return comparable[0];
+	}
+
+	/// Why the identifiers of the elements which make up a row of the query don't
+	/// identify the row, or `null` if they do, so that no two rows of the query
+	/// have the same identifiers. They don't identify the row when the query joins
+	/// a collection which has a collection table with [no key][#collectionRowKey].
+	public @Nullable String getUnidentifiedRowsReason() {
+		return unidentifiedRowsReason;
+	}
+
+	/// The columns which hold the identifiers of the elements which make up a row.
+	@Nonnull List<ColumnReference> identifierColumns() {
+		final List<ColumnReference> columns = new ArrayList<>();
+		for ( var element : elements ) {
+			final var tableGroup = element.tableGroup();
+			if ( element.identifier() instanceof ManyToManyCollectionPart association ) {
+				// the foreign key in the collection table identifies the element,
+				// or the key of a map, without a join of the table of the entity
+				final var foreignKey = association.getForeignKeyDescriptor();
+				final var keyTable = tableGroup.resolveTableReference(
+						tableGroup.getNavigablePath(),
+						foreignKey.getKeyTable()
+				);
+				foreignKey.getKeyPart().forEachSelectable( (index, selectable) ->
+						columns.add( new ColumnReference( keyTable, selectable ) ) );
+			}
+			else {
+				element.identifier().forEachSelectable( (index, selectable) ->
+						columns.add( new ColumnReference(
+								tableGroup.resolveTableReference(
+										tableGroup.getNavigablePath(),
+										selectable.getContainingTableExpression()
+								),
+								selectable
+						) )
+				);
+			}
+		}
+		return columns;
 	}
 
 	@Override
@@ -87,41 +218,33 @@ public class ResultRowIdentifierQueryTransformer implements QueryTransformer {
 			@Nullable CteContainer cteContainer,
 			@Nonnull QuerySpec querySpec,
 			@Nonnull SqmToSqlAstConverter converter) {
-		if ( querySpec.getSelectClause().isDistinct() ) {
-			// the identifiers would defeat the distinct
-			return querySpec;
-		}
-		final var selectClause = querySpec.getSelectClause();
 		final List<SortSpecification> identifierSortSpecifications = new ArrayList<>();
-		for ( int i = 0; i < tableGroups.size(); i++ ) {
-			final var tableGroup = tableGroups.get( i );
-			entities.get( i ).getIdentifierMapping().forEachSelectable( (index, selectable) -> {
-				final var column = new ColumnReference(
-						tableGroup.resolveTableReference(
-								tableGroup.getNavigablePath(),
-								selectable.getContainingTableExpression()
-						),
-						selectable
-				);
-				int jdbcPosition = 1;
-				for ( var selection : selectClause.getSqlSelections() ) {
-					if ( !selection.isVirtual() ) {
-						jdbcPosition++;
-					}
-				}
-				selectClause.addSqlSelection( new ResultRowIdentifierSelection(
-						jdbcPosition,
-						selectClause.getSqlSelections().size(),
-						column,
-						(BasicType<?>) selectable.getJdbcMapping()
-				) );
-				if ( !isOrderedBy( querySpec.getSortSpecifications(), column ) ) {
-					identifierSortSpecifications.add( new SortSpecification( column, SortDirection.ASCENDING ) );
-				}
-			} );
+		for ( var column : identifierColumns() ) {
+			addResultRowIdentifierSelection( querySpec, column );
+			if ( !isOrderedBy( querySpec.getSortSpecifications(), column ) ) {
+				identifierSortSpecifications.add( new SortSpecification( column, SortDirection.ASCENDING ) );
+			}
 		}
 		addSortSpecifications( querySpec, identifierSortSpecifications );
 		return querySpec;
+	}
+
+	/// Add a selection of the given column which identifies, along with the other
+	/// such selections, the row of the query to which a row of the result belongs.
+	static void addResultRowIdentifierSelection(@Nonnull QuerySpec querySpec, @Nonnull ColumnReference column) {
+		final var selectClause = querySpec.getSelectClause();
+		int jdbcPosition = 1;
+		for ( var selection : selectClause.getSqlSelections() ) {
+			if ( !selection.isVirtual() ) {
+				jdbcPosition++;
+			}
+		}
+		selectClause.addSqlSelection( new ResultRowIdentifierSelection(
+				jdbcPosition,
+				selectClause.getSqlSelections().size(),
+				column,
+				(BasicType<?>) column.getJdbcMapping()
+		) );
 	}
 
 	private static void addSortSpecifications(

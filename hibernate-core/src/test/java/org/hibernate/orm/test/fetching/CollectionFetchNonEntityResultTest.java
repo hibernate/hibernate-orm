@@ -42,7 +42,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 		CollectionFetchNonEntityResultTest.Cover.class,
 		CollectionFetchNonEntityResultTest.Publisher.class
 })
-@SessionFactory
+@SessionFactory(useCollectingStatementInspector = true)
 @Jira("https://hibernate.atlassian.net/browse/HHH-20178")
 class CollectionFetchNonEntityResultTest {
 
@@ -345,6 +345,29 @@ class CollectionFetchNonEntityResultTest {
 			boolean inMemory) {
 		pagination.apply( query.setHint( HibernateHints.HINT_LIMIT_IN_MEMORY, inMemory ) );
 		return query;
+	}
+
+	@Test
+	void rowsOfJoinIdentifiedByEntitiesAreNotNumbered(SessionFactoryScope scope) {
+		// the join of a one-to-many set multiplies the rows, but the identifiers of
+		// the books and authors identify them, and so they're neither numbered nor
+		// read into memory: the query has no derived table
+		final var inspector = scope.getCollectingStatementInspector();
+		inspector.clear();
+		scope.inTransaction( session -> {
+			final var books = session.createSelectionQuery(
+					"select b from Book b join b.authors a left join fetch b.authors order by b.id, a.id",
+					Book.class
+			).getResultList();
+			assertThat( books ).extracting( book -> book.id ).containsExactly( 1, 1, 2, 2, 2, 3, 4, 4 );
+			for ( var book : books ) {
+				assertThat( Hibernate.isInitialized( book.authors ) ).isTrue();
+			}
+			assertThat( books.get( 0 ).authors ).hasSize( 2 );
+			assertThat( books.get( 2 ).authors ).hasSize( 3 );
+		} );
+		inspector.assertExecutedCount( 1 );
+		assertThat( inspector.getSqlQueries().get( 0 ) ).doesNotContain( "(select" );
 	}
 
 	@Test

@@ -11,6 +11,7 @@ import jakarta.persistence.criteria.CriteriaQuery;
 import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.ParameterExpression;
 import jakarta.persistence.criteria.Root;
+import org.hibernate.QueryException;
 import org.hibernate.Session;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.Jira;
@@ -24,7 +25,10 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
+import static org.hibernate.query.sqm.sql.internal.CollectionFetchPaginationQueryTransformer.canNumberQueryRows;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @SessionFactory
 @DomainModel(annotatedClasses = {CountTest.Book.class, CountTest.Author.class, CountTest.Publisher.class})
@@ -151,10 +155,10 @@ public class CountTest {
 			assertResultCount(session, 1, "select distinct b from Book b join b.authors");
 			assertResultCount(session, 1, "select distinct b from Book b join fetch b.authors");
 			assertResultCount(session, 2, "select b.title from Book b join b.authors");
-			assertResultCount(session, 1, "select b, a from Book b join b.authors a join fetch a.aliases");
-			assertResultCount(session, 1, "select b.title, a from Book b join b.authors a join fetch a.aliases");
+			assertResultCountOfBagRows(scope, session, 1, "select b, a from Book b join b.authors a join fetch a.aliases");
+			assertResultCountOfBagRows(scope, session, 1, "select b.title, a from Book b join b.authors a join fetch a.aliases");
 			assertResultCount(session, 1, "select b, p from Book b left join b.publisher p join fetch b.authors");
-			assertResultCount(session, 3, "select b, a from Book b left join b.authors a left join fetch a.aliases");
+			assertResultCountOfBagRows(scope, session, 3, "select b, a from Book b left join b.authors a left join fetch a.aliases");
 			assertResultCount(session, 2, "select a from Author a left join fetch a.aliases where a.name = 'Gavin'"
 					+ " union all select a from Author a left join fetch a.aliases where a.name = 'Christian'");
 			assertResultCount(session, 1, "select a from Author a join fetch a.aliases where a.name = 'Gavin'"
@@ -173,6 +177,26 @@ public class CountTest {
 	private static void assertResultCount(Session session, long expected, String hql) {
 		assertEquals(expected, session.createSelectionQuery(hql, Object.class).getResultList().size(), hql);
 		assertEquals(expected, session.createSelectionQuery(hql, Object.class).getResultCount(), hql);
+	}
+
+	/**
+	 * For a query which fetches a collection, and whose rows are the rows of a
+	 * join of a bag. The bag might hold an element twice, so the rows cannot be
+	 * identified unless the database numbers them.
+	 */
+	private static void assertResultCountOfBagRows(
+			SessionFactoryScope scope,
+			Session session,
+			long expected,
+			String hql) {
+		if (canNumberQueryRows( scope.getSessionFactory() )) {
+			assertResultCount(session, expected, hql);
+		}
+		else {
+			var exception = assertThrows(QueryException.class,
+					() -> session.createSelectionQuery(hql, Object.class).getResultList(), hql);
+			assertTrue(exception.getMessage().contains("rows of the query cannot be identified"), hql);
+		}
 	}
 
 	@Entity(name="Book")

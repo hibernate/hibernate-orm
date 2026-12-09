@@ -48,11 +48,11 @@ import org.hibernate.sql.ast.spi.query.select.QuerySpec;
 import org.hibernate.sql.ast.spi.query.select.SelectStatement;
 import org.hibernate.sql.ast.spi.query.select.SortSpecification;
 import org.hibernate.sql.results.internal.ResolvedSqlSelection;
-import org.hibernate.sql.results.internal.ResultRowIdentifierSelection;
 import org.hibernate.sql.results.internal.SqlSelectionImpl;
 import org.hibernate.type.BasicType;
 
 import static java.util.Collections.emptyList;
+import static org.hibernate.query.sqm.sql.internal.ResultRowIdentifierQueryTransformer.addResultRowIdentifierSelection;
 import static org.hibernate.metamodel.mapping.EntityDiscriminatorMapping.DISCRIMINATOR_ROLE_NAME;
 import static org.hibernate.dialect.function.spi.WindowFunctionSupport.Feature.WINDOW_FUNCTIONS;
 import static org.hibernate.sql.ast.spi.query.from.SqlAstJoinType.*;
@@ -104,6 +104,10 @@ import static org.hibernate.sql.ast.spi.query.from.SqlAstJoinType.*;
  * so the derived table has a row for each element of the collection. The fetch
  * join outside then produces every element once for each of those rows, and
  * the row number lets a collection take its elements from just one of them.
+ * <p>
+ * When the database can't number the rows of a query, the derived table holds
+ * the identifiers of the elements which make up each row in place of the row
+ * number, and they identify the row instead.
  *
  * @author Gavin King
  */
@@ -111,27 +115,40 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 	private final boolean groupRowsByOwnerForScroll;
 	private final boolean numberQueryRows;
 	private final Set<TableGroup> profileCollectionFetches;
+	private final @Nullable ResultRowIdentifierQueryTransformer rowIdentifiers;
 
 	public CollectionFetchPaginationQueryTransformer(boolean groupRowsByOwnerForScroll) {
 		this( groupRowsByOwnerForScroll, false );
 	}
 
 	public CollectionFetchPaginationQueryTransformer(boolean groupRowsByOwnerForScroll, boolean numberQueryRows) {
-		this( groupRowsByOwnerForScroll, numberQueryRows, null );
+		this( groupRowsByOwnerForScroll, numberQueryRows, null, null );
 	}
 
 	public CollectionFetchPaginationQueryTransformer(
 			boolean groupRowsByOwnerForScroll, Set<TableGroup> profileCollectionFetches) {
-		this( groupRowsByOwnerForScroll, profileCollectionFetches != null, profileCollectionFetches );
+		this( groupRowsByOwnerForScroll, profileCollectionFetches != null, profileCollectionFetches, null );
+	}
+
+	/**
+	 * A transformer which identifies the rows of the derived table by the given
+	 * identifiers of the elements which make them up, instead of numbering them.
+	 */
+	public CollectionFetchPaginationQueryTransformer(
+			boolean groupRowsByOwnerForScroll,
+			@Nonnull ResultRowIdentifierQueryTransformer rowIdentifiers) {
+		this( groupRowsByOwnerForScroll, true, null, rowIdentifiers );
 	}
 
 	private CollectionFetchPaginationQueryTransformer(
 			boolean groupRowsByOwnerForScroll,
 			boolean numberQueryRows,
-			@Nullable Set<TableGroup> profileCollectionFetches) {
+			@Nullable Set<TableGroup> profileCollectionFetches,
+			@Nullable ResultRowIdentifierQueryTransformer rowIdentifiers) {
 		this.groupRowsByOwnerForScroll = groupRowsByOwnerForScroll;
 		this.numberQueryRows = numberQueryRows;
 		this.profileCollectionFetches = profileCollectionFetches;
+		this.rowIdentifiers = rowIdentifiers;
 	}
 
 	/**
@@ -177,15 +194,18 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 		final var originalSortSpecifications =
 				prepareInnerSortSpecifications( querySpec, operand.outerAliases(), primaryAlias, columnNames );
 		var inner = querySpec.asSubQuery();
-		final ColumnReference resultRowIdentifier;
-		if ( numberQueryRows ) {
+		final List<ColumnReference> resultRowIdentifiers;
+		if ( rowIdentifiers != null ) {
+			resultRowIdentifiers = identifyQueryRows( inner, primaryAlias, columnNames, rowIdentifiers );
+		}
+		else if ( numberQueryRows ) {
 			final var numbered = numberQueryRows( inner, converter, operand.primaryRoot(),
 					primaryAlias, operand.primaryTableExpression(), columnNames );
 			inner = numbered.querySpec();
-			resultRowIdentifier = numbered.rowIdentifier();
+			resultRowIdentifiers = List.of( numbered.rowIdentifier() );
 		}
 		else {
-			resultRowIdentifier = null;
+			resultRowIdentifiers = emptyList();
 		}
 		return outerQuerySpec(
 				querySpec.isRoot(),
@@ -194,7 +214,7 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 				originalSelections,
 				columnNames,
 				originalSortSpecifications,
-				resultRowIdentifier,
+				resultRowIdentifiers,
 				converter
 		);
 	}
@@ -306,7 +326,7 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 				originalSelections.get( 0 ),
 				columnNames,
 				originalSortSpecifications,
-				null,
+				emptyList(),
 				converter
 		);
 	}
@@ -469,7 +489,7 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 			@Nonnull List<SqlSelection> originalSelections,
 			@Nonnull List<String> columnNames,
 			@Nonnull List<SortSpecification> originalSortSpecifications,
-			@Nullable ColumnReference resultRowIdentifier,
+			@Nonnull List<ColumnReference> resultRowIdentifiers,
 			@Nonnull SqmToSqlAstConverter converter) {
 		final String primaryAlias = operand.primaryAlias();
 		final var outer = new QuerySpec( root, 1 );
@@ -486,8 +506,8 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 				new ColumnReferenceRewriter( operand.absorption(), primaryAlias, operand.projectedExpressions() );
 		reattachMovedJoins( derivedRoot, operand.movedJoins(), rewriter );
 		addOuterSelections( outer, originalSelections, rewriter );
-		if ( resultRowIdentifier != null ) {
-			addResultRowIdentifierSelection( outer, originalSelections.size(), resultRowIdentifier );
+		for ( var resultRowIdentifier : resultRowIdentifiers ) {
+			addResultRowIdentifierSelection( outer, resultRowIdentifier );
 		}
 		addOuterSortSpecifications(
 				outer,
@@ -496,7 +516,7 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 				primaryAlias,
 				operand.primaryEntity(),
 				rewriter,
-				resultRowIdentifier
+				resultRowIdentifiers
 		);
 		return outer;
 	}
@@ -656,17 +676,29 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 		return new NumberedQuery( inner, new ColumnReference( primaryAlias, columnName, false, null, type ) );
 	}
 
-	private static void addResultRowIdentifierSelection(
-			QuerySpec outer, int valuesArrayPosition, ColumnReference resultRowIdentifier) {
-		int jdbcPosition = 1;
-		for ( var selection : outer.getSelectClause().getSqlSelections() ) {
-			if ( !selection.isVirtual() ) {
-				jdbcPosition++;
+	/**
+	 * Select the identifiers of the elements which make up each row of the query
+	 * in the derived table, and return the columns of the derived table which then
+	 * identify its rows.
+	 */
+	private static List<ColumnReference> identifyQueryRows(
+			QuerySpec inner,
+			String primaryAlias,
+			List<String> columnNames,
+			ResultRowIdentifierQueryTransformer rowIdentifiers) {
+		final List<ColumnReference> identifiers = new ArrayList<>();
+		for ( var column : rowIdentifiers.identifierColumns() ) {
+			final var type = (BasicType<?>) column.getJdbcMapping();
+			String columnName = "hibernate_row_id";
+			while ( columnNames.contains( columnName ) ) {
+				columnName += "_";
 			}
+			inner.getSelectClause().addSqlSelection(
+					new ResolvedSqlSelection( columnNames.size(), column, type ) );
+			columnNames.add( columnName );
+			identifiers.add( new ColumnReference( primaryAlias, columnName, false, null, type ) );
 		}
-		outer.getSelectClause().addSqlSelection( new ResultRowIdentifierSelection(
-				jdbcPosition, valuesArrayPosition, resultRowIdentifier,
-				(BasicType<?>) resultRowIdentifier.getJdbcMapping() ) );
+		return identifiers;
 	}
 
 	private List<MovedJoin> collectMovedJoins(TableGroup primaryRoot) {
@@ -1155,7 +1187,7 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 			String primaryAlias,
 			EntityMappingType primaryEntity,
 			ColumnReferenceRewriter rewriter,
-			ColumnReference resultRowIdentifier) {
+			List<ColumnReference> resultRowIdentifiers) {
 		// Scroll()/getResultStream() groups fetched rows into a logical result only
 		// while the root entity key stays consecutive. When collection ordering
 		// moved to the outer query (for example, via @OrderBy on the fetched
@@ -1169,11 +1201,13 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 			for ( int i = 0; i < ownerIdInsertionIndex; i++ ) {
 				addOuterSortSpecification( outer, originalSortSpecifications.get( i ), rewriter );
 			}
-			if ( resultRowIdentifier == null ) {
+			if ( resultRowIdentifiers.isEmpty() ) {
 				addOwnerIdentifierSortSpecifications( outer, primaryAlias, primaryEntity );
 			}
 			else {
-				outer.addSortSpecification( new SortSpecification( resultRowIdentifier, SortDirection.ASCENDING ) );
+				for ( var resultRowIdentifier : resultRowIdentifiers ) {
+					outer.addSortSpecification( new SortSpecification( resultRowIdentifier, SortDirection.ASCENDING ) );
+				}
 			}
 			for ( int i = ownerIdInsertionIndex; i < originalSortSpecifications.size(); i++ ) {
 				addOuterSortSpecification( outer, originalSortSpecifications.get( i ), rewriter );

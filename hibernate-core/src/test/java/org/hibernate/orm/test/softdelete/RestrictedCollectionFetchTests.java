@@ -21,10 +21,7 @@ import org.hibernate.Hibernate;
 import org.hibernate.annotations.SQLJoinTableRestriction;
 import org.hibernate.annotations.SQLRestriction;
 import org.hibernate.annotations.SoftDelete;
-import org.hibernate.dialect.Dialect;
-import org.hibernate.dialect.function.spi.WindowFunctionSupport;
 
-import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.JiraKey;
@@ -39,6 +36,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.hibernate.query.sqm.sql.internal.CollectionFetchPaginationQueryTransformer.canNumberQueryRows;
 
 /**
  * A fetch of a collection never uses a join of the query, whose rows are
@@ -107,8 +105,15 @@ public class RestrictedCollectionFetchTests {
 		scope.inSession( session -> {
 			final var graph = session.createEntityGraph( Owner.class );
 			graph.addAttributeNodes( collection );
-			final List<Owner> owners = session.createSelectionQuery(
-							"select o from Owner o " + join + " o." + collection + " e", Owner.class )
+			final String query = "select o from Owner o " + join + " o." + collection + " e";
+			if ( isBagWithCollectionTable( collection ) && !canNumberQueryRows( scope.getSessionFactory() ) ) {
+				assertThatThrownBy( () -> session.createSelectionQuery( query, Owner.class )
+						.setHint( "jakarta.persistence.fetchgraph", graph )
+						.getResultList() )
+						.hasStackTraceContaining( "rows of the query cannot be identified" );
+				return;
+			}
+			final List<Owner> owners = session.createSelectionQuery( query, Owner.class )
 					.setHint( "jakarta.persistence.fetchgraph", graph )
 					.getResultList();
 			// the owner is a result for each element of the join
@@ -135,20 +140,16 @@ public class RestrictedCollectionFetchTests {
 			graph.addAttributeNodes( collection );
 			// the join of the collection is restricted by a later join, so it is not the join the fetch uses
 			final String element = "names".equals( collection ) ? "t.name = e" : "t.id = e.id";
-			if ( "names".equals( collection ) && !canNumberRows( scope.getSessionFactory().getJdbcServices().getDialect() ) ) {
-				// a row of a collection of basic values cannot be told apart from
-				// the rows the fetch adds without numbering the rows of the query
-				assertThatThrownBy( () -> session.createSelectionQuery(
-								"select o from Owner o left join o.names e join Tag t on t.name = e and t.id = 11",
-								Owner.class )
+			final String query = "select o from Owner o left join o." + collection + " e"
+					+ " join Tag t on " + element + " and t.id = 11";
+			if ( isBagWithCollectionTable( collection ) && !canNumberQueryRows( scope.getSessionFactory() ) ) {
+				assertThatThrownBy( () -> session.createSelectionQuery( query, Owner.class )
 						.setHint( "jakarta.persistence.fetchgraph", graph )
 						.getSingleResult() )
 						.hasStackTraceContaining( "rows of the query cannot be identified" );
 				return;
 			}
-			final Owner owner = session.createSelectionQuery(
-							"select o from Owner o left join o." + collection + " e"
-									+ " join Tag t on " + element + " and t.id = 11", Owner.class )
+			final Owner owner = session.createSelectionQuery( query, Owner.class )
 					.setHint( "jakarta.persistence.fetchgraph", graph )
 					.getSingleResult();
 			final List<?> elements = switch ( collection ) {
@@ -176,9 +177,18 @@ public class RestrictedCollectionFetchTests {
 		} );
 	}
 
-	private static boolean canNumberRows(Dialect dialect) {
-		return dialect.getWindowFunctionSupport().supports( WindowFunctionSupport.Feature.WINDOW_FUNCTIONS )
-			|| DialectFeatureChecks.definesFunction( dialect, "rownum" );
+	/**
+	 * Whether the given collection of the owner is a bag which has a collection
+	 * table, and no collection id. Such a bag may hold an element twice, in two
+	 * rows which no column tells apart, and so a row of a join of the bag cannot
+	 * be told apart from the rows which a fetch adds to it without numbering the
+	 * rows of the query.
+	 */
+	private static boolean isBagWithCollectionTable(String collection) {
+		return switch ( collection ) {
+			case "tags", "labels", "plain", "names" -> true;
+			default -> false;
+		};
 	}
 
 	@Entity(name = "Owner")

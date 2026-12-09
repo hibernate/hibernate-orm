@@ -25,7 +25,9 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hibernate.annotations.FetchMode.JOIN;
+import static org.hibernate.query.sqm.sql.internal.CollectionFetchPaginationQueryTransformer.canNumberQueryRows;
 
 /// A query which selects the children which two parents share, and fetches the
 /// grandchildren of each child. Without `distinct`, a child is a result for each
@@ -85,6 +87,14 @@ public class DistinctCollectionFetchPaginationTest {
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-20178")
 	void rows(SessionFactoryScope scope) {
+		if ( !canNumberQueryRows( scope.getSessionFactory() ) ) {
+			// the bag of children may hold a child twice, so a row of the join cannot be told
+			// apart from the rows the fetch adds without numbering the rows of the query
+			scope.inTransaction( session ->
+					assertThatThrownBy( () -> session.createSelectionQuery( ROWS, Child.class ).getResultList() )
+							.hasStackTraceContaining( "rows of the query cannot be identified" ) );
+			return;
+		}
 		assertChildren( scope, ROWS, query -> query, 1, 2, 1, 2 );
 		assertChildren( scope, ROWS, query -> query.setFirstResult( 1 ).setMaxResults( 2 ), 2, 1 );
 		assertStreamAndCount( scope, ROWS, 1, 2, 1, 2 );

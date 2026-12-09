@@ -3997,7 +3997,10 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 
 		if ( pathSource instanceof PluralPersistentAttribute ) {
 			assert modelPart instanceof PluralAttributeMapping;
-			if ( sqmJoin.isFetched() ) {
+			// a fetch join in a subquery fetches nothing, it's just a join,
+			// so only a fetch join in the from clause of the query itself,
+			// or of an operand of the query, fetches a collection
+			if ( sqmJoin.isFetched() && currentClauseStack.depth() == 1 ) {
 				containsCollectionFetches = true;
 			}
 		}

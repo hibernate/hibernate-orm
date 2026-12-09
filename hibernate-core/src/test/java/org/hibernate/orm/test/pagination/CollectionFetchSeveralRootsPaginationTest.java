@@ -99,6 +99,23 @@ public class CollectionFetchSeveralRootsPaginationTest {
 	}
 
 	@Test
+	void resultCount(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			for ( String hql : List.of(
+					MATCHED,
+					CROSS,
+					"select distinct w, i from Writer w left join fetch w.novels, Imprint i left join fetch i.editors"
+			) ) {
+				assertEquals(
+						session.createSelectionQuery( hql, Object[].class ).getResultList().size(),
+						session.createSelectionQuery( hql, Object[].class ).getResultCount(),
+						hql
+				);
+			}
+		} );
+	}
+
+	@Test
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsOffsetInSubquery.class)
 	void paginatesInDerivedTable(SessionFactoryScope scope) {
 		final var inspector = scope.getCollectingStatementInspector();

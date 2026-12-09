@@ -252,26 +252,61 @@ public abstract class AbstractSqmFrom<O,T> extends AbstractSqmPath<T> implements
 		findRoot().addOrderedJoin( join );
 	}
 
+	/**
+	 * Remove every left fetch join, at any depth, along with the joins which
+	 * belong to it, and turn every other fetch join into a plain join, which
+	 * still restricts the results.
+	 */
 	@Internal
 	public void removeLeftFetchJoins() {
+		removeFetchJoins( null );
+	}
+
+	/**
+	 * Remove every left fetch join, at any depth, along with the joins which
+	 * belong to it, and every inner fetch join of a collection, after passing
+	 * it to the given consumer, which may restrict the results to those which
+	 * have an element of the collection instead. Every other fetch join becomes
+	 * a plain join, which still restricts the results.
+	 */
+	@Internal
+	public void removeFetchJoins(@Nullable Consumer<SqmAttributeJoin<?, ?>> innerCollectionFetchConsumer) {
 		final var joins = this.joins;
 		if ( joins != null ) {
 			for ( var join : new ArrayList<>( joins ) ) {
 				if ( join instanceof SqmAttributeJoin<T, ?> attributeJoin
-						&& attributeJoin.isFetched() ) {
-					if ( join.getSqmJoinType() == SqmJoinType.LEFT ) {
-						joins.remove( join );
-						final var orderedJoins = findRoot().getOrderedJoins();
-						if ( orderedJoins != null ) {
-							orderedJoins.remove( join );
-						}
+						&& attributeJoin.isFetched()
+						&& ( join.getSqmJoinType() == SqmJoinType.LEFT
+							|| innerCollectionFetchConsumer != null && attributeJoin.getAttribute().isCollection() ) ) {
+					if ( join.getSqmJoinType() != SqmJoinType.LEFT ) {
+						innerCollectionFetchConsumer.accept( attributeJoin );
 					}
-					else {
+					joins.remove( join );
+					final var orderedJoins = findRoot().getOrderedJoins();
+					if ( orderedJoins != null ) {
+						removeTransitively( orderedJoins, join );
+					}
+				}
+				else {
+					if ( join instanceof SqmAttributeJoin<T, ?> attributeJoin ) {
 						attributeJoin.clearFetched();
+					}
+					if ( join instanceof AbstractSqmFrom<?, ?> from ) {
+						from.removeFetchJoins( innerCollectionFetchConsumer );
 					}
 				}
 			}
 		}
+		for ( var treat : getSqmTreats() ) {
+			if ( treat instanceof AbstractSqmFrom<?, ?> from ) {
+				from.removeFetchJoins( innerCollectionFetchConsumer );
+			}
+		}
+	}
+
+	private static void removeTransitively(@Nonnull List<SqmJoin<?, ?>> orderedJoins, @Nonnull SqmJoin<?, ?> join) {
+		orderedJoins.remove( join );
+		join.visitSqmJoins( nested -> removeTransitively( orderedJoins, nested ) );
 	}
 
 	@Override

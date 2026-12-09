@@ -578,6 +578,9 @@ sybase_setup() {
         done
         echo "create login ${db_user} with password ${db_password}"
         echo "go"
+        # Both test workers share ASE's server-wide lock pool.
+        echo "exec sp_configure 'number of locks', 50000"
+        echo "go"
         echo "exec sp_configure 'enable xml', 1"
         echo "go"
         echo "exec sp_configure 'heap memory per user', 0, '64K'"

@@ -21,8 +21,12 @@ import org.hibernate.Hibernate;
 import org.hibernate.annotations.SQLJoinTableRestriction;
 import org.hibernate.annotations.SQLRestriction;
 import org.hibernate.annotations.SoftDelete;
+import org.hibernate.dialect.Dialect;
+import org.hibernate.dialect.function.spi.WindowFunctionSupport;
 
+import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
@@ -34,11 +38,12 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * A join of a collection which is restricted only by soft delete is the
- * join which a fetch of the collection uses, a left join of a collection
- * with a where restriction is not, and a restriction which hides an
+ * A fetch of a collection never uses a join of the query, whose rows are
+ * rows of the query, even when it is restricted only by soft delete, and
+ * a restriction which hides an
  * element of a map hides its key too.
  */
 @DomainModel(annotatedClasses = {
@@ -97,6 +102,7 @@ public class RestrictedCollectionFetchTests {
 			"labels, join",
 			"children, join"
 	})
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20178")
 	public void fetchGraphDoesNotDuplicateElements(String collection, String join, SessionFactoryScope scope) {
 		scope.inSession( session -> {
 			final var graph = session.createEntityGraph( Owner.class );
@@ -105,7 +111,9 @@ public class RestrictedCollectionFetchTests {
 							"select o from Owner o " + join + " o." + collection + " e", Owner.class )
 					.setHint( "jakarta.persistence.fetchgraph", graph )
 					.getResultList();
-			assertThat( owners ).hasSize( 1 );
+			// the owner is a result for each element of the join
+			assertThat( owners ).hasSize( 2 );
+			assertThat( owners.get( 1 ) ).isSameAs( owners.get( 0 ) );
 			final Owner owner = owners.get( 0 );
 			final List<?> elements = switch ( collection ) {
 				case "tags" -> owner.tags;
@@ -120,12 +128,24 @@ public class RestrictedCollectionFetchTests {
 
 	@ParameterizedTest
 	@ValueSource(strings = {"labels", "children", "names", "softChildren"})
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20178")
 	public void laterJoinDoesNotTruncateFetchedCollection(String collection, SessionFactoryScope scope) {
 		scope.inSession( session -> {
 			final var graph = session.createEntityGraph( Owner.class );
 			graph.addAttributeNodes( collection );
 			// the join of the collection is restricted by a later join, so it is not the join the fetch uses
 			final String element = "names".equals( collection ) ? "t.name = e" : "t.id = e.id";
+			if ( "names".equals( collection ) && !canNumberRows( scope.getSessionFactory().getJdbcServices().getDialect() ) ) {
+				// a row of a collection of basic values cannot be told apart from
+				// the rows the fetch adds without numbering the rows of the query
+				assertThatThrownBy( () -> session.createSelectionQuery(
+								"select o from Owner o left join o.names e join Tag t on t.name = e and t.id = 11",
+								Owner.class )
+						.setHint( "jakarta.persistence.fetchgraph", graph )
+						.getSingleResult() )
+						.hasStackTraceContaining( "rows of the query cannot be identified" );
+				return;
+			}
 			final Owner owner = session.createSelectionQuery(
 							"select o from Owner o left join o." + collection + " e"
 									+ " join Tag t on " + element + " and t.id = 11", Owner.class )
@@ -154,6 +174,11 @@ public class RestrictedCollectionFetchTests {
 					"select o.id, key(e).id from Owner o left join o.keyed e", Object[].class ).getSingleResult();
 			assertThat( identified ).containsExactly( 1, null );
 		} );
+	}
+
+	private static boolean canNumberRows(Dialect dialect) {
+		return dialect.getWindowFunctionSupport().supports( WindowFunctionSupport.Feature.WINDOW_FUNCTIONS )
+			|| DialectFeatureChecks.definesFunction( dialect, "rownum" );
 	}
 
 	@Entity(name = "Owner")

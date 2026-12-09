@@ -158,7 +158,7 @@ public class ConcreteSqmSelectQueryPlan<R> implements SelectQueryPlan<R> {
 								? ListResultsConsumer.UniqueSemantic.NONE
 								: mergesRepeatedEntities
 										? ListResultsConsumer.UniqueSemantic.MERGE
-										: ListResultsConsumer.UniqueSemantic.ALLOW,
+										: ListResultsConsumer.UniqueSemantic.NONE,
 						resultCountEstimate( sqmInterpretation, jdbcParameterBindings, executionContext )
 				);
 			}

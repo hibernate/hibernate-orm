@@ -465,17 +465,173 @@ class CollectionFetchNonEntityResultTest {
 					"select a.book, a.book.title from Author a order by a.id", Object[].class )
 					.getResultList() )
 					.hasSize( 8 );
-			// and they can't be told apart from the rows of a fetched collection, so those aren't merged
+			// and a fetch join of the same collection does not change that
 			assertThat( session.createSelectionQuery(
 					"select b, b.title from Book b join b.authors a left join fetch b.authors order by b.id",
 					Object[].class )
 					.getResultList() )
-					.hasSizeGreaterThanOrEqualTo( 8 );
+					.hasSize( 8 );
 			// nor are the rows of a second root
 			assertThat( session.createSelectionQuery(
 					"select b from Cover c, Book b left join fetch b.authors where c.id <= 2", Object[].class )
 					.getResultList() )
 					.hasSizeGreaterThanOrEqualTo( 8 );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20178")
+	void rowsOfJoinToSharedEntityAreKept(SessionFactoryScope scope) {
+		// a book is the book of each of its authors, and so it is a result for each of them
+		final var books = new Integer[] { 1, 1, 2, 2, 2, 3, 4, 4 };
+		final String from = " from Author a join a.book b left join fetch b.authors order by a.id";
+		scope.inTransaction( session -> {
+			assertBooks(
+					session.createSelectionQuery( "select b" + from, Object[].class ).getResultList(),
+					row -> (Book) row[0],
+					books
+			);
+			assertBooks(
+					session.createSelectionQuery( "select b, b.title" + from, Object[].class ).getResultList(),
+					row -> (Book) row[0],
+					books
+			);
+			assertBooks(
+					session.createSelectionQuery( "select b" + from, Tuple.class ).getResultList(),
+					tuple -> tuple.get( 0, Book.class ),
+					books
+			);
+			try ( var stream = session.createSelectionQuery( "select b" + from, Object[].class ).getResultStream() ) {
+				assertBooks( stream.toList(), row -> (Book) row[0], books );
+			}
+		} );
+		// a page holds the results of the query, whether it is cut by the database or in memory
+		for ( boolean inMemory : new boolean[] { false, true } ) {
+			scope.inTransaction( session -> assertBooks(
+					session.createSelectionQuery( "select b, b.title" + from, Object[].class )
+							.setHint( HibernateHints.HINT_LIMIT_IN_MEMORY, inMemory )
+							.setFirstResult( 1 )
+							.setMaxResults( 3 )
+							.getResultList(),
+					row -> (Book) row[0],
+					1, 2, 2
+			) );
+		}
+		// but when the author is selected too, the author and book identify the result
+		scope.inTransaction( session -> assertBooks(
+				session.createSelectionQuery( "select a, b" + from, Object[].class ).getResultList(),
+				row -> (Book) row[1],
+				books
+		) );
+		// and a list of entities holds the book once for each of its authors too,
+		// whether or not the query fetches a collection
+		scope.inTransaction( session -> {
+			assertBooks(
+					session.createSelectionQuery( "select b" + from, Book.class ).getResultList(),
+					UnaryOperator.identity(),
+					books
+			);
+			assertBooks(
+					session.createSelectionQuery( "select b from Author a join a.book b order by a.id", Book.class )
+							.getResultList(),
+					UnaryOperator.identity(),
+					books
+			);
+			assertBooks(
+					session.createSelectionQuery( "select b" + from, Book.class )
+							.setFirstResult( 1 )
+							.setMaxResults( 3 )
+							.getResultList(),
+					UnaryOperator.identity(),
+					1, 2, 2
+			);
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20178")
+	void rowsOfSecondRootAreKept(SessionFactoryScope scope) {
+		// each book is a result for each publisher, whose identifiers identify the
+		// rows of the query, even when the database can't number them
+		final var books = new Integer[] { 1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4 };
+		final String from = " from Book b left join fetch b.authors, Publisher p order by b.id, p.id";
+		scope.inTransaction( session -> {
+			assertBooks(
+					session.createSelectionQuery( "select b" + from, Book.class ).getResultList(),
+					UnaryOperator.identity(),
+					books
+			);
+			assertBooks(
+					session.createSelectionQuery( "select b, p.name" + from, Object[].class ).getResultList(),
+					row -> (Book) row[0],
+					books
+			);
+			assertBooks(
+					session.createSelectionQuery( "select b, p.name" + from, Object[].class )
+							.setFirstResult( 2 )
+							.setMaxResults( 3 )
+							.getResultList(),
+					row -> (Book) row[0],
+					1, 2, 2
+			);
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20178")
+	void rowsOfTwoRootsWithFetchedCollectionsAreKept(SessionFactoryScope scope) {
+		// collections of two roots are fetched, so the identifiers of the books and
+		// the publisher identify the rows of the query, which is paginated in memory
+		final String hql = "select b, c from Book b left join fetch b.authors,"
+				+ " Book c left join fetch c.authors, Publisher p"
+				+ " where b.id <= 2 and c.id <= 2 and p.id <= 2 order by b.id, c.id, p.id";
+		scope.inTransaction( session -> {
+			final var rows = session.createSelectionQuery( hql, Object[].class ).getResultList();
+			assertBooks( rows, row -> (Book) row[0], 1, 1, 1, 1, 2, 2, 2, 2 );
+			assertBooks( rows, row -> (Book) row[1], 1, 1, 2, 2, 1, 1, 2, 2 );
+			final var page = session.createSelectionQuery( hql, Object[].class )
+					.setFirstResult( 1 )
+					.setMaxResults( 3 )
+					.getResultList();
+			assertBooks( page, row -> (Book) row[0], 1, 1, 1 );
+			assertBooks( page, row -> (Book) row[1], 1, 2, 2 );
+		} );
+		scope.inTransaction( session -> {
+			try ( var stream = session.createSelectionQuery( hql, Object[].class ).getResultStream() ) {
+				final var rows = stream.toList();
+				assertBooks( rows, row -> (Book) row[0], 1, 1, 1, 1, 2, 2, 2, 2 );
+				assertBooks( rows, row -> (Book) row[1], 1, 1, 2, 2, 1, 1, 2, 2 );
+			}
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20178")
+	void rowsOfJoinBelowFetchedCollectionAreKept(SessionFactoryScope scope) {
+		// a join which is not fetched is a join of the rows of the query
+		scope.inTransaction( session -> assertThat( session.createSelectionQuery(
+						"select b, b.title from Book b left join fetch b.authors a join a.book ab order by b.id",
+						Object[].class
+				).getResultList() )
+				.hasSize( 8 ) );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20178")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsWindowFunctions.class)
+	void windowFunctionIgnoresFetchedRows(SessionFactoryScope scope) {
+		// a fetch join changes neither the number of results nor the rows
+		// over which an aggregate or window function is computed
+		scope.inTransaction( session -> {
+			final var rows = session.createSelectionQuery(
+					"select b, row_number() over (order by b.id), count(*) over ()" + FETCH + ORDER,
+					Object[].class
+			).getResultList();
+			assertBooks( rows, row -> (Book) row[0], 1, 2, 3, 4 );
+			assertThat( rows ).extracting( row -> ( (Number) row[1] ).intValue() )
+					.containsExactly( 1, 2, 3, 4 );
+			assertThat( rows ).extracting( row -> ( (Number) row[2] ).intValue() )
+					.containsExactly( 4, 4, 4, 4 );
 		} );
 	}
 

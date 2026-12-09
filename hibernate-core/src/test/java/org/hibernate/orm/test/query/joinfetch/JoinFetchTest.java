@@ -5,6 +5,7 @@ import java.util.List;
 import org.hibernate.Hibernate;
 
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
@@ -42,6 +43,7 @@ import static org.junit.Assert.assertTrue;
 public class JoinFetchTest {
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20178")
 	public void testJoinFetch(SessionFactoryScope scope) {
 		scope.inTransaction( (s) -> {
 			s.createMutationQuery( "delete from Bid" ).executeUpdate();
@@ -91,6 +93,8 @@ public class JoinFetchTest {
 			Root<Item> root = criteria.from( Item.class );
 			root.join( "bids" );
 			root.join( "comments" );
+			// the joins repeat the item, once for each bid and comment
+			criteria.distinct( true );
 
 			Item i1 = s.createQuery( criteria ).uniqueResult();
 //					Item i1 = (Item) s.createCriteria( Item.class )from

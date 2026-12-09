@@ -26,6 +26,7 @@ import org.hibernate.testing.orm.domain.userguide.PhoneType;
 import org.hibernate.testing.orm.domain.userguide.Phone_;
 import org.hibernate.testing.orm.domain.userguide.WireTransferPayment;
 import org.hibernate.testing.orm.junit.EntityManagerFactoryScope;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.Jpa;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -305,6 +306,7 @@ public class CriteriaTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20178")
 	public void test_criteria_from_join_example(EntityManagerFactoryScope scope) {
 
 		scope.inTransaction( entityManager -> {
@@ -323,7 +325,9 @@ public class CriteriaTest {
 
 			List<Phone> phones = entityManager.createQuery( criteria ).getResultList();
 			//end::criteria-from-join-example[]
-			assertThat( phones ).hasSize( 1 );
+			// the phone is a result for each address of its person
+			assertThat( phones ).hasSize( 2 );
+			assertThat( phones.get( 1 ) ).isSameAs( phones.get( 0 ) );
 		} );
 	}
 

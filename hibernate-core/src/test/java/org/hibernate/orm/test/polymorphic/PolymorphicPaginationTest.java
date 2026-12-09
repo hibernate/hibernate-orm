@@ -240,12 +240,14 @@ class PolymorphicPaginationTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20178")
 	void entityAssociationProjection(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
+			// the parent of each entity is a result, even when entities share a parent
 			final var page = session.createSelectionQuery(
 					"select e.parent " + QUERY + " order by e.id", Parent.class )
-					.setFirstResult( 1 ).setMaxResults( 1 ).list();
-			assertThat( page ).extracting( parent -> parent.id ).containsExactly( 2 );
+					.setFirstResult( 1 ).setMaxResults( 3 ).list();
+			assertThat( page ).extracting( parent -> parent.id ).containsExactly( 1, 1, 2 );
 		} );
 	}
 
@@ -373,10 +375,14 @@ class PolymorphicPaginationTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20178")
 	void collectionJoin(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
-			assertPage( session.createSelectionQuery( "select e " + QUERY + " join e.tags t", Base.class )
-					.setFirstResult( 1 ).setMaxResults( 5 ).list(), 1, 5 );
+			// each entity is a result for each of its tags
+			final var page = session.createSelectionQuery( "select e " + QUERY + " join e.tags t", Base.class )
+					.setFirstResult( 1 ).setMaxResults( 5 ).list();
+			assertThat( page ).hasSize( 5 );
+			assertThat( page ).extracting( entity -> entity.id ).isSubsetOf( 1, 2, 3, 4, 5, 6 );
 		} );
 	}
 

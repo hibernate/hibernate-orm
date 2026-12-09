@@ -12,6 +12,7 @@ import jakarta.persistence.OneToMany;
 import org.hibernate.annotations.FetchProfile;
 import org.hibernate.Hibernate;
 import org.hibernate.annotations.FetchProfileOverride;
+import org.hibernate.testing.orm.junit.DialectFeatureChecks.SupportsRowNumbering;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.JiraKey;
@@ -25,6 +26,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import static jakarta.persistence.FetchType.LAZY;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @DomainModel(annotatedClasses = { FetchProfileBagTupleTest.Parent.class, FetchProfileBagTupleTest.Child.class })
 @SessionFactory(useCollectingStatementInspector = true)
@@ -36,7 +38,7 @@ class FetchProfileBagTupleTest {
 			"select c, c.parent from Child c order by c.id",
 			"select c, p from Child c join c.parent p order by c.id"
 	})
-	@RequiresDialectFeature(feature = FetchProfileCollectionQueryTest.SupportsRowNumbering.class)
+	@RequiresDialectFeature(feature = SupportsRowNumbering.class)
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21376")
 	void testBagOfEntitySharedByResults(String hql, SessionFactoryScope scope) {
 		createParentWithChildren( scope );
@@ -76,9 +78,22 @@ class FetchProfileBagTupleTest {
 
 	@ParameterizedTest
 	@ValueSource(strings = { "children", "tags" })
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20178")
 	void testQueryDuplicatesDoNotMultiplyBagElements(String profile, SessionFactoryScope scope) {
 		createParentWithChildren( scope );
 		try {
+			if ( profile.equals( "tags" ) && !new SupportsRowNumbering()
+					.apply( scope.getSessionFactory().getJdbcServices().getDialect() ) ) {
+				// the rows of a bag of basic values cannot be told apart from
+				// the rows the fetch adds without numbering the rows of the query
+				scope.inTransaction( session -> {
+					session.enableFetchProfile( profile );
+					assertThatThrownBy( () -> session.createQuery(
+							"select p, p.id from Parent p join p.tags c", Object[].class ).getResultList() )
+							.hasStackTraceContaining( "rows of the query cannot be identified" );
+				} );
+				return;
+			}
 			for ( int execution = 0; execution < 2; execution++ ) {
 				final boolean cacheHit = execution > 0;
 				scope.inTransaction( session -> {

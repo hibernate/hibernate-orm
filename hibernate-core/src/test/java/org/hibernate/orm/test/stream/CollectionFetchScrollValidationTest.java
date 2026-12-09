@@ -311,6 +311,7 @@ class CollectionFetchScrollValidationTest {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-16588")
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20178")
 	void criteriaAndEntityGraphs(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			var builder = session.getCriteriaBuilder();
@@ -336,11 +337,20 @@ class CollectionFetchScrollValidationTest {
 			}
 			var graph = session.createEntityGraph( Owner.class );
 			graph.addAttributeNodes( "children" );
-			assertMaterialized(
-					session.createSelectionQuery( "from Owner o join o.children c order by c.id", Owner.class )
-							.setEntityGraph( graph, GraphSemantic.FETCH ),
-					scope
-			);
+			// the graph fetches the collection by a join of its own, outside the derived
+			// table which numbers the rows of the join of the query, and so each owner
+			// is a result for each of its children, and its rows are read together
+			try ( var rows = session.createSelectionQuery( "from Owner o join o.children c order by c.id", Owner.class )
+					.setEntityGraph( graph, GraphSemantic.FETCH )
+					.scroll() ) {
+				assertThat( rows ).isNotInstanceOf( ListScrollableResults.class );
+				var ids = new ArrayList<Long>();
+				while ( rows.next() ) {
+					ids.add( rows.get().id );
+					assertChildren( rows.get() );
+				}
+				assertThat( ids ).containsExactly( 1L, 2L, 1L, 2L, 1L, 2L );
+			}
 		} );
 	}
 
@@ -382,6 +392,7 @@ class CollectionFetchScrollValidationTest {
 	@ValueSource(strings = { "first", "last" })
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsBackwardsScrollableResultSets.class)
 	@Jira("https://hibernate.atlassian.net/browse/HHH-16588")
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20178")
 	void selectedJoinAndNullOwners(String nullOrder, SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			for ( long id = 3; id <= 4; id++ ) {
@@ -391,7 +402,10 @@ class CollectionFetchScrollValidationTest {
 			}
 		} );
 		scope.inTransaction( session -> {
-			var expected = nullOrder.equals( "first" ) ? Arrays.asList( null, 1L, 2L ) : Arrays.asList( 1L, 2L, null );
+			// each holder without an owner is a row of the query
+			var expected = nullOrder.equals( "first" )
+					? Arrays.asList( null, null, 1L, 2L )
+					: Arrays.asList( 1L, 2L, null, null );
 			try ( var rows = session.createSelectionQuery(
 					"select o from Holder h left join h.owner o left join fetch o.children c order by o.id nulls " + nullOrder,
 					Owner.class

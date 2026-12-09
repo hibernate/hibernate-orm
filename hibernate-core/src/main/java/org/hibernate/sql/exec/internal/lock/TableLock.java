@@ -278,7 +278,7 @@ public class TableLock {
 								row -> row,
 								Object[].class,
 								StandardStatementCreator.getStatementCreator( ScrollMode.FORWARD_ONLY ),
-								ListResultsConsumer.instance( ListResultsConsumer.UniqueSemantic.ALLOW )
+								ListResultsConsumer.instance( ListResultsConsumer.UniqueSemantic.NONE )
 						);
 
 		final var timeout = lockingQueryOptions.getLockOptions().getTimeout();

@@ -15,6 +15,7 @@ import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
+import org.hibernate.testing.orm.junit.Jira;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -51,13 +52,16 @@ public class StatelessSessionIdentityReuseTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20178")
 	void testJoinWithoutFetch(SessionFactoryScope scope) {
 		scope.inStatelessTransaction( session -> {
 			List<Document> documents = session.createQuery(
 					"select d from IdentityDocument d left join d.chapters c order by c.id", Document.class
 			).getResultList();
-			assertEquals( 1, documents.size() );
+			// the regular join of the chapters repeats the document in each row
+			assertEquals( 2, documents.size() );
 			assertEquals( 1L, documents.get( 0 ).id );
+			assertSame( documents.get( 0 ), documents.get( 1 ) );
 			assertFalse( Hibernate.isInitialized( documents.get( 0 ).chapters ) );
 		} );
 	}

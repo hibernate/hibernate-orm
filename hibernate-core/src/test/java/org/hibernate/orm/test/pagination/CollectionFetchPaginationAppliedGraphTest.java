@@ -147,11 +147,12 @@ class CollectionFetchPaginationAppliedGraphTest {
 			scope.inTransaction( session -> assertParents(
 					testCase.name,
 					testCase.query.apply( session ).getResultList(),
-					PARENT_IDS
+					ROW_PARENT_IDS
 			) );
-			// with no limit to apply, the join of the query also fetches the collection
+			// the collection is fetched by a join of its own, even with no limit to apply,
+			// since the rows of the join of the query are rows of the query
 			assertThat( inspector.getSqlQueries() ).as( testCase.name ).hasSize( 1 );
-			assertThat( inspector.getSqlQueries().get( 0 ).split( "graph_child", -1 ) ).as( testCase.name ).hasSize( 2 );
+			assertThat( inspector.getSqlQueries().get( 0 ).split( "graph_child", -1 ) ).as( testCase.name ).hasSize( 3 );
 		}
 	}
 
@@ -201,7 +202,7 @@ class CollectionFetchPaginationAppliedGraphTest {
 						.setFirstResult( 1 )
 						.setMaxResults( 4 )
 						.getResultList(),
-				List.of( 1, 2, 3 )
+				List.of( 1, 2, 2, 3 )
 		) );
 	}
 
@@ -229,8 +230,8 @@ class CollectionFetchPaginationAppliedGraphTest {
 	@Test
 	@RequiresDialectFeature(feature = PaginatesNumberedRows.class, reverse = true)
 	void failsInsteadOfPaginatingInMemory(SessionFactoryScope scope) {
-		// with no derived table to limit, or no way to number its rows, the join of the
-		// query fetches the collection, and the limit could only be applied in memory
+		// with no derived table to limit, or no way to number its rows, the limit
+		// could only be applied in memory
 		for ( var testCase : CASES ) {
 			scope.inTransaction( session -> assertThatThrownBy(
 					() -> testCase.query.apply( session ).setMaxResults( 2 ).getResultList() )
@@ -242,14 +243,14 @@ class CollectionFetchPaginationAppliedGraphTest {
 
 	@Test
 	void paginatedInMemory(SessionFactoryScope scope) {
-		// the join of the query fetches the collection, and the limit applies to the parents
+		// the limit applies to the rows of the join of the query
 		for ( var testCase : CASES ) {
 			final Function<Session, SelectionQuery<Parent>> query =
 					session -> testCase.query.apply( session )
 							.setHint( HibernateHints.HINT_LIMIT_IN_MEMORY, true )
 							.setFirstResult( 1 )
 							.setMaxResults( 2 );
-			assertResults( scope, testCase.name + ", in memory", query, List.of( 2, 3 ) );
+			assertResults( scope, testCase.name + ", in memory", query, List.of( 1, 2 ) );
 		}
 	}
 
@@ -289,8 +290,8 @@ class CollectionFetchPaginationAppliedGraphTest {
 			UnaryOperator<SelectionQuery<Parent>> pagination,
 			int first,
 			int max) {
-		// a parent which occurs in several rows of the page is returned once
-		final var expectedIds = ROW_PARENT_IDS.stream().skip( first ).limit( max ).distinct().toList();
+		// each row of the page is a result, even when it repeats a parent
+		final var expectedIds = ROW_PARENT_IDS.stream().skip( first ).limit( max ).toList();
 		for ( var testCase : CASES ) {
 			assertResults( scope, testCase.name, session -> pagination.apply( testCase.query.apply( session ) ), expectedIds );
 		}

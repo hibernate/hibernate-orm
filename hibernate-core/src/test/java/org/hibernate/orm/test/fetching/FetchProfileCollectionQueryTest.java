@@ -9,8 +9,6 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 
 import org.hibernate.Hibernate;
-import org.hibernate.dialect.Dialect;
-import org.hibernate.dialect.function.spi.WindowFunctionSupport;
 import org.hibernate.graph.GraphSemantic;
 import org.hibernate.internal.scrollable.ListScrollableResults;
 import org.hibernate.testing.orm.junit.Jira;
@@ -23,8 +21,7 @@ import org.hibernate.sql.ast.spi.query.select.SelectStatement;
 import org.hibernate.annotations.FetchProfile;
 import org.hibernate.annotations.FetchProfileOverride;
 import org.hibernate.testing.orm.junit.DomainModel;
-import org.hibernate.testing.orm.junit.DialectFeatureCheck;
-import org.hibernate.testing.orm.junit.DialectFeatureChecks;
+import org.hibernate.testing.orm.junit.DialectFeatureChecks.SupportsRowNumbering;
 import org.hibernate.testing.orm.junit.RequiresDialectFeature;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.SessionFactory;
@@ -556,9 +553,10 @@ class FetchProfileCollectionQueryTest {
 					assertFetching( rows.get( 0 ).parent, "eager" );
 				}
 				else {
+					// a parent is a result for each of its children, since the join is not a fetch
 					var rows = query.getResultList();
 					assertThat( rows ).extracting( parent -> parent.id )
-							.containsExactly( duplicateRows ? new Integer[] { 1 } : new Integer[] { 1, 2 } );
+							.containsExactly( duplicateRows ? new Integer[] { 1, 1, 1 } : new Integer[] { 1, 2 } );
 					assertFetching( rows.get( 0 ), "eager" );
 				}
 			}
@@ -673,14 +671,6 @@ class FetchProfileCollectionQueryTest {
 				assertFetching( rows.get( 0 ).parent, "eager" );
 			}
 		} );
-	}
-
-	public static class SupportsRowNumbering implements DialectFeatureCheck {
-		@Override
-		public boolean apply(Dialect dialect) {
-			return dialect.getWindowFunctionSupport().supports( WindowFunctionSupport.Feature.WINDOW_FUNCTIONS )
-					|| DialectFeatureChecks.definesFunction( dialect, "rownum" );
-		}
 	}
 
 	public record Wrapper(Parent parent) {

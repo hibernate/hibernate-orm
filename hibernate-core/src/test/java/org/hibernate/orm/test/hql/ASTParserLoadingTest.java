@@ -44,6 +44,7 @@ import org.hibernate.stat.QueryStatistics;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.FailureExpected;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.RequiresDialect;
 import org.hibernate.testing.orm.junit.RequiresDialectFeature;
@@ -2156,6 +2157,7 @@ public class ASTParserLoadingTest {
 
 	@Test
 	@JiraKey(value = "HHH-9305")
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20178")
 	@SuppressWarnings({"unchecked"})
 	public void testSelectClauseImplicitJoinOrderByJoinedProperty(SessionFactoryScope scope) {
 		scope.inTransaction(
@@ -2202,14 +2204,16 @@ public class ASTParserLoadingTest {
 
 					verifyAnimalZooSelection( q );
 
+					// the zoo is a result for each of its animals
 					List<Zoo> zoos = q.list();
-					assertThat( zoos.size() ).isEqualTo( 2 );
+					assertThat( zoos.size() ).isEqualTo( 3 );
 					assertThat( zoos.get( 0 ).getName() ).isEqualTo( otherZoo.getName() );
 					assertThat( zoos.get( 0 ).getMammals().size() ).isEqualTo( 2 );
 					assertThat( zoos.get( 0 ).getAnimals().size() ).isEqualTo( 2 );
-					assertThat( zoos.get( 1 ).getName() ).isEqualTo( zoo.getName() );
-					assertThat( zoos.get( 1 ).getMammals().size() ).isEqualTo( 1 );
-					assertThat( zoos.get( 1 ).getAnimals().size() ).isEqualTo( 1 );
+					assertThat( zoos.get( 1 ) ).isSameAs( zoos.get( 0 ) );
+					assertThat( zoos.get( 2 ).getName() ).isEqualTo( zoo.getName() );
+					assertThat( zoos.get( 2 ).getMammals().size() ).isEqualTo( 1 );
+					assertThat( zoos.get( 2 ).getAnimals().size() ).isEqualTo( 1 );
 				}
 		);
 	}
@@ -3523,6 +3527,7 @@ public class ASTParserLoadingTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20178")
 	public void testResultTransformerScalarQueries(SessionFactoryScope scope) throws Exception {
 		createTestBaseData( scope );
 
@@ -3559,10 +3564,11 @@ public class ASTParserLoadingTest {
 					List results = session.createQuery( "select a from Animal a, Animal b order by a.id", Animal.class )
 							.setTupleTransformer( (tuple, aliases) -> tuple[0] )
 							.list();
-					assertThat( results.size() ).as( "Incorrect result size" ).isEqualTo( 2 );
+					// each animal is a result for each animal of the second root
+					assertThat( results.size() ).as( "Incorrect result size" ).isEqualTo( 4 );
 					assertThat( results.get( 0 ) ).as( "Incorrect return type" ).isInstanceOf( Animal.class );
 					Animal firstAnimal = (Animal) results.get( 0 );
-					Animal secondAnimal = (Animal) results.get( 1 );
+					Animal secondAnimal = (Animal) results.get( 2 );
 					assertThat( firstAnimal.getDescription() ).isEqualTo( "Mammal #1" );
 					assertThat( secondAnimal.getDescription() ).isEqualTo( "Mammal #2" );
 				}

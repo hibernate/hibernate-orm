@@ -153,9 +153,31 @@ public class SqmQueryGroup<T> extends SqmQueryPart<T> implements JpaQueryGroup<T
 			&& selectsSameRootAs( getFirstQuerySpec() );
 	}
 
+	/**
+	 * When every operand selects just its root, and the same entity in every
+	 * operand, and either the set operation removes duplicate rows, or every
+	 * operand returns each instance of its root in one row, the rows of an
+	 * operand which repeat an instance of the root are the rows which a fetched
+	 * collection adds, and so they are merged into one result. A set operation
+	 * which retains duplicates might also return such an instance from several
+	 * operands, and those results are merged too, since nothing identifies the
+	 * operand a row belongs to.
+	 */
 	@Override
 	public boolean mergesRepeatedEntities() {
-		return producesOneResultPerRoot();
+		return selectsSameRootAs( getFirstQuerySpec() )
+			&& ( !retainsDuplicates( setOperator ) || everyOperandProducesOneResultPerRoot() );
+	}
+
+	private boolean everyOperandProducesOneResultPerRoot() {
+		for ( var queryPart : queryParts ) {
+			if ( queryPart instanceof SqmQueryGroup<?> queryGroup
+					? !queryGroup.mergesRepeatedEntities()
+					: !queryPart.producesOneResultPerRoot() ) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	private boolean selectsSameRootAs(@Nonnull SqmQuerySpec<?> firstQuerySpec) {

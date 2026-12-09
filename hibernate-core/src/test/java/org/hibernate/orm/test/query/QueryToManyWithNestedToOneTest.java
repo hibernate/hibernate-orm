@@ -1,6 +1,7 @@
 package org.hibernate.orm.test.query;
 
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 import org.hibernate.testing.orm.junit.DomainModel;
@@ -37,6 +38,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Jira( "https://hibernate.atlassian.net/browse/HHH-17857" )
 public class QueryToManyWithNestedToOneTest {
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20178")
 	public void testCriteriaQuery(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			final CriteriaBuilder cb = session.getCriteriaBuilder();
@@ -44,9 +46,13 @@ public class QueryToManyWithNestedToOneTest {
 			final Root<ParentEntity> root = cq.from( ParentEntity.class );
 			final SetJoin<ParentEntity, ValueEntity> valuesJoin = root.joinSet( "values" );
 			final Join<ValueEntity, KeyEntity> key = valuesJoin.join( "key" );
-			final ParentEntity result = session.createQuery(
+			// the parent is a result for each of the two values of the join
+			final List<ParentEntity> results = session.createQuery(
 					cq.where( key.get( "keyValue" ).in( "key_1", "key_2" ) )
-			).getSingleResult();
+			).getResultList();
+			assertThat( results ).hasSize( 2 );
+			assertThat( results.get( 1 ) ).isSameAs( results.get( 0 ) );
+			final ParentEntity result = results.get( 0 );
 			assertThat( result.getValues() ).hasSize( 2 )
 					.extracting( ValueEntity::getKey )
 					.extracting( KeyEntity::getKeyValue )

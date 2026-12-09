@@ -169,6 +169,16 @@ It preserves list ordering, duplicate handling, and pagination, but loads the en
 
 The Javadoc for `SelectionQuery.getResultStream()` specifies which queries with join fetched collections can be processed incrementally without this materialization fallback.
 
+[[entity-results-of-joins]]
+=== Entity results of a query with a join
+
+A query which returns entities now returns an entity once for each row of the query, just as it returns any other value, even when a regular `join` repeats the entity in several rows.
+For example, `select c from Cat c join c.legs l` returns a `Cat` once for each of its legs, and `select o from Holder h join h.owner o` returns an `Owner` once for each `Holder`.
+Previously, when a query returned just one entity, and the query was not known to return each instance once, duplicate instances were removed from its results, though not when the same query returned an `Object[]` or `Tuple`.
+Duplicate instances were also removed from the results of a query which fetched a collection, by a `join fetch`, an entity graph, or a fetch profile.
+Only the rows which a fetched collection adds to a row of the query are still merged into one result.
+Use `select distinct` to remove duplicate instances.
+
 [[timezone-storage-property-access]]
 === Timezone column storage with property access
 

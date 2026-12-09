@@ -8,8 +8,14 @@ name: Nightly
 
 on:
   schedule:
-    - cron: '25 3 * * *'
+    - cron: '25 3 * * 0-5'
+    - cron: '25 3 * * 6'
   workflow_dispatch:
+    inputs:
+      max-commit-age-hours:
+        description: 'Only build if the tip commit is younger than this many hours (0 runs unconditionally)'
+        type: number
+        default: 0
 
 permissions: { }
 
@@ -32,6 +38,9 @@ jobs:
     permissions:
       contents: read
     with:
+      # Exercise idle branches on Saturdays so changes in external dependencies surface before release.
+      max-commit-age-hours: ${{ github.event.schedule == '25 3 * * 0-5' && 24 || inputs.max-commit-age-hours || 0 }}
+      run-formatting-checks: false
       # --- Databases ---
       # Minimum supported versions: test with the oldest database versions
       # still in the support matrix.

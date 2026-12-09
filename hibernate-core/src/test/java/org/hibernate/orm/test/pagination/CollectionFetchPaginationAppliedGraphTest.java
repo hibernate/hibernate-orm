@@ -17,6 +17,7 @@ import jakarta.persistence.Table;
 import jakarta.persistence.criteria.JoinType;
 
 import org.hibernate.Hibernate;
+import org.hibernate.dialect.SybaseASEDialect;
 import org.hibernate.HibernateException;
 import org.hibernate.ScrollMode;
 import org.hibernate.Session;
@@ -37,6 +38,8 @@ import org.hibernate.query.SelectionQuery;
 import org.hibernate.testing.orm.junit.DialectFeatureCheck;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.SkipForDialect;
+import org.hibernate.testing.orm.junit.RequiresDialect;
 import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.RequiresDialectFeature;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
@@ -312,7 +315,24 @@ class CollectionFetchPaginationAppliedGraphTest {
 	}
 
 	@Test
+	@RequiresDialect(SybaseASEDialect.class)
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20911")
+	void sybaseDoesNotPaginateCollectionsInMemory(SessionFactoryScope scope) {
+		for ( var testCase : CASES ) {
+			scope.inTransaction( session -> {
+				var inspector = scope.getCollectingStatementInspector();
+				inspector.clear();
+				var rows = testCase.query.apply( session ).setMaxResults( 2 ).getResultList();
+				assertThat( rows ).isNotEmpty();
+				assertThat( inspector.getSqlQueries() ).hasSize( 2 );
+				assertThat( inspector.getSqlQueries().get( 0 ) ).contains( "top 2" );
+			} );
+		}
+	}
+
+	@Test
 	@RequiresDialectFeature(feature = PaginatesNumberedRows.class, reverse = true)
+	@SkipForDialect(dialectClass = SybaseASEDialect.class, reason = "Sybase bulk fetching permits ordinary pagination")
 	void failsInsteadOfPaginatingInMemory(SessionFactoryScope scope) {
 		// with no derived table to limit, or no way to number its rows, the join of the
 		// query fetches the collection, and the limit could only be applied in memory

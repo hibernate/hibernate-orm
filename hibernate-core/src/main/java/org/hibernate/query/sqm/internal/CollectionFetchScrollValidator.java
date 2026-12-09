@@ -55,6 +55,8 @@ import org.hibernate.sql.ast.spi.query.select.QuerySpec;
 import org.hibernate.sql.ast.spi.query.select.SelectStatement;
 import org.hibernate.sql.ast.spi.query.select.SortSpecification;
 import org.hibernate.sql.results.graph.DomainResult;
+import org.hibernate.sql.results.graph.DomainResultGraphNode;
+import org.hibernate.sql.results.graph.collection.internal.SecondaryCollectionFetch;
 import org.hibernate.sql.results.graph.entity.EntityResult;
 import org.hibernate.sql.results.graph.instantiation.internal.ArgumentDomainResult;
 import org.hibernate.sql.results.graph.instantiation.internal.DynamicInstantiationResultImpl;
@@ -112,6 +114,10 @@ final class CollectionFetchScrollValidator {
 		final var results = statement.getDomainResultDescriptors();
 		if ( results.stream().noneMatch( CollectionFetchScrollValidator::hasCollectionFetches ) ) {
 			return true;
+		}
+		if ( results.stream().anyMatch( CollectionFetchScrollValidator::hasSecondaryCollectionFetch ) ) {
+			// The bulk collection load needs the owners of the complete result page.
+			return false;
 		}
 		final var options = executionContext.getQueryOptions();
 		if ( sqm.getQueryPart() instanceof SqmQueryGroup<?> || statement.getQueryPart() instanceof QueryGroup ) {
@@ -443,6 +449,22 @@ final class CollectionFetchScrollValidator {
 
 	private static ColumnKey key(ColumnReference column) {
 		return new ColumnKey( column.getQualifier(), column.getColumnExpression() );
+	}
+
+	private static boolean hasSecondaryCollectionFetch(DomainResultGraphNode node) {
+		if ( node instanceof SecondaryCollectionFetch ) {
+			return true;
+		}
+		if ( node instanceof ArgumentDomainResult<?> argument ) {
+			return hasSecondaryCollectionFetch( argument.getDomainResult() );
+		}
+		if ( node instanceof DynamicInstantiationResultImpl<?> instantiation ) {
+			return instantiation.getArgumentResults().stream()
+					.anyMatch( CollectionFetchScrollValidator::hasSecondaryCollectionFetch );
+		}
+		final var parent = node.asFetchParent();
+		return parent != null && parent.getFetches().stream()
+				.anyMatch( CollectionFetchScrollValidator::hasSecondaryCollectionFetch );
 	}
 
 	private static boolean hasCollectionFetches(DomainResult<?> result) {

@@ -23,6 +23,7 @@ import jakarta.persistence.Tuple;
 import jakarta.persistence.criteria.Join;
 
 import org.hibernate.Hibernate;
+import org.hibernate.dialect.SybaseASEDialect;
 import org.hibernate.ScrollMode;
 import org.hibernate.annotations.ColumnTransformer;
 import org.hibernate.annotations.Formula;
@@ -49,6 +50,7 @@ import org.hibernate.sql.ast.spi.query.select.SelectStatement;
 import org.hibernate.testing.orm.junit.DialectFeatureCheck;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.SkipForDialect;
 import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.RequiresDialect;
 import org.hibernate.testing.orm.junit.RequiresDialectFeature;
@@ -705,11 +707,28 @@ class CollectionFetchScrollValidationTest {
 			"from Owner o join fetch o.children order by lower(o.secondaryName)"
 	})
 	@Jira("https://hibernate.atlassian.net/browse/HHH-16588")
+	@SkipForDialect(dialectClass = SybaseASEDialect.class, reason = "Sybase fetches the page collections in bulk")
 	void limitedAttributeOrderingRemainsIncremental(String hql, SessionFactoryScope scope) {
+		limitedAttributeOrdering( hql, scope, false );
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {
+			"from Holder h join fetch h.compositeOwner o join fetch o.children order by o.name",
+			"from Owner o join fetch o.children order by o.secondaryName",
+			"from Owner o join fetch o.children order by lower(o.secondaryName)"
+	})
+	@RequiresDialect(SybaseASEDialect.class)
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20911")
+	void limitedAttributeOrderingOnSybase(String hql, SessionFactoryScope scope) {
+		limitedAttributeOrdering( hql, scope, true );
+	}
+
+	private void limitedAttributeOrdering(String hql, SessionFactoryScope scope, boolean materialized) {
 		scope.inTransaction( session -> {
 			for ( int max : new int[] { Integer.MAX_VALUE, 1 } ) {
 				try ( var rows = session.createQuery( hql, Object.class ).setMaxResults( max ).scroll() ) {
-					assertThat( rows ).isNotInstanceOf( ListScrollableResults.class );
+					assertThat( rows instanceof ListScrollableResults ).isEqualTo( materialized );
 					int count = 0;
 					while ( rows.next() ) {
 						var result = rows.get();
@@ -731,13 +750,25 @@ class CollectionFetchScrollValidationTest {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-16588")
+	@SkipForDialect(dialectClass = SybaseASEDialect.class, reason = "Sybase fetches the page collections in bulk")
 	void mappingOrderAndListPlan(SessionFactoryScope scope) {
+		mappingOrderAndListPlan( scope, false );
+	}
+
+	@Test
+	@RequiresDialect(SybaseASEDialect.class)
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20911")
+	void mappingOrderAndListPlanOnSybase(SessionFactoryScope scope) {
+		mappingOrderAndListPlan( scope, true );
+	}
+
+	private void mappingOrderAndListPlan(SessionFactoryScope scope, boolean materialized) {
 		scope.inTransaction( session -> {
 			var sql = scope.getCollectingStatementObserver();
 			var query = session.createSelectionQuery( "from Owner o join fetch o.orderedChildren order by o.name", Owner.class );
 			for ( int max : new int[] { Integer.MAX_VALUE, 1, Integer.MAX_VALUE } ) {
 				try ( var rows = query.setMaxResults( max ).scroll() ) {
-					assertThat( rows ).isNotInstanceOf( ListScrollableResults.class );
+					assertThat( rows instanceof ListScrollableResults ).isEqualTo( materialized );
 					while ( rows.next() ) {
 						var owner = rows.get();
 						assertThat( owner.orderedChildren ).extracting( child -> child.id )
@@ -801,8 +832,10 @@ class CollectionFetchScrollValidationTest {
 	}
 
 	private static <T> void assertMaterialized(SelectionQuery<T> query, SessionFactoryScope scope) {
-		var expected = query.getResultList();
 		var sql = scope.getCollectingStatementObserver();
+		sql.clear();
+		var expected = query.getResultList();
+		int statementCount = sql.getSqlQueries().size();
 		sql.clear();
 		try ( var rows = query.scroll( ScrollMode.FORWARD_ONLY ) ) {
 			assertThat( rows ).isInstanceOf( ListScrollableResults.class );
@@ -812,7 +845,7 @@ class CollectionFetchScrollValidationTest {
 			}
 			assertThat( actual ).usingRecursiveComparison().isEqualTo( expected );
 		}
-		assertThat( sql.getSqlQueries() ).hasSize( 1 );
+		assertThat( sql.getSqlQueries() ).hasSize( statementCount );
 	}
 
 	private static void assertChildren(Owner owner) {

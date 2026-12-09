@@ -11,11 +11,14 @@ import jakarta.persistence.OneToMany;
 
 import org.hibernate.annotations.FetchProfile;
 import org.hibernate.Hibernate;
+import org.hibernate.dialect.SybaseASEDialect;
 import org.hibernate.annotations.FetchProfileOverride;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.RequiresDialectFeature;
+import org.hibernate.testing.orm.junit.RequiresDialect;
+import org.hibernate.testing.orm.junit.SkipForDialect;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
@@ -76,7 +79,25 @@ class FetchProfileBagTupleTest {
 
 	@ParameterizedTest
 	@ValueSource(strings = { "children", "tags" })
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20911")
+	@SkipForDialect(dialectClass = SybaseASEDialect.class, reason = "Sybase uses a bulk collection statement")
 	void testQueryDuplicatesDoNotMultiplyBagElements(String profile, SessionFactoryScope scope) {
+		queryDuplicatesDoNotMultiplyBagElements( profile, scope, false );
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "children", "tags" })
+	@RequiresDialect(SybaseASEDialect.class)
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20911")
+	void testQueryDuplicatesDoNotMultiplyBagElementsOnSybase(String profile, SessionFactoryScope scope) {
+		queryDuplicatesDoNotMultiplyBagElements( profile, scope, true );
+	}
+
+	private void queryDuplicatesDoNotMultiplyBagElements(
+			String profile,
+			SessionFactoryScope scope,
+			boolean secondaryLoad
+	) {
 		createParentWithChildren( scope );
 		try {
 			for ( int execution = 0; execution < 2; execution++ ) {
@@ -98,7 +119,8 @@ class FetchProfileBagTupleTest {
 						assertThat( Hibernate.isInitialized( parent.tags ) ).isTrue();
 						assertThat( parent.tags ).containsExactlyInAnyOrder( "same", "same", "other" );
 					}
-					inspector.assertExecutedCount( cacheHit ? 0 : 1 );
+					// The Sybase query cache holds source rows; its bag is loaded in bulk.
+					inspector.assertExecutedCount( ( cacheHit ? 0 : 1 ) + ( secondaryLoad ? 1 : 0 ) );
 				} );
 			}
 		}

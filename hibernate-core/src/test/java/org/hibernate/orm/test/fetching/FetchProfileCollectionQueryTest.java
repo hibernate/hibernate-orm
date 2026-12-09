@@ -618,6 +618,33 @@ class FetchProfileCollectionQueryTest {
 		} );
 	}
 
+	@ParameterizedTest
+	@ValueSource(strings = { "query", "graph", "both" })
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20911")
+	void testOrdinaryJoinWithFetchedSet(String fetching, SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			// One parent with three children: the ordinary join produces three tuples.
+			var query = session.createSelectionQuery(
+					"select p, p.id from Parent p join p.children c"
+							+ ( fetching.equals( "graph" ) ? "" : " left join fetch p.children" )
+							+ " order by c.id",
+					Object[].class
+			);
+			if ( !fetching.equals( "query" ) ) {
+				var graph = session.createEntityGraph( Parent.class );
+				graph.addAttributeNodes( "children" );
+				query.setHint( GraphSemantic.FETCH.getJakartaHintName(), graph );
+			}
+			var rows = query.getResultList();
+			assertThat( rows ).hasSize( 3 );
+			assertThat( rows ).allSatisfy( row -> {
+				var parent = (Parent) row[0];
+				assertThat( Hibernate.isInitialized( parent.children ) ).isTrue();
+				assertThat( parent.children ).extracting( child -> child.id ).containsExactlyInAnyOrder( 1, 2, 3 );
+			} );
+		} );
+	}
+
 	@Test
 	void testCachedTuples(SessionFactoryScope scope) {
 		var statistics = scope.getSessionFactory().getStatistics();

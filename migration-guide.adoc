@@ -182,6 +182,11 @@ For example, `select p, p.id from Parent p join p.children c` with a graph fetch
 Duplicate values actually stored in a bag are retained.
 The existing rules for merging repeated selected entities and for incremental scrolling still apply; row numbering alone does not make additional tuple or constructor projections eligible for streaming.
 
+On Sybase ASE, eligible collection fetches which need pagination or protection against multiplication use an immediate bulk fetch for the owners returned by the source query.
+For one collection role and a nonempty result, this uses two statements instead of one statement per owner.
+The source query uses ordinary Sybase pagination; collections belonging to owners outside the selected page are not fetched.
+Queries using this fallback materialize before returning results, including single-entity scrolling and streaming.
+
 [[timezone-storage-property-access]]
 === Timezone column storage with property access
 

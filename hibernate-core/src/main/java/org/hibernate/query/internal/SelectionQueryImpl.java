@@ -74,6 +74,7 @@ import org.hibernate.query.sqm.tree.spi.AbstractSqmDmlStatement;
 import org.hibernate.query.sqm.tree.spi.SqmStatement;
 import org.hibernate.query.sqm.tree.spi.domain.SqmPolymorphicRootDescriptor;
 import org.hibernate.query.sqm.sql.spi.BaseSqmToSqlAstConverter;
+import org.hibernate.query.sqm.sql.internal.SybaseCollectionFetchStrategy;
 import org.hibernate.query.sqm.tree.spi.expression.SqmLiteral;
 import org.hibernate.query.sqm.tree.spi.expression.SqmParameter;
 import org.hibernate.query.sqm.tree.spi.from.SqmAttributeJoin;
@@ -996,7 +997,7 @@ public class SelectionQueryImpl<R>
 		final boolean limitInMemory = shouldApplyLimitInMemory( statement, queryOptions );
 		final boolean needsDistinct = needsDistinct( containsCollectionFetches, hasLimit, statement );
 		final boolean paginationInSql =
-				hasLimit && containsCollectionFetches && !limitInMemory && isPaginationPushedToDerivedTable();
+				hasLimit && containsCollectionFetches && !limitInMemory && isCollectionFetchPaginationInSql();
 		final boolean applyLimitInMemory =
 				limitInMemory
 					|| hasLimit && containsCollectionFetches && !paginationInSql;
@@ -1379,6 +1380,13 @@ public class SelectionQueryImpl<R>
 		if ( limitInMemory ) {
 			return limitOmittingExecutionContext( true );
 		}
+		else if ( paginationInSql && SybaseCollectionFetchStrategy.appliesTo(
+				getSessionFactory().getJdbcServices().getDialect(),
+				getSqmStatement()
+		) ) {
+			// Collection rows are fetched after this ordinary paginated query.
+			return this;
+		}
 		else if ( hasLimit && containsCollectionFetches ) {
 			if ( !paginationInSql ) {
 				errorOrLogForPaginationWithCollectionFetch();
@@ -1428,12 +1436,15 @@ public class SelectionQueryImpl<R>
 			boolean containsCollectionFetches) {
 		final var queryOptions = getQueryOptions();
 		final boolean pushedDown =
-				hasLimit && containsCollectionFetches && isPaginationPushedToDerivedTable();
+				hasLimit && containsCollectionFetches && isCollectionFetchPaginationInSql();
 		final boolean applyLimitInScrollableResults =
 				shouldApplyLimitInMemory( statement, queryOptions )
 						|| hasLimit && containsCollectionFetches && !pushedDown;
 		final var normalizedQueryOptions =
-				applyLimitInScrollableResults || pushedDown
+				applyLimitInScrollableResults || pushedDown && !SybaseCollectionFetchStrategy.appliesTo(
+						getSessionFactory().getJdbcServices().getDialect(),
+						statement
+				)
 						? omitSqlQueryOptions( queryOptions, true, false )
 						: queryOptions;
 		// The scrollable result reads the window it applies from the original
@@ -1464,6 +1475,14 @@ public class SelectionQueryImpl<R>
 				return scrollQueryOptions;
 			}
 		};
+	}
+
+	private boolean isCollectionFetchPaginationInSql() {
+		return getQueryOptions().isLimitInMemoryEnabled() != TRUE
+				&& ( SybaseCollectionFetchStrategy.appliesTo(
+						getSessionFactory().getJdbcServices().getDialect(),
+						getSqmStatement()
+				) || isPaginationPushedToDerivedTable() );
 	}
 
 	/**

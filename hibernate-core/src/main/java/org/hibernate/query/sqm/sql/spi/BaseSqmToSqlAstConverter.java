@@ -30,6 +30,8 @@ import org.hibernate.id.enhanced.Optimizer;
 import org.hibernate.spi.Stack;
 import org.hibernate.spi.StandardStack;
 import org.hibernate.loader.MultipleBagFetchException;
+import org.hibernate.loader.ast.internal.CollectionLoaderSelectedKeys;
+import org.hibernate.query.sqm.sql.internal.SybaseCollectionFetchStrategy;
 import org.hibernate.metamodel.CollectionClassification;
 import org.hibernate.metamodel.MappingMetamodel;
 import org.hibernate.metamodel.mapping.AssociationKey;
@@ -272,6 +274,7 @@ import org.hibernate.query.sqm.tuple.internal.AnonymousTupleEntityValuedModelPar
 import org.hibernate.query.sqm.tuple.internal.AnonymousTupleTableGroupProducer;
 import org.hibernate.query.sqm.tuple.internal.AnonymousTupleType;
 import org.hibernate.spi.NavigablePath;
+import org.hibernate.sql.ast.spi.SqlAstNode;
 import org.hibernate.sql.ast.spi.translation.Clause;
 import org.hibernate.sql.ast.spi.query.from.SqlAstJoinType;
 import org.hibernate.sql.ast.spi.creation.SqlTreeCreationException;
@@ -352,6 +355,7 @@ import org.hibernate.sql.ast.spi.query.predicate.BetweenPredicate;
 import org.hibernate.sql.ast.spi.query.predicate.BooleanExpressionPredicate;
 import org.hibernate.sql.ast.spi.query.predicate.ComparisonPredicate;
 import org.hibernate.sql.ast.spi.query.predicate.ExistsPredicate;
+import org.hibernate.sql.ast.spi.query.predicate.FilterPredicate;
 import org.hibernate.sql.ast.spi.query.predicate.GroupedPredicate;
 import org.hibernate.sql.ast.spi.query.predicate.InListPredicate;
 import org.hibernate.sql.ast.spi.query.predicate.InSubQueryPredicate;
@@ -372,21 +376,26 @@ import org.hibernate.sql.ast.spi.query.select.SortSpecification;
 import org.hibernate.sql.ast.spi.query.update.Assignable;
 import org.hibernate.sql.ast.spi.query.update.Assignment;
 import org.hibernate.sql.ast.spi.query.update.UpdateStatement;
+import org.hibernate.sql.ast.spi.transform.ExpressionReplacementWalker;
 import org.hibernate.sql.exec.internal.EntityKeyJdbcParameter;
 import org.hibernate.sql.exec.internal.JdbcParameterImpl;
 import org.hibernate.sql.exec.internal.JdbcParametersImpl;
 import org.hibernate.sql.exec.internal.SqlTypedMappingJdbcParameter;
 import org.hibernate.sql.exec.internal.VersionTypeSeedParameterSpecification;
 import org.hibernate.sql.exec.spi.JdbcParameters;
+import org.hibernate.sql.exec.spi.JdbcParametersList;
 import org.hibernate.sql.results.graph.DomainResult;
 import org.hibernate.sql.results.graph.DomainResultCreationState;
 import org.hibernate.sql.results.graph.EntityGraphTraversalState;
 import org.hibernate.sql.results.graph.Fetch;
 import org.hibernate.sql.results.graph.FetchParent;
 import org.hibernate.sql.results.graph.Fetchable;
+import org.hibernate.sql.results.graph.collection.internal.CollectionDomainResult;
+import org.hibernate.sql.results.graph.collection.internal.SecondaryCollectionFetch;
 import org.hibernate.sql.results.graph.entity.EntityResultGraphNode;
 import org.hibernate.sql.results.graph.instantiation.internal.DynamicInstantiation;
 import org.hibernate.sql.results.graph.internal.ImmutableFetchList;
+import org.hibernate.sql.results.internal.ResolvedSqlSelection;
 import org.hibernate.sql.results.internal.SqlSelectionImpl;
 import org.hibernate.sql.results.internal.StandardEntityGraphTraversalStateImpl;
 import org.hibernate.type.BasicPluralType;
@@ -502,6 +511,7 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 	private int fetchDepth;
 	private int subqueryDepth;
 	private String currentBagRole;
+	private TableGroup currentBagGroup;
 	private boolean resolvingCircularFetch;
 	private boolean deduplicateSelectionItems;
 	private ForeignKeyDescriptor.Nature currentlyResolvingForeignKeySide;
@@ -515,6 +525,8 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 	 */
 	private Map<String, String> cteNameMapping;
 	private boolean containsCollectionFetches;
+	private int secondaryCollectionFetchDepth;
+	private final Map<TableGroup, CollectionLoaderSelectedKeys> secondaryCollectionLoaders = new IdentityHashMap<>();
 	private final Set<TableGroup> rowPreservingCollectionFetches = new HashSet<>();
 	private final Set<TableGroup> collectionFetches = new HashSet<>();
 	private final boolean normalizeCollectionFetches;
@@ -2252,6 +2264,9 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 		else if ( sqlQueryPart.isRoot() && queryOptions.isLimitInMemoryEnabled() == TRUE ) {
 			// Suppress SQL-level pagination for the top-level query so the runtime
 			// can apply the requested slice in memory instead.
+		}
+		else if ( sqlQueryPart.isRoot() && !secondaryCollectionLoaders.isEmpty() && collectionFetches.isEmpty() ) {
+			applyOffsetAndFetch( sqmQueryPart, sqlQueryPart );
 		}
 		else if ( !containsCollectionFetches || !currentClauseStack.isEmpty() ) {
 			if ( sqlQueryPart.isRoot() && currentClauseStack.isEmpty() && isQueryOptionsLimitHidden()
@@ -9546,14 +9561,22 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 					return biDirectionalFetch;
 				}
 			}
-			final var fetch = buildFetch(
-					plan.path(),
-					fetchParent,
-					fetchable,
-					plan.timing(),
-					plan.joined(),
-					plan.alias()
-			);
+			final var fetch = requiresSeparateCollectionFetch( fetchable, joinedTableGroup )
+					? buildSeparateCollectionFetch(
+							plan,
+							fetchParent,
+							(PluralAttributeMapping) fetchable,
+							joinedTableGroup,
+							queryFetch
+					)
+					: buildFetch(
+							plan.path(),
+							fetchParent,
+							fetchable,
+							plan.timing(),
+							plan.joined(),
+							plan.alias()
+					);
 
 			if ( sqlSelectionsToTrack != null ) {
 				final var selections = currentSqlSelectionCollector().getSelections( sqlSelectionsToTrack.getKey() );
@@ -9589,20 +9612,7 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 						}
 					}
 					if ( fetchable instanceof PluralAttributeMapping pluralAttributeMapping ) {
-						final var collectionClassification =
-								pluralAttributeMapping.getMappedType()
-										.getCollectionSemantics()
-										.getCollectionClassification();
-						if ( collectionClassification == CollectionClassification.BAG ) {
-							final var navigableRole = fetchable.getNavigableRole();
-							if ( currentBagRole != null ) {
-								throw new MultipleBagFetchException(
-										Arrays.asList( currentBagRole,
-												navigableRole.getNavigableName() )
-								);
-							}
-							currentBagRole = navigableRole.getNavigableName();
-						}
+						registerBagFetch( pluralAttributeMapping, joinedTableGroup );
 					}
 				}
 			}
@@ -9698,10 +9708,190 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 			joined = false;
 		}
 		// A collection subquery returns its elements, which another joined collection would repeat.
-		if ( subqueryDepth > 0 && fetchable instanceof PluralAttributeMapping ) {
+		if ( subqueryDepth > 0 && subqueryDepth != secondaryCollectionFetchDepth && fetchable instanceof PluralAttributeMapping ) {
 			joined = false;
 		}
 		return new FetchPlan( path, timing, joined, explicit, null, preserveRows, false );
+	}
+
+	private void registerBagFetch(PluralAttributeMapping collection, TableGroup group) {
+		if ( collection.getCollectionDescriptor().getCollectionSemantics().getCollectionClassification()
+				== CollectionClassification.BAG ) {
+			final var role = collection.getNavigableRole().getNavigableName();
+			// Repeated selections of an entity share its fetch, not two different bags.
+			if ( currentBagRole != null && currentBagGroup != group ) {
+				throw new MultipleBagFetchException( Arrays.asList( currentBagRole, role ) );
+			}
+			currentBagRole = role;
+			currentBagGroup = group;
+		}
+	}
+
+	private boolean requiresSeparateCollectionFetch(
+			Fetchable fetchable,
+			TableGroup group
+	) {
+		if ( group == null || !( fetchable instanceof PluralAttributeMapping collection )
+				|| !SybaseCollectionFetchStrategy.appliesTo( getDialect(), statement )
+				|| subqueryDepth > 0 && subqueryDepth != secondaryCollectionFetchDepth
+				|| !( statement instanceof SqmSelectStatement<?> select )
+				|| !( select.getQueryPart() instanceof SqmQuerySpec<?> spec )
+				|| spec.referencesCollectionFetches() || ordersByPluralFetchBeforeOwner( spec ) ) {
+			return false;
+		}
+		final boolean rootIdentifiesFetch = spec.producesOneResultPerRoot()
+				&& isEveryCollectionFetchedOnRoot( currentQuerySpec(), Set.of( group ) );
+		return queryOptions.hasLimit() || !queryOptions.peekOriginalLimit().isEmpty()
+				|| ( spec.getOffsetExpression() != null || spec.getFetchExpression() != null )
+				|| !rootIdentifiesFetch
+				&& ( !entityResult && !spec.mergesRepeatedEntities()
+						|| isBag( collection.getMappedType().getCollectionSemantics().getCollectionClassification() ) );
+	}
+
+	private Fetch buildSeparateCollectionFetch(
+			FetchPlan plan,
+			FetchParent parent,
+			PluralAttributeMapping collection,
+			TableGroup group,
+			SqmAttributeJoin<?, ?> queryFetch
+	) {
+		final var source = currentQuerySpec();
+		final var sourceIndex = getFromClauseIndex();
+		final var owner = sourceIndex.getTableGroup( parent.getNavigablePath() );
+		final var key = collection.getKeyDescriptor();
+		final var keyResult = key.getTargetPart().isEntityIdentifierMapping()
+				? null
+				: key.createTargetDomainResult( plan.path(), owner, parent, this );
+		final var existingLoader = secondaryCollectionLoaders.get( group );
+		if ( existingLoader != null ) {
+			return separateCollectionFetch( plan, parent, collection, keyResult, existingLoader );
+		}
+		final var joinOwner = source.getFromClause().queryTableGroups(
+				candidate -> candidate.findTableGroupJoin( group ) == null ? null : candidate
+		);
+		final var join = joinOwner.findTableGroupJoin( group );
+		final var parameters = JdbcParametersList.newBuilder();
+		final Map<ColumnReference, JdbcParameter> keyParameters = new HashMap<>();
+		key.getTargetPart().forEachSelectable( (index, selectable) -> {
+			final var parameter = new JdbcParameterImpl( selectable.getJdbcMapping() );
+			parameters.add( parameter );
+			keyParameters.put(
+					new ColumnReference( owner.getTableReference( selectable.getContainingTableExpression() ), selectable ),
+					parameter
+			);
+		} );
+		final var predicate = new ExpressionReplacementWalker() {
+			@Override
+			@SuppressWarnings("unchecked")
+			protected <X extends SqlAstNode> X replaceExpression(X expression) {
+				final var replacement = keyParameters.get( expression );
+				return replacement == null ? expression : (X) replacement;
+			}
+
+			@Override
+			public void visitFilterPredicate(FilterPredicate filter) {
+				keepExpression( filter );
+			}
+
+			@Override
+			public void visitFilterFragmentPredicate(FilterPredicate.FilterFragmentPredicate filter) {
+				keepExpression( filter );
+			}
+		}.replaceExpressions( join.getPredicate() );
+
+		joinOwner.removeTableGroupJoin( join );
+		if ( orderByFragments != null ) {
+			orderByFragments.removeIf( entry -> plan.path().isParentOrEqual( entry.getValue().getNavigablePath() ) );
+		}
+		final var sourceOrdering = orderByFragments;
+		final var secondary = new QuerySpec( true, 1 );
+		secondary.getFromClause().addRoot( group );
+		orderByFragments = null;
+		secondaryCollectionFetchDepth++;
+		final boolean associationAdded = registerVisitedAssociationKey( key.getAssociationKey() );
+		final DomainResult<?> result;
+		try {
+			result = withSubquery( secondary, () -> {
+				getFromClauseIndex().registerTableGroup( plan.path(), group );
+				if ( queryFetch != null ) {
+					registerSecondaryFetchJoins( queryFetch, sourceIndex );
+				}
+				final var domainResult = new CollectionDomainResult( plan.path(), collection, null, group, this );
+				applyCollectionOrdering( group, collection );
+				if ( orderByFragments != null ) {
+					orderByFragments.forEach( entry -> entry.getKey().apply( secondary, entry.getValue(), this ) );
+				}
+				return domainResult;
+			} );
+		}
+		finally {
+			secondaryCollectionFetchDepth--;
+			if ( associationAdded ) {
+				removeVisitedAssociationKey( key.getAssociationKey() );
+			}
+			orderByFragments = sourceOrdering;
+		}
+
+		// Preserve an inner fetch's filtering effect in the source query. Nested
+		// inner fetches may have added their own existence predicates while building
+		// the collection loader, and those restrictions must qualify the owner too.
+		if ( join.getJoinType() == SqlAstJoinType.INNER ) {
+			final var exists = new QuerySpec( false, 1 );
+			exists.getFromClause().addRoot( group );
+			exists.getSelectClause().addSqlSelection( new ResolvedSqlSelection(
+					0,
+					new QueryLiteral<>( 1, basicType( Integer.class ) ),
+					basicType( Integer.class )
+			) );
+			exists.applyPredicate( join.getPredicate() );
+			exists.applyPredicate( secondary.getWhereClauseRestrictions() );
+			source.applyPredicate( new ExistsPredicate( new SelectStatement( exists ), false, getBooleanType() ) );
+		}
+		secondary.applyPredicate( predicate );
+		final var loader = new CollectionLoaderSelectedKeys(
+				collection,
+				new SelectStatement( secondary, List.of( result ) ),
+				parameters.build()
+		);
+		secondaryCollectionLoaders.put( group, loader );
+		registerBagFetch( collection, group );
+		return separateCollectionFetch( plan, parent, collection, keyResult, loader );
+	}
+
+	private Fetch separateCollectionFetch(
+			FetchPlan plan,
+			FetchParent parent,
+			PluralAttributeMapping collection,
+			DomainResult<?> keyResult,
+			CollectionLoaderSelectedKeys loader
+	) {
+		final var options = getFetchOptions( plan.path() );
+		return new SecondaryCollectionFetch(
+				plan.path(),
+				collection,
+				keyResult,
+				parent,
+				FetchOptions.of(
+						options.cacheStoreMode(),
+						options.cacheRetrieveMode(),
+						options.batchSize(),
+						FetchMethod.BY_ID
+				),
+				loader
+		);
+	}
+
+	private void registerSecondaryFetchJoins(SqmFrom<?, ?> from, FromClauseIndex sourceIndex) {
+		final var group = sourceIndex.findTableGroup( from.getNavigablePath() );
+		if ( group != null ) {
+			getFromClauseIndex().register( from, group );
+		}
+		for ( var join : from.getSqmJoins() ) {
+			registerSecondaryFetchJoins( join, sourceIndex );
+		}
+		for ( var treat : from.getSqmTreats() ) {
+			registerSecondaryFetchJoins( treat, sourceIndex );
+		}
 	}
 
 	private TableGroup resolveFetchJoin(
@@ -9778,6 +9968,9 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 			PluralAttributeMapping collection,
 			TableGroup group
 	) {
+		if ( secondaryCollectionFetchDepth > 0 ) {
+			return;
+		}
 		containsCollectionFetches = true;
 		collectionFetches.add( group );
 		if ( !fetchesJoinedCollection ) {

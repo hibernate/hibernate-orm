@@ -6,7 +6,7 @@
 
 Status: Draft implementation specification for https://github.com/hibernate/hibernate-orm/pull/14304[HHH-20911, PR #14304].
 
-Implementation described: PR #14304, including the pagination streaming fix of 2026-12-08.
+Implementation described: PR #14304, including the pagination streaming fix and the Sybase bulk-fetch strategy of 2026-12-09.
 
 Historical reproductions below identify behavior before that fix.
 
@@ -156,7 +156,7 @@ and stable and random ordering. They assert materialization directly, so detecti
 does not depend on a particular random order.
 
 [[no-numbering-bag-regression]]
-=== Remaining regression on dialects without numbering
+=== Sybase regression and bulk-fetch strategy
 
 On an actual Sybase ASE database, use one parent with ID 1 and two children with
 IDs 11 and 12, both belonging to it. Map `Parent.children` as a bag (`List<Child>`
@@ -176,7 +176,7 @@ Both queries must return two tuples, each referencing the same parent whose bag
 contains exactly `[11, 12]`, in unspecified collection order. A maximum of 100
 does not reduce those two source rows.
 
-Both PR variants return two tuples but load `[11, 12, 11, 12]` into the bag.
+Before the Sybase strategy, both PR variants returned two tuples but loaded `[11, 12, 11, 12]` into the bag.
 This happens without pagination and with `setMaxResults(100)`. The merged baseline
 already had the explicit-fetch bug, but its graph path reused the ordinary join
 and loaded the two elements once in this unrestricted example. Removing that
@@ -185,8 +185,53 @@ valid solution: restrictions on the ordinary join may exclude collection element
 
 Sybase supplies neither window functions nor `rownum`, so the common numbering
 route cannot run. In-memory pagination does not repair collection loading.
-This case remains unresolved. The fix must retain joined collection fetching
-and preserve complete bag contents, including genuine duplicate elements.
+The Sybase strategy now obtains the source rows first and loads the requested
+collection subtree in one additional statement for the selected collection keys.
+The query and graph variants therefore return two tuples with a two-element bag.
+The collection query preserves genuine duplicate elements.
+
+The approved Sybase strategy allows an immediate bulk fetch and materialization
+instead of a join in the source statement. Other dialects retain their existing
+fetching and scrolling policies.
+
+==== Eligibility and execution
+
+This strategy applies to `SybaseASEDialect` and a single SQM query specification
+whose roots are entities. The query must not reference the fetched collection
+in its projection, restrictions, grouping, or ordinary joins, and the existing
+fetch-ordering guard must pass. Set operations and percent/with-ties fetch clauses
+retain their existing paths.
+
+Within that shape, a joined collection is moved to a bulk load when the query
+has pagination, or when repeated source rows need protection for a bag or a
+projection which cannot use entity merging. Simple unpaginated entity queries
+which do not need that protection keep their fetch joins.
+
+. Resolve fetching once, including existing fetch joins and graph subgraphs.
+. Detach the collection fetch subtree from the source query. Keep every ordinary
+  join. An inner fetch contributes an existence restriction before pagination,
+  including applicable restrictions from nested inner fetches.
+. Apply the ordinary dialect pagination to the source query. The collection
+  strategy does not suppress its SQL limit or slice the full result in memory.
+  Sybase's existing ordinary pagination implementation uses `TOP` for the
+  requested prefix and skips an offset through JDBC; this strategy does not
+  add native SQL offset support to the dialect.
+. Materialize the source results, retaining their tuple multiplicity. Collect
+  distinct collection wrappers/keys while processing the source rows.
+. Execute the requested collection subtree for those keys in bulk, including
+  collection filters, mapping ordering, and nested fetches. Initialize empty
+  collections too. Do not replay the original owner query without its page.
+. Complete collection-dependent assignments before returning results.
+
+For one collection role and a nonempty page, this is two statements, regardless
+of the number of owners in that page. An empty page needs only the source query;
+a maximum of zero needs neither query. Separate collection roles may require
+additional bulk statements. A query-cache hit can omit the source statement.
+
+The fallback requires materialization even for a single-entity scroll or stream.
+The scroll validator detects the actual secondary fetch in the result graph;
+it does not globally disable incremental collection fetching on Sybase.
+No row number or temporary table is needed by this strategy.
 
 == Three independent decisions
 
@@ -756,6 +801,9 @@ returned. Numbering and entity grouping serve distinct purposes.
 
 === Pagination fallback
 
+The Sybase bulk-fetch path uses ordinary query pagination as described above.
+The following applies when no SQL pagination strategy is selected.
+
 When the facade predicts that SQL pushdown is unavailable, it suppresses the SQL
 limit and applies the page during result processing. List execution may load
 the full qualifying result. Scroll execution carries the effective limit into
@@ -771,7 +819,7 @@ not turn the fallback into database pagination or make its cost disappear.
 == Implementation boundaries and unresolved differences
 
 The ordinary-join multiplicity regression was demonstrated on H2, and the
-remaining bag-loading regression on Sybase ASE. Other observations below describe
+bag-loading regression on Sybase ASE, now addressed by the bulk strategy. Other observations below describe
 code boundaries, not demonstrated failures for every possible query shape.
 None of these exceptions adds an agreed semantic rule. The independent pagination
 streaming regression has been fixed as described in <<pagination-streaming-fix>>.
@@ -790,8 +838,9 @@ streaming regression has been fixed as described in <<pagination-streaming-fix>>
   fetching of an ordinarily joined bag when `N` is false. This extra guard is
   not expressed for explicit query fetches in the same form. Its comment still
   refers to ordinary-join reuse; the shared fetch resolver no longer performs
-  that reuse. The collection-content regression is confirmed on Sybase ASE;
-  see <<no-numbering-bag-regression>> for the model, data, and results.
+  that reuse. The Sybase strategy is checked before this guard and supplies its
+  own bulk load; other dialects without numbering still reach this old guard.
+  See <<no-numbering-bag-regression>> for the model and Sybase execution rules.
 . *Pagination is decided before all SQL validation completes.* The transformer
   can return its input unchanged after the facade has predicted pushdown.
   There is no success/failure acknowledgement from the transformer back to that

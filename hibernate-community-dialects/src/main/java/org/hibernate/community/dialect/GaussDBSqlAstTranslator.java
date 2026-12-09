@@ -23,7 +23,6 @@ import org.hibernate.sql.ast.spi.translation.Clause;
 import org.hibernate.sql.ast.spi.query.cte.CteMaterialization;
 import org.hibernate.sql.ast.spi.query.cte.CteStatement;
 import org.hibernate.sql.ast.spi.query.delete.DeleteStatement;
-import org.hibernate.sql.ast.spi.query.expression.BinaryArithmeticExpression;
 import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
 import org.hibernate.sql.ast.spi.query.expression.Expression;
 import org.hibernate.sql.ast.spi.query.expression.Literal;
@@ -34,7 +33,6 @@ import org.hibernate.sql.ast.spi.query.from.NamedTableReference;
 import org.hibernate.sql.ast.spi.query.insert.InsertSelectStatement;
 import org.hibernate.sql.ast.spi.model.OptionalTableInsert;
 import org.hibernate.sql.ast.spi.model.TableInsertStandard;
-import org.hibernate.sql.ast.spi.query.predicate.BooleanExpressionPredicate;
 import org.hibernate.sql.ast.spi.query.predicate.InArrayPredicate;
 import org.hibernate.sql.ast.spi.query.predicate.LikePredicate;
 import org.hibernate.sql.ast.spi.query.predicate.NullnessPredicate;
@@ -70,10 +68,10 @@ public class GaussDBSqlAstTranslator<T extends JdbcOperation> extends PostgreSQL
 	}
 
 	@Override
-	public void visitStar(Star star) {
+	protected void renderStar(Star star) {
 		// GaussDB M mode (MySQL-compatible) optimizer bug: a correlated scalar subquery using
-		// count(*) in a comparison — e.g. HQL `size(collection) = N` renders as
-		// `where (select count(*) from child where child.fk = parent.id) = ?` — raises a FATAL
+		// count(*) in a comparison - e.g. HQL `size(collection) = N` renders as
+		// `where (select count(*) from child where child.fk = parent.id) = ?` - raises a FATAL
 		// "Failed on assertion in nlist.cpp function list_nth_cell line 671. list is NIL" and kills
 		// the connection. Rendering count(1) instead of count(*) avoids the bug and is semantically
 		// equivalent (counts all rows). A mode (openGauss PG kernel) keeps count(*).
@@ -81,11 +79,11 @@ public class GaussDBSqlAstTranslator<T extends JdbcOperation> extends PostgreSQL
 			appendSql( '1' );
 			return;
 		}
-		super.visitStar( star );
+		super.renderStar( star );
 	}
 
 	@Override
-	public <N extends Number> void visitUnparsedNumericLiteral(UnparsedNumericLiteral<N> literal) {
+	protected <N extends Number> void renderUnparsedNumericLiteral(UnparsedNumericLiteral<N> literal) {
 		// GaussDB M mode rejects a numeric literal that starts with '.' (e.g. HQL `.001f` renders the
 		// raw ".001" -> "syntax error at or near \".\""). Prepend "0" -> "0.001". A mode (PG kernel)
 		// accepts it, so keep super.
@@ -95,7 +93,7 @@ public class GaussDBSqlAstTranslator<T extends JdbcOperation> extends PostgreSQL
 				appendSql( "0" );
 			}
 		}
-		super.visitUnparsedNumericLiteral( literal );
+		super.renderUnparsedNumericLiteral( literal );
 	}
 
 	@Override
@@ -192,7 +190,7 @@ public class GaussDBSqlAstTranslator<T extends JdbcOperation> extends PostgreSQL
 	}
 
 	@Override
-	public void visitColumnReference(ColumnReference columnReference) {
+	protected void renderColumnReference(ColumnReference columnReference) {
 		if ( getDialect() instanceof GaussDBDialect g && g.isMMode()
 				&& "excluded".equals( columnReference.getQualifier() ) ) {
 			// M mode (MySQL-compatible) has no implicit `excluded` pseudo-row: proposed-row
@@ -205,7 +203,7 @@ public class GaussDBSqlAstTranslator<T extends JdbcOperation> extends PostgreSQL
 			appendSql( CLOSE_PARENTHESIS );
 			return;
 		}
-		super.visitColumnReference( columnReference );
+		super.renderColumnReference( columnReference );
 	}
 
 	@Override
@@ -488,20 +486,15 @@ public class GaussDBSqlAstTranslator<T extends JdbcOperation> extends PostgreSQL
 
 	@Override
 	protected void renderEscapeCharacter(Expression escapeCharacter) {
-		if ( getDialect() instanceof GaussDBDialect g && g.isMMode() ) {
-			// M mode: force an empty escape character to disable backslash escaping (MySQL default),
-			// making the backslash a literal - matching Hibernate/PG semantics. An explicit escape
-			// character is honored as-is.
-			if ( escapeCharacter != null ) {
-				appendSql( " escape " );
-				escapeCharacter.accept( this );
-			}
-			else {
-				appendSql( " escape ''''" );
-			}
+		// GaussDB treats `\` as the default escape character in both modes, while Hibernate/PG
+		// treat it as a literal; force an empty escape character when none is given so the
+		// backslash keeps its literal meaning. An explicit escape character is honored as-is.
+		if ( escapeCharacter != null ) {
+			appendSql( " escape " );
+			escapeCharacter.accept( this );
 		}
 		else {
-			super.renderEscapeCharacter( escapeCharacter );
+			appendSql( " escape ''''" );
 		}
 	}
 }

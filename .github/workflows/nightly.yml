@@ -1,0 +1,57 @@
+# See MAINTAINERS.md for details about all available CI jobs.
+#
+# Nightly CI: runs additional environments that are too expensive for every push/PR,
+# plus a reproducible build check for the selected branch.
+# Uses the same reusable workflow as ci.yml for the build + test pattern.
+
+name: Nightly
+run-name: Nightly (${{ github.ref_name }})
+
+on:
+  workflow_dispatch:
+    inputs:
+      max-commit-age-hours:
+        description: 'Only build if the tip commit is younger than this many hours (0 runs unconditionally)'
+        type: number
+        default: 0
+
+permissions: { }
+
+jobs:
+  reproducible-build-check:
+    uses: hibernate/.github/.github/workflows/reproducible-build-check.yml@main
+    with:
+      branch: ${{ github.ref_name }}
+    permissions:
+      contents: read
+
+  build:
+    uses: ./.github/workflows/build.yml
+    permissions:
+      contents: read
+    with:
+      max-commit-age-hours: ${{ inputs.max-commit-age-hours }}
+      run-formatting-checks: false
+      # --- JDKs ---
+      # We enable preview features when testing newer builds of OpenJDK:
+      # even if we don't use these features, just enabling them can cause
+      # side effects and it's useful to test that.
+      # --illegal-final-field-mutation=deny: check we don't try to mutate
+      # final fields anywhere in tests, because that'll be forbidden eventually.
+      # JDKs that aren't supported by Hibernate ORM out-of-the box yet
+      # require the use of -Dnet.bytebuddy.experimental=true.
+      # Make sure to remove that argument as soon as possible
+      # -- generally that requires upgrading bytebuddy after the JDK goes GA.
+      # Omit runner-property so nightly jobs use free GitHub-hosted runners.
+      # Longer runtimes are acceptable for nightlies and avoid RunsOn charges.
+      matrix-json: >-
+        [
+          { "name": "informix", "rdbms": "informix",
+            "gradle-args": "-Ptest.threads=1" },
+          { "name": "JDK", "java-test-version": "21" },
+          { "name": "JDK", "java-test-version": "28",
+            "java-test-from": "jdk.java.net",
+            "java-launcher-args": "--enable-preview --illegal-final-field-mutation=deny -Dnet.bytebuddy.experimental=true",
+            "gradle-args": "-PskipJacoco=true" }
+        ]
+    secrets: inherit

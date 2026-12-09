@@ -13,3 +13,8 @@ dependencies {
     implementation libs.jakarta.jaxbApi
     testRuntimeOnly libs.jakarta.ejb
 }
+
+// The tests in this module don't use the database selected with -Pdb
+tasks.named( "ciDatabaseCheck" ) {
+	setDependsOn( [] )
+}

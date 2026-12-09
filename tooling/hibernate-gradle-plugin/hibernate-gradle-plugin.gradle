@@ -203,3 +203,8 @@ else {
 
 tasks.publish.enabled = !ormBuildDetails.hibernateVersion.isSnapshot
 tasks.publishPlugins.enabled = !ormBuildDetails.hibernateVersion.isSnapshot
+
+// The tests in this module don't use the database selected with -Pdb
+tasks.named( "ciDatabaseCheck" ) {
+	setDependsOn( [] )
+}

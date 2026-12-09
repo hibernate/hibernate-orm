@@ -20,37 +20,7 @@ stage('Configure') {
 	requireApprovalForPullRequest 'hibernate'
 
 	this.environments = [
-//		new BuildEnvironment( dbName: 'h2' ),
-//		new BuildEnvironment( dbName: 'hsqldb' ),
-//		new BuildEnvironment( dbName: 'derby' ),
-//		new BuildEnvironment( dbName: 'mysql' ),
-//		new BuildEnvironment( dbName: 'mariadb' ),
-//		new BuildEnvironment( dbName: 'postgresql' ),
-//		new BuildEnvironment( dbName: 'edb' ),
-//		new BuildEnvironment( dbName: 'oracle' ),
-//		new BuildEnvironment( dbName: 'db2' ),
-//		new BuildEnvironment( dbName: 'mssql' ),
-//		new BuildEnvironment( dbName: 'sybase' ),
-// Don't build with HANA by default, but only do it nightly until we receive a 3rd instance
-// 		new BuildEnvironment( dbName: 'hana_cloud', dbLockableResource: 'hana-cloud', dbLockResourceAsHost: true ),
-		new BuildEnvironment( node: 's390x' ),
-		// We generally build with JDK 25, but our baseline is Java 17, so we test with JDK 17, to be sure everything works.
-		new BuildEnvironment( mainJdkVersion: '25', testJdkVersion: '17' ),
-		// Additionally, have one job that builds using JDK 17 as well
-		new BuildEnvironment( mainJdkVersion: '17', additionalOptions: '-Porm.jdk.min=17' ),
-		new BuildEnvironment( mainJdkVersion: '25', testJdkVersion: '21' ),
-		// We want to enable preview features when testing newer builds of OpenJDK:
-		// even if we don't use these features, just enabling them can cause side effects
-		// and it's useful to test that.
-		new BuildEnvironment( testJdkVersion: '25', testJdkLauncherArgs: '--enable-preview' ),
-		// --illegal-final-field-mutation=deny: check we don't try to mutate final fields anywhere in tests, because that'll be forbidden eventually.
-		new BuildEnvironment( testJdkVersion: '26', testJdkLauncherArgs: '--enable-preview --illegal-final-field-mutation=deny' ),
-		new BuildEnvironment( testJdkVersion: '27', testJdkLauncherArgs: '--enable-preview --illegal-final-field-mutation=deny', additionalOptions: '-PskipJacoco=true' ),
-		// The following JDKs aren't supported by Hibernate ORM out-of-the box yet:
-		// they require the use of -Dnet.bytebuddy.experimental=true.
-		// Make sure to remove that argument as soon as possible
-		// -- generally that requires upgrading bytebuddy after the JDK goes GA.
-		new BuildEnvironment( testJdkVersion: '28', testJdkLauncherArgs: '--enable-preview --illegal-final-field-mutation=deny -Dnet.bytebuddy.experimental=true', additionalOptions: '-PskipJacoco=true' )
+		new BuildEnvironment( node: 's390x' )
 	];
 
 	if ( env.CHANGE_ID ) {
@@ -62,12 +32,6 @@ stage('Configure') {
 		}
 		if ( pullRequest.labels.contains( 'sybase' ) ) {
 			this.environments.add( new BuildEnvironment( dbName: 'sybase_jconn' ) )
-		}
-		if ( pullRequest.labels.contains( 'tidb' ) ) {
-			this.environments.add( new BuildEnvironment( dbName: 'tidb', node: 'tidb' ) )
-		}
-		if ( pullRequest.labels.contains( 'informix' ) ) {
-			this.environments.add( new BuildEnvironment( dbName: 'informix' ) )
 		}
 	}
 
@@ -103,44 +67,14 @@ stage('Build') {
 	Map<String, Closure> executions = [:]
 	Map<String, Map<String, String>> state = [:]
 	environments.each { BuildEnvironment buildEnv ->
-		// Don't build environments for newer JDKs when this is a PR, unless the PR is labelled with 'jdk' or 'jdk-<version>'
-		if ( helper.scmSource.pullRequest &&
-				buildEnv.testJdkVersion && buildEnv.testJdkVersion.toInteger() > DEFAULT_JDK_VERSION.toInteger() &&
-				!pullRequest.labels.contains( 'jdk' ) && !pullRequest.labels.contains( "jdk-${buildEnv.testJdkVersion}" ) ) {
-			return
-		}
 		state[buildEnv.tag] = [:]
 		executions.put(buildEnv.tag, {
 			runBuildOnNode(buildEnv.node ?: NODE_PATTERN_BASE) {
-				def mainJavaHome
-				if ( buildEnv.mainJdkVersion ) {
-					mainJavaHome = tool(name: "OpenJDK ${buildEnv.mainJdkVersion} Latest", type: 'jdk')
-				}
-				def testJavaHome
-				if ( buildEnv.testJdkVersion ) {
-					testJavaHome = tool(name: "OpenJDK ${buildEnv.testJdkVersion} Latest", type: 'jdk')
-				}
 				def javaHome = tool(name: DEFAULT_JDK_TOOL, type: 'jdk')
 				// Use withEnv instead of setting env directly, as that is global!
 				// See https://github.com/jenkinsci/pipeline-plugin/blob/master/TUTORIAL.md
 				withEnv(["JAVA_HOME=${javaHome}", "PATH+JAVA=${javaHome}/bin"]) {
 				    state[buildEnv.tag]['additionalOptions'] = ''
-					if ( buildEnv.mainJdkVersion ) {
-						state[buildEnv.tag]['additionalOptions'] = state[buildEnv.tag]['additionalOptions'] +
-								" -Pmain.jdk.version=${buildEnv.mainJdkVersion}"
-					}
-					if ( buildEnv.testJdkVersion ) {
-						state[buildEnv.tag]['additionalOptions'] = state[buildEnv.tag]['additionalOptions'] +
-								" -Ptest.jdk.version=${buildEnv.testJdkVersion}"
-					}
-					if ( buildEnv.mainJdkVersion || buildEnv.testJdkVersion ) {
-						state[buildEnv.tag]['additionalOptions'] = state[buildEnv.tag]['additionalOptions'] +
-								" -Porg.gradle.java.installations.paths=${[javaHome, mainJavaHome, testJavaHome].findAll { it != null }.join(',')}"
-					}
-					if ( buildEnv.testJdkLauncherArgs ) {
-						state[buildEnv.tag]['additionalOptions'] = state[buildEnv.tag]['additionalOptions'] +
-								" -Ptest.jdk.launcher.args='${buildEnv.testJdkLauncherArgs}'"
-					}
 					if ( buildEnv.node ) {
 						state[buildEnv.tag]['additionalOptions'] = state[buildEnv.tag]['additionalOptions'] +
 								" -Pci.node=${buildEnv.node}"
@@ -152,11 +86,6 @@ stage('Build') {
 					tryFinally({
 						stage('Start database') {
 							switch (buildEnv.dbName) {
-								case "edb":
-									docker.image('quay.io/enterprisedb/edb-postgres-advanced:15.4-3.3-postgis').pull()
-									sh "./db.sh edb"
-									state[buildEnv.tag]['containerName'] = "edb"
-									break;
 								case "sybase_jconn":
 									docker.image('nguoianphu/docker-sybase').pull()
 									sh "./db.sh sybase"
@@ -167,18 +96,11 @@ stage('Build') {
 									sh "./db.sh cockroachdb"
 									state[buildEnv.tag]['containerName'] = "cockroach"
 									break;
-								case "informix":
-									sh "./db.sh informix"
-									state[buildEnv.tag]['containerName'] = "informix"
-									// Disable parallel testing
-									state[buildEnv.tag]['additionalOptions'] = state[buildEnv.tag]['additionalOptions'] +
-											" -Ptest.threads=1"
-									break;
 							}
 						}
 						stage('Test') {
 							String args = "${buildEnv.additionalOptions ?: ''} ${state[buildEnv.tag]['additionalOptions'] ?: ''}"
-							withEnv(["RDBMS=${buildEnv.dbName}", 'CI_SYSTEM=jenkins']) {
+							withEnv(["RDBMS=${buildEnv.dbName}", "CI_TASK=${buildEnv.dbName == 'h2' ? 'ciCheck' : 'ciDatabaseCheck'}"]) {
 								tryFinally({
 									if (buildEnv.dbLockableResource == null) {
 										withCredentials([file(credentialsId: 'sybase-jconnect-driver', variable: 'jconnect_driver')]) {
@@ -220,9 +142,6 @@ stage('Build') {
 // Job-specific helpers
 
 class BuildEnvironment {
-	String mainJdkVersion
-	String testJdkVersion
-	String testJdkLauncherArgs
 	String dbName = 'h2'
 	String node
 	String dbLockableResource
@@ -231,7 +150,7 @@ class BuildEnvironment {
 	boolean longRunning
 
 	String toString() { getTag() }
-	String getTag() { "${node ? node + "_" : ''}${testJdkVersion ? 'jdk_' + testJdkVersion + '_' : '' }${dbName}" }
+	String getTag() { "${node ? node + "_" : ''}${dbName}" }
 	String getRdbms() { dbName.contains("_") ? dbName.substring(0, dbName.indexOf('_')) : dbName }
 }
 

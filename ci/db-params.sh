@@ -1,10 +1,10 @@
 #! /bin/bash
 
+containerName=
 goal=
 if [ "$RDBMS" == "h2" ] || [ "$RDBMS" == "" ]; then
   # This is the default.
-  #   - special check for Jenkins CI jobs where we don't want to run releasePrepare
-  if [[ "$CI_SYSTEM" != "jenkins" ]]; then
+  if [[ "$RELEASE_PREPARE" == "true" ]]; then
     goal="releasePrepare"
     # Settings needed for `releasePrepare` execution - for asciidoctor doc rendering
     export GRADLE_OPTS=-Dorg.gradle.jvmargs='-Dlog4j2.disableJmx -Xmx4g -XX:MaxMetaspaceSize=768m -XX:+HeapDumpOnOutOfMemoryError -Duser.language=en -Duser.country=US -Duser.timezone=UTC -Dfile.encoding=UTF-8'
@@ -20,6 +20,7 @@ elif [ "$RDBMS" == "mysql_8_4" ]; then
   containerName=mysql
 elif [ "$RDBMS" == "mariadb" ]; then
   goal="-Pdb=mariadb"
+  containerName=mariadb
 elif [ "$RDBMS" == "mariadb_10_6" ]; then
   goal="-Pdb=mariadb -PdbVersion=10.6"
 elif [ "$RDBMS" == "postgresql" ]; then
@@ -41,6 +42,7 @@ elif [ "$RDBMS" == "edb_15" ]; then
   containerName=edb
 elif [ "$RDBMS" == "oracle" ]; then
   goal="-Pdb=oracle"
+  containerName=oracle
 elif [ "$RDBMS" == "oracle_xe" ]; then
   goal="-Pdb=oracle_xe -PdbVersion=18"
 elif [ "$RDBMS" == "oracle_21" ]; then
@@ -96,21 +98,25 @@ elif [ "$RDBMS" == "base-database-service-26ai" ]; then
   goal="-Pdb=oracle_test_pilot_database -PdbVersion=26 -DrunID=$RUNID -DdbPassword=$TESTPILOT_PASSWORD -DdbConnectionStringSuffix=$TESTPILOT_CONNECTION_STRING_SUFFIX"
 elif [ "$RDBMS" == "db2" ]; then
   goal="-Pdb=db2"
+  containerName=db2
 elif [ "$RDBMS" == "db2_11_5" ]; then
   goal="-Pdb=db2_old"
 elif [ "$RDBMS" == "mssql" ]; then
   goal="-Pdb=mssql"
+  containerName=mssql
 elif [ "$RDBMS" == "mssql_2017" ]; then
   goal="-Pdb=mssql -PdbVersion=2017"
 # Exclude some Sybase tests on CI because they use `xmltable` function which has a memory leak on the DB version in CI
 elif [ "$RDBMS" == "sybase" ]; then
   goal="-Pdb=sybase -PexcludeTests=**.GenerateSeriesTest*"
+  containerName=sybase
 elif [ "$RDBMS" == "sybase_jconn" ]; then
   goal="-Pdb=sybase_jconn -PexcludeTests=**.GenerateSeriesTest*"
 elif [ "$RDBMS" == "teradata" ]; then
   goal="-Pdb=teradata"
 elif [ "$RDBMS" == "tidb" ]; then
   goal="-Pdb=tidb"
+  containerName=tidb
 elif [ "$RDBMS" == "hana_cloud" ]; then
   goal="-Pdb=hana_cloud"
 elif [ "$RDBMS" == "cockroachdb" ]; then
@@ -119,13 +125,20 @@ elif [ "$RDBMS" == "altibase" ]; then
   goal="-Pdb=altibase"
 elif [ "$RDBMS" == "informix" ]; then
   goal="-Pdb=informix"
+  containerName=informix
 elif [ "$RDBMS" == "spannerpgsql" ]; then
   goal="-Pdb=spannerpgsql"
+  containerName=spanner
 elif [ "$RDBMS" == "spanner" ]; then
   goal="-Pdb=spanner"
+  containerName=spanner
 else
   echo "Invalid value for RDBMS: $RDBMS"
   exit 1
+fi
+
+if [[ -n "$DB_VERSION" && "$goal" != *"-PdbVersion="* ]]; then
+  goal="$goal -PdbVersion=$DB_VERSION"
 fi
 
 function logAndExec() {

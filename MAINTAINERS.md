@@ -54,22 +54,25 @@ to ensure reproducible builds on CI.
 
 ### GitHub Actions workflows
 
-TODO: describe the workflows available.
+[CI](.github/workflows/ci.yml) runs on pull requests targeting 8.0 and on feature branch pushes.
+The [reusable build](.github/workflows/build.yml) compiles once, then runs database tests,
+checks and documentation in parallel. Regular jobs use the [shared runner properties](https://github.com/hibernate/.github/blob/main/README.md#ci-runner-selection)
+and the [shared CI credentials action](https://github.com/hibernate/.github/tree/main/actions/load-ci-credentials).
+Oracle Test Pilot uses its dedicated runners. Formatting and the PostgreSQL Persistence TCK
+have separate checks. Java 25 is the default and Java 17 is the baseline for compilation and tests.
+Use the labels `tidb`, `informix`, `jdk-21`, or `jdk-28` to request extra environments
+on a PR. The `jdk` label selects both additional JDKs.
 
-### Jenkins main pipeline
+The dispatcher on the default branch queues [Nightly](.github/workflows/nightly.yml)
+and [classification validation](.github/workflows/classification-validation.yml) on 8.0.
+Nightly runs Informix, JDK 21 and JDK 28 on GitHub-hosted runners and requests a reproducibility check.
+Sunday through Friday the build skips tips older than 24 hours. Saturday and manual runs
+default to an unconditional build.
 
-https://ci.hibernate.org/job/hibernate-orm-pipeline/
+### Jenkins pipeline
 
-This job takes care of testing additional DBs for:
-
-* Primary branch builds
-* Pull request builds
-
-It is generally triggered on push,
-but can also be triggered manually,
-which is particularly useful to test more environments on a pull request.
-
-See [Jenkinsfile](Jenkinsfile) for the job definition. 
+The [Jenkinsfile](Jenkinsfile) covers s390x and the label-triggered CockroachDB, HANA Cloud,
+and Sybase jConnect jobs. The regular Sybase job on GitHub Actions uses the branch's jTDS profile.
 
 ### Release pipeline
 
@@ -207,7 +210,7 @@ In any case:
 Once the release series (e.g. 7.3) is branched out and goes into maintenance mode make sure to:
 * Enable automated releases (for that branch)
   - Update [Jenkinsfile](ci/release/Jenkinsfile) and switch `RELEASE_ON_SCHEDULE` to `true`
-* Remove the nightly Jenkins job from that branch ([nightly.Jenkinsfile](nightly.Jenkinsfile))
+* Keep the branch-local nightly workflow in sync with the dispatcher on the default branch.
 * Update GitHub workflows:
   - For [ci.yml](.github/workflows/ci.yml)
     + remove the branch push triggers (`on.pushbranches`)
@@ -223,5 +226,4 @@ Once the release series (e.g. 7.3) is branched out and goes into maintenance mod
   ```
   - In this example above, replace `{HIBERNATE_SEARCH_VERSION}` and `{HIBERNATE_ORM_VERSION}` with actual release series, e.g. `8.3`/`7.3` 
 * Update main build [Jenkinsfile](Jenkinsfile) (for the branch)
-  - Enable JDK testing in the build by removing the conditions under `Don't build environments for newer JDKs`
   - Stop running this build for pushes to the branch

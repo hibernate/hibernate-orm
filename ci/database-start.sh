@@ -40,6 +40,8 @@ elif [ "$RDBMS" == 'cockroachdb' ]; then
   bash $DIR/../db.sh cockroachdb
 elif [ "$RDBMS" == 'hana' ]; then
   bash $DIR/../db.sh hana
+elif [ "$RDBMS" == 'tidb' ]; then
+  bash "$DIR/../db.sh" tidb
 elif [ "$RDBMS" == 'informix' ]; then
   bash $DIR/../db.sh informix
 fi

@@ -37,3 +37,8 @@ tasks.withType(JavaCompile).configureEach {
     //  impl generation.
     options.compilerArgs = [ ]
 }
+
+// The tests in this module don't use the database selected with -Pdb
+tasks.named( "ciDatabaseCheck" ) {
+	setDependsOn( [] )
+}

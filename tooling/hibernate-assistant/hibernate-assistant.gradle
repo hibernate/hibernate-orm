@@ -11,3 +11,8 @@ dependencies {
     testImplementation project( ':hibernate-testing' )
     testImplementation libs.jackson
 }
+
+// The tests in this module don't use the database selected with -Pdb
+tasks.named( "ciDatabaseCheck" ) {
+	setDependsOn( [] )
+}

@@ -1,4 +1,4 @@
-# Queue each branch's own nightly workflow from the default branch.
+# Queue nightly workflows for maintained branches from the default branch.
 name: Nightly Dispatch
 
 on:
@@ -11,7 +11,7 @@ permissions: {}
 
 jobs:
   dispatch:
-    name: Queue nightly for ${{ matrix.branch }}
+    name: Queue ${{ matrix.workflow }} for ${{ matrix.branch }}
     if: github.repository == 'hibernate/hibernate-orm' && github.ref_name == github.event.repository.default_branch
     runs-on: ubuntu-slim
     timeout-minutes: 10
@@ -21,15 +21,27 @@ jobs:
       fail-fast: false
       matrix:
         branch: [ 'main', '8.0', '7.4', '7.2', '7.1', '6.6' ]
+        workflow: [ nightly.yml ]
+        # Classification tooling is available on main and 8.0.
+        include:
+          - branch: main
+            workflow: classification-validation.yml
+          - branch: '8.0'
+            workflow: classification-validation.yml
     steps:
       - name: Queue branch workflow
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
+          WORKFLOW: ${{ matrix.workflow }}
           BRANCH: ${{ matrix.branch }}
           # Exercise idle branches on Saturdays and on manual dispatch.
           MAX_AGE_HOURS: ${{ github.event.schedule == '25 3 * * 0-5' && 24 || 0 }}
         run: |
-          run_url=$(gh workflow run nightly.yml --repo "$REPOSITORY" --ref "$BRANCH" -f "max-commit-age-hours=$MAX_AGE_HOURS")
-          history="$GITHUB_SERVER_URL/$REPOSITORY/actions/workflows/nightly.yml?query=branch%3A$BRANCH"
-          echo "Queued [Nightly for $BRANCH](${run_url:-$history})." >> "$GITHUB_STEP_SUMMARY"
+          args=(--repo "$REPOSITORY" --ref "$BRANCH")
+          if [[ "$WORKFLOW" == nightly.yml ]]; then
+            args+=(-f "max-commit-age-hours=$MAX_AGE_HOURS")
+          fi
+          run_url=$(gh workflow run "$WORKFLOW" "${args[@]}")
+          history="$GITHUB_SERVER_URL/$REPOSITORY/actions/workflows/$WORKFLOW?query=branch%3A$BRANCH"
+          echo "Queued [$WORKFLOW for $BRANCH](${run_url:-$history})." >> "$GITHUB_STEP_SUMMARY"

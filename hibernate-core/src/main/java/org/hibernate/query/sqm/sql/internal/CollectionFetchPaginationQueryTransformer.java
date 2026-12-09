@@ -538,11 +538,11 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 				&& primaryRoot.getPrimaryTableReference() instanceof NamedTableReference primaryTableReference ) {
 			final String primaryAlias = primaryTableReference.getIdentificationVariable();
 			final var movedJoins = collectMovedJoins( primaryRoot );
-			if ( profileCollectionFetches != null ) {
-				for ( var root : roots ) {
-					if ( root != primaryRoot ) {
-						collectMovedPluralFetches( root, movedJoins );
-					}
+			// The collections fetched for the other roots are also joined outside
+			// the derived table, so that they don't multiply the rows it limits
+			for ( var root : roots ) {
+				if ( root != primaryRoot ) {
+					collectMovedPluralFetches( root, movedJoins );
 				}
 			}
 			// Aliases that will still be directly reachable from the outer query after

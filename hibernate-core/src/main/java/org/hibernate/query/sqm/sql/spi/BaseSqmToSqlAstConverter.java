@@ -711,14 +711,12 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 	 * Values computed from several rows, by an aggregate or window function, are
 	 * computed in the derived table, so that the rows which fetched collections
 	 * add do not change them. This requires a database which can number the rows
-	 * of a query, and a query in which just one root has fetched collections,
-	 * since only the collections of that root are joined outside the derived table.
+	 * of a query.
 	 */
 	public static boolean numbersRowsInDerivedTable(
 			@Nonnull SqmSelectStatement<?> selectStatement,
 			@Nonnull SessionFactoryImplementor factory) {
-		return canNumberQueryRows( factory )
-			&& !selectStatement.getQueryPart().getFirstQuerySpec().fetchesCollectionsOfSeveralRoots();
+		return canNumberQueryRows( factory );
 	}
 
 	/**
@@ -2495,10 +2493,6 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 			// (PostgreSQL/MySQL/etc. wrap the inner with row_number+count).
 			// Dialects with neither (HSQLDB) bail back to the in-memory
 			// fallback rather than emit unsupported SQL.
-			return false;
-		}
-		else if ( ( (SqmQuerySpec<?>) sqmQueryPart ).fetchesCollectionsOfSeveralRoots() ) {
-			// Only the collections of one root are fetched outside the derived table
 			return false;
 		}
 		else if ( ordersByPluralFetchBeforeOwner( (SqmQuerySpec<?>) sqmQueryPart ) ) {

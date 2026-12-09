@@ -603,8 +603,6 @@ public interface SelectionQuery<R> extends TypedQuery<R>, Query<R> {
 	 * <ol>
 	 * <li>Every item in the {@code from} clause is an entity, and not a
 	 *     subquery, CTE, or set-returning function.
-	 * <li>Collections are fetched for at most one item of the {@code from}
-	 *     clause, and for whatever is joined to it.
 	 * <li>The {@code order by} criteria do not refer to an element of a
 	 *     fetched collection, nor to anything joined via such an element.
 	 * <li>If the query uses {@code union}, {@code intersect}, or

@@ -15,7 +15,6 @@ import org.hibernate.query.spi.DomainQueryExecutionContext;
 import org.hibernate.query.spi.Limit;
 import org.hibernate.query.spi.QueryOptions;
 import org.hibernate.query.spi.SelectQueryPlan;
-import org.hibernate.query.sqm.tree.spi.SqmCopyContext;
 import org.hibernate.query.sqm.tree.spi.domain.SqmPath;
 import org.hibernate.query.sqm.tree.spi.domain.SqmPathWrapper;
 import org.hibernate.query.sqm.tree.spi.domain.SqmPluralValuedSimplePath;
@@ -23,7 +22,6 @@ import org.hibernate.query.sqm.tree.spi.expression.SqmAliasedNodeRef;
 import org.hibernate.query.sqm.tree.spi.expression.SqmExpression;
 import org.hibernate.query.sqm.tree.spi.expression.SqmLiteral;
 import org.hibernate.query.sqm.tree.spi.expression.SqmParameter;
-import org.hibernate.query.sqm.tree.spi.from.SqmAttributeJoin;
 import org.hibernate.query.sqm.tree.spi.from.SqmFrom;
 import org.hibernate.query.sqm.tree.spi.select.SqmSelectStatement;
 import org.hibernate.query.sqm.tree.spi.select.SqmSelectableNode;
@@ -330,24 +328,7 @@ public class AggregatedSelectQueryPlanImpl<R> implements SelectQueryPlan<R> {
 	private synchronized SelectQueryPlan<Long> countQueryPlan(int index) {
 		var plan = countQueryPlans[index];
 		if ( plan == null ) {
-			final SqmSelectStatement<Long> countStatement;
-			if ( explicitCollectionFetches ) {
-				// Keep the qualification of inner fetch joins, but count each root
-				// once regardless of how many collection rows those joins produce.
-				final var copy = aggregatedStatements[index].copy( SqmCopyContext.noParamCopyContext() );
-				copy.getQuerySpec().setDistinct( false );
-				for ( var root : copy.getQuerySpec().getFromClause().getRoots() ) {
-					clearFetches( root );
-				}
-				countStatement = copy.createCountQuery();
-				final var spec = countStatement.getQuerySpec();
-				spec.getSelectClause().setSelection( countStatement.nodeBuilder().countDistinct(
-						spec.getFromClause().getRoots().get( 0 )
-				) );
-			}
-			else {
-				countStatement = aggregatedStatements[index].createCountQuery();
-			}
+			final var countStatement = aggregatedStatements[index].createCountQuery();
 			plan = new ConcreteSqmSelectQueryPlan<>(
 					countStatement,
 					countStatement.toHqlString(),
@@ -359,18 +340,6 @@ public class AggregatedSelectQueryPlanImpl<R> implements SelectQueryPlan<R> {
 			countQueryPlans[index] = plan;
 		}
 		return plan;
-	}
-
-	private static void clearFetches(SqmFrom<?, ?> from) {
-		for ( var join : from.getSqmJoins() ) {
-			if ( join instanceof SqmAttributeJoin<?, ?> attributeJoin ) {
-				attributeJoin.clearFetched();
-			}
-			clearFetches( join );
-		}
-		for ( var treat : from.getSqmTreats() ) {
-			clearFetches( treat );
-		}
 	}
 
 	/**

@@ -4,13 +4,15 @@
 == Metadata
 
 Date:: 2026-12-08
-Status:: Consolidation proposal and supporting investigation; preferred landing sequence recorded.
+Updated:: 2026-12-09
+Status:: Consolidation proposal; the two requested PR 14255 corrections are verified at the revision below.
 Specification approval:: No working specification approved.
 Implementation approval:: Not requested; this document does not authorize implementation or merging.
 Issues:: HHH-21270 and HHH-20913 (PR 13498); HHH-20835, HHH-21162, and HHH-21359 (PR 14255).
 Aggregate PR:: https://github.com/hibernate/hibernate-orm/pull/13498[PR 13498].
 LOB prerequisite:: https://github.com/hibernate/hibernate-orm/pull/14255[PR 14255].
-Evidence revisions:: PR 13498 at `875f8b27ab94a54fe5b59677db19867019825ef1`; PR 14255 at `0be767991fd1e69725f901490d429151bfb80c9e`.
+Transport evidence revisions:: PR 13498 at `875f8b27ab94a54fe5b59677db19867019825ef1`; PR 14255 at `0be767991fd1e69725f901490d429151bfb80c9e`.
+Verified PR 14255 revision:: `eac668da74a09e1d55c09ab97d7037bb629fce90` (2026-12-09).
 
 == Goals and scope
 
@@ -29,24 +31,125 @@ The investigation used the PRs, source, and bounded JDBC experiments. Fresh Jira
 fields, comments, attachments, and linked issues were unavailable through Atlassian
 MCP. Obtain that evidence before work that depends on additional issue contents.
 
-== Prerequisites in PR 14255
+== Prerequisite corrections in PR 14255
 
-The review of the recorded 14255 revision requested two corrections before landing:
+The original review at `0be767991fd` requested conservative character-set handling
+and cleanup of unregistered temporary LOBs when population fails. Both corrections
+are now verified at `eac668da74a`, as recorded below. Preserve them when landing
+14255 and rebasing 13498; the JSON path should inherit the corrected common binder.
 
-* Account for the actual Oracle database/national character sets, or use safe
-  conservative fallbacks. CLOB accounting assumes AL32UTF8 and NCLOB accounting
-  assumes AL16UTF16; Oracle's supported UTF8/CESU-8 configurations can exceed the
-  non-direct bind limit while passing those checks. The encoding mismatch was
-  verified; an Oracle UTF8 SQL failure was not reproduced.
-* Register a newly allocated temporary LOB before populating it, or free it when
-  population fails. The existing create-populate-register ordering leaves an
-  unowned locator if `setBytes()` or `setString()` throws. A failure-injection
-  probe against the BLOB binder confirmed the missed cleanup. Apply the ownership
-  correction to BLOB, CLOB, and NCLOB helpers.
+The JSON payload itself is serialized UTF-8 bytes. Its byte count must not be
+replaced with CLOB/national character-count shortcuts. The remaining sequence is
+to land 14255, then rebase 13498 and implement/verify binder reuse under an approved
+working specification.
 
-These corrections belong in 14255 so the JSON path inherits the corrected common
-implementation. The JSON payload itself is serialized UTF-8 bytes; its byte count
-must not be replaced with CLOB/national character-count shortcuts.
+== Verification of the PR 14255 corrections
+
+Verified on 2026-12-09 at `eac668da74a09e1d55c09ab97d7037bb629fce90`.
+Both reported defects are corrected at that revision within the verification scope
+below. This removes the two identified correctness prerequisites for landing
+14255; it is not approval to merge that PR or an assertion that every Oracle
+configuration has been tested.
+
+=== Character-set correction
+
+The CLOB size helper now counts each surrogate as three bytes, conservatively
+covering Oracle UTF8/CESU-8 as well as AL32UTF8. The NCLOB String/Reader threshold
+is now `32767 / 3`, or 10922 Java UTF-16 code units, which is safe for UTF8/CESU-8
+and AL16UTF16. The updated PR also adjusts its supplementary-character regression
+expectations to the conservative count.
+
+An independent probe against the compiled updated PR classes compared CLOB
+classification with Java's CESU-8 encoder for 676 mixed-Unicode strings. All matched.
+The original 6000-supplementary-character CLOB and 12000-U+20AC-character NCLOB
+reproducers now select `setClob()`/`setNClob()`. Indexed prepared-statement and named
+callable-statement probes passed, including the NCLOB boundary at 10922/10923 chars.
+
+The conservative threshold has a cost: NCLOB values above 10922 chars can use the
+LOB path even on AL16UTF16 when their actual encoded bytes would fit below 32767.
+Similarly, supplementary CLOB data may be promoted earlier on AL32UTF8. This is a
+safe fallback when the character set is unknown. Direct-column context retains
+its existing optimization. JSON still uses the actual serialized UTF-8 byte count.
+
+No Oracle server configured with UTF8/CESU-8 was available. The character-set
+verification combines independent encoding/binder-selection probes with the PR's
+unit tests; server integration ran on AL32UTF8/AL16UTF16.
+
+=== Temporary LOB ownership correction
+
+All three creation helpers now catch SQLException and RuntimeException from
+population, call `free()` on the unregistered locator, preserve the original
+exception, and attach a cleanup exception as suppressed. After successful
+population, the locator is registered as before.
+
+A bounded failure-injection probe exercised the actual compiled BLOB, CLOB, and
+NCLOB helpers with the real `ResourceRegistryStandardImpl`. JDBC/session proxies
+were used only to inject failures and observe ownership. Seven cases per type
+covered successful population and registry release, SQL/runtime population failures,
+and successful/SQL/runtime cleanup after those failures. Additional actual binder
+checks confirmed that a statement-binding failure after successful population
+leaves the locator registered and releasable. Original exception identity and
+suppressed cleanup exception identity were checked. All cases passed.
+
+The complete local probe passed 800 assertions, including the encoding checks.
+These are diagnostic assertions, not 800 ORM integration tests. Its fault-injection
+cases are local evidence and were not added as maintained tests to PR 14255.
+
+=== Regression results and evidence
+
+[cols="3,1,1,1"]
+|===
+|Run |Discovered |Skipped |Failures/errors
+|H2 focused charset/proxy/parameter-context tests |17 |0 |0
+|Oracle focused LOB/charset/proxy/parameter-context tests |56 |4 |0
+|===
+
+All 52 executed Oracle tests passed: 16 UpsertLongBlobTest, 23 UpsertLongClobTest,
+3 OracleClobJdbcTypeTest, 1 SerializableNClobProxyTest, and 9 ParameterContextTest.
+The four ParameterContextNativeMarkerTest cases were skipped by their existing
+dialect-feature requirement on Oracle; all four executed successfully on H2.
+The Oracle LOB classes cover the PR's direct mutations, upserts, secondary-table
+updates, and HQL mutation paths.
+
+Environment: Temurin JDK 25; Gradle wrapper 9.9.3; Oracle Free 26ai server
+`23.26.1.0.0`, Thin ojdbc17 `23.26.4.0.0`, AL32UTF8/AL16UTF16. Runs used offline
+cached dependencies in a temporary detached checkout of the verified revision.
+No production or repository test source was modified.
+
+Commands:
+
+[source,shell]
+----
+./gradlew :hibernate-core:test \
+  --tests org.hibernate.orm.test.dialect.OracleClobJdbcTypeTest \
+  --tests org.hibernate.orm.test.engine.jdbc.proxy.SerializableNClobProxyTest \
+  --tests 'org.hibernate.orm.test.type.descriptor.ParameterContext*Test' \
+  --offline
+
+./gradlew :hibernate-core:test \
+  --tests org.hibernate.orm.test.stateless.UpsertLongBlobTest \
+  --tests org.hibernate.orm.test.stateless.UpsertLongClobTest \
+  --tests org.hibernate.orm.test.dialect.OracleClobJdbcTypeTest \
+  --tests org.hibernate.orm.test.engine.jdbc.proxy.SerializableNClobProxyTest \
+  --tests 'org.hibernate.orm.test.type.descriptor.ParameterContext*Test' \
+  -Pdb=oracle -Ptest.threads=1 --offline
+----
+
+Local evidence: `/tmp/pr14255-eac668-focused-h2.log`,
+`/tmp/pr14255-eac668-focused-oracle.log`, XML snapshots under
+`/tmp/pr14255-eac668-results/{h2,oracle}`, and
+`/tmp/pr14255-eac668-probe.log`. Probe source:
+`/tmp/Pr14255FixVerification.java`, SHA-256
+`ff2c49562fd3a4b24e111820558d42f5592e03fde8c74fa1ae077b1dbb154d00`.
+The probe was executed against the updated checkout's compiled core classes.
+
+The original BLOB transport measurements below remain historical evidence at their
+recorded revisions. They were not rerun: the successful BLOB allocation/write/bind
+path is unchanged by the population-failure cleanup fix. No claim is made of a
+fresh transport benchmark, Oracle 21c run, or combined 13498/14255 ORM verification.
+Both remote PR heads were rechecked after testing; 14255 remained at the verified
+revision and 13498 remained at `7cf0c496241997d01e74fafd94dd094d1ef7b93e` before this
+document update.
 
 == Consolidation opportunities with PR 13498
 
@@ -317,20 +420,19 @@ It is not an incidental change to make while consolidating the binders.
   database settings, container settings, or repository production/test sources
   were changed.
 
-These checks do not exercise a combined Hibernate action queue, native OSON,
-callable statements, Oracle 21c, older drivers, connection pools, application
-continuity, or nondefault character sets. They do not supersede the population-failure
-ownership finding: if population throws before LOCATOR registration, the
-caller has no registered handle to free. That ownership defect still needs fixing.
+These transport checks did not exercise a combined Hibernate action queue, native
+OSON, callable statements, Oracle 21c, older drivers, connection pools, application
+continuity, or nondefault character sets. The subsequent verification section above
+records the population-failure correction in updated 14255 and focused ORM LOB tests;
+it does not extend this original transport comparison to those other environments.
 
 === Landing and binder reuse plan
 
 The intended landing and consolidation sequence is:
 
-. Address the requested fixes in 14255 before landing it: correct character-set
-  handling for the supported configurations described in the prerequisites above,
-  and establish temporary LOB ownership before population can fail. Verify those corrections
-  in 14255 rather than duplicating fixes in the JSON path.
+. Preserve the character-set and population-failure corrections verified at
+  `eac668da74a` when landing 14255. Recheck them if later revisions change those paths;
+  do not duplicate those fixes in the JSON path.
 . Land 14255 first, making its Oracle BLOB binder and parameter-context support
   available on the destination branch.
 . Rebase 13498 onto that destination branch after 14255 lands.
@@ -358,8 +460,8 @@ The plan carries an explicit retention cost: delegation would change
 LOBs. For many batches in a long transaction, LOCATOR retains more handles until
 registry cleanup. The comparison does not justify silently changing that lifecycle.
 Carry that retention tradeoff explicitly into the working specification and its
-approval. Fix population-failure ownership in 14255 first, and verify the actual
-context-forwarding/registry integration after rebasing 13498.
+approval. Preserve the verified population-failure correction from 14255, and verify
+the actual context-forwarding/registry integration after rebasing 13498.
 
 The remaining acceptance work is combined Hibernate regression coverage, including
 nested aggregates, secondary tables, native markers, native JSON/OSON fallback,
@@ -406,7 +508,9 @@ above are measurements, not values taken from those documents.
 
 == Working ledger and remaining decisions
 
-* Source review and strategy comparison are complete for the evidence revisions.
+* Source review and strategy comparison are complete for the transport evidence
+  revisions. The two reported corrections in 14255 were subsequently verified at
+  `eac668da74a` with focused H2/Oracle regressions and bounded fault injection.
 * The local Oracle comparison completed 47 measured batch runs, payload readback,
   JSON comparison controls, expected execution-failure cleanup, and deferred-free
   observations. All succeeded; all diagnostic tables were removed.
@@ -415,6 +519,7 @@ above are measurements, not values taken from those documents.
   experimental evidence or executable behavior.
 * Remaining decisions include explicit acceptance of transaction-level temporary
   LOB retention and any need for a separately designed earlier-release lifecycle.
-* Remaining work is to verify the requested 14255 corrections, land that PR, rebase
+* Remaining work is to land 14255 with the verified corrections intact, rebase
   13498, prepare and approve the working specification, and implement/verify binder
-  reuse against the conditions and regression coverage above.
+  reuse against the conditions and regression coverage above. Combined ORM coverage
+  on Oracle 21c and a newer environment remains necessary after consolidation.

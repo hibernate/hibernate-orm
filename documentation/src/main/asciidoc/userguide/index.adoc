@@ -79,6 +79,8 @@ include::appendices/SettingsReference.adoc[]
 
 include::appendices/Monitoring.adoc[]
 
+include::appendices/TemporalPreservation.adoc[]
+
 include::appendices/LegacyBasicTypeResolution.adoc[]
 
 include::appendices/Legacy_Native_Queries.adoc[]

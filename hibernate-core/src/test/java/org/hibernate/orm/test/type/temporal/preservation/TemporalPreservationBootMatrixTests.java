@@ -22,10 +22,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /// Holds the published support manifest to what actually boots.
 ///
-/// The manifest, `temporal-preservation-support.csv`, is included verbatim in
-/// the User Guide. For the database and JDBC driver of the current test
-/// profile, the cells booted here must be exactly the rows the manifest
-/// publishes for the Dialect. A Dialect absent from the manifest must have
+/// There is one manifest for each supported Dialect, named
+/// `temporal-preservation-support-{Dialect}.csv`, and each is included
+/// verbatim in the User Guide. For the database and JDBC driver of the
+/// current test profile, the cells booted here must be exactly the rows of
+/// the manifest for the Dialect. A Dialect without a manifest must have
 /// every Java Time class rejected, so that nothing is supported without
 /// being published, and nothing is published without being supported.
 ///
@@ -35,7 +36,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 ///
 /// @author Steve Ebersole
 class TemporalPreservationBootMatrixTests {
-	private static final String MANIFEST = "temporal-preservation-support.csv";
+	private static final String MANIFEST_PREFIX = "temporal-preservation-support-";
 
 	@Test
 	void manifestMatchesWhatBoots() throws IOException {
@@ -49,11 +50,11 @@ class TemporalPreservationBootMatrixTests {
 		final List<String> published = manifestRows( dialect );
 		if ( published.isEmpty() ) {
 			assertThat( cells )
-					.as( "%s is not in the manifest, so nothing may be supported", dialect )
+					.as( "%s has no manifest, so nothing may be supported", dialect )
 					.allSatisfy( cell -> assertThat( cell.outcome() ).isEqualTo( "REJECTED" ) );
 		}
 		else {
-			assertThat( cells.stream().map( Cell::toCsv ) )
+			assertThat( cells.stream().map( Cell::toManifestCsv ) )
 					.as( "manifest rows for %s", dialect )
 					.containsExactlyElementsOf( published );
 		}
@@ -124,11 +125,14 @@ class TemporalPreservationBootMatrixTests {
 	}
 
 	private static List<String> manifestRows(String dialect) throws IOException {
-		try ( InputStream stream = TemporalPreservationBootMatrixTests.class.getResourceAsStream( MANIFEST ) ) {
-			assertThat( stream ).as( MANIFEST ).isNotNull();
+		final String manifest = MANIFEST_PREFIX + dialect + ".csv";
+		try ( InputStream stream = TemporalPreservationBootMatrixTests.class.getResourceAsStream( manifest ) ) {
+			if ( stream == null ) {
+				return List.of();
+			}
 			final List<String> lines = new String( stream.readAllBytes(), StandardCharsets.UTF_8 ).lines().toList();
-			assertThat( lines.get( 0 ) ).isEqualTo( TemporalPreservationBootMatrix.CSV_HEADER );
-			return lines.stream().filter( line -> line.startsWith( dialect + "," ) ).toList();
+			assertThat( lines.get( 0 ) ).as( manifest ).isEqualTo( TemporalPreservationBootMatrix.MANIFEST_HEADER );
+			return lines.subList( 1, lines.size() );
 		}
 	}
 

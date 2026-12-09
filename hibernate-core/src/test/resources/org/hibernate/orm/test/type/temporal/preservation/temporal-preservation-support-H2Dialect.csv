@@ -1,0 +1,20 @@
+Java class,JDBC type,Column type,Preserved parts,Instant basis,Minimum,Maximum,Outcome
+LocalDate,LocalDateJdbcType,date,DATE,,0001-01-01,9999-12-31,QUALIFIED
+LocalTime,LocalTimeJdbcType,time(0),TIME,,,,QUALIFIED
+LocalDateTime,LocalDateTimeJdbcType,timestamp(6),DATE+TIME,,0001-01-01T00:00,9999-12-31T23:59:59.999999999,QUALIFIED
+Instant,TimestampUtcAsInstantJdbcType,timestamp(6) with time zone,INSTANT,NATIVE,0001-01-01T00:00:00Z,9999-12-31T23:59:59.999999999Z,QUALIFIED
+OffsetTime,OffsetTimeJdbcType,time(0) with time zone,TIME+OFFSET,,,,QUALIFIED
+OffsetDateTime,OffsetDateTimeJdbcType,timestamp(6) with time zone,INSTANT+OFFSET,NATIVE,0001-01-01T00:00:00Z,9999-12-31T23:59:59.999999999Z,QUALIFIED
+ZonedDateTime,TimestampUtcAsInstantJdbcType + VarcharJdbcType,timestamp(6) with time zone + varchar(255),INSTANT+OFFSET+ZONE_ID,NATIVE,0001-01-01T00:00:00Z,9999-12-31T23:59:59.999999999Z,QUALIFIED
+OffsetTime (INLINE),OffsetTimeJdbcType,time(0) with time zone,TIME+OFFSET,,,,QUALIFIED
+OffsetDateTime (INLINE),OffsetDateTimeJdbcType,timestamp(6) with time zone,INSTANT+OFFSET,NATIVE,0001-01-01T00:00:00Z,9999-12-31T23:59:59.999999999Z,QUALIFIED
+ZonedDateTime (INLINE),OffsetDateTimeJdbcType,timestamp(6) with time zone,,,,,REJECTED
+OffsetTime (COLUMN),OffsetTimeJdbcType + IntegerJdbcType,time(0) with time zone + integer,TIME+OFFSET,,,,QUALIFIED
+OffsetDateTime (COLUMN),TimestampUtcAsInstantJdbcType + IntegerJdbcType,timestamp(6) with time zone + integer,INSTANT+OFFSET,NATIVE,0001-01-01T00:00:00Z,9999-12-31T23:59:59.999999999Z,QUALIFIED
+ZonedDateTime (COLUMN),TimestampUtcAsInstantJdbcType + VarcharJdbcType,timestamp(6) with time zone + varchar(255),INSTANT+OFFSET+ZONE_ID,NATIVE,0001-01-01T00:00:00Z,9999-12-31T23:59:59.999999999Z,QUALIFIED
+OffsetTime (NORMALIZED),OffsetTimeJdbcType,time(0) with time zone,TIME,,,,QUALIFIED
+OffsetDateTime (NORMALIZED),OffsetDateTimeJdbcType,timestamp(6) with time zone,INSTANT,NATIVE,0001-01-01T00:00:00Z,9999-12-31T23:59:59.999999999Z,QUALIFIED
+ZonedDateTime (NORMALIZED),OffsetDateTimeJdbcType,timestamp(6) with time zone,INSTANT,NATIVE,0001-01-01T00:00:00Z,9999-12-31T23:59:59.999999999Z,QUALIFIED
+OffsetTime (ADJUSTED),OffsetTimeJdbcType,time(0) with time zone,TIME,,,,QUALIFIED
+OffsetDateTime (ADJUSTED),OffsetDateTimeJdbcType,timestamp(6) with time zone,INSTANT,NATIVE,0001-01-01T00:00:00Z,9999-12-31T23:59:59.999999999Z,QUALIFIED
+ZonedDateTime (ADJUSTED),OffsetDateTimeJdbcType,timestamp(6) with time zone,INSTANT,NATIVE,0001-01-01T00:00:00Z,9999-12-31T23:59:59.999999999Z,QUALIFIED

@@ -1,0 +1,20 @@
+Java class,JDBC type,Column type,Preserved parts,Instant basis,Minimum,Maximum,Outcome
+LocalDate,LocalDateJdbcType,date,DATE,,1000-01-01,9999-12-31,QUALIFIED
+LocalTime,LocalTimeJdbcType,time(0),TIME,,,,QUALIFIED
+LocalDateTime,LocalDateTimeJdbcType,datetime(6),DATE+TIME,,1000-01-01T00:00,9999-12-31T23:59:59.999999999,QUALIFIED
+Instant,TimestampUtcAsJdbcTimestampJdbcType,datetime(6),INSTANT,UTC_CONVENTION,1583-01-01T00:00:00Z,9999-12-31T23:59:59.999999999Z,QUALIFIED
+OffsetTime,TimeUtcAsLocalTimeJdbcType + IntegerJdbcType,time(0) + integer,TIME+OFFSET,,,,QUALIFIED
+OffsetDateTime,TimestampUtcAsJdbcTimestampJdbcType + IntegerJdbcType,datetime(6) + integer,INSTANT+OFFSET,UTC_CONVENTION,1583-01-01T00:00:00Z,9999-12-31T23:59:59.999999999Z,QUALIFIED
+ZonedDateTime,TimestampUtcAsJdbcTimestampJdbcType + VarcharJdbcType,datetime(6) + varchar(255),INSTANT+OFFSET+ZONE_ID,UTC_CONVENTION,1583-01-01T00:00:00Z,9999-12-31T23:59:59.999999999Z,QUALIFIED
+OffsetTime (INLINE),TimeUtcAsLocalTimeJdbcType,time(0),,,,,REJECTED
+OffsetDateTime (INLINE),TimestampUtcAsJdbcTimestampJdbcType,datetime(6),,,,,REJECTED
+ZonedDateTime (INLINE),TimestampUtcAsJdbcTimestampJdbcType,datetime(6),,,,,REJECTED
+OffsetTime (COLUMN),TimeUtcAsLocalTimeJdbcType + IntegerJdbcType,time(0) + integer,TIME+OFFSET,,,,QUALIFIED
+OffsetDateTime (COLUMN),TimestampUtcAsJdbcTimestampJdbcType + IntegerJdbcType,datetime(6) + integer,INSTANT+OFFSET,UTC_CONVENTION,1583-01-01T00:00:00Z,9999-12-31T23:59:59.999999999Z,QUALIFIED
+ZonedDateTime (COLUMN),TimestampUtcAsJdbcTimestampJdbcType + VarcharJdbcType,datetime(6) + varchar(255),INSTANT+OFFSET+ZONE_ID,UTC_CONVENTION,1583-01-01T00:00:00Z,9999-12-31T23:59:59.999999999Z,QUALIFIED
+OffsetTime (NORMALIZED),TimeUtcAsLocalTimeJdbcType,time(0),TIME,,,,QUALIFIED
+OffsetDateTime (NORMALIZED),TimestampUtcAsJdbcTimestampJdbcType,datetime(6),INSTANT,UTC_CONVENTION,1583-01-01T00:00:00Z,9999-12-31T23:59:59.999999999Z,QUALIFIED
+ZonedDateTime (NORMALIZED),TimestampUtcAsJdbcTimestampJdbcType,datetime(6),INSTANT,UTC_CONVENTION,1583-01-01T00:00:00Z,9999-12-31T23:59:59.999999999Z,QUALIFIED
+OffsetTime (ADJUSTED),TimeUtcAsLocalTimeJdbcType,time(0),TIME,,,,QUALIFIED
+OffsetDateTime (ADJUSTED),TimestampUtcAsJdbcTimestampJdbcType,datetime(6),INSTANT,UTC_CONVENTION,1583-01-01T00:00:00Z,9999-12-31T23:59:59.999999999Z,QUALIFIED
+ZonedDateTime (ADJUSTED),TimestampUtcAsJdbcTimestampJdbcType,datetime(6),INSTANT,UTC_CONVENTION,1583-01-01T00:00:00Z,9999-12-31T23:59:59.999999999Z,QUALIFIED

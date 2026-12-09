@@ -95,9 +95,15 @@ final class TemporalPreservationBootMatrix {
 			String minimum,
 			String maximum,
 			String outcome) {
+		/// The row recorded for this cell, which names its Dialect.
 		String toCsv() {
-			return Stream.of(
-					dialect,
+			return csv( dialect ) + "," + toManifestCsv();
+		}
+
+		/// The row published for this cell in the manifest of its Dialect,
+		/// which does not repeat the Dialect.
+		String toManifestCsv() {
+			return csv(
 					javaClass,
 					jdbcType,
 					columnType,
@@ -106,12 +112,21 @@ final class TemporalPreservationBootMatrix {
 					minimum,
 					maximum,
 					outcome
-			).map( field -> field.contains( "," ) ? '"' + field + '"' : field ).collect( Collectors.joining( "," ) );
+			);
+		}
+
+		private static String csv(String... fields) {
+			return Stream.of( fields )
+					.map( field -> field.contains( "," ) ? '"' + field + '"' : field )
+					.collect( Collectors.joining( "," ) );
 		}
 	}
 
-	static final String CSV_HEADER =
-			"Dialect,Java class,JDBC type,Column type,Preserved parts,Instant basis,Minimum,Maximum,Outcome";
+	/// The header of a manifest, which holds the rows of a single Dialect.
+	static final String MANIFEST_HEADER =
+			"Java class,JDBC type,Column type,Preserved parts,Instant basis,Minimum,Maximum,Outcome";
+
+	static final String CSV_HEADER = "Dialect," + MANIFEST_HEADER;
 
 	/// Boot each Java Time class with the given settings applied on top of
 	/// the current test profile, with nothing declared on the attribute.

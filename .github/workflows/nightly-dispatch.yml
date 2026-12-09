@@ -1,0 +1,35 @@
+# Queue each branch's own nightly workflow from the default branch.
+name: Nightly Dispatch
+
+on:
+  schedule:
+    - cron: '25 3 * * 0-5'
+    - cron: '25 3 * * 6'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  dispatch:
+    name: Queue nightly for ${{ matrix.branch }}
+    if: github.repository == 'hibernate/hibernate-orm' && github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-slim
+    timeout-minutes: 10
+    permissions:
+      actions: write
+    strategy:
+      fail-fast: false
+      matrix:
+        branch: [ 'main', '8.0', '7.4', '7.2', '7.1', '6.6' ]
+    steps:
+      - name: Queue branch workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          BRANCH: ${{ matrix.branch }}
+          # Exercise idle branches on Saturdays and on manual dispatch.
+          MAX_AGE_HOURS: ${{ github.event.schedule == '25 3 * * 0-5' && 24 || 0 }}
+        run: |
+          run_url=$(gh workflow run nightly.yml --repo "$REPOSITORY" --ref "$BRANCH" -f "max-commit-age-hours=$MAX_AGE_HOURS")
+          history="$GITHUB_SERVER_URL/$REPOSITORY/actions/workflows/nightly.yml?query=branch%3A$BRANCH"
+          echo "Queued [Nightly for $BRANCH](${run_url:-$history})." >> "$GITHUB_STEP_SUMMARY"

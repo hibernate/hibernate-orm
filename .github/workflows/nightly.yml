@@ -1,15 +1,13 @@
 # See MAINTAINERS.md for details about all available CI jobs.
 #
 # Nightly CI: runs additional environments that are too expensive for every push/PR,
-# plus a reproducible build check across maintained branches.
+# plus a reproducible build check for the selected branch.
 # Uses the same reusable workflow as ci.yml for the build + test pattern.
 
 name: Nightly
+run-name: Nightly (${{ github.ref_name }})
 
 on:
-  schedule:
-    - cron: '25 3 * * 0-5'
-    - cron: '25 3 * * 6'
   workflow_dispatch:
     inputs:
       max-commit-age-hours:
@@ -21,25 +19,18 @@ permissions: { }
 
 jobs:
   reproducible-build-check:
-    if: github.repository == 'hibernate/hibernate-orm' || github.event_name != 'schedule'
-    strategy:
-      fail-fast: false
-      matrix:
-        branch: [ 'main', '8.0', '7.4', '7.2', '7.1', '6.6' ]
     uses: hibernate/.github/.github/workflows/reproducible-build-check.yml@main
     with:
-      branch: ${{ matrix.branch }}
+      branch: ${{ github.ref_name }}
     permissions:
       contents: read
 
   build:
-    if: github.repository == 'hibernate/hibernate-orm' || github.event_name != 'schedule'
     uses: ./.github/workflows/build.yml
     permissions:
       contents: read
     with:
-      # Exercise idle branches on Saturdays so changes in external dependencies surface before release.
-      max-commit-age-hours: ${{ github.event.schedule == '25 3 * * 0-5' && 24 || inputs.max-commit-age-hours || 0 }}
+      max-commit-age-hours: ${{ inputs.max-commit-age-hours }}
       run-formatting-checks: false
       # --- Databases ---
       # Minimum supported versions: test with the oldest database versions

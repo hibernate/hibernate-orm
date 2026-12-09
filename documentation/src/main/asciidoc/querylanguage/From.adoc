@@ -296,6 +296,9 @@ The join may be an inner or outer join.
 * A `join fetch`, or, more explicitly, `inner join fetch`, only returns base entities with an associated entity.
 * A `left join fetch`, or—for lovers of verbosity—``left outer join fetch``, returns all the base entities, including those which have no associated joined entity.
 
+Unlike an ordinary join, a fetch join never multiplies the results of a query.
+A query has the same results with or without a `left join fetch`, and an inner `join fetch` can only remove results.
+
 [IMPORTANT]
 ====
 This is one of the most important features of Hibernate.

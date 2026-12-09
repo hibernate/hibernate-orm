@@ -1513,9 +1513,7 @@ public class SelectionQueryImpl<R>
 				return false;
 			}
 		}
-		if ( BaseSqmToSqlAstConverter.ordersByPluralFetchBeforeOwner( spec )
-				// Only the collections of one root are fetched outside the derived table
-				|| spec.fetchesCollectionsOfSeveralRoots() ) {
+		if ( BaseSqmToSqlAstConverter.ordersByPluralFetchBeforeOwner( spec ) ) {
 			return false;
 		}
 		// The transformer only rewrites when at least one root contributes a

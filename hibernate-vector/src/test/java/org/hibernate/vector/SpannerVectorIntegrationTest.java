@@ -272,24 +272,37 @@ public class SpannerVectorIntegrationTest {
 	@Test
 	public void testApproximateDistanceFunctions(SessionFactoryScope scope) {
 		final Dialect dialect = scope.getSessionFactory().getJdbcServices().getDialect();
-		if ( dialect instanceof SpannerPostgreSQLDialect ) {
-			// Cloud Spanner Emulator (1.5.57) does not support spanner.approx_*_distance ANN functions in PostgreSQL dialect yet
-			return;
-		}
+		final boolean isPostgres = dialect instanceof SpannerPostgreSQLDialect;
 
 		scope.inTransaction( em -> {
-			em.createNativeQuery(
-					"CREATE VECTOR INDEX idx_dve_cosine ON DimensionedVectorEntity(v_float) " +
-							"WHERE v_float IS NOT NULL OPTIONS (distance_type = 'COSINE')"
-			).executeUpdate();
-			em.createNativeQuery(
-					"CREATE VECTOR INDEX idx_dve_euclidean ON DimensionedVectorEntity(v_float) " +
-							"WHERE v_float IS NOT NULL OPTIONS (distance_type = 'EUCLIDEAN')"
-			).executeUpdate();
-			em.createNativeQuery(
-					"CREATE VECTOR INDEX idx_dve_dot_product ON DimensionedVectorEntity(v_float) " +
-							"WHERE v_float IS NOT NULL OPTIONS (distance_type = 'DOT_PRODUCT')"
-			).executeUpdate();
+			if ( isPostgres ) {
+				em.createNativeQuery(
+						"CREATE INDEX idx_dve_cosine ON DimensionedVectorEntity USING scann (v_float) " +
+								"WITH (distance_type = 'COSINE') WHERE v_float IS NOT NULL"
+				).executeUpdate();
+				em.createNativeQuery(
+						"CREATE INDEX idx_dve_euclidean ON DimensionedVectorEntity USING scann (v_float) " +
+								"WITH (distance_type = 'EUCLIDEAN') WHERE v_float IS NOT NULL"
+				).executeUpdate();
+				em.createNativeQuery(
+						"CREATE INDEX idx_dve_dot_product ON DimensionedVectorEntity USING scann (v_float) " +
+								"WITH (distance_type = 'DOT_PRODUCT') WHERE v_float IS NOT NULL"
+				).executeUpdate();
+			}
+			else {
+				em.createNativeQuery(
+						"CREATE VECTOR INDEX idx_dve_cosine ON DimensionedVectorEntity(v_float) " +
+								"WHERE v_float IS NOT NULL OPTIONS (distance_type = 'COSINE')"
+				).executeUpdate();
+				em.createNativeQuery(
+						"CREATE VECTOR INDEX idx_dve_euclidean ON DimensionedVectorEntity(v_float) " +
+								"WHERE v_float IS NOT NULL OPTIONS (distance_type = 'EUCLIDEAN')"
+				).executeUpdate();
+				em.createNativeQuery(
+						"CREATE VECTOR INDEX idx_dve_dot_product ON DimensionedVectorEntity(v_float) " +
+								"WHERE v_float IS NOT NULL OPTIONS (distance_type = 'DOT_PRODUCT')"
+				).executeUpdate();
+			}
 		} );
 
 		try {
@@ -373,19 +386,20 @@ public class SpannerVectorIntegrationTest {
 			} );
 		}
 		finally {
+			final String dropPrefix = isPostgres ? "DROP INDEX " : "DROP VECTOR INDEX ";
 			scope.inTransaction( em -> {
 				try {
-					em.createNativeQuery( "DROP VECTOR INDEX idx_dve_cosine" ).executeUpdate();
+					em.createNativeQuery( dropPrefix + "idx_dve_cosine" ).executeUpdate();
 				}
 				catch (Exception ignored) {
 				}
 				try {
-					em.createNativeQuery( "DROP VECTOR INDEX idx_dve_euclidean" ).executeUpdate();
+					em.createNativeQuery( dropPrefix + "idx_dve_euclidean" ).executeUpdate();
 				}
 				catch (Exception ignored) {
 				}
 				try {
-					em.createNativeQuery( "DROP VECTOR INDEX idx_dve_dot_product" ).executeUpdate();
+					em.createNativeQuery( dropPrefix + "idx_dve_dot_product" ).executeUpdate();
 				}
 				catch (Exception ignored) {
 				}

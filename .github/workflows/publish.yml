@@ -14,7 +14,7 @@ on:
         type: boolean
         default: false
       version:
-        description: On a branch named x.y, leave blank to infer the patch release version (x.y.1, x.y.2, etc.). Leave blank for snapshots.
+        description: Version (leave blank to rely on inference, available for snapshots or for patch releases x.y.1+ on some branches)
         type: string
       highlights:
         description: Optional release highlights

@@ -44,7 +44,8 @@ jobs:
     permissions:
       contents: read
     with:
-      initial-build-runs-on: "runs-on/fleet=linux-standard/env=ibm"
+      initial-build-runner-property: RUNNER_INITIAL
+      checks-runner-property: RUNNER_CHECKS
       # --- Databases ---
       # Oracle, Db2, and Sybase runs get a wider window.
       # CockroachDB is long-running; label-triggered on PRs, always in nightly.
@@ -62,45 +63,55 @@ jobs:
       # We also verify that the project compiles with JDK 17 (JDK 17 build).
       matrix-json: >-
         [
-          { "name": "h2", "rdbms": "h2" },
-          { "name": "hsqldb", "rdbms": "hsqldb" },
-          { "name": "mysql", "rdbms": "mysql" },
-          { "name": "mariadb", "rdbms": "mariadb" },
-          { "name": "postgis", "rdbms": "postgis" },
+          { "name": "h2", "rdbms": "h2",
+            "runner-property": "RUNNER_DB_H2" },
+          { "name": "hsqldb", "rdbms": "hsqldb",
+            "runner-property": "RUNNER_DB_HSQLDB" },
+          { "name": "mysql", "rdbms": "mysql",
+            "runner-property": "RUNNER_DB_MYSQL" },
+          { "name": "mariadb", "rdbms": "mariadb",
+            "runner-property": "RUNNER_DB_MARIADB" },
+          { "name": "postgis", "rdbms": "postgis",
+            "runner-property": "RUNNER_DB_POSTGRESQL" },
           { "name": "spannerpgsql", "rdbms": "spannerpgsql",
-            "runs-on": "runs-on/fleet=linux-standard/env=commonhaus" },
+            "runner-property": "RUNNER_DB_SPANNERPGSQL" },
           { "name": "spanner", "rdbms": "spanner",
-            "runs-on": "runs-on/fleet=linux-standard/env=commonhaus" },
+            "runner-property": "RUNNER_DB_SPANNER" },
           { "name": "edb", "rdbms": "edb",
-            "runs-on": "runs-on/fleet=linux-standard/env=ibm" },
+            "runner-property": "RUNNER_DB_EDB" },
           { "name": "oracle", "rdbms": "oracle", "timeout": 120,
-            "runs-on": "runs-on/fleet=linux-standard/env=ibm" },
+            "runner-property": "RUNNER_DB_ORACLE" },
           { "name": "db2", "rdbms": "db2", "timeout": 120,
-            "runs-on": "runs-on/fleet=linux-standard/env=ibm" },
+            "runner-property": "RUNNER_DB_DB2" },
           { "name": "mssql", "rdbms": "mssql",
-            "runs-on": "runs-on/fleet=linux-standard/env=ibm" },
+            "runner-property": "RUNNER_DB_MSSQL" },
           { "name": "sybase", "rdbms": "sybase",
             "timeout": 120,
-            "runs-on": "runs-on/fleet=linux-standard/env=ibm" },
+            "runner-property": "RUNNER_DB_SYBASE" },
           { "name": "JDK", "java-test-version": "17",
-            "runs-on": "runs-on/fleet=linux-standard/env=commonhaus" },
+            "runner-property": "RUNNER_JDK" },
           { "name": "JDK 17 build", "java-build-version": "17",
             "ci-task": "ciCompile", "gradle-args": "-PskipErrorProne=true",
-            "runs-on": "runs-on/fleet=linux-standard/env=commonhaus" },
+            "runner-property": "RUNNER_JDK" },
           { "name": "Persistence TCK - postgresql", "rdbms": "postgresql",
             "build-script": "ci/build-tck-github.sh",
-            "runs-on": "runs-on/fleet=linux-standard/env=ibm" },
+            "runner-property": "RUNNER_TCK" },
           { "name": "Data TCK - h2", "rdbms": "h2",
             "build-script": "ci/build-data-tck-github.sh",
-            "runs-on": "runs-on/fleet=linux-standard/env=ibm" },
+            "runner-property": "RUNNER_TCK" },
           { "name": "Data TCK - postgresql", "rdbms": "postgresql",
             "build-script": "ci/build-data-tck-github.sh",
-            "runs-on": "runs-on/fleet=linux-standard/env=ibm" }
-          ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'tidb') && ', { "name": "tidb", "rdbms": "tidb" }' || '' }}
-          ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'informix') && ', { "name": "informix", "rdbms": "informix", "gradle-args": "-Ptest.threads=1" }' || '' }}
-          ${{ github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'jdk') || contains(github.event.pull_request.labels.*.name, 'jdk-21')) && ', { "name": "JDK", "java-test-version": "21", "runs-on": "runs-on/fleet=linux-standard/env=commonhaus" }' || '' }}
-          ${{ github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'jdk') || contains(github.event.pull_request.labels.*.name, 'jdk-27')) && ', { "name": "JDK", "java-test-version": "27", "runs-on": "runs-on/fleet=linux-standard/env=commonhaus", "java-launcher-args": "--enable-preview --illegal-final-field-mutation=deny" }' || '' }}
-          ${{ github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'jdk') || contains(github.event.pull_request.labels.*.name, 'jdk-28')) && ', { "name": "JDK", "java-test-version": "28", "runs-on": "runs-on/fleet=linux-standard/env=commonhaus", "java-test-from": "jdk.java.net", "java-launcher-args": "--enable-preview --illegal-final-field-mutation=deny -Dnet.bytebuddy.experimental=true", "gradle-args": "-PskipJacoco=true" }' || '' }}
+            "runner-property": "RUNNER_TCK" }
+          ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'tidb') && ', { "name": "tidb", "rdbms": "tidb",
+            "runner-property": "RUNNER_DB_TIDB" }' || '' }}
+          ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'informix') && ', { "name": "informix", "rdbms": "informix", "gradle-args": "-Ptest.threads=1",
+            "runner-property": "RUNNER_DB_INFORMIX" }' || '' }}
+          ${{ github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'jdk') || contains(github.event.pull_request.labels.*.name, 'jdk-21')) && ', { "name": "JDK", "java-test-version": "21",
+            "runner-property": "RUNNER_JDK" }' || '' }}
+          ${{ github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'jdk') || contains(github.event.pull_request.labels.*.name, 'jdk-27')) && ', { "name": "JDK", "java-test-version": "27", "java-launcher-args": "--enable-preview --illegal-final-field-mutation=deny",
+            "runner-property": "RUNNER_JDK" }' || '' }}
+          ${{ github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'jdk') || contains(github.event.pull_request.labels.*.name, 'jdk-28')) && ', { "name": "JDK", "java-test-version": "28", "java-test-from": "jdk.java.net", "java-launcher-args": "--enable-preview --illegal-final-field-mutation=deny -Dnet.bytebuddy.experimental=true", "gradle-args": "-PskipJacoco=true",
+            "runner-property": "RUNNER_JDK" }' || '' }}
         ]
       otp-matrix-json: >-
         [

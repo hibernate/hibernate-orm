@@ -45,11 +45,14 @@ on:
         description: 'Used by trusted CI runs; unavailable on fork pull requests'
         required: false
     inputs:
-      initial-build-runs-on:
-        description: 'Runner label for the initial build and checks jobs'
+      initial-build-runner-property:
+        description: 'Name of the runner property for the initial build job'
         type: string
         required: false
-        default: 'ubuntu-latest'
+      checks-runner-property:
+        description: 'Name of the runner property for the checks and documentation job'
+        type: string
+        required: false
       matrix-json:
         description: 'JSON array of test matrix entries'
         type: string
@@ -86,8 +89,8 @@ jobs:
     name: Initial build
     runs-on: >-
       ${{
-        github.repository == 'hibernate/hibernate-orm' && inputs.initial-build-runs-on
-        || !contains(inputs.initial-build-runs-on, 'runs-on') && inputs.initial-build-runs-on
+        (github.repository == 'hibernate/hibernate-orm' || !contains(github.event.repository.custom_properties[inputs.initial-build-runner-property], 'runs-on'))
+        && (github.event.repository.custom_properties[inputs.initial-build-runner-property])
         || 'ubuntu-latest'
       }}
     timeout-minutes: 60
@@ -95,7 +98,7 @@ jobs:
       contents: read
     steps:
       - name: Set up RunsOn
-        if: ${{ contains(inputs.initial-build-runs-on, 'runs-on') && github.repository == 'hibernate/hibernate-orm' }}
+        if: ${{ contains(github.event.repository.custom_properties[inputs.initial-build-runner-property], 'runs-on') && github.repository == 'hibernate/hibernate-orm' }}
         uses: runs-on/action@17b59092eb37ebfdbb034460892887c09100eaa3 # v2.5.0
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -176,8 +179,8 @@ jobs:
     needs: build
     runs-on: >-
       ${{
-        github.repository == 'hibernate/hibernate-orm' && inputs.initial-build-runs-on
-        || !contains(inputs.initial-build-runs-on, 'runs-on') && inputs.initial-build-runs-on
+        (github.repository == 'hibernate/hibernate-orm' || !contains(github.event.repository.custom_properties[inputs.checks-runner-property], 'runs-on'))
+        && github.event.repository.custom_properties[inputs.checks-runner-property]
         || 'ubuntu-latest'
       }}
     timeout-minutes: 60
@@ -185,7 +188,7 @@ jobs:
       contents: read
     steps:
       - name: Set up RunsOn
-        if: ${{ contains(inputs.initial-build-runs-on, 'runs-on') && github.repository == 'hibernate/hibernate-orm' }}
+        if: ${{ contains(github.event.repository.custom_properties[inputs.checks-runner-property], 'runs-on') && github.repository == 'hibernate/hibernate-orm' }}
         uses: runs-on/action@17b59092eb37ebfdbb034460892887c09100eaa3 # v2.5.0
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -264,8 +267,8 @@ jobs:
     needs: build
     runs-on: >-
       ${{
-        github.repository == 'hibernate/hibernate-orm' && matrix.runs-on
-        || !contains(matrix.runs-on || '', 'runs-on') && matrix.runs-on
+        github.repository == 'hibernate/hibernate-orm' && github.event.repository.custom_properties[matrix.runner-property]
+        || !contains(github.event.repository.custom_properties[matrix.runner-property] || '', 'runs-on') && github.event.repository.custom_properties[matrix.runner-property]
         || 'ubuntu-latest'
       }}
     timeout-minutes: ${{ matrix.timeout != '' && matrix.timeout || 60 }}
@@ -277,7 +280,7 @@ jobs:
         include: ${{ fromJson(inputs.matrix-json) }}
     steps:
       - name: Set up RunsOn
-        if: ${{ contains(matrix.runs-on || '', 'runs-on') && github.repository == 'hibernate/hibernate-orm' }}
+        if: ${{ contains(github.event.repository.custom_properties[matrix.runner-property] || '', 'runs-on') && github.repository == 'hibernate/hibernate-orm' }}
         uses: runs-on/action@17b59092eb37ebfdbb034460892887c09100eaa3 # v2.5.0
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

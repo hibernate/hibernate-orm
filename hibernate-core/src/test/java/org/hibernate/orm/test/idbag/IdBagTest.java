@@ -9,10 +9,12 @@ import org.hibernate.Hibernate;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
+import org.hibernate.testing.orm.junit.Jira;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertSame;
 
 
 /**
@@ -67,6 +69,7 @@ public class IdBagTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20178")
 	public void testJoin(SessionFactoryScope scope) {
 		scope.inTransaction(
 				session -> {
@@ -79,8 +82,10 @@ public class IdBagTest {
 					session.persist( plebs );
 					session.persist( admins );
 
+					// the regular join repeats the user for each of its groups
 					List l = session.createQuery( "from User u join u.groups g", User.class ).list();
-					assertEquals( 1, l.size() );
+					assertEquals( 2, l.size() );
+					assertSame( l.get( 0 ), l.get( 1 ) );
 
 					session.clear();
 

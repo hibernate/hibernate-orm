@@ -28,6 +28,9 @@ public interface JdbcValuesMapping {
 	int getRowSize();
 
 	/// Position of the hidden original-row identifier, or {@code -1} when none is needed.
+	/// When the identifier comprises several values, the position of the first of them.
+	///
+	/// @see #getResultRowIdentifierPositions()
 	default int getResultRowIdentifierPosition() {
 		for ( var selection : getSqlSelections() ) {
 			if ( selection.isResultRowIdentifier() ) {
@@ -35,6 +38,15 @@ public interface JdbcValuesMapping {
 			}
 		}
 		return -1;
+	}
+
+	/// Positions of the values which together identify the original row, or an
+	/// empty array when none is needed.
+	default int[] getResultRowIdentifierPositions() {
+		return getSqlSelections().stream()
+				.filter( SqlSelection::isResultRowIdentifier )
+				.mapToInt( SqlSelection::getValuesArrayPosition )
+				.toArray();
 	}
 
 	/**

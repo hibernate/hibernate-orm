@@ -14,6 +14,7 @@ import jakarta.persistence.Table;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
+import org.hibernate.testing.orm.junit.Jira;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -21,6 +22,7 @@ import org.junit.jupiter.api.Test;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.core.Is.is;
 import static org.hamcrest.core.IsNull.notNullValue;
+import static org.hamcrest.CoreMatchers.sameInstance;
 
 /**
  * @author Andrea Boriero
@@ -84,13 +86,17 @@ public class OneToManyEmbeddedIdFKTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20178")
 	public void testHqlJoin(SessionFactoryScope scope) {
 
 		scope.inTransaction(
 				session -> {
-					System system = session.createQuery( "from System e join e.users where e.id = :id", System.class )
-							.setParameter( "id", 1 ).uniqueResult();
-					assertThat( system, is( notNullValue() ) );
+					// the regular join repeats the system for each of its users
+					List<System> systems = session.createQuery( "from System e join e.users where e.id = :id", System.class )
+							.setParameter( "id", 1 ).getResultList();
+					assertThat( systems.size(), is( 2 ) );
+					assertThat( systems.get( 1 ), is( sameInstance( systems.get( 0 ) ) ) );
+					System system = systems.get( 0 );
 					assertThat( system.getUsers().size(), is( 2 ) );
 				}
 		);

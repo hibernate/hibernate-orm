@@ -61,8 +61,7 @@ public class StandardJdbcValuesMapping implements JdbcValuesMapping {
 		}
 		final int rowSize = maxPosition + 1;
 		final var valueIndexesToCache = new BitSet( rowSize );
-		final int resultRowIdentifierPosition = getResultRowIdentifierPosition();
-		if ( resultRowIdentifierPosition >= 0 ) {
+		for ( int resultRowIdentifierPosition : getResultRowIdentifierPositions() ) {
 			valueIndexesToCache.set( resultRowIdentifierPosition );
 		}
 		for ( var domainResult : domainResults ) {

@@ -13,6 +13,7 @@ import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.hibernate.testing.orm.junit.Setting;
+import org.hibernate.testing.orm.junit.Jira;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -32,6 +33,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 public class OrderedManyToManyTest {
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20178")
 	public void testManyToManyOrdering(SessionFactoryScope scope) {
 		User gavin = new User( "gavin", "jboss" );
 		User steve = new User( "steve", "jboss" );
@@ -108,7 +110,10 @@ public class OrderedManyToManyTest {
 					CriteriaQuery<Group> criteria = criteriaBuilder.createQuery( Group.class );
 					criteria.from( Group.class ).join( "users", JoinType.LEFT );
 
-					Group h = s.createQuery( criteria ).uniqueResult();
+					// the regular join repeats the group for each of its users
+					List<Group> groups = s.createQuery( criteria ).getResultList();
+					assertEquals( 4, groups.size() );
+					Group h = groups.get( 0 );
 //					criteria = s.createCriteria( Group.class );
 //					criteria.setFetchMode( "users", FetchMode.SELECT );
 //					hibernate = ( Group ) criteria.uniqueResult();

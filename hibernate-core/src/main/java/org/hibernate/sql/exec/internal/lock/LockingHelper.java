@@ -626,7 +626,7 @@ public class LockingHelper {
 				row -> row,
 				Object[].class,
 				StandardStatementCreator.getStatementCreator( ScrollMode.FORWARD_ONLY ),
-				ListResultsConsumer.instance( ListResultsConsumer.UniqueSemantic.ALLOW )
+				ListResultsConsumer.instance( ListResultsConsumer.UniqueSemantic.NONE )
 		);
 	}
 

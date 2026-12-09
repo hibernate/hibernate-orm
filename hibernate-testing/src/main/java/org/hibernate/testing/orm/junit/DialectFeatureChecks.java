@@ -693,6 +693,15 @@ abstract public class DialectFeatureChecks {
 		}
 	}
 
+	/// Whether the rows of a query can be numbered, either by a window function,
+	/// or by a native function.
+	public static class SupportsRowNumbering implements DialectFeatureCheck {
+		public boolean apply(Dialect dialect) {
+			return dialect.getWindowFunctionSupport().supports( WindowFunctionSupport.Feature.WINDOW_FUNCTIONS )
+				|| definesFunction( dialect, "rownum" );
+		}
+	}
+
 	public static class SupportsWithTies implements DialectFeatureCheck {
 		public boolean apply(Dialect dialect) {
 			return dialect.getFetchClauseSupport().supports( FetchClauseType.ROWS_WITH_TIES )

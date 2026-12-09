@@ -19,6 +19,8 @@ import org.hibernate.sql.results.jdbc.spi.JdbcValuesSourceProcessingState;
 import org.hibernate.sql.results.jdbc.spi.RowProcessingState;
 import org.hibernate.sql.results.spi.RowReader;
 
+import static java.util.Arrays.asList;
+
 /**
  * Standard RowProcessingState implementation
  */
@@ -28,7 +30,7 @@ public class RowProcessingStateStandardImpl extends BaseExecutionContext impleme
 
 	private final RowReader<?> rowReader;
 	private final JdbcValues jdbcValues;
-	private final int resultRowIdentifierPosition;
+	private final int[] resultRowIdentifierPositions;
 	private final ExecutionContext executionContext;
 	private final boolean needsResolveState;
 
@@ -44,7 +46,7 @@ public class RowProcessingStateStandardImpl extends BaseExecutionContext impleme
 		this.executionContext = executionContext;
 		this.rowReader = rowReader;
 		this.jdbcValues = jdbcValues;
-		this.resultRowIdentifierPosition = jdbcValues.getValuesMapping().getResultRowIdentifierPosition();
+		this.resultRowIdentifierPositions = jdbcValues.getValuesMapping().getResultRowIdentifierPositions();
 		this.needsResolveState = !isQueryCacheHit()
 				&& getQueryOptions().isResultCachingEnabled() == Boolean.TRUE;
 		this.initializerData = new InitializerData[rowReader.getInitializerCount()];
@@ -57,7 +59,18 @@ public class RowProcessingStateStandardImpl extends BaseExecutionContext impleme
 
 	@Override
 	public Object getResultRowIdentifier() {
-		return resultRowIdentifierPosition < 0 ? null : getJdbcValue( resultRowIdentifierPosition );
+		return switch ( resultRowIdentifierPositions.length ) {
+			case 0 -> null;
+			case 1 -> getJdbcValue( resultRowIdentifierPositions[0] );
+			default -> {
+				// the identifiers of the elements of the from clause, some of which may be null
+				final var values = new Object[resultRowIdentifierPositions.length];
+				for ( int i = 0; i < values.length; i++ ) {
+					values[i] = getJdbcValue( resultRowIdentifierPositions[i] );
+				}
+				yield asList( values );
+			}
+		};
 	}
 
 	@Override

@@ -78,14 +78,18 @@ public class NestedOneToManyFetchTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20178")
 	public void testQueryExplicitJoinFetch(SessionFactoryScope scope) {
 		final SQLStatementInspector statementInspector = scope.getCollectingStatementInspector();
 		statementInspector.clear();
 		scope.inTransaction( session -> {
-			final Role role = session.createQuery(
+			// the regular join of the operations repeats the role in each row
+			final List<Role> roles = session.createQuery(
 					"from Role r join fetch r.permissions p join p.operations",
 					Role.class
-			).getSingleResult();
+			).getResultList();
+			assertThat( roles ).hasSize( 6 ).containsOnly( roles.get( 0 ) );
+			final Role role = roles.get( 0 );
 			assertThat( role.getPermissions() ).hasSize( 6 ); // child elements are duplicated here
 			statementInspector.assertNumberOfJoins( 0, 2 );
 			statementInspector.assertExecutedCount( 3 );

@@ -8,6 +8,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import jakarta.annotation.Nonnull;
+
 import org.hibernate.metamodel.mapping.EmbeddableValuedModelPart;
 import org.hibernate.metamodel.mapping.EntityMappingType;
 import org.hibernate.metamodel.mapping.ModelPart;
@@ -16,6 +18,7 @@ import org.hibernate.metamodel.mapping.internal.ToOneAttributeMapping;
 import org.hibernate.query.SortDirection;
 import org.hibernate.query.spi.DomainQueryExecutionContext;
 import org.hibernate.query.sqm.sql.internal.EntityValuedPathInterpretation;
+import org.hibernate.query.sqm.sql.internal.ResultRowIdentifierQueryTransformer;
 import org.hibernate.query.sqm.sql.internal.SqmParameterInterpretation;
 import org.hibernate.query.sqm.sql.spi.SqmTranslation;
 import org.hibernate.query.sqm.tree.spi.from.SqmFrom;
@@ -120,20 +123,23 @@ final class CollectionFetchScrollValidator {
 		final var spec = (QuerySpec) statement.getQueryPart();
 		// This transformation groups collection rows by the original result row,
 		// preserving tuple values and duplicate results independently of entity keys.
-		final boolean numbered =
-				spec.getSelectClause().getSqlSelections().stream()
-						.anyMatch( selection -> selection instanceof ResultRowIdentifierSelection );
+		final var rowIdentifiers = new ArrayList<Expression>();
+		for ( var selection : spec.getSelectClause().getSqlSelections() ) {
+			if ( selection instanceof ResultRowIdentifierSelection ) {
+				rowIdentifiers.add( selection.getExpression() );
+			}
+		}
+		if ( !rowIdentifiers.isEmpty() ) {
+			// The rows of a result are grouped by its identifier, as long as they're
+			// read together, before rows of the query are ordered by fetched elements
+			return isOrderedByRowIdentifiers( spec, rowIdentifiers );
+		}
 		if ( results.size() != 1 || !(results.get( 0 ) instanceof EntityResult<?> entity) ) {
-			return numbered;
+			return false;
 		}
 		final var resultType = executionContext.getResultType();
 		if ( options.getTupleTransformer() != null
 				|| resultType != null && !resultType.isAssignableFrom( entity.getResultJavaType().getJavaTypeClass() ) ) {
-			return numbered;
-		}
-		if ( numbered ) {
-			// A list of entities holds an entity just once, even when the rows of
-			// the query repeat it, and the row numbers do not group those rows.
 			return false;
 		}
 		final var group = translation.getFromClauseAccess().findTableGroup( entity.getNavigablePath() );
@@ -143,6 +149,35 @@ final class CollectionFetchScrollValidator {
 		final var restrictedJoins = new HashSet<NavigablePath>();
 		sqm.getQuerySpec().getFromClause().getRoots().forEach( root -> collectRestrictedJoins( root, restrictedJoins ) );
 		return new Ordering( spec, group, entity.getReferencedMappingContainer(), restrictedJoins ).prepare();
+	}
+
+	/**
+	 * Whether the given query is ordered by the identifiers of its rows before it
+	 * is ordered by any element of a fetched collection.
+	 */
+	private static boolean isOrderedByRowIdentifiers(
+			@Nonnull QuerySpec spec,
+			@Nonnull List<Expression> rowIdentifiers) {
+		final Set<String> fetchedAliases = new HashSet<>();
+		for ( var root : spec.getFromClause().getRoots() ) {
+			ResultRowIdentifierQueryTransformer.collectFetchedCollectionAliases( root, fetchedAliases );
+		}
+		final var unordered = new ArrayList<>( rowIdentifiers );
+		final var sortSpecifications = spec.getSortSpecifications();
+		if ( sortSpecifications != null ) {
+			for ( var sortSpecification : sortSpecifications ) {
+				if ( unordered.isEmpty() ) {
+					return true;
+				}
+				final var expression = sortSpecification.getSortExpression();
+				if ( !unordered.removeIf( identifier -> identifier.equals( expression )
+						|| ResultRowIdentifierQueryTransformer.isSameColumn( expression, identifier ) )
+						&& ResultRowIdentifierQueryTransformer.referencesAnyAlias( expression, fetchedAliases ) ) {
+					return false;
+				}
+			}
+		}
+		return unordered.isEmpty();
 	}
 
 	private static void collectRestrictedJoins(SqmFrom<?, ?> from, Set<NavigablePath> restrictedJoins) {

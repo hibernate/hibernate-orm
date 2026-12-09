@@ -36,7 +36,6 @@ public class ListResultsConsumer<R> implements ResultsConsumer<List<R>, R> {
 	private static final int INITIAL_COLLECTION_SIZE_LIMIT = 1 << 13;
 
 	private static final ListResultsConsumer<?> NEVER_DE_DUP_CONSUMER = new ListResultsConsumer<>( UniqueSemantic.NEVER );
-	private static final ListResultsConsumer<?> ALLOW_DE_DUP_CONSUMER = new ListResultsConsumer<>( UniqueSemantic.ALLOW );
 	private static final ListResultsConsumer<?> IGNORE_DUP_CONSUMER = new ListResultsConsumer<>( UniqueSemantic.NONE );
 	private static final ListResultsConsumer<?> DE_DUP_CONSUMER = new ListResultsConsumer<>( UniqueSemantic.FILTER );
 	private static final ListResultsConsumer<?> ERROR_DUP_CONSUMER = new ListResultsConsumer<>( UniqueSemantic.ASSERT );
@@ -48,7 +47,6 @@ public class ListResultsConsumer<R> implements ResultsConsumer<List<R>, R> {
 			case ASSERT -> ERROR_DUP_CONSUMER;
 			case FILTER -> DE_DUP_CONSUMER;
 			case NEVER -> NEVER_DE_DUP_CONSUMER;
-			case ALLOW -> ALLOW_DE_DUP_CONSUMER;
 			case MERGE -> MERGE_DUP_CONSUMER;
 			default -> IGNORE_DUP_CONSUMER;
 		};
@@ -80,15 +78,18 @@ public class ListResultsConsumer<R> implements ResultsConsumer<List<R>, R> {
 		NEVER,
 
 		/**
-		 * De-duplication is allowed if the query and result type allow
+		 * Apply no in-memory de-duplication, just as for {@link #NONE}, since
+		 * each row of a query is a result, even when it repeats an entity
+		 *
+		 * @deprecated Use {@link #NONE}
 		 */
+		@Deprecated(since = "8.1", forRemoval = true)
 		ALLOW,
 
 		/**
-		 * De-duplication is allowed, as for {@link #ALLOW}, and, whatever the
-		 * result type, a row which repeats the entities of an earlier row, and
-		 * so only holds further elements of the fetched collections of those
-		 * entities, is merged into the result of the earlier row
+		 * A row which repeats the entities of an earlier row, and so only holds
+		 * further elements of the fetched collections of those entities, is
+		 * merged into the result of the earlier row, whatever the result type
 		 */
 		MERGE
 	}
@@ -173,7 +174,7 @@ public class ListResultsConsumer<R> implements ResultsConsumer<List<R>, R> {
 			final int rowIdentifierPosition = jdbcValues.getValuesMapping().getResultRowIdentifierPosition();
 			final int readRows = rowIdentifierPosition < 0
 					? readRows( rowProcessingState, rowReader, isEntityResultType, results )
-					: readResultRows( rowProcessingState, rowReader, isEntityResultType, results );
+					: readResultRows( rowProcessingState, rowReader, results );
 			if ( readRows > 1 ) {
 				jdbcValuesSourceProcessingState.registerSubselects();
 			}
@@ -233,15 +234,11 @@ public class ListResultsConsumer<R> implements ResultsConsumer<List<R>, R> {
 			boolean isEntityResultType,
 			JavaType<R> domainResultJavaType,
 			int initialCollectionSize) {
-		return isEntityResultType && isAllowOrFilter()
+		// only these ever add an entity uniquely
+		return isEntityResultType
+			&& ( uniqueSemantic == UniqueSemantic.FILTER || uniqueSemantic == UniqueSemantic.MERGE )
 				? new EntityResult<>( domainResultJavaType, initialCollectionSize )
 				: new Results<>( domainResultJavaType, initialCollectionSize );
-	}
-
-	private boolean isAllowOrFilter() {
-		return uniqueSemantic == UniqueSemantic.ALLOW
-			|| uniqueSemantic == UniqueSemantic.MERGE
-			|| uniqueSemantic == UniqueSemantic.FILTER;
 	}
 
 	private int readRows(
@@ -255,9 +252,6 @@ public class ListResultsConsumer<R> implements ResultsConsumer<List<R>, R> {
 			case ASSERT -> rowReader.hasCollectionInitializers()
 					? readUnique( rowProcessingState, rowReader, results )
 					: readUniqueAssert( rowProcessingState, rowReader, results );
-			case ALLOW -> isEntityResultType
-					? readUnique( rowProcessingState, rowReader, results )
-					: read( rowProcessingState, rowReader, results );
 			// A tuple transformer is called once for each result, and so the rows
 			// of a fetched collection are merged before the result is transformed
 			case MERGE -> isEntityResultType
@@ -267,7 +261,9 @@ public class ListResultsConsumer<R> implements ResultsConsumer<List<R>, R> {
 					: rowReader.hasCollectionInitializers()
 							? readMerged( rowProcessingState, rowReader, results )
 							: read( rowProcessingState, rowReader, results );
-			case NONE, NEVER ->
+			// Each row of the query is a result, even when a join of the query repeats
+			// an entity, since a join works just as it does in SQL
+			case NONE, NEVER, ALLOW ->
 					read( rowProcessingState, rowReader, results );
 		};
 	}
@@ -288,26 +284,16 @@ public class ListResultsConsumer<R> implements ResultsConsumer<List<R>, R> {
 	private int readResultRows(
 			@Nonnull RowProcessingState rowProcessingState,
 			@Nonnull RowReader<R> rowReader,
-			boolean isEntityResultType,
 			@Nonnull Results<R> results) {
-		// Each row of the query is a result, but a list of entities holds an entity
-		// just once, even when a join of the query repeats it, just as in readRows()
-		final boolean unique =
-				isEntityResultType && isAllowOrFilter()
-						&& rowProcessingState.getQueryOptions().getTupleTransformer() == null;
+		// Each row of the query is a result, even when a join of the query repeats
+		// an entity, and the rows which fetched collections add to it are merged
 		final var identifiers = new HashSet<>();
 		int readRows = 0;
 		while ( rowProcessingState.next() ) {
 			final boolean added;
 			if ( identifiers.add( rowProcessingState.getResultRowIdentifier() ) ) {
-				final var result = rowReader.readRow( rowProcessingState );
-				if ( unique ) {
-					added = results.addUnique( result );
-				}
-				else {
-					results.add( result );
-					added = true;
-				}
+				results.add( rowReader.readRow( rowProcessingState ) );
+				added = true;
 			}
 			else {
 				rowReader.readCollectionFetchRow( rowProcessingState );

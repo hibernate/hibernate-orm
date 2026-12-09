@@ -110,11 +110,8 @@ import static org.hibernate.query.internal.QueryHelper.buildTupleMetadata;
 import static org.hibernate.query.internal.QueryHelper.determineResultType;
 import static org.hibernate.query.internal.SqlOmittingQueryOptions.omitSqlQueryOptions;
 import static org.hibernate.query.sqm.internal.AppliedGraphs.containsCollectionFetches;
-import static org.hibernate.query.sqm.internal.AppliedGraphs.fetchesCollection;
 import static org.hibernate.query.sqm.internal.SqmInterpretationsKey.createInterpretationsKey;
 import static org.hibernate.query.sqm.internal.SqmUtil.validateCriteriaQuery;
-import static org.hibernate.query.sqm.sql.internal.CollectionFetchPaginationQueryTransformer.canNumberQueryRows;
-import static org.hibernate.query.sqm.sql.internal.CollectionFetchPaginationQueryTransformer.isBag;
 import static org.hibernate.query.sqm.tree.spi.SqmCopyContext.noParamCopyContext;
 import static org.hibernate.query.sqm.tree.spi.SqmCopyContext.simpleContext;
 
@@ -1008,9 +1005,9 @@ public class SelectionQueryImpl<R>
 								limitInMemory,
 								paginationInSql
 						) );
-		return needsDistinct
-				? handleDistinct( applyLimitInMemory, statement, list )
-				: applyLimitInMemory ? this.handleDistinct( true, statement, list ) : list;
+		return needsDistinct || applyLimitInMemory
+				? handleDistinct( applyLimitInMemory, needsDistinct, statement, list )
+				: list;
 	}
 
 	@Override
@@ -1361,9 +1358,15 @@ public class SelectionQueryImpl<R>
 		}
 	}
 
+	/**
+	 * Whether the results must be made distinct in memory, which is the case when
+	 * the query is {@code distinct}, but fetches a collection, whose elements make
+	 * the rows of the query distinct in SQL. Otherwise, the rows which a fetch join
+	 * adds to a row of the query are already merged into one result, and each row
+	 * of the query is a result, even when it repeats an entity.
+	 */
 	protected boolean needsDistinct(boolean containsCollectionFetches, boolean hasLimit, SqmSelectStatement<?> sqmStatement) {
-		return containsCollectionFetches
-			&& ( hasLimit || sqmStatement.usesDistinct() || hasAppliedGraph( getQueryOptions() ) );
+		return containsCollectionFetches && sqmStatement.usesDistinct();
 	}
 
 	protected static boolean hasAppliedGraph(MutableQueryOptions queryOptions) {
@@ -1510,7 +1513,9 @@ public class SelectionQueryImpl<R>
 				return false;
 			}
 		}
-		if ( BaseSqmToSqlAstConverter.ordersByPluralFetchBeforeOwner( spec ) ) {
+		if ( BaseSqmToSqlAstConverter.ordersByPluralFetchBeforeOwner( spec )
+				// Only the collections of one root are fetched outside the derived table
+				|| spec.fetchesCollectionsOfSeveralRoots() ) {
 			return false;
 		}
 		// The transformer only rewrites when at least one root contributes a
@@ -1521,18 +1526,16 @@ public class SelectionQueryImpl<R>
 		// results. Match the converter's preconditions.
 		final boolean fetchedByGraphOrProfile =
 				!setOperation && hasCollectionFetchesViaGraphOrProfile( roots, sessionFactory.getMappingMetamodel() );
-		if ( fetchedByGraphOrProfile && !canNumberQueryRows( sessionFactory )
-				&& joinsFetchedBag( roots, sessionFactory.getMappingMetamodel() ) ) {
-			// A collection which the query joins is fetched through a join of its
-			// own, outside the derived table, whose rows are then numbered so that
-			// just one row of the query contributes the elements of the collection.
-			// Without any way to number the rows, a bag would hold each element once
-			// for each row, and so the join of the query is the join which fetches
-			// the bag, and the query is paginated in memory.
+		if ( !hasAnyReachableFetchedPlural( roots, sessionFactory.getMappingMetamodel() )
+				&& !fetchedByGraphOrProfile ) {
 			return false;
 		}
-		return hasAnyReachableFetchedPlural( roots, sessionFactory.getMappingMetamodel() )
-			|| fetchedByGraphOrProfile;
+		// Mirror the converter: when the rows of the query are identified by the
+		// identifiers of the entities which make them up, and not numbered in a
+		// derived table, the query is read in full, and paginated in memory
+		final var statement = getSqmStatement();
+		return !BaseSqmToSqlAstConverter.identifiesFetchedRows( statement )
+			|| BaseSqmToSqlAstConverter.numbersRowsInDerivedTable( statement, sessionFactory );
 	}
 
 	private boolean hasCollectionFetchesViaGraphOrProfile(
@@ -1581,54 +1584,6 @@ public class SelectionQueryImpl<R>
 		return javaType != null && metamodel.findEntityDescriptor( javaType ) != null;
 	}
 
-	private boolean joinsFetchedBag(@Nonnull List<SqmRoot<?>> roots, @Nonnull MappingMetamodelImplementor metamodel) {
-		for ( var root : roots ) {
-			if ( joinsFetchedBag( root, metamodel ) ) {
-				return true;
-			}
-		}
-		return false;
-	}
-
-	/**
-	 * Whether the query joins a bag which the entity graph also fetches. A fetch
-	 * profile is not examined so closely, and is taken to fetch any bag at all.
-	 */
-	private boolean joinsFetchedBag(@Nonnull SqmFrom<?, ?> from, @Nonnull MappingMetamodelImplementor metamodel) {
-		for ( var join : from.getSqmJoins() ) {
-			if ( join instanceof SqmAttributeJoin<?, ?> attributeJoin
-					&& !attributeJoin.isFetched()
-					&& attributeJoin.getAttribute() instanceof PluralPersistentAttribute<?, ?, ?> attribute
-					&& isMappedAsBag( from, attribute, metamodel )
-					&& ( fetchesCollection( getQueryOptions(), attribute ) || hasCollectionFetchesViaFetchProfiles() )
-					|| joinsFetchedBag( join, metamodel ) ) {
-				return true;
-			}
-		}
-		for ( var treat : from.getSqmTreats() ) {
-			if ( joinsFetchedBag( treat, metamodel ) ) {
-				return true;
-			}
-		}
-		return false;
-	}
-
-	/**
-	 * A list with no order column is a bag, which only its mapping reveals. The
-	 * collection of an owner which is not an entity is taken to be a bag.
-	 */
-	private static boolean isMappedAsBag(
-			@Nonnull SqmFrom<?, ?> owner,
-			@Nonnull PluralPersistentAttribute<?, ?, ?> attribute,
-			@Nonnull MappingMetamodelImplementor metamodel) {
-		final var javaType = owner.getJavaType();
-		final var entity = javaType == null ? null : metamodel.findEntityDescriptor( javaType );
-		final var attributeMapping = entity == null ? null : entity.findAttributeMapping( attribute.getName() );
-		final var collection = attributeMapping == null ? null : attributeMapping.asPluralAttributeMapping();
-		return collection == null
-			|| isBag( collection.getMappedType().getCollectionSemantics().getCollectionClassification() );
-	}
-
 	private static boolean isFetchedPluralJoin(@Nonnull SqmFrom<?, ?> join) {
 		return join instanceof SqmAttributeJoin<?, ?> attributeJoin
 			&& attributeJoin.isFetched()
@@ -1652,7 +1607,7 @@ public class SelectionQueryImpl<R>
 		return false;
 	}
 
-	private List<R> handleDistinct(boolean applyLimit, SqmSelectStatement<?> statement, List<R> list) {
+	private List<R> handleDistinct(boolean applyLimit, boolean distinct, SqmSelectStatement<?> statement, List<R> list) {
 		// NOTE: 'firstRow' is zero-based
 		final int first = applyLimit ? first( true, statement ) : 0;
 		final int max = applyLimit ? max( true, statement, list ) : -1;
@@ -1663,7 +1618,7 @@ public class SelectionQueryImpl<R>
 			if ( max >= 0 && distinctList.size() >= max ) {
 				break;
 			}
-			if ( distinction.add( result ) && distinctCount++ >= first ) {
+			if ( ( !distinct || distinction.add( result ) ) && distinctCount++ >= first ) {
 				distinctList.add( result );
 			}
 		}

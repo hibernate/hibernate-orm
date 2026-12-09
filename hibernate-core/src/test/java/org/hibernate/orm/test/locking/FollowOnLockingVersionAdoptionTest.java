@@ -306,9 +306,12 @@ class FollowOnLockingVersionAdoptionTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20178")
 	void batchesAndDuplicateRowsIncrementEachEntityOnce(SessionFactoryScope scope) {
 		withAcquisition( scope, Item.class, LockModeType.PESSIMISTIC_FORCE_INCREMENT, false, "duplicates", false, acquired -> {
-			assertThat( acquired.rows() ).hasSize( 2 );
+			// the cross join repeats each item for each item
+			assertThat( acquired.rows() ).hasSize( 4 );
+			assertThat( acquired.rows().stream().distinct() ).hasSize( 2 );
 			for ( var row : acquired.rows() ) {
 				assertThat( row.version() ).isEqualTo( 2 );
 				assertCoherent( acquired.entries().get( row.getId() ), row );

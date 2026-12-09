@@ -44,16 +44,26 @@ public class StatementBatchSizeTests {
 					UndefinedBatchSizeException.class,
 					() -> session.createBatch( INSERT_THING, (Batch.Option[]) null )
 			);
-			// sizes of one or less are treated as unspecified
+			// an option size of one is treated as unspecified
+			assertThrows(
+					UndefinedBatchSizeException.class,
+					() -> session.createBatch( INSERT_THING, new Batch.Size( 1 ) )
+			);
+			// as is a session size of one or less
 			for ( int size : new int[] {1, 0, -1, Integer.MIN_VALUE} ) {
-				assertThrows(
-						UndefinedBatchSizeException.class,
-						() -> session.createBatch( INSERT_THING, new Batch.Size( size ) )
-				);
 				session.setJdbcBatchSize( size );
 				assertThrows( UndefinedBatchSizeException.class, () -> session.createBatch( INSERT_THING ) );
 			}
 		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21393")
+	void nonPositiveOptions() {
+		for ( int value : new int[] {0, -1, -5} ) {
+			assertThrows( IllegalArgumentException.class, () -> new Batch.Size( value ) );
+			assertThrows( IllegalArgumentException.class, () -> new Batch.JdbcStatementLimit( value ) );
+		}
 	}
 
 	@Test
@@ -75,8 +85,6 @@ public class StatementBatchSizeTests {
 			assertEquals( 2, executionsForTenRows( session ) );
 			// an option which specifies no size falls through to the session
 			assertEquals( 2, executionsForTenRows( session, new Batch.Size( 1 ) ) );
-			assertEquals( 2, executionsForTenRows( session, new Batch.Size( 0 ) ) );
-			assertEquals( 2, executionsForTenRows( session, new Batch.Size( -5 ) ) );
 			// the size is resolved when the batch is created
 			final var batch = session.createBatch( INSERT_THING );
 			session.setJdbcBatchSize( 2 );

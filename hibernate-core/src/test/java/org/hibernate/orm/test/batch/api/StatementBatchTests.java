@@ -244,6 +244,98 @@ public class StatementBatchTests {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21393")
+	void criteriaUnnamedParameter(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			session.persist( new Item( 1, "one", 100 ) );
+			session.persist( new Item( 2, "two", 200 ) );
+		} );
+		scope.inTransaction( session -> {
+			final HibernateCriteriaBuilder builder = session.getCriteriaBuilder();
+			final var update = builder.createCriteriaUpdate( Item.class );
+			final var root = update.from( Item.class );
+			final var quantity = builder.parameter( Integer.class );
+			final var id = builder.parameter( Integer.class, "id" );
+			update.set( root.<Integer>get( "quantity" ), quantity );
+			update.where( builder.equal( root.get( "id" ), id ) );
+			final var batch = session.createBatch( update, new Batch.Size( 5 ) );
+			batch.add( row -> row.setParameter( id, 1 ).setParameter( quantity, 1000 ) );
+			batch.add( row -> row.setParameter( "id", 2 ).setParameter( quantity, null ) );
+			// a parameter which does not belong to the statement
+			final var unknown = builder.parameter( Integer.class );
+			assertThrows(
+					IllegalArgumentException.class,
+					() -> batch.add( row -> row.setParameter( unknown, 3 ) )
+			);
+			assertResult( batch.execute(), 2, 2 );
+		} );
+		scope.inTransaction( session -> {
+			assertEquals( 1000, session.find( Item.class, 1 ).quantity );
+			assertNull( session.find( Item.class, 2 ).quantity );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21393")
+	void endedByBinder(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var closed = session.createBatch( INSERT_ITEM, new Batch.Size( 5 ) );
+			assertThrows(
+					IllegalStateException.class,
+					() -> closed.add( row -> {
+						bindItem( row, 1, "one", 1 );
+						closed.close();
+					} )
+			);
+			assertThrows( IllegalStateException.class, () -> closed.add( row -> bindItem( row, 2, "two", 2 ) ) );
+
+			final var executed = session.createBatch( INSERT_ITEM, new Batch.Size( 5 ) );
+			executed.add( row -> bindItem( row, 3, "three", 3 ) );
+			assertThrows(
+					IllegalStateException.class,
+					() -> executed.add( row -> {
+						bindItem( row, 4, "four", 4 );
+						executed.execute();
+					} )
+			);
+			assertThrows( IllegalStateException.class, executed::execute );
+		} );
+		// only the row sent by the call to execute() made within the function
+		scope.inTransaction( session -> assertEquals( 1L, count( session ) ) );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21393")
+	void flushFailureEndsBatch(SessionFactoryScope scope) {
+		scope.inTransaction( session -> session.persist( new Item( 1, "one", 100 ) ) );
+		scope.inSession( session -> {
+			session.beginTransaction();
+			try {
+				final var batch = session.createBatch(
+						UPDATE_QUANTITY,
+						new Batch.Size( 2 ),
+						Batch.Flush.EVERY_CHUNK
+				);
+				// the flush of this entity fails, since its identifier is taken
+				session.persist( new Item( 1, "duplicate", 0 ) );
+				batch.add( row -> row.setParameter( "id", 1 ).setParameter( "quantity", 1 ) );
+				assertThrows(
+						RuntimeException.class,
+						() -> batch.add( row -> row.setParameter( "id", 1 ).setParameter( "quantity", 2 ) )
+				);
+				assertThrows(
+						IllegalStateException.class,
+						() -> batch.add( row -> row.setParameter( "id", 1 ).setParameter( "quantity", 3 ) )
+				);
+			}
+			finally {
+				session.getTransaction().rollback();
+			}
+		} );
+		scope.inTransaction( session -> assertEquals( 100, session.find( Item.class, 1 ).quantity ) );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21393")
 	void criteriaValueParameter(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			session.persist( new Item( 1, "one", 100 ) );

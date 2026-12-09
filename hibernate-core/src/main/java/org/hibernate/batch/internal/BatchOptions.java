@@ -62,7 +62,7 @@ record BatchOptions(
 		}
 		return new BatchOptions(
 				resolveBatchSize( size, session ),
-				limit == null || limit.limit() <= 1 ? 1 : limit.limit(),
+				limit == null ? 1 : limit.limit(),
 				entityArguments == Batch.EntityArguments.POSSIBLY_UNINITIALIZED,
 				flush == Batch.Flush.EVERY_CHUNK
 		);

@@ -31,5 +31,4 @@ jobs:
       dry-run: ${{ inputs.dry-run }}
       version: ${{ inputs.version }}
       highlights: ${{ inputs.highlights }}
-    secrets:
-      HIBERNATE_PUBLISHING_REQUESTER_APP_PRIVATE_KEY: ${{ secrets.HIBERNATE_PUBLISHING_REQUESTER_APP_PRIVATE_KEY }}
+    secrets: inherit

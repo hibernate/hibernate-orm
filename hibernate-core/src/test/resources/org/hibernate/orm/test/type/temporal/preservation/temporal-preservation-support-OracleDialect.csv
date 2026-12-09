@@ -1,0 +1,20 @@
+Java class,JDBC type,Column type,Preserved parts,Instant basis,Minimum,Maximum,Outcome
+LocalDate,LocalDateJdbcType,date,DATE,,1582-10-15,9999-12-31,QUALIFIED
+LocalTime,OracleLocalTimeJdbcType,timestamp(0),TIME,,,,QUALIFIED
+LocalDateTime,LocalDateTimeJdbcType,timestamp(9),DATE+TIME,,1582-10-15T00:00,9999-12-31T23:59:59.999999999,QUALIFIED
+Instant,TimestampUtcAsOffsetDateTimeJdbcType,timestamp(9) with time zone,INSTANT,NATIVE,1582-10-15T00:00:00Z,9999-12-31T23:59:59.999999999Z,QUALIFIED
+OffsetTime,OffsetTimeJdbcType + IntegerJdbcType,"timestamp(0) with time zone + number(10,0)",TIME+OFFSET,,,,QUALIFIED
+OffsetDateTime,TimestampUtcAsOffsetDateTimeJdbcType + IntegerJdbcType,"timestamp(9) with time zone + number(10,0)",INSTANT+OFFSET,NATIVE,1582-10-15T00:00:00Z,9999-12-31T23:59:59.999999999Z,QUALIFIED
+ZonedDateTime,TimestampUtcAsOffsetDateTimeJdbcType + VarcharJdbcType,timestamp(9) with time zone + varchar2(255 char),INSTANT+OFFSET+ZONE_ID,NATIVE,1582-10-15T00:00:00Z,9999-12-31T23:59:59.999999999Z,QUALIFIED
+OffsetTime (INLINE),OffsetTimeJdbcType,timestamp(0) with time zone,,,,,REJECTED
+OffsetDateTime (INLINE),OffsetDateTimeJdbcType,timestamp(9) with time zone,,,,,REJECTED
+ZonedDateTime (INLINE),OffsetDateTimeJdbcType,timestamp(9) with time zone,,,,,REJECTED
+OffsetTime (COLUMN),OffsetTimeJdbcType + IntegerJdbcType,"timestamp(0) with time zone + number(10,0)",TIME+OFFSET,,,,QUALIFIED
+OffsetDateTime (COLUMN),TimestampUtcAsOffsetDateTimeJdbcType + IntegerJdbcType,"timestamp(9) with time zone + number(10,0)",INSTANT+OFFSET,NATIVE,1582-10-15T00:00:00Z,9999-12-31T23:59:59.999999999Z,QUALIFIED
+ZonedDateTime (COLUMN),TimestampUtcAsOffsetDateTimeJdbcType + VarcharJdbcType,timestamp(9) with time zone + varchar2(255 char),INSTANT+OFFSET+ZONE_ID,NATIVE,1582-10-15T00:00:00Z,9999-12-31T23:59:59.999999999Z,QUALIFIED
+OffsetTime (NORMALIZED),OffsetTimeJdbcType,timestamp(0) with time zone,TIME,,,,QUALIFIED
+OffsetDateTime (NORMALIZED),OffsetDateTimeJdbcType,timestamp(9) with time zone,INSTANT,NATIVE,1583-01-01T00:00:00Z,9999-12-31T23:59:59.999999999Z,QUALIFIED
+ZonedDateTime (NORMALIZED),OffsetDateTimeJdbcType,timestamp(9) with time zone,INSTANT,NATIVE,1583-01-01T00:00:00Z,9999-12-31T23:59:59.999999999Z,QUALIFIED
+OffsetTime (ADJUSTED),OffsetTimeJdbcType,timestamp(0) with time zone,TIME,,,,QUALIFIED
+OffsetDateTime (ADJUSTED),OffsetDateTimeJdbcType,timestamp(9) with time zone,INSTANT,NATIVE,1583-01-01T00:00:00Z,9999-12-31T23:59:59.999999999Z,QUALIFIED
+ZonedDateTime (ADJUSTED),OffsetDateTimeJdbcType,timestamp(9) with time zone,INSTANT,NATIVE,1583-01-01T00:00:00Z,9999-12-31T23:59:59.999999999Z,QUALIFIED

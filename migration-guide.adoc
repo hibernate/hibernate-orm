@@ -580,3 +580,38 @@ Drop the previous constraints if you do not need them.
 == Changes in Dependencies
 
 This section describes changes to dependencies used by Hibernate ORM.
+
+[[temporal-preservation-opt-in]]
+== Opting in to temporal preservation
+
+The new `hibernate.type.temporal_preservation` setting is disabled by default.
+Before enabling it for existing data, review the column types which Hibernate selects, and the schema: some mappings add a second column,
+and a `ZonedDateTime` stored in two columns needs the identifier of its zone, which cannot be recovered from an offset alone.
+Hibernate does not migrate existing rows. Applications must migrate their schema and data as needed,
+and replace `@TimeZoneStorage` declarations and any `hibernate.timezone.default_storage` setting other than `DEFAULT`.
+Review native SQL, and calls to stored procedures and functions, as well.
+See the link:{userGuideBase}#basic-temporal-preservation-enabling[user guide's enabling guidance].
+
+With temporal preservation enabled, the two columns of a value stored in two columns must have the same `insertable` and `updatable` settings.
+An explicit `@TimeZoneColumn` whose settings differ from those of the `@Column` now prevents the `SessionFactory` from being built; declare the same settings on both.
+When `@TimeZoneColumn` is omitted, the second column takes the settings of the first.
+
+[[temporal-preservation-corrections]]
+=== Corrections to Java Time handling
+
+The following corrections apply whether or not temporal preservation is enabled.
+
+A value stored in two columns now keeps the settings declared by its `@Column` even when that `@Column` gives no name,
+including `insertable`, `updatable`, nullability and the other characteristics of the column.
+This reaches `@TimeZoneStorage(COLUMN)` mappings, `@TimeZoneStorage(AUTO)` mappings on a database with no native support for time zones,
+and attributes with no `@TimeZoneStorage` when `hibernate.timezone.default_storage` is `COLUMN`.
+Applications which relied on these settings being ignored must review the resulting SQL and schema.
+
+On MySQL, MariaDB and TiDB, `local datetime` in HQL is now rendered as `current_timestamp(6)` instead of `localtimestamp`,
+and so has a precision of microseconds instead of whole seconds.
+Review queries which relied on its value having no fractional seconds, for example by comparing it for equality.
+
+On Db2 for Linux, UNIX and Windows, with `hibernate.type.java_time_use_direct_jdbc` enabled, a `LocalTime` is now passed directly to the JDBC driver
+instead of being converted to a `java.sql.Time`.
+It is therefore no longer affected by the time zone of the JVM, nor by `hibernate.jdbc.time_zone`.
+Review existing rows if they were written with `hibernate.jdbc.time_zone` set to a zone other than that of the JVM, since Hibernate does not convert them.

@@ -100,7 +100,9 @@ for information about how to execute similar builds from the commandline.
 https://github.com/hibernate/hibernate-orm/actions/workflows/nightly.yml
 
 This workflow runs additional environments that are too expensive for every push/PR,
-plus a reproducible build check across maintained branches. All jobs use free GitHub-hosted
+plus a reproducible build check for the selected branch. The [nightly dispatcher](.github/workflows/nightly-dispatch.yml)
+on `main` queues a separate run for each branch in its matrix. When onboarding a branch, add its
+`nightly.yml` entry point and include it in that matrix. All jobs use free GitHub-hosted
 runners because longer runtimes are acceptable for nightly builds. Sunday through Friday, the build requires a branch tip
 less than 24 hours old. Saturday builds run regardless of commit age. Manual runs default to
 the same behavior and accept an optional `max-commit-age-hours` cutoff.

@@ -70,11 +70,8 @@ class TablePerClassSiblingColumnTypeTest {
 	// MySQL, MariaDB and TiDB all actually allow this :/
 	@SkipForDialect(dialectClass = MySQLDialect.class)
 	@SkipForDialect(dialectClass = MariaDBDialect.class)
-<<<<<<< HEAD
 	@SkipForDialect(dialectClass = TiDBDialect.class)
-=======
 	@SkipForDialect(dialectClass = GaussDBDialect.class, reason = "GaussDB M mode (MySQL-compatible) also allows mixing the incompatible sibling column types, so the HHH-5605 expected failure never occurs and the @FailureExpected check throws")
->>>>>>> 7f7e6cd9ad (HHH-20785 Fix M-mode DB clock precision, update SET qualification)
 	@FailureExpected(jiraKey = "HHH-5605", reason = "The polymorphic union combines same-named sibling columns with incompatible types")
 	void testPolymorphicQuery(SessionFactoryScope scope) {
 		scope.inTransaction( session -> assertRows( session.createQuery(

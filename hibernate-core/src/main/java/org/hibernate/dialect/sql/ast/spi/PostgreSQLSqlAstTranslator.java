@@ -34,12 +34,6 @@ public class PostgreSQLSqlAstTranslator<T extends JdbcOperation> extends Postgre
 	}
 
 	@Override
-	protected boolean canLockRowsOfLimitedDerivedTable() {
-		// a locking clause applied to a derived table locks the rows of its tables
-		return true;
-	}
-
-	@Override
 	@SPI({ SPI.Role.IMPLEMENT, SPI.Role.SUPPLY })
 	protected SelectItemReferenceStrategy getGroupBySelectItemReferenceStrategy() {
 		return SelectItemReferenceStrategy.POSITION;

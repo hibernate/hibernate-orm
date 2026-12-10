@@ -115,6 +115,12 @@ public class PostgreSQLLockingSupport
 	}
 
 	@Override
+	public boolean canLockRowsOfLimitedDerivedTable() {
+		// a locking clause applied to a derived table locks the rows of its tables
+		return true;
+	}
+
+	@Override
 	public OuterJoinLockingType getOuterJoinLockingType() {
 		return OuterJoinLockingType.NON_NULL_TARGETS;
 	}

@@ -185,6 +185,7 @@ public class JoinFetchTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-16596")
 	public void testJoinFetchManyToMany(SessionFactoryScope scope) {
 		Group group = new Group( "hibernate" );
 
@@ -211,7 +212,7 @@ public class JoinFetchTest {
 			CriteriaBuilder criteriaBuilder = s.getCriteriaBuilder();
 			CriteriaQuery<Group> criteria = criteriaBuilder.createQuery( Group.class );
 			Root<Group> from = criteria.from( Group.class );
-			from.fetch( "users", JoinType.LEFT ).fetch( "groups" );
+			from.fetch( "users", JoinType.LEFT ).fetch( "groups", JoinType.LEFT );
 			Group hb = s.createQuery( criteria ).uniqueResult();
 //		hb = (Group) s.createCriteria( Group.class )
 //				.setFetchMode( "users", FetchMode.JOIN )

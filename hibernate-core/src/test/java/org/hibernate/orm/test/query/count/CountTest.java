@@ -13,6 +13,7 @@ import jakarta.persistence.criteria.ParameterExpression;
 import jakarta.persistence.criteria.Root;
 import org.hibernate.QueryException;
 import org.hibernate.Session;
+import org.hibernate.query.SemanticException;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.SessionFactory;
@@ -133,6 +134,7 @@ public class CountTest {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-17986")
+	@Jira("https://hibernate.atlassian.net/browse/HHH-16596")
 	void testCountWithRepeatedRoots(SessionFactoryScope scope) {
 		scope.inTransaction(session -> {
 			Author gavin = new Author("123", "Gavin");
@@ -149,7 +151,14 @@ public class CountTest {
 		scope.inSession(session -> {
 			assertResultCount(session, 1, "from Book join fetch authors");
 			assertResultCount(session, 1, "from Book b join fetch b.authors a left join fetch a.aliases");
-			assertResultCount(session, 1, "from Book b join fetch b.authors a join fetch a.aliases");
+			var exception = assertThrows(
+					SemanticException.class,
+					() -> session.createSelectionQuery(
+							"from Book b join fetch b.authors a join fetch a.aliases",
+							Book.class
+					).getResultCount()
+			);
+			assertTrue( exception.getMessage().contains( "incomplete collection" ) );
 			assertResultCount(session, 2, "from Book b left join fetch b.authors a left join fetch a.aliases");
 			assertResultCount(session, 1, "select b, b.title from Book b join fetch b.authors");
 			assertResultCount(session, 1, "select distinct b from Book b join b.authors");

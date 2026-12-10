@@ -16,6 +16,7 @@ import org.hibernate.stat.Statistics;
 
 import org.hibernate.testing.jdbc.SQLStatementInspector;
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
@@ -338,6 +339,7 @@ public class OneToManyBidirectionalTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-16596")
 	public void testRetrievingOrder(SessionFactoryScope scope) {
 		SQLStatementInspector sqlStatementInterceptor = scope.getCollectingStatementInspector();
 		scope.inTransaction( session -> {
@@ -542,7 +544,7 @@ public class OneToManyBidirectionalTest {
 			sqlStatementInterceptor.clear();
 
 			List<Order> results = session.createQuery(
-					"select o from Order o join fetch o.lineItems l join fetch l.order",
+					"select o from Order o join fetch o.lineItems l left join fetch l.order",
 					Order.class
 			).list();
 
@@ -550,12 +552,13 @@ public class OneToManyBidirectionalTest {
 				select o1_0.id, l1_0."order_id", l1_0.id, o1_0.name, o2_0.id, o2_0.name
 				from "Order" as o1_0
 				inner join Item as l1_0 on l1_0."order_id" = o1_0.id
-				inner join "Order" as o2_0 on l1_0."order_id" = o2_0.id
+				left join "Order" as o2_0 on l1_0."order_id" = o2_0.id
 			 */
 
 			// todo (6.0): this was originally intended to produce only a single SQL join,
 			//  but joins are created before fetches, thus we don't know about bidirectional fetching/joining
-			sqlStatementInterceptor.assertNumberOfJoins( 0, SqlAstJoinType.INNER, 2 );
+			sqlStatementInterceptor.assertNumberOfJoins( 0, SqlAstJoinType.INNER, 1 );
+			sqlStatementInterceptor.assertNumberOfJoins( 0, SqlAstJoinType.LEFT, 1 );
 			sqlStatementInterceptor.clear();
 
 			Order order = results.get( 0 );

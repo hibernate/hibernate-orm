@@ -59,10 +59,13 @@ class OneToManyElementFollowOnLockingTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-16596")
 	void fetchedScopeLocksElementsAndTheirFetches(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			final var shelf = session.createQuery(
-							"from LockShelf s join fetch s.books b join fetch b.author", Shelf.class )
+							"from LockShelf s join fetch s.books b left join fetch b.author",
+							Shelf.class
+					)
 					.setLockMode( LockModeType.PESSIMISTIC_WRITE )
 					.setLockScope( PessimisticLockScope.FETCHED )
 					.setFollowOnStrategy( Locking.FollowOn.FORCE )

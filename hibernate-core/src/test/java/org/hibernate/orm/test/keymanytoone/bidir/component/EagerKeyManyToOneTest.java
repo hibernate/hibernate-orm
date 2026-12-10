@@ -15,6 +15,7 @@ import org.hibernate.event.spi.LoadEventListener;
 import org.hibernate.integrator.spi.Integrator;
 import org.hibernate.stat.spi.StatisticsImplementor;
 
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.BootstrapServiceRegistry;
 import org.hibernate.testing.orm.junit.DomainModel;
@@ -79,6 +80,7 @@ public class EagerKeyManyToOneTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-16596")
 	public void testLoadingStrategies(SessionFactoryScope scope) {
 		StatisticsImplementor statistics = scope.getSessionFactory().getStatistics();
 		statistics.clear();
@@ -102,7 +104,7 @@ public class EagerKeyManyToOneTest {
 					assertEquals( 1, cust.getOrders().size() );
 					s.clear();
 
-					cust = s.createQuery( "from Customer c join fetch c.orders as o join fetch o.id.customer", Customer.class )
+					cust = s.createQuery( "from Customer c join fetch c.orders as o left join fetch o.id.customer", Customer.class )
 							.uniqueResult();
 					assertEquals( 1, cust.getOrders().size() );
 					s.clear();

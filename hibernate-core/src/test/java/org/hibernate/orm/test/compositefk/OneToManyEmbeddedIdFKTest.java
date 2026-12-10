@@ -118,18 +118,19 @@ public class OneToManyEmbeddedIdFKTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-16596")
 	public void testEmbeddedIdParameter(SessionFactoryScope scope) {
 		scope.inTransaction(
 				session -> {
 					PK superUserKey = new PK( 1, "Fab" );
 
 					System system = session.createQuery(
-							"from System e join fetch e.users u where u.id = :id",
+							"from System e join e.users u join fetch e.users where u.id = :id",
 							System.class
 					).setParameter( "id", superUserKey ).uniqueResult();
 
 					assertThat( system, is( notNullValue() ) );
-					assertThat( system.getUsers().size(), is( 1 ) );
+					assertThat( system.getUsers().size(), is( 2 ) );
 				}
 		);
 	}

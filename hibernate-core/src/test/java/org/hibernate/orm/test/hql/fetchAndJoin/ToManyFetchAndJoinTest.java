@@ -5,6 +5,7 @@ import java.util.Iterator;
 import org.hibernate.Hibernate;
 
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
@@ -59,6 +60,7 @@ public class ToManyFetchAndJoinTest {
 
 	@Test
 	@JiraKey( value = "HHH-9637")
+	@Jira("https://hibernate.atlassian.net/browse/HHH-16596")
 	public void testExplicitJoinBeforeFetchJoins(SessionFactoryScope factoryScope) {
 		factoryScope.inTransaction( session -> {
 
@@ -67,7 +69,7 @@ public class ToManyFetchAndJoinTest {
 					from Parent p
 						inner join p.children cRestrict
 						inner join fetch p.children c
-						inner join fetch c.grandChildren
+						left join fetch c.grandChildren
 					where cRestrict.value = 'c1'
 					""";
 			var parent = session.createQuery( hql, Parent.class ).uniqueResult();
@@ -98,6 +100,7 @@ public class ToManyFetchAndJoinTest {
 
 	@Test
 	@JiraKey( value = "HHH-9637")
+	@Jira("https://hibernate.atlassian.net/browse/HHH-16596")
 	public void testExplicitJoinBetweenFetchJoins(SessionFactoryScope factoryScope) {
 		factoryScope.inTransaction( session -> {
 			var hql = """
@@ -105,7 +108,7 @@ public class ToManyFetchAndJoinTest {
 					from Parent p
 						inner join fetch p.children c
 						inner join p.children cRestrict
-						inner join fetch c.grandChildren
+						left join fetch c.grandChildren
 					where cRestrict.value = 'c1'
 					""";
 			var parent = session.createQuery( hql, Parent.class ).uniqueResult();
@@ -136,13 +139,14 @@ public class ToManyFetchAndJoinTest {
 
 	@Test
 	@JiraKey( value = "HHH-9637")
+	@Jira("https://hibernate.atlassian.net/browse/HHH-16596")
 	public void testExplicitJoinAfterFetchJoins(SessionFactoryScope factoryScope) {
 		factoryScope.inTransaction( session -> {
 			var hql = """
 					select p
 					from Parent p
 						inner join fetch p.children c
-						inner join fetch c.grandChildren
+						left join fetch c.grandChildren
 						inner join p.children cRestrict
 					where cRestrict.value = 'c1'
 					""";

@@ -339,7 +339,7 @@ from Book as book
 where author.name = :name
 ----
 
-An alias on a collection fetch may still be used to order the results or to specify a nested left fetch join.
+An alias on a collection fetch may still be selected, used to order the results, or used to specify a nested left fetch join.
 Session filters remain supported for intentionally filtering collection contents.
 
 // [IMPORTANT]

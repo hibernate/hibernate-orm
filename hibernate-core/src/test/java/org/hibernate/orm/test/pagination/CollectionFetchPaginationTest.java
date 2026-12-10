@@ -32,6 +32,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -93,6 +94,85 @@ public class CollectionFetchPaginationTest {
 	@AfterEach
 	void tearDown(SessionFactoryScope scope) {
 		scope.getSessionFactory().getSchemaManager().truncate();
+	}
+
+	@ParameterizedTest
+	@CsvSource({ "false,false", "false,true", "true,false", "true,true" })
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21409")
+	void cachedPlanWithChangingPagination(boolean stream, boolean hqlPagination, SessionFactoryScope scope) {
+		final var sql = scope.getCollectingStatementObserver();
+		final Integer[][] pages = {
+				{ null, null },
+				{ null, 2 },
+				{ 2, null },
+				{ 1, 2 },
+				{ null, 3 },
+				{ null, null }
+		};
+		scope.inTransaction( session -> {
+			for ( var page : pages ) {
+				session.clear();
+				sql.clear();
+				final var query = session.createSelectionQuery(
+						"from Book b left join fetch b.authors order by b.isbn"
+								+ (hqlPagination ? " limit :max offset :first" : ""),
+						Book.class
+				);
+				if ( hqlPagination ) {
+					query.setParameter( "first", 3 ).setParameter( "max", 1 );
+				}
+				final boolean apiPagination = page[0] != null || page[1] != null;
+				if ( page[0] != null ) {
+					query.setFirstResult( page[0] );
+				}
+				if ( page[1] != null ) {
+					query.setMaxResults( page[1] );
+				}
+				try ( var results = stream ? query.getResultStream() : query.getResultList().stream() ) {
+					final var books = results.toList();
+					final int first;
+					final int count;
+					if ( hqlPagination && !apiPagination ) {
+						first = 3;
+						count = 1;
+					}
+					else {
+						first = page[0] == null ? 0 : page[0];
+						count = page[1] == null ? 7 - first : page[1];
+					}
+					assertEquals( count, books.size() );
+					for ( int i = 0; i < books.size(); i++ ) {
+						final var book = books.get( i );
+						final int index = first + i;
+						assertEquals( index < 5 ? "isbn-" + index : "no-authors-" + (index - 4), book.getIsbn() );
+						assertTrue( Hibernate.isInitialized( book.getAuthors() ) );
+						assertEquals( index < 5 ? 3 : 0, book.getAuthors().size() );
+					}
+				}
+				assertEquals( 1, sql.getSqlQueries().size() );
+				if ( apiPagination || hqlPagination ) {
+					assertTrue( sql.getSqlQueries().get( 0 ).toLowerCase().contains( "from (select" ) );
+				}
+			}
+		} );
+	}
+
+	@Test
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsSubqueryInSelect.class)
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21409")
+	void declinedRewriteHonorsFailureSetting(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var sql = scope.getCollectingStatementObserver();
+			sql.clear();
+			final var query = session.createSelectionQuery(
+					"select b, (select count(*) from Author a where a.book = b)"
+							+ " from Book b left join fetch b.authors order by b.isbn",
+					Object[].class
+			).setFirstResult( 1 ).setMaxResults( 2 );
+			assertThrows( HibernateException.class, query::getResultList );
+			assertThrows( HibernateException.class, query::getResultStream );
+			assertTrue( sql.getSqlQueries().isEmpty() );
+		} );
 	}
 
 	@Test

@@ -4,6 +4,7 @@ import org.hibernate.dialect.sql.ast.spi.SqlAstTranslationRequest;
 
 import jakarta.persistence.Tuple;
 import org.hibernate.AssertionFailure;
+import org.hibernate.HibernateException;
 import org.hibernate.InstantiationException;
 import org.hibernate.ScrollMode;
 import org.hibernate.ScrollableResults;
@@ -15,11 +16,15 @@ import org.hibernate.internal.util.MutableObject;
 import org.hibernate.metamodel.mapping.MappingModelExpressible;
 import org.hibernate.query.QueryTypeMismatchException;
 import org.hibernate.query.TupleTransformer;
+import org.hibernate.query.internal.DelegatingDomainQueryExecutionContext;
+import org.hibernate.query.spi.DelegatingQueryOptions;
 import org.hibernate.query.spi.DomainQueryExecutionContext;
+import org.hibernate.query.spi.Limit;
 import org.hibernate.query.spi.QueryOptions;
 import org.hibernate.query.spi.SelectQueryPlan;
 import org.hibernate.query.sqm.spi.SqmParameterMappingModelResolutionAccess;
 import org.hibernate.query.sqm.sql.internal.SqmParameterInterpretation;
+import org.hibernate.query.sqm.sql.spi.SqmPagination;
 import org.hibernate.query.sqm.sql.spi.SqmTranslationRequest;
 import org.hibernate.query.sqm.tree.spi.expression.SqmParameter;
 import org.hibernate.query.sqm.tree.spi.select.SqmJpaCompoundSelection;
@@ -52,13 +57,19 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 
+import static java.lang.Boolean.TRUE;
 import static java.util.Collections.emptyList;
+import static org.hibernate.cfg.QuerySettings.FAIL_ON_PAGINATION_OVER_COLLECTION_FETCH;
 import static org.hibernate.internal.util.ReflectHelper.isClass;
 import static org.hibernate.internal.util.collections.ArrayHelper.toStringArray;
 import static org.hibernate.query.internal.AbstractSqmQuery.CRITERIA_HQL_STRING;
+import static org.hibernate.query.internal.QueryLogging.QUERY_MESSAGE_LOGGER;
+import static org.hibernate.query.internal.SqlOmittingQueryOptions.omitSqlQueryOptions;
 import static org.hibernate.query.sqm.internal.SqmUtil.generateJdbcParamsXref;
 import static org.hibernate.query.sqm.internal.SqmUtil.isSelectionAssignableToResultType;
+import static org.hibernate.query.sqm.sql.spi.BaseSqmToSqlAstConverter.identifiesFetchedRows;
 
 /**
  * Standard implementation of {@link SelectQueryPlan} for SQM-backed
@@ -71,11 +82,14 @@ public class ConcreteSqmSelectQueryPlan<R> implements SelectQueryPlan<R> {
 	private final SqmSelectStatement<?> sqm;
 	private final DomainParameterXref domainParameterXref;
 	private final SqmInterpreter<?, ? extends ResultsConsumer<?, R>> executeQueryInterpreter;
-	private final SqmInterpreter<List<R>, Void> listInterpreter;
+	private final SqmInterpreter<List<R>, Boolean> listInterpreter;
 	private final SqmInterpreter<ScrollableResults<R>, ScrollMode> scrollInterpreter;
 
 	private volatile CacheableSqmInterpretation<SelectStatement, JdbcSelect> cacheableSqmInterpretation;
 	private volatile CacheableSqmInterpretation<SelectStatement, JdbcSelect> cacheableScrollSqmInterpretation;
+	// An aggregated plan may need both to decide whether its child can apply a
+	// limit. Keep the unbounded interpretation without evicting the limited one.
+	private volatile CacheableSqmInterpretation<SelectStatement, JdbcSelect> cacheableSqmInterpretationWithoutLimit;
 
 	public ConcreteSqmSelectQueryPlan(
 			SqmSelectStatement<?> sqm,
@@ -101,6 +115,8 @@ public class ConcreteSqmSelectQueryPlan<R> implements SelectQueryPlan<R> {
 		final var rowTransformer = precomputedRowTransformer;
 		executeQueryInterpreter =
 				(resultsConsumer, executionContext, sqmInterpretation, jdbcParameterBindings, skipPreFlush) -> {
+			checkPagination( executionContext, sqmInterpretation );
+			executionContext = executionContext( executionContext, sqmInterpretation );
 			final var session = executionContext.getSession();
 			final var options = executionContext.getQueryOptions();
 			final var jdbcSelect = sqmInterpretation.jdbcOperation();
@@ -131,7 +147,9 @@ public class ConcreteSqmSelectQueryPlan<R> implements SelectQueryPlan<R> {
 				domainParameterXref.clearExpansions();
 			}
 		};
-		listInterpreter = (unused, executionContext, sqmInterpretation, jdbcParameterBindings, skipPreFlush) -> {
+		listInterpreter = (applyPagination, executionContext, sqmInterpretation, jdbcParameterBindings, skipPreFlush) -> {
+			checkPagination( executionContext, sqmInterpretation );
+			executionContext = executionContext( executionContext, sqmInterpretation );
 			final var session = executionContext.getSession();
 			final var options = executionContext.getQueryOptions();
 			final var jdbcSelect = sqmInterpretation.jdbcOperation();
@@ -145,7 +163,7 @@ public class ConcreteSqmSelectQueryPlan<R> implements SelectQueryPlan<R> {
 				);
 				session.autoFlushIfRequired( jdbcSelect.getAffectedTableNames(), skipPreFlush );
 				//noinspection unchecked
-				return session.getFactory().getJdbcServices().getJdbcSelectExecutor().list(
+				final var results = session.getFactory().getJdbcServices().getJdbcSelectExecutor().list(
 						jdbcSelect,
 						jdbcParameterBindings,
 						listInterpreterExecutionContext( hql, executionContext, jdbcSelect, subSelectFetchKeyHandler ),
@@ -163,6 +181,12 @@ public class ConcreteSqmSelectQueryPlan<R> implements SelectQueryPlan<R> {
 						),
 						resultCountEstimate( sqmInterpretation, jdbcParameterBindings, executionContext )
 				);
+				return applyPagination && sqmInterpretation.pagination() == SqmPagination.MEMORY
+						? SqmResultPage.slice(
+								results,
+								SqmResultPage.limit( sqm, domainParameterXref, executionContext, results.size() )
+						)
+						: results;
 			}
 			finally {
 				domainParameterXref.clearExpansions();
@@ -176,6 +200,8 @@ public class ConcreteSqmSelectQueryPlan<R> implements SelectQueryPlan<R> {
 						&& containsCollectionFetches( sqmInterpretation.statement() ) ) {
 				return null;
 			}
+			checkPagination( executionContext, sqmInterpretation );
+			executionContext = executionContext( executionContext, sqmInterpretation );
 			final var session = executionContext.getSession();
 			final var options = executionContext.getQueryOptions();
 			final var jdbcSelect = sqmInterpretation.jdbcOperation();
@@ -463,7 +489,33 @@ public class ConcreteSqmSelectQueryPlan<R> implements SelectQueryPlan<R> {
 	public List<R> performList(DomainQueryExecutionContext executionContext) {
 		return executionContext.getQueryOptions().getEffectiveLimit().getMaxRowsJpa() == 0
 				? emptyList()
-				: withCacheableSqmInterpretation( executionContext, null, listInterpreter );
+				: withCacheableSqmInterpretation( executionContext, true, listInterpreter );
+	}
+
+	PreparedList<R> prepareList(DomainQueryExecutionContext executionContext) {
+		return withCacheableSqmInterpretation(
+				executionContext,
+				null,
+				(unused, context, interpretation, bindings, preFlushed) -> new PreparedList<>(
+						interpretation.pagination(),
+						applyPagination -> listInterpreter.interpret(
+								applyPagination,
+								context,
+								interpretation,
+								bindings,
+								preFlushed
+						)
+				)
+		);
+	}
+
+	record PreparedList<R>(
+			SqmPagination pagination,
+			Function<Boolean, List<R>> execution
+	) {
+		List<R> performList(boolean applyPagination) {
+			return execution.apply( applyPagination );
+		}
 	}
 
 	@Override
@@ -489,10 +541,12 @@ public class ConcreteSqmSelectQueryPlan<R> implements SelectQueryPlan<R> {
 		var localCopy = getCacheableInterpretation( queryOptions );
 		JdbcParameterBindings jdbcParameterBindings = null;
 
-		if ( localCopy == null || !localCopy.matches( executionContext.getQueryParameterBindings() ) ) {
+		if ( localCopy == null || !localCopy.matches( executionContext.getQueryParameterBindings() )
+				|| !localCopy.matchesLimit( queryOptions ) ) {
 			synchronized ( this ) {
 				localCopy = getCacheableInterpretation( queryOptions );
-				if ( localCopy == null || !localCopy.matches( executionContext.getQueryParameterBindings() ) ) {
+				if ( localCopy == null || !localCopy.matches( executionContext.getQueryParameterBindings() )
+						|| !localCopy.matchesLimit( queryOptions ) ) {
 					final MutableObject<JdbcParameterBindings> mutableValue = new MutableObject<>();
 					localCopy = buildInterpretation( sqm, domainParameterXref, executionContext, mutableValue );
 					jdbcParameterBindings = mutableValue.get();
@@ -507,7 +561,7 @@ public class ConcreteSqmSelectQueryPlan<R> implements SelectQueryPlan<R> {
 					}
 					// If the translation depends on the limit or lock options, we have to rebuild the JdbcSelect
 					// We could avoid this by putting the lock options into the cache key
-					if ( !jdbcSelect.isCompatibleWith( jdbcParameterBindings, queryOptions ) ) {
+					if ( !jdbcSelect.isCompatibleWith( jdbcParameterBindings, sqlOptions( queryOptions, localCopy.pagination() ) ) ) {
 						final MutableObject<JdbcParameterBindings> mutableValue = new MutableObject<>();
 						localCopy = buildInterpretation( sqm, domainParameterXref, executionContext, mutableValue );
 						jdbcParameterBindings = mutableValue.get();
@@ -525,7 +579,7 @@ public class ConcreteSqmSelectQueryPlan<R> implements SelectQueryPlan<R> {
 			}
 			// If the translation depends on the limit or lock options, we have to rebuild the JdbcSelect
 			// We could avoid this by putting the lock options into the cache key
-			if ( !jdbcSelect.isCompatibleWith( jdbcParameterBindings, queryOptions ) ) {
+			if ( !jdbcSelect.isCompatibleWith( jdbcParameterBindings, sqlOptions( queryOptions, localCopy.pagination() ) ) ) {
 				final MutableObject<JdbcParameterBindings> mutableValue = new MutableObject<>();
 				localCopy = buildInterpretation( sqm, domainParameterXref, executionContext, mutableValue );
 				jdbcParameterBindings = mutableValue.get();
@@ -537,11 +591,24 @@ public class ConcreteSqmSelectQueryPlan<R> implements SelectQueryPlan<R> {
 			jdbcParameterBindings = createJdbcParameterBindings( localCopy, executionContext );
 		}
 
-		return interpreter.interpret( context, executionContext, localCopy, jdbcParameterBindings, preFlushed );
+		return interpreter.interpret(
+				context,
+				executionContext,
+				localCopy,
+				jdbcParameterBindings,
+				preFlushed
+		);
 	}
 
 	private CacheableSqmInterpretation<SelectStatement, JdbcSelect> getCacheableInterpretation(QueryOptions options) {
-		return options.isScrollExecution() ? cacheableScrollSqmInterpretation : cacheableSqmInterpretation;
+		if ( options.isScrollExecution() ) {
+			return cacheableScrollSqmInterpretation;
+		}
+		else {
+			return options.peekOriginalLimit().isEmpty()
+					? cacheableSqmInterpretationWithoutLimit
+					: cacheableSqmInterpretation;
+		}
 	}
 
 	private void setCacheableInterpretation(
@@ -550,6 +617,9 @@ public class ConcreteSqmSelectQueryPlan<R> implements SelectQueryPlan<R> {
 	) {
 		if ( options.isScrollExecution() ) {
 			cacheableScrollSqmInterpretation = interpretation;
+		}
+		else if ( options.peekOriginalLimit().isEmpty() ) {
+			cacheableSqmInterpretationWithoutLimit = interpretation;
 		}
 		else {
 			cacheableSqmInterpretation = interpretation;
@@ -604,7 +674,11 @@ public class ConcreteSqmSelectQueryPlan<R> implements SelectQueryPlan<R> {
 						);
 		final var sqmInterpretation = sqmTranslator.translate();
 		final boolean requiresListForScroll = queryOptions.isScrollExecution()
-				&& !CollectionFetchScrollValidator.prepare( sqmInterpretation, sqm, executionContext );
+				&& ( sqm.usesDistinct() && identifiesFetchedRows( sqm )
+						&& containsCollectionFetches( sqmInterpretation.getSqlAst() )
+						|| sqmInterpretation.getPagination() == SqmPagination.MEMORY
+								&& SqmResultPage.requiresResultCount( sqm, executionContext )
+						|| !CollectionFetchScrollValidator.prepare( sqmInterpretation, sqm, executionContext ) );
 
 		final var selectTranslator =
 				sessionFactory.getJdbcServices().getJdbcEnvironment()
@@ -630,12 +704,72 @@ public class ConcreteSqmSelectQueryPlan<R> implements SelectQueryPlan<R> {
 		firstJdbcParameterBindingsConsumer.set( jdbcParameterBindings );
 		return new CacheableSqmInterpretation<>(
 				sqmInterpretation.getSqlAst(),
-				selectTranslator.translate( jdbcParameterBindings, queryOptions ),
+				selectTranslator.translate(
+						jdbcParameterBindings,
+						sqlOptions( queryOptions, sqmInterpretation.getPagination() )
+				),
 				jdbcParamsXref,
 				sqmInterpretation.getSqmParameterMappingModelTypeResolutions(),
 				domainParameterXref,
-				requiresListForScroll
+				requiresListForScroll,
+				sqmInterpretation.getPagination(),
+				!queryOptions.peekOriginalLimit().isEmpty()
 		);
+	}
+
+	private static QueryOptions sqlOptions(QueryOptions options, SqmPagination pagination) {
+		return pagination == SqmPagination.MEMORY || pagination == SqmPagination.DERIVED_TABLE
+				? omitSqlQueryOptions( options, true, false )
+				: options;
+	}
+
+	private DomainQueryExecutionContext executionContext(
+			DomainQueryExecutionContext context,
+			CacheableSqmInterpretation<SelectStatement, JdbcSelect> interpretation
+	) {
+		final var original = context.getQueryOptions();
+		final var pagination = interpretation.pagination();
+		final var sqlOptions = sqlOptions( original, pagination );
+		final var options = pagination == SqmPagination.MEMORY
+				? new DelegatingQueryOptions( sqlOptions ) {
+					@Override
+					public Boolean isLimitInMemoryEnabled() {
+						return TRUE;
+					}
+
+					@Override
+					public Limit peekOriginalLimit() {
+						return original.isScrollExecution()
+								? SqmResultPage.limit( sqm, domainParameterXref, context, 0 )
+								: original.peekOriginalLimit();
+					}
+				}
+				: sqlOptions;
+		return options == original ? context : new DelegatingDomainQueryExecutionContext( context ) {
+			@Override
+			public QueryOptions getQueryOptions() {
+				return options;
+			}
+		};
+	}
+
+	private static void checkPagination(
+			DomainQueryExecutionContext context,
+			CacheableSqmInterpretation<SelectStatement, JdbcSelect> interpretation
+	) {
+		// Without an explicit request, MEMORY denotes the fallback for collection fetches.
+		if ( interpretation.pagination() == SqmPagination.MEMORY
+				&& context.getQueryOptions().isLimitInMemoryEnabled() != TRUE ) {
+			if ( context.getSession().getFactory().getSessionFactoryOptions()
+					.isFailOnPaginationOverCollectionFetchEnabled() ) {
+				throw new HibernateException(
+						"setFirstResult() or setMaxResults() specified with collection fetch join "
+								+ "(in-memory pagination was about to be applied, but '"
+								+ FAIL_ON_PAGINATION_OVER_COLLECTION_FETCH + "' is enabled)"
+				);
+			}
+			QUERY_MESSAGE_LOGGER.firstOrMaxResultsSpecifiedWithCollectionFetch();
+		}
 	}
 
 	private interface SqmInterpreter<T, X> {

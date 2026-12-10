@@ -54,6 +54,17 @@ This section describes changes to contracts (classes, interfaces, methods, etc.)
 
 This section describes changes to contracts (classes, interfaces, methods, etc.) which are considered https://hibernate.org/community/compatibility-policy/#spi[SPI].
 
+[[sqm-pagination-outcome]]
+=== Pagination in custom SQM query plans
+
+SQM translation now reports where pagination is applied through `SqmTranslation.getPagination()`.
+Custom query plans must consume this outcome after translation.
+For `MEMORY`, the root SQL limit is omitted and the plan must apply the requested page after assembling the results.
+For `DERIVED_TABLE`, the rewritten SQL already applies the page and the plan must suppress any additional outer SQL or JDBC limit.
+
+The protected pagination helpers in `SelectionQueryImpl` have been removed.
+Integrations which implement their own query execution, including Hibernate Reactive, must adapt their plans to the translation outcome instead of predicting collection fetches before translation.
+
 [[legacy-sybase-forced-follow-on-locking]]
 === Forced follow-on locking with legacy Sybase dialects
 
@@ -121,6 +132,18 @@ An audit row of an entity is no longer written from the state of an entity insta
 == Changes in Behavior
 
 This section describes changes in behavior that applications should be aware of.
+
+[[declined-collection-fetch-rewrites]]
+=== Collection fetches which cannot be rewritten
+
+When a rewrite is needed only for pagination and cannot be performed, pagination is applied to the complete assembled results in memory.
+This prevents limits from truncating a fetched collection if SQL translation declines the rewrite.
+The setting `hibernate.query.fail_on_pagination_over_collection_fetch` also applies to this fallback.
+
+Some queries need the rewrite to preserve their result rows even without pagination.
+If that rewrite cannot be performed, Hibernate now throws `QueryException` instead of returning incorrect results.
+For example, this can affect a query whose first root is a CTE or subquery and which fetches a collection of an entity joined to that root.
+For an inner join, placing the entity first in the `from` clause can make the rewrite possible.
 
 [[restricted-collection-fetches]]
 === Restrictions on fetched collections

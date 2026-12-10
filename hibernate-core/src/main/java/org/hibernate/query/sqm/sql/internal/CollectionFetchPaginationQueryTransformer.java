@@ -7,6 +7,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.function.Function;
 import java.util.Map;
 import java.util.Set;
 
@@ -24,7 +25,6 @@ import org.hibernate.sql.ast.spi.AbstractSqlAstWalker;
 import org.hibernate.sql.ast.spi.transform.ExpressionReplacementWalker;
 import org.hibernate.sql.ast.spi.query.select.SqlSelection;
 import org.hibernate.sql.ast.spi.SqlAstNode;
-import org.hibernate.sql.ast.spi.query.cte.CteContainer;
 import org.hibernate.sql.ast.spi.query.expression.AggregateFunctionExpression;
 import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
 import org.hibernate.sql.ast.spi.query.expression.Expression;
@@ -115,7 +115,7 @@ import static org.hibernate.sql.ast.spi.query.from.SqlAstJoinType.*;
  *
  * @author Gavin King
  */
-public class CollectionFetchPaginationQueryTransformer implements QueryTransformer {
+public class CollectionFetchPaginationQueryTransformer {
 	private final boolean groupRowsByOwnerForScroll;
 	private final boolean numberQueryRows;
 	private final boolean computeInDerivedTable;
@@ -194,13 +194,18 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 			|| classification == CollectionClassification.ID_BAG;
 	}
 
-	@Override
-	public QuerySpec transform(CteContainer cteContainer, QuerySpec querySpec, SqmToSqlAstConverter converter) {
+
+	/**
+	 * Resolve the complete rewrite before changing the query. A missing operand
+	 * means that some column cannot be placed in either the inner or outer query.
+	 */
+	public @Nullable QueryTransformer prepare(QuerySpec querySpec) {
 		final var operand = operand( querySpec );
-		// If we discovered a column reference that does not belong to either the
-		// future outer query or the remaining inner query, this transformer can't
-		// safely rewrite the shape. Leave the query unchanged in that case.
-		return operand == null ? querySpec : transform( operand, converter );
+		return operand == null ? null : (cteContainer, ignored, converter) -> transform( operand, converter );
+	}
+
+	public boolean isRequired() {
+		return computeInDerivedTable;
 	}
 
 	private @Nonnull QuerySpec transform(@Nonnull Operand operand, @Nonnull SqmToSqlAstConverter converter) {
@@ -274,14 +279,13 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 	 * by an offset and fetch of the set operation itself, since not every database
 	 * correctly joins a derived table which is a limited set operation.
 	 *
-	 * @return the outer query, or the given query group if it cannot be rewritten
+	 * @return the prepared rewrite, or null if the operands cannot be rewritten
 	 */
-	public @Nonnull QueryPart transform(@Nonnull QueryGroup queryGroup, @Nonnull SqmToSqlAstConverter converter) {
+	public @Nullable Function<SqmToSqlAstConverter, QueryPart> prepare(QueryGroup queryGroup) {
 		final List<Operand> operands = new ArrayList<>();
 		if ( !collectOperands( queryGroup, operands ) ) {
-			return queryGroup;
+			return null;
 		}
-		final var first = operands.get( 0 );
 		final List<List<SqlSelection>> originalSelections = new ArrayList<>( operands.size() );
 		for ( var operand : operands ) {
 			originalSelections.add( new ArrayList<>( operand.querySpec().getSelectClause().getSqlSelections() ) );
@@ -289,8 +293,19 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 		final var originalSortSpecifications =
 				resolveSortSpecifications( queryGroup, originalSelections.get( 0 ) );
 		if ( originalSortSpecifications == null ) {
-			return queryGroup;
+			return null;
 		}
+		return converter -> transform( queryGroup, operands, originalSelections, originalSortSpecifications, converter );
+	}
+
+	private QueryPart transform(
+			QueryGroup queryGroup,
+			List<Operand> operands,
+			List<List<SqlSelection>> originalSelections,
+			List<SortSpecification> originalSortSpecifications,
+			SqmToSqlAstConverter converter
+	) {
+		final var first = operands.get( 0 );
 		List<String> columnNames = null;
 		for ( var operand : operands ) {
 			applyInnerJoinFetchPredicates( operand.querySpec(), operand.movedJoins(), converter );

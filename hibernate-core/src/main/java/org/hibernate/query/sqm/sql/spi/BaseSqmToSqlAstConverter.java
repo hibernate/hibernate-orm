@@ -436,7 +436,6 @@ import static java.util.Collections.singletonList;
 import static org.hibernate.boot.model.internal.AuditHelper.isFetchableAuditExcluded;
 import static org.hibernate.boot.model.process.internal.InferredBasicValueResolver.resolveSqlTypeIndicators;
 import static org.hibernate.dialect.sql.ast.spi.SubquerySupport.Feature.LATERAL;
-import static org.hibernate.dialect.sql.ast.spi.SubquerySupport.Feature.OFFSET;
 import static org.hibernate.internal.util.NullnessHelper.coalesceSuppliedValues;
 import static org.hibernate.internal.util.NullnessUtil.castNonNull;
 import static org.hibernate.internal.util.StringHelper.unquote;
@@ -517,6 +516,7 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 	 */
 	private Map<String, String> cteNameMapping;
 	private boolean containsCollectionFetches;
+	private boolean paginationInDerivedTable;
 	private final Set<TableGroup> profileCollectionFetches = new HashSet<>();
 	private final boolean preserveQueryRows;
 	private final boolean rootIdentifiesQueryRows;
@@ -1031,13 +1031,39 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 		//noinspection unchecked
 		final T statement = (T) visitWithRequiredResult( sqmStatement );
 		pruneTableGroupJoins();
+		final var pagination = pagination();
+		if ( pagination == SqmPagination.MEMORY ) {
+			// Only the query plan may apply this page. In particular, a declined
+			// rewrite must not leave a limit on the rows of the collection joins.
+			final var queryPart = ((SelectStatement) statement).getQueryPart();
+			queryPart.setOffsetClauseExpression( null );
+			queryPart.setFetchClauseExpression( null, FetchClauseType.ROWS_ONLY );
+		}
 		return new StandardSqmTranslation<>(
 				statement,
 				getJdbcParamsBySqmParam(),
 				sqmParameterMappingModelTypes,
 				lastPoppedProcessingState.getSqlExpressionResolver(),
-				getFromClauseAccess()
+				getFromClauseAccess(),
+				pagination
 		);
+	}
+
+	private SqmPagination pagination() {
+		if ( !( statement instanceof SqmSelectStatement<?> select )
+				|| queryOptions.peekOriginalLimit().isEmpty()
+						&& select.getOffset() == null && select.getFetch() == null ) {
+			return SqmPagination.NONE;
+		}
+		else if ( paginationInDerivedTable ) {
+			return SqmPagination.DERIVED_TABLE;
+		}
+		else if ( containsCollectionFetches || queryOptions.isLimitInMemoryEnabled() == TRUE ) {
+			return SqmPagination.MEMORY;
+		}
+		else {
+			return SqmPagination.QUERY;
+		}
 	}
 
 
@@ -2309,6 +2335,24 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 		return finalQuerySpec;
 	}
 
+	private void registerQueryTransformer(CollectionFetchPaginationQueryTransformer transformer) {
+		registerQueryTransformer( (container, querySpec, converter) -> {
+			final var prepared = transformer.prepare( querySpec );
+			if ( prepared == null ) {
+				if ( transformer.isRequired() || !querySpec.isRoot() ) {
+					throw new QueryException(
+							"Cannot preserve query result rows while fetching collections for this query shape"
+					);
+				}
+				return querySpec;
+			}
+			final boolean paginated = querySpec.isRoot() && querySpec.hasOffsetOrFetchClause();
+			final var transformed = prepared.transform( container, querySpec, converter );
+			paginationInDerivedTable |= paginated;
+			return transformed;
+		} );
+	}
+
 	private boolean trackAliasedNodePositions(SqmQuerySpec<?> sqmQuerySpec) {
 		return trackSelectionsForGroup
 			|| sqmQuerySpec.getOrderByClause() != null && sqmQuerySpec.getOrderByClause().hasPositionalSortItem()
@@ -2429,16 +2473,7 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 			// can apply the requested slice in memory instead.
 		}
 		else if ( !containsCollectionFetches || !currentClauseStack.isEmpty() ) {
-			if ( sqlQueryPart.isRoot() && currentClauseStack.isEmpty() && isQueryOptionsLimitHidden()
-					&& getDialect().getSubquerySupport().supports( OFFSET ) ) {
-				// The caller expected a derived table to apply the limit, but nothing
-				// fetches a collection after all, so the limit applies to the query itself.
-				// On a dialect with no such derived table, the caller paginates in memory.
-				applyQueryOptionsOffsetAndFetch( sqlQueryPart );
-			}
-			else {
-				applyOffsetAndFetch( sqmQueryPart, sqlQueryPart );
-			}
+			applyOffsetAndFetch( sqmQueryPart, sqlQueryPart );
 		}
 		else if ( sqlQueryPart instanceof QuerySpec sqlQuerySpec
 				&& canPushPaginationDown( sqmQueryPart, sqlQuerySpec ) ) {
@@ -2456,19 +2491,8 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 					)
 			);
 		}
-		// else: strip the root offset/fetch (the in-memory fallback in
-		// SelectionQueryImpl slices the parent list after execution),
-		// unless this is a query group, see visitQueryGroup()
-	}
-
-	/**
-	 * Whether the caller hid the limit of the query options from the SQL translator,
-	 * since the limit must apply to the root entities of a query which fetches
-	 * collections, and never to its joined rows.
-	 */
-	private boolean isQueryOptionsLimitHidden() {
-		return queryOptions.getLimit().isEmpty()
-			&& !queryOptions.peekOriginalLimit().isEmpty();
+		// Otherwise the query plan applies pagination to the assembled results.
+		// Query groups are handled by visitQueryGroup().
 	}
 
 	/**
@@ -2491,15 +2515,21 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 	/**
 	 * Move the pagination of a set operation whose operands fetch collections
 	 * into a derived table over its operands. See
-	 * {@link CollectionFetchPaginationQueryTransformer#transform(QueryGroup, SqmToSqlAstConverter)}.
+	 * {@link CollectionFetchPaginationQueryTransformer#prepare(QueryGroup)}.
 	 */
 	@Nonnull
 	private QueryPart paginateCollectionFetches(@Nonnull QueryPart queryPart) {
 		final var queryGroup = collectionFetchPaginationQueryGroup;
 		if ( queryGroup != null && queryGroup == queryPart ) {
 			collectionFetchPaginationQueryGroup = null;
-			return new CollectionFetchPaginationQueryTransformer( queryOptions.isScrollExecution() )
-					.transform( queryGroup, this );
+			final var prepared = new CollectionFetchPaginationQueryTransformer( queryOptions.isScrollExecution() )
+					.prepare( queryGroup );
+			if ( prepared != null ) {
+				final var transformed = prepared.apply( this );
+				paginationInDerivedTable = true;
+				return transformed;
+			}
+			return queryGroup;
 		}
 		else {
 			return queryPart;

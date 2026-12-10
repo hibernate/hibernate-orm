@@ -11,6 +11,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 
 import org.checkerframework.checker.nullness.qual.Nullable;
 import org.hibernate.metamodel.mapping.EntityMappingType;
@@ -441,10 +442,17 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 			Map<AbsorbedKey, AbsorbedColumn> absorption,
 			List<String> columnNames) {
 		final List<SqlSelection> sqlSelections = querySpec.getSelectClause().getSqlSelections();
+		// Unquoted SQL identifiers may be folded to the same case by the database.
+		final Set<String> usedNames = new TreeSet<>( String.CASE_INSENSITIVE_ORDER );
+		usedNames.addAll( columnNames );
 		for ( var entry : absorption.entrySet() ) {
 			final var absorbedKey = entry.getKey();
 			final var absorbedColumn = entry.getValue();
-			final String exposedName = absorbedKey.qualifier() + "_" + absorbedKey.columnName();
+			String exposedName = absorbedKey.qualifier() + "_"
+					+ ( absorbedColumn.formula ? "formula" : absorbedKey.columnName() );
+			while ( !usedNames.add( exposedName ) ) {
+				exposedName += "_";
+			}
 			// Expose the absorbed column under a stable derived-table column name and
 			// remember that name so outer ColumnReferences can be rewritten to it.
 			sqlSelections.add(
@@ -453,7 +461,7 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 							new ColumnReference(
 									absorbedKey.qualifier(),
 									absorbedKey.columnName(),
-									false,
+									absorbedColumn.formula,
 									absorbedColumn.readExpression,
 									absorbedColumn.jdbcMapping
 							),
@@ -815,10 +823,12 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 	private static class AbsorbedColumn {
 		final JdbcMapping jdbcMapping;
 		final String readExpression;
+		final boolean formula;
 		String exposedName;
-		private AbsorbedColumn(JdbcMapping jdbcMapping, String readExpression) {
+		private AbsorbedColumn(JdbcMapping jdbcMapping, String readExpression, boolean formula) {
 			this.jdbcMapping = jdbcMapping;
 			this.readExpression = readExpression;
+			this.formula = formula;
 		}
 	}
 
@@ -842,7 +852,11 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 			if ( qualifier != null && !outerAliases.contains( qualifier ) ) {
 				absorption.computeIfAbsent(
 						new AbsorbedKey( qualifier, columnReference.getColumnExpression() ),
-						k -> new AbsorbedColumn( columnReference.getJdbcMapping(), columnReference.getReadExpression() )
+						k -> new AbsorbedColumn(
+								columnReference.getJdbcMapping(),
+								columnReference.getReadExpression(),
+								columnReference.isColumnExpressionFormula()
+						)
 				);
 			}
 		}

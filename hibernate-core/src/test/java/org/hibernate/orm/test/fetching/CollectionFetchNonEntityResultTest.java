@@ -659,6 +659,135 @@ class CollectionFetchNonEntityResultTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20178")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsWindowFunctions.class)
+	void distinctWindowFunctionIgnoresFetchedRows(SessionFactoryScope scope) {
+		// the rows of a distinct query are not identified, but a window function
+		// is still computed over its rows, and not over those which a fetch adds
+		scope.inTransaction( session -> {
+			final var rows = session.createSelectionQuery(
+					"select distinct b, row_number() over ()" + FETCH,
+					Object[].class
+			).getResultList();
+			assertThat( rows ).extracting( row -> ( (Book) row[0] ).id )
+					.containsExactlyInAnyOrder( 1, 2, 3, 4 );
+			assertThat( rows ).extracting( row -> ( (Number) row[1] ).intValue() )
+					.containsExactlyInAnyOrder( 1, 2, 3, 4 );
+		} );
+		final String hql =
+				"select distinct b, row_number() over (order by b.id), count(*) over ()" + FETCH + ORDER;
+		scope.inTransaction( session -> {
+			final var rows = session.createSelectionQuery( hql, Object[].class ).getResultList();
+			assertBooks( rows, row -> (Book) row[0], 1, 2, 3, 4 );
+			assertThat( rows ).extracting( row -> ( (Number) row[1] ).intValue() )
+					.containsExactly( 1, 2, 3, 4 );
+			assertThat( rows ).extracting( row -> ( (Number) row[2] ).intValue() )
+					.containsExactly( 4, 4, 4, 4 );
+		} );
+		scope.inTransaction( session -> {
+			final var page =
+					session.createSelectionQuery( hql, Object[].class )
+							.setFirstResult( 1 ).setMaxResults( 2 )
+							.getResultList();
+			assertBooks( page, row -> (Book) row[0], 2, 3 );
+			assertThat( page ).extracting( row -> ( (Number) row[1] ).intValue() )
+					.containsExactly( 2, 3 );
+			assertThat( page ).extracting( row -> ( (Number) row[2] ).intValue() )
+					.containsExactly( 4, 4 );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20178")
+	void distinctAggregateIgnoresFetchedRows(SessionFactoryScope scope) {
+		// nor is a fetched collection grouped or aggregated
+		final String hql =
+				"select distinct b, count(c) from Book b left join Cover c on c.book = b"
+						+ " left join fetch b.authors group by b order by b.id";
+		scope.inTransaction( session -> {
+			final var rows = session.createSelectionQuery( hql, Object[].class ).getResultList();
+			assertBooks( rows, row -> (Book) row[0], 1, 2, 3, 4 );
+			assertThat( rows ).extracting( row -> ( (Number) row[1] ).intValue() )
+					.containsExactly( 1, 1, 1, 1 );
+		} );
+		scope.inTransaction( session -> {
+			final var page =
+					session.createSelectionQuery( hql, Object[].class )
+							.setFirstResult( 1 ).setMaxResults( 2 )
+							.getResultList();
+			assertBooks( page, row -> (Book) row[0], 2, 3 );
+			assertThat( page ).extracting( row -> ( (Number) row[1] ).intValue() )
+					.containsExactly( 1, 1 );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20178")
+	void distinctAggregateOrderIgnoresFetchedRows(SessionFactoryScope scope) {
+		// an aggregate by which the query is ordered is computed over its rows,
+		// whether or not the query also selects it
+		final String from =
+				" from Book b left join Cover c on c.book = b left join fetch b.authors group by b";
+		assertOrderedBooks( scope, "select distinct b, count(c) as total" + from + " order by count(c), b.id", 1, 2, 3, 4 );
+		assertOrderedBooks( scope, "select distinct b, count(c)" + from + " order by max(c.id) desc", 4, 3, 2, 1 );
+		assertOrderedBooks( scope, "select distinct b, count(c)" + from + " order by count(c) + b.id desc", 4, 3, 2, 1 );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20178")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsRowNumbering.class)
+	void aggregateOrderIgnoresFetchedRows(SessionFactoryScope scope) {
+		final String from =
+				" from Book b left join Cover c on c.book = b left join fetch b.authors group by b";
+		assertOrderedBooks( scope, "select b, count(c) as total" + from + " order by count(c), b.id", 1, 2, 3, 4 );
+		assertOrderedBooks( scope, "select b, count(c)" + from + " order by max(c.id) desc", 4, 3, 2, 1 );
+		assertOrderedBooks( scope, "select b, count(c)" + from + " order by count(c) + b.id desc", 4, 3, 2, 1 );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20178")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsWindowFunctions.class)
+	void windowFunctionOrderIgnoresFetchedRows(SessionFactoryScope scope) {
+		// a window function by which the query is ordered is computed over its
+		// rows, and so every book is counted once, however many authors it has
+		assertOrderedBooks( scope, "select b" + FETCH + "order by count(*) over (partition by b.id) desc, b.id", 1, 2, 3, 4 );
+		assertOrderedBooks( scope, "select b, b.title" + FETCH + "order by count(*) over (partition by b.id) desc, b.id", 1, 2, 3, 4 );
+		// a fetched association which is not a collection adds no rows
+		assertOrderedBooks(
+				scope,
+				"select b from Book b join fetch b.publisher p left join fetch b.authors"
+						+ " order by count(*) over (partition by p.id, b.id) desc, b.id",
+				1, 2, 3, 4
+		);
+		assertOrderedBooks( scope, "select b" + FETCH + "order by row_number() over (order by b.id) desc", 4, 3, 2, 1 );
+		assertOrderedBooks( scope, "select distinct b" + FETCH + "order by row_number() over (order by b.id) desc", 4, 3, 2, 1 );
+		assertOrderedBooks(
+				scope,
+				"select distinct b, row_number() over (order by b.id)" + FETCH
+						+ "order by row_number() over (order by b.id) desc",
+				4, 3, 2, 1
+		);
+	}
+
+	/// The books which the given query selects first, in the given order, with
+	/// their authors, and then the second and third of them, as a page.
+	private static void assertOrderedBooks(SessionFactoryScope scope, String hql, Integer... ids) {
+		final Function<Object, Book> book = result -> (Book) ( result instanceof Object[] array ? array[0] : result );
+		scope.inTransaction( session -> assertBooks(
+				session.createSelectionQuery( hql, Object.class ).getResultList(),
+				book,
+				ids
+		) );
+		scope.inTransaction( session -> assertBooks(
+				session.createSelectionQuery( hql, Object.class )
+						.setFirstResult( 1 ).setMaxResults( 2 )
+						.getResultList(),
+				book,
+				ids[1], ids[2]
+		) );
+	}
+
+	@Test
 	void elementsOfFetchedCollectionAreKept(SessionFactoryScope scope) {
 		final String hql = "select b, a.name from Book b join fetch b.authors a order by a.id";
 		scope.inTransaction( session -> {

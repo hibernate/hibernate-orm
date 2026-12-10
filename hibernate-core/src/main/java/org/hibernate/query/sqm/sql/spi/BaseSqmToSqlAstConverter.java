@@ -720,7 +720,9 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 	 * window functions nor a row number function, rejects such a query with a
 	 * {@link QueryException}. A {@code distinct} query is never rejected, since
 	 * its results are its distinct selections, which are found in memory, and
-	 * so its rows are neither numbered nor identified.
+	 * so its rows are neither numbered nor identified. When it groups its rows,
+	 * or selects an aggregate or window function, it is held in a derived table,
+	 * without its fetched collections, which are joined outside.
 	 *
 	 * @see SqmQueryPart#mergesRepeatedEntities()
 	 * @see ResultRowIdentifierQueryTransformer
@@ -2361,8 +2363,19 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 			// The results of a distinct query are its distinct selections, which are
 			// found in memory as the query is read in full, and then paginated, and
 			// so its rows are neither numbered nor identified
-			if ( !selectStatement.usesDistinct() ) {
-				final var querySpec = selectStatement.getQueryPart().getFirstQuerySpec();
+			final var querySpec = selectStatement.getQueryPart().getFirstQuerySpec();
+			if ( selectStatement.usesDistinct() ) {
+				if ( querySpec.computesAcrossRows() ) {
+					// A value computed across rows is computed in a derived table, with the
+					// fetched collections joined outside, so that the rows which they add
+					// don't change it. The rows of the derived table are distinct, and so
+					// are neither numbered nor paginated there.
+					registerQueryTransformer(
+							CollectionFetchPaginationQueryTransformer.forDistinctRows( queryOptions.isScrollExecution() )
+					);
+				}
+			}
+			else {
 				final var rowIdentifiers =
 						ResultRowIdentifierQueryTransformer.create(
 								querySpec.getFromElementsOfRows(),

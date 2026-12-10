@@ -35,6 +35,8 @@ import org.hibernate.query.sqm.tree.spi.SqmJoinType;
 import org.hibernate.query.sqm.tree.spi.SqmNode;
 import org.hibernate.query.sqm.tree.spi.SqmRenderContext;
 import org.hibernate.query.sqm.tree.spi.SqmVisitableNode;
+import org.hibernate.query.sqm.tree.spi.domain.SqmBasicValuedSimplePath;
+import org.hibernate.query.sqm.tree.spi.domain.SqmEmbeddedValuedSimplePath;
 import org.hibernate.query.sqm.tree.spi.domain.SqmEntityValuedSimplePath;
 import org.hibernate.query.sqm.tree.spi.domain.SqmPath;
 import org.hibernate.query.sqm.tree.spi.domain.SqmPathWrapper;
@@ -233,9 +235,9 @@ public class SqmQuerySpec<T> extends SqmQueryPart<T>
 	}
 
 	/**
-	 * Does this query group its rows, or select an aggregate or window function,
-	 * whose value depends on rows of the query other than the row it belongs to?
-	 * A subquery is evaluated for each row, and so it does not count.
+	 * Does this query group its rows, or select or order by an aggregate or window
+	 * function, whose value depends on rows of the query other than the row it
+	 * belongs to? A subquery is evaluated for each row, and so it does not count.
 	 */
 	public boolean computesAcrossRows() {
 		if ( groupsRows() ) {
@@ -245,20 +247,42 @@ public class SqmQuerySpec<T> extends SqmQueryPart<T>
 		for ( var node : selectedNodes() ) {
 			node.accept( walker );
 		}
-		return walker.acrossRows;
+		return walker.acrossRows || ordersAcrossRows();
+	}
+
+	/**
+	 * Is this query ordered by an aggregate or window function? One which refers to
+	 * an element of a fetched collection orders the rows which the fetch adds, and
+	 * so it does not count.
+	 */
+	private boolean ordersAcrossRows() {
+		final var orderByClause = getOrderByClause();
+		if ( orderByClause != null ) {
+			for ( var sortSpecification : orderByClause.getSortSpecifications() ) {
+				// a reference to an item of the select clause was already considered
+				if ( !( sortSpecification.getSortExpression() instanceof SqmAliasedNodeRef ) ) {
+					final var walker = new OrderAcrossRowsWalker();
+					sortSpecification.getSortExpression().accept( walker );
+					if ( walker.acrossRows && !walker.refersToFetchedCollection ) {
+						return true;
+					}
+				}
+			}
+		}
+		return false;
 	}
 
 	private boolean groupsRows() {
 		return !getGroupByClauseExpressions().isEmpty() || getHavingClausePredicate() != null;
 	}
 
-	private static final class AcrossRowsWalker extends BaseSemanticQueryWalker {
-		private boolean acrossRows;
+	private static class AcrossRowsWalker extends BaseSemanticQueryWalker {
+		boolean acrossRows;
 
 		@Override
 		public Object visitOver(@Nonnull SqmOver<?> over) {
 			acrossRows = true;
-			return over;
+			return super.visitOver( over );
 		}
 
 		@Override
@@ -274,6 +298,45 @@ public class SqmQuerySpec<T> extends SqmQueryPart<T>
 		@Override
 		public Object visitSubQueryExpression(@Nonnull SqmSubQuery<?> expression) {
 			return expression;
+		}
+	}
+
+	private static final class OrderAcrossRowsWalker extends AcrossRowsWalker {
+		boolean refersToFetchedCollection;
+
+		private Object visitPath(SqmPath<?> path) {
+			for ( SqmPath<?> part = path; part != null; part = part.getLhs() ) {
+				// a fetched association which is not a collection adds no rows
+				if ( part instanceof SqmAttributeJoin<?, ?> join && join.isFetched() && isCollectionJoin( join ) ) {
+					refersToFetchedCollection = true;
+				}
+			}
+			return path;
+		}
+
+		@Override
+		public Object visitQualifiedAttributeJoin(SqmAttributeJoin<?, ?> join) {
+			return visitPath( join );
+		}
+
+		@Override
+		public Object visitBasicValuedPath(SqmBasicValuedSimplePath<?> path) {
+			return visitPath( path );
+		}
+
+		@Override
+		public Object visitEmbeddableValuedPath(SqmEmbeddedValuedSimplePath<?> path) {
+			return visitPath( path );
+		}
+
+		@Override
+		public Object visitEntityValuedPath(SqmEntityValuedSimplePath<?> path) {
+			return visitPath( path );
+		}
+
+		@Override
+		public Object visitPluralValuedPath(SqmPluralValuedSimplePath<?> path) {
+			return visitPath( path );
 		}
 	}
 
@@ -304,8 +367,9 @@ public class SqmQuerySpec<T> extends SqmQueryPart<T>
 	}
 
 	private boolean selectedEntitiesIdentifyRows() {
-		// when every selection is a path, only grouping computes values across rows
-		if ( groupsRows() ) {
+		// when every selection is a path, only grouping and ordering compute values
+		// across rows
+		if ( groupsRows() || ordersAcrossRows() ) {
 			return false;
 		}
 		final List<SqmPath<?>> paths = new ArrayList<>();

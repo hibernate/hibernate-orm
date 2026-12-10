@@ -630,10 +630,11 @@ class CollectionFetchNonEntityResultTest {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-20178")
-	void rowsOfJoinBelowFetchedCollectionAreKept(SessionFactoryScope scope) {
+	@Jira("https://hibernate.atlassian.net/browse/HHH-16596")
+	void rowsOfLeftJoinBelowFetchedCollectionAreKept(SessionFactoryScope scope) {
 		// a join which is not fetched is a join of the rows of the query
 		scope.inTransaction( session -> assertThat( session.createSelectionQuery(
-						"select b, b.title from Book b left join fetch b.authors a join a.book ab order by b.id",
+						"select b, b.title from Book b left join fetch b.authors a left join a.book ab order by b.id",
 						Object[].class
 				).getResultList() )
 				.hasSize( 8 ) );

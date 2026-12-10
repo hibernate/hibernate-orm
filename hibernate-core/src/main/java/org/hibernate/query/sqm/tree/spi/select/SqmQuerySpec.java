@@ -26,6 +26,7 @@ import org.hibernate.query.common.FetchClauseType;
 import org.hibernate.query.sqm.spi.BaseSemanticQueryWalker;
 import org.hibernate.query.sqm.spi.NodeBuilder;
 import org.hibernate.query.sqm.spi.SemanticQueryWalker;
+import org.hibernate.query.sqm.internal.SqmCollectionFetchValidator;
 import org.hibernate.query.sqm.internal.SqmPathVisitor;
 import org.hibernate.query.sqm.internal.SqmUtil;
 import org.hibernate.query.sqm.sql.spi.SqmToSqlAstConverter;
@@ -1177,6 +1178,7 @@ public class SqmQuerySpec<T> extends SqmQueryPart<T>
 	@Override
 	public void validateQueryStructureAndFetchOwners() {
 		validateFetchOwners();
+		SqmCollectionFetchValidator.validate( this );
 	}
 
 	public void validateFetchOwners() {

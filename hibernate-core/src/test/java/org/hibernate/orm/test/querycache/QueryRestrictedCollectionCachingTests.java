@@ -10,13 +10,13 @@ import org.hibernate.cache.spi.support.AbstractReadWriteAccess;
 import org.hibernate.cache.spi.support.CollectionReadWriteAccess;
 import org.hibernate.cfg.AvailableSettings;
 import org.hibernate.metamodel.model.domain.NavigableRole;
+import org.hibernate.query.SemanticException;
 
 import org.hibernate.testing.cache.MapStorageAccessImpl;
 import org.hibernate.testing.orm.domain.StandardDomainModel;
 import org.hibernate.testing.orm.domain.library.Book;
 import org.hibernate.testing.orm.domain.library.Person;
 import org.hibernate.testing.orm.junit.DomainModel;
-import org.hibernate.testing.orm.junit.FailureExpected;
 import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.SessionFactory;
@@ -29,11 +29,10 @@ import org.junit.jupiter.api.Test;
 import jakarta.persistence.SharedCacheMode;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.fail;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Assertions that collections which are join fetched and restricted in a query do not get put into the
- * second level cache with the filtered state
+ * Assertions that a query cannot populate the second level cache with a partially fetched collection.
  *
  * @author Steve Ebersole
  */
@@ -82,44 +81,37 @@ public class QueryRestrictedCollectionCachingTests {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-16596")
 	void testRestrictedFetchWithCacheIgnored(SessionFactoryScope sessions) {
-		final CacheImplementor cache = sessions.getSessionFactory().getCache();
+		var cache = sessions.getSessionFactory().getCache();
 		cache.evictAllRegions();
 
-		sessions.inTransaction( (session) -> {
-			final Book book = session
-					.createSelectionQuery( "from Book b left join fetch b.authors a where a.id = 1", Book.class )
-					.setCacheMode( CacheMode.IGNORE )
-					.getSingleResult();
-			assertThat( book ).isNotNull();
-			assertThat( book.getAuthors() ).hasSize( 1 );
+		sessions.inTransaction( session -> {
+			session.setCacheMode( CacheMode.IGNORE );
+			assertThatThrownBy( () -> session.createSelectionQuery(
+					"from Book b left join fetch b.authors a where a.id = 1",
+					Book.class
+			) )
+					.isInstanceOf( SemanticException.class )
+					.hasMessageContaining( "incomplete collection" );
 		} );
 
-		// we ignored the cache explicitly
 		assertThat( cache.containsCollection( AUTHORS_ROLE, 1 ) ).isFalse();
 	}
 
 	@Test
-	@FailureExpected
+	@Jira("https://hibernate.atlassian.net/browse/HHH-16596")
 	void testRestrictedFetch(SessionFactoryScope sessions) {
-		final CacheImplementor cache = sessions.getSessionFactory().getCache();
+		var cache = sessions.getSessionFactory().getCache();
 		cache.evictAllRegions();
 
-		sessions.inTransaction( (session) -> {
-			final Book book = session
-					.createSelectionQuery( "from Book b left join fetch b.authors a where a.id = 1", Book.class )
-					.getSingleResult();
-			assertThat( book ).isNotNull();
-			assertThat( book.getAuthors() ).hasSize( 1 );
-		} );
+		sessions.inTransaction( session -> assertThatThrownBy( () -> session
+				.createSelectionQuery( "from Book b left join fetch b.authors a where a.id = 1", Book.class )
+				.getSingleResult() )
+				.isInstanceOf( SemanticException.class )
+				.hasMessageContaining( "incomplete collection" ) );
 
-		// This is the crux of HHH-2003.
-		// At the moment we put the filtered collection into the cache
-		assertThat( cache.containsCollection( AUTHORS_ROLE, 1 ) ).isTrue();
-		// this is just some deeper checks to show that the data is "corrupt"
-		assertThat( extractCachedCollectionKeys( cache, AUTHORS_ROLE, 1 ) ).hasSize( 1 );
-
-		fail( "Really, HHH-2003 the collection to not be cached here" );
+		assertThat( cache.containsCollection( AUTHORS_ROLE, 1 ) ).isFalse();
 	}
 
 	private static Serializable[] extractCachedCollectionKeys(CacheImplementor cache, String role, Integer ownerKey) {

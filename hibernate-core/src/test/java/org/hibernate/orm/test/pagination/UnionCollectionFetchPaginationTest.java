@@ -20,6 +20,7 @@ import org.hibernate.dialect.MariaDBDialect;
 import org.hibernate.graph.GraphSemantic;
 import org.hibernate.jpa.HibernateHints;
 import org.hibernate.query.SelectionQuery;
+import org.hibernate.query.SemanticException;
 import org.hibernate.query.sqm.SetOperator;
 
 import org.hibernate.testing.orm.junit.DialectFeatureCheck;
@@ -34,6 +35,7 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -109,6 +111,11 @@ public class UnionCollectionFetchPaginationTest {
 	// only the books of authors 1 and 2 have a review
 	private static final String NESTED_INNER_AND_LEFT =
 			"(select a from Author a join fetch a.books b join fetch b.reviews where a.id <= 2"
+					+ " union select a from Author a left join fetch a.books b left join fetch b.reviews where a.id >= 4)"
+					+ " order by 1";
+
+	private static final String NESTED_LEFT_FETCH =
+			"(select a from Author a join fetch a.books b left join fetch b.reviews where a.id <= 2"
 					+ " union select a from Author a left join fetch a.books b left join fetch b.reviews where a.id >= 4)"
 					+ " order by 1";
 
@@ -281,12 +288,21 @@ public class UnionCollectionFetchPaginationTest {
 	}
 
 	@Test
-	void innerAndLeftJoinFetchBelowCollectionFetch(SessionFactoryScope scope) {
-		// the join of the reviews is not the same for every operand, so the joins can't be shared
-		assertAuthors( scope, NESTED_INNER_AND_LEFT, query -> query, 1, 2, 4, 5 );
-		assertAuthors( scope, NESTED_INNER_AND_LEFT, query -> query.setMaxResults( 10 ), 1, 2, 4, 5 );
-		assertAuthors( scope, NESTED_INNER_AND_LEFT, query -> query.setFirstResult( 1 ).setMaxResults( 2 ), 2, 4 );
-		assertAuthors( scope, NESTED_INNER_AND_LEFT, query -> query.setFirstResult( 2 ), 4, 5 );
+	@Jira("https://hibernate.atlassian.net/browse/HHH-16596")
+	void rejectsNestedInnerJoinFetch(SessionFactoryScope scope) {
+		scope.inSession( session -> assertThatThrownBy( () ->
+				session.createSelectionQuery( NESTED_INNER_AND_LEFT, Author.class ) )
+				.isInstanceOf( SemanticException.class )
+				.hasMessageContaining( "incomplete collection" ) );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-16596")
+	void nestedLeftJoinFetch(SessionFactoryScope scope) {
+		assertAuthors( scope, NESTED_LEFT_FETCH, query -> query, 1, 2, 4, 5 );
+		assertAuthors( scope, NESTED_LEFT_FETCH, query -> query.setMaxResults( 10 ), 1, 2, 4, 5 );
+		assertAuthors( scope, NESTED_LEFT_FETCH, query -> query.setFirstResult( 1 ).setMaxResults( 2 ), 2, 4 );
+		assertAuthors( scope, NESTED_LEFT_FETCH, query -> query.setFirstResult( 2 ), 4, 5 );
 	}
 
 	@Test

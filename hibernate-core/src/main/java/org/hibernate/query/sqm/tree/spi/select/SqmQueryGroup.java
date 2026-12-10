@@ -11,6 +11,7 @@ import org.hibernate.AssertionFailure;
 import org.hibernate.query.common.FetchClauseType;
 import org.hibernate.query.SemanticException;
 import org.hibernate.query.sqm.SetOperator;
+import org.hibernate.query.sqm.internal.SqmCollectionFetchValidator;
 import org.hibernate.query.criteria.JpaExpression;
 import org.hibernate.query.criteria.JpaOrder;
 import org.hibernate.query.criteria.JpaQueryGroup;
@@ -224,6 +225,7 @@ public class SqmQueryGroup<T> extends SqmQueryPart<T> implements JpaQueryGroup<T
 				queryGroup.validateQueryGroupFetchStructure( typedNodes );
 			}
 			else if ( queryPart instanceof SqmQuerySpec<?> querySpec ) {
+				SqmCollectionFetchValidator.validate( querySpec );
 				final var selections = querySpec.getSelectClause().getSelections();
 				if ( firstSelectionSize != selections.size() ) {
 					throw new SemanticException( "All query parts in a query group must have the same arity", (String) null );

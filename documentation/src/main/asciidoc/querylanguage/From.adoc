@@ -322,11 +322,25 @@ In this example, we used a left outer join for `book.publisher` because we also 
 A query may have more than one fetch join, but be aware that:
 
 * it's perfectly safe to fetch several to-one associations in series or parallel in a single query, and
-* a single series of _nested_ fetch joins is also fine, but
+* a single series of _nested_ fetch joins is also fine, provided joins below a fetched collection are left joins, but
 * fetching multiple collections or to-many associations in _parallel_ results in a Cartesian product at the database level, and might exhibit very poor performance.
 
-HQL doesn't disallow it, but it's usually a bad idea to apply a restriction to a ``join fetch``ed entity, since the elements of the fetched collection would be incomplete.
-Indeed, it's best to avoid even assigning an identification variable to a fetched joined entity except for the purpose of specifying a nested fetch join.
+HQL rejects restrictions on the elements of a fetched collection, since they could initialize the collection with incomplete contents.
+This includes references to fetched elements in `where`, `group by`, or `having`, aggregation over fetched elements, and inner joins which depend on a fetched collection.
+Fetching only a subtype of the elements using `treat()` is also rejected.
+Use a separate join to restrict the query while fetching the complete collection:
+
+[source, hql]
+----
+select book
+from Book as book
+    join book.authors as author
+    left join fetch book.authors
+where author.name = :name
+----
+
+An alias on a collection fetch may still be used to order the results or to specify a nested left fetch join.
+Session filters remain supported for intentionally filtering collection contents.
 
 // [IMPORTANT]
 // ====

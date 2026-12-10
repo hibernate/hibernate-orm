@@ -15,6 +15,8 @@ import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
@@ -44,6 +46,21 @@ class CollectionFetchUnidentifiedRowsTest {
 	// the rows which the fetch adds would be counted
 	private static final String GROUPED =
 			"select b, count(e) from Book b join b.editors e left join fetch b.reviews group by b";
+
+	// a subquery has no identifier, so a row which it contributes to is only identified by its number
+	private static final String SUBQUERY_ROOT =
+			"select b from (select e.id as editorId, e.book.id as bookId from Editor e) s"
+					+ " join Book b on b.id = s.bookId left join fetch b.reviews";
+
+	private static final String CTE_ROOT =
+			"with editors as (select e.id as editorId, e.book.id as bookId from Editor e)"
+					+ " select b from editors s join Book b on b.id = s.bookId left join fetch b.reviews";
+
+	// the left join can't be written with the entity first
+	private static final String SUBQUERY_ROOT_LEFT_JOIN =
+			"select s.editorId, b from (select e.id as editorId, e.book.id as bookId from Editor e) s"
+					+ " left join Book b on b.id = s.bookId and s.editorId < 3 left join fetch b.reviews"
+					+ " order by s.editorId";
 
 	@BeforeAll
 	void createData(SessionFactoryScope scope) {
@@ -92,6 +109,52 @@ class CollectionFetchUnidentifiedRowsTest {
 		} );
 	}
 
+	@ParameterizedTest
+	@ValueSource(strings = { SUBQUERY_ROOT, CTE_ROOT })
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21410")
+	@RequiresDialectFeature(feature = SupportsRowNumbering.class)
+	void subqueryOrCteBeforeEntity(String hql, SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var books = session.createSelectionQuery( hql, Book.class ).getResultList();
+			// a result for each editor, and not for each review of the book of each editor
+			assertThat( books ).hasSize( 3 );
+			assertThat( books.get( 1 ) ).isSameAs( books.get( 0 ) );
+			assertThat( books.get( 2 ) ).isSameAs( books.get( 0 ) );
+			assertThat( books.get( 0 ).reviews ).hasSize( 2 );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21410")
+	@RequiresDialectFeature(feature = SupportsRowNumbering.class)
+	void subqueryBeforeLeftJoinedEntity(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var rows = session.createSelectionQuery( SUBQUERY_ROOT_LEFT_JOIN, Object[].class ).getResultList();
+			assertThat( rows ).hasSize( 3 );
+			assertThat( rows ).extracting( row -> row[0] ).containsExactly( 1, 2, 3 );
+			assertThat( rows.get( 1 )[1] ).isSameAs( rows.get( 0 )[1] );
+			assertThat( ( (Book) rows.get( 0 )[1] ).reviews ).hasSize( 2 );
+			assertThat( rows.get( 2 )[1] ).isNull();
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21410")
+	@RequiresDialectFeature(feature = SupportsRowNumbering.class)
+	void subqueryBeforeEntityWithLimit(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var rows = session.createSelectionQuery( SUBQUERY_ROOT_LEFT_JOIN, Object[].class )
+					.setFirstResult( 1 )
+					.setMaxResults( 2 )
+					.getResultList();
+			// the limit applies to the rows of the query, and not to the rows which the fetch adds
+			assertThat( rows ).hasSize( 2 );
+			assertThat( rows ).extracting( row -> row[0] ).containsExactly( 2, 3 );
+			assertThat( ( (Book) rows.get( 0 )[1] ).reviews ).hasSize( 2 );
+			assertThat( rows.get( 1 )[1] ).isNull();
+		} );
+	}
+
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-20178")
 	@RequiresDialectFeature(feature = SupportsRowNumbering.class, reverse = true)
@@ -101,6 +164,8 @@ class CollectionFetchUnidentifiedRowsTest {
 					.hasStackTraceContaining( "joins a collection which may hold an element more than once" );
 			assertThatThrownBy( () -> session.createSelectionQuery( GROUPED, Object[].class ).getResultList() )
 					.hasStackTraceContaining( "groups its rows" );
+			assertThatThrownBy( () -> session.createSelectionQuery( SUBQUERY_ROOT, Book.class ).getResultList() )
+					.hasStackTraceContaining( "joins an element which is neither an entity nor an element of a collection" );
 		} );
 	}
 

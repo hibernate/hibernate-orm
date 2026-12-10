@@ -243,7 +243,7 @@ class AggregateParameterBindingTest {
 		} );
 	}
 
-	private static Address address(String street, int zip) {
+	static Address address(String street, int zip) {
 		final var address = new Address();
 		address.street = street;
 		address.zip = zip;

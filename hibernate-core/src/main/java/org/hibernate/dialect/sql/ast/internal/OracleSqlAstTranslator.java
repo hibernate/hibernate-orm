@@ -27,6 +27,7 @@ import org.hibernate.metamodel.mapping.EntityMappingType;
 import org.hibernate.metamodel.mapping.JdbcMappingContainer;
 import org.hibernate.metamodel.mapping.SqlTypedMapping;
 import org.hibernate.query.IllegalQueryOperationException;
+import org.hibernate.query.sqm.CastType;
 import org.hibernate.query.sqm.ComparisonOperator;
 import org.hibernate.query.common.FetchClauseType;
 import org.hibernate.query.common.FrameExclusion;
@@ -654,6 +655,23 @@ public class OracleSqlAstTranslator<T extends JdbcOperation> extends SqlAstTrans
 		else {
 			super.renderNull( literal );
 		}
+	}
+
+	@Override
+	protected void renderCasted(Expression expression) {
+		final var expressionType = expression.getExpressionType();
+		if ( expressionType != null && expressionType.getJdbcTypeCount() == 1 ) {
+			final var jdbcType = expressionType.getSingleJdbcMapping().getJdbcType();
+			// Oracle doesn't like casting to blob. The cast function takes care of that for the BLOB cast type,
+			// but not for other types which are stored as BLOB, like JSON
+			if ( jdbcType.getDdlTypeCode() == SqlTypes.BLOB && jdbcType.getCastType() != CastType.BLOB ) {
+				appendSql( "to_blob(" );
+				expression.accept( this );
+				appendSql( CLOSE_PARENTHESIS );
+				return;
+			}
+		}
+		super.renderCasted( expression );
 	}
 
 	@Override

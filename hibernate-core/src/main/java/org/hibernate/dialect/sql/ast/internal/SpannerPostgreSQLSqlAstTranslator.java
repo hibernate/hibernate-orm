@@ -3,7 +3,6 @@ package org.hibernate.dialect.sql.ast.internal;
 import org.hibernate.dialect.sql.ast.spi.DerivedTableRenderingSupport;
 import org.hibernate.dialect.sql.ast.spi.PostgreSQLSqlAstTranslator;
 import org.hibernate.dialect.sql.ast.spi.StandardDerivedTableRenderingSupport;
-import org.hibernate.sql.ast.spi.translation.Clause;
 import org.hibernate.sql.ast.spi.Statement;
 import org.hibernate.dialect.sql.ast.spi.SqlAstTranslationRequest;
 import org.hibernate.sql.ast.spi.query.cte.CteMaterialization;
@@ -44,14 +43,11 @@ public class SpannerPostgreSQLSqlAstTranslator<T extends JdbcOperation> extends 
 
 	@Override
 	protected void renderDmlTargetTableExpression(NamedTableReference tableReference) {
-		appendSql(tableReference.getTableExpression());
-		registerAffectedTable(tableReference);
-		// ALWAYS render the alias for the target table since Spanner doesn't support
-		// FROM in UPDATE
-		final Clause currentClause = getCurrentClause();
-		if ( currentClause == Clause.UPDATE || currentClause == Clause.DELETE) {
-			renderTableReferenceIdentificationVariable(tableReference);
-		}
+		appendSql( tableReference.getTableExpression() );
+		registerAffectedTable( tableReference );
+		// UPDATE needs the target alias without a FROM clause, and INSERT conflict
+		// assignments may reference existing values using the target alias.
+		renderTableReferenceIdentificationVariable( tableReference );
 	}
 
 	@Override

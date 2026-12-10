@@ -6,6 +6,7 @@ import oracle.sql.json.OracleJsonDatum;
 import oracle.sql.json.OracleJsonFactory;
 import org.hibernate.metamodel.mapping.EmbeddableMappingType;
 import org.hibernate.metamodel.spi.RuntimeModelCreationContext;
+import org.hibernate.type.descriptor.ParameterContext;
 import org.hibernate.type.descriptor.ValueBinder;
 import org.hibernate.type.descriptor.ValueExtractor;
 import org.hibernate.type.descriptor.WrapperOptions;
@@ -96,9 +97,19 @@ public class OracleOsonJdbcType extends OracleJsonJdbcType {
 			@Override
 			protected void doBind(PreparedStatement st, X value, int index, WrapperOptions options)
 					throws SQLException {
+				doBind( st, value, index, options, ParameterContext.OTHER );
+			}
+
+			@Override
+			protected void doBind(
+					PreparedStatement st,
+					X value,
+					int index,
+					WrapperOptions options,
+					ParameterContext context) throws SQLException {
 				try {
 					if ( useUtf8( options ) ) {
-						utf8Binder.bind( st, value, index, options );
+						utf8Binder.bind( st, value, index, options, context );
 					}
 					else {
 						st.setObject( index, toOson( value, getJavaType(), options ), OracleType.JSON );

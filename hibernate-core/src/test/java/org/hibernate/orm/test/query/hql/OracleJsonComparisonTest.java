@@ -1,12 +1,19 @@
 package org.hibernate.orm.test.query.hql;
 
 import java.io.ByteArrayInputStream;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
+import java.sql.Blob;
+import java.sql.CallableStatement;
+import java.sql.PreparedStatement;
+import java.sql.Statement;
 import java.sql.Types;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 
 import org.hibernate.JDBCException;
 import org.hibernate.annotations.JdbcTypeCode;
@@ -22,12 +29,15 @@ import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.hibernate.testing.orm.junit.Setting;
 import org.hibernate.type.SqlTypes;
+import org.hibernate.type.descriptor.ParameterContext;
+import org.hibernate.type.descriptor.ValueBinder;
 import org.hibernate.type.descriptor.java.StringJavaType;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Lob;
+import jakarta.persistence.SecondaryTable;
 import jakarta.persistence.Table;
 
 import org.junit.jupiter.api.AfterEach;
@@ -42,7 +52,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 /// @author Steve Ebersole
 @RequiresDialect(OracleDialect.class)
 @Jira("https://hibernate.atlassian.net/browse/HHH-21270")
-@DomainModel(annotatedClasses = OracleJsonComparisonTest.Document.class)
+@DomainModel(annotatedClasses = {OracleJsonComparisonTest.Document.class, OracleJsonComparisonTest.SecondaryDocument.class})
 @SessionFactory
 @ServiceRegistry(settings = @Setting(name = AvailableSettings.DIALECT_NATIVE_PARAM_MARKERS, value = "true"))
 public class OracleJsonComparisonTest {
@@ -57,6 +67,10 @@ public class OracleJsonComparisonTest {
 			@Setting(name = AvailableSettings.IN_CLAUSE_PARAMETER_PADDING, value = "true")
 	})
 	public static class Utf8WithPadding extends OracleJsonComparisonTest {
+		@Override
+		protected boolean bindsMapAsNativeOson() {
+			return false;
+		}
 	}
 
 	/// Exercise the OSON JDBC type's UTF-8 fallback with a mapper without OSON support.
@@ -67,6 +81,15 @@ public class OracleJsonComparisonTest {
 			@Setting(name = AvailableSettings.DIALECT_NATIVE_PARAM_MARKERS, value = "true")
 	})
 	public static class Jsonb extends OracleJsonComparisonTest {
+		@Override
+		protected boolean bindsMapAsNativeOson() {
+			return false;
+		}
+	}
+
+	/// Whether the `plainMap` attribute is bound as native OSON rather than as serialized UTF-8 bytes.
+	protected boolean bindsMapAsNativeOson() {
+		return true;
 	}
 
 	@BeforeEach
@@ -249,6 +272,10 @@ public class OracleJsonComparisonTest {
 		scope.inTransaction( session -> assertEquals( List.of( 5L ), session.createQuery(
 				"select d.id from OracleJsonDocument d where d.document=:value", Long.class )
 				.setParameter( "value", json ).getResultList() ) );
+		final var other = "{\"text\":\"" + "x".repeat( 39999 ) + "y\"}";
+		scope.inTransaction( session -> assertEquals( List.of(), session.createQuery(
+				"select d.id from OracleJsonDocument d where d.document=:value", Long.class )
+				.setParameter( "value", other ).getResultList() ) );
 		assertIds( scope, "d.id=5 and d.document is not distinct from d.otherDocument", List.of( 5L ) );
 	}
 
@@ -313,8 +340,15 @@ public class OracleJsonComparisonTest {
 				try ( var statement = connection.prepareCall(
 						"begin select case when json_equal(document,:value error on error) then 1 else 0 end"
 								+ " into :result from oracle_json_comparison where id=5; end;" ) ) {
+					final List<String> calls = new ArrayList<>();
+					final var recording = recording( CallableStatement.class, statement, calls );
 					for ( var value : Arrays.asList( "{}", json, null, json ) ) {
-						binder.bind( statement, value, "value", session );
+						calls.clear();
+						binder.bind( recording, value, "value", session );
+						assertEquals(
+								List.of( value == null ? "setNull" : json.equals( value ) ? "setBlob(Blob)" : "setBytes" ),
+								calls
+						);
 						statement.registerOutParameter( "result", Types.INTEGER );
 						statement.execute();
 						assertEquals( json.equals( value ) ? 1 : 0, statement.getInt( "result" ) );
@@ -324,13 +358,142 @@ public class OracleJsonComparisonTest {
 					final var mapBinder = mapMapping.getJdbcMapping().getJdbcValueBinder();
 					final var map = Map.of( "text", json.substring( "{\"text\":\"".length(), json.length() - "\"}".length() ) );
 					for ( var value : Arrays.asList( Map.of(), map, null, map ) ) {
-						mapBinder.bind( statement, value, "value", session );
+						calls.clear();
+						mapBinder.bind( recording, value, "value", session );
+						assertEquals(
+								List.of( value == null ? "setNull"
+										: bindsMapAsNativeOson() ? "setObject"
+										: map.equals( value ) ? "setBlob(Blob)" : "setBytes" ),
+								calls
+						);
 						statement.execute();
 						assertEquals( map.equals( value ) ? 1 : 0, statement.getInt( "result" ) );
 					}
 				}
 			} );
 		} );
+	}
+
+	@Test
+	void binderTransport(SessionFactoryScope scope) {
+		final var documentBinder = documentMapping( scope, "document" ).getJdbcMapping().getJdbcType()
+				.getBinder( StringJavaType.INSTANCE );
+		long id = 100;
+		for ( boolean multibyte : List.of( false, true ) ) {
+			for ( int byteCount : List.of( 32766, 32767, 32768, 1 << 20 ) ) {
+				final var json = boundaryJson( byteCount, multibyte );
+				final var nonDirect = byteCount > 32767 ? "setBlob(Blob)" : "setBytes";
+				final Function<Document, Object> document = d -> d.document;
+				assertTransport( scope, id++, "document", documentBinder, json, ParameterContext.DIRECT_COLUMN_VALUE, "setBytes", document );
+				assertTransport( scope, id++, "document", documentBinder, json, ParameterContext.OTHER, nonDirect, document );
+				assertTransport( scope, id++, "document", documentBinder, json, null, nonDirect, document );
+			}
+		}
+		assertTransport( scope, id++, "document", documentBinder, null, ParameterContext.DIRECT_COLUMN_VALUE, "setNull", d -> d.document );
+
+		@SuppressWarnings("unchecked")
+		final var mapBinder = (ValueBinder<Object>) documentMapping( scope, "plainMap" ).getJdbcMapping().getJdbcValueBinder();
+		for ( int length : List.of( 1000, 40000 ) ) {
+			final var map = Map.of( "text", "x".repeat( length ) );
+			final var nonDirect = bindsMapAsNativeOson() ? "setObject" : length > 32767 ? "setBlob(Blob)" : "setBytes";
+			final var direct = bindsMapAsNativeOson() ? "setObject" : "setBytes";
+			final Function<Document, Object> plainMap = d -> d.plainMap;
+			assertTransport( scope, id++, "plain_map", mapBinder, map, ParameterContext.DIRECT_COLUMN_VALUE, direct, plainMap );
+			assertTransport( scope, id++, "plain_map", mapBinder, map, ParameterContext.OTHER, nonDirect, plainMap );
+			assertTransport( scope, id++, "plain_map", mapBinder, map, null, nonDirect, plainMap );
+		}
+	}
+
+	@Test
+	void statelessUpsertLargeDocument(SessionFactoryScope scope) {
+		for ( int length : List.of( 40000, 50000 ) ) {
+			final var document = new Document();
+			document.id = 5;
+			document.document = "{\"text\":\"" + "x".repeat( length ) + "\"}";
+			document.plainMap = Map.of( "text", "y".repeat( length ) );
+			// The first iteration inserts the row, the second one updates it
+			scope.inStatelessTransaction( session -> session.upsert( document ) );
+			scope.inTransaction( session -> {
+				final var loaded = session.find( Document.class, 5L );
+				assertEquals( document.document, loaded.document );
+				assertEquals( document.plainMap, loaded.plainMap );
+			} );
+		}
+	}
+
+	@Test
+	void secondaryTableUpdateLargeDocument(SessionFactoryScope scope) {
+		final var json = "{\"text\":\"" + "x".repeat( 40000 ) + "\"}";
+		scope.inTransaction( session -> {
+			final var document = new SecondaryDocument();
+			document.id = 1;
+			document.document = "{}";
+			session.persist( document );
+		} );
+		scope.inTransaction( session -> session.find( SecondaryDocument.class, 1L ).document = json );
+		scope.inTransaction( session -> assertEquals( json, session.find( SecondaryDocument.class, 1L ).document ) );
+	}
+
+	private static BasicValuedModelPart documentMapping(SessionFactoryScope scope, String attribute) {
+		return (BasicValuedModelPart) scope.getSessionFactory().getMappingMetamodel()
+				.getEntityDescriptor( Document.class ).findAttributeMapping( attribute );
+	}
+
+	/// Binds the value to a real statement and verifies which JDBC setter the binder chose,
+	/// whether a temporary LOB was registered for cleanup, and that the value was stored.
+	/// A `null` context uses the binding method without context.
+	private static <T> void assertTransport(
+			SessionFactoryScope scope,
+			long id,
+			String column,
+			ValueBinder<T> binder,
+			T value,
+			ParameterContext context,
+			String expectedSetter,
+			Function<Document, Object> attribute) {
+		scope.inTransaction( session -> session.doWork( connection -> {
+			try ( var statement = connection.prepareStatement(
+					"insert into oracle_json_comparison (id," + column + ") values (?,?)" ) ) {
+				final List<String> calls = new ArrayList<>();
+				final var recording = recording( PreparedStatement.class, statement, calls );
+				statement.setLong( 1, id );
+				if ( context == null ) {
+					binder.bind( recording, value, 2, session );
+				}
+				else {
+					binder.bind( recording, value, 2, session, context );
+				}
+				assertEquals( List.of( expectedSetter ), calls );
+				assertEquals(
+						"setBlob(Blob)".equals( expectedSetter ),
+						session.getJdbcCoordinator().getLogicalConnection().getResourceRegistry().hasRegisteredResources()
+				);
+				assertEquals( 1, statement.executeUpdate() );
+			}
+		} ) );
+		scope.inTransaction( session -> assertEquals( value, attribute.apply( session.find( Document.class, id ) ) ) );
+	}
+
+	/// Wraps a real statement to record the setters used to bind parameter values.
+	private static <S extends Statement> S recording(Class<S> type, S statement, List<String> calls) {
+		return type.cast( Proxy.newProxyInstance(
+				OracleJsonComparisonTest.class.getClassLoader(),
+				new Class<?>[] { type },
+				(proxy, method, args) -> {
+					final var name = method.getName();
+					if ( name.startsWith( "set" ) && args != null && args.length > 1 ) {
+						calls.add( "setBlob".equals( name )
+								? args[1] instanceof Blob ? "setBlob(Blob)" : "setBlob(stream)"
+								: name );
+					}
+					try {
+						return method.invoke( statement, args );
+					}
+					catch (InvocationTargetException e) {
+						throw e.getCause();
+					}
+				}
+		) );
 	}
 
 	private static String boundaryJson(int byteCount, boolean multibyte) {
@@ -440,5 +603,16 @@ public class OracleJsonComparisonTest {
 		@Lob
 		@Column(name = "other_binary")
 		byte[] otherBinary;
+	}
+
+	@Entity(name = "OracleSecondaryJsonDocument")
+	@Table(name = "oracle_json_primary")
+	@SecondaryTable(name = "oracle_json_secondary")
+	static class SecondaryDocument {
+		@Id
+		long id;
+		@JdbcTypeCode(SqlTypes.JSON)
+		@Column(table = "oracle_json_secondary")
+		String document;
 	}
 }

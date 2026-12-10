@@ -1087,6 +1087,7 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 		if ( versionMapping != null ) {
 			versionMapping.forEachSelectable( projector );
 		}
+		// The outer query also reads attributes declared by subclasses of the query root.
 		primaryEntity.visitSubTypeAttributeMappings( attribute -> attribute.forEachSelectable( projector ) );
 	}
 

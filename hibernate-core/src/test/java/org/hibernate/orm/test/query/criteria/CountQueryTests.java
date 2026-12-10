@@ -196,6 +196,20 @@ public class CountQueryTests {
 		);
 	}
 
+	@ParameterizedTest
+	@ValueSource(strings = {
+			"select c from Contact c join fetch c.alternativeContact a join fetch a.alternativeContact",
+			"select distinct c from Contact c join fetch c.alternativeContact a join fetch a.alternativeContact"
+	})
+	@Jira("https://hibernate.atlassian.net/browse/HHH-19172")
+	void nestedToOneFetchCount(String hql, SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			var criteria = session.getCriteriaBuilder().createQuery( hql, Contact.class );
+			assertEquals( 4, session.createQuery( criteria ).getResultList().size() );
+			assertEquals( 4L, session.createQuery( criteria.createCountQuery() ).getSingleResult() );
+		} );
+	}
+
 	@Test
 	@JiraKey("HHH-17410")
 	public void testConstructor(SessionFactoryScope scope) {

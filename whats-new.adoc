@@ -114,3 +114,9 @@ An attribute annotated `@Encrypted(indexColumn = "...")` also has a blind index,
 
 This is currently supported on PostgreSQL with `pgcrypto`, MySQL, MariaDB 11.2+, Oracle, and SQL Server 2017+.
 See the link:{userGuideBase}#mapping-column-encrypted[user guide] for database setup, limitations, and security considerations.
+
+[[direct-proxy-method-calls]]
+== Direct method calls from initialized proxies
+
+Once a lazy proxy is initialized, calling a method of the entity through the proxy no longer uses reflection or allocates an argument array: the proxy class calls the method of the loaded entity directly.
+This applies to proxies which extend the entity class, and not to methods the proxy itself handles, such as `equals()` and `hashCode()` of entities which do not override them, or the identifier setter.

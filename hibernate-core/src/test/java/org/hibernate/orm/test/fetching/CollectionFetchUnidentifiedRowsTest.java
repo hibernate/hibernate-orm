@@ -62,6 +62,29 @@ class CollectionFetchUnidentifiedRowsTest {
 					+ " left join Book b on b.id = s.bookId and s.editorId < 3 left join fetch b.reviews"
 					+ " order by s.editorId";
 
+	// the second fetch is written after the first, but its owner is the joined entity
+	private static final String SUBQUERY_ROOT_TWO_FETCHES =
+			"select b, s.editorId from (select e.id as editorId, e.book.id as bookId from Editor e) s"
+					+ " join Book b on b.id = s.bookId left join fetch b.reviews left join fetch b.editors";
+
+	private static final String ENTITY_JOIN_TWO_FETCHES =
+			"select b, a.id from Editor e join Book b on b.id = e.book.id join b.authors a"
+					+ " left join fetch b.reviews left join fetch b.editors";
+
+	// a join written after the fetch of a collection still belongs to the rows of the query
+	private static final String SUBQUERY_ROOT_JOIN_AFTER_FETCH =
+			"select b, a.id from (select e.id as editorId, e.book.id as bookId from Editor e) s"
+					+ " join Book b on b.id = s.bookId left join fetch b.reviews join b.authors a";
+
+	private static final String ENTITY_JOIN_AFTER_FETCH =
+			"select b, a.id from Book b join Editor e on e.book.id = b.id"
+					+ " left join fetch b.reviews join b.authors a";
+
+	// the join follows something which is fetched along with the collection
+	private static final String JOIN_AFTER_NESTED_FETCH =
+			"select b, a.id from Book b join Editor e on e.book.id = b.id"
+					+ " left join fetch b.reviews r left join fetch r.book join b.authors a";
+
 	@BeforeAll
 	void createData(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
@@ -152,6 +175,40 @@ class CollectionFetchUnidentifiedRowsTest {
 			assertThat( rows ).extracting( row -> row[0] ).containsExactly( 2, 3 );
 			assertThat( ( (Book) rows.get( 0 )[1] ).reviews ).hasSize( 2 );
 			assertThat( rows.get( 1 )[1] ).isNull();
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21410")
+	@RequiresDialectFeature(feature = SupportsRowNumbering.class)
+	void twoFetchesOfJoinedEntity(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			// a result for each editor
+			final var rows = session.createSelectionQuery( SUBQUERY_ROOT_TWO_FETCHES, Object[].class ).getResultList();
+			assertThat( rows ).hasSize( 3 );
+			assertThat( ( (Book) rows.get( 0 )[0] ).reviews ).hasSize( 2 );
+			assertThat( ( (Book) rows.get( 0 )[0] ).editors ).hasSize( 3 );
+		} );
+		scope.inTransaction( session -> {
+			// a result for each editor, for each time the bag holds the author
+			final var rows = session.createSelectionQuery( ENTITY_JOIN_TWO_FETCHES, Object[].class ).getResultList();
+			assertThat( rows ).hasSize( 6 );
+			assertThat( ( (Book) rows.get( 0 )[0] ).reviews ).hasSize( 2 );
+			assertThat( ( (Book) rows.get( 0 )[0] ).editors ).hasSize( 3 );
+		} );
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { SUBQUERY_ROOT_JOIN_AFTER_FETCH, ENTITY_JOIN_AFTER_FETCH, JOIN_AFTER_NESTED_FETCH })
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21410")
+	@RequiresDialectFeature(feature = SupportsRowNumbering.class)
+	void joinWrittenAfterFetch(String hql, SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var rows = session.createSelectionQuery( hql, Object[].class ).getResultList();
+			// a result for each editor, for each time the bag holds the author
+			assertThat( rows ).hasSize( 6 );
+			assertThat( rows ).extracting( row -> row[1] ).containsOnly( 1 );
+			assertThat( ( (Book) rows.get( 0 )[0] ).reviews ).hasSize( 2 );
 		} );
 	}
 

@@ -224,6 +224,23 @@ class FetchJoinResultRowsTest {
 
 	@Test
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsWindowFunctions.class)
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21410")
+	void paginatedEntityJoinWrittenAfterFetch(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			// the join of the entity belongs to the rows which are limited, even though it follows the fetch
+			final var rows = session.createSelectionQuery(
+					"select o, i.id from Owner o left join fetch o.tags join Item i on i.owner.id = o.id order by i.id",
+					Object[].class )
+					.setMaxResults( 2 )
+					.getResultList();
+			assertThat( rows ).extracting( row -> ( (Owner) row[0] ).id ).containsExactly( 1, 1 );
+			assertThat( rows ).extracting( row -> row[1] ).containsExactly( 11, 12 );
+			assertThat( ( (Owner) rows.get( 0 )[0] ).tags ).extracting( tag -> tag.id ).containsExactlyInAnyOrder( 1, 2 );
+		} );
+	}
+
+	@Test
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsWindowFunctions.class)
 	void streamedJoinWithFetch(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			final var owners = session.createSelectionQuery(

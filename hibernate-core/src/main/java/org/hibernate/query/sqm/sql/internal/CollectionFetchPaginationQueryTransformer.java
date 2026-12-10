@@ -18,6 +18,7 @@ import org.hibernate.metamodel.CollectionClassification;
 import org.hibernate.metamodel.mapping.ColumnValueTransformer;
 import org.hibernate.metamodel.mapping.EntityMappingType;
 import org.hibernate.query.SortDirection;
+import org.hibernate.spi.NavigablePath;
 import org.hibernate.query.sqm.mutation.internal.SqmInsertStrategyHelper;
 import org.hibernate.query.sqm.sql.spi.SqmToSqlAstConverter;
 import org.hibernate.sql.ast.spi.AbstractSqlAstWalker;
@@ -1452,11 +1453,15 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 	 * absorbed.
 	 */
 	private void collectMovedPluralFetches(@Nonnull TableGroup group, @Nonnull List<MovedJoin> out) {
-		for ( var join : group.getTableGroupJoins() ) {
+		// A join which follows a moved fetch becomes a join of this group
+		final var joins = group.getTableGroupJoins();
+		for ( int i = 0; i < joins.size(); i++ ) {
+			final var join = joins.get( i );
 			final var joined = join.getJoinedGroup();
 			if ( joined.isFetched()
 					&& joined instanceof PluralTableGroup
 					&& ( profileCollectionFetches == null || profileCollectionFetches.contains( joined ) ) ) {
+				separateFollowingJoins( group, i );
 				out.add( new MovedJoin( group, join ) );
 			}
 			else {
@@ -1468,6 +1473,54 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 		// An implicit join in an ON clause is a nested join of its parent
 		for ( var join : group.getNestedTableGroupJoins() ) {
 			collectMovedPluralFetches( join.getJoinedGroup(), out );
+		}
+	}
+
+	/**
+	 * When a query has a join which is not the join of an attribute, such as the
+	 * join of an entity, a subquery, or a CTE, its joins are rendered in the order
+	 * in which they were written, and so each of them is a join of the table group
+	 * of the join written before it. A join written after the fetch of a collection
+	 * is then found among the joins of the fetched collection, or of something
+	 * fetched along with it, even though it does not belong to the collection, and
+	 * it must not move out of the derived table along with it. A join which is not
+	 * a fetch belongs to the rows of the query. The fetch of another collection is
+	 * moved by itself, since its predicate refers to its owner, which stays in the
+	 * derived table.
+	 * <p>
+	 * So each such join becomes a join of the table group which the collection is
+	 * joined to, directly after the join of the collection, which leaves the order
+	 * of the joins unchanged.
+	 */
+	private static void separateFollowingJoins(@Nonnull TableGroup group, int index) {
+		final var joins = group.getTableGroupJoins();
+		final var fetched = joins.get( index ).getJoinedGroup();
+		final var next = index + 1 < joins.size() ? joins.get( index + 1 ) : null;
+		final List<TableGroupJoin> following = new ArrayList<>();
+		detachFollowingJoins( fetched, fetched.getNavigablePath(), following );
+		for ( var join : following ) {
+			if ( next == null ) {
+				group.addTableGroupJoin( join );
+			}
+			else {
+				group.prependTableGroupJoin( next.getNavigablePath(), join );
+			}
+		}
+	}
+
+	private static void detachFollowingJoins(
+			@Nonnull TableGroup joined,
+			@Nonnull NavigablePath fetchedPath,
+			@Nonnull List<TableGroupJoin> following) {
+		for ( var join : new ArrayList<>( joined.getTableGroupJoins() ) ) {
+			if ( fetchedPath.isParent( join.getNavigablePath() ) ) {
+				// a join of the collection, or of something reached through it
+				detachFollowingJoins( join.getJoinedGroup(), fetchedPath, following );
+			}
+			else {
+				joined.removeTableGroupJoin( join );
+				following.add( join );
+			}
 		}
 	}
 

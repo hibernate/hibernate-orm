@@ -521,6 +521,14 @@ public class CountQueryTests {
 			"select distinct key(m) from ParentEntity p left join p.parentsByChild m",
 			"select element(p.children) from ParentEntity p",
 			"select element(p.children).parent from ParentEntity p",
+			"select element(p.children), element(p.children) from ParentEntity p",
+			"select element(p.children) from ParentEntity p where element(p.children).id = 1",
+			"select element(p.children).parent from ParentEntity p where element(p.children).id = 1",
+			"select element(p.children).parent from ParentEntity p where element(p.children).id < 0",
+			"select element(p.children) from ParentEntity p join p.children c",
+			"select element(p.children).parent from ParentEntity p join p.children c",
+			"select key(p.parentsByChild) from ParentEntity p",
+			"select key(p.parentsByChild).parent from ParentEntity p",
 			"select c.parent from ParentEntity p join p.children c",
 			"select key(m) from ParentEntity p join p.parentsByChild m",
 			"select value(m) from ParentEntity p join p.parentsByChild m",
@@ -530,6 +538,7 @@ public class CountQueryTests {
 	void collectionPartCounts(String hql, SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			assertResultCount( session, hql );
+			assertExists( session, hql );
 			final var criteria = session.getCriteriaBuilder().createQuery( hql, Object[].class );
 			// The count query of each part of a collection can be rendered
 			assertTrue( ( (SqmSelectStatement<?>) criteria.createCountQuery() ).toHqlString().startsWith( "select count(*)" ) );

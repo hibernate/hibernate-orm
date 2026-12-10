@@ -15,6 +15,7 @@ import jakarta.persistence.criteria.SetJoin;
 
 import org.hibernate.Hibernate;
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
@@ -23,6 +24,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /// Exercises both casts used to treat a set fetch in HHH-13652.
 ///
@@ -60,11 +62,13 @@ class TreatSetFetchTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-16596")
 	void treatAsSetJoin(SessionFactoryScope scope) {
 		assertTreatedFetch( scope, true );
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-16596")
 	void treatAsPath(SessionFactoryScope scope) {
 		assertTreatedFetch( scope, false );
 	}
@@ -85,14 +89,28 @@ class TreatSetFetchTest {
 
 			var observer = scope.getCollectingStatementObserver();
 			observer.clear();
-			var results = session.createQuery( criteria ).setParameter( parameter, "trans%" ).getResultList();
+			assertThatThrownBy( () -> session.createQuery( criteria ) )
+					.isInstanceOf( IllegalArgumentException.class )
+					.hasMessageContaining( "incomplete collection" );
+			observer.assertStatements().isEmpty();
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-16596")
+	void treatSeparateJoin(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			var builder = session.getCriteriaBuilder();
+			var criteria = builder.createQuery( Human.class );
+			var human = criteria.from( Human.class );
+			human.fetch( "friends", JoinType.LEFT );
+			var treated = builder.treat( human.<Droid>joinSet( "friends" ), SpecialDroid.class );
+			criteria.select( human ).distinct( true );
+			criteria.where( builder.like( treated.get( "secondaryFunction" ), "trans%" ) );
+			var results = session.createQuery( criteria ).getResultList();
 			assertThat( results ).extracting( result -> result.id ).containsExactly( 1 );
 			assertThat( Hibernate.isInitialized( results.get( 0 ).friends ) ).isTrue();
-			assertThat( results.get( 0 ).friends ).anySatisfy( friend -> {
-				assertThat( friend ).isInstanceOf( SpecialDroid.class );
-				assertThat( ((SpecialDroid) friend).secondaryFunction ).isEqualTo( "translation" );
-			} );
-			observer.assertStatements().hasSize( 1 );
+			assertThat( results.get( 0 ).friends ).hasSize( 2 );
 		} );
 	}
 

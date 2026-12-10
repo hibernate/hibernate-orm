@@ -14,6 +14,7 @@ import jakarta.persistence.Table;
 import org.hibernate.Hibernate;
 import org.hibernate.cfg.AvailableSettings;
 
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
@@ -49,6 +50,7 @@ public class EmbeddedCircularFetchTests {
 
 	@Test
 	@JiraKey(value = "HHH-9642")
+	@Jira("https://hibernate.atlassian.net/browse/HHH-16596")
 	public void testCircularFetchAcrossComponent(SessionFactoryScope scope) {
 		scope.inTransaction(
 				session -> {
@@ -81,7 +83,7 @@ public class EmbeddedCircularFetchTests {
 					final RootEntity result = session.createQuery(
 							"from RootEntity r " +
 									"join fetch r.intermediateComponent.leaves l " +
-									"join fetch l.rootEntity",
+									"left join fetch l.rootEntity",
 							RootEntity.class
 					).uniqueResult();
 					assertTrue( Hibernate.isInitialized( result.getIntermediateComponent().getLeaves() ) );

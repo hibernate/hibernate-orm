@@ -81,13 +81,14 @@ public class NestedOneToManySetFetchTest {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-20178")
+	@Jira("https://hibernate.atlassian.net/browse/HHH-16596")
 	public void testQueryExplicitJoinFetch(SessionFactoryScope scope) {
 		final SQLStatementInspector statementInspector = scope.getCollectingStatementInspector();
 		statementInspector.clear();
 		scope.inTransaction( session -> {
 			// the regular join of the operations repeats the role in each row
 			final List<Role> roles = session.createQuery(
-					"from Role r join fetch r.permissions p join p.operations",
+					"from Role r join fetch r.permissions p left join p.operations",
 					Role.class
 			).getResultList();
 			assertThat( roles ).hasSize( 6 ).containsOnly( roles.get( 0 ) );

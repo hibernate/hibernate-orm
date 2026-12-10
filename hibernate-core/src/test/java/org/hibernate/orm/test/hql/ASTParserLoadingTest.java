@@ -1572,13 +1572,14 @@ public class ASTParserLoadingTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-16596")
 	public void testMultipleBagFetchesFail(SessionFactoryScope scope) {
 		scope.inSession(
 				s -> {
 					scope.inTransaction(
 							session -> {
 								try {
-									s.createQuery( "from Human h join fetch h.friends f join fetch f.friends fof", Human.class )
+									s.createQuery( "from Human h join fetch h.friends f left join fetch f.friends fof", Human.class )
 											.list();
 									fail( "failure expected" );
 								}

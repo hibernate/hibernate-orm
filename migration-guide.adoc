@@ -122,6 +122,35 @@ An audit row of an entity is no longer written from the state of an entity insta
 
 This section describes changes in behavior that applications should be aware of.
 
+[[restricted-collection-fetches]]
+=== Restrictions on fetched collections
+
+HQL and Criteria queries now reject uses of a collection fetch which could initialize the collection with incomplete contents.
+This includes restrictions in `where`, `group by`, or `having`, aggregation over fetched elements, fetching a subtype using `treat()`, and dependent inner joins below a fetched collection.
+Such queries raise a `SemanticException` identifying the collection and the offending use.
+
+Use a separate join for restrictions and a left join for nested fetching.
+For example, replace:
+
+[source,hql]
+----
+from Book b join fetch b.authors a where a.name = :name
+----
+
+with:
+
+[source,hql]
+----
+select distinct b
+from Book b
+    join b.authors a
+    left join fetch b.authors
+where a.name = :name
+----
+
+The `distinct` removes repeated books introduced by the separate restricting join.
+Ordinary projections of fetched elements and ordering by fetched elements remain supported, as do session filters for intentionally filtering collection contents.
+
 [[stateless-auto-enabled-filters]]
 === Automatically enabled filters in stateless sessions
 

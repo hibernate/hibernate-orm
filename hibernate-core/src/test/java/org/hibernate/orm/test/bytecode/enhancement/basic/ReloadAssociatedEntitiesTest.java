@@ -7,6 +7,7 @@ import org.hibernate.Hibernate;
 
 import org.hibernate.testing.bytecode.enhancement.extension.BytecodeEnhanced;
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
@@ -133,6 +134,7 @@ public class ReloadAssociatedEntitiesTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-16596")
 	public void reloadToManyFromParameterizedEntity(SessionFactoryScope scope) {
 		scope.inTransaction( s -> {
 			ConcreteThree three = s.createQuery(
@@ -144,7 +146,7 @@ public class ReloadAssociatedEntitiesTest {
 			assertThat( three ).isNotNull();
 
 			ConcreteThree three1 = s.createQuery(
-							"select t from ConcreteThree t join fetch t.twos tw join fetch tw.ones o where t.id = :threeId",
+							"select t from ConcreteThree t join fetch t.twos tw left join fetch tw.ones o where t.id = :threeId",
 							ConcreteThree.class
 					)
 					.setParameter( "threeId", threeId ).getSingleResult();
@@ -155,6 +157,7 @@ public class ReloadAssociatedEntitiesTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-16596")
 	public void reloadToManyFromSimpleEntity(SessionFactoryScope scope) {
 		scope.inTransaction( s -> {
 			SimpleThree three = s.createQuery(
@@ -166,7 +169,7 @@ public class ReloadAssociatedEntitiesTest {
 			assertThat( three ).isNotNull();
 
 			SimpleThree three1 = s.createQuery(
-							"select t from SimpleThree t join fetch t.twos tw join fetch tw.ones o where t.id = :threeId",
+							"select t from SimpleThree t join fetch t.twos tw left join fetch tw.ones o where t.id = :threeId",
 							SimpleThree.class
 					)
 					.setParameter( "threeId", simpleThreeId ).getSingleResult();

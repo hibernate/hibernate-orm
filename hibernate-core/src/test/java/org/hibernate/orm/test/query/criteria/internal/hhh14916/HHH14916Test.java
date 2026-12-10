@@ -1,5 +1,6 @@
 package org.hibernate.orm.test.query.criteria.internal.hhh14916;
 
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.EntityManagerFactoryScope;
@@ -12,7 +13,6 @@ import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.CriteriaQuery;
 import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.ListJoin;
-import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -30,6 +30,7 @@ public class HHH14916Test {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-16596")
 	public void testJoinOnFetchNoExceptionThrow(EntityManagerFactoryScope scope) {
 		scope.inTransaction( entityManager -> {
 
@@ -41,8 +42,7 @@ public class HHH14916Test {
 
 			final ListJoin<Book, Chapter> bookChapterJoin = authorBookJoin.joinList( "chapters", JoinType.LEFT );
 
-			final Predicate finalPredicate = builder.equal( bookChapterJoin.get( "name" ), "Overview of HTTP" );
-			query.where( finalPredicate );
+			query.orderBy( builder.asc( bookChapterJoin.get( "name" ) ) );
 
 			Author author = entityManager.createQuery( query ).getSingleResult();
 

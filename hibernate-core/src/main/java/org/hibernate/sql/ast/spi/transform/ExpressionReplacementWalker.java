@@ -114,7 +114,12 @@ public class ExpressionReplacementWalker implements SqlAstWalker {
 	public ExpressionReplacementWalker() {
 	}
 
+	/// Replace the given node and its children, or return null if the node is
+	/// null, as is an optional part of a node, for example, a filter clause.
 	public final <X extends SqlAstNode> X replaceExpressions(X expression) {
+		if ( expression == null ) {
+			return null;
+		}
 		final var newExpression = replaceExpression( expression );
 		if ( newExpression != expression ) {
 			return newExpression;
@@ -931,7 +936,12 @@ public class ExpressionReplacementWalker implements SqlAstWalker {
 
 	@Override
 	public void visitSortSpecification(SortSpecification sortSpecification) {
-		throw new UnsupportedOperationException();
+		// The sort specification of a window or of an ordered-set aggregate function
+		final var sortExpression = sortSpecification.getSortExpression();
+		final var newSortExpression = replaceExpressions( sortExpression );
+		returnedNode = newSortExpression == sortExpression
+				? sortSpecification
+				: sortSpecification.withSortExpression( newSortExpression );
 	}
 
 	@Override

@@ -503,6 +503,7 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 	private int fetchDepth;
 	private int subqueryDepth;
 	private String currentBagRole;
+	private TableGroup currentBagTableGroup;
 	private boolean resolvingCircularFetch;
 	private boolean deduplicateSelectionItems;
 	private ForeignKeyDescriptor.Nature currentlyResolvingForeignKeySide;
@@ -9709,13 +9710,17 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 										.getCollectionClassification();
 						if ( collectionClassification == CollectionClassification.BAG ) {
 							final var navigableRole = fetchable.getNavigableRole();
-							if ( currentBagRole != null ) {
+							final var bagTableGroup = fromClauseIndex.getTableGroup( fetchablePath );
+							// An entity selected more than once fetches its bag just once,
+							// from the same join, so only a different join is a second bag
+							if ( currentBagRole != null && currentBagTableGroup != bagTableGroup ) {
 								throw new MultipleBagFetchException(
 										Arrays.asList( currentBagRole,
 												navigableRole.getNavigableName() )
 								);
 							}
 							currentBagRole = navigableRole.getNavigableName();
+							currentBagTableGroup = bagTableGroup;
 						}
 					}
 				}

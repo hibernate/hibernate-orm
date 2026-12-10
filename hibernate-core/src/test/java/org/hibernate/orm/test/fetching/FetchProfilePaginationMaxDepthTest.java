@@ -17,7 +17,7 @@ import static org.hibernate.cfg.FetchSettings.MAX_FETCH_DEPTH;
 		FetchProfileCollectionQueryTest.Child.class
 })
 @ServiceRegistry(settings = @Setting(name = MAX_FETCH_DEPTH, value = "0"))
-@SessionFactory(useCollectingStatementObserver = true)
+@SessionFactory(useCollectingStatementObserver = true, generateStatistics = true)
 @JiraKey("HHH-21314")
 class FetchProfilePaginationMaxDepthTest {
 	@Test
@@ -34,12 +34,15 @@ class FetchProfilePaginationMaxDepthTest {
 				session.enableFetchProfile( "eager" );
 				var observer = scope.getCollectingStatementObserver();
 				observer.clear();
+				final var statistics = scope.getSessionFactory().getStatistics();
+				statistics.clear();
 				var parents = session.createQuery( "from Parent p order by p.id",
 						FetchProfileCollectionQueryTest.Parent.class )
 						.setFirstResult( 1 ).setMaxResults( 1 ).getResultList();
 				assertThat( parents ).extracting( p -> p.id ).containsExactly( 2 );
 				assertThat( parents.get( 0 ).children ).isEmpty();
 				observer.assertQuery( 0 ).doesNotContain( " join " );
+				assertThat( statistics.getEntityLoadCount() ).isEqualTo( 1 );
 			} );
 		}
 		finally {

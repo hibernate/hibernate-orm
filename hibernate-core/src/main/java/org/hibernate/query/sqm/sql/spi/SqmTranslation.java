@@ -17,6 +17,19 @@ import org.hibernate.sql.ast.spi.query.expression.JdbcParameter;
  */
 public interface SqmTranslation<T extends Statement> {
 	T getSqlAst();
+
+	/**
+	 * The pagination placement after resolving fetches and applying query transformations.
+	 * <p>
+	 * Query plans must omit an additional outer SQL or JDBC limit for
+	 * {@link SqmPagination#MEMORY} and {@link SqmPagination#DERIVED_TABLE}.
+	 * For {@code MEMORY}, the plan must also apply the requested page after
+	 * assembling the results.
+	 */
+	default SqmPagination getPagination() {
+		return SqmPagination.QUERY;
+	}
+
 	SqlExpressionResolver getSqlExpressionResolver();
 	FromClauseAccess getFromClauseAccess();
 	Map<SqmParameter<?>, List<List<JdbcParameter>>> getJdbcParamsBySqmParam();

@@ -4,12 +4,18 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Stream;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.hibernate.Hibernate;
 import org.hibernate.annotations.FetchMode;
 import org.hibernate.annotations.FetchProfile;
 import org.hibernate.jpa.HibernateHints;
 import org.hibernate.jpa.SpecHints;
+import org.hibernate.cfg.QuerySettings;
+import org.hibernate.query.sqm.sql.spi.SqmTranslationRequest;
+import org.hibernate.query.sqm.sql.spi.SqmTranslator;
+import org.hibernate.query.sqm.sql.spi.StandardSqmTranslatorFactory;
+import org.hibernate.sql.ast.spi.query.select.SelectStatement;
 
 import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
@@ -24,6 +30,8 @@ import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.RequiresDialectFeature;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
+import org.hibernate.testing.orm.junit.ServiceRegistry;
+import org.hibernate.testing.orm.junit.SettingProvider;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -43,6 +51,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 		PolymorphicPaginationTest.Parent.class
 } )
 @SessionFactory( generateStatistics = true, useCollectingStatementInspector = true )
+@ServiceRegistry(settingProviders = @SettingProvider(
+		settingName = QuerySettings.SEMANTIC_QUERY_TRANSLATOR,
+		provider = PolymorphicPaginationTest.TranslatorProvider.class
+))
 @Jira( "https://hibernate.atlassian.net/browse/HHH-17986" )
 class PolymorphicPaginationTest {
 	private static final String QUERY = "from " + Base.class.getName() + " e";
@@ -374,6 +386,32 @@ class PolymorphicPaginationTest {
 		} );
 	}
 
+	@ParameterizedTest
+	@ValueSource(booleans = { false, true })
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsOffsetInSubquery.class)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsWindowFunctions.class)
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21409")
+	void reusesInterpretationsWhenChildLimitsAreDiscarded(boolean fetch, SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var factory = (CountingTranslatorFactory) session.getFactory()
+					.getQueryEngine().getSqmTranslatorFactory();
+			final String hql = (fetch ? "select e, t " : "select e ") + QUERY
+					+ " join e.tags t" + (fetch ? " left join fetch e.tags" : "")
+					+ " order by e.id, t";
+			final Class<?> resultType = fetch ? Object[].class : Base.class;
+			final var all = session.createSelectionQuery( hql, resultType ).list();
+			final var query = session.createSelectionQuery( hql, resultType )
+					.setFirstResult( 1 ).setMaxResults( 100 );
+			for ( int i = 0; i < 4; i++ ) {
+				final int before = factory.translations.get();
+				assertThat( query.list() ).usingRecursiveComparison().isEqualTo( all.subList( 1, all.size() ) );
+				if ( i > 0 ) {
+					assertThat( factory.translations.get() ).isEqualTo( before );
+				}
+			}
+		} );
+	}
+
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-20178")
 	void collectionJoin(SessionFactoryScope scope) {
@@ -457,11 +495,17 @@ class PolymorphicPaginationTest {
 		} );
 	}
 
-	@Test
-	void emptyPageWithCollectionFetch(SessionFactoryScope scope) {
+	@ParameterizedTest
+	@ValueSource(booleans = { false, true })
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21409")
+	void emptyPageWithCollectionFetch(boolean inMemory, SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
+			final var inspector = scope.getCollectingStatementInspector();
+			inspector.clear();
 			assertPage( session.createSelectionQuery( QUERY + " left join fetch e.tags", Base.class )
+					.setHint( HibernateHints.HINT_LIMIT_IN_MEMORY, inMemory )
 					.setFirstResult( 1 ).setMaxResults( 0 ).list(), 1, 0 );
+			assertThat( inspector.getSqlQueries() ).isEmpty();
 			assertPage( session.createSelectionQuery(
 					QUERY + " left join fetch e.tags limit 0 offset 1", Base.class ).list(), 1, 0 );
 		} );
@@ -659,6 +703,23 @@ class PolymorphicPaginationTest {
 		assertThat( page ).hasSize( Math.min( max, Math.max( 0, 6 - first ) ) );
 		assertThat( page ).extracting( entity -> entity.id )
 				.doesNotHaveDuplicates().isSubsetOf( 1, 2, 3, 4, 5, 6 );
+	}
+
+	public static class TranslatorProvider implements SettingProvider.Provider<String> {
+		@Override
+		public String getSetting() {
+			return CountingTranslatorFactory.class.getName();
+		}
+	}
+
+	public static class CountingTranslatorFactory extends StandardSqmTranslatorFactory {
+		private final AtomicInteger translations = new AtomicInteger();
+
+		@Override
+		public SqmTranslator<SelectStatement> createSelectTranslator(SqmTranslationRequest.Select request) {
+			translations.incrementAndGet();
+			return super.createSelectTranslator( request );
+		}
 	}
 
 	@MappedSuperclass

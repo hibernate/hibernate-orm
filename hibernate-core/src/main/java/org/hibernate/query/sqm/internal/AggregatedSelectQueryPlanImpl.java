@@ -15,11 +15,11 @@ import org.hibernate.query.spi.DomainQueryExecutionContext;
 import org.hibernate.query.spi.Limit;
 import org.hibernate.query.spi.QueryOptions;
 import org.hibernate.query.spi.SelectQueryPlan;
+import org.hibernate.query.sqm.sql.spi.SqmPagination;
 import org.hibernate.query.sqm.tree.spi.domain.SqmPath;
 import org.hibernate.query.sqm.tree.spi.domain.SqmPathWrapper;
 import org.hibernate.query.sqm.tree.spi.domain.SqmPluralValuedSimplePath;
 import org.hibernate.query.sqm.tree.spi.expression.SqmAliasedNodeRef;
-import org.hibernate.query.sqm.tree.spi.expression.SqmExpression;
 import org.hibernate.query.sqm.tree.spi.expression.SqmLiteral;
 import org.hibernate.query.sqm.tree.spi.expression.SqmParameter;
 import org.hibernate.query.sqm.tree.spi.from.SqmFrom;
@@ -30,7 +30,6 @@ import org.hibernate.sql.results.spi.SingleResultConsumer;
 
 import static java.lang.Boolean.TRUE;
 import static java.util.Collections.emptyList;
-import static org.hibernate.dialect.sql.ast.spi.SubquerySupport.Feature.OFFSET;
 import static org.hibernate.query.sqm.tree.spi.SqmJoinType.FULL;
 import static org.hibernate.query.sqm.tree.spi.SqmJoinType.RIGHT;
 
@@ -53,30 +52,30 @@ import static org.hibernate.query.sqm.tree.spi.SqmJoinType.RIGHT;
  * @author Steve Ebersole
  */
 public class AggregatedSelectQueryPlanImpl<R> implements SelectQueryPlan<R> {
-	private final SelectQueryPlan<R>[] aggregatedQueryPlans;
+	private final ConcreteSqmSelectQueryPlan<R>[] aggregatedQueryPlans;
 	private final SqmSelectStatement<?>[] aggregatedStatements;
 	private final SqmSelectStatement<?> statement;
 	private final DomainParameterXref domainParameterXref;
 	private final SelectQueryPlan<Long>[] countQueryPlans;
 	private final boolean producesOneResultPerRoot;
-	private final boolean explicitCollectionFetches;
 	private final boolean countable;
 	@Nullable
 	private final Class<?> deduplicatedEntityType;
 
 	@SuppressWarnings("unchecked")
 	public AggregatedSelectQueryPlanImpl(
-			@Nonnull SelectQueryPlan<R>[] aggregatedQueryPlans,
+			@Nonnull ConcreteSqmSelectQueryPlan<R>[] aggregatedQueryPlans,
 			@Nonnull SqmSelectStatement<?>[] aggregatedStatements,
 			@Nonnull SqmSelectStatement<?> statement,
-			@Nonnull DomainParameterXref domainParameterXref) {
+			@Nonnull DomainParameterXref domainParameterXref
+	) {
 		this.aggregatedQueryPlans = aggregatedQueryPlans;
 		this.aggregatedStatements = aggregatedStatements;
 		this.statement = statement;
 		this.domainParameterXref = domainParameterXref;
 		countQueryPlans = new SelectQueryPlan[aggregatedStatements.length];
 		producesOneResultPerRoot = statement.producesOneResultPerRoot();
-		explicitCollectionFetches = statement.containsCollectionFetches();
+		final boolean explicitCollectionFetches = statement.containsCollectionFetches();
 		countable = canCountRows( statement, explicitCollectionFetches );
 		deduplicatedEntityType = deduplicatedEntityType( statement );
 	}
@@ -178,21 +177,20 @@ public class AggregatedSelectQueryPlanImpl<R> implements SelectQueryPlan<R> {
 	/**
 	 * Whether a limit on the rows read by an aggregated plan is a limit on its
 	 * results. For a query which fetches collections, those are the rows of the
-	 * derived table over its root entity, on a dialect which is able to paginate
-	 * in a derived table. Otherwise, duplicates are only ever removed from a list
+	 * derived table over its root entity, after a successful rewrite.
+	 * Otherwise, duplicates are only ever removed from a list
 	 * of entities, and never when each entity is packaged in an array, tuple, or
 	 * other object.
 	 */
 	private boolean resultsMatchRows(
 			@Nonnull DomainQueryExecutionContext executionContext,
-			boolean collectionFetches) {
-		if ( collectionFetches ) {
-			// The collections of an aggregated statement might be fetched by a fetch
-			// profile which the caller knows nothing of, and so the caller does not
-			// ask for pagination in memory when there is no such derived table
-			return producesOneResultPerRoot
-				&& executionContext.getSession().getFactory().getJdbcServices().getDialect()
-						.getSubquerySupport().supports( OFFSET );
+			ConcreteSqmSelectQueryPlan.PreparedList<R> prepared
+	) {
+		if ( prepared.pagination() == SqmPagination.MEMORY ) {
+			return false;
+		}
+		else if ( prepared.pagination() == SqmPagination.DERIVED_TABLE ) {
+			return producesOneResultPerRoot;
 		}
 		else if ( deduplicatedEntityType == null ) {
 			return true;
@@ -203,21 +201,6 @@ public class AggregatedSelectQueryPlanImpl<R> implements SelectQueryPlan<R> {
 		}
 	}
 
-	/**
-	 * Whether the given aggregated statement fetches a collection, by way of
-	 * a join fetch, an entity graph, or a fetch profile of one of its entities.
-	 */
-	private boolean containsCollectionFetches(
-			@Nonnull SqmSelectStatement<?> aggregatedStatement,
-			@Nonnull DomainQueryExecutionContext executionContext) {
-		return explicitCollectionFetches
-			|| AppliedGraphs.containsCollectionFetches( executionContext.getQueryOptions() )
-			|| AppliedFetchProfiles.containsCollectionFetches(
-					aggregatedStatement,
-					executionContext.getSession().getLoadQueryInfluencers()
-			);
-	}
-
 	@Override
 	public <T> T executeQuery(DomainQueryExecutionContext executionContext, ResultsConsumer<T, R> resultsConsumer) {
 		throw new UnsupportedOperationException();
@@ -225,68 +208,58 @@ public class AggregatedSelectQueryPlanImpl<R> implements SelectQueryPlan<R> {
 
 	@Override
 	public List<R> performList(DomainQueryExecutionContext executionContext) {
-		final var queryOptions = executionContext.getQueryOptions();
-		if ( queryOptions.isLimitInMemoryEnabled() == TRUE ) {
-			// The caller applies the pagination to the complete results
-			return performList( executionContext, false, 0, null );
+		if ( executionContext.getQueryOptions().getEffectiveLimit().getMaxRowsJpa() == 0 ) {
+			return emptyList();
 		}
-		// The caller hides the limit of the query options from the SQL translator
-		// when the query fetches collections and paginates in a derived table
-		final var limit = queryOptions.peekOriginalLimit();
-		if ( !limit.isEmpty() ) {
-			// As in the SQL translator, a limit set via the query options
-			// replaces both the offset and the fetch clause of the query
-			return performList( executionContext, true, limit.getFirstRowJpa(), limit.getMaxRows() );
+		if ( executionContext.getQueryOptions().isLimitInMemoryEnabled() == TRUE
+				|| SqmResultPage.requiresResultCount( statement, executionContext ) ) {
+			final var results = performList( executionContext, 0, null );
+			return SqmResultPage.slice(
+					results,
+					SqmResultPage.limit( statement, domainParameterXref, executionContext, results.size() )
+			);
 		}
-		final var queryPart = statement.getQueryPart();
-		final var offset = value( queryPart.getOffsetExpression(), executionContext );
-		final var fetch = value( queryPart.getFetchExpression(), executionContext );
-		final int firstRow = offset == null ? 0 : offset.intValue();
-		if ( fetch == null ) {
-			return performList( executionContext, offset != null, firstRow, null );
-		}
-		// There is no ordering of the concatenated results, and so no ties
-		return switch ( queryPart.getFetchClauseType() ) {
-			case ROWS_ONLY, ROWS_WITH_TIES -> performList( executionContext, true, firstRow, fetch.intValue() );
-			case PERCENT_ONLY, PERCENT_WITH_TIES -> {
-				// A percentage of the results cannot be resolved without reading them all
-				final var results = performList( executionContext, false, 0, null );
-				final int maxRows = (int) Math.ceil( results.size() * fetch.doubleValue() / 100d );
-				final int first = Math.min( firstRow, results.size() );
-				final int last = (int) Math.min( (long) first + maxRows, results.size() );
-				yield new ArrayList<>( results.subList( first, last ) );
-			}
-		};
+		final var limit = SqmResultPage.limit( statement, domainParameterXref, executionContext, 0 );
+		return performList( executionContext, limit.getFirstRowJpa(), limit.getMaxRows() );
 	}
 
-	/**
-	 * @param paginated whether the query is paginated at all, whatever the values
-	 *                  of its offset and limit happen to be, since the SQL of an
-	 *                  aggregated plan is cached, and must not depend on them
-	 */
 	private List<R> performList(
 			@Nonnull DomainQueryExecutionContext executionContext,
-			boolean paginated,
 			int firstRow,
-			@Nullable Integer maxRows) {
+			@Nullable Integer maxRows
+	) {
 		if ( maxRows != null && maxRows == 0 ) {
 			return emptyList();
 		}
 		final List<R> results = new ArrayList<>();
 		int rowsToSkip = firstRow;
 		for ( int i = 0; i < aggregatedQueryPlans.length; i++ ) {
-			final boolean collectionFetches = containsCollectionFetches( aggregatedStatements[i], executionContext );
-			// Some dialects render the sum of the offset and the limit, which must
-			// not overflow, so then the offset is skipped in the list of results
-			final int sqlOffset = rowsToSkip > 0 && countable
-					&& resultsMatchRows( executionContext, collectionFetches )
+			// Prepare the requested child page before deciding whether its SQL rows
+			// correspond to results. Fetch graphs and profiles are already resolved.
+			int sqlOffset = rowsToSkip > 0 && countable
 					&& executionContext.getQueryOptions().getResultListTransformer() == null
 					&& ( maxRows == null || (long) rowsToSkip + maxRows <= Integer.MAX_VALUE )
 							? rowsToSkip : 0;
-			final long rowsToRead = maxRows == null ? -1 : (long) rowsToSkip - sqlOffset + maxRows - results.size();
-			final var list = aggregatedQueryPlans[i].performList(
-					aggregatedExecutionContext( executionContext, collectionFetches, paginated, sqlOffset, rowsToRead )
-			);
+			long rowsToRead = maxRows == null ? -1 : (long) rowsToSkip - sqlOffset + maxRows - results.size();
+			final var childContext = aggregatedExecutionContext( executionContext, sqlOffset, rowsToRead );
+			var prepared = aggregatedQueryPlans[i].prepareList( childContext );
+			boolean applyChildPagination = true;
+			if ( !childContext.getQueryOptions().getLimit().isEmpty()
+					&& !resultsMatchRows( executionContext, prepared ) ) {
+				sqlOffset = 0;
+				rowsToRead = maxRows == null ? -1 : (long) rowsToSkip + maxRows - results.size();
+				if ( prepared.pagination() == SqmPagination.MEMORY ) {
+					// The SQL already reads the complete results. The aggregate plan
+					// applies the page, so the child must not slice them again.
+					applyChildPagination = false;
+				}
+				else {
+					prepared = aggregatedQueryPlans[i].prepareList(
+							aggregatedExecutionContext( executionContext, 0, -1 )
+					);
+				}
+			}
+			final var list = prepared.performList( applyChildPagination );
 			if ( sqlOffset > 0 ) {
 				if ( list.isEmpty() ) {
 					rowsToSkip -= (int) Math.min( rowsToSkip, countRows( i, executionContext ) );
@@ -342,104 +315,55 @@ public class AggregatedSelectQueryPlanImpl<R> implements SelectQueryPlan<R> {
 		return plan;
 	}
 
-	/**
-	 * An execution context for an aggregated plan which reads the remaining page, as
-	 * long as each of its results corresponds to exactly one of the limited rows.
-	 */
 	private DomainQueryExecutionContext aggregatedExecutionContext(
-			@Nonnull DomainQueryExecutionContext executionContext,
-			boolean collectionFetches,
-			boolean paginated,
+			DomainQueryExecutionContext executionContext,
 			int firstRow,
-			long rowsToRead) {
-		final var queryOptions = executionContext.getQueryOptions();
-		final Limit limit;
-		if ( rowsToRead >= 0 && rowsToRead <= Integer.MAX_VALUE
-				&& resultsMatchRows( executionContext, collectionFetches )
-				&& queryOptions.getResultListTransformer() == null ) {
-			limit = new Limit( firstRow, (int) rowsToRead );
-		}
-		else if ( firstRow > 0 ) {
-			limit = new Limit( firstRow, null );
-		}
-		else if ( paginated && collectionFetches ) {
-			// The derived table is not limited, but the SQL of the aggregated
-			// plan is cached, and must not depend on which page is requested
-			limit = new Limit( 0, null );
-		}
-		else {
-			limit = Limit.NONE;
-		}
-		if ( limit.isEmpty() && queryOptions.getLimit().isEmpty() && queryOptions.peekOriginalLimit().isEmpty() ) {
-			return executionContext;
-		}
-		// A query which fetches collections reads the limit of its derived table
-		// from the original limit, and the SQL translator must not see a limit,
-		// since it would apply it to the joined rows
-		final var translatedLimit = collectionFetches ? Limit.NONE : limit;
-		final var aggregatedQueryOptions = new DelegatingQueryOptions( queryOptions ) {
+			long rowsToRead
+	) {
+		final var options = executionContext.getQueryOptions();
+		final var limit = options.getResultListTransformer() == null
+				? new Limit(
+						firstRow == 0 ? null : firstRow,
+						rowsToRead >= 0 && rowsToRead <= Integer.MAX_VALUE ? (int) rowsToRead : null
+				)
+				: Limit.NONE;
+		final var childOptions = new DelegatingQueryOptions( options ) {
 			@Override
-			@Nonnull
 			public Limit getLimit() {
-				return translatedLimit;
+				return limit;
 			}
 
 			@Override
-			@Nonnull
 			public Limit peekOriginalLimit() {
 				return limit;
 			}
 
 			@Override
-			@Nonnull
 			public Limit getEffectiveLimit() {
 				return limit;
 			}
 
 			@Override
-			@Nullable
 			public Integer getFirstRow() {
-				return translatedLimit.getFirstRow();
+				return limit.getFirstRow();
 			}
 
 			@Override
-			@Nullable
 			public Integer getMaxRows() {
-				return translatedLimit.getMaxRows();
+				return limit.getMaxRows();
 			}
 
 			@Override
 			public boolean hasLimit() {
-				return !translatedLimit.isEmpty();
+				return !limit.isEmpty();
 			}
 		};
 		return new DelegatingDomainQueryExecutionContext( executionContext ) {
 			@Override
-			@Nonnull
 			public QueryOptions getQueryOptions() {
-				return aggregatedQueryOptions;
+				return childOptions;
 			}
 		};
-	}
-
-	@Nullable
-	private Number value(
-			@Nullable SqmExpression<? extends Number> expression,
-			@Nonnull DomainQueryExecutionContext executionContext) {
-		if ( expression == null ) {
-			return null;
-		}
-		else if ( expression instanceof SqmLiteral<? extends Number> literal ) {
-			return literal.getLiteralValue();
-		}
-		else if ( expression instanceof SqmParameter<? extends Number> parameter ) {
-			return (Number) executionContext.getQueryParameterBindings()
-					.getBinding( domainParameterXref.getQueryParameter( parameter ) )
-					.getBindValue();
-		}
-		else {
-			throw new IllegalArgumentException( "Not a literal or parameter: " + expression );
-		}
 	}
 
 	@Override

@@ -15,13 +15,6 @@ public class AppliedGraphs {
 	private AppliedGraphs() {
 	}
 
-	public static boolean containsCollectionFetches(QueryOptions queryOptions) {
-		final var appliedGraph = queryOptions.getAppliedGraph();
-		return appliedGraph != null
-			&& appliedGraph.getGraph() != null
-			&& containsCollectionFetches( appliedGraph.getGraph() );
-	}
-
 	/**
 	 * Whether the applied graph fetches the given collection, wherever in the
 	 * graph it occurs.
@@ -56,20 +49,4 @@ public class AppliedGraphs {
 		return false;
 	}
 
-	private static boolean containsCollectionFetches(GraphImplementor<?> graph) {
-		for ( var node : graph.getNodes().values() ) {
-			// a nested collection never adds rows to the result set, nor do the associations of its elements
-			if ( node.getFetchType() == FetchType.EAGER && !node.getOptions().contains( FetchMethod.NESTED ) ) {
-				if ( node.getAttributeDescriptor().isCollection() ) {
-					return true;
-				}
-				for ( var subgraph : node.getSubGraphs().values() ) {
-					if ( containsCollectionFetches( subgraph ) ) {
-						return true;
-					}
-				}
-			}
-		}
-		return false;
-	}
 }

@@ -1,0 +1,175 @@
+= Oracle temporary LOB locator ownership
+:toc: left
+
+== Metadata
+
+Date:: 2026-12-09
+Status:: Problem statement and options. No direction proposed for acceptance yet.
+Direction approval:: Not requested.
+Specification approval:: No working specification exists.
+Implementation approval:: Not requested. This document does not authorize implementation.
+Issue:: None yet. A Jira issue is needed before any change is committed.
+Origin:: Decision 3 of `design/working/aggregate-lob-handling.adoc`.
+Reviewed revision:: `996d292a6824119c00f335192f68d500c12d1487` (`nested-aggregate-binding`).
+Evidence:: Source review of `hibernate-core` main sources only. Nothing here was executed.
+
+== Summary
+
+The Oracle LOB binders merged with PR 14255 create temporary LOB locators for
+large values that are not direct column values. Hibernate owns those locators
+and must free them. Three gaps in that ownership were found while reviewing the
+aggregate JSON delegation. They exist in merged code for ordinary BLOB, CLOB,
+and NCLOB values, and the JSON delegation extends them to JSON; it does not
+create them.
+
+. A locator is not registered, and so never freed by Hibernate, when the
+  binder is called with a `WrapperOptions` that is not a session.
+. With connection release mode `ON_CLOSE`, registered locators are not released
+  at transaction completion when completion goes through the coordinator.
+. With `AFTER_STATEMENT`, a registered locator prevents connection release
+  until transaction completion.
+
+The JSON delegation proceeds without changing any of this.
+
+== Gap 1: non-session `WrapperOptions`
+
+=== Behavior
+
+`OracleBlobJdbcType.createTemporaryBlob()`, and the CLOB and NCLOB equivalents,
+create and populate a locator, then register it only inside
+
+[source,java]
+----
+if ( options instanceof SharedSessionContractImplementor session ) {
+	session.getJdbcCoordinator().getLogicalConnection().getResourceRegistry().register( blob );
+}
+----
+
+For any other `WrapperOptions` the locator is returned and bound unregistered.
+An Oracle temporary LOB then lives until the database session ends. On a pooled
+connection that can be a long time.
+
+=== Who can reach it
+
+* `hibernate-core` has two `WrapperOptions` implementations: the session
+  contract and `SessionFactoryBasedWrapperOptions`.
+* The sessionless one is created only by `SessionFactoryImpl.getWrapperOptions()`
+  and throws from `getSession()`. The callers found use it for literal
+  rendering, wrapping and unwrapping, and string conversion. None binds a JDBC
+  statement with it.
+* `AbstractStandardBasicType` and `BaseUserTypeSupport` forward whatever options
+  their caller supplies.
+
+No in-tree binding path was found that reaches the branch without a session. A
+third-party `WrapperOptions` implementation, or a user type that calls a binder
+with one, could. Other modules and test sources were not searched.
+
+=== Options
+
+[cols="2,4,4"]
+|===
+|Option |Benefit |Cost or risk
+|Leave as is and document
+|No change to merged behavior.
+|A silent leak for an unsupported but possible caller.
+
+|Fall back to a non-locator transport when there is no session
+|No unowned locator. For BLOB the no-length stream is driver-owned.
+|More round trips on that path; a stream is not usable in every SQL position
+ (the JSON binder's comment notes comparisons). Needs Oracle evidence per type.
+
+|Fail fast when there is no session
+|Makes the unsupported case visible.
+|Breaks a caller that works today, leak aside.
+
+|Log a warning and proceed
+|Visible without breaking anything.
+|Still leaks.
+|===
+
+No recommendation yet. The choice depends on whether binding with a non-session
+`WrapperOptions` is a supported use, which is Steve's call.
+
+== Gap 2: `ON_CLOSE` release
+
+=== Behavior
+
+* Resource-local: `commit()` and `rollback()` on the logical connection call
+  `afterCompletion()`, then `afterTransaction()`, which releases registry
+  resources in every release mode. `LogicalConnectionManagedImpl` then keeps the
+  physical connection under `ON_CLOSE`.
+* Coordinator-driven completion (JTA) and operations outside a transaction go
+  through `JdbcCoordinatorImpl.afterTransaction()`:
++
+[source,java]
+----
+switch ( logicalConnection.resolvedConnectionReleaseMode() ) {
+	case AFTER_STATEMENT:
+	case AFTER_TRANSACTION:
+	case BEFORE_TRANSACTION_COMPLETION:
+		logicalConnection.afterTransaction();
+}
+----
++
+`ON_CLOSE` is omitted, so registered locators, statements, and result sets stay
+until the session closes or disconnects.
+
+So the two transaction paths disagree for `ON_CLOSE`. Whether the omission is
+deliberate is not established; the history of that switch was not examined.
+
+=== Options
+
+[cols="2,4,4"]
+|===
+|Option |Benefit |Cost or risk
+|Leave as is and document
+|No behavior change. `ON_CLOSE` means "hold", and the session close still
+ releases everything.
+|A long-lived JTA session with `ON_CLOSE` accumulates temporary LOBs across
+ transactions.
+
+|Add `ON_CLOSE` to the switch
+|One line; makes JTA match resource-local. `LogicalConnectionManagedImpl`
+ already keeps the connection in that mode.
+|Also closes statements and result sets at JTA completion for every database.
+ Anything relying on them surviving would break. Needs the history checked and
+ broad testing.
+
+|Release only LOB locators at completion under `ON_CLOSE`
+|Fixes the accumulation without touching statements or result sets.
+|New registry operation and a third release behavior to maintain.
+|===
+
+Tentative preference: check why `ON_CLOSE` was omitted first. If nothing depends
+on it, adding it to the switch is the simplest consistent fix. If something
+does, release LOB locators only.
+
+== Gap 3: `AFTER_STATEMENT` connection release
+
+`JdbcCoordinatorImpl.afterStatementExecution()` skips connection release when
+the registry has resources, and `ResourceRegistryStandardImpl` counts registered
+BLOBs, CLOBs, and NCLOBs. After one large non-direct LOB bind, the connection is
+held until transaction completion instead of being released after each
+statement.
+
+This is required for correctness: the locator belongs to that physical
+connection and may still be needed by a pending batch. It is recorded here
+because it changes connection usage for `AFTER_STATEMENT` users, and should be
+stated in user-facing documentation if it is not already. No code change is
+proposed.
+
+== Verification that belongs here
+
+These were deliberately left out of the JSON delegation's verification:
+
+* Registration through a real session, and release after commit and rollback.
+* Resource-local versus JTA completion for each release mode, including
+  `ON_CLOSE`.
+* Several batches in one transaction, to observe retention.
+* A bind with a non-session `WrapperOptions`, to confirm gap 1 on Oracle.
+
+== Open questions
+
+. Is binding with a non-session `WrapperOptions` a supported use?
+. Was `ON_CLOSE` omitted from the coordinator switch on purpose?
+. Which Jira issue carries this work: a new one, or an existing LOB issue?

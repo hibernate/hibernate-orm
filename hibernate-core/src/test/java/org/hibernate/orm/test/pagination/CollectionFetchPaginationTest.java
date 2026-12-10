@@ -18,6 +18,7 @@ import org.hibernate.ScrollMode;
 import org.hibernate.cfg.QuerySettings;
 import org.hibernate.graph.GraphSemantic;
 import org.hibernate.jpa.HibernateHints;
+import org.hibernate.jpa.SpecHints;
 
 import org.hibernate.testing.jdbc.CollectingStatementObserver;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
@@ -783,6 +784,76 @@ public class CollectionFetchPaginationTest {
 				assertEquals( 3, ( (Book) row[0] ).getAuthors().size() );
 				assertEquals( 1L, row[1] );
 			}
+
+			assertEquals( 1, sql.getSqlQueries().size() );
+			assertTrue( sql.getSqlQueries().get( 0 ).toLowerCase().contains( "from (select" ) );
+		} );
+	}
+
+	/**
+	 * A subquery which refers to no column at all has nothing which the derived
+	 * table might have to expose. But the select list of the outer query can't
+	 * be rewritten when it holds a subquery, and so this subquery is evaluated
+	 * in the derived table too.
+	 */
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21408")
+	void fetchJoinWithUncorrelatedSubqueryInSelectList(SessionFactoryScope scope) {
+		final var sql = scope.getCollectingStatementObserver();
+		scope.inTransaction( s -> {
+			sql.clear();
+
+			final var rows = s.createSelectionQuery(
+					"select b, (select count(*) from Author a) from Book b left join fetch b.authors order by b.isbn",
+					Object[].class
+			).setFirstResult( 4 ).setMaxResults( 2 ).list();
+
+			assertEquals(
+					List.of( "isbn-4", "no-authors-1" ),
+					rows.stream().map( row -> ( (Book) row[0] ).getIsbn() ).toList()
+			);
+			assertEquals( 3, ( (Book) rows.get( 0 )[0] ).getAuthors().size() );
+			assertEquals( 0, ( (Book) rows.get( 1 )[0] ).getAuthors().size() );
+			for ( var row : rows ) {
+				assertEquals( 15L, row[1] );
+			}
+
+			assertEquals( 1, sql.getSqlQueries().size() );
+			assertTrue( sql.getSqlQueries().get( 0 ).toLowerCase().contains( "from (select" ) );
+		} );
+	}
+
+	/**
+	 * An entity graph fetches the collection, and the query has no fetch join
+	 * at all. Its limit still applies to the books, and the subquery in its
+	 * select list is evaluated in the derived table.
+	 */
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21408")
+	void entityGraphWithSubqueryInSelectList(SessionFactoryScope scope) {
+		final var sql = scope.getCollectingStatementObserver();
+		scope.inTransaction( s -> {
+			sql.clear();
+
+			final var graph = s.createEntityGraph( Book.class );
+			graph.addAttributeNode( "authors" );
+
+			final var rows = s.createSelectionQuery(
+					"select b, (select count(*) from Author a where a.book = b) from Book b order by b.isbn",
+					Object[].class
+			).setHint( SpecHints.HINT_SPEC_FETCH_GRAPH, graph )
+					.setFirstResult( 4 )
+					.setMaxResults( 2 )
+					.list();
+
+			assertEquals(
+					List.of( "isbn-4", "no-authors-1" ),
+					rows.stream().map( row -> ( (Book) row[0] ).getIsbn() ).toList()
+			);
+			assertEquals( 3, ( (Book) rows.get( 0 )[0] ).getAuthors().size() );
+			assertEquals( 3L, rows.get( 0 )[1] );
+			assertEquals( 0, ( (Book) rows.get( 1 )[0] ).getAuthors().size() );
+			assertEquals( 0L, rows.get( 1 )[1] );
 
 			assertEquals( 1, sql.getSqlQueries().size() );
 			assertTrue( sql.getSqlQueries().get( 0 ).toLowerCase().contains( "from (select" ) );

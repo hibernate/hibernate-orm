@@ -34,6 +34,8 @@ import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -234,6 +236,74 @@ class EntityGraphOnJoinedEntityPaginationTest {
 						.getResultList() )
 				.extracting( owner -> owner.id )
 				.containsExactly( 2, 3 ) );
+	}
+
+	@ParameterizedTest
+	@CsvSource({
+			"false, false, false",
+			"false, false, true",
+			"true, false, false",
+			"true, false, true",
+			"false, true, false",
+			"false, true, true"
+	})
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21378")
+	void repeatedJoinedOwner(
+			boolean fetchJoin,
+			boolean entityGraph,
+			boolean inMemory,
+			SessionFactoryScope scope
+	) {
+		scope.inTransaction( session -> {
+			session.getTransaction().markRollbackOnly();
+			var holder = new Holder();
+			holder.id = 5;
+			holder.owner = session.getReference( Owner.class, 1 );
+			session.persist( holder );
+			session.flush();
+
+			var ownerIds = List.of( 1, 2, 3, 4, 1 );
+			for ( int first : new int[] { 0, 3, 4 } ) {
+				var expectedIds = ownerIds.subList( first, ownerIds.size() );
+				for ( boolean stream : new boolean[] { false, true } ) {
+					session.clear();
+					var query = session.createSelectionQuery(
+							"select o from Holder h join h.owner o"
+									+ ( fetchJoin ? " join fetch o.children" : "" )
+									+ " order by h.id",
+							Owner.class
+					)
+							.setHint( HibernateHints.HINT_LIMIT_IN_MEMORY, inMemory )
+							.setFirstResult( first );
+					if ( first > 0 ) {
+						query.setMaxResults( expectedIds.size() );
+					}
+					if ( entityGraph ) {
+						query.setHint( GraphSemantic.FETCH.getJakartaHintName(), children( session ) );
+					}
+					List<Owner> results;
+					if ( stream ) {
+						try ( var rows = query.getResultStream() ) {
+							results = rows.toList();
+						}
+					}
+					else {
+						results = query.getResultList();
+					}
+					assertThat( results )
+							.as( "offset %s, stream %s", first, stream )
+							.extracting( owner -> owner.id )
+							.containsExactlyElementsOf( expectedIds );
+					if ( fetchJoin || entityGraph ) {
+						assertThat( results ).allSatisfy( owner -> {
+							assertThat( Hibernate.isInitialized( owner.children ) ).isTrue();
+							assertThat( owner.children ).extracting( child -> child.id )
+									.containsExactlyInAnyOrder( owner.id * 10 + 1, owner.id * 10 + 2 );
+						} );
+					}
+				}
+			}
+		} );
 	}
 
 	@Test

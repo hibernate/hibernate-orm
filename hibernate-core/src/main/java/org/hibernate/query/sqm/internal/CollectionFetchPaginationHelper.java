@@ -26,9 +26,9 @@ import org.hibernate.query.sqm.tree.spi.select.SqmQuerySpec;
 
 import static org.hibernate.dialect.sql.ast.spi.SubquerySupport.Feature.OFFSET;
 
-/// The SQM and dialect conditions shared by query execution and SQL conversion
-/// when deciding whether collection fetches may be paginated in a derived table.
-/// SQL table groups and applied graphs or profiles are checked by the callers.
+/// The SQM and dialect conditions for paginating collection fetches in a derived
+/// table. SQL conversion checks these conditions against the resolved fetches
+/// before preparing the rewrite.
 public final class CollectionFetchPaginationHelper {
 	private CollectionFetchPaginationHelper() {
 	}

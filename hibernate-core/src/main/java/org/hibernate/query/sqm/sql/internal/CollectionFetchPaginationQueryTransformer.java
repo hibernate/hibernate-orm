@@ -3,7 +3,6 @@ package org.hibernate.query.sqm.sql.internal;
 import jakarta.annotation.Nonnull;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -14,9 +13,6 @@ import jakarta.annotation.Nullable;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.metamodel.CollectionClassification;
 import org.hibernate.metamodel.mapping.EntityMappingType;
-import org.hibernate.metamodel.mapping.JdbcMapping;
-import org.hibernate.metamodel.mapping.SelectableConsumer;
-import org.hibernate.metamodel.mapping.SelectableMapping;
 import org.hibernate.query.SortDirection;
 import org.hibernate.query.sqm.mutation.internal.SqmInsertStrategyHelper;
 import org.hibernate.query.sqm.sql.spi.SqmToSqlAstConverter;
@@ -56,7 +52,6 @@ import org.hibernate.type.BasicType;
 
 import static java.util.Collections.emptyList;
 import static org.hibernate.query.sqm.sql.internal.ResultRowIdentifierQueryTransformer.addResultRowIdentifierSelection;
-import static org.hibernate.metamodel.mapping.EntityDiscriminatorMapping.DISCRIMINATOR_ROLE_NAME;
 import static org.hibernate.dialect.function.spi.WindowFunctionSupport.Feature.WINDOW_FUNCTIONS;
 import static org.hibernate.sql.ast.spi.query.SqlAstTreeHelper.hasFetchedPluralReachable;
 import static org.hibernate.sql.ast.spi.query.from.SqlAstJoinType.*;
@@ -80,17 +75,13 @@ import static org.hibernate.sql.ast.spi.query.from.SqlAstJoinType.*;
  *                 left join Author a on a.book_isbn = b.isbn
  *                 order by b.isbn
  * </pre>
- * The transformer reuses the original primary root's primary table alias as the
- * derived table identification variable, so existing column references in the
- * outer that point at the primary root resolve through it without rewriting.
- * <p>
- * For more complex queries — multiple roots, non-fetch joins referenced in the
- * outer SELECT or ORDER BY — the inner derived table also has to expose those
- * additional aliases' columns. Those aliases are <em>absorbed</em>: their
- * referenced columns are projected from the inner with prefixed names, the
- * derived table column-list aliases them, and a walker rewrites every outer
- * {@code ColumnReference} that pointed at an absorbed alias to instead address
- * the derived table.
+ * The derived table projects the column expressions needed by the outer
+ * selections, ordering, and fetched joins. These include expressions from
+ * the root entity and any other roots or joins which remain inside. Every
+ * expression has a generated column name, and a walker rewrites outer
+ * references to use that name. Formulas and custom read expressions are
+ * therefore evaluated in the inner query and read as columns by the outer
+ * query. Unused lazy attributes are not added to the projection.
  * <p>
  * A selected value which involves a subquery, and which does not depend on a
  * fetched collection, is computed in the derived table, and exposed as one of
@@ -533,7 +524,7 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 		);
 		outer.getFromClause().addRoot( derivedRoot );
 		final var rewriter =
-				new ColumnReferenceRewriter( operand.absorption(), primaryAlias, operand.projectedExpressions() );
+				new ColumnReferenceRewriter( operand.absorption(), operand.projectedExpressions() );
 		reattachMovedJoins( derivedRoot, operand.movedJoins(), rewriter );
 		addOuterSelections( outer, originalSelections, rewriter );
 		for ( var resultRowIdentifier : resultRowIdentifiers ) {
@@ -564,7 +555,7 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 			@Nonnull List<MovedJoin> movedJoins,
 			@Nonnull Set<String> outerAliases,
 			@Nonnull Map<Expression, ColumnReference> projectedExpressions,
-			@Nonnull Map<AbsorbedKey, AbsorbedColumn> absorption) {
+			@Nonnull Map<ColumnReference, ColumnReference> absorption) {
 
 		boolean exposesSameColumnsAs(@Nonnull Operand operand) {
 			if ( primaryEntity != operand.primaryEntity || absorption.size() != operand.absorption.size() ) {
@@ -572,7 +563,7 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 			}
 			final var absorbedColumns = absorption.values().iterator();
 			for ( var absorbedColumn : operand.absorption.values() ) {
-				if ( absorbedColumns.next().jdbcMapping != absorbedColumn.jdbcMapping ) {
+				if ( absorbedColumns.next().getJdbcMapping() != absorbedColumn.getJdbcMapping() ) {
 					return false;
 				}
 			}
@@ -600,7 +591,15 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 			// outer query has to be projected through the derived table first.
 			final var outerAliases = collectOuterAliases( primaryAlias, movedJoins );
 			final var projectedExpressions = collectProjectedExpressions( querySpec, outerAliases, primaryAlias );
-			final var absorption = collectAbsorption( querySpec, roots, movedJoins, outerAliases, projectedExpressions );
+			final var absorption = collectAbsorption(
+					querySpec,
+					roots,
+					movedJoins,
+					outerAliases,
+					projectedExpressions,
+					primaryAlias,
+					primaryEntity
+			);
 			return absorption == null
 					? null
 					: new Operand(
@@ -827,15 +826,23 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 		return outerAliases;
 	}
 
-	private static @Nullable Map<AbsorbedKey, AbsorbedColumn> collectAbsorption(
+	private @Nullable Map<ColumnReference, ColumnReference> collectAbsorption(
 			QuerySpec querySpec,
 			List<TableGroup> roots,
 			List<MovedJoin> movedJoins,
 			Set<String> outerAliases,
-			Map<Expression, ColumnReference> projectedExpressions) {
-		final Map<AbsorbedKey, AbsorbedColumn> absorption = new LinkedHashMap<>();
-		final var collector = new AbsorbedColumnCollector( outerAliases, absorption );
+			Map<Expression, ColumnReference> projectedExpressions,
+			String primaryAlias,
+			EntityMappingType primaryEntity
+	) {
+		final Map<ColumnReference, ColumnReference> absorption = new LinkedHashMap<>();
+		final var collector = new AbsorbedColumnCollector( outerAliases, primaryAlias, absorption );
 		collectAbsorbedReferences( querySpec, movedJoins, collector, projectedExpressions );
+		if ( groupRowsByOwnerForScroll && !numberQueryRows ) {
+			// The outer query also orders by the owner identifier to keep its rows together.
+			primaryEntity.getIdentifierMapping().forEachSelectable( (index, selectable) ->
+					collector.visitColumnReference( new ColumnReference( primaryAlias, selectable ) ) );
+		}
 		return allAbsorbedAliasesRemainInner( roots, absorption ) ? absorption : null;
 	}
 
@@ -844,10 +851,10 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 			List<MovedJoin> movedJoins,
 			AbsorbedColumnCollector collector,
 			Map<Expression, ColumnReference> projectedExpressions) {
-		// Walk the original outer content for any ColumnReference whose qualifier
-		// is neither the primary alias nor inside a moved-out join. Those qualifiers
-		// belong to TableGroups that stay in the inner — they need to be "absorbed"
-		// into the derived table.
+		// Project the references needed by the outer query, including references to
+		// the primary alias. Walking the SQL expressions avoids selecting unused lazy
+		// attributes, and lets the outer query read formulas and custom read expressions
+		// from the derived table instead of evaluating them again.
 		for ( var selection : querySpec.getSelectClause().getSqlSelections() ) {
 			if ( !projectedExpressions.containsKey( selection.getExpression() ) ) {
 				selection.getExpression().accept( collector );
@@ -866,11 +873,8 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 				}
 			}
 		}
-		// Moved fetch joins' predicates reference the join target (the parent
-		// alias) plus the moved alias itself. For direct moves the parent is
-		// the primary alias, and no rewriting is needed; for nested moves the
-		// parent is a fetched singular's alias that is inner-only and gets
-		// absorbed into the derived table here.
+		// A moved fetch join must still be able to refer to its parent, whether
+		// the parent is the primary root or a fetched singular association.
 		for ( var moved : movedJoins ) {
 			final var predicate = moved.join().getPredicate();
 			if ( predicate != null ) {
@@ -881,14 +885,15 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 
 	private static boolean allAbsorbedAliasesRemainInner(
 			List<TableGroup> roots,
-			Map<AbsorbedKey, AbsorbedColumn> absorption) {
+			Map<ColumnReference, ColumnReference> absorption
+	) {
 		final Set<String> innerAliases = new HashSet<>();
 		for ( var root : roots ) {
 			collectAliases( root, innerAliases );
 		}
 		// the primary alias is in both - that's fine
 		for ( var key : absorption.keySet() ) {
-			if ( !innerAliases.contains( key.qualifier() ) ) {
+			if ( !innerAliases.contains( key.getQualifier() ) ) {
 				// The rewriter only knows how to remap inner-only aliases through the
 				// derived table. If an absorbed qualifier is not even part of the inner
 				// query tree, this query shape is outside what this transformer supports.
@@ -1017,112 +1022,19 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 	}
 
 	private static @Nonnull List<String> rebuildInnerSelect(@Nonnull Operand operand) {
-		return rebuildInnerSelect(
-				operand.querySpec(),
-				operand.primaryEntity(),
-				operand.primaryTableExpression(),
-				operand.primaryAlias(),
-				operand.absorption()
-		);
-	}
-
-	private static List<String> rebuildInnerSelect(
-			QuerySpec querySpec,
-			EntityMappingType primaryEntity,
-			String primaryTableExpr,
-			String primaryAlias,
-			Map<AbsorbedKey, AbsorbedColumn> absorption) {
-		// Rebuild inner SELECT: primary entity's primary table columns (kept under their
-		// original names so outer refs to the primary alias resolve naturally) and
-		// absorbed columns (renamed to <alias>_<col> in the derived column list).
-		// The returned columnNames list must stay in lockstep with the inner SELECT
-		// projection order because QueryPartTableGroup uses it as the derived table's
-		// explicit column list.
+		final var selections = operand.querySpec().getSelectClause().getSqlSelections();
+		selections.clear();
 		final List<String> columnNames = new ArrayList<>();
-		querySpec.getSelectClause().getSqlSelections().clear();
-		addPrimaryTableSelections( querySpec, primaryEntity, primaryTableExpr, primaryAlias, columnNames );
-		addAbsorbedSelections( querySpec, absorption, columnNames );
+		for ( var entry : operand.absorption().entrySet() ) {
+			final var expression = entry.getKey();
+			selections.add( new ResolvedSqlSelection(
+					selections.size(),
+					expression,
+					(BasicType<?>) expression.getJdbcMapping()
+			) );
+			columnNames.add( entry.getValue().getColumnExpression() );
+		}
 		return columnNames;
-	}
-
-	private static void addPrimaryTableSelections(
-			QuerySpec querySpec,
-			EntityMappingType primaryEntity,
-			String primaryTableExpr,
-			String primaryAlias,
-			List<String> columnNames) {
-		final Set<String> seen = new HashSet<>();
-		// Joined inheritance with no @DiscriminatorColumn synthesizes a CASE
-		// expression on the subtype tables and exposes it through a placeholder
-		// selectable DISCRIMINATOR_ROLE_NAME. The CASE itself is in the outer
-		// SELECT and AbsorbedColumnCollector picks up its component column refs,
-		// so the inner doesn't need (and can't render) this placeholder.
-		seen.add( DISCRIMINATOR_ROLE_NAME );
-		final List<SqlSelection> sqlSelections = querySpec.getSelectClause().getSqlSelections();
-		class Projector implements SelectableConsumer {
-			@Override
-			public void accept(int idx, @Nonnull SelectableMapping selectable) {
-				if ( primaryTableExpr.equals( selectable.getContainingTableExpression() ) ) {
-					final String columnName = selectable.getSelectableName();
-					if ( seen.add( columnName ) ) {
-						sqlSelections.add(
-								new ResolvedSqlSelection(
-										sqlSelections.size(),
-										new ColumnReference( primaryAlias, selectable ),
-										(BasicType<?>) selectable.getJdbcMapping()
-								)
-						);
-						columnNames.add( columnName );
-					}
-				}
-			}
-		}
-		final var projector = new Projector();
-		primaryEntity.getIdentifierMapping().forEachSelectable( projector );
-		final var discriminatorMapping = primaryEntity.getDiscriminatorMapping();
-		if ( discriminatorMapping != null ) {
-			discriminatorMapping.forEachSelectable( projector );
-		}
-		final var versionMapping = primaryEntity.getVersionMapping();
-		if ( versionMapping != null ) {
-			versionMapping.forEachSelectable( projector );
-		}
-		// The outer query also reads attributes declared by subclasses of the query root.
-		primaryEntity.visitSubTypeAttributeMappings( attribute -> attribute.forEachSelectable( projector ) );
-	}
-
-	private static void addAbsorbedSelections(
-			QuerySpec querySpec,
-			Map<AbsorbedKey, AbsorbedColumn> absorption,
-			List<String> columnNames) {
-		final List<SqlSelection> sqlSelections = querySpec.getSelectClause().getSqlSelections();
-		for ( var entry : absorption.entrySet() ) {
-			final var absorbedKey = entry.getKey();
-			final var absorbedColumn = entry.getValue();
-			// A formula is an expression, which is not usable as the name of a column
-			String exposedName = absorbedKey.qualifier() + "_"
-					+ ( absorbedColumn.formula ? "formula" : absorbedKey.columnName() );
-			while ( columnNames.contains( exposedName ) ) {
-				exposedName += "_";
-			}
-			// Expose the absorbed column under a stable derived-table column name and
-			// remember that name so outer ColumnReferences can be rewritten to it.
-			sqlSelections.add(
-					new ResolvedSqlSelection(
-							sqlSelections.size(),
-							new ColumnReference(
-									absorbedKey.qualifier(),
-									absorbedKey.columnName(),
-									absorbedColumn.formula,
-									absorbedColumn.readExpression,
-									absorbedColumn.jdbcMapping
-							),
-							(BasicType<?>) absorbedColumn.jdbcMapping
-					)
-			);
-			columnNames.add( exposedName );
-			absorbedColumn.exposedName = exposedName;
-		}
 	}
 
 	private static void detachMovedJoins(List<MovedJoin> movedJoins) {
@@ -1210,8 +1122,7 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 			String primaryTableExpr,
 			List<String> columnNames,
 			@Nonnull QueryPart inner) {
-		// Reuse the original root alias as the derived-table alias so existing outer
-		// references to the root can keep using that qualifier unchanged.
+		// Reuse the root alias for the derived table and its projected expressions.
 		return new QueryPartTableGroup(
 				primaryRoot.getNavigablePath(),
 				null,
@@ -1267,9 +1178,8 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 		for ( var selection : originalSelections ) {
 			final var expression = selection.getExpression();
 			final var rewritten = rewriter.rewrite( expression );
-			// Most original select expressions can be reused as-is because the derived
-			// table keeps the root alias. Only expressions that touched absorbed aliases
-			// need to be rebuilt against the derived-table column names.
+			// Keep the result positions while replacing references to inner columns
+			// with references to the expressions projected by the derived table.
 			outer.getSelectClause()
 					.addSqlSelection( rewritten == expression
 							? selection
@@ -1305,7 +1215,7 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 				addOuterSortSpecification( outer, originalSortSpecifications.get( i ), rewriter );
 			}
 			if ( resultRowIdentifiers.isEmpty() ) {
-				addOwnerIdentifierSortSpecifications( outer, primaryAlias, primaryEntity );
+				addOwnerIdentifierSortSpecifications( outer, primaryAlias, primaryEntity, rewriter );
 			}
 			else {
 				for ( var resultRowIdentifier : resultRowIdentifiers ) {
@@ -1342,9 +1252,11 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 	private static void addOwnerIdentifierSortSpecifications(
 			QuerySpec outer,
 			String primaryAlias,
-			EntityMappingType primaryEntity) {
+			EntityMappingType primaryEntity,
+			ColumnReferenceRewriter rewriter
+	) {
 		primaryEntity.getIdentifierMapping().forEachSelectable( (selectionIndex, selectableMapping) -> {
-			final var identifierColumn = new ColumnReference( primaryAlias, selectableMapping );
+			final var identifierColumn = rewriter.rewrite( new ColumnReference( primaryAlias, selectableMapping ) );
 			if ( !hasSortExpression( outer.getSortSpecifications(), identifierColumn ) ) {
 				outer.addSortSpecification( new SortSpecification( identifierColumn, SortDirection.ASCENDING ) );
 			}
@@ -1463,45 +1375,38 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 		}
 	}
 
-	private record AbsorbedKey(String qualifier, String columnName) {
-	}
-
-	private static class AbsorbedColumn {
-		final JdbcMapping jdbcMapping;
-		final String readExpression;
-		final boolean formula;
-		String exposedName;
-		private AbsorbedColumn(JdbcMapping jdbcMapping, String readExpression, boolean formula) {
-			this.jdbcMapping = jdbcMapping;
-			this.readExpression = readExpression;
-			this.formula = formula;
-		}
-	}
-
 	/**
-	 * Walks expressions looking for {@code ColumnReference}s whose qualifier is
-	 * not in the {@code outerAliases} set; each unique (qualifier, column) pair
-	 * is recorded for absorption into the derived table.
+	 * Collects references to columns which remain in the inner query and assigns
+	 * them names in the derived table. ColumnReference equality distinguishes a
+	 * raw column from a formula or custom read expression using the same column.
 	 */
 	private static class AbsorbedColumnCollector extends AbstractSqlAstWalker {
 		private final Set<String> outerAliases;
-		private final Map<AbsorbedKey, AbsorbedColumn> absorption;
+		private final String primaryAlias;
+		private final Map<ColumnReference, ColumnReference> absorption;
 
-		private AbsorbedColumnCollector(Set<String> outerAliases, Map<AbsorbedKey, AbsorbedColumn> absorption) {
+		private AbsorbedColumnCollector(
+				Set<String> outerAliases,
+				String primaryAlias,
+				Map<ColumnReference, ColumnReference> absorption
+		) {
 			this.outerAliases = outerAliases;
+			this.primaryAlias = primaryAlias;
 			this.absorption = absorption;
 		}
 
 		@Override
 		public void visitColumnReference(ColumnReference columnReference) {
-			final String qualifier = columnReference.getQualifier();
-			if ( qualifier != null && !outerAliases.contains( qualifier ) ) {
+			final var qualifier = columnReference.getQualifier();
+			if ( qualifier != null && ( primaryAlias.equals( qualifier ) || !outerAliases.contains( qualifier ) ) ) {
 				absorption.computeIfAbsent(
-						new AbsorbedKey( qualifier, columnReference.getColumnExpression() ),
-						k -> new AbsorbedColumn(
-								columnReference.getJdbcMapping(),
-								columnReference.getReadExpression(),
-								columnReference.isColumnExpressionFormula()
+						columnReference,
+						column -> new ColumnReference(
+								primaryAlias,
+								"hibernate_col_" + absorption.size(),
+								false,
+								null,
+								column.getJdbcMapping()
 						)
 				);
 			}
@@ -1509,23 +1414,18 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 	}
 
 	/**
-	 * Rewrites {@code ColumnReference}s pointing at an absorbed alias to instead
-	 * address the derived table under the prefixed column name.
+	 * Rewrites references to projected expressions to address the corresponding
+	 * columns of the derived table.
 	 */
 	private static class ColumnReferenceRewriter extends ExpressionReplacementWalker {
-		private final Map<AbsorbedKey, AbsorbedColumn> absorption;
-		private final String primaryAlias;
+		private final Map<ColumnReference, ColumnReference> absorption;
 		private final Map<Expression, ColumnReference> projectedExpressions;
-		// Reuse rewritten ColumnReference instances so repeated visits to the same
-		// expression tree keep object identity where possible.
-		private final Map<ColumnReference, ColumnReference> cache = new HashMap<>();
 
 		private ColumnReferenceRewriter(
-				Map<AbsorbedKey, AbsorbedColumn> absorption,
-				String primaryAlias,
-				Map<Expression, ColumnReference> projectedExpressions) {
+				Map<ColumnReference, ColumnReference> absorption,
+				Map<Expression, ColumnReference> projectedExpressions
+		) {
 			this.absorption = absorption;
-			this.primaryAlias = primaryAlias;
 			this.projectedExpressions = projectedExpressions;
 		}
 
@@ -1560,23 +1460,9 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 				return (X) projected;
 			}
 			if ( expression instanceof ColumnReference columnReference ) {
-				final String qualifier = columnReference.getQualifier();
-				if ( qualifier != null ) {
-					final var absorbedColumn =
-							absorption.get( new AbsorbedKey( qualifier,
-									columnReference.getColumnExpression() ) );
-					if ( absorbedColumn != null ) {
-						return (X) cache.computeIfAbsent(
-								columnReference,
-								original -> new ColumnReference(
-										primaryAlias,
-										absorbedColumn.exposedName,
-										false,
-										null,
-										original.getJdbcMapping()
-								)
-						);
-					}
+				final var projectedColumn = absorption.get( columnReference );
+				if ( projectedColumn != null ) {
+					return (X) projectedColumn;
 				}
 			}
 			return expression;

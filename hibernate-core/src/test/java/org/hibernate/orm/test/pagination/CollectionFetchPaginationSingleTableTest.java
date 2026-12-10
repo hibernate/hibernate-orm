@@ -15,6 +15,7 @@ import jakarta.persistence.OneToMany;
 import jakarta.persistence.Version;
 
 import org.hibernate.Hibernate;
+import org.hibernate.annotations.ColumnTransformer;
 import org.hibernate.annotations.Formula;
 import org.hibernate.cfg.QuerySettings;
 import org.hibernate.jpa.HibernateHints;
@@ -80,6 +81,7 @@ class CollectionFetchPaginationSingleTableTest {
 						video = new Video();
 					}
 					video.channelId = "channel-" + id;
+					video.duration = (int) id * 7;
 					item = video;
 				}
 				else {
@@ -178,6 +180,30 @@ class CollectionFetchPaginationSingleTableTest {
 		) );
 	}
 
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20942")
+	void transformedAttributeOrdering(SessionFactoryScope scope) {
+		scope.inTransaction( session -> assertItems(
+				session.createSelectionQuery(
+						FETCH_QUERY + " order by treat(i as Video).duration desc nulls last",
+						Item.class
+				).setFirstResult( 1 ).setMaxResults( 2 ).getResultList(),
+				2L,
+				1L
+		) );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20942")
+	void streamedPagePreservesTransformedAttributes(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			try ( var stream = session.createSelectionQuery( FETCH_QUERY + " order by i.id", Item.class )
+					.setFirstResult( 1 ).setMaxResults( 2 ).getResultStream() ) {
+				assertItems( stream.toList(), 2L, 3L );
+			}
+		} );
+	}
+
 	private static void assertItems(List<? extends Item> items, Long... ids) {
 		assertEquals( List.of( ids ), items.stream().map( item -> item.id ).toList() );
 		for ( var item : items ) {
@@ -185,6 +211,9 @@ class CollectionFetchPaginationSingleTableTest {
 			if ( item.id <= 3 ) {
 				var video = assertInstanceOf( Video.class, item );
 				assertEquals( "channel-" + item.id, video.channelId );
+				assertEquals( item.id * 7, video.duration );
+				assertEquals( item.id * 70, video.storedDuration );
+				assertEquals( item.id * 70 + 1, video.computedDuration );
 				assertEquals( "CHANNEL-" + item.id, video.upperChannelId );
 				if ( item.id == 2 ) {
 					assertEquals( "high", assertInstanceOf( PremiumVideo.class, item ).quality );
@@ -215,6 +244,15 @@ class CollectionFetchPaginationSingleTableTest {
 	@Entity(name = "Video")
 	@DiscriminatorValue("Video")
 	static class Video extends Item {
+		@ColumnTransformer(read = "duration / 10", write = "? * 10")
+		int duration;
+
+		@Formula("duration")
+		int storedDuration;
+
+		@Formula("duration + 1")
+		int computedDuration;
+
 		@Column(name = "channel_id")
 		String channelId;
 

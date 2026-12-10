@@ -21,6 +21,7 @@ import net.bytebuddy.description.type.TypeDescription;
 import net.bytebuddy.description.type.TypeList;
 import net.bytebuddy.dynamic.DynamicType;
 import net.bytebuddy.dynamic.scaffold.subclass.ConstructorStrategy;
+import net.bytebuddy.implementation.Implementation;
 import net.bytebuddy.implementation.SuperMethodCall;
 import net.bytebuddy.pool.TypePool;
 
@@ -78,13 +79,17 @@ public class ByteBuddyProxyHelper implements Serializable {
 	private BiFunction<ByteBuddy, NamingStrategy, DynamicType.Builder<?>> proxyBuilder(TypeDefinition persistentClass,
 			Collection<? extends TypeDefinition> interfaces) {
 		var helpers = byteBuddyState.getProxyDefinitionHelpers();
+		final boolean extendsPersistentClass = interfaces.size() == 1;
+		final Implementation methodImplementation = extendsPersistentClass
+				? new DirectEntityMethodCall( helpers.getDelegateToInterceptorDispatcherMethodDelegation() )
+				: helpers.getDelegateToInterceptorDispatcherMethodDelegation();
 		return (byteBuddy, namingStrategy) -> helpers.appendIgnoreAlsoAtEnd( byteBuddy
 				.ignore( helpers.getGroovyGetMetaClassFilter() )
 				.with( namingStrategy )
-				.subclass( interfaces.size() == 1 ? persistentClass : OBJECT, ConstructorStrategy.Default.IMITATE_SUPER_CLASS_OPENING )
+				.subclass( extendsPersistentClass ? persistentClass : OBJECT, ConstructorStrategy.Default.IMITATE_SUPER_CLASS_OPENING )
 				.implement( interfaces )
 				.method( helpers.getVirtualNotFinalizerFilter() )
-						.intercept( helpers.getDelegateToInterceptorDispatcherMethodDelegation() )
+						.intercept( methodImplementation )
 				.method( helpers.getProxyNonInterceptedMethodFilter() )
 						.intercept( SuperMethodCall.INSTANCE )
 				.defineField( ProxyConfiguration.INTERCEPTOR_FIELD_NAME, ProxyConfiguration.Interceptor.class, constants.modifierPRIVATE )

@@ -3,6 +3,7 @@ package org.hibernate.proxy.pojo.bytebuddy;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 
+import org.hibernate.Internal;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.proxy.ProxyConfiguration;
 import org.hibernate.proxy.pojo.BasicLazyInitializer;
@@ -56,20 +57,51 @@ public class ByteBuddyInterceptor
 				returnValue = method.invoke( target, args );
 			}
 
-			if ( returnValue == target ) {
-				final var returnValueClass = returnValue.getClass();
-				if ( returnValueClass.isInstance( proxy ) ) {
-					return proxy;
-				}
-				else {
-					CORE_LOGGER.narrowingProxy( returnValueClass );
-				}
-			}
-			return returnValue;
+			return replaceTargetByProxy( returnValue, target, proxy );
 		}
 		catch (InvocationTargetException ite) {
 			throw ite.getTargetException();
 		}
+	}
+
+	/**
+	 * The loaded entity, if a proxy may call the method with the given name on it directly
+	 * instead of going through {@link #intercept}, or {@code null} if it must not.
+	 * <p>
+	 * Before initialization, {@link #invoke} answers some methods without loading the entity.
+	 * Calls to the identifier setter also update the identifier held by this initializer,
+	 * and methods of a virtual embedded identifier run against the identifier.
+	 *
+	 * @see DirectEntityMethodCall
+	 */
+	@Internal
+	public final Object getTargetForDirectCall(String methodName) {
+		final boolean requiresInterception = isUninitialized()
+				|| componentIdType != null
+				|| isIdentifierSetter( methodName );
+		return requiresInterception ? null : getImplementation();
+	}
+
+	private boolean isIdentifierSetter(String methodName) {
+		return setIdentifierMethod != null && setIdentifierMethod.getName().equals( methodName );
+	}
+
+	/**
+	 * Hands out the proxy instead of the entity when a method returns {@code this},
+	 * so that the entity does not escape its proxy.
+	 */
+	@Internal
+	public static Object replaceTargetByProxy(Object returnValue, Object target, Object proxy) {
+		if ( returnValue == target ) {
+			final var returnValueClass = returnValue.getClass();
+			if ( returnValueClass.isInstance( proxy ) ) {
+				return proxy;
+			}
+			else {
+				CORE_LOGGER.narrowingProxy( returnValueClass );
+			}
+		}
+		return returnValue;
 	}
 
 	@Override

@@ -68,6 +68,25 @@ public interface RowReader<R> {
 		return added;
 	}
 
+	/// Load the current row, assembling a result only when no earlier row had
+	/// the same selected values, as for a `distinct` query whose rows are made
+	/// distinct in memory, since they also hold the elements of the collections
+	/// it fetches. The selected values are compared before the result is
+	/// instantiated or transformed, since a result is then a new object, and
+	/// so the arguments of an instantiation are compared.
+	default boolean readDistinctRow(
+			RowProcessingState processingState,
+			Set<Object> distinctResults,
+			Consumer<R> resultConsumer
+	) {
+		final R result = readRow( processingState );
+		final boolean added = distinctResults.add( result );
+		if ( added ) {
+			resultConsumer.accept( result );
+		}
+		return added;
+	}
+
 	/**
 	 * Called at the end of processing all rows
 	 */

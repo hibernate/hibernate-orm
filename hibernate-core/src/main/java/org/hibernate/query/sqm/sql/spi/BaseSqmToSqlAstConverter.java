@@ -693,6 +693,9 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 	 * in a derived table} which holds the query without its fetched collections.
 	 * Otherwise, the identifiers of the entities which make up the row identify
 	 * it, and the query is read in full, and paginated in memory.
+	 * <p>
+	 * The rows of a {@code distinct} query are neither numbered nor identified,
+	 * since its results are its distinct selections, which are found in memory.
 	 *
 	 * @see SqmQueryPart#mergesRepeatedEntities()
 	 */
@@ -716,7 +719,9 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 	public static boolean numbersRowsInDerivedTable(
 			@Nonnull SqmSelectStatement<?> selectStatement,
 			@Nonnull SessionFactoryImplementor factory) {
-		return canNumberQueryRows( factory );
+		// the results of a distinct query are its distinct selections, and not
+		// its rows, so numbering the rows would paginate the wrong thing
+		return !selectStatement.usesDistinct() && canNumberQueryRows( factory );
 	}
 
 	/**
@@ -2292,6 +2297,9 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 		else if ( sqlQueryPart.isRoot() && sqlQueryPart == sqlQueryPart.getFirstQuerySpec()
 				&& currentClauseStack.isEmpty() && identifiesFetchedRows() ) {
 			final var selectStatement = (SqmSelectStatement<?>) statement;
+			// The results of a distinct query are its distinct selections, which are
+			// found in memory as the query is read in full, and then paginated, and
+			// so its rows are neither numbered nor identified
 			if ( numbersRowsInDerivedTable( selectStatement, creationContext.getSessionFactory() ) ) {
 				// The rows of the query are numbered in a derived table, with the fetched
 				// collections joined outside, so that the rows which they add to a row of
@@ -2303,7 +2311,7 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 						new CollectionFetchPaginationQueryTransformer( queryOptions.isScrollExecution(), true )
 				);
 			}
-			else {
+			else if ( !selectStatement.usesDistinct() ) {
 				// The identifiers of the entities which make up a row identify it, and so
 				// the query is read in full, and the caller paginates it in memory
 				final var transformer = ResultRowIdentifierQueryTransformer.create(

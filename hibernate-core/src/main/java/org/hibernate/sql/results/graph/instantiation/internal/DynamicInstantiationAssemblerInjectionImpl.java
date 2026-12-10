@@ -4,6 +4,7 @@ import java.lang.reflect.InvocationTargetException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 
 import org.hibernate.internal.util.beans.BeanInfo;
 import org.hibernate.internal.util.beans.BeanInfoHelper;
@@ -106,6 +107,14 @@ public class DynamicInstantiationAssemblerInjectionImpl<T> implements DomainResu
 	public <X> void forEachResultAssembler(BiConsumer<Initializer<?>, X> consumer, X arg) {
 		for ( var beanInjection : beanInjections ) {
 			beanInjection.getValueAssembler().forEachResultAssembler( consumer, arg );
+		}
+	}
+
+	@Override
+	public void forEachSelectedValueAssembler(Consumer<DomainResultAssembler<?>> consumer) {
+		// the instantiation is a new object for each row
+		for ( var beanInjection : beanInjections ) {
+			beanInjection.getValueAssembler().forEachSelectedValueAssembler( consumer );
 		}
 	}
 }

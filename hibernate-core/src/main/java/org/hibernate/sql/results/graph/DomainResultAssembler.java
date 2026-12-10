@@ -1,6 +1,7 @@
 package org.hibernate.sql.results.graph;
 
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 
 import org.hibernate.Incubating;
 import org.hibernate.sql.results.jdbc.spi.RowProcessingState;
@@ -54,6 +55,16 @@ public interface DomainResultAssembler<J> {
 	 * {@link Initializer#isResultInitializer()}.
 	 */
 	default <X> void forEachResultAssembler(BiConsumer<Initializer<?>, X> consumer, X arg) {
+	}
+
+	/// Invokes the consumer with every assembler of a value which a query selects:
+	/// with this assembler, unless it makes a new object for each row from the
+	/// values of other assemblers, as an instantiation makes one from its
+	/// arguments, in which case it invokes the consumer with those assemblers
+	/// instead. Two rows of a query select the same values just when each of
+	/// these assemblers assembles equal values for the two rows.
+	default void forEachSelectedValueAssembler(Consumer<DomainResultAssembler<?>> consumer) {
+		consumer.accept( this );
 	}
 
 	default boolean isEager() {

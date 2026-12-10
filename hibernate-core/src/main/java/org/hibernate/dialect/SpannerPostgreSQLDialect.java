@@ -233,6 +233,11 @@ public class SpannerPostgreSQLDialect extends PostgreSQLDialect implements Curre
 			ConnectionLockTimeoutStrategy.NONE
 	) {
 		@Override
+		public boolean canLockRowsOfLimitedDerivedTable() {
+			return true;
+		}
+
+		@Override
 		public org.hibernate.dialect.lock.spi.TransactionConcurrencyResolver getTransactionConcurrencyResolver() {
 			return new org.hibernate.dialect.lock.internal.SpannerTransactionConcurrencyResolver( true, true );
 		}

@@ -254,6 +254,21 @@ public interface LockingSupport {
 			return true;
 		}
 
+		/// Whether a locking clause of a query locks the rows which a derived table
+		/// in its `from` clause reads, when the derived table limits its rows, as when
+		/// a query which fetches a collection is paginated in a derived table over its
+		/// root entity. If not, the root entities read from such a derived table are
+		/// locked by follow-on locking. Some databases reject such a locking clause,
+		/// and others accept it, but don't lock the rows. The root entities read from
+		/// a derived table which numbers its rows are always locked by follow-on
+		/// locking, since a window function prevents a locking clause.
+		///
+		/// @since 8.1
+		@Incubating(since = "8.1")
+		default boolean canLockRowsOfLimitedDerivedTable() {
+			return false;
+		}
+
 		/// Whether the Dialect supports supplying a specific lock-timeout wait
 		/// period through query options, for example `for update (of)`.
 		///

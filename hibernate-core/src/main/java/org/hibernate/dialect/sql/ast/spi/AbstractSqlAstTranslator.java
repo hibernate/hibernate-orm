@@ -2567,31 +2567,18 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		}
 	}
 
-	/// Whether a locking clause of a query locks the rows which a derived table
-	/// in its `from` clause reads, when the derived table limits its rows, as when
-	/// a query which fetches a collection is paginated in a derived table over its
-	/// root entity. If not, the root entities read from such a derived table are
-	/// locked by follow-on locking. Some databases reject such a locking clause,
-	/// and others accept it, but don't lock the rows. The root entities read from
-	/// a derived table which numbers its rows are always locked by follow-on
-	/// locking, since a window function prevents a locking clause.
-	@Incubating(since = "8.1")
-	@SPI(IMPLEMENT)
-	protected boolean canLockRowsOfLimitedDerivedTable() {
-		return false;
-	}
-
 	/// Does the given query lock a root which it reads from a derived table whose
 	/// rows a locking clause can't lock?
 	private boolean locksRootOfUnlockableDerivedTable(@Nonnull QuerySpec querySpec) {
 		final var rootPathsForLocking = querySpec.getRootPathsForLocking();
 		if ( rootPathsForLocking != null ) {
+			final var lockingMetadata = dialect.getLockingSupport().getMetadata();
 			for ( var root : querySpec.getFromClause().getRoots() ) {
 				if ( root instanceof QueryPartTableGroup derivedTable
 						&& rootPathsForLocking.contains( root.getNavigablePath() ) ) {
 					final var queryPart = derivedTable.getPrimaryTableReference().getQueryPart();
 					if ( numbersRows( queryPart )
-							|| queryPart.hasOffsetOrFetchClause() && !canLockRowsOfLimitedDerivedTable() ) {
+							|| queryPart.hasOffsetOrFetchClause() && !lockingMetadata.canLockRowsOfLimitedDerivedTable() ) {
 						return true;
 					}
 				}

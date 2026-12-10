@@ -549,6 +549,12 @@ public class H2Dialect extends Dialect implements CurrentTemporalSupport, Tempor
 					return jdbcTypeRegistry.getDescriptor( JSON );
 				}
 				break;
+			// H2 reports a UUID column as BINARY
+			case BINARY:
+				if ( "UUID".equals( columnTypeName ) ) {
+					return jdbcTypeRegistry.getDescriptor( UUID );
+				}
+				break;
 		}
 		return super.resolveSqlTypeDescriptor( columnTypeName, jdbcTypeCode, precision, scale, jdbcTypeRegistry );
 	}

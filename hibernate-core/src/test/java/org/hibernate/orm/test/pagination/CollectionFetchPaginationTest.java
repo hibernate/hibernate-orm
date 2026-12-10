@@ -722,6 +722,73 @@ public class CollectionFetchPaginationTest {
 		} );
 	}
 
+	/**
+	 * A subquery in the select list has a table of its own, which is not a table
+	 * of the query, and so the subquery is evaluated in the derived table, which
+	 * exposes its value to the outer query.
+	 */
+	@ParameterizedTest
+	@ValueSource(strings = {
+			"(select count(*) from Author a where a.book = b)",
+			"size(b.authors)",
+			"1 + (select count(*) from Author a where a.book = b) - 1"
+	})
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21408")
+	void fetchJoinWithSubqueryInSelectList(String authorCount, SessionFactoryScope scope) {
+		final CollectingStatementObserver sql = scope.getCollectingStatementObserver();
+		scope.inTransaction( s -> {
+			sql.clear();
+
+			final List<Object[]> rows = s.createSelectionQuery(
+					"select b, " + authorCount + " from Book b left join fetch b.authors order by b.isbn",
+					Object[].class
+			).setFirstResult( 4 ).setMaxResults( 2 ).list();
+
+			// the limit applies to the books, and not to the rows of the fetch join
+			assertEquals(
+					List.of( "isbn-4", "no-authors-1" ),
+					rows.stream().map( row -> ( (Book) row[0] ).getIsbn() ).toList()
+			);
+			assertEquals( 3, ( (Book) rows.get( 0 )[0] ).getAuthors().size() );
+			assertEquals( 3, ( (Number) rows.get( 0 )[1] ).intValue() );
+			assertEquals( 0, ( (Book) rows.get( 1 )[0] ).getAuthors().size() );
+			assertEquals( 0, ( (Number) rows.get( 1 )[1] ).intValue() );
+
+			assertEquals( 1, sql.getSqlQueries().size() );
+			assertTrue( sql.getSqlQueries().get( 0 ).toLowerCase().contains( "from (select" ) );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21408")
+	void fetchJoinWithSubqueryInSelectListAndLimitClause(SessionFactoryScope scope) {
+		final CollectingStatementObserver sql = scope.getCollectingStatementObserver();
+		scope.inTransaction( s -> {
+			sql.clear();
+
+			// the parameter of the subquery is bound before the parameter of the
+			// restriction, since the subquery is evaluated in the derived table
+			final List<Object[]> rows = s.createSelectionQuery(
+					"select b, (select count(*) from Author a where a.book = b and a.name like :name) "
+							+ "from Book b left join fetch b.authors "
+							+ "where b.title like :title order by b.isbn offset 1 rows fetch first 2 rows only",
+					Object[].class
+			).setParameter( "name", "%/0" ).setParameter( "title", "Book %" ).list();
+
+			assertEquals(
+					List.of( "isbn-1", "isbn-2" ),
+					rows.stream().map( row -> ( (Book) row[0] ).getIsbn() ).toList()
+			);
+			for ( var row : rows ) {
+				assertEquals( 3, ( (Book) row[0] ).getAuthors().size() );
+				assertEquals( 1L, row[1] );
+			}
+
+			assertEquals( 1, sql.getSqlQueries().size() );
+			assertTrue( sql.getSqlQueries().get( 0 ).toLowerCase().contains( "from (select" ) );
+		} );
+	}
+
 	@Entity(name = "Book")
 	public static class Book {
 		@Id

@@ -92,6 +92,10 @@ import static org.hibernate.sql.ast.spi.query.from.SqlAstJoinType.*;
  * {@code ColumnReference} that pointed at an absorbed alias to instead address
  * the derived table.
  * <p>
+ * A selected value which involves a subquery, and which does not depend on a
+ * fetched collection, is computed in the derived table, and exposed as one of
+ * its columns, since the tables of the subquery cannot be absorbed.
+ * <p>
  * Predicates and order-by elements may not reference fetched collection
  * elements (an HQL constraint we depend on here).
  * <p>
@@ -622,16 +626,18 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 		// When the rows are numbered, or distinct, they are the rows of the query
 		// without its fetched collections, and so every value which does not depend
 		// on a fetched collection is computed in the derived table, over just those
-		// rows, which matters for an aggregate or window function
-		if ( computeInDerivedTable ) {
-			for ( var selection : querySpec.getSelectClause().getSqlSelections() ) {
-				final var expression = selection.getExpression();
-				if ( expression.getColumnReference() == null
-						&& !sqlAstReferencesAnyAlias( expression, outerAliases, primaryAlias ) ) {
-					projectedExpressions.put( expression, new ColumnReference(
-							primaryAlias, "hibernate_expr_" + selection.getValuesArrayPosition(),
-							false, null, expression.getExpressionType().getSingleJdbcMapping() ) );
-				}
+		// rows, which matters for an aggregate or window function. A value which
+		// involves a subquery is always computed in the derived table, since the
+		// tables of the subquery are not tables of the query, and so their columns
+		// can't be exposed by the derived table to the outer query.
+		for ( var selection : querySpec.getSelectClause().getSqlSelections() ) {
+			final var expression = selection.getExpression();
+			if ( expression.getColumnReference() == null
+					&& ( computeInDerivedTable || containsSubquery( expression ) )
+					&& !sqlAstReferencesAnyAlias( expression, outerAliases, primaryAlias ) ) {
+				projectedExpressions.put( expression, new ColumnReference(
+						primaryAlias, "hibernate_expr_" + selection.getValuesArrayPosition(),
+						false, null, expression.getExpressionType().getSingleJdbcMapping() ) );
 			}
 		}
 		// A value by which the query is ordered, and which is computed across its
@@ -681,6 +687,25 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 
 			@Override
 			public void visitSelectStatement(SelectStatement statement) {
+			}
+		}
+		final var walker = new Walker();
+		expression.accept( walker );
+		return walker.found;
+	}
+
+	/**
+	 * Whether the given expression involves a subquery, which has tables of
+	 * its own, and so can only be evaluated where the tables it is correlated
+	 * with are available.
+	 */
+	private static boolean containsSubquery(Expression expression) {
+		class Walker extends AbstractSqlAstWalker {
+			boolean found = false;
+
+			@Override
+			public void visitSelectStatement(SelectStatement statement) {
+				found = true;
 			}
 		}
 		final var walker = new Walker();

@@ -11,6 +11,8 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Tuple;
+import jakarta.persistence.criteria.JoinType;
+import jakarta.persistence.criteria.Nulls;
 
 import org.hibernate.Hibernate;
 import org.hibernate.HibernateException;
@@ -19,6 +21,7 @@ import org.hibernate.cfg.QuerySettings;
 import org.hibernate.graph.GraphSemantic;
 import org.hibernate.jpa.HibernateHints;
 import org.hibernate.jpa.SpecHints;
+import org.hibernate.query.SortDirection;
 
 import org.hibernate.testing.jdbc.CollectingStatementObserver;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
@@ -854,6 +857,36 @@ public class CollectionFetchPaginationTest {
 			assertEquals( 3L, rows.get( 0 )[1] );
 			assertEquals( 0, ( (Book) rows.get( 1 )[0] ).getAuthors().size() );
 			assertEquals( 0L, rows.get( 1 )[1] );
+
+			assertEquals( 1, sql.getSqlQueries().size() );
+			assertTrue( sql.getSqlQueries().get( 0 ).toLowerCase().contains( "from (select" ) );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20942")
+	void orderBySelectedExpressionIgnoringCase(SessionFactoryScope scope) {
+		final CollectingStatementObserver sql = scope.getCollectingStatementObserver();
+		scope.inTransaction( s -> {
+			sql.clear();
+
+			final var builder = s.getCriteriaBuilder();
+			final var criteria = builder.createQuery( Object[].class );
+			final var root = criteria.from( Book.class );
+			root.fetch( "authors", JoinType.LEFT );
+			final var title = root.<String>get( "title" );
+			criteria.multiselect( title, root );
+			// An ordering which ignores case is rendered from the selected
+			// expression, and never as the position of the selection
+			criteria.orderBy( builder.sort( title, SortDirection.DESCENDING, Nulls.NONE, true ) );
+			final List<Object[]> rows = s.createSelectionQuery( criteria ).setMaxResults( 3 ).list();
+
+			assertEquals( 3, rows.size() );
+			assertEquals( "Lonely 2", rows.get( 0 )[0] );
+			assertEquals( "Lonely 1", rows.get( 1 )[0] );
+			assertEquals( "Book 4", rows.get( 2 )[0] );
+			assertEquals( "isbn-4", ( (Book) rows.get( 2 )[1] ).getIsbn() );
+			assertEquals( 3, ( (Book) rows.get( 2 )[1] ).getAuthors().size() );
 
 			assertEquals( 1, sql.getSqlQueries().size() );
 			assertTrue( sql.getSqlQueries().get( 0 ).toLowerCase().contains( "from (select" ) );

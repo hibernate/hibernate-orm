@@ -25,12 +25,13 @@ import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.hibernate.testing.orm.junit.Setting;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @DomainModel(annotatedClasses = {
@@ -46,7 +47,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @BytecodeEnhanced
 @RequiresDialectFeature(feature = DialectFeatureChecks.SupportsOffsetInSubquery.class)
 public class CollectionFetchPaginationLazySingleTableTest {
-	@BeforeEach
+	@BeforeAll
 	void setUp(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			for ( long id = 1; id <= 2; id++ ) {
@@ -66,7 +67,7 @@ public class CollectionFetchPaginationLazySingleTableTest {
 		} );
 	}
 
-	@AfterEach
+	@AfterAll
 	void tearDown(SessionFactoryScope scope) {
 		scope.dropData();
 	}
@@ -97,6 +98,8 @@ public class CollectionFetchPaginationLazySingleTableTest {
 			assertFalse( Hibernate.isPropertyInitialized( items.get( 0 ), "text" ) );
 			assertEquals( 1, sql.getSqlQueries().size() );
 			assertFalse( sql.getSqlQueries().get( 0 ).contains( "lazy_text" ) );
+			// A division by zero is not an error on every database
+			assertFalse( sql.getSqlQueries().get( 0 ).contains( "100 /" ) );
 			assertTrue( Hibernate.isInitialized( items.get( 0 ).tags ) );
 			assertEquals( 2, items.get( 0 ).tags.size() );
 		} );
@@ -117,6 +120,64 @@ public class CollectionFetchPaginationLazySingleTableTest {
 			assertTrue( Hibernate.isInitialized( item.tags ) );
 			assertEquals( 2, item.tags.size() );
 		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20942")
+	void guardedLazyFormula(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			var sql = scope.getCollectingStatementObserver();
+			sql.clear();
+			var rows = session.createSelectionQuery(
+					"select v, case when v.denominator <> 0 then v.ratio end from LazyVideo v"
+							+ " left join fetch v.tags order by v.id",
+					Object[].class
+			).setMaxResults( 2 ).getResultList();
+			assertEquals( 2, rows.size() );
+			assertNull( rows.get( 0 )[1] );
+			assertEquals( 50, rows.get( 1 )[1] );
+			for ( var row : rows ) {
+				var video = (Video) row[0];
+				assertTrue( Hibernate.isInitialized( video.tags ) );
+				assertEquals( 2, video.tags.size() );
+			}
+			assertEquals( 1, sql.getSqlQueries().size() );
+			assertFormulaIsGuarded( sql.getSqlQueries().get( 0 ) );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20942")
+	void orderByGuardedLazyFormula(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			var sql = scope.getCollectingStatementObserver();
+			sql.clear();
+			var videos = session.createSelectionQuery(
+					"select v from LazyVideo v left join fetch v.tags"
+							+ " order by case when v.denominator <> 0 then v.ratio else 0 end desc, v.id",
+					Video.class
+			).setMaxResults( 2 ).getResultList();
+			assertEquals( 2, videos.size() );
+			assertEquals( 2L, videos.get( 0 ).id );
+			assertEquals( 1L, videos.get( 1 ).id );
+			for ( var video : videos ) {
+				assertTrue( Hibernate.isInitialized( video.tags ) );
+				assertEquals( 2, video.tags.size() );
+			}
+			assertEquals( 1, sql.getSqlQueries().size() );
+			assertFormulaIsGuarded( sql.getSqlQueries().get( 0 ) );
+		} );
+	}
+
+	/// A division by zero is not an error on every database, and so we also
+	/// check that the formula is only evaluated by the case expression.
+	private static void assertFormulaIsGuarded(String sql) {
+		int index = sql.indexOf( "100 /" );
+		assertTrue( index >= 0 );
+		while ( index >= 0 ) {
+			assertEquals( "then ", sql.substring( index - 5, index ) );
+			index = sql.indexOf( "100 /", index + 1 );
+		}
 	}
 
 	@Entity(name = "LazyItem")

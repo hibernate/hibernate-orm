@@ -2,11 +2,15 @@ package org.hibernate.orm.test.pagination;
 
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.DiscriminatorColumn;
 import jakarta.persistence.DiscriminatorValue;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Inheritance;
 import jakarta.persistence.InheritanceType;
@@ -27,8 +31,8 @@ import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.hibernate.testing.orm.junit.Setting;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import static java.util.stream.Collectors.toSet;
@@ -49,13 +53,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 		name = QuerySettings.FAIL_ON_PAGINATION_OVER_COLLECTION_FETCH,
 		value = "true"
 ))
-@SessionFactory
+@SessionFactory(useCollectingStatementObserver = true)
 @RequiresDialectFeature(feature = DialectFeatureChecks.SupportsOffsetInSubquery.class)
 class CollectionFetchPaginationSingleTableTest {
 	private static final String FETCH_QUERY =
 			"select i from Item i join fetch i.source s left join fetch s.tags";
 
-	@BeforeEach
+	@BeforeAll
 	void setUp(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			var source = new Source();
@@ -88,13 +92,14 @@ class CollectionFetchPaginationSingleTableTest {
 					item = new Item();
 				}
 				item.id = id;
+				item.status = id % 2 == 0 ? Status.ARCHIVED : Status.ACTIVE;
 				item.source = source;
 				session.persist( item );
 			}
 		} );
 	}
 
-	@AfterEach
+	@AfterAll
 	void tearDown(SessionFactoryScope scope) {
 		scope.dropData();
 	}
@@ -204,10 +209,33 @@ class CollectionFetchPaginationSingleTableTest {
 		} );
 	}
 
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20942")
+	void columnMappedTwiceIsSelectedOnce(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			var sql = scope.getCollectingStatementObserver();
+			sql.clear();
+			assertItems(
+					session.createSelectionQuery( FETCH_QUERY + " order by i.id", Item.class )
+							.setMaxResults( 2 ).getResultList(),
+					1L,
+					2L
+			);
+			assertEquals( 1, sql.getSqlQueries().size() );
+			var query = sql.getSqlQueries().get( 0 ).toLowerCase( Locale.ROOT );
+			// The outer query refers to the columns of the derived table by generated names
+			assertEquals( query.indexOf( "kind" ), query.lastIndexOf( "kind" ) );
+			assertEquals( query.indexOf( "status" ), query.lastIndexOf( "status" ) );
+		} );
+	}
+
 	private static void assertItems(List<? extends Item> items, Long... ids) {
 		assertEquals( List.of( ids ), items.stream().map( item -> item.id ).toList() );
 		for ( var item : items ) {
 			assertEquals( 0, item.version );
+			assertEquals( item.getClass().getSimpleName(), item.kind );
+			assertEquals( item.id % 2 == 0 ? Status.ARCHIVED : Status.ACTIVE, item.status );
+			assertEquals( item.status.name(), item.statusName );
 			if ( item.id <= 3 ) {
 				var video = assertInstanceOf( Video.class, item );
 				assertEquals( "channel-" + item.id, video.channelId );
@@ -228,14 +256,29 @@ class CollectionFetchPaginationSingleTableTest {
 		}
 	}
 
+	enum Status {
+		ACTIVE,
+		ARCHIVED
+	}
+
 	@Entity(name = "Item")
 	@Inheritance(strategy = InheritanceType.SINGLE_TABLE)
+	@DiscriminatorColumn(name = "kind")
 	static class Item {
 		@Id
 		Long id;
 
 		@Version
 		int version;
+
+		@Column(name = "kind", insertable = false, updatable = false)
+		String kind;
+
+		@Enumerated(EnumType.STRING)
+		Status status;
+
+		@Column(name = "status", insertable = false, updatable = false)
+		String statusName;
 
 		@ManyToOne(optional = false)
 		Source source;

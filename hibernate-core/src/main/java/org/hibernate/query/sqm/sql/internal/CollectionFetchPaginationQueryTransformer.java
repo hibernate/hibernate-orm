@@ -3,8 +3,11 @@ package org.hibernate.query.sqm.sql.internal;
 import jakarta.annotation.Nonnull;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -12,6 +15,7 @@ import java.util.Set;
 import jakarta.annotation.Nullable;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.metamodel.CollectionClassification;
+import org.hibernate.metamodel.mapping.ColumnValueTransformer;
 import org.hibernate.metamodel.mapping.EntityMappingType;
 import org.hibernate.query.SortDirection;
 import org.hibernate.query.sqm.mutation.internal.SqmInsertStrategyHelper;
@@ -22,6 +26,8 @@ import org.hibernate.sql.ast.spi.query.select.SqlSelection;
 import org.hibernate.sql.ast.spi.SqlAstNode;
 import org.hibernate.sql.ast.spi.query.cte.CteContainer;
 import org.hibernate.sql.ast.spi.query.expression.AggregateFunctionExpression;
+import org.hibernate.sql.ast.spi.query.expression.CaseSearchedExpression;
+import org.hibernate.sql.ast.spi.query.expression.CaseSimpleExpression;
 import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
 import org.hibernate.sql.ast.spi.query.expression.Expression;
 import org.hibernate.sql.ast.spi.query.expression.Over;
@@ -49,6 +55,8 @@ import org.hibernate.sql.ast.spi.query.select.SortSpecification;
 import org.hibernate.sql.results.internal.ResolvedSqlSelection;
 import org.hibernate.sql.results.internal.SqlSelectionImpl;
 import org.hibernate.type.BasicType;
+import org.hibernate.type.descriptor.ValueExtractor;
+import org.hibernate.type.descriptor.java.JavaType;
 
 import static java.util.Collections.emptyList;
 import static org.hibernate.query.sqm.sql.internal.ResultRowIdentifierQueryTransformer.addResultRowIdentifierSelection;
@@ -81,11 +89,16 @@ import static org.hibernate.sql.ast.spi.query.from.SqlAstJoinType.*;
  * expression has a generated column name, and a walker rewrites outer
  * references to use that name. Formulas and custom read expressions are
  * therefore evaluated in the inner query and read as columns by the outer
- * query. Unused lazy attributes are not added to the projection.
+ * query. Unused lazy attributes are not added to the projection. References
+ * which render the same SQL share a column of the derived table, and each is
+ * still read according to its own mapping.
  * <p>
  * A selected value which involves a subquery, and which does not depend on a
  * fetched collection, is computed in the derived table, and exposed as one of
- * its columns, since the tables of the subquery cannot be absorbed.
+ * its columns, since the tables of the subquery cannot be absorbed. So is a
+ * value which is selected, or by which the query is ordered, if it has a case
+ * expression which guards a formula or custom read expression, since the
+ * formula must not be evaluated for the rows which the case expression excludes.
  * <p>
  * Predicates and order-by elements may not reference fetched collection
  * elements (an HQL constraint we depend on here).
@@ -557,13 +570,22 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 			@Nonnull Map<Expression, ColumnReference> projectedExpressions,
 			@Nonnull Map<ColumnReference, ColumnReference> absorption) {
 
+		/**
+		 * The columns which the derived table exposes. References which
+		 * render the same SQL share a column.
+		 */
+		@Nonnull List<ColumnReference> exposedColumns() {
+			return List.copyOf( new LinkedHashSet<>( absorption.values() ) );
+		}
+
 		boolean exposesSameColumnsAs(@Nonnull Operand operand) {
-			if ( primaryEntity != operand.primaryEntity || absorption.size() != operand.absorption.size() ) {
+			final var exposedColumns = exposedColumns();
+			final var otherExposedColumns = operand.exposedColumns();
+			if ( primaryEntity != operand.primaryEntity || exposedColumns.size() != otherExposedColumns.size() ) {
 				return false;
 			}
-			final var absorbedColumns = absorption.values().iterator();
-			for ( var absorbedColumn : operand.absorption.values() ) {
-				if ( absorbedColumns.next().getJdbcMapping() != absorbedColumn.getJdbcMapping() ) {
+			for ( int i = 0; i < exposedColumns.size(); i++ ) {
+				if ( exposedColumns.get( i ).getJdbcMapping() != otherExposedColumns.get( i ).getJdbcMapping() ) {
 					return false;
 				}
 			}
@@ -628,11 +650,13 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 		// rows, which matters for an aggregate or window function. A value which
 		// involves a subquery is always computed in the derived table, since the
 		// tables of the subquery are not tables of the query, and so their columns
-		// can't be exposed by the derived table to the outer query.
+		// can't be exposed by the derived table to the outer query. So is a value
+		// with a case expression which guards a formula, since a formula which the
+		// derived table exposes as a column is evaluated for every one of its rows.
 		for ( var selection : querySpec.getSelectClause().getSqlSelections() ) {
 			final var expression = selection.getExpression();
 			if ( expression.getColumnReference() == null
-					&& ( computeInDerivedTable || containsSubquery( expression ) )
+					&& ( computeInDerivedTable || containsSubquery( expression ) || guardsFormula( expression ) )
 					&& !sqlAstReferencesAnyAlias( expression, outerAliases, primaryAlias ) ) {
 				projectedExpressions.put( expression, new ColumnReference(
 						primaryAlias, "hibernate_expr_" + selection.getValuesArrayPosition(),
@@ -642,14 +666,15 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 		// A value by which the query is ordered, and which is computed across its
 		// rows, by an aggregate or window function, is always computed in the
 		// derived table, since the outer query has the rows which the fetched
-		// collections add, and does not group them
+		// collections add, and does not group them. So is a value with a case
+		// expression which guards a formula.
 		if ( querySpec.hasSortSpecifications() ) {
 			final var sortSpecifications = querySpec.getSortSpecifications();
 			for ( int i = 0; i < sortSpecifications.size(); i++ ) {
 				final var expression = sortSpecifications.get( i ).getSortExpression();
 				if ( !( expression instanceof SqlSelectionExpression )
 						&& !projectedExpressions.containsKey( expression )
-						&& computesAcrossRows( expression )
+						&& ( computesAcrossRows( expression ) || guardsFormula( expression ) )
 						&& !sqlAstReferencesAnyAlias( expression, outerAliases, primaryAlias ) ) {
 					projectedExpressions.put( expression, new ColumnReference(
 							primaryAlias, "hibernate_sort_" + i,
@@ -705,6 +730,50 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 			@Override
 			public void visitSelectStatement(SelectStatement statement) {
 				found = true;
+			}
+		}
+		final var walker = new Walker();
+		expression.accept( walker );
+		return walker.found;
+	}
+
+	/**
+	 * Whether the given expression has a case expression which guards a formula
+	 * or custom read expression. If the derived table exposed the formula as a
+	 * column, the formula would be evaluated for the rows which the case
+	 * expression excludes, and so the whole expression is evaluated in the
+	 * derived table instead.
+	 */
+	private static boolean guardsFormula(Expression expression) {
+		class Walker extends AbstractSqlAstWalker {
+			boolean found = false;
+			int caseExpressions = 0;
+
+			@Override
+			public void visitCaseSearchedExpression(CaseSearchedExpression caseSearchedExpression) {
+				caseExpressions++;
+				super.visitCaseSearchedExpression( caseSearchedExpression );
+				caseExpressions--;
+			}
+
+			@Override
+			public void visitCaseSimpleExpression(CaseSimpleExpression caseSimpleExpression) {
+				caseExpressions++;
+				super.visitCaseSimpleExpression( caseSimpleExpression );
+				caseExpressions--;
+			}
+
+			@Override
+			public void visitColumnReference(ColumnReference columnReference) {
+				if ( caseExpressions > 0
+						&& ( columnReference.isColumnExpressionFormula()
+								|| columnReference.getReadExpression() != null ) ) {
+					found = true;
+				}
+			}
+
+			@Override
+			public void visitSelectStatement(SelectStatement statement) {
 			}
 		}
 		final var walker = new Walker();
@@ -1025,14 +1094,18 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 		final var selections = operand.querySpec().getSelectClause().getSqlSelections();
 		selections.clear();
 		final List<String> columnNames = new ArrayList<>();
+		final Set<ColumnReference> exposedColumns = new HashSet<>();
 		for ( var entry : operand.absorption().entrySet() ) {
-			final var expression = entry.getKey();
-			selections.add( new ResolvedSqlSelection(
-					selections.size(),
-					expression,
-					(BasicType<?>) expression.getJdbcMapping()
-			) );
-			columnNames.add( entry.getValue().getColumnExpression() );
+			// References which render the same SQL share a column of the derived table
+			if ( exposedColumns.add( entry.getValue() ) ) {
+				final var expression = entry.getKey();
+				selections.add( new ResolvedSqlSelection(
+						selections.size(),
+						expression,
+						(BasicType<?>) expression.getJdbcMapping()
+				) );
+				columnNames.add( entry.getValue().getColumnExpression() );
+			}
 		}
 		return columnNames;
 	}
@@ -1178,18 +1251,49 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 		for ( var selection : originalSelections ) {
 			final var expression = selection.getExpression();
 			final var rewritten = rewriter.rewrite( expression );
-			// Keep the result positions while replacing references to inner columns
-			// with references to the expressions projected by the derived table.
-			outer.getSelectClause()
-					.addSqlSelection( rewritten == expression
-							? selection
-							: new SqlSelectionImpl(
-									selection.getJdbcResultSetIndex(),
-									selection.getValuesArrayPosition(),
-									rewritten,
-									selection.isVirtual()
-							)
-					);
+			// Keep the result positions, and the way each value is read, while
+			// replacing references to inner columns with references to the
+			// expressions projected by the derived table.
+			if ( rewritten == expression ) {
+				outer.getSelectClause().addSqlSelection( selection );
+			}
+			else {
+				final var outerSelection = new RewrittenSqlSelection( selection, rewritten );
+				outer.getSelectClause().addSqlSelection( outerSelection );
+				rewriter.outerSelections.put( selection, outerSelection );
+			}
+		}
+	}
+
+	/**
+	 * A selection of the outer query which reads its value just as the selection
+	 * of the original query did, from an expression which was rewritten to refer
+	 * to the derived table. The original selection might read with a Java type
+	 * or a value extractor which its expression alone does not determine, as it
+	 * does for an aggregate embeddable, or for a column which is mapped twice.
+	 */
+	private static class RewrittenSqlSelection extends SqlSelectionImpl {
+		private final SqlSelection original;
+
+		private RewrittenSqlSelection(SqlSelection original, Expression rewritten) {
+			super(
+					original.getJdbcResultSetIndex(),
+					original.getValuesArrayPosition(),
+					rewritten,
+					original.isVirtual()
+			);
+			this.original = original;
+		}
+
+		@Override
+		@SuppressWarnings("rawtypes")
+		public ValueExtractor getJdbcValueExtractor() {
+			return original.getJdbcValueExtractor();
+		}
+
+		@Override
+		public JavaType<?> getJdbcJavaType() {
+			return original.getJdbcJavaType();
 		}
 	}
 
@@ -1377,13 +1481,22 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 
 	/**
 	 * Collects references to columns which remain in the inner query and assigns
-	 * them names in the derived table. ColumnReference equality distinguishes a
-	 * raw column from a formula or custom read expression using the same column.
+	 * them names in the derived table. A raw column is distinguished from a formula
+	 * or custom read expression using the same column by the SQL which each renders,
+	 * and references which render the same SQL share a column of the derived table.
 	 */
 	private static class AbsorbedColumnCollector extends AbstractSqlAstWalker {
 		private final Set<String> outerAliases;
 		private final String primaryAlias;
 		private final Map<ColumnReference, ColumnReference> absorption;
+		private final Map<ExposedColumnKey, ColumnReference> exposedColumns = new HashMap<>();
+
+		/**
+		 * What a reference to a column of the inner query renders, together with
+		 * the transformation of its value, which the rendered SQL does not include.
+		 */
+		private record ExposedColumnKey(String expressionText, @Nullable ColumnValueTransformer valueTransformer) {
+		}
 
 		private AbsorbedColumnCollector(
 				Set<String> outerAliases,
@@ -1398,15 +1511,22 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 		@Override
 		public void visitColumnReference(ColumnReference columnReference) {
 			final var qualifier = columnReference.getQualifier();
-			if ( qualifier != null && ( primaryAlias.equals( qualifier ) || !outerAliases.contains( qualifier ) ) ) {
-				absorption.computeIfAbsent(
+			if ( qualifier != null && ( primaryAlias.equals( qualifier ) || !outerAliases.contains( qualifier ) )
+					&& !absorption.containsKey( columnReference ) ) {
+				absorption.put(
 						columnReference,
-						column -> new ColumnReference(
-								primaryAlias,
-								"hibernate_col_" + absorption.size(),
-								false,
-								null,
-								column.getJdbcMapping()
+						exposedColumns.computeIfAbsent(
+								new ExposedColumnKey(
+										columnReference.getExpressionText(),
+										columnReference.getValueTransformer()
+								),
+								key -> new ColumnReference(
+										primaryAlias,
+										"hibernate_col_" + exposedColumns.size(),
+										false,
+										null,
+										columnReference.getJdbcMapping()
+								)
 						)
 				);
 			}
@@ -1420,6 +1540,8 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 	private static class ColumnReferenceRewriter extends ExpressionReplacementWalker {
 		private final Map<ColumnReference, ColumnReference> absorption;
 		private final Map<Expression, ColumnReference> projectedExpressions;
+		// The selections of the outer query, by the selections which they replace
+		private final Map<SqlSelection, SqlSelection> outerSelections = new IdentityHashMap<>();
 
 		private ColumnReferenceRewriter(
 				Map<ColumnReference, ColumnReference> absorption,
@@ -1462,7 +1584,25 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 			if ( expression instanceof ColumnReference columnReference ) {
 				final var projectedColumn = absorption.get( columnReference );
 				if ( projectedColumn != null ) {
-					return (X) projectedColumn;
+					// A column which is mapped more than once is exposed
+					// once, and each reference keeps its own mapping
+					return (X) ( projectedColumn.getJdbcMapping() == columnReference.getJdbcMapping()
+							? projectedColumn
+							: new ColumnReference(
+									projectedColumn.getQualifier(),
+									projectedColumn.getColumnExpression(),
+									false,
+									null,
+									columnReference.getJdbcMapping()
+							) );
+				}
+			}
+			else if ( expression instanceof SqlSelectionExpression selectionExpression ) {
+				// An ordering by a selection is rendered from the expression of
+				// the selection when it is not rendered as a position
+				final var outerSelection = outerSelections.get( selectionExpression.getSelection() );
+				if ( outerSelection != null ) {
+					return (X) new SqlSelectionExpression( outerSelection );
 				}
 			}
 			return expression;

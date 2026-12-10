@@ -25,6 +25,7 @@ import org.hibernate.query.sqm.tree.spi.select.SqmQueryPart;
 import org.hibernate.query.sqm.tree.spi.select.SqmQuerySpec;
 
 import static org.hibernate.dialect.sql.ast.spi.SubquerySupport.Feature.OFFSET;
+import static org.hibernate.query.sqm.internal.SqmCollectionFetchValidator.findCollectionFetch;
 
 /// The SQM and dialect conditions shared by query execution and SQL conversion
 /// when deciding whether collection fetches may be paginated in a derived table.
@@ -38,7 +39,25 @@ public final class CollectionFetchPaginationHelper {
 			&& ( !isPercentFetch( queryPart ) || canRenderPercentFetchInSubquery( dialect ) )
 			&& ( queryPart instanceof SqmQueryGroup<?> group
 					? canPaginateQueryGroup( group, dialect )
-					: !ordersByPluralFetchBeforeOwner( queryPart.getFirstQuerySpec() ) );
+					: canPaginateInDerivedTable( queryPart.getFirstQuerySpec() ) );
+	}
+
+	/// Whether the pagination of a query which fetches collections can be pushed
+	/// into a derived table which holds the query without its fetched collections.
+	private static boolean canPaginateInDerivedTable(@Nonnull SqmQuerySpec<?> querySpec) {
+		return !ordersByPluralFetchBeforeOwner( querySpec )
+			&& !selectsElementOfFetchedCollection( querySpec );
+	}
+
+	/// Whether the select list refers to an element of a fetched collection, or
+	/// to something joined to one. Such a query has a result for each element, and
+	/// so its limit applies to rows which the derived table doesn't have, since
+	/// the fetched collections are joined outside it.
+	private static boolean selectsElementOfFetchedCollection(@Nonnull SqmQuerySpec<?> querySpec) {
+		final boolean[] selected = { false };
+		new SqmPathVisitor( path -> selected[0] = selected[0] || findCollectionFetch( path ) != null )
+				.visitSelectClause( querySpec.getSelectClause() );
+		return selected[0];
 	}
 
 	/// Whether the pagination of a set operation whose operands fetch collections

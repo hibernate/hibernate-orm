@@ -1,0 +1,173 @@
+package org.hibernate.orm.test.pagination;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.function.UnaryOperator;
+
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.OneToMany;
+
+import org.hibernate.Hibernate;
+import org.hibernate.ScrollMode;
+import org.hibernate.query.SelectionQuery;
+
+import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.Jira;
+import org.hibernate.testing.orm.junit.SessionFactory;
+import org.hibernate.testing.orm.junit.SessionFactoryScope;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/// A query which selects an element of a fetched collection, or something
+/// which belongs to one, has a result for each element of the collection.
+/// Its limit applies to those results, and not to the owners of the
+/// collection, and the fetched collections are complete.
+@DomainModel(annotatedClasses = {
+		CollectionFetchSelectedElementPaginationTest.Owner.class,
+		CollectionFetchSelectedElementPaginationTest.Item.class
+})
+@SessionFactory
+class CollectionFetchSelectedElementPaginationTest {
+
+	// owner 1 has items 11 and 12, owner 2 has item 21, and owner 3 has none
+	private static final String ATTRIBUTE =
+			"select o, i.id from Owner o left join fetch o.items i order by o.id";
+	private static final String ELEMENT =
+			"select o, i from Owner o join fetch o.items i order by o.id";
+
+	@BeforeAll
+	void createData(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			for ( int id = 1; id <= 3; id++ ) {
+				final var owner = new Owner();
+				owner.id = id;
+				session.persist( owner );
+				for ( int i = 1; i <= 3 - id; i++ ) {
+					final var item = new Item();
+					item.id = id * 10 + i;
+					item.owner = owner;
+					session.persist( item );
+				}
+			}
+		} );
+	}
+
+	@AfterAll
+	void dropData(SessionFactoryScope scope) {
+		scope.dropData();
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20178")
+	void attributeOfElementWithoutLimit(SessionFactoryScope scope) {
+		assertResults( scope, ATTRIBUTE, query -> query, "1/11/2", "1/12/2", "2/21/1", "3/null/0" );
+		scope.inTransaction( session -> assertThat(
+				session.createSelectionQuery( ATTRIBUTE, Object[].class ).getResultCount()
+		).isEqualTo( 4L ) );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20178")
+	void attributeOfElementWithQueryOptionLimit(SessionFactoryScope scope) {
+		assertResults( scope, ATTRIBUTE, query -> query.setMaxResults( 2 ), "1/11/2", "1/12/2" );
+		assertResults( scope, ATTRIBUTE, query -> query.setFirstResult( 2 ), "2/21/1", "3/null/0" );
+		assertResults( scope, ATTRIBUTE, query -> query.setFirstResult( 2 ).setMaxResults( 1 ), "2/21/1" );
+		assertResults( scope, ATTRIBUTE, query -> query.setFirstResult( 3 ).setMaxResults( 5 ), "3/null/0" );
+		assertResults( scope, ATTRIBUTE, query -> query.setFirstResult( 4 ) );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20178")
+	void attributeOfElementWithLimitInQuery(SessionFactoryScope scope) {
+		assertResults( scope, ATTRIBUTE + " fetch first 2 rows only", query -> query, "1/11/2", "1/12/2" );
+		assertResults( scope, ATTRIBUTE + " offset 2 rows", query -> query, "2/21/1", "3/null/0" );
+		assertResults( scope, ATTRIBUTE + " offset 2 rows fetch first 1 rows only", query -> query, "2/21/1" );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20178")
+	void elementWithQueryOptionLimit(SessionFactoryScope scope) {
+		assertResults( scope, ELEMENT, query -> query, "1/11/2", "1/12/2", "2/21/1" );
+		assertResults( scope, ELEMENT, query -> query.setMaxResults( 2 ), "1/11/2", "1/12/2" );
+		assertResults( scope, ELEMENT, query -> query.setFirstResult( 2 ), "2/21/1" );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20178")
+	void elementWithLimitInQuery(SessionFactoryScope scope) {
+		assertResults( scope, ELEMENT + " fetch first 2 rows only", query -> query, "1/11/2", "1/12/2" );
+		assertResults( scope, ELEMENT + " offset 2 rows fetch first 5 rows only", query -> query, "2/21/1" );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20178")
+	void expressionOfElementWithLimit(SessionFactoryScope scope) {
+		final String hql = "select o, i.id + 100 from Owner o join fetch o.items i order by o.id";
+		assertResults( scope, hql, query -> query.setMaxResults( 2 ), "1/111/2", "1/112/2" );
+		assertResults( scope, hql + " offset 2 rows", query -> query, "2/121/1" );
+	}
+
+	/// Asserts the results of the given query, as a list, as a stream, and as
+	/// a scrollable result, each as the owner id, the selected value, and the
+	/// number of fetched items. The query is ordered by owner alone, and so
+	/// the results of one owner come in any order.
+	private static void assertResults(
+			SessionFactoryScope scope,
+			String hql,
+			UnaryOperator<SelectionQuery<Object[]>> limit,
+			String... expected) {
+		scope.inTransaction( session -> assertRows(
+				limit.apply( session.createSelectionQuery( hql, Object[].class ) ).getResultList(),
+				expected
+		) );
+		scope.inTransaction( session -> {
+			try ( var stream = limit.apply( session.createSelectionQuery( hql, Object[].class ) ).getResultStream() ) {
+				assertRows( stream.toList(), expected );
+			}
+		} );
+		scope.inTransaction( session -> {
+			final List<Object[]> rows = new ArrayList<>();
+			try ( var results = limit.apply( session.createSelectionQuery( hql, Object[].class ) )
+					.scroll( ScrollMode.FORWARD_ONLY ) ) {
+				while ( results.next() ) {
+					rows.add( results.get() );
+				}
+			}
+			assertRows( rows, expected );
+		} );
+	}
+
+	private static void assertRows(List<Object[]> rows, String... expected) {
+		assertThat( rows )
+				.extracting( row -> {
+					final var owner = (Owner) row[0];
+					assertThat( Hibernate.isInitialized( owner.items ) ).isTrue();
+					final Object value = row[1] instanceof Item item ? item.id : row[1];
+					return owner.id + "/" + value + "/" + owner.items.size();
+				} )
+				.containsExactlyInAnyOrder( expected );
+	}
+
+	@Entity(name = "Owner")
+	static class Owner {
+		@Id
+		Integer id;
+		@OneToMany(mappedBy = "owner")
+		Set<Item> items = new HashSet<>();
+	}
+
+	@Entity(name = "Item")
+	static class Item {
+		@Id
+		Integer id;
+		@ManyToOne
+		Owner owner;
+	}
+}

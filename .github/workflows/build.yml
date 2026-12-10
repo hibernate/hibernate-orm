@@ -45,10 +45,6 @@ on:
         description: 'Used by trusted CI runs; unavailable on fork pull requests'
         required: false
     inputs:
-      max-commit-age-hours:
-        description: 'Only build if the tip commit is younger than this many hours (0 disables the check)'
-        type: number
-        default: 0
       initial-build-runner-property:
         description: 'Name of the runner property for the initial build job'
         type: string
@@ -91,8 +87,6 @@ jobs:
   # so that downstream jobs can skip recompilation.
   build:
     name: Initial build
-    outputs:
-      stale: ${{ steps.activity.outputs.stale }}
     runs-on: >-
       ${{
         (github.repository == 'hibernate/hibernate-orm' || !contains(github.event.repository.custom_properties[inputs.initial-build-runner-property], 'runs-on'))
@@ -109,23 +103,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Check the age of the tip commit
-        id: activity
-        if: inputs.max-commit-age-hours > 0
-        env:
-          MAX_AGE_HOURS: ${{ inputs.max-commit-age-hours }}
-        run: |
-          committed=$(git show -s --format=%ct HEAD)
-          cutoff=$(jq -n --argjson hours "$MAX_AGE_HOURS" '((now | floor) - $hours * 3600) | floor')
-          if (( committed <= cutoff )); then
-            echo "stale=true" >> "$GITHUB_OUTPUT"
-            echo "Skipping build because the branch has no commits in the last $MAX_AGE_HOURS hours." >> "$GITHUB_STEP_SUMMARY"
-          fi
       - name: Reclaim Disk Space
-        if: steps.activity.outputs.stale != 'true'
         run: .github/ci-prerequisites.sh
       - name: Set up Gradle JDK
-        if: steps.activity.outputs.stale != 'true'
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: 'temurin'
@@ -133,7 +113,7 @@ jobs:
 
       - name: Cache local Gradle repository
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: steps.activity.outputs.stale != 'true' && github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request'
         with:
           path: |
             ~/.m2/repository/
@@ -145,7 +125,7 @@ jobs:
             gradle-${{ runner.os }}-
       - name: Restore local Gradle repository
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: steps.activity.outputs.stale != 'true' && github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request'
         with:
           path: |
             ~/.m2/repository/
@@ -158,13 +138,11 @@ jobs:
 
       - name: Load develocity credential
         id: credentials
-        if: steps.activity.outputs.stale != 'true'
         uses: hibernate/.github/actions/load-ci-credentials@932c3edd9834c9d0571ce24df3fcf2fa809a060d
         with:
           credential: develocity
           service-account-token: ${{ secrets.CREDENTIALS_CI_SERVICE_ACCOUNT_TOKEN }}
       - name: Run build script
-        if: steps.activity.outputs.stale != 'true'
         run: |
           read -ra common_gradle_args <<< "$COMMON_GRADLE_ARGS"
           ./ci/build-github.sh "${common_gradle_args[@]}"
@@ -174,10 +152,8 @@ jobs:
           DEVELOCITY_ACCESS_KEY: "${{ steps.credentials.outputs.develocity-access-key }}"
 
       - name: Create build cache tarball
-        if: steps.activity.outputs.stale != 'true'
         run: tar -czf gradle-build-cache.tgz -C ~ .gradle/caches/build-cache-1
       - name: Upload build cache
-        if: steps.activity.outputs.stale != 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: gradle-build-cache
@@ -186,12 +162,11 @@ jobs:
 
       - name: Upload GitHub Actions artifact for the Develocity build scan
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: steps.activity.outputs.stale != 'true' && github.event_name == 'pull_request' && !cancelled()
+        if: github.event_name == 'pull_request' && !cancelled()
         with:
           name: build-scan-data-initial
           path: ~/.gradle/build-scan-data
       - name: Omit produced artifacts from build cache
-        if: steps.activity.outputs.stale != 'true'
         run: ./ci/before-cache.sh
 
   # Every check except the database tests and formatting checks, which run in their own jobs:
@@ -202,7 +177,6 @@ jobs:
   checks:
     name: Checks and documentation
     needs: build
-    if: needs.build.outputs.stale != 'true'
     runs-on: >-
       ${{
         (github.repository == 'hibernate/hibernate-orm' || !contains(github.event.repository.custom_properties[inputs.checks-runner-property], 'runs-on'))
@@ -291,7 +265,6 @@ jobs:
       }}${{ matrix.java-test-version && format(' {0}', matrix.java-test-version)
       || '' }}
     needs: build
-    if: needs.build.outputs.stale != 'true'
     runs-on: >-
       ${{
         github.repository == 'hibernate/hibernate-orm' && github.event.repository.custom_properties[matrix.runner-property]
@@ -487,7 +460,7 @@ jobs:
   otp:
     name: ${{ matrix.name }}
     needs: build
-    if: ${{ needs.build.outputs.stale != 'true' && inputs.otp-matrix-json != '' && github.repository == 'hibernate/hibernate-orm' }}
+    if: ${{ inputs.otp-matrix-json != '' && github.repository == 'hibernate/hibernate-orm' }}
     runs-on: [ self-hosted, Linux, X64, OracleTestPilot ]
     timeout-minutes: 120
     permissions:

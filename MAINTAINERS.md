@@ -101,11 +101,10 @@ https://github.com/hibernate/hibernate-orm/actions/workflows/nightly.yml
 
 This workflow runs additional environments that are too expensive for every push/PR,
 plus a reproducible build check for the selected branch. The [nightly dispatcher](.github/workflows/nightly-dispatch.yml)
-on `main` queues a separate run for each branch in its matrix. When onboarding a branch, add its
-`nightly.yml` entry point and include it in that matrix. All jobs use free GitHub-hosted
-runners because longer runtimes are acceptable for nightly builds. Sunday through Friday, the build requires a branch tip
-less than 24 hours old. Saturday builds run regardless of commit age. Manual runs default to
-the same behavior and accept an optional `max-commit-age-hours` cutoff.
+on `main` checks each configured branch and queues its nightly run. All jobs use free GitHub-hosted
+runners because longer runtimes are acceptable for nightly builds. Sunday through Friday, the dispatcher queues the nightly workflow only for branches
+with a tip commit in the past 24 hours. Saturday and manual runs bypass this check.
+Each nightly also runs advisory classification and compatibility validation.
 Reproducibility checks use a 14-day activity window for each target branch.
 
 * Minimum-version database compatibility
@@ -114,6 +113,11 @@ Reproducibility checks use a 14-day activity window for each target branch.
 
 See [.github/workflows/nightly.yml](.github/workflows/nightly.yml)
 and [.github/workflows/build.yml](.github/workflows/build.yml) for the workflow definitions.
+
+#### Onboarding a branch to nightly CI
+
+* On `main`, add the branch name to `env.NIGHTLY_BRANCHES` at the top of
+  `.github/workflows/nightly-dispatch.yml` once its nightly matrix is ready.
 
 ### Jenkins pipeline
 

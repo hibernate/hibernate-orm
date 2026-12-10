@@ -20,6 +20,7 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.cfg.AvailableSettings;
 import org.hibernate.cfg.DialectSpecificSettings;
 import org.hibernate.dialect.OracleDialect;
+import org.hibernate.dialect.type.internal.OracleOsonJdbcType;
 import org.hibernate.metamodel.mapping.BasicValuedModelPart;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.Jira;
@@ -67,10 +68,6 @@ public class OracleJsonComparisonTest {
 			@Setting(name = AvailableSettings.IN_CLAUSE_PARAMETER_PADDING, value = "true")
 	})
 	public static class Utf8WithPadding extends OracleJsonComparisonTest {
-		@Override
-		protected boolean bindsMapAsNativeOson() {
-			return false;
-		}
 	}
 
 	/// Exercise the OSON JDBC type's UTF-8 fallback with a mapper without OSON support.
@@ -82,14 +79,17 @@ public class OracleJsonComparisonTest {
 	})
 	public static class Jsonb extends OracleJsonComparisonTest {
 		@Override
-		protected boolean bindsMapAsNativeOson() {
+		protected boolean bindsMapAsNativeOson(SessionFactoryScope scope) {
+			// The mapper cannot write OSON, so even the OSON descriptor falls back to UTF-8 bytes
 			return false;
 		}
 	}
 
 	/// Whether the `plainMap` attribute is bound as native OSON rather than as serialized UTF-8 bytes.
-	protected boolean bindsMapAsNativeOson() {
-		return true;
+	/// That requires the OSON descriptor, which is not used before Oracle 21, when OSON is disabled,
+	/// or when JSON is explicitly stored as BLOB.
+	protected boolean bindsMapAsNativeOson(SessionFactoryScope scope) {
+		return documentMapping( scope, "plainMap" ).getJdbcMapping().getJdbcType() instanceof OracleOsonJdbcType;
 	}
 
 	@BeforeEach
@@ -362,7 +362,7 @@ public class OracleJsonComparisonTest {
 						mapBinder.bind( recording, value, "value", session );
 						assertEquals(
 								List.of( value == null ? "setNull"
-										: bindsMapAsNativeOson() ? "setObject"
+										: bindsMapAsNativeOson( scope ) ? "setObject"
 										: map.equals( value ) ? "setBlob(Blob)" : "setBytes" ),
 								calls
 						);
@@ -395,8 +395,8 @@ public class OracleJsonComparisonTest {
 		final var mapBinder = (ValueBinder<Object>) documentMapping( scope, "plainMap" ).getJdbcMapping().getJdbcValueBinder();
 		for ( int length : List.of( 1000, 40000 ) ) {
 			final var map = Map.of( "text", "x".repeat( length ) );
-			final var nonDirect = bindsMapAsNativeOson() ? "setObject" : length > 32767 ? "setBlob(Blob)" : "setBytes";
-			final var direct = bindsMapAsNativeOson() ? "setObject" : "setBytes";
+			final var nonDirect = bindsMapAsNativeOson( scope ) ? "setObject" : length > 32767 ? "setBlob(Blob)" : "setBytes";
+			final var direct = bindsMapAsNativeOson( scope ) ? "setObject" : "setBytes";
 			final Function<Document, Object> plainMap = d -> d.plainMap;
 			assertTransport( scope, id++, "plain_map", mapBinder, map, ParameterContext.DIRECT_COLUMN_VALUE, direct, plainMap );
 			assertTransport( scope, id++, "plain_map", mapBinder, map, ParameterContext.OTHER, nonDirect, plainMap );

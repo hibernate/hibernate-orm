@@ -19,11 +19,6 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 /// @author Steve Ebersole
 @BootstrapServiceRegistry(javaServices = @JavaService(role = TypeContributor.class, impl = OracleBlobJsonComparisonTest.BlobJsonTypes.class))
 public class OracleBlobJsonComparisonTest extends OracleJsonComparisonTest {
-	@Override
-	protected boolean bindsMapAsNativeOson() {
-		return false;
-	}
-
 	@Test
 	void usesBlobJsonMapping(SessionFactoryScope scope) {
 		final var mapping = (BasicValuedModelPart) scope.getSessionFactory().getMappingMetamodel()

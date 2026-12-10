@@ -63,11 +63,16 @@ have separate checks. Java 25 is the default and Java 17 is the baseline for com
 Use the labels `tidb`, `informix`, `jdk-21`, or `jdk-28` to request extra environments
 on a PR. The `jdk` label selects both additional JDKs.
 
-The dispatcher on the default branch queues [Nightly](.github/workflows/nightly.yml)
-and [classification validation](.github/workflows/classification-validation.yml) on 8.0.
+The dispatcher on the default branch queues [Nightly](.github/workflows/nightly.yml) on 8.0.
+Each nightly calls [classification validation](.github/workflows/classification-validation.yml).
 Nightly runs Informix, JDK 21 and JDK 28 on GitHub-hosted runners and requests a reproducibility check.
-Sunday through Friday the build skips tips older than 24 hours. Saturday and manual runs
-default to an unconditional build.
+Sunday through Friday the default-branch dispatcher selects branches with commits in the past
+24 hours. Saturday and manual runs bypass branch selection by age.
+
+#### Onboarding a branch to nightly CI
+
+* On `main`, add the branch name to `env.NIGHTLY_BRANCHES` at the top of
+  `.github/workflows/nightly-dispatch.yml` once its nightly matrix is ready.
 
 ### Jenkins pipeline
 

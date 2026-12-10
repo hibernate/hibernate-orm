@@ -1508,6 +1508,14 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 		}
 
 		@Override
+		public void visitOver(Over<?> over) {
+			// A window function is computed in the derived table, over the rows of
+			// the query without its fetched collections, and exposed as a column
+			assert false : "window function was not computed in the derived table";
+			super.visitOver( over );
+		}
+
+		@Override
 		public void visitFilterPredicate(FilterPredicate predicate) {
 			// The fetched table group moves with its rendered aliases and filter bindings.
 			keepExpression( predicate );

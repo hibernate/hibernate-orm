@@ -90,6 +90,7 @@ public class ConcreteSqmSelectQueryPlan<R> implements SelectQueryPlan<R> {
 		final boolean producesUniqueResults = sqm.producesUniqueResults();
 		// A fetched collection never multiplies the results of such a query
 		final boolean mergesRepeatedEntities = sqm.mergesRepeatedEntities();
+		final boolean distinct = sqm.usesDistinct();
 		RowTransformer<R> precomputedRowTransformer;
 		try {
 			precomputedRowTransformer = determineRowTransformer( sqm, resultType, tupleMetadata );
@@ -154,11 +155,12 @@ public class ConcreteSqmSelectQueryPlan<R> implements SelectQueryPlan<R> {
 										? rowTransformer
 										: determineRowTransformer( sqm, resultType, tupleMetadata, options ),
 						(Class<R>) executionContext.getResultType(),
-						producesUniqueResults && !containsCollectionFetches( sqmInterpretation.statement() )
-								? ListResultsConsumer.UniqueSemantic.NONE
-								: mergesRepeatedEntities
-										? ListResultsConsumer.UniqueSemantic.MERGE
-										: ListResultsConsumer.UniqueSemantic.NONE,
+						uniqueSemantic(
+								producesUniqueResults,
+								mergesRepeatedEntities,
+								distinct,
+								containsCollectionFetches( sqmInterpretation.statement() )
+						),
 						resultCountEstimate( sqmInterpretation, jdbcParameterBindings, executionContext )
 				);
 			}
@@ -196,6 +198,32 @@ public class ConcreteSqmSelectQueryPlan<R> implements SelectQueryPlan<R> {
 				domainParameterXref.clearExpansions();
 			}
 		};
+	}
+
+	/// How the rows of a query are made into its results. Each row is a result,
+	/// except that the rows which a fetched collection adds to a row of the query
+	/// are merged into one result. The elements of a fetched collection also make
+	/// the rows of a `distinct` query distinct in the database, and so its results
+	/// are made distinct in memory.
+	private static ListResultsConsumer.UniqueSemantic uniqueSemantic(
+			boolean producesUniqueResults,
+			boolean mergesRepeatedEntities,
+			boolean distinct,
+			boolean containsCollectionFetches) {
+		if ( producesUniqueResults && !containsCollectionFetches ) {
+			return ListResultsConsumer.UniqueSemantic.NONE;
+		}
+		else if ( mergesRepeatedEntities ) {
+			return ListResultsConsumer.UniqueSemantic.MERGE;
+		}
+		else if ( distinct ) {
+			// in memory only when the rows hold the elements of a fetched collection,
+			// which might belong to an argument of an instantiation
+			return ListResultsConsumer.UniqueSemantic.DISTINCT;
+		}
+		else {
+			return ListResultsConsumer.UniqueSemantic.NONE;
+		}
 	}
 
 	private static boolean containsCollectionFetches(SelectStatement statement) {

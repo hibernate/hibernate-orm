@@ -32,7 +32,6 @@ import org.hibernate.internal.StatelessLocking;
 import org.hibernate.internal.scrollable.EmptyScrollableResults;
 import org.hibernate.internal.scrollable.ListScrollableResults;
 import org.hibernate.internal.util.OptionsHelper;
-import org.hibernate.internal.util.collections.IdentitySet;
 import org.hibernate.metamodel.model.domain.PluralPersistentAttribute;
 import org.hibernate.metamodel.spi.MappingMetamodelImplementor;
 import org.hibernate.query.IllegalMutationQueryException;
@@ -112,6 +111,7 @@ import static org.hibernate.query.internal.SqlOmittingQueryOptions.omitSqlQueryO
 import static org.hibernate.query.sqm.internal.AppliedGraphs.containsCollectionFetches;
 import static org.hibernate.query.sqm.internal.SqmInterpretationsKey.createInterpretationsKey;
 import static org.hibernate.query.sqm.internal.SqmUtil.validateCriteriaQuery;
+import static org.hibernate.query.sqm.sql.spi.BaseSqmToSqlAstConverter.identifiesFetchedRows;
 import static org.hibernate.query.sqm.tree.spi.SqmCopyContext.noParamCopyContext;
 import static org.hibernate.query.sqm.tree.spi.SqmCopyContext.simpleContext;
 
@@ -991,7 +991,6 @@ public class SelectionQueryImpl<R>
 						|| containsCollectionFetches( queryOptions )
 						|| hasLimit && hasCollectionFetchesViaFetchProfiles();
 		final boolean limitInMemory = shouldApplyLimitInMemory( statement, queryOptions );
-		final boolean needsDistinct = needsDistinct( containsCollectionFetches, hasLimit, statement );
 		final boolean paginationInSql =
 				hasLimit && containsCollectionFetches && !limitInMemory && isPaginationPushedToDerivedTable();
 		final boolean applyLimitInMemory =
@@ -1005,9 +1004,9 @@ public class SelectionQueryImpl<R>
 								limitInMemory,
 								paginationInSql
 						) );
-		return needsDistinct || applyLimitInMemory
-				? handleDistinct( applyLimitInMemory, needsDistinct, statement, list )
-				: list;
+		// The results of a distinct query which fetches a collection were already
+		// made distinct when its rows were read, before any result was transformed
+		return applyLimitInMemory ? applyLimitInMemory( statement, list ) : list;
 	}
 
 	@Override
@@ -1025,14 +1024,21 @@ public class SelectionQueryImpl<R>
 			return EmptyScrollableResults.instance();
 		}
 		final boolean hasLimit = hasLimit( statement, queryOptions );
+		final boolean distinct = statement.usesDistinct();
 		final boolean containsCollectionFetches =
 				statement.containsCollectionFetches()
 						|| containsCollectionFetches( queryOptions )
-						|| hasLimit && hasCollectionFetchesViaFetchProfiles();
-		final var results = resolveQueryPlan().performScroll(
-				scrollMode,
-				scrollExecutionContext( statement, hasLimit, containsCollectionFetches )
-		);
+						|| ( hasLimit || distinct ) && hasCollectionFetchesViaFetchProfiles();
+		// The results of a distinct query which fetches a collection, and whose rows
+		// may repeat an entity it selects, are made distinct in memory, which a scroll
+		// over its rows can't do
+		final var results =
+				distinct && containsCollectionFetches && identifiesFetchedRows( statement )
+						? null
+						: resolveQueryPlan().performScroll(
+								scrollMode,
+								scrollExecutionContext( statement, hasLimit, containsCollectionFetches )
+						);
 		// Use list execution so pagination, transformations, and duplicate handling
 		// are identical to getResultList(), including for tuple and set queries.
 		if ( results != null ) {
@@ -1358,17 +1364,6 @@ public class SelectionQueryImpl<R>
 		}
 	}
 
-	/**
-	 * Whether the results must be made distinct in memory, which is the case when
-	 * the query is {@code distinct}, but fetches a collection, whose elements make
-	 * the rows of the query distinct in SQL. Otherwise, the rows which a fetch join
-	 * adds to a row of the query are already merged into one result, and each row
-	 * of the query is a result, even when it repeats an entity.
-	 */
-	protected boolean needsDistinct(boolean containsCollectionFetches, boolean hasLimit, SqmSelectStatement<?> sqmStatement) {
-		return containsCollectionFetches && sqmStatement.usesDistinct();
-	}
-
 	protected static boolean hasAppliedGraph(MutableQueryOptions queryOptions) {
 		final var appliedGraph = queryOptions.getAppliedGraph();
 		return appliedGraph != null && appliedGraph.getSemantic() != null;
@@ -1530,7 +1525,8 @@ public class SelectionQueryImpl<R>
 		}
 		// Mirror the converter: when the rows of the query are identified by the
 		// identifiers of the entities which make them up, and not numbered in a
-		// derived table, the query is read in full, and paginated in memory
+		// derived table, or when its results are its distinct selections, the query
+		// is read in full, and paginated in memory
 		final var statement = getSqmStatement();
 		return !BaseSqmToSqlAstConverter.identifiesFetchedRows( statement )
 			|| BaseSqmToSqlAstConverter.numbersRowsInDerivedTable( statement, sessionFactory );
@@ -1605,22 +1601,14 @@ public class SelectionQueryImpl<R>
 		return false;
 	}
 
-	private List<R> handleDistinct(boolean applyLimit, boolean distinct, SqmSelectStatement<?> statement, List<R> list) {
-		// NOTE: 'firstRow' is zero-based
-		final int first = applyLimit ? first( true, statement ) : 0;
-		final int max = applyLimit ? max( true, statement, list ) : -1;
-		final List<R> distinctList = new ArrayList<>( list.size() );
-		final IdentitySet<Object> distinction = new IdentitySet<>( list.size() );
-		int distinctCount = 0;
-		for ( final R result : list ) {
-			if ( max >= 0 && distinctList.size() >= max ) {
-				break;
-			}
-			if ( ( !distinct || distinction.add( result ) ) && distinctCount++ >= first ) {
-				distinctList.add( result );
-			}
-		}
-		return distinctList;
+	/// The page of the given results of the query, which were read in full.
+	private List<R> applyLimitInMemory(SqmSelectStatement<?> statement, List<R> list) {
+		// NOTE: 'first' is zero-based
+		final int first = first( true, statement );
+		final int max = max( true, statement, list );
+		final int from = Math.min( first, list.size() );
+		final int to = max < 0 ? list.size() : (int) Math.min( (long) from + max, list.size() );
+		return new ArrayList<>( list.subList( from, to ) );
 	}
 
 	private <T> void setBindValues(QueryParameter<?> parameter, QueryParameterBinding<T> binding) {

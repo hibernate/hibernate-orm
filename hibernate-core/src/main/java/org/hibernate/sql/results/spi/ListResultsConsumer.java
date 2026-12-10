@@ -40,6 +40,7 @@ public class ListResultsConsumer<R> implements ResultsConsumer<List<R>, R> {
 	private static final ListResultsConsumer<?> DE_DUP_CONSUMER = new ListResultsConsumer<>( UniqueSemantic.FILTER );
 	private static final ListResultsConsumer<?> ERROR_DUP_CONSUMER = new ListResultsConsumer<>( UniqueSemantic.ASSERT );
 	private static final ListResultsConsumer<?> MERGE_DUP_CONSUMER = new ListResultsConsumer<>( UniqueSemantic.MERGE );
+	private static final ListResultsConsumer<?> DISTINCT_CONSUMER = new ListResultsConsumer<>( UniqueSemantic.DISTINCT );
 
 	@SuppressWarnings("unchecked")
 	public static <R> ListResultsConsumer<R> instance(UniqueSemantic uniqueSemantic) {
@@ -48,6 +49,7 @@ public class ListResultsConsumer<R> implements ResultsConsumer<List<R>, R> {
 			case FILTER -> DE_DUP_CONSUMER;
 			case NEVER -> NEVER_DE_DUP_CONSUMER;
 			case MERGE -> MERGE_DUP_CONSUMER;
+			case DISTINCT -> DISTINCT_CONSUMER;
 			default -> IGNORE_DUP_CONSUMER;
 		};
 	}
@@ -91,7 +93,16 @@ public class ListResultsConsumer<R> implements ResultsConsumer<List<R>, R> {
 		 * further elements of the fetched collections of those entities, is
 		 * merged into the result of the earlier row, whatever the result type
 		 */
-		MERGE
+		MERGE,
+
+		/**
+		 * A row whose selected values are equal to those of an earlier row is
+		 * not a result, as for a {@code distinct} query which fetches a
+		 * collection, whose rows are not distinct in the database, since they
+		 * also hold the elements of the collection. The selected values are
+		 * compared before a result is instantiated or transformed.
+		 */
+		DISTINCT
 	}
 
 	private final UniqueSemantic uniqueSemantic;
@@ -172,7 +183,9 @@ public class ListResultsConsumer<R> implements ResultsConsumer<List<R>, R> {
 			final int initialCollectionSize = Math.min( jdbcValues.getResultCountEstimate(), INITIAL_COLLECTION_SIZE_LIMIT );
 			final var results = createResults( isEntityResultType, domainResultJavaType, initialCollectionSize );
 			final int rowIdentifierPosition = jdbcValues.getValuesMapping().getResultRowIdentifierPosition();
-			final int readRows = rowIdentifierPosition < 0
+			// The results of a distinct query are its distinct selections, and
+			// not its rows, even when its rows are identified
+			final int readRows = rowIdentifierPosition < 0 || uniqueSemantic == UniqueSemantic.DISTINCT
 					? readRows( rowProcessingState, rowReader, isEntityResultType, results )
 					: readResultRows( rowProcessingState, rowReader, results );
 			if ( readRows > 1 ) {
@@ -261,6 +274,10 @@ public class ListResultsConsumer<R> implements ResultsConsumer<List<R>, R> {
 					: rowReader.hasCollectionInitializers()
 							? readMerged( rowProcessingState, rowReader, results )
 							: read( rowProcessingState, rowReader, results );
+			// The rows of a query which fetches no collection are distinct already
+			case DISTINCT -> rowReader.hasCollectionInitializers()
+					? readDistinct( rowProcessingState, rowReader, results )
+					: read( rowProcessingState, rowReader, results );
 			// Each row of the query is a result, even when a join of the query repeats
 			// an entity, since a join works just as it does in SQL
 			case NONE, NEVER, ALLOW ->
@@ -314,6 +331,21 @@ public class ListResultsConsumer<R> implements ResultsConsumer<List<R>, R> {
 		int readRows = 0;
 		while ( rowProcessingState.next() ) {
 			final boolean added = rowReader.readMergedRow( rowProcessingState, entityKeys, addResult );
+			rowProcessingState.finishRowProcessing( added );
+			readRows++;
+		}
+		return readRows;
+	}
+
+	private static <R> int readDistinct(
+			RowProcessingState rowProcessingState,
+			RowReader<R> rowReader,
+			Results<R> results) {
+		final var distinctResults = new HashSet<Object>();
+		final Consumer<R> addResult = results::add;
+		int readRows = 0;
+		while ( rowProcessingState.next() ) {
+			final boolean added = rowReader.readDistinctRow( rowProcessingState, distinctResults, addResult );
 			rowProcessingState.finishRowProcessing( added );
 			readRows++;
 		}

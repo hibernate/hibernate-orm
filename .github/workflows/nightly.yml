@@ -9,15 +9,15 @@ run-name: Nightly (${{ github.ref_name }})
 
 on:
   workflow_dispatch:
-    inputs:
-      max-commit-age-hours:
-        description: 'Only build if the tip commit is younger than this many hours (0 runs unconditionally)'
-        type: number
-        default: 0
 
 permissions: { }
 
 jobs:
+  classification-validation:
+    uses: ./.github/workflows/classification-validation.yml
+    permissions:
+      contents: read
+
   reproducible-build-check:
     uses: hibernate/.github/.github/workflows/reproducible-build-check.yml@main
     with:
@@ -30,7 +30,6 @@ jobs:
     permissions:
       contents: read
     with:
-      max-commit-age-hours: ${{ inputs.max-commit-age-hours }}
       run-formatting-checks: false
       # --- Databases ---
       # Minimum supported versions: test with the oldest database versions

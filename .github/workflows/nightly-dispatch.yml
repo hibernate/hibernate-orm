@@ -7,41 +7,52 @@ on:
     - cron: '25 3 * * 6'
   workflow_dispatch:
 
+env:
+  NIGHTLY_BRANCHES: "main 8.0 7.4 7.2 7.1 6.6"
+
 permissions: {}
 
 jobs:
   dispatch:
-    name: Queue ${{ matrix.workflow }} for ${{ matrix.branch }}
+    name: Queue nightly builds
     if: github.repository == 'hibernate/hibernate-orm' && github.ref_name == github.event.repository.default_branch
     runs-on: ubuntu-slim
     timeout-minutes: 10
     permissions:
+      contents: read
       actions: write
-    strategy:
-      fail-fast: false
-      matrix:
-        branch: [ 'main', '8.0', '7.4', '7.2', '7.1', '6.6' ]
-        workflow: [ nightly.yml ]
-        # Classification tooling is available on main and 8.0.
-        include:
-          - branch: main
-            workflow: classification-validation.yml
-          - branch: '8.0'
-            workflow: classification-validation.yml
     steps:
-      - name: Queue branch workflow
+      - name: Dispatch nightly builds
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
-          WORKFLOW: ${{ matrix.workflow }}
-          BRANCH: ${{ matrix.branch }}
-          # Exercise idle branches on Saturdays and on manual dispatch.
-          MAX_AGE_HOURS: ${{ github.event.schedule == '25 3 * * 0-5' && 24 || 0 }}
+          CHECK_ACTIVITY: ${{ github.event.schedule == '25 3 * * 0-5' }}
         run: |
-          args=(--repo "$REPOSITORY" --ref "$BRANCH")
-          if [[ "$WORKFLOW" == nightly.yml ]]; then
-            args+=(-f "max-commit-age-hours=$MAX_AGE_HOURS")
-          fi
-          run_url=$(gh workflow run "$WORKFLOW" "${args[@]}")
-          history="$GITHUB_SERVER_URL/$REPOSITORY/actions/workflows/$WORKFLOW?query=branch%3A$BRANCH"
-          echo "Queued [$WORKFLOW for $BRANCH](${run_url:-$history})." >> "$GITHUB_STEP_SUMMARY"
+          status=0
+          read -ra branches <<< "$NIGHTLY_BRANCHES"
+          for branch in "${branches[@]}"; do
+            if [[ "$CHECK_ACTIVITY" == true ]]; then
+              if ! recent=$(gh api "repos/$REPOSITORY/commits/$branch" |
+                jq -n 'input.commit.committer.date | fromdateiso8601 >= (now - 24 * 3600)'); then
+                echo "::error::Could not check activity for $branch"
+                echo "- $branch: activity lookup failed" >> "$GITHUB_STEP_SUMMARY"
+                status=1
+                continue
+              fi
+              if [[ "$recent" == false ]]; then
+                echo "- $branch: skipped (no commits in the last 24 hours)" >> "$GITHUB_STEP_SUMMARY"
+                continue
+              fi
+            fi
+
+            if run_url=$(gh workflow run nightly.yml --repo "$REPOSITORY" --ref "$branch"); then
+              history="$GITHUB_SERVER_URL/$REPOSITORY/actions/workflows/nightly.yml?query=branch%3A$branch"
+              echo "- $branch: [queued](${run_url:-$history})" >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "::error::Could not queue nightly.yml for $branch"
+              echo "- $branch: dispatch failed" >> "$GITHUB_STEP_SUMMARY"
+              status=1
+            fi
+          done
+          exit "$status"

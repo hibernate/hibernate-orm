@@ -1,12 +1,13 @@
 name: Classification and migration validation
 
 on:
+  workflow_call:
   workflow_dispatch:
 
 permissions: { }
 
 concurrency:
-  group: "workflow = ${{ github.workflow }}, ref = ${{ github.ref }}"
+  group: "workflow = classification-validation, ref = ${{ github.ref }}"
   cancel-in-progress: true
 
 env:

@@ -25,6 +25,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /// A query which fetches a collection and has a window function, in its
 /// select list or its order by clause, is paginated in a derived table.
+/// When the window function refers to the elements of the fetched collection,
+/// the query has a result for each element, and is paginated in memory.
 @DomainModel(annotatedClasses = {
 		CollectionFetchPaginationWindowFunctionTest.Owner.class,
 		CollectionFetchPaginationWindowFunctionTest.Item.class
@@ -120,6 +122,115 @@ class CollectionFetchPaginationWindowFunctionTest {
 					.getResultList();
 			assertThat( owners ).extracting( o -> o.id ).containsExactly( 1, 2 );
 		} );
+	}
+
+	@Test
+	void windowOrderedByFetchedElement(SessionFactoryScope scope) {
+		final String hql = "select o, count(i.id) over (order by i.id) from Owner o join fetch o.items i order by o.id";
+		scope.inTransaction( session -> {
+			assertOwnerValueAndItems(
+					session.createSelectionQuery( hql + " fetch first 2 rows only", Object[].class ).getResultList(),
+					"1/1/2", "1/2/2"
+			);
+			// the window counts the items of every owner, and not just those of the page
+			assertOwnerValueAndItems(
+					session.createSelectionQuery( hql + " offset 2 rows", Object[].class ).getResultList(),
+					"2/3/1"
+			);
+		} );
+	}
+
+	@Test
+	void windowFrameOverFetchedElements(SessionFactoryScope scope) {
+		final String hql =
+				"select o, sum(i.id) over (partition by o.id order by i.id rows between 1 preceding and current row) "
+						+ "from Owner o join fetch o.items i order by o.id";
+		scope.inTransaction( session -> {
+			assertOwnerValueAndItems(
+					session.createSelectionQuery( hql + " fetch first 2 rows only", Object[].class ).getResultList(),
+					"1/11/2", "1/23/2"
+			);
+			assertOwnerValueAndItems(
+					session.createSelectionQuery( hql + " offset 2 rows", Object[].class ).getResultList(),
+					"2/21/1"
+			);
+		} );
+	}
+
+	@Test
+	void filteredWindowOverFetchedElements(SessionFactoryScope scope) {
+		final String hql = "select o, count(i.id) filter (where i.id < 20) over () "
+				+ "from Owner o join fetch o.items i order by o.id";
+		scope.inTransaction( session -> {
+			assertOwnerValueAndItems(
+					session.createSelectionQuery( hql + " fetch first 2 rows only", Object[].class ).getResultList(),
+					"1/2/2", "1/2/2"
+			);
+			// the items of the first owner are counted, though it is not in the page
+			assertOwnerValueAndItems(
+					session.createSelectionQuery( hql + " offset 2 rows", Object[].class ).getResultList(),
+					"2/2/1"
+			);
+		} );
+	}
+
+	@Test
+	void windowOverFetchedElementsWithQueryOptionLimit(SessionFactoryScope scope) {
+		final String hql = "select o, count(i.id) over () from Owner o join fetch o.items i order by o.id";
+		scope.inTransaction( session -> {
+			assertOwnerValueAndItems(
+					session.createSelectionQuery( hql, Object[].class ).setMaxResults( 2 ).getResultList(),
+					"1/3/2", "1/3/2"
+			);
+			assertOwnerValueAndItems(
+					session.createSelectionQuery( hql, Object[].class ).setFirstResult( 2 ).getResultList(),
+					"2/3/1"
+			);
+			assertOwnerValueAndItems(
+					session.createSelectionQuery( hql, Object[].class )
+							.setFirstResult( 1 )
+							.setMaxResults( 1 )
+							.getResultList(),
+					"1/3/2"
+			);
+		} );
+	}
+
+	@Test
+	void windowOverFetchedElementsOfOuterJoin(SessionFactoryScope scope) {
+		// an owner with no items is a result too
+		final String hql = "select o, count(i.id) over () from Owner o left join fetch o.items i order by o.id";
+		scope.inTransaction( session -> {
+			assertOwnerValueAndItems(
+					session.createSelectionQuery( hql, Object[].class ).getResultList(),
+					"1/3/2", "1/3/2", "2/3/1", "3/3/0"
+			);
+			assertOwnerValueAndItems(
+					session.createSelectionQuery( hql + " offset 2 rows", Object[].class ).getResultList(),
+					"2/3/1", "3/3/0"
+			);
+			assertOwnerValueAndItems(
+					session.createSelectionQuery( hql, Object[].class )
+							.setFirstResult( 3 )
+							.setMaxResults( 5 )
+							.getResultList(),
+					"3/3/0"
+			);
+		} );
+	}
+
+	/// Asserts the results of a query whose window function refers to the
+	/// elements of the fetched collection, and so has a result for each of
+	/// its elements, as the owner id, the value of the window function, and
+	/// the number of fetched items. The results are ordered by owner alone.
+	private static void assertOwnerValueAndItems(List<Object[]> rows, String... expected) {
+		assertThat( rows )
+				.extracting( row -> {
+					final var owner = (Owner) row[0];
+					assertThat( Hibernate.isInitialized( owner.items ) ).isTrue();
+					return owner.id + "/" + ( (Number) row[1] ).intValue() + "/" + owner.items.size();
+				} )
+				.containsExactlyInAnyOrder( expected );
 	}
 
 	@Entity(name = "Owner")

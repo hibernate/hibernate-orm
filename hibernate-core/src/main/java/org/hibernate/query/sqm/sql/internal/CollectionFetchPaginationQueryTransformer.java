@@ -25,10 +25,13 @@ import org.hibernate.sql.ast.spi.transform.ExpressionReplacementWalker;
 import org.hibernate.sql.ast.spi.query.select.SqlSelection;
 import org.hibernate.sql.ast.spi.SqlAstNode;
 import org.hibernate.sql.ast.spi.query.cte.CteContainer;
+import org.hibernate.sql.ast.spi.query.expression.AggregateFunctionExpression;
 import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
 import org.hibernate.sql.ast.spi.query.expression.Expression;
+import org.hibernate.sql.ast.spi.query.expression.Over;
 import org.hibernate.sql.ast.spi.query.expression.QueryLiteral;
 import org.hibernate.sql.ast.spi.query.expression.QueryTransformer;
+import org.hibernate.sql.ast.spi.query.expression.SelfRenderingExpression;
 import org.hibernate.sql.ast.spi.query.expression.SqlSelectionExpression;
 import org.hibernate.sql.ast.spi.query.expression.SqlTupleContainer;
 import org.hibernate.sql.ast.spi.query.from.LazyTableGroup;
@@ -114,6 +117,7 @@ import static org.hibernate.sql.ast.spi.query.from.SqlAstJoinType.*;
 public class CollectionFetchPaginationQueryTransformer implements QueryTransformer {
 	private final boolean groupRowsByOwnerForScroll;
 	private final boolean numberQueryRows;
+	private final boolean computeInDerivedTable;
 	private final Set<TableGroup> profileCollectionFetches;
 	private final @Nullable ResultRowIdentifierQueryTransformer rowIdentifiers;
 
@@ -122,12 +126,18 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 	}
 
 	public CollectionFetchPaginationQueryTransformer(boolean groupRowsByOwnerForScroll, boolean numberQueryRows) {
-		this( groupRowsByOwnerForScroll, numberQueryRows, null, null );
+		this( groupRowsByOwnerForScroll, numberQueryRows, numberQueryRows, null, null );
 	}
 
 	public CollectionFetchPaginationQueryTransformer(
 			boolean groupRowsByOwnerForScroll, Set<TableGroup> profileCollectionFetches) {
-		this( groupRowsByOwnerForScroll, profileCollectionFetches != null, profileCollectionFetches, null );
+		this(
+				groupRowsByOwnerForScroll,
+				profileCollectionFetches != null,
+				profileCollectionFetches != null,
+				profileCollectionFetches,
+				null
+		);
 	}
 
 	/**
@@ -137,16 +147,29 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 	public CollectionFetchPaginationQueryTransformer(
 			boolean groupRowsByOwnerForScroll,
 			@Nonnull ResultRowIdentifierQueryTransformer rowIdentifiers) {
-		this( groupRowsByOwnerForScroll, true, null, rowIdentifiers );
+		this( groupRowsByOwnerForScroll, true, true, null, rowIdentifiers );
+	}
+
+	/**
+	 * A transformer for a {@code distinct} query which computes a value across
+	 * its rows, with an aggregate or window function. The value is computed in
+	 * the derived table, where the rows which the fetched collections add don't
+	 * change it. The rows of the derived table are distinct, and are neither
+	 * numbered nor identified.
+	 */
+	public static CollectionFetchPaginationQueryTransformer forDistinctRows(boolean groupRowsByOwnerForScroll) {
+		return new CollectionFetchPaginationQueryTransformer( groupRowsByOwnerForScroll, false, true, null, null );
 	}
 
 	private CollectionFetchPaginationQueryTransformer(
 			boolean groupRowsByOwnerForScroll,
 			boolean numberQueryRows,
+			boolean computeInDerivedTable,
 			@Nullable Set<TableGroup> profileCollectionFetches,
 			@Nullable ResultRowIdentifierQueryTransformer rowIdentifiers) {
 		this.groupRowsByOwnerForScroll = groupRowsByOwnerForScroll;
 		this.numberQueryRows = numberQueryRows;
+		this.computeInDerivedTable = computeInDerivedTable;
 		this.profileCollectionFetches = profileCollectionFetches;
 		this.rowIdentifiers = rowIdentifiers;
 	}
@@ -593,11 +616,11 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 	private Map<Expression, ColumnReference> collectProjectedExpressions(
 			QuerySpec querySpec, Set<String> outerAliases, String primaryAlias) {
 		final Map<Expression, ColumnReference> projectedExpressions = new LinkedHashMap<>();
-		// When the rows are numbered, they are the rows of the query without its
-		// fetched collections, and so every value which does not depend on a fetched
-		// collection is computed in the derived table, over just those rows, which
-		// matters for an aggregate or window function
-		if ( numberQueryRows ) {
+		// When the rows are numbered, or distinct, they are the rows of the query
+		// without its fetched collections, and so every value which does not depend
+		// on a fetched collection is computed in the derived table, over just those
+		// rows, which matters for an aggregate or window function
+		if ( computeInDerivedTable ) {
 			for ( var selection : querySpec.getSelectClause().getSqlSelections() ) {
 				final var expression = selection.getExpression();
 				if ( expression.getColumnReference() == null
@@ -608,7 +631,58 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 				}
 			}
 		}
+		// A value by which the query is ordered, and which is computed across its
+		// rows, by an aggregate or window function, is always computed in the
+		// derived table, since the outer query has the rows which the fetched
+		// collections add, and does not group them
+		if ( querySpec.hasSortSpecifications() ) {
+			final var sortSpecifications = querySpec.getSortSpecifications();
+			for ( int i = 0; i < sortSpecifications.size(); i++ ) {
+				final var expression = sortSpecifications.get( i ).getSortExpression();
+				if ( !( expression instanceof SqlSelectionExpression )
+						&& !projectedExpressions.containsKey( expression )
+						&& computesAcrossRows( expression )
+						&& !sqlAstReferencesAnyAlias( expression, outerAliases, primaryAlias ) ) {
+					projectedExpressions.put( expression, new ColumnReference(
+							primaryAlias, "hibernate_sort_" + i,
+							false, null, expression.getExpressionType().getSingleJdbcMapping() ) );
+				}
+			}
+		}
 		return projectedExpressions;
+	}
+
+	/**
+	 * Whether the given expression is computed across the rows of its query, by
+	 * an aggregate or window function. A subquery is evaluated for each row, and
+	 * so it does not count.
+	 */
+	private static boolean computesAcrossRows(Expression expression) {
+		class Walker extends AbstractSqlAstWalker {
+			boolean found = false;
+
+			@Override
+			public void visitOver(Over<?> over) {
+				found = true;
+			}
+
+			@Override
+			public void visitSelfRenderingExpression(SelfRenderingExpression expression) {
+				if ( expression instanceof AggregateFunctionExpression ) {
+					found = true;
+				}
+				else {
+					super.visitSelfRenderingExpression( expression );
+				}
+			}
+
+			@Override
+			public void visitSelectStatement(SelectStatement statement) {
+			}
+		}
+		final var walker = new Walker();
+		expression.accept( walker );
+		return walker.found;
 	}
 
 	private static void addProjectedExpressions(

@@ -8,7 +8,7 @@ Status:: Problem statement and options. No direction proposed for acceptance yet
 Direction approval:: Not requested.
 Specification approval:: No working specification exists.
 Implementation approval:: Not requested. This document does not authorize implementation.
-Issue:: None yet. A Jira issue is needed before any change is committed.
+Issue:: https://hibernate.atlassian.net/browse/HHH-21401[HHH-21401].
 Origin:: Decision 3 of `design/working/aggregate-lob-handling.adoc`.
 Reviewed revision:: `996d292a6824119c00f335192f68d500c12d1487` (`nested-aggregate-binding`).
 Evidence:: Source review of `hibernate-core` main sources only. Nothing here was executed.
@@ -172,4 +172,3 @@ These were deliberately left out of the JSON delegation's verification:
 
 . Is binding with a non-session `WrapperOptions` a supported use?
 . Was `ON_CLOSE` omitted from the coordinator switch on purpose?
-. Which Jira issue carries this work: a new one, or an existing LOB issue?

@@ -10,7 +10,7 @@ Specification approval:: Approved by Steve on 2026-12-09 (draft 2).
 Implementation approval:: Authorized by the specification approval, with the verification scope in <<verification>>.
 Issue:: HHH-21270 (PR https://github.com/hibernate/hibernate-orm/pull/13498[13498]).
 Proposal:: `design/working/aggregate-lob-handling.adoc` (rationale, measurements, decisions).
-Follow-up:: `design/working/oracle-lob-locator-ownership/proposal.adoc` (out of scope here).
+Follow-up:: HHH-21401, `design/working/oracle-lob-locator-ownership/proposal.adoc` (out of scope here).
 Base revision:: `996d292a6824119c00f335192f68d500c12d1487` (`nested-aggregate-binding`).
 
 == Scope

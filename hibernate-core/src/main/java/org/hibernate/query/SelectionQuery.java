@@ -194,7 +194,9 @@ public interface SelectionQuery<R> extends TypedQuery<R>, Query<R> {
 	 * only when all of the following rules are satisfied:
 	 * <ol>
 	 * <li>The query is executed without a {@link ResultListTransformer}.
-	 * <li>A {@code distinct} query selects a single entity.
+	 * <li>A {@code distinct} query selects a single entity and orders
+	 *     only by that entity or scalar expressions involving its singular
+	 *     attributes, with the exception described below.
 	 * <li>Every operand of a set operation such as {@code union all}
 	 *     selects a single entity of the same type.
 	 * <li>No {@code order by} item refers to an element of a fetched

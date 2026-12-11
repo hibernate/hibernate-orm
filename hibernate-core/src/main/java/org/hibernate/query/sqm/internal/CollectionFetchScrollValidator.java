@@ -11,6 +11,7 @@ import org.hibernate.query.sqm.tree.spi.from.SqmAttributeJoin;
 import org.hibernate.query.sqm.tree.spi.from.SqmFrom;
 import org.hibernate.query.sqm.tree.spi.select.SqmQueryGroup;
 import org.hibernate.query.sqm.tree.spi.select.SqmQueryPart;
+import org.hibernate.query.sqm.tree.spi.select.SqmQuerySpec;
 import org.hibernate.query.sqm.tree.spi.select.SqmSelectStatement;
 import org.hibernate.sql.ast.spi.AbstractSqlAstWalker;
 import org.hibernate.sql.ast.spi.query.expression.Expression;
@@ -52,6 +53,12 @@ final class CollectionFetchScrollValidator {
 		// the same arity, selection types, and fetches.
 		if ( ( query instanceof SqmQueryGroup<?> || sqm.usesDistinct() )
 				&& ( results.size() != 1 || !( results.get( 0 ) instanceof EntityResult<?> ) ) ) {
+			return false;
+		}
+
+		if ( query instanceof SqmQuerySpec<?> spec && spec.isDistinct() && !spec.ordersByStateOfSelectedEntity() ) {
+			// Different rows of a join may produce the same result. If they
+			// have different sort keys, they need not be consecutive.
 			return false;
 		}
 

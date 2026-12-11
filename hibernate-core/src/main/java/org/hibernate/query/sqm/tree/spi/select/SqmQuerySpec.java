@@ -587,6 +587,38 @@ public class SqmQuerySpec<T> extends SqmQueryPart<T>
 	}
 
 	/**
+	 * Does this query order by scalar expressions involving only the entity
+	 * it selects and its singular attributes? Ordering by fetched collection
+	 * elements is checked separately, after resolving the fetches.
+	 */
+	public boolean ordersByStateOfSelectedEntity() {
+		if ( getSortSpecifications().isEmpty() ) {
+			return true;
+		}
+		final var selections = selectedNodes();
+		if ( selections.size() != 1 || !( selections.get( 0 ) instanceof SqmPath<?> entity ) || ordersAcrossRows() ) {
+			return false;
+		}
+		final var entities = singleton( entity.getNavigablePath() );
+		final var paths = new ArrayList<SqmPath<?>>();
+		final var visitor = new SqmPathVisitor( paths::add );
+		for ( var sort : getSortSpecifications() ) {
+			if ( sort.getSortExpression() instanceof SqmPath<?> path ) {
+				paths.add( path );
+			}
+			else {
+				visitor.visitSortSpecification( sort );
+			}
+		}
+		for ( var path : paths ) {
+			if ( !isStateOfEntity( path, entities ) && SqmCollectionFetchValidator.findCollectionFetch( path ) == null ) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/**
 	 * Is the given path one of the given entities, or does it navigate from one
 	 * of them by way of singular attributes, so that it is determined by the
 	 * entity?

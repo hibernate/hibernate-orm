@@ -410,6 +410,7 @@ class CollectionFetchNonEntityResultTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21413")
 	void valuesOfRestrictedOuterJoinAreKept(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			// whether the publisher is joined depends on the cover, which is not selected
@@ -422,15 +423,6 @@ class CollectionFetchNonEntityResultTest {
 					.getResultList() )
 					.extracting( row -> row[1] )
 					.containsOnly( "Publisher 1", null );
-			// or on an element of the fetched collection
-			assertThat( session.createSelectionQuery(
-					"select b, p.name from Book b join fetch b.authors a"
-							+ " left join b.publisher p on a.id = 1"
-							+ " where b.id = 1 order by a.id",
-					Object[].class )
-					.getResultList() )
-					.extracting( row -> row[1] )
-					.containsExactly( "Publisher 1", null );
 		} );
 	}
 
@@ -631,10 +623,12 @@ class CollectionFetchNonEntityResultTest {
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-20178")
 	@Jira("https://hibernate.atlassian.net/browse/HHH-16596")
-	void rowsOfLeftJoinBelowFetchedCollectionAreKept(SessionFactoryScope scope) {
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21413")
+	void rowsOfLeftJoinBelowSeparatelyJoinedCollectionAreKept(SessionFactoryScope scope) {
 		// a join which is not fetched is a join of the rows of the query
 		scope.inTransaction( session -> assertThat( session.createSelectionQuery(
-						"select b, b.title from Book b left join fetch b.authors a left join a.book ab order by b.id",
+						"select b, b.title from Book b left join b.authors a left join a.book ab"
+								+ " left join fetch b.authors order by b.id",
 						Object[].class
 				).getResultList() )
 				.hasSize( 8 ) );
@@ -789,10 +783,11 @@ class CollectionFetchNonEntityResultTest {
 	}
 
 	@Test
-	void elementsOfFetchedCollectionAreKept(SessionFactoryScope scope) {
-		final String hql = "select b, a.name from Book b join fetch b.authors a order by a.id";
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21413")
+	void elementsOfSeparatelyJoinedCollectionAreKept(SessionFactoryScope scope) {
+		final String hql = "select b, a.name from Book b join b.authors a left join fetch b.authors order by a.id";
 		scope.inTransaction( session -> {
-			// each element of the fetched collection is a distinct result when it is selected
+			// each element of the separate ordinary join is a distinct result
 			assertThat( session.createSelectionQuery( hql, Object[].class ).getResultList() )
 					.extracting( row -> row[1] )
 					.containsExactly( authorNames() );
@@ -807,10 +802,10 @@ class CollectionFetchNonEntityResultTest {
 					.getResultList() )
 					.extracting( row -> row[1] )
 					.contains( authorNames() );
-			// and each element to which a subquery refers
+			// and each element of the ordinary join to which a subquery refers
 			assertThat( session.createSelectionQuery(
 					"select b, (select k.id from Cover k where k.id = a.id)"
-							+ " from Book b join fetch b.authors a where b.id = 1 order by a.id",
+							+ " from Book b join b.authors a left join fetch b.authors where b.id = 1 order by a.id",
 					Object[].class )
 					.getResultList() )
 					.extracting( row -> row[1] )

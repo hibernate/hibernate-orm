@@ -747,7 +747,7 @@ public class CountQueryTests {
 			"select p, p.description from ParentEntity p join fetch p.children join p.children c where c.id > 0",
 			"select new list(p, p.description) from ParentEntity p left join fetch p.children left join p.children c where c.id > 0 or p.id > 0",
 			"select p from ParentEntity p left join fetch p.children left join p.children c where c.id > 0 or p.id > 0",
-			"select p, c from ParentEntity p left join fetch p.children c",
+			"select p, c from ParentEntity p left join p.children c left join fetch p.children",
 			"select p from ParentEntity p join fetch treat(p as SpecialParentEntity).children",
 			"select p from ParentEntity p left join fetch treat(p as SpecialParentEntity).children",
 			"select c from ChildEntity c left join fetch treat(c.parent as SpecialParentEntity) p",
@@ -755,6 +755,7 @@ public class CountQueryTests {
 	} )
 	@Jira( "https://hibernate.atlassian.net/browse/HHH-21389" )
 	@Jira("https://hibernate.atlassian.net/browse/HHH-16596")
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21413")
 	void collectionFetchCounts(String hql, SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			assertResultCount( session, hql );

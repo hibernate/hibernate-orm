@@ -25,8 +25,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /// A query which fetches a collection and has a window function, in its
 /// select list or its order by clause, is paginated in a derived table.
-/// When the window function refers to the elements of the fetched collection,
-/// the query has a result for each element, and is paginated in memory.
+/// A separate ordinary join supplies collection elements used by selected
+/// window functions, while the fetch join initializes the complete collection.
 @DomainModel(annotatedClasses = {
 		CollectionFetchPaginationWindowFunctionTest.Owner.class,
 		CollectionFetchPaginationWindowFunctionTest.Item.class
@@ -125,8 +125,10 @@ class CollectionFetchPaginationWindowFunctionTest {
 	}
 
 	@Test
-	void windowOrderedByFetchedElement(SessionFactoryScope scope) {
-		final String hql = "select o, count(i.id) over (order by i.id) from Owner o join fetch o.items i order by o.id";
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21413")
+	void windowOrderedByJoinedElement(SessionFactoryScope scope) {
+		final String hql = "select o, count(i.id) over (order by i.id)"
+				+ " from Owner o join o.items i left join fetch o.items order by o.id";
 		scope.inTransaction( session -> {
 			assertOwnerValueAndItems(
 					session.createSelectionQuery( hql + " fetch first 2 rows only", Object[].class ).getResultList(),
@@ -141,10 +143,11 @@ class CollectionFetchPaginationWindowFunctionTest {
 	}
 
 	@Test
-	void windowFrameOverFetchedElements(SessionFactoryScope scope) {
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21413")
+	void windowFrameOverJoinedElements(SessionFactoryScope scope) {
 		final String hql =
 				"select o, sum(i.id) over (partition by o.id order by i.id rows between 1 preceding and current row) "
-						+ "from Owner o join fetch o.items i order by o.id";
+						+ "from Owner o join o.items i left join fetch o.items order by o.id";
 		scope.inTransaction( session -> {
 			assertOwnerValueAndItems(
 					session.createSelectionQuery( hql + " fetch first 2 rows only", Object[].class ).getResultList(),
@@ -158,9 +161,10 @@ class CollectionFetchPaginationWindowFunctionTest {
 	}
 
 	@Test
-	void filteredWindowOverFetchedElements(SessionFactoryScope scope) {
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21413")
+	void filteredWindowOverJoinedElements(SessionFactoryScope scope) {
 		final String hql = "select o, count(i.id) filter (where i.id < 20) over () "
-				+ "from Owner o join fetch o.items i order by o.id";
+				+ "from Owner o join o.items i left join fetch o.items order by o.id";
 		scope.inTransaction( session -> {
 			assertOwnerValueAndItems(
 					session.createSelectionQuery( hql + " fetch first 2 rows only", Object[].class ).getResultList(),
@@ -175,8 +179,9 @@ class CollectionFetchPaginationWindowFunctionTest {
 	}
 
 	@Test
-	void windowOverFetchedElementsWithQueryOptionLimit(SessionFactoryScope scope) {
-		final String hql = "select o, count(i.id) over () from Owner o join fetch o.items i order by o.id";
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21413")
+	void windowOverJoinedElementsWithQueryOptionLimit(SessionFactoryScope scope) {
+		final String hql = "select o, count(i.id) over () from Owner o join o.items i left join fetch o.items order by o.id";
 		scope.inTransaction( session -> {
 			assertOwnerValueAndItems(
 					session.createSelectionQuery( hql, Object[].class ).setMaxResults( 2 ).getResultList(),
@@ -197,9 +202,10 @@ class CollectionFetchPaginationWindowFunctionTest {
 	}
 
 	@Test
-	void windowOverFetchedElementsOfOuterJoin(SessionFactoryScope scope) {
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21413")
+	void windowOverElementsOfSeparateOuterJoin(SessionFactoryScope scope) {
 		// an owner with no items is a result too
-		final String hql = "select o, count(i.id) over () from Owner o left join fetch o.items i order by o.id";
+		final String hql = "select o, count(i.id) over () from Owner o left join o.items i left join fetch o.items order by o.id";
 		scope.inTransaction( session -> {
 			assertOwnerValueAndItems(
 					session.createSelectionQuery( hql, Object[].class ).getResultList(),
@@ -220,7 +226,7 @@ class CollectionFetchPaginationWindowFunctionTest {
 	}
 
 	/// Asserts the results of a query whose window function refers to the
-	/// elements of the fetched collection, and so has a result for each of
+	/// elements of an ordinary join, and so has a result for each of
 	/// its elements, as the owner id, the value of the window function, and
 	/// the number of fetched items. The results are ordered by owner alone.
 	private static void assertOwnerValueAndItems(List<Object[]> rows, String... expected) {

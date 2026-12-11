@@ -74,21 +74,13 @@ class CollectionFetchRestrictionTest {
 			"from Book b join fetch b.authors a where a.id = 1",
 			"from Book b join fetch b.authors a where type(a) = SpecialAuthor",
 			"select b from Book b left join fetch treat(b.authors as SpecialAuthor)",
-			"select b from Book b join fetch b.authors a"
-					+ " join lateral (select other.id as id from a.books other) x on true",
 			"from Book b left join fetch b.authors a where lower(a.name) = 'first'",
 			"from Book b join fetch b.authors a where a.mentor is null",
 			"from Book b join fetch b.authors a where fk(a.mentor) = 1",
 			"from Book b join fetch b.authors a where exists (select 1 from Author other where other = a)",
 			"from Book b join fetch b.authors a where exists (select 1 from a.books)",
 			"from Book b join fetch b.authors a join fetch a.books",
-			"from Book b left join fetch b.authors a join a.books other",
-			"from Book b join fetch b.authors a join a.mentor m",
-			"from Book b join fetch b.authors a left join a.mentor m join m.books other",
-			"from Book b join fetch b.authors a right join a.books other",
-			"from Book b join fetch b.authors a join Author other on other.id = a.id",
 			"select b, count(*) from Book b join fetch b.authors a group by b, a",
-			"select b, count(a) from Book b join fetch b.authors a group by b",
 			"select b from Book b join fetch b.authors a group by b order by count(a)",
 			"select b, a.name as name, count(*) from Book b join fetch b.authors a group by b, name",
 			"select b, a.name, count(*) from Book b join fetch b.authors a group by b, 2",
@@ -97,6 +89,7 @@ class CollectionFetchRestrictionTest {
 			"select b, count(*) from Book b join fetch b.authors a group by b having count(a) > 0",
 			"from Book b left join fetch b.authors union all from Book b left join fetch b.authors a where a.id = 1"
 	})
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21413")
 	void rejectsIncompleteFetch(String hql, SessionFactoryScope scope) {
 		scope.inSession( session -> assertThatThrownBy( () -> session.createQuery( hql ) )
 				.isInstanceOf( IllegalArgumentException.class )
@@ -116,10 +109,9 @@ class CollectionFetchRestrictionTest {
 			"from Book b left join fetch b.authors a left join fetch a.mentor",
 			"select b from Book b join b.authors restricted left join fetch b.authors a where restricted.id = 1",
 			"from Book b left join fetch b.authors a where exists (select 1 from b.authors other where other.id = 1)",
-			"from Book b left join fetch b.authors a where exists (select 1 from Author a where a.id = 1)",
-			"select b from Book b left join fetch b.authors a left join Author other on other.id = a.id",
-			"select b from Book b left join fetch b.authors a left join a.books other on other.id = 1"
+			"from Book b left join fetch b.authors a where exists (select 1 from Author a where a.id = 1)"
 	})
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21413")
 	void allowsCompleteFetch(String hql, SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			var books = session.createSelectionQuery( hql, Book.class ).getResultList();
@@ -182,9 +174,9 @@ class CollectionFetchRestrictionTest {
 	@ParameterizedTest
 	@Jira("https://hibernate.atlassian.net/browse/HHH-16596")
 	@ValueSource(strings = {
-			"select b, element(a.favorites).id from Book b join fetch b.authors a",
 			"select b from Book b join fetch b.authors a order by element(a.favorites).id"
 	})
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21413")
 	void rejectsImplicitInnerJoin(String hql, SessionFactoryScope scope) {
 		scope.inSession( session -> {
 			var observer = scope.getCollectingStatementObserver();
@@ -198,20 +190,134 @@ class CollectionFetchRestrictionTest {
 	}
 
 	@ParameterizedTest
-	@Jira("https://hibernate.atlassian.net/browse/HHH-16596")
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21413")
 	@ValueSource(strings = {
+			"select b, a from Book b left join fetch b.authors a",
+			"select b, a.name from Book b left join fetch b.authors a",
+			"select b, sum(a.id) from Book b left join fetch b.authors a",
+			"select b, sum(a.id) from Book b left join fetch b.authors a group by b",
+			"select b, lower(a.name) from Book b left join fetch b.authors a",
+			"select b, case when a.id = 1 then 'first' else 'other' end from Book b left join fetch b.authors a",
+			"select new list(b, new list(a.name)) from Book b left join fetch b.authors a",
+			"select b, count(a) over () from Book b left join fetch b.authors a",
+			"select b, fk(a.mentor) from Book b left join fetch b.authors a",
+			"select b, type(a) from Book b left join fetch b.authors a",
+			"select b, element(a.favorites).id from Book b join fetch b.authors a",
 			"select b, a.mentor.id from Book b join fetch b.authors a",
 			"select b, a.mentor.name from Book b join fetch b.authors a",
 			"select b, a.mentor.name from Book b join fetch b.authors a left join fetch a.mentor",
 			"select b, (select other.name from Author other where other = a.mentor)"
 					+ " from Book b join fetch b.authors a",
-			"select b, m.name from Book b join fetch b.authors a left join a.mentor m"
+			"select b, (select count(*) from a.books) from Book b join fetch b.authors a",
+			"select b, key(l) from Book b left join fetch b.labels l",
+			"select b, value(l) from Book b left join fetch b.labels l",
+			"select b, b.id from Book b left join fetch b.authors a"
+					+ " union all select b, a.id from Book b left join fetch b.authors a"
 	})
-	void allowsNonrestrictingNavigation(String hql, SessionFactoryScope scope) {
+	void rejectsFetchedElementSelection(String hql, SessionFactoryScope scope) {
+		scope.inSession( session -> assertThatThrownBy( () -> session.createQuery( hql ) )
+				.isInstanceOf( IllegalArgumentException.class )
+				.hasCauseInstanceOf( SemanticException.class )
+				.hasMessageContaining( "fetched collection" )
+				.hasMessageContaining( "select clause" ) );
+	}
+
+	@ParameterizedTest
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21413")
+	@ValueSource(strings = {
+			"select b from Book b left join fetch b.authors a join a.books other",
+			"select b from Book b left join fetch b.authors a left join a.books other",
+			"select b from Book b left join fetch b.authors a right join a.books other",
+			"select b from Book b left join fetch b.authors a full join a.books other",
+			"select b from Book b join fetch b.authors a join a.mentor m",
+			"select b from Book b join fetch b.authors a left join a.mentor m join m.books other",
+			"select b from Book b left join fetch b.authors a left join fetch a.mentor m left join m.books other",
+			"select b from Book b left join fetch b.authors a join Author other on other = a",
+			"select b from Book b left join fetch b.authors a left join Author other on other = a",
+			"select b from Book b left join fetch b.authors a left join Author other on other.id = a.id",
+			"select b from Book b left join fetch b.authors a left join Author other"
+					+ " on exists (select 1 from Author x where x = a and x = other)",
+			"select b from Book b join fetch b.authors a"
+					+ " join lateral (select other.id as id from a.books other) x on true",
+			"select b from Book b join fetch b.authors a"
+					+ " left join lateral (select other.id as id from a.books other) x on true",
+			"select a from Author a left join fetch a.mentor m left join m.books b",
+			"select a from Author a left join fetch a.mentor m left join Book b on m member of b.authors",
+			"select a from Author a left join fetch a.mentor m"
+					+ " where exists (select 1 from Book b join Author other on other = m)",
+			"select b from Book b left join fetch b.authors a left join treat(a as SpecialAuthor).books other"
+	})
+	void rejectsFetchJoinDependency(String hql, SessionFactoryScope scope) {
+		scope.inSession( session -> assertThatThrownBy( () -> session.createQuery( hql ) )
+				.isInstanceOf( IllegalArgumentException.class )
+				.hasCauseInstanceOf( SemanticException.class )
+				.hasMessageContaining( "ordinary join must not depend on fetch join" ) );
+	}
+
+	@ParameterizedTest
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21413")
+	@ValueSource(strings = {
+			"select b, a.name from Book b join b.authors a left join fetch b.authors order by a.id",
+			"select b, element(b.authors).name from Book b left join fetch b.authors order by 2",
+			"select b, (select a.name from Author a where a.id = b.id) from Book b left join fetch b.authors a",
+			"select b, b.id from Book b left join fetch b.authors a left join Author other on other.id = b.id"
+	})
+	void allowsIndependentSelection(String hql, SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			var rows = session.createSelectionQuery( hql, Object[].class ).getResultList();
-			assertThat( rows ).hasSize( 2 );
+			assertThat( rows ).isNotEmpty();
 			assertThat( rows ).allSatisfy( row -> assertThat( ( (Book) row[0] ).authors ).hasSize( 2 ) );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21413")
+	void rejectsCriteriaFetchedElementSelection(SessionFactoryScope scope) {
+		scope.inSession( session -> {
+			var builder = session.getCriteriaBuilder();
+			var query = builder.createTupleQuery();
+			var book = query.from( Book.class );
+			var author = (Join<Book, Author>) book.<Author>fetch( "authors", JoinType.LEFT );
+			query.multiselect( book, builder.sum( author.<Integer>get( "id" ) ) ).groupBy( book );
+			assertThatThrownBy( () -> session.createQuery( query ) )
+					.isInstanceOf( IllegalArgumentException.class )
+					.hasCauseInstanceOf( SemanticException.class )
+					.hasMessageContaining( "select clause" );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21413")
+	void rejectsCriteriaJoinBelowFetch(SessionFactoryScope scope) {
+		scope.inSession( session -> {
+			var builder = session.getCriteriaBuilder();
+			var query = builder.createQuery( Book.class );
+			var book = query.from( Book.class );
+			var author = (Join<Book, Author>) book.<Author>fetch( "authors", JoinType.LEFT );
+			author.join( "mentor", JoinType.LEFT );
+			query.select( book );
+			assertThatThrownBy( () -> session.createQuery( query ) )
+					.isInstanceOf( IllegalArgumentException.class )
+					.hasCauseInstanceOf( SemanticException.class )
+					.hasMessageContaining( "ordinary join must not depend on fetch join" );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21413")
+	void rejectsCriteriaJoinDependingOnFetch(SessionFactoryScope scope) {
+		scope.inSession( session -> {
+			var builder = session.getCriteriaBuilder();
+			var query = builder.createQuery( Book.class );
+			var book = query.from( Book.class );
+			var author = (Join<Book, Author>) book.<Author>fetch( "authors", JoinType.LEFT );
+			var other = book.join( "authors", JoinType.LEFT );
+			other.on( builder.equal( other.get( "id" ), author.get( "id" ) ) );
+			query.select( book );
+			assertThatThrownBy( () -> session.createQuery( query ) )
+					.isInstanceOf( IllegalArgumentException.class )
+					.hasCauseInstanceOf( SemanticException.class )
+					.hasMessageContaining( "ordinary join must not depend on fetch join" );
 		} );
 	}
 

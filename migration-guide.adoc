@@ -149,7 +149,20 @@ where a.name = :name
 ----
 
 The `distinct` removes repeated books introduced by the separate restricting join.
-Ordinary projections of fetched elements and ordering by fetched elements remain supported, as do session filters for intentionally filtering collection contents.
+Select expressions may no longer reference fetched collection elements, including inside functions, constructor expressions, or subqueries.
+An ordinary join may not depend on a fetch join through its join path or its `on` condition.
+This applies to both inner and outer joins, and to dependencies on fetched to-one associations as well as collections.
+Use a separate ordinary join when projecting collection elements or declaring further ordinary joins:
+
+[source,hql]
+----
+select book, author.name
+from Book book
+    join book.authors author
+    left join fetch book.authors
+----
+
+Ordering by fetched elements remains supported, as do nested left fetch joins and session filters for intentionally filtering collection contents.
 
 [[stateless-auto-enabled-filters]]
 === Automatically enabled filters in stateless sessions

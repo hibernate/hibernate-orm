@@ -456,7 +456,8 @@ jobs:
   # GraalVM and oracle-actions/setup-testpilot for DB lifecycle. Uses a separate
   # cache namespace (otp-gradle-) to avoid polluting the shared cache.
   otp:
-    name: ${{ matrix.name }}
+    # GitHub can display an unevaluated matrix expression when nightly CI skips this job.
+    name: Oracle ${{ matrix.name }} (Test Pilot)
     needs: build
     if: ${{ inputs.otp-matrix-json != '' && github.repository == 'hibernate/hibernate-orm' }}
     runs-on: [ self-hosted, Linux, X64, OracleTestPilot ]

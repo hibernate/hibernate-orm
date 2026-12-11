@@ -115,17 +115,17 @@ jobs:
         ]
       otp-matrix-json: >-
         [
-          { "name": "Oracle 26ai Autonomous (Test Pilot)",
+          { "name": "26ai Autonomous",
             "rdbms": "autonomous-transaction-processing-serverless-26ai" },
-          { "name": "Oracle 19c Autonomous (Test Pilot)",
+          { "name": "19c Autonomous",
             "rdbms": "autonomous-transaction-processing-serverless-19c" },
-          { "name": "Oracle 19c (Test Pilot)",
+          { "name": "19c",
             "rdbms": "base-database-service-19c" },
-          { "name": "Oracle 21c (Test Pilot)",
+          { "name": "21c",
             "rdbms": "base-database-service-21c" },
-          { "name": "Oracle 26ai (Test Pilot)",
+          { "name": "26ai",
             "rdbms": "base-database-service-26ai" },
-          { "name": "Oracle 26ai RAC (Test Pilot)",
+          { "name": "26ai RAC",
             "rdbms": "base-database-service-26ai-rac" }
         ]
     secrets: inherit

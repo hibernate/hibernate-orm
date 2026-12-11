@@ -11,6 +11,7 @@ import jakarta.persistence.Inheritance;
 import jakarta.persistence.InheritanceType;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
+import jakarta.persistence.Tuple;
 
 import org.hibernate.Hibernate;
 import org.hibernate.QueryException;
@@ -468,17 +469,84 @@ public class UnionCollectionFetchPaginationTest {
 		assertAuthors( scope, UNION + clauses, query -> query.setFirstResult( 2 ), 3, 4 );
 	}
 
-	@Test
+	@ParameterizedTest
+	@ValueSource(classes = { Author.class, Object[].class, Tuple.class })
 	@Jira("https://hibernate.atlassian.net/browse/HHH-20178")
-	void unionAllReturnsOwnerOfEachOperand(SessionFactoryScope scope) {
-		assertAuthors( scope, OVERLAPPING_UNION_ALL, query -> query, 1, 2, 2, 3, 4, 5 );
-		assertAuthors( scope, OVERLAPPING_UNION_ALL, query -> query.setMaxResults( 2 ), 1, 2 );
-		assertAuthors( scope, OVERLAPPING_UNION_ALL, query -> query.setFirstResult( 1 ).setMaxResults( 3 ), 2, 2, 3 );
-		assertAuthors( scope, OVERLAPPING_UNION_ALL, query -> query.setFirstResult( 2 ), 2, 3, 4, 5 );
-		assertAuthors( scope, OVERLAPPING_UNION_ALL + " desc", query -> query.setMaxResults( 5 ), 5, 4, 3, 2, 2 );
-		assertAuthors( scope, OVERLAPPING_UNION_ALL + " offset 1 rows fetch first 2 rows only", query -> query, 2, 2 );
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21379")
+	void unionAllReturnsOwnerOfEachOperand(
+			Class<?> resultType,
+			SessionFactoryScope scope
+	) {
+		assertAuthors(
+				scope,
+				resultType,
+				OVERLAPPING_UNION_ALL,
+				query -> query,
+				1,
+				2,
+				2,
+				3,
+				4,
+				5
+		);
+		assertAuthors(
+				scope,
+				resultType,
+				OVERLAPPING_UNION_ALL,
+				query -> query.setMaxResults( 2 ),
+				1,
+				2
+		);
+		assertAuthors(
+				scope,
+				resultType,
+				OVERLAPPING_UNION_ALL,
+				query -> query.setFirstResult( 1 ).setMaxResults( 3 ),
+				2,
+				2,
+				3
+		);
+		assertAuthors(
+				scope,
+				resultType,
+				OVERLAPPING_UNION_ALL,
+				query -> query.setFirstResult( 2 ),
+				2,
+				3,
+				4,
+				5
+		);
+		assertAuthors(
+				scope,
+				resultType,
+				OVERLAPPING_UNION_ALL + " desc",
+				query -> query.setMaxResults( 5 ),
+				5,
+				4,
+				3,
+				2,
+				2
+		);
+		assertAuthors(
+				scope,
+				resultType,
+				OVERLAPPING_UNION_ALL + " offset 1 rows fetch first 2 rows only",
+				query -> query,
+				2,
+				2
+		);
 		// an inner join discards the author with no books
-		assertAuthors( scope, OVERLAPPING_UNION_ALL.replace( "left join", "join" ), query -> query, 1, 2, 2, 3, 4 );
+		assertAuthors(
+				scope,
+				resultType,
+				OVERLAPPING_UNION_ALL.replace( "left join", "join" ),
+				query -> query,
+				1,
+				2,
+				2,
+				3,
+				4
+		);
 		// just as many results as the query returns without the fetch
 		scope.inTransaction( session -> {
 			assertEquals( 6L,
@@ -487,6 +555,56 @@ public class UnionCollectionFetchPaginationTest {
 					session.createSelectionQuery( OVERLAPPING_UNION_ALL_WITHOUT_FETCH, Author.class )
 							.getResultList().size() );
 		} );
+	}
+
+	@ParameterizedTest
+	@ValueSource(classes = { Author.class, Object[].class, Tuple.class })
+	@RequiresDialectFeature(feature = SupportsIntersectAll.class)
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21379")
+	void intersectAll(
+			Class<?> resultType,
+			SessionFactoryScope scope
+	) {
+		final String hql =
+				"(select a from Author a join fetch a.books where a.id <= 4"
+						+ " intersect all select a from Author a join fetch a.books where a.id >= 2)"
+						+ " order by 1";
+		assertAuthors( scope, resultType, hql, query -> query, 2, 3, 4 );
+		assertAuthors( scope, resultType, hql, query -> query.setMaxResults( 2 ), 2, 3 );
+		assertAuthors(
+				scope,
+				resultType,
+				hql,
+				query -> query.setFirstResult( 1 ).setMaxResults( 1 ),
+				3
+		);
+		assertAuthors( scope, resultType, hql, query -> query.setFirstResult( 2 ), 4 );
+		assertAuthors( scope, resultType, hql, query -> query.setFirstResult( 3 ) );
+	}
+
+	@ParameterizedTest
+	@ValueSource(classes = { Author.class, Object[].class, Tuple.class })
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsExceptAll.class)
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21379")
+	void exceptAll(
+			Class<?> resultType,
+			SessionFactoryScope scope
+	) {
+		final String hql =
+				"(select a from Author a join fetch a.books"
+						+ " except all select a from Author a join fetch a.books where a.id = 2)"
+						+ " order by 1";
+		assertAuthors( scope, resultType, hql, query -> query, 1, 3, 4 );
+		assertAuthors( scope, resultType, hql, query -> query.setMaxResults( 2 ), 1, 3 );
+		assertAuthors(
+				scope,
+				resultType,
+				hql,
+				query -> query.setFirstResult( 1 ).setMaxResults( 1 ),
+				3
+		);
+		assertAuthors( scope, resultType, hql, query -> query.setFirstResult( 2 ), 4 );
+		assertAuthors( scope, resultType, hql, query -> query.setFirstResult( 3 ) );
 	}
 
 	@Test
@@ -667,17 +785,28 @@ public class UnionCollectionFetchPaginationTest {
 			SessionFactoryScope scope,
 			String hql,
 			UnaryOperator<SelectionQuery<Author>> pagination,
-			Integer... expectedIds) {
+			Integer... expectedIds
+	) {
+		assertAuthors( scope, Author.class, hql, pagination, expectedIds );
+	}
+
+	private static <R> void assertAuthors(
+			SessionFactoryScope scope,
+			Class<R> resultType,
+			String hql,
+			UnaryOperator<SelectionQuery<R>> pagination,
+			Integer... expectedIds
+	) {
 		for ( boolean inMemory : new boolean[] { false, true } ) {
 			scope.inTransaction( session -> {
 				final var authors =
-						pagination.apply( query( session, hql, inMemory ) )
+						pagination.apply( query( session, hql, resultType, inMemory ) )
 								.getResultList();
 				assertAuthors( authors, expectedIds );
 			} );
 			scope.inTransaction( session -> {
 				try ( var authors =
-						pagination.apply( query( session, hql, inMemory ) )
+						pagination.apply( query( session, hql, resultType, inMemory ) )
 								.getResultStream() ) {
 					assertAuthors( authors.toList(), expectedIds );
 				}
@@ -685,16 +814,41 @@ public class UnionCollectionFetchPaginationTest {
 		}
 	}
 
-	private static SelectionQuery<Author> query(Session session, String hql, boolean inMemory) {
-		return session.createSelectionQuery( hql, Author.class )
+	private static <R> SelectionQuery<R> query(
+			Session session,
+			String hql,
+			Class<R> resultType,
+			boolean inMemory
+	) {
+		return session.createSelectionQuery( hql, resultType )
 				.setHint( HibernateHints.HINT_LIMIT_IN_MEMORY, inMemory );
 	}
 
-	private static void assertAuthors(List<Author> authors, Integer... expectedIds) {
+	private static void assertAuthors(List<?> results, Integer... expectedIds) {
+		final var authors = results.stream().map( UnionCollectionFetchPaginationTest::author ).toList();
 		assertEquals( List.of( expectedIds ), authors.stream().map( author -> author.id ).toList() );
 		for ( var author : authors ) {
 			assertTrue( Hibernate.isInitialized( author.books ) );
 			assertEquals( bookCount( author.id ), author.books.size() );
+		}
+	}
+
+	private static Author author(Object result) {
+		if ( result instanceof Tuple tuple ) {
+			return tuple.get( 0, Author.class );
+		}
+		else if ( result instanceof Object[] array ) {
+			return (Author) array[0];
+		}
+		else {
+			return (Author) result;
+		}
+	}
+
+	public static class SupportsIntersectAll implements DialectFeatureCheck {
+		@Override
+		public boolean apply(Dialect dialect) {
+			return dialect.getSetOperationSupport().supports( SetOperator.INTERSECT_ALL );
 		}
 	}
 

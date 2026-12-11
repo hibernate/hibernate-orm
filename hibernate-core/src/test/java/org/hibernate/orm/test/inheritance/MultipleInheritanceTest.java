@@ -47,8 +47,8 @@ public class MultipleInheritanceTest {
 			session.persist( carPart );
 
 			car.id = id;
+			car.optionalParts = carPart;
 			car.parts = carPart;
-			((BasicCar) car).parts = carPart;
 			session.persist( car );
 			session.flush();
 			session.clear();
@@ -87,7 +87,7 @@ public class MultipleInheritanceTest {
 		@OneToOne
 		@NotFound(action = NotFoundAction.IGNORE)
 		@JoinColumn(name = "CAR_ID_1", referencedColumnName = "CAR_ID_1", insertable = false, updatable = false)
-		CarPart parts ;
+		CarPart optionalParts;
 	}
 
 	@Entity(name = "CarPart")

@@ -35,7 +35,19 @@ public class StandardPersistentAttributeMemberResolver extends AbstractPersisten
 		final LinkedHashMap<String,MemberDetails> results = new LinkedHashMap<>();
 
 		processAttributeLevelAccess(
-				results::put,
+				(attributeName, member) -> {
+					final var existing = results.put( attributeName, member );
+					if ( existing != null ) {
+						// a field and a property accessor of the one class,
+						// each explicitly made persistent with @Access
+						throw DuplicateAttributeValidator.duplicate(
+								"Class '" + classDetails.getName() + "'",
+								attributeName,
+								existing,
+								member
+						);
+					}
+				},
 				transientFieldChecker,
 				transientMethodChecker,
 				classDetails,

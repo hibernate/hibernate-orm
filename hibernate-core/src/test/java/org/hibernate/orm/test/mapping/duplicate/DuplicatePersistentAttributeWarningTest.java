@@ -8,6 +8,9 @@ import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.MappedSuperclass;
+import org.hibernate.AnnotationException;
+import org.hibernate.boot.pipeline.internal.source.MappingSources;
+import org.hibernate.orm.test.boot.MetadataBuildingTestHelper;
 import org.hibernate.internal.log.DeprecationLogger;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.DomainModelScope;
@@ -15,14 +18,18 @@ import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.Logger;
 import org.hibernate.testing.orm.junit.MessageKeyInspection;
 import org.hibernate.testing.orm.junit.MessageKeyWatcher;
+import org.hibernate.testing.orm.junit.ServiceRegistry;
+import org.hibernate.testing.orm.junit.ServiceRegistryScope;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
-/// Hibernate 9.0 rejects two persistent attributes with the same name in one
-/// inheritance hierarchy. Until then such mappings keep working, with a warning.
+/// The 8.x duplicate-attribute warnings become bootstrap rejections in 9.0.
+/// Genuine overrides and other valid models remain warning-free.
 ///
 /// @author Steve Ebersole
+@ServiceRegistry
 @MessageKeyInspection(
 		messageKey = "HHH90000049",
 		logger = @Logger(loggerName = DeprecationLogger.CATEGORY)
@@ -31,42 +38,32 @@ public class DuplicatePersistentAttributeWarningTest {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21416")
-	@DomainModel(annotatedClasses = {FieldBase.class, FieldEntity.class})
-	void mappedSuperclassFieldRedeclared(MessageKeyWatcher watcher, DomainModelScope scope) {
-		scope.getDomainModel();
-		assertWarnedOnce( watcher, "'name'", FieldBase.class, FieldEntity.class );
+	void mappedSuperclassFieldRedeclared(ServiceRegistryScope scope) {
+		assertRejected( scope, "name", FieldBase.class, FieldEntity.class );
 	}
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21416")
-	@DomainModel(annotatedClasses = {FieldRoot.class, FieldSub.class})
-	void superEntityFieldRedeclared(MessageKeyWatcher watcher, DomainModelScope scope) {
-		scope.getDomainModel();
-		assertWarnedOnce( watcher, "'name'", FieldRoot.class, FieldSub.class );
+	void superEntityFieldRedeclared(ServiceRegistryScope scope) {
+		assertRejected( scope, "name", FieldRoot.class, FieldSub.class );
 	}
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21416")
-	@DomainModel(annotatedClasses = {FieldBase.class, MixedAccessEntity.class})
-	void fieldRedeclaredAsProperty(MessageKeyWatcher watcher, DomainModelScope scope) {
-		scope.getDomainModel();
-		assertWarnedOnce( watcher, "'name'", FieldBase.class, MixedAccessEntity.class );
+	void fieldRedeclaredAsProperty(ServiceRegistryScope scope) {
+		assertRejected( scope, "name", FieldBase.class, MixedAccessEntity.class );
 	}
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21416")
-	@DomainModel(annotatedClasses = {ValueBase.class, Value.class, ValueHolder.class})
-	void embeddableSuperclassFieldRedeclared(MessageKeyWatcher watcher, DomainModelScope scope) {
-		scope.getDomainModel();
-		assertWarnedOnce( watcher, "'amount'", ValueBase.class, Value.class );
+	void embeddableSuperclassFieldRedeclared(ServiceRegistryScope scope) {
+		assertRejected( scope, "amount", ValueBase.class, Value.class, ValueHolder.class );
 	}
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21416")
-	@DomainModel(annotatedClasses = {Shape.class, Circle.class, Square.class, ShapeHolder.class})
-	void siblingEmbeddableSubclasses(MessageKeyWatcher watcher, DomainModelScope scope) {
-		scope.getDomainModel();
-		assertWarnedOnce( watcher, "'size'", Circle.class, Square.class );
+	void siblingEmbeddableSubclasses(ServiceRegistryScope scope) {
+		assertRejected( scope, "size", Circle.class, Square.class, Shape.class, ShapeHolder.class );
 	}
 
 	@Test
@@ -101,13 +98,19 @@ public class DuplicatePersistentAttributeWarningTest {
 		assertThat( watcher.getTriggeredMessages() ).isEmpty();
 	}
 
-	private static void assertWarnedOnce(MessageKeyWatcher watcher, String attribute, Class<?>... declarers) {
-		assertThat( watcher.getTriggeredMessages() ).hasSize( 1 );
-		final String message = watcher.getFirstTriggeredMessage();
-		assertThat( message ).contains( attribute );
-		for ( var declarer : declarers ) {
-			assertThat( message ).contains( declarer.getName() + "." );
-		}
+	private static void assertRejected(
+			ServiceRegistryScope scope,
+			String attribute,
+			Class<?> first,
+			Class<?> second,
+			Class<?>... additionalTypes
+	) {
+		final var sources = new MappingSources().addManagedClasses( first, second ).addManagedClasses( additionalTypes );
+		final var exception = assertThrows(
+				AnnotationException.class,
+				() -> MetadataBuildingTestHelper.buildMetadata( scope.getRegistry(), sources )
+		);
+		assertThat( exception.getMessage() ).contains( attribute, first.getName(), second.getName() );
 	}
 
 	@MappedSuperclass

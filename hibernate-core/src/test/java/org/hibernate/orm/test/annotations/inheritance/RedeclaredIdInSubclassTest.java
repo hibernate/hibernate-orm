@@ -13,6 +13,8 @@ import jakarta.persistence.Inheritance;
 import jakarta.persistence.InheritanceType;
 import jakarta.persistence.MappedSuperclass;
 
+import java.util.Locale;
+
 import org.hibernate.AnnotationException;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
@@ -82,8 +84,11 @@ public class RedeclaredIdInSubclassTest {
 				.addManagedClass( subclass );
 		final var exception = assertThrows( AnnotationException.class, () -> MetadataBuildingHelper.buildMetadata( scope.getRegistry(), sources ) );
 		final String message = exception.getMessage();
-		assertTrue( message.contains( "Entity '" + subclass.getName() + "'" ), message );
-		assertTrue( message.contains( "'" + attribute + "' of '" + declaringClass.getName() + "'" ), message );
+		// an identifier redeclared under the name of the inherited one is first
+		// rejected as a duplicate persistent attribute (HHH-21416), one with
+		// another name as a redeclared identifier
+		assertTrue( message.contains( "'" + declaringClass.getName() ), message );
+		assertTrue( message.toLowerCase( Locale.ROOT ).contains( attribute.toLowerCase( Locale.ROOT ) ), message );
 	}
 
 	@Entity(name = "Item")

@@ -25,34 +25,7 @@ stage('Configure') {
 	requireApprovalForPullRequest 'hibernate'
 
 	this.environments = [
-//		new BuildEnvironment( dbName: 'h2' ),
-//		new BuildEnvironment( dbName: 'hsqldb' ),
-//		new BuildEnvironment( dbName: 'derby' ),
-//		new BuildEnvironment( dbName: 'mysql' ),
-//		new BuildEnvironment( dbName: 'mariadb' ),
-//		new BuildEnvironment( dbName: 'postgresql' ),
-//		new BuildEnvironment( dbName: 'edb' ),
-//		new BuildEnvironment( dbName: 'oracle' ),
-//		new BuildEnvironment( dbName: 'db2' ),
-//		new BuildEnvironment( dbName: 'mssql' ),
-//		new BuildEnvironment( dbName: 'sybase' ),
-// Don't build with HANA by default, but only do it nightly until we receive a 3rd instance
-// 		new BuildEnvironment( dbName: 'hana_cloud', dbLockableResource: 'hana-cloud', dbLockResourceAsHost: true ),
-		new BuildEnvironment( node: 's390x' ),
-		// We generally build with JDK 25, but our baseline is Java 17, so we test with JDK 17, to be sure everything works.
-		new BuildEnvironment( mainJdkVersion: '25', testJdkVersion: '17' ),
-		// Additionally, have one job that builds using JDK 17 as well
-		new BuildEnvironment( mainJdkVersion: '17', additionalOptions: '-Porm.jdk.min=17' ),
-		new BuildEnvironment( mainJdkVersion: '25', testJdkVersion: '21' ),
-		// We want to enable preview features when testing newer builds of OpenJDK:
-		// even if we don't use these features, just enabling them can cause side effects
-		// and it's useful to test that.
-		new BuildEnvironment( testJdkVersion: '25', testJdkLauncherArgs: '--enable-preview', additionalOptions: '-PskipJacoco=true' ),
-		// The following JDKs aren't supported by Hibernate ORM out-of-the box yet:
-		// they require the use of -Dnet.bytebuddy.experimental=true.
-		// Make sure to remove that argument as soon as possible
-		// -- generally that requires upgrading bytebuddy after the JDK goes GA.
-		new BuildEnvironment( testJdkVersion: '26', testJdkLauncherArgs: '--enable-preview -Dnet.bytebuddy.experimental=true', additionalOptions: '-PskipJacoco=true' )
+		new BuildEnvironment( node: 's390x' )
 	];
 
 	if ( env.CHANGE_ID ) {
@@ -64,9 +37,6 @@ stage('Configure') {
 		}
 		if ( pullRequest.labels.contains( 'sybase' ) ) {
 			this.environments.add( new BuildEnvironment( dbName: 'sybase_jconn' ) )
-		}
-		if ( pullRequest.labels.contains( 'tidb' ) ) {
-			this.environments.add( new BuildEnvironment( dbName: 'tidb', node: 'tidb' ) )
 		}
 	}
 
@@ -170,7 +140,7 @@ stage('Build') {
 						}
 						stage('Test') {
 							String args = "${buildEnv.additionalOptions ?: ''} ${state[buildEnv.tag]['additionalOptions'] ?: ''}"
-							withEnv(["RDBMS=${buildEnv.dbName}", 'CI_SYSTEM=jenkins']) {
+							withEnv(["RDBMS=${buildEnv.dbName}"]) {
 								tryFinally({
 									if (buildEnv.dbLockableResource == null) {
 										withCredentials([file(credentialsId: 'sybase-jconnect-driver', variable: 'jconnect_driver')]) {

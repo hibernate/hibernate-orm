@@ -9,6 +9,7 @@ import jakarta.persistence.IdClass;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import jakarta.persistence.Timeout;
 import jakarta.persistence.Version;
 import org.hibernate.Batch;
 import org.hibernate.BatchResult;
@@ -827,6 +828,128 @@ public class StatementBatchTests {
 						new Batch.Size( 2 ),
 						Batch.Flush.EVERY_CHUNK,
 						Batch.Flush.FIRST_CHUNK
+				)
+		) );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21393")
+	void chunkTimeout(SessionFactoryScope scope) {
+		assertThrows( IllegalArgumentException.class, () -> new Batch.ChunkTimeout( null ) );
+		scope.inTransaction( session -> {
+			assertThrows(
+					IllegalArgumentException.class,
+					() -> session.createBatch(
+							INSERT_ITEM,
+							new Batch.Size( 2 ),
+							new Batch.ChunkTimeout( Timeout.seconds( 30 ) ),
+							new Batch.ChunkTimeout( Timeout.seconds( 60 ) )
+					)
+			);
+			final var batch = session.createBatch(
+					INSERT_ITEM,
+					new Batch.Size( 2 ),
+					new Batch.ChunkTimeout( Timeout.seconds( 30 ) )
+			);
+			for ( int i = 1; i <= 3; i++ ) {
+				final int id = i;
+				batch.add( row -> bindItem( row, id, "item" + id, id ) );
+			}
+			assertResult( batch.execute(), 3, 3 );
+		} );
+		scope.inTransaction( session -> assertEquals( 3L, count( session ) ) );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21393")
+	void chunkObserver(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			for ( int i = 1; i <= 3; i++ ) {
+				session.persist( new Item( i, "item" + i, i ) );
+			}
+		} );
+		scope.inTransaction( session -> {
+			final int[] ids = {1, 2, 99, 3, 98};
+			final int[] expected = {1, 1, 0, 1, 0};
+			final List<Long> firstRows = new ArrayList<>();
+			final List<Integer> rowCounts = new ArrayList<>();
+			final var observed = new AtomicReference<Batch.Chunk>();
+			final var batch = session.createBatch(
+					UPDATE_QUANTITY,
+					new Batch.Size( 2 ),
+					new Batch.ChunkObserver( chunk -> {
+						observed.set( chunk );
+						firstRows.add( chunk.getFirstRow() );
+						rowCounts.add( chunk.getRowCount() );
+						for ( int i = 0; i < chunk.getRowCount(); i++ ) {
+							final int row = (int) chunk.getFirstRow() + i;
+							// empty when the JDBC driver does not report a count for the row
+							chunk.getRowsAffected( i )
+									.ifPresent( affected -> assertEquals( expected[row], affected ) );
+						}
+						assertThrows( IndexOutOfBoundsException.class, () -> chunk.getRowsAffected( -1 ) );
+						assertThrows(
+								IndexOutOfBoundsException.class,
+								() -> chunk.getRowsAffected( chunk.getRowCount() )
+						);
+					} )
+			);
+			for ( int i = 0; i < ids.length; i++ ) {
+				final int id = ids[i];
+				batch.add( row -> row.setParameter( "id", id ).setParameter( "quantity", 100 ) );
+				// a chunk is observed as soon as it is sent
+				assertEquals( ( i + 1 ) / 2, firstRows.size() );
+			}
+			assertResult( batch.execute(), 5, 3 );
+			assertEquals( List.of( 0L, 2L, 4L ), firstRows );
+			assertEquals( List.of( 2, 2, 1 ), rowCounts );
+			// a chunk is not usable once it has been observed
+			assertThrows( IllegalStateException.class, () -> observed.get().getRowCount() );
+			assertThrows( IllegalStateException.class, () -> observed.get().getRowsAffected( 0 ) );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21393")
+	void chunkObserverFailure(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var chunks = new ArrayList<Long>();
+			final var batch = session.createBatch(
+					INSERT_ITEM,
+					new Batch.Size( 2 ),
+					new Batch.ChunkObserver( chunk -> {
+						chunks.add( chunk.getFirstRow() );
+						if ( chunk.getFirstRow() == 0 ) {
+							throw new UnsupportedOperationException( "observer" );
+						}
+					} )
+			);
+			batch.add( row -> bindItem( row, 1, "one", 1 ) );
+			assertThrows(
+					UnsupportedOperationException.class,
+					() -> batch.add( row -> bindItem( row, 2, "two", 2 ) )
+			);
+			// the chunk was sent, and the batch is still usable
+			batch.add( row -> bindItem( row, 3, "three", 3 ) );
+			assertResult( batch.execute(), 3, 3 );
+			assertEquals( List.of( 0L, 2L ), chunks );
+		} );
+		scope.inTransaction( session -> assertEquals( 3L, count( session ) ) );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21393")
+	void chunkObserverOption(SessionFactoryScope scope) {
+		assertThrows( IllegalArgumentException.class, () -> new Batch.ChunkObserver( null ) );
+		scope.inTransaction( session -> assertThrows(
+				IllegalArgumentException.class,
+				() -> session.createBatch(
+						INSERT_ITEM,
+						new Batch.Size( 2 ),
+						new Batch.ChunkObserver( chunk -> {
+						} ),
+						new Batch.ChunkObserver( chunk -> {
+						} )
 				)
 		) );
 	}

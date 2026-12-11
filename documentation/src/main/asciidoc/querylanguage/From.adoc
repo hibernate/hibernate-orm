@@ -339,13 +339,6 @@ from Book as book
 where author.name = :name
 ----
 
-Select expressions must not reference elements of a fetched collection, including inside functions, constructor expressions, or subqueries.
-An ordinary join must not depend on a fetch join through its join path or its `on` condition.
-This applies to outer joins as well as inner joins, and to dependencies on fetched to-one associations as well as collections.
-Use a separate ordinary join when projecting collection elements or declaring further ordinary joins.
-An alias on a collection fetch may still be used to order the results or to specify a nested left fetch join.
-Session filters remain supported for intentionally filtering collection contents.
-
 // [IMPORTANT]
 // ====
 // Fetch joins should usually be avoided in limited or paged queries.

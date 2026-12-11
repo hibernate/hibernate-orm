@@ -15,8 +15,10 @@ import org.hibernate.Hibernate;
 import org.hibernate.ScrollMode;
 import org.hibernate.query.SelectionQuery;
 
+import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.Jira;
+import org.hibernate.testing.orm.junit.RequiresDialectFeature;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.junit.jupiter.api.AfterAll;
@@ -290,6 +292,58 @@ class CollectionFetchSelectedElementPaginationTest {
 				+ " where element(o.tags).id > 0 order by o.id";
 		assertResults( scope, hql, query -> query, "1/0/2", "2/0/1" );
 		assertResults( scope, hql, query -> query.setFirstResult( 1 ).setMaxResults( 1 ), "2/0/1" );
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "tags", "items" })
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21407")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsUnion.class)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsUnionInSubquery.class)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsRowNumbering.class)
+	void unionAllOfImplicitElement(String collection, SessionFactoryScope scope) {
+		// each row of the implicit join is a result of its operand
+		final var hql = "(select o from Owner o join fetch o.items where element(o." + collection + ").id > 0"
+				+ " union all select o from Owner o join fetch o.items where o.id = 2) order by 1";
+		assertOwners( scope, hql, query -> query, 1, 1, 2, 2 );
+		assertOwners( scope, hql, query -> query.setFirstResult( 1 ).setMaxResults( 2 ), 1, 2 );
+		assertOwners( scope, hql, query -> query.setFirstResult( 3 ), 2 );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21407")
+	@RequiresDialectFeature(feature = UnionCollectionFetchPaginationTest.SupportsIntersectAll.class)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsUnionInSubquery.class)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsRowNumbering.class)
+	void intersectAllOfImplicitElement(SessionFactoryScope scope) {
+		// each operand returns the first owner twice, and so does their intersection
+		final var operand = "select o from Owner o join fetch o.items where element(o.tags).id > 0";
+		final var hql = "(" + operand + " intersect all " + operand + ") order by 1";
+		assertOwners( scope, hql, query -> query, 1, 1, 2 );
+		assertOwners( scope, hql, query -> query.setFirstResult( 1 ).setMaxResults( 2 ), 1, 2 );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21407")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsExceptAll.class)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsUnionInSubquery.class)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsRowNumbering.class)
+	void exceptAllOfImplicitElement(SessionFactoryScope scope) {
+		// the first operand returns the first owner twice, and the second never returns it
+		final var hql = "(select o from Owner o join fetch o.items where element(o.tags).id > 0"
+				+ " except all select o from Owner o join fetch o.items where o.id = 2) order by 1";
+		assertOwners( scope, hql, query -> query, 1, 1 );
+		assertOwners( scope, hql, query -> query.setFirstResult( 1 ), 1 );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21407")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsUnion.class)
+	void unionOfImplicitElement(SessionFactoryScope scope) {
+		// a union removes the results which repeat an owner
+		final var hql = "(select o from Owner o join fetch o.items where element(o.tags).id > 0"
+				+ " union select o from Owner o join fetch o.items where o.id = 2) order by 1";
+		assertOwners( scope, hql, query -> query, 1, 2 );
+		assertOwners( scope, hql, query -> query.setFirstResult( 1 ).setMaxResults( 1 ), 2 );
 	}
 
 	private static void assertCount(SessionFactoryScope scope, String hql, long count) {

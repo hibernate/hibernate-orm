@@ -109,6 +109,7 @@ class CollectionFetchScrollValidationTest {
 				for ( long childId = id; childId <= 6; childId += 2 ) {
 					var child = new Child();
 					child.id = childId;
+					child.name = "child-" + childId;
 					child.owner = owner;
 					var detail = new ChildDetail();
 					detail.id = childId;
@@ -342,6 +343,64 @@ class CollectionFetchScrollValidationTest {
 	}
 
 	@Test
+	@RequiresDialect(MariaDBDialect.class)
+	@Jira("https://hibernate.atlassian.net/browse/HHH-16588")
+	void distinctOrderedBySelectedEntity(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			var query = session.createSelectionQuery(
+					"select distinct o from Owner o join o.children j join fetch o.children order by lower(o.code) desc",
+					Owner.class
+			);
+			assertIncremental( query );
+			try ( var stream = query.getResultStream() ) {
+				assertThat( stream.toList() ).extracting( owner -> owner.id ).containsExactly( 2L, 1L );
+			}
+		} );
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {
+			"from Owner o join o.children j join fetch o.children order by lower(j.name)",
+			"from Child j join j.owner o join fetch o.children order by lower(j.name)"
+	})
+	// MariaDB permits ordering by a value outside the distinct select list.
+	@RequiresDialect(MariaDBDialect.class)
+	@Jira("https://hibernate.atlassian.net/browse/HHH-16588")
+	void distinctOrderedByAnotherEntity(String from, SessionFactoryScope scope) {
+		assertDistinctOwners( "select distinct o " + from, scope );
+	}
+
+	@Test
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsWindowFunctions.class)
+	@Jira("https://hibernate.atlassian.net/browse/HHH-16588")
+	void distinctOrderedByRowNumber(SessionFactoryScope scope) {
+		assertDistinctOwners(
+				"select distinct o from Owner o join o.children j join fetch o.children order by row_number() over(order by j.id)",
+				scope
+		);
+	}
+
+	private static void assertDistinctOwners(String hql, SessionFactoryScope scope) {
+		for ( boolean paginated : new boolean[] { false, true } ) {
+			scope.inTransaction( session -> {
+				var query = session.createSelectionQuery( hql, Owner.class );
+				if ( paginated ) {
+					query.setMaxResults( 3 );
+				}
+				try ( var stream = query.getResultStream() ) {
+					var owners = stream.toList();
+					assertThat( owners ).extracting( owner -> owner.id ).containsExactlyInAnyOrder( 1L, 2L );
+					owners.forEach( CollectionFetchScrollValidationTest::assertChildren );
+					assertThat( owners ).containsExactlyElementsOf( query.getResultList() );
+				}
+				try ( var rows = query.scroll( ScrollMode.FORWARD_ONLY ) ) {
+					assertThat( rows ).isInstanceOf( ListScrollableResults.class );
+				}
+			} );
+		}
+	}
+
+	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-16588")
 	void collectionOrderWithOrdinaryJoin(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
@@ -375,6 +434,23 @@ class CollectionFetchScrollValidationTest {
 			assertIncremental( query );
 			try ( var stream = query.getResultStream() ) {
 				assertThat( stream.toList() ).hasSize( 2 ).allSatisfy( CollectionFetchScrollValidationTest::assertChildren );
+			}
+			assertThat( query.getResultList() ).hasSize( 2 );
+		} );
+	}
+
+	@Test
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsUnion.class)
+	@Jira("https://hibernate.atlassian.net/browse/HHH-16588")
+	void unionOfUnionAll(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			var hql = "(" + FETCH + " where o.id = 1 union all " + FETCH + " where o.id = 1 union " + FETCH + ")";
+			var query = session.createSelectionQuery( hql, Owner.class );
+			assertIncremental( query );
+			try ( var stream = query.getResultStream() ) {
+				var owners = stream.toList();
+				assertThat( owners ).extracting( owner -> owner.id ).containsExactlyInAnyOrder( 1L, 2L );
+				owners.forEach( CollectionFetchScrollValidationTest::assertChildren );
 			}
 			assertThat( query.getResultList() ).hasSize( 2 );
 		} );
@@ -1001,6 +1077,7 @@ class CollectionFetchScrollValidationTest {
 	@Entity(name = "Child")
 	static class Child {
 		@Id @Column(name = "child_id") Long id;
+		@Column(name = "child_name") String name;
 		@ManyToOne Owner owner;
 		@ManyToOne(fetch = LAZY) ChildDetail detail;
 	}

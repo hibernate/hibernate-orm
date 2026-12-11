@@ -102,6 +102,7 @@ public class SetOperationSupportTests {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21378")
+	@Jira("https://hibernate.atlassian.net/browse/HHH-16588")
 	void maintainedProfilesMatchTheAuditedGrammarMatrix() {
 		assertProfile( new Dialect( DatabaseVersion.make( 1 ) ) {
 		}.getSetOperationSupport(), SetOperator.values() );
@@ -151,7 +152,7 @@ public class SetOperationSupportTests {
 		// Hibernate retains its established ASE INTERSECT and UNION-subquery restrictions.
 		final SybaseASEDialect sybase = new SybaseASEDialect();
 		assertProfile( sybase.getSetOperationSupport(), UNION, UNION_ALL );
-		assertCapabilities( sybase.getSetOperationSupport(), DUPLICATE_SELECT_ITEMS, SIMPLE_QUERY_GROUPING );
+		assertCapabilities( sybase.getSetOperationSupport(), DUPLICATE_SELECT_ITEMS );
 	}
 
 	@Test

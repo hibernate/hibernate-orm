@@ -722,6 +722,9 @@ public class SybaseASEDialect extends SybaseDialect implements CurrentTemporalSu
 				.operator( SetOperator.EXCEPT, getVersion().isSameOrAfter( 16, 0, 3 ) )
 				.operator( SetOperator.EXCEPT_ALL, false )
 				.capability( SetOperationSupport.Capability.UNION_IN_SUBQUERY, false )
+				// In a derived table, ASE parses a parenthesized first operand
+				// as another derived table which requires a correlation name.
+				.capability( SetOperationSupport.Capability.SIMPLE_QUERY_GROUPING, false )
 				.build();
 	}
 

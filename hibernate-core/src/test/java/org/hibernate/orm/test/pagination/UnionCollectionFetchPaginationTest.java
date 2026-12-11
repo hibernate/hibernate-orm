@@ -361,6 +361,16 @@ public class UnionCollectionFetchPaginationTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21372")
+	void rejectsNestedInnerJoinFetchWithMultipleRoots(SessionFactoryScope scope) {
+		var hql = NESTED_INNER_AND_LEFT.replace( "from Author a", "from Author x, Author a" );
+		scope.inSession( session -> assertThatThrownBy( () ->
+				session.createSelectionQuery( hql, Author.class ) )
+				.isInstanceOf( SemanticException.class )
+				.hasMessageContaining( "incomplete collection" ) );
+	}
+
+	@Test
 	@RequiresDialectFeature(feature = SupportsIntersect.class)
 	@SkipForDialect(dialectClass = MariaDBDialect.class,
 			reason = "MariaDB reports a duplicate column name for a nested set operation"

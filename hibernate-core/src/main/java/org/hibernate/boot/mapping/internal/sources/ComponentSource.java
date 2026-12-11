@@ -1,5 +1,7 @@
 package org.hibernate.boot.mapping.internal.sources;
 
+import org.hibernate.boot.mapping.internal.categorize.DuplicateAttributeValidator;
+import java.util.HashMap;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -27,6 +29,8 @@ import org.hibernate.models.spi.TypeVariableScope;
 import org.hibernate.usertype.internal.AbstractTimeZoneStorageCompositeUserType;
 import org.hibernate.usertype.internal.OffsetTimeCompositeUserType;
 
+import jakarta.persistence.MappedSuperclass;
+import jakarta.persistence.Embeddable;
 import jakarta.persistence.Access;
 import jakarta.persistence.AccessType;
 import jakarta.persistence.AssociationOverride;
@@ -425,10 +429,14 @@ public record ComponentSource(
 
 	public List<ComponentMember> subclassMembers(BindingContext bindingContext) {
 		final List<ComponentMember> members = new ArrayList<>();
+		final Map<String, MemberDetails> declared = new HashMap<>();
+		for ( ComponentMember member : members() ) {
+			declared.put( member.attributeName(), member.member() );
+		}
 		bindingContext.getCategorizedDomainModel().forEachEmbeddable( (name, embeddableType) -> {
 			final ClassDetails embeddableClass = embeddableType.getClassDetails();
 			if ( isSubtypeOf( embeddableClass, memberSourceType ) ) {
-				collectLocalMembers( embeddableClass, embeddableClass, members );
+				collectLocalMembers( embeddableClass, embeddableClass, members, declared );
 			}
 		} );
 		return members;
@@ -520,9 +528,26 @@ public record ComponentSource(
 	private void collectLocalMembers(
 			ClassDetails componentClass,
 			TypeVariableScope localTypeVariableScope,
-			List<ComponentMember> members) {
+			List<ComponentMember> members,
+			Map<String, MemberDetails> declared) {
 		for ( MemberDetails localMember : resolveLocalMembers( componentClass ) ) {
 			final String attributeName = localMember.resolveAttributeName();
+			// every subtype is stored in the one embedded value, so an
+			// attribute name may be declared just once across all of them
+			final MemberDetails existing = declared.putIfAbsent( attributeName, localMember );
+			if ( existing != null ) {
+				if ( !DuplicateAttributeValidator.overrides( localMember, existing ) ) {
+					throw DuplicateAttributeValidator.duplicate(
+							"Embeddable '" + memberSourceType.getName() + "'",
+							attributeName,
+							existing,
+							localMember
+					);
+				}
+				// the same attribute, whose mapping is inherited
+				DuplicateAttributeValidator.checkOverridingAccessor( localMember, existing );
+				continue;
+			}
 			final String path = pathPrefix + attributeName;
 			final String fullPath = namingPathPrefix + attributeName;
 			members.add( new ComponentMember(
@@ -563,6 +588,20 @@ public record ComponentSource(
 			ClassDetails declaringType,
 			Map<String, ComponentMember> members) {
 		final String attributeName = localMember.resolveAttributeName();
+		final ComponentMember inherited = members.get( attributeName );
+		if ( inherited != null ) {
+			if ( !DuplicateAttributeValidator.overrides( localMember, inherited.member() ) ) {
+				throw DuplicateAttributeValidator.duplicate(
+						"Embeddable '" + memberSourceType.getName() + "'",
+						attributeName,
+						inherited.member(),
+						localMember
+				);
+			}
+			// the same attribute, whose mapping is inherited
+			DuplicateAttributeValidator.checkOverridingAccessor( localMember, inherited.member() );
+			return;
+		}
 		final TypeDetails memberType = localMember.resolveRelativeType( localTypeVariableScope );
 		final String path = pathPrefix + attributeName;
 		final String fullPath = namingPathPrefix + attributeName;
@@ -606,9 +645,20 @@ public record ComponentSource(
 		return access == null ? defaultAccessType : access.value();
 	}
 
-	private static boolean isPersistentComponentSuperType(ClassDetails superClass) {
-		return superClass != null
-			&& superClass != ClassDetails.OBJECT_CLASS_DETAILS;
+	/// An embeddable inherits persistent state only from its managed supertypes:
+	/// state of a superclass which is neither a mapped superclass nor an
+	/// embeddable is not persistent. A class which is not itself an embeddable,
+	/// such as an id class, is not a managed type, and its whole class hierarchy
+	/// contributes.
+	private boolean isPersistentComponentSuperType(ClassDetails superClass) {
+		if ( superClass == null
+				|| superClass == ClassDetails.OBJECT_CLASS_DETAILS
+				|| superClass.getName().equals( Record.class.getName() ) ) {
+			return false;
+		}
+		return !memberSourceType.hasDirectAnnotationUsage( Embeddable.class )
+			|| superClass.hasDirectAnnotationUsage( MappedSuperclass.class )
+			|| superClass.hasDirectAnnotationUsage( Embeddable.class );
 	}
 
 	private static AccessType fallbackAccessType(MemberDetails member) {

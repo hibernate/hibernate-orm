@@ -7,6 +7,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import jakarta.persistence.Embeddable;
+import jakarta.persistence.MappedSuperclass;
 import jakarta.persistence.Access;
 import jakarta.persistence.AccessType;
 
@@ -75,7 +77,7 @@ public final class EmbeddableTypeMetadataImpl implements EmbeddableTypeMetadata 
 			final AccessType accessType =
 					explicitAccessType == null ? inheritedAccessType : explicitAccessType;
 			final Map<String, PersistentMember> members = new LinkedHashMap<>();
-			collectPersistentMembers( classDetails, accessType, context, members );
+			collectPersistentMembers( classDetails, classDetails, accessType, context, members );
 			final List<AttributeMetadataImplementor> attributes = new ArrayList<>( members.size() );
 			for ( PersistentMember persistentMember : members.values() ) {
 				final MemberDetails member = persistentMember.member();
@@ -113,13 +115,14 @@ public final class EmbeddableTypeMetadataImpl implements EmbeddableTypeMetadata 
 	}
 
 	private static void collectPersistentMembers(
+			ClassDetails embeddableType,
 			ClassDetails currentType,
 			AccessType inheritedAccessType,
 			CategorizationContext context,
 			Map<String, PersistentMember> members) {
 		final ClassDetails superClass = currentType.getSuperClass();
-		if ( superClass != null && superClass != ClassDetails.OBJECT_CLASS_DETAILS ) {
-			collectPersistentMembers( superClass, inheritedAccessType, context, members );
+		if ( isManagedSuperType( superClass ) ) {
+			collectPersistentMembers( embeddableType, superClass, inheritedAccessType, context, members );
 		}
 
 		final Access access = currentType.getDirectAnnotationUsage( Access.class );
@@ -127,11 +130,34 @@ public final class EmbeddableTypeMetadataImpl implements EmbeddableTypeMetadata 
 		for ( MemberDetails member : context.getPersistentAttributeMemberResolver()
 				.resolveAttributesMembers( currentType, accessType, ignored -> {
 				}, context ) ) {
-			members.put(
-					member.resolveAttributeName(),
-					new PersistentMember( member, accessType )
-			);
+			final String attributeName = member.resolveAttributeName();
+			final PersistentMember inherited = members.get( attributeName );
+			if ( inherited == null ) {
+				members.put( attributeName, new PersistentMember( member, accessType ) );
+			}
+			else if ( DuplicateAttributeValidator.overrides( member, inherited.member() ) ) {
+				// the same attribute, whose mapping is inherited
+				DuplicateAttributeValidator.checkOverridingAccessor( member, inherited.member() );
+			}
+			else {
+				throw DuplicateAttributeValidator.duplicate(
+						"Embeddable '" + embeddableType.getName() + "'",
+						attributeName,
+						inherited.member(),
+						member
+				);
+			}
 		}
+	}
+
+	/// An embeddable inherits persistent state only from its managed supertypes.
+	/// The walk stops at the first superclass which is neither a mapped
+	/// superclass nor an embeddable: state of such a class is not persistent.
+	static boolean isManagedSuperType(ClassDetails superClass) {
+		return superClass != null
+			&& superClass != ClassDetails.OBJECT_CLASS_DETAILS
+			&& ( superClass.hasDirectAnnotationUsage( MappedSuperclass.class )
+					|| superClass.hasDirectAnnotationUsage( Embeddable.class ) );
 	}
 
 	private record PersistentMember(MemberDetails member, AccessType accessType) {

@@ -1,5 +1,6 @@
 package org.hibernate.bytecode.enhance.internal.bytebuddy;
 
+import org.hibernate.bytecode.enhance.spi.PersistentFieldAccessorNames;
 import java.util.Collection;
 import java.util.Objects;
 
@@ -22,7 +23,6 @@ import net.bytebuddy.jar.asm.Opcodes;
 import net.bytebuddy.jar.asm.Type;
 
 import static net.bytebuddy.ClassFileVersion.JAVA_V6;
-import static org.hibernate.bytecode.enhance.spi.EnhancerConstants.PERSISTENT_FIELD_READER_PREFIX;
 import static org.hibernate.bytecode.enhance.spi.EnhancerConstants.TRACKER_CHANGER_NAME;
 
 final class InlineDirtyCheckingHandler implements Implementation, ByteCodeAppender {
@@ -133,7 +133,7 @@ final class InlineDirtyCheckingHandler implements Implementation, ByteCodeAppend
 			methodVisitor.visitMethodInsn(
 					Opcodes.INVOKEVIRTUAL,
 					declaringTypeErasure.getInternalName(),
-					PERSISTENT_FIELD_READER_PREFIX + persistentField.getName(),
+					PersistentFieldAccessorNames.readerName( declaringTypeErasure.getName(), persistentField.getName() ),
 					Type.getMethodDescriptor( Type.getType( persistentField.getDescriptor() ) ),
 					false
 			);

@@ -1,0 +1,468 @@
+= Hidden-field policy investigation ledger
+:toc: left
+
+== Metadata
+
+Date:: 2026-12-10
+Issue:: https://hibernate.atlassian.net/browse/HHH-21416[HHH-21416]
+Status:: Specification approved 2026-12-11; implementation in progress.
+Direction approval:: Accepted by Steve on 2026-12-11; see the proposal's Direction decisions section.
+Specification approval:: Approved by Steve on 2026-12-11 (specification at `595795aeaae`).
+Implementation approval:: Given by the specification approval.
+Related issues:: HHH-15874, HHH-18047, HHH-20979.
+Branch:: `hidden-field-policy-90`, based on `wip/9.0` (`9587bbe69c2`). The `main`-based `hidden-field-policy` branch and its pull request #14362 were retired on 2026-12-11 after its commits were cherry-picked here.
+
+== Scope and decisions
+
+Investigate hidden-field behavior, the specific `wip/9.0` changes, both PRs,
+and Jakarta Persistence requirements. Prepare a proposal; stop before a
+working specification or implementation. No comments posted to GitHub/Jira.
+
+Accepted direction, as recorded in the proposal: reject duplicate persistent
+attributes, preserve exact field declarations for valid mappings, and permit
+genuine property overriding. Keep final-field support and generic
+specialization separate from duplicate-field acceptance.
+
+== Revision inventory
+
+* Initial checkout: `nested-aggregate-binding`,
+  `3adfffa5900` (local source reconnaissance only).
+* Local `main`: `2a8e61e7408de30c7667080d93abfd6ad99dcaed`.
+* Upstream `main` verified through GitHub API:
+  `048f5ae02b13586de7988fe4f1047b415165223d`.
+  Retrieved and inspected the relevant current main files separately from
+  the older local branch; no assumption that the local branch was current.
+* Local and upstream `wip/9.0`:
+  `9587bbe69c29f177e3f4647af5f078f9f4a73461`;
+  upstream head verified through GitHub API.
+* PR 13653 head: `aaf00f01485edf9052ba6cf3173ace43b9d3df5d`;
+  base snapshot: `d4e91495bb0b3a60fc329bb058941c41874a8fa6`.
+* PR 13722 head: `e67572c726e0001b7a0bccdafa9ffe4270e79902`;
+  base snapshot: `4cabe417c868b343fa458a6e42b1da7a4813ec52`.
+* Jakarta Persistence 3.2 published HTML; entity/access/inheritance sections.
+* Jakarta Persistence `4.0.0-M8`, matching `wip/9.0` dependency;
+  tag object `9ccebe2e8a3972d9f2ffc95a3bbe37674f020cbd`.
+  Inspected `ch02-entities.adoc` and `ch05-metamodel-api.adoc`.
+* Persistence repository `master` at retrieval:
+  `96ebe4eceb249aec8703390746525479eee3b923`;
+  used only as a cross-check; M8 is the proposal's draft baseline.
+
+== Retrieved external evidence
+
+GitHub API retrieved PR metadata, changed-file patches, all issue-comment
+pages, review comments, and reviews for both PRs. PR 13653 had four issue
+comments, no inline review comments, and no reviews; PR 13722 had two issue
+comments, no inline review comments, and no reviews. Steve's substantive
+comment on PR 13653 questions accepting redeclaration support. The remaining
+PR comments were automated notices.
+
+Atlassian MCP retrieved every available issue field and all comment pages:
+
+* HHH-15874: 22 comments, pages starting at 0 and 20.
+* HHH-18047: 2 comments.
+* HHH-20979: 1 comment.
+* Relevant linked duplicates HHH-16735: 3 comments;
+  HHH-17365: 1 comment. Both reinforce the field-access/property-access
+  distinction across JOINED and TABLE_PER_CLASS examples.
+
+HHH-20979 attachment `57260`, `ORMUnitTestCase.java`, was downloaded through
+the MCP-issued attachment URL and inspected. It matches the no-redeclaration
+generic-specialization case in the issue/PR. Screenshots on HHH-15874 and
+HHH-17365 were not downloaded: their relevant field-state observations are
+spelled out in the issue bodies/comments and PR models; no conclusion here
+depends on interpreting screenshot-only evidence.
+
+== Inspected code and tests
+
+Current upstream main:
+
+* `PropertyBinder`: collection-time duplicate skipping and
+  `alreadyProcessedBySuper()`.
+* `ReflectHelper`: concrete-first name-based `locateField()`.
+* `EntityRepresentationStrategyPojoStandard`: concrete-class
+  `makePropertyAccess()`.
+* `AbstractEntityPersister`: inherited special mappings and attribute lists.
+* `PersistentAttributeTransformer`: field resolution and helper invocation.
+* `FieldReaderAppender`: final-field interception guard.
+
+`wip/9.0`:
+
+* `IdentifiableTypeBinder.bindDeclaredAttributes()` and
+  `overridesSuperAttribute()` (lines 232-253 and 621-635 at the pinned revision).
+* `EntityTypeBinder.addGenericProperties()` and specialization helpers.
+* `AbstractManagedTypeMetadata.findAttribute()` (local-list lookup).
+* `StandardPersistentAttributeMemberResolver` (eligibility and access selection).
+* `Property` and `EntityRepresentationStrategyPojoStandard` access construction.
+* `PersistentAttributeTransformer` and `FieldAccessEnhancer`.
+* `ClientEnhancementTests.resolvesShadowedFieldsByDescriptor()`.
+* Existing `OverriddenFieldTest`, including mapped-superclass and entity fields.
+
+PR patches inspected for runtime field replacement, generic deduplication,
+final lazy readers/raw writers, migration notes, and relevant test scenarios.
+This was policy analysis, not an exhaustive line-by-line review of every
+assertion in the large PR 13653 test additions.
+
+== Findings and uncertainty
+
+Established from source: duplicate suppression is not the same as hierarchy
+validation or exact runtime member binding. M8 explicitly distinguishes fields
+from property overrides. The generic-specialization reproducer has no child
+field. Existing mapped-superclass test coverage expects child-field behavior.
+
+Unverified at runtime: exact combinations producing helper-method dispatch
+collisions, actual behavior of each access mode across each inheritance
+strategy, and behavior of the proposed final-field patch on supported JVMs.
+Do not represent these as executed failures or successful fixes.
+
+== Proposal revisions
+
+* 2026-12-10: Revised at Steve's request for consistency with the M8
+  governing sentence ("must not have two persistent attributes--declared or
+  inherited--with the same name"). Added the governing rule and the draft's
+  distinctness tests to the recommended direction; listed the choices which
+  are Hibernate policy beyond the draft; split the mixed-access table row and
+  added same-class and backing-field rows; defined genuine property override;
+  separated embeddable inheritance; added acceptance questions 5-7. No change
+  to the recommended direction itself. Direction remains unapproved.
+
+* 2026-12-10: Revised to address review findings.
+** PR 13653 re-inspected at head `b8848392c29d57e799659166080faab9ef5bca91`
+   (base `048f5ae02b13586de7988fe4f1047b415165223d`, two commits, reported
+   conflicting). Patch compared line-by-line with the earlier
+   `aaf00f01485` patch: production changes identical; added Kotlin
+   `OverriddenPropertyFieldAccessTest`; migration note reworded. This
+   supersedes the earlier head in the revision inventory.
+** HHH-15505: fix commit `e8d089a993a` (first tag 6.1.4) and
+   `OverriddenFieldTest` inspected in local history. The Jira issue was not
+   read at that point; resolved in the next entry.
+** Enhancer: `collectPersistentFields()` and
+   `collectInheritPersistentFields()` on local `main` inspected; inherited
+   fields are gathered from mapped superclasses only.
+** `main` version confirmed as `8.1.0-SNAPSHOT` from `gradle/version.properties`.
+** Added to the proposal: enforcement points, annotation scope for overriding
+   properties, Kotlin shapes, disposition by branch, property-side table
+   rows, acceptance questions 8-9. Kotlin annotation-target statements and
+   `hibernate-processor` behavior are unverified.
+
+* 2026-12-10: HHH-15505 read through Atlassian MCP (claude.ai connector):
+  all fields, full view. Bug, Fixed, Closed; fix versions 5.6.12, 6.1.4,
+  6.2.0.CR1; component bytecode-enhancement; 0 comments, 0 issue links,
+  0 attachments. Origin quarkusio/quarkus#27893 and fix PR #5279 (approved
+  without discussion) read through GitHub. Finding: a narrow fix aligning
+  enhancement with non-enhanced behavior; no recorded decision that
+  redeclaration is supported. Proposal paragraph rewritten accordingly.
+
+* 2026-12-10: Revised for four external review findings, each verified
+  against source first, and for two points of direction from Steve.
+** Finding 1 (enhancement eligibility): confirmed.
+   `DefaultEnhancementModel.isPersistentField()` is
+   `!field.hasAnnotation( Transient.class )` on local `main` and on `wip/9.0`
+   `9587bbe69c2`. Withdrawn: the recommendation that enhancement fail on
+   same-name eligible fields, and the claim that rejecting duplicates removes
+   helper-dispatch concerns. Replaced by: bootstrap rejects; enhancement
+   eligibility is not attribute identity; declaration-specific helpers are
+   required.
+** Finding 2 (abstract identifier): confirmed by reasoning from the PR's
+   Kotlin model, where `Order` is the entity root. Section 2.4 of the 3.2
+   specification was cited, not re-read. Kotlin table and data-class paragraph
+   corrected.
+** Finding 3 (annotation rejection scope): confirmed as an internal
+   contradiction. Rejection now limited to overrides of an already persistent
+   property.
+** Finding 4 (embeddable suppression): confirmed on local `main`.
+   `EmbeddableBinder.collectSubclassElements()` passes the shared
+   `classElements` list to `PropertyBinder.addElementsOfClass()`;
+   `addProperty()` exits early on a name already in the list. The blanket
+   "no suppression" statement is withdrawn. `wip/9.0`: legacy path absent;
+   `ComponentSource.members()` and `subclassMembers()` read, downstream
+   handling of same-name members not traced.
+** Steve, in discussion: a binary-incompatible enhancement change is fine
+   for 9.0; embeddables should be included for consistency. Both are written
+   into the proposal and listed in its acceptance questions. Neither is
+   recorded as direction acceptance.
+** New open point raised by including embeddables: sibling embeddable
+   subclasses share one flattened attribute space, so the entity "siblings
+   are not rejected" rule cannot carry over unchanged.
+** Nothing executed. All statements about enhancement helper dispatch and
+   embeddable suppression are source readings.
+
+* 2026-12-10: Traced same-name embeddable members on `wip/9.0`
+  `9587bbe69c2` by source reading (via `git show`; no checkout, nothing run).
+** Read: `EmbeddableTypeMetadataImpl.resolveUsage()` and
+   `collectPersistentMembers()`; `AttributeMetadataResolver.embeddedValue()`;
+   `EmbeddableContribution.from()` (both variants); `ComponentSource.members()`,
+   `subclassMembers()`, `collectMembers()`, `addMember()`;
+   `ComponentBinder` member loop, `createAppliedAttributes()`,
+   `findAppliedAttribute()`; `AppliedEmbeddableMapping` constructor;
+   `Component.addProperty()` and `getProperty()`.
+** Findings: embedded type redeclaring its own supertype's member is silent
+   child-wins (map replace). Subtype-of-embedded-type and sibling duplicates
+   reach the binder and hit the duplicate applied-role
+   `IllegalArgumentException` when the component has a mapping role.
+   Roleless components would accept both properties.
+** Not established: which usages are roleless; whether the member resolver
+   filters nonmanaged supertypes; actual runtime outcome. No existing
+   `wip/9.0` test found for these shapes.
+   `EmbeddableReusedColumnInheritanceTest` was checked and is not this case.
+
+* 2026-12-10: Checked whether the `wip/9.0` member resolver filters
+  nonmanaged supertypes. Source reading only.
+** Read: `StandardPersistentAttributeMemberResolver`,
+   `AbstractPersistentAttributeMemberResolver`, `CategorizationContext`
+   default, all three callers of `resolveAttributesMembers()`; on local `main`,
+   `EmbeddableBinder.collectClassElements()` and `isValidSuperclass()`.
+** Finding: the resolver does not filter; it is per-class. Embeddable callers
+   on `wip/9.0` walk every superclass below `Object`. `main` walks only
+   `@MappedSuperclass` superclasses (any superclass for an id class). Probable
+   regression on `wip/9.0`; not executed.
+** Correction: the previous entry's proposal text called the `wip/9.0` silent
+   child-wins "the opposite choice to main". Wrong for that shape. On `main`
+   the embedded type's own members are collected first, so it also wins over
+   its superclass. Proposal corrected; `main` collection order now stated.
+
+* 2026-12-10: Nonmanaged-superclass pickup confirmed by execution, in a
+  separate session and worktree
+  (`.claude/worktrees/dazzling-easley-698f21`, detached at `wip/9.0`
+  `9587bbe69c2`). Untracked test
+  `hibernate-core/src/test/java/org/hibernate/orm/test/embeddable/EmbeddableNonManagedSuperclassTest.java`,
+  H2.
+** `wip/9.0`: 4 tests, 2 failed (`nonManagedSuperclassBootModel`,
+   `nonManagedSuperclassRuntimeModel`; actual attributes `baseState`,
+   `valueState`, expected `valueState` only). `main` `2a8e61e7408`: all pass.
+   `@MappedSuperclass` variants pass on both.
+** Reported origin of the two unconditional walks, not independently checked
+   here: `ComponentSource.collectMembers()` from `36723a1bd94`,
+   `EmbeddableTypeMetadataImpl.collectPersistentMembers()` from
+   `d9b8ca821b9`, both HHH-20497.
+** Checked from this session: the test file, the worktree state, and the pass
+   and fail lines in both run logs. This is the only executed evidence in this
+   ledger. No production change, no commit, no Jira issue.
+
+* 2026-12-10: Isolated the responsible walk, same session and worktree, H2,
+  `wip/9.0` `9587bbe69c2`. Temporary guard: recurse only into superclasses
+  directly annotated `@MappedSuperclass` or `@Embeddable`.
+** Guard in `EmbeddableTypeMetadataImpl.collectPersistentMembers()` only:
+   4 of 4 pass.
+** Guard in `ComponentSource` only: the two nonmanaged-superclass methods fail
+   as on unmodified `wip/9.0`; the two `@MappedSuperclass` methods pass.
+** Consistent with call paths read here: ordinary embedded attributes use
+   `EmbeddableContribution.from(source, valueMetadata, ...)`;
+   `ComponentSource.members()` is called from the synthetic `from()`,
+   `IdentifierBinder`, `IdentifierMappingMaterializer`, and
+   `AggregateMemberContainer`.
+** Not exercised: id-class, embedded-id, aggregate, and composite-user-type
+   shapes.
+** Both edits reverted; checked from this session that the worktree shows
+   only the untracked test and an empty diff.
+
+* 2026-12-11: Steve accepted the direction, agreeing to the recommendations
+  summarized that day. Outcomes per acceptance question are recorded in the
+  proposal. Open: question 6 (getter-only override) and question 11
+  (deprecation warning on `main`).
+** HHH-15874 read through Atlassian MCP for drafting comments: all fields and
+   all 22 comments in one page. Bug, In Progress, affects 6.1.5. The team's
+   standing advice there is property access via `@get:` targets; Steve's
+   comment of 2026-11-13 already votes against accepting the change.
+** Drafted, not posted: a comment for PR 13653 and a comment for HHH-15874.
+** Next: commit these documents on `hidden-field-policy`; create
+   `hidden-field-policy-90` from `wip/9.0` for the working specification.
+
+* 2026-12-11: Created HHH-21416 (Improvement, "Reject duplicate same-name
+  persistent attributes in an inheritance hierarchy") through Atlassian MCP
+  after Steve approved the drafted text. It is the key for commits on both
+  `hidden-field-policy` and `hidden-field-policy-90`.
+** Steve decided question 11: on 8.x the mappings keep working and Hibernate
+   logs a warning announcing rejection in 9.0. Recorded in the proposal and
+   in the issue description. Remaining open: question 6 only.
+
+== Verification and remaining work
+
+The diagnostic H2 runs recorded above concern the independent nonmanaged
+embeddable-superclass regression. No implementation of the hidden-field
+policy or runtime verification of that policy has been performed. This branch
+contains only the proposal and ledger.
+
+Remaining: resolve question 6; working specification; explicit
+specification approval; implementation and required verification if authorized;
+Steve's implementation acceptance. Embeddable inheritance, bridge/covariant
+accessors, XML overrides, and migration diagnostics need precise treatment in
+the working specification. The accepted 8.x warning needs its own specification
+scope. No compatibility flag or production implementation is authorized by
+this proposal alone.
+
+== Rebase and publication review
+
+On 2026-12-11, rebased the proposal commit `b0223ae7102` onto fetched
+`upstream/main` at `9ccbfba7e3eab4667e957accd75e72c13052faa7`.
+The rebase completed without conflicts, and `git range-diff` confirmed the
+proposal commit's patch was unchanged. The inspected main binding, reflection,
+representation, and enhancement source paths are unchanged from the recorded
+upstream revision `048f5ae02b1`.
+
+Reviewed both documents and reconciled stale approval, verification, and
+commit-status statements with their later recorded evidence. The accepted
+direction and open getter-only override question are unchanged. No runtime
+tests were run for this documentation review; whitespace, document structure,
+and internal-reference checks are the verification for this update.
+
+The pre-existing untracked `design/working/temporal-preservation/` directory
+was preserved and is excluded from the proposal commits.
+
+== 8.x warning and working specification
+
+On 2026-12-11 Steve asked for the accepted 8.x warning to be implemented
+directly, without a separate specification. It is on branch
+`duplicate-attribute-warning` (commit `2b075137100`, based on `main`
+`144fcfcd11a`), pull request #14369. It logs `HHH90000049` from the two places
+where `main` drops a same-name member. Executed on H2: its new test (9 cases)
+and 3051 tests of the annotations, inheritance, embeddable, id-class, and
+bytecode enhancement packages, with no failures; `formatChecks` passed. The
+full `hibernate-core` suite was not run. Six existing test models logged the
+warning in that run; they are listed in the specification as tests affected
+on 9.0. Not covered by the warning: a persistent property overridden by a
+`@Transient` accessor, and mapping annotations on an overriding accessor.
+
+Also on 2026-12-11, drafted `specification.adoc` on this branch. Source facts
+it relies on, read on `wip/9.0` at `9587bbe69c2` and not executed:
+
+* `IdentifiableTypeBinder.overridesSuperAttribute()` is the entity-side
+  suppression, called while attributes are bound.
+* Enhancement helpers are named prefix plus field name in
+  `PersistentAttributeTransformer`, `EnhancerImpl`, `CodeTemplates`, and
+  `InlineDirtyCheckingHandler`; a subclass generates delegating helpers for
+  inherited mapped-superclass fields with `INVOKESPECIAL` to its superclass.
+* `EnhancerImpl.verifyEnhancementVersion()` already throws
+  `VersionMismatchException` when a class's `@EnhancementInfo` version is not
+  the running version. Whether anything checks this when an enhanced class is
+  only loaded at runtime was not investigated.
+* `hibernate-processor` (`AnnotationMetaEntity`) collects members per class;
+  its handling of same-name members across a hierarchy was not inventoried.
+
+On 2026-12-11 filed https://hibernate.atlassian.net/browse/HHH-21422[HHH-21422]
+for the embeddable nonmanaged-superclass regression. Also read
+`AnnotationMetaEntity` (`addPersistentMembers`, `isPersistent`,
+`addConcreteGenericInheritedMembers`): the processor generates per declaring
+class with no cross-hierarchy name check, so a redeclared field and an
+overriding accessor each produce a hiding metamodel field today. A search of
+main sources found `@EnhancementInfo` read only by `EnhancerImpl`, so nothing
+checks the enhancement version when an enhanced class is merely loaded at
+runtime.
+
+Decisions by Steve on 2026-12-11, applied to the specification: a getter-only
+or setter-only override is one attribute (proposal question 6); enhancement
+helper names use the declaring class's name without its package; the
+processor warns only and its output for genuine overrides is unchanged. Filed
+https://hibernate.atlassian.net/browse/HHH-21423[HHH-21423] for a runtime
+check of the `@EnhancementInfo` version, at his request, as a separate issue.
+
+Steve also accepted, on 2026-12-11, that the enhancer fails when two
+same-named classes on one inheritance path would produce colliding helper
+names, with no processor warning for that case.
+
+Steve approved the specification on 2026-12-11 at commit `595795aeaae`, and
+then amended R3 to apply only when both members carry explicit `@Access`.
+
+== Implementation on wip/9.0
+
+Implemented on `hidden-field-policy-90`, 2026-12-11, uncommitted:
+
+* `DuplicateAttributeValidator`, applied when `EntityTypeMetadataImpl` and
+  `MappedSuperclassTypeMetadataImpl` resolve their attributes; the immediate
+  supertype suppression in `IdentifiableTypeBinder` is removed.
+* R3 in `StandardPersistentAttributeMemberResolver`.
+* Embeddables: `EmbeddableTypeMetadataImpl.collectPersistentMembers`,
+  `ComponentSource` (members and subtype members), and
+  `EmbeddedValueMetadataImpl` for sibling subtypes.
+* HHH-21422, at Steve's direction, in the same change: both embeddable
+  superclass walks now stop at the first superclass which is neither a mapped
+  superclass nor an embeddable. In `ComponentSource` a class which is not
+  itself an embeddable, such as an id class, keeps contributing its whole
+  class hierarchy, as on main.
+* Enhancement helper names from the new SPI class
+  `PersistentFieldAccessorNames`. They were first added to
+  `EnhancerConstants`; Steve objected to behavior in a constants class, so
+  they were moved and the specification wording updated.
+  `PersistentAttributeTransformer` throws `EnhancementException` on a
+  simple-name collision.
+* Processor warning in `AnnotationMetaEntity.warnAboutDuplicateAttributes`.
+* Migration guide entry `duplicate-persistent-attributes`.
+
+Existing tests changed because their models broke the rule:
+
+* converted to negative tests: `OverriddenFieldTest`,
+  `MappedSuperClassBasicPropertyIdAttributeOverrideTest`,
+  `MappedSuperclassOverrideTest`;
+* models corrected: `AncestorEntity`, `SingleTableAbstractDiscriminatorTests`,
+  `MultipleInheritanceTest`, `HierarchyPropertyAccessTest`, `AccessTypeTest`;
+* assertions relaxed: `RedeclaredIdInSubclassTest`, since the new rule now
+  rejects those models first;
+* helper names: eight `DirtyCheckingWith*` tests and the three tooling
+  `ClientEnhancementTest` classes.
+
+New tests: `DuplicatePersistentAttributeTest` (25),
+`DuplicateEmbeddableAttributeTest` (8), `SameNameFieldDispatchTest` (2,
+confirmed to fail with the old helper names),
+`EmbeddableNonManagedSuperclassTest` (7, HHH-21422), and the processor's
+`DuplicateAttributeWarningTest` (2).
+
+Observations for Steve:
+
+* A property-access mapped superclass with abstract accessors, extended by a
+  field-access entity with same-name backing fields (the old `AccessTypeTest`
+  model), is now rejected under R2. This shape is probably common.
+* `@NaturalId` on an overriding getter was silently ignored and is now
+  rejected.
+
+Verification on H2, 2026-12-11, working tree on top of `595795aeaae`:
+
+* `:hibernate-core:formatChecks` and `:hibernate-processor:formatChecks`
+  passed.
+* `:hibernate-core:test`: 28,838 tests, 1,627 skipped, 1 failed.
+  The failure was `DomainModelCategorizerTests`, whose embeddable model
+  relied on HHH-21422 (state inherited from an unannotated superclass). Its
+  superclass is now a `@MappedSuperclass`; rerun alone, 8 of 8 passed. The
+  full suite was not rerun after that test-only change.
+* `:hibernate-processor:test`: 162 tests, none failed.
+* `:hibernate-ant:test` and `:hibernate-maven-plugin:test` passed, including
+  their `ClientEnhancementTest`. `:hibernate-gradle-plugin:test` was skipped
+  by the build.
+* `:hibernate-ant:legacyTest`: `JDBCConfigWithRevEngXml`
+  `testJDBCConfigWithRevEngXml` failed on an assertion about reverse
+  engineered source. It looks unrelated, but was not run on an unmodified
+  tree to confirm.
+
+Remaining verification-matrix tests added at Steve's request, 2026-12-11:
+
+* `DuplicatePersistentAttributeTest`, now 32 cases: `@Id` redeclared, a
+  private accessor, a package-private accessor across packages (base class in
+  the `other` subpackage), a meta-annotated annotation, a repeated inherited
+  annotation, the XML form (`mappings/duplicate/annotated-override.xml`), and
+  an accepted nullability annotation.
+* `SameNameMemberRuntimeTest`, 11 cases: persist and reload of R5, R6, R7, R8,
+  R9 (three ancestor kinds), R11, R12 (attribute override and a specialized
+  generic attribute), and a covariant override.
+* `DuplicateEmbeddableAttributeTest`, now 10 cases: subtype and sibling
+  subtypes through an element collection. Subtypes through an embedded id
+  are not tested, since an embedded id does not collect subtype members.
+* `SameNameFieldDispatchTest`, now 4 cases, with lazy loading, inline dirty
+  checking and extended enhancement enabled: R7 and R8, with client access to
+  the public field of each declaration.
+* `AccessorNameCollisionTest`, 2 cases, with models in
+  `bytecode/enhance/collision`.
+* Processor `DuplicateAttributeWarningTest`, now 4 cases: R2 warning, and R5
+  and R6 without a warning and with the attribute still generated.
+
+Defect found by the R7 tests and fixed: runtime field access located a field
+by name starting from the mapped class (`ReflectHelper.findField`), so a
+`@Transient` subclass field hiding an inherited persistent field was read and
+written in its place. `PropertyAccessHelper.accessContainer` now starts the
+lookup from the declaring class when, and only when, the persistent field is
+hidden. Used by `EntityRepresentationStrategyPojoStandard` and
+`EmbeddableRepresentationStrategyPojo`. The same lookup exists on main, so
+this was not a 9.0 regression.
+
+After those tests and the field-access fix, on H2, 2026-12-11:
+`:hibernate-core:formatChecks`, `:hibernate-processor:formatChecks` and
+`:hibernate-core:test` passed: 28,862 tests, 1,627 skipped, none failed. The
+processor's `DuplicateAttributeWarningTest` passed 4 of 4; the tooling
+modules were not rerun, as nothing they cover changed.

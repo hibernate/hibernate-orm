@@ -1,5 +1,6 @@
 package org.hibernate.bytecode.enhance.internal.bytebuddy;
 
+import org.hibernate.bytecode.enhance.spi.PersistentFieldAccessorNames;
 import jakarta.persistence.Access;
 import jakarta.persistence.AccessType;
 import jakarta.persistence.Embeddable;
@@ -193,16 +194,19 @@ public class EnhancerImpl implements Enhancer {
 		if ( info != null ) {
 			verifyEnhancementVersion( owner, info.load() );
 			final boolean read = opcode == Opcodes.GETFIELD;
-			final String prefix = read ? EnhancerConstants.PERSISTENT_FIELD_READER_PREFIX
-					: EnhancerConstants.PERSISTENT_FIELD_WRITER_PREFIX;
+			final String declaringClassName = field.getDeclaringType().asErasure().getName();
+			final String readerName =
+					PersistentFieldAccessorNames.readerName( declaringClassName, field.getName() );
+			final String accessorName = read ? readerName
+					: PersistentFieldAccessorNames.writerName( declaringClassName, field.getName() );
 			final String descriptor = read ? "()" + field.asDefined().getDescriptor()
 					: "(" + field.asDefined().getDescriptor() + ")V";
-			if ( hasClientAccessor( owner, prefix + field.getName(), descriptor ) ) {
+			if ( hasClientAccessor( owner, accessorName, descriptor ) ) {
 				return true;
 			}
 			// Managed enhancement removes final modifiers for optimizer access, but
 			// deliberately does not generate writers for the original final fields.
-			if ( !read && hasClientAccessor( owner, EnhancerConstants.PERSISTENT_FIELD_READER_PREFIX + field.getName(),
+			if ( !read && hasClientAccessor( owner, readerName,
 					"()" + field.asDefined().getDescriptor() ) ) {
 				return false;
 			}

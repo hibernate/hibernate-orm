@@ -39,6 +39,7 @@ import static java.lang.reflect.Modifier.isFinal;
 import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
 import static org.hibernate.internal.util.NullnessUtil.castNonNull;
 import static org.hibernate.internal.util.ReflectHelper.isAbstractClass;
+import static org.hibernate.metamodel.internal.PropertyAccessHelper.accessContainer;
 import static org.hibernate.metamodel.internal.PropertyAccessHelper.propertyAccessStrategy;
 
 /**
@@ -231,7 +232,12 @@ public class EmbeddableRepresentationStrategyPojo implements EmbeddableRepresent
 					)
 			);
 		}
-		return strategy.buildPropertyAccess( propertyAccessorService, embeddableClass, property.getName(), requireSetters );
+		return strategy.buildPropertyAccess(
+				propertyAccessorService,
+				accessContainer( property, embeddableClass ),
+				property.getName(),
+				requireSetters
+		);
 	}
 
 	private static boolean canBuildMultiValueAccessors(

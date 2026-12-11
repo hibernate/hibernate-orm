@@ -1,5 +1,6 @@
 package org.hibernate.bytecode.enhance.internal.bytebuddy;
 
+import org.hibernate.bytecode.enhance.spi.PersistentFieldAccessorNames;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.util.Collection;
@@ -606,7 +607,7 @@ class CodeTemplates {
 		}
 
 		@Override public Target resolve(TypeDescription instrumentedType, MethodDescription instrumentedMethod, Assigner assigner, Advice.ArgumentHandler argumentHandler, Sort sort) {
-			MethodDescription.Token signature = new MethodDescription.Token( EnhancerConstants.PERSISTENT_FIELD_READER_PREFIX + persistentField.getName() , Opcodes.ACC_PUBLIC, returnType );
+			MethodDescription.Token signature = new MethodDescription.Token( PersistentFieldAccessorNames.readerName( persistentField.getDeclaringType().asErasure().getName(), persistentField.getName() ), Opcodes.ACC_PUBLIC, returnType );
 			MethodDescription method = new MethodDescription.Latent( persistentField.getDeclaringType().asErasure(), signature );
 
 			return new Target.AbstractReadOnlyAdapter() {

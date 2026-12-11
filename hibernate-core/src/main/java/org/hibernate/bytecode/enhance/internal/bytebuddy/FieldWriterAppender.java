@@ -1,5 +1,6 @@
 package org.hibernate.bytecode.enhance.internal.bytebuddy;
 
+import org.hibernate.bytecode.enhance.spi.PersistentFieldAccessorNames;
 import org.hibernate.bytecode.enhance.internal.bytebuddy.EnhancerImpl.AnnotatedFieldDescription;
 import org.hibernate.bytecode.enhance.spi.EnhancerConstants;
 
@@ -166,7 +167,7 @@ abstract class FieldWriterAppender implements ByteCodeAppender {
 			methodVisitor.visitMethodInsn(
 					Opcodes.INVOKESPECIAL,
 					managedCtClass.getSuperClass().asErasure().getInternalName(),
-					EnhancerConstants.PERSISTENT_FIELD_READER_PREFIX + persistentFieldAsDefined.getName(),
+					PersistentFieldAccessorNames.readerName( persistentFieldAsDefined.getDeclaringType().getName(), persistentFieldAsDefined.getName() ),
 					Type.getMethodDescriptor( Type.getType( persistentFieldAsDefined.getType().asErasure().getDescriptor() ) ),
 					false
 			);
@@ -177,7 +178,7 @@ abstract class FieldWriterAppender implements ByteCodeAppender {
 			methodVisitor.visitMethodInsn(
 					Opcodes.INVOKESPECIAL,
 					managedCtClass.getSuperClass().asErasure().getInternalName(),
-					EnhancerConstants.PERSISTENT_FIELD_WRITER_PREFIX + persistentFieldAsDefined.getName(),
+					PersistentFieldAccessorNames.writerName( persistentFieldAsDefined.getDeclaringType().getName(), persistentFieldAsDefined.getName() ),
 					Type.getMethodDescriptor( Type.getType( void.class ), Type.getType( persistentFieldAsDefined.getType().asErasure().getDescriptor() ) ),
 					false
 			);

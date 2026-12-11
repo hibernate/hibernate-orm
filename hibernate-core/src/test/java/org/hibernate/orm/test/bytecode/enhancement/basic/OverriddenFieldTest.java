@@ -1,12 +1,15 @@
 package org.hibernate.orm.test.bytecode.enhancement.basic;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import org.hibernate.testing.bytecode.enhancement.extension.BytecodeEnhanced;
-import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.AnnotationException;
+import org.hibernate.boot.pipeline.internal.MetadataBuildingHelper;
+import org.hibernate.boot.pipeline.internal.source.MappingSources;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.JiraKey;
-import org.hibernate.testing.orm.junit.SessionFactory;
-import org.hibernate.testing.orm.junit.SessionFactoryScope;
+import org.hibernate.testing.orm.junit.ServiceRegistry;
+import org.hibernate.testing.orm.junit.ServiceRegistryScope;
 import org.junit.jupiter.api.Test;
 
 import jakarta.persistence.Column;
@@ -16,33 +19,29 @@ import jakarta.persistence.MappedSuperclass;
 import jakarta.persistence.Table;
 
 /**
- * Tests persisting and then loading a property with bytecode enhancement enabled
- * when the entity has the same field defined twice: once in a mappedsuperclass (should be ignored)
- * and once in the concrete entity class.
+ * An entity which declares a field with the name of a persistent field of its
+ * mapped superclass has two persistent attributes with that name, and is rejected.
+ * <p>
+ * Before 9.0 the field of the entity silently replaced the one of the mapped
+ * superclass, with and without bytecode enhancement.
  */
 @JiraKey("HHH-15505")
-@DomainModel(
-		annotatedClasses = {
-				OverriddenFieldTest.AbstractEntity.class, OverriddenFieldTest.Fruit.class
-		}
-)
-@SessionFactory
-@BytecodeEnhanced
+@ServiceRegistry
 public class OverriddenFieldTest {
-
 	@Test
-	public void test(SessionFactoryScope scope) {
-		scope.inTransaction( s -> {
-			Fruit testEntity = new Fruit();
-			testEntity.setId( 1 );
-			testEntity.setName( "John" );
-			s.persist( testEntity );
-		} );
-
-		scope.inTransaction( s -> {
-			Fruit testEntity = s.get( Fruit.class, 1 );
-			assertEquals( "John", testEntity.getName() );
-		} );
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21416")
+	public void test(ServiceRegistryScope scope) {
+		final var sources = new MappingSources()
+				.addManagedClass( AbstractEntity.class )
+				.addManagedClass( Fruit.class );
+		final var exception = assertThrows(
+				AnnotationException.class,
+				() -> MetadataBuildingHelper.buildMetadata( scope.getRegistry(), sources )
+		);
+		final String message = exception.getMessage();
+		assertTrue( message.contains( "named 'name'" ), message );
+		assertTrue( message.contains( AbstractEntity.class.getName() + ".name" ), message );
+		assertTrue( message.contains( Fruit.class.getName() + ".name" ), message );
 	}
 
 	@MappedSuperclass

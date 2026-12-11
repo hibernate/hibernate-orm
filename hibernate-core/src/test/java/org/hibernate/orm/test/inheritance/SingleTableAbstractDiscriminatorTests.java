@@ -88,6 +88,5 @@ public class SingleTableAbstractDiscriminatorTests {
 	@Entity
 	@DiscriminatorValue( "b" )
 	public static class Branch extends Trunk {
-		private String name;
 	}
 }

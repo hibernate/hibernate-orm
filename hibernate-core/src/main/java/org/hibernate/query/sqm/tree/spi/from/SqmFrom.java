@@ -15,6 +15,7 @@ import jakarta.persistence.metamodel.SingularAttribute;
 import org.hibernate.Incubating;
 import org.hibernate.metamodel.model.domain.EntityDomainType;
 import org.hibernate.query.criteria.JpaFrom;
+import org.hibernate.query.sqm.spi.SqmCreationHelper;
 import org.hibernate.query.sqm.spi.SqmPathSource;
 import org.hibernate.query.sqm.tree.spi.SqmCopyContext;
 import org.hibernate.query.sqm.tree.spi.SqmJoinType;
@@ -230,6 +231,17 @@ public interface SqmFrom<L, R> extends SqmVisitableNode, SqmPath<R>, JpaFrom<L, 
 	@Nonnull
 	@Override
 	<Y> SqmAttributeJoin<R, Y> join(@Nonnull String attributeName, @Nonnull JoinType jt);
+
+	/**
+	 * Join an attribute using the given alias, which may be
+	 * {@link SqmCreationHelper#IMPLICIT_ALIAS}.
+	 */
+	@Nonnull
+	SqmAttributeJoin<R, ?> join(
+			@Nonnull String attributeName,
+			@Nonnull SqmJoinType joinType,
+			@Nullable String alias
+	);
 
 	@Nonnull
 	@Override

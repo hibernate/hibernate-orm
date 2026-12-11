@@ -367,9 +367,12 @@ public abstract class AbstractSqmFrom<O,T> extends AbstractSqmPath<T> implements
 	@Nonnull
 	@Override
 	public <A> SqmSingularJoin<T, A> join(@Nonnull SingularAttribute<? super T, A> attribute, @Nonnull JoinType jt) {
-		final var join =
-				buildSingularJoin( (SqmSingularPersistentAttribute<? super T, A>) attribute,
-						SqmJoinType.from( jt ), false );
+		final var join = buildSingularJoin(
+				(SqmSingularPersistentAttribute<? super T, A>) attribute,
+				SqmJoinType.from( jt ),
+				false,
+				generateAlias()
+		);
 		addSqmJoin( join );
 		return join;
 	}
@@ -411,7 +414,8 @@ public abstract class AbstractSqmFrom<O,T> extends AbstractSqmPath<T> implements
 		final var join = buildBagJoin(
 				(BagPersistentAttribute<? super T, E>) attribute,
 				SqmJoinType.from( jt ),
-				false
+				false,
+				generateAlias()
 		);
 		addSqmJoin( join );
 		return join;
@@ -429,7 +433,8 @@ public abstract class AbstractSqmFrom<O,T> extends AbstractSqmPath<T> implements
 		final var join = buildSetJoin(
 				(SetPersistentAttribute<? super T, E>) attribute,
 				SqmJoinType.from( jt ),
-				false
+				false,
+				generateAlias()
 		);
 		addSqmJoin( join );
 		return join;
@@ -447,7 +452,8 @@ public abstract class AbstractSqmFrom<O,T> extends AbstractSqmPath<T> implements
 		final var join = buildListJoin(
 				(ListPersistentAttribute<? super T, E>) attribute,
 				SqmJoinType.from( jt ),
-				false
+				false,
+				generateAlias()
 		);
 		addSqmJoin( join );
 		return join;
@@ -465,7 +471,8 @@ public abstract class AbstractSqmFrom<O,T> extends AbstractSqmPath<T> implements
 		final var join = buildMapJoin(
 				(MapPersistentAttribute<? super T, K, V>) attribute,
 				SqmJoinType.from( jt ),
-				false
+				false,
+				generateAlias()
 		);
 		addSqmJoin( join );
 		return join;
@@ -484,6 +491,23 @@ public abstract class AbstractSqmFrom<O,T> extends AbstractSqmPath<T> implements
 		final var subPathSource = (SqmPathSource<Y>)
 				getReferencedPathSource().getSubPathSource( attributeName );
 		return buildJoin( subPathSource, SqmJoinType.from( jt ), false );
+	}
+
+	@Nonnull
+	@Override
+	public SqmAttributeJoin<T, ?> join(
+			@Nonnull String attributeName,
+			@Nonnull SqmJoinType joinType,
+			@Nullable String alias
+	) {
+		final var join = buildAttributeJoin(
+				getReferencedPathSource().getSubPathSource( attributeName ),
+				joinType,
+				false,
+				alias
+		);
+		addSqmJoin( join );
+		return join;
 	}
 
 	@Nonnull
@@ -537,7 +561,8 @@ public abstract class AbstractSqmFrom<O,T> extends AbstractSqmPath<T> implements
 			final var join = buildBagJoin(
 					(BagPersistentAttribute<T, Y>) joinedPathSource,
 					SqmJoinType.from( jt ),
-					false
+					false,
+					generateAlias()
 			);
 			addSqmJoin( join );
 			return join;
@@ -569,7 +594,8 @@ public abstract class AbstractSqmFrom<O,T> extends AbstractSqmPath<T> implements
 			final var join = buildSetJoin(
 					(SetPersistentAttribute<T, Y>) joinedPathSource,
 					SqmJoinType.from( jt ),
-					false
+					false,
+					generateAlias()
 			);
 			addSqmJoin( join );
 			return join;
@@ -602,7 +628,8 @@ public abstract class AbstractSqmFrom<O,T> extends AbstractSqmPath<T> implements
 			final var join = buildListJoin(
 					(ListPersistentAttribute<T, Y>) joinedPathSource,
 					SqmJoinType.from( jt ),
-					false
+					false,
+					generateAlias()
 			);
 			addSqmJoin( join );
 			return join;
@@ -635,7 +662,8 @@ public abstract class AbstractSqmFrom<O,T> extends AbstractSqmPath<T> implements
 			final var join = buildMapJoin(
 					(MapPersistentAttribute<T, K, V>) joinedPathSource,
 					SqmJoinType.from( jt ),
-					false
+					false,
+					generateAlias()
 			);
 			addSqmJoin( join );
 			return join;
@@ -890,7 +918,12 @@ public abstract class AbstractSqmFrom<O,T> extends AbstractSqmPath<T> implements
 			return (SqmSingularJoin<T, A>) compatibleFetchJoin;
 		}
 
-		final var join = buildSingularJoin( persistentAttribute, SqmJoinType.from( jt ), true );
+		final var join = buildSingularJoin(
+				persistentAttribute,
+				SqmJoinType.from( jt ),
+				true,
+				generateAlias()
+		);
 		addSqmJoin( join );
 		return join;
 	}
@@ -941,27 +974,32 @@ public abstract class AbstractSqmFrom<O,T> extends AbstractSqmPath<T> implements
 			}
 		}
 
-		final var sqmJoin = buildAttributeJoin( joinedPathSource, joinType, fetched );
+		final var sqmJoin = buildAttributeJoin( joinedPathSource, joinType, fetched, generateAlias() );
 		addSqmJoin( sqmJoin );
 		return sqmJoin;
 	}
 
 	@Nonnull
-	private <A> SqmAttributeJoin<T, A> buildAttributeJoin(@Nonnull SqmPathSource<A> joinedPathSource, @Nonnull SqmJoinType joinType, boolean fetched) {
+	private <A> SqmAttributeJoin<T, A> buildAttributeJoin(
+			@Nonnull SqmPathSource<A> joinedPathSource,
+			@Nonnull SqmJoinType joinType,
+			boolean fetched,
+			@Nullable String alias
+	) {
 		if ( joinedPathSource instanceof SqmSingularPersistentAttribute<?, A> ) {
-			return buildSingularJoin( (SqmSingularPersistentAttribute<T, A>) joinedPathSource, joinType, fetched );
+			return buildSingularJoin( (SqmSingularPersistentAttribute<T, A>) joinedPathSource, joinType, fetched, alias );
 		}
 		else if ( joinedPathSource instanceof SqmBagPersistentAttribute<?, A> ) {
-			return buildBagJoin( (SqmBagPersistentAttribute<T, A>) joinedPathSource, joinType, fetched );
+			return buildBagJoin( (SqmBagPersistentAttribute<T, A>) joinedPathSource, joinType, fetched, alias );
 		}
 		else if ( joinedPathSource instanceof SqmListPersistentAttribute<?, A> ) {
-			return buildListJoin( (SqmListPersistentAttribute<T, A>) joinedPathSource, joinType, fetched );
+			return buildListJoin( (SqmListPersistentAttribute<T, A>) joinedPathSource, joinType, fetched, alias );
 		}
 		else if ( joinedPathSource instanceof SqmMapPersistentAttribute<?, ?, A> ) {
-			return buildMapJoin( (SqmMapPersistentAttribute<T, ?, A>) joinedPathSource, joinType, fetched );
+			return buildMapJoin( (SqmMapPersistentAttribute<T, ?, A>) joinedPathSource, joinType, fetched, alias );
 		}
 		else if ( joinedPathSource instanceof SqmSetPersistentAttribute<?, A> ) {
-			return buildSetJoin( (SqmSetPersistentAttribute<T, A>) joinedPathSource, joinType, fetched );
+			return buildSetJoin( (SqmSetPersistentAttribute<T, A>) joinedPathSource, joinType, fetched, alias );
 		}
 		else {
 			throw new IllegalArgumentException(
@@ -980,12 +1018,14 @@ public abstract class AbstractSqmFrom<O,T> extends AbstractSqmPath<T> implements
 	private <A> SqmSingularJoin<T, A> buildSingularJoin(
 			@Nonnull SqmSingularPersistentAttribute<? super T, A> attribute,
 			@Nonnull SqmJoinType joinType,
-			boolean fetched) {
+			boolean fetched,
+			@Nullable String alias
+	) {
 		if ( attribute.getPathType() instanceof ManagedDomainType ) {
 			return new SqmSingularJoin<>(
 					this,
 					attribute,
-					generateAlias(),
+					alias,
 					joinType,
 					fetched,
 					nodeBuilder()
@@ -999,11 +1039,13 @@ public abstract class AbstractSqmFrom<O,T> extends AbstractSqmPath<T> implements
 	private <E> SqmBagJoin<T, E> buildBagJoin(
 			@Nonnull BagPersistentAttribute<? super T, E> attribute,
 			@Nonnull SqmJoinType joinType,
-			boolean fetched) {
+			boolean fetched,
+			@Nullable String alias
+	) {
 		return new SqmBagJoin<>(
 				this,
 				(SqmBagPersistentAttribute<? super T, E>) attribute,
-				generateAlias(),
+				alias,
 				joinType,
 				fetched,
 				nodeBuilder()
@@ -1014,11 +1056,13 @@ public abstract class AbstractSqmFrom<O,T> extends AbstractSqmPath<T> implements
 	private <E> SqmListJoin<T, E> buildListJoin(
 			@Nonnull ListPersistentAttribute<? super T, E> attribute,
 			@Nonnull SqmJoinType joinType,
-			boolean fetched) {
+			boolean fetched,
+			@Nullable String alias
+	) {
 		return new SqmListJoin<>(
 				this,
 				(SqmListPersistentAttribute<? super T, E>) attribute,
-				generateAlias(),
+				alias,
 				joinType,
 				fetched,
 				nodeBuilder()
@@ -1029,11 +1073,13 @@ public abstract class AbstractSqmFrom<O,T> extends AbstractSqmPath<T> implements
 	private <K, V> SqmMapJoin<T, K, V> buildMapJoin(
 			@Nonnull MapPersistentAttribute<? super T, K, V> attribute,
 			@Nonnull SqmJoinType joinType,
-			boolean fetched) {
+			boolean fetched,
+			@Nullable String alias
+	) {
 		return new SqmMapJoin<>(
 				this,
 				(SqmMapPersistentAttribute<? super T, K, V>) attribute,
-				generateAlias(),
+				alias,
 				joinType,
 				fetched,
 				nodeBuilder()
@@ -1044,11 +1090,13 @@ public abstract class AbstractSqmFrom<O,T> extends AbstractSqmPath<T> implements
 	private <E> SqmSetJoin<T, E> buildSetJoin(
 			@Nonnull SetPersistentAttribute<? super T, E> attribute,
 			@Nonnull SqmJoinType joinType,
-			boolean fetched) {
+			boolean fetched,
+			@Nullable String alias
+	) {
 		return new SqmSetJoin<>(
 				this,
 				(SqmSetPersistentAttribute<? super T, E>) attribute,
-				generateAlias(),
+				alias,
 				joinType,
 				fetched,
 				nodeBuilder()

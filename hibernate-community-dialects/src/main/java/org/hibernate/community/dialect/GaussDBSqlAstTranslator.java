@@ -224,9 +224,7 @@ public class GaussDBSqlAstTranslator<T extends JdbcOperation> extends PostgreSQL
 			// M mode (MySQL-compatible) rejects `delete from t alias` (PostgreSQL style);
 			// render MySQL-style `delete alias from t alias` instead. A mode keeps PG style.
 			appendSql( "delete" );
-			final var clauseStack = getClauseStack();
-			try {
-				clauseStack.push( Clause.DELETE );
+			withClause( Clause.DELETE, () -> {
 				renderTableReferenceIdentificationVariable( statement.getTargetTable() );
 				if ( statement.getFromClause().getRoots().isEmpty() ) {
 					appendSql( " from " );
@@ -235,10 +233,7 @@ public class GaussDBSqlAstTranslator<T extends JdbcOperation> extends PostgreSQL
 				else {
 					visitFromClause( statement.getFromClause() );
 				}
-			}
-			finally {
-				clauseStack.pop();
-			}
+			} );
 		}
 		else {
 			super.renderDeleteClause( statement );
@@ -299,7 +294,7 @@ public class GaussDBSqlAstTranslator<T extends JdbcOperation> extends PostgreSQL
 			// the same column names ("Column reference ... is ambiguous"), so qualify them with
 			// the target table's identification variable (probe-verified: `set p1_0.code=` works,
 			// bare `set code=` is rejected).
-			if ( getClauseStack().getCurrent() == Clause.SET
+			if ( isWithinClause( Clause.SET )
 					&& getCurrentDmlStatement() instanceof UpdateStatement updateStatement
 					&& hasNonTrivialFromClause( updateStatement.getFromClause() ) ) {
 				final String dmlAlias = updateStatement.getTargetTable().getIdentificationVariable();
@@ -316,7 +311,7 @@ public class GaussDBSqlAstTranslator<T extends JdbcOperation> extends PostgreSQL
 			// behavior.
 			final var currentDmlStatement = getCurrentDmlStatement();
 			final String dmlAlias;
-			if ( getClauseStack().getCurrent() != Clause.SET
+			if ( !isWithinClause( Clause.SET )
 					|| !( currentDmlStatement instanceof InsertSelectStatement )
 					|| ( dmlAlias = currentDmlStatement.getTargetTable().getIdentificationVariable() ) == null
 					|| !dmlAlias.equals( columnReference.getQualifier() ) ) {

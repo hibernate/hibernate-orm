@@ -1,0 +1,474 @@
+= Rejecting duplicate persistent attributes: working specification
+:toc: left
+
+== Metadata
+
+Date:: 2026-12-11
+Issue:: https://hibernate.atlassian.net/browse/HHH-21416[HHH-21416]
+Status:: Working specification, draft. Not approved.
+Target:: 9.0 (`wip/9.0`). Branch `hidden-field-policy-90`.
+Direction approval:: Accepted by Steve on 2026-12-11; see `proposal.adoc`, "Direction decisions".
+Specification approval:: Not approved. Awaiting Steve's review.
+Implementation approval:: None. Nothing in this document is implemented.
+Open items:: See <<open-items>>. Item 1 is proposal question 6, which the proposal asks to be resolved before this contract is final.
+Related:: `proposal.adoc` (rationale, alternatives, code survey), `ledger.adoc` (evidence and revisions), https://github.com/hibernate/hibernate-orm/pull/14369[#14369] (the 8.x warning on `main`).
+
+== Scope
+
+In scope, for 9.0:
+
+* bootstrap rejection of two same-name persistent attributes in the effective
+  attribute set of an entity, mapped superclass, or embeddable;
+* recognition of genuine property overrides, which are one attribute;
+* rejection of mapping annotations on an accessor overriding an already
+  persistent property;
+* declaration-specific bytecode enhancement helpers;
+* matching behavior in `hibernate-processor`;
+* conversion of existing tests which rely on the removed behavior, and a
+  migration guide entry.
+
+Out of scope:
+
+* the 8.x warning, which is implemented separately in #14369;
+* the `wip/9.0` regression where an embeddable collects members of a
+  nonmanaged superclass (see <<dependencies>>);
+* lazy loading of final fields (HHH-18047, #13722);
+* generic specialization without redeclaration (HHH-20979), other than
+  ensuring it is not misreported as a duplicate;
+* any configuration setting to restore the old behavior. None is provided.
+
+== Definitions
+
+Managed type:: An entity, mapped superclass, or embeddable class.
+Persistent member:: A field or property accessor of a managed type which
+  Hibernate treats as persistent after applying annotations and XML, the
+  effective access type of the class and member, and `@Transient`.
+  Members of nonmanaged classes and interfaces are never persistent members.
+Attribute name:: The name a persistent member contributes: the field name, or
+  the property name derived from the getter.
+Inheritance path:: A class together with all of its superclasses. Two sibling
+  subclasses are not on one inheritance path.
+Effective attribute set:: For an entity or mapped superclass, the persistent
+  members declared by the managed types on its inheritance path. For an
+  embeddable, see <<embeddables>>.
+Genuine override:: See <<override-test>>.
+
+== Behavior
+
+[[rule]]
+=== The rule
+
+. The effective attribute set of a managed type must not contain two distinct
+  persistent attributes with the same attribute name.
+. Two persistent members with the same attribute name are the *same*
+  attribute only when both are property accessors and the subtype's accessor
+  is a genuine override of the supertype's.
+. In every other case they are distinct, and the mapping is rejected during
+  bootstrap with the diagnostic in <<diagnostics>>.
+
+Consequences, each of which is a required behavior:
+
+[cols="1,4,2"]
+|===
+|# |Shape |Result
+
+|R1
+|Two persistent fields with the same name on one inheritance path. Types,
+ columns, and annotations are irrelevant, as is whether the ancestor is an
+ entity or a mapped superclass. Applies equally to identifier, version,
+ natural id, tenant id, association, and basic attributes.
+|Rejected
+
+|R2
+|Persistent field in one class, persistent property with the same name in
+ another class on the same path, in either direction.
+|Rejected
+
+|R3
+|Persistent field and persistent property with the same name declared by the
+ same class.
+|Rejected
+
+|R4
+|Persistent properties with the same name in two classes on one path, where
+ the subtype accessor is not a genuine override.
+|Rejected
+
+|R5
+|Persistent property whose accessor is a genuine override of an ancestor's
+ persistent property.
+|One attribute. The ancestor's mapping applies. Accessors are invoked with
+ normal virtual dispatch.
+
+|R6
+|As R5, and the subtype also declares a same-name field which is not
+ persistent (a backing field under property access).
+|One attribute
+
+|R7
+|Inherited persistent field, and a same-name subtype field which is not
+ persistent (`@Transient`, `static`, or excluded by access type).
+|One attribute: the ancestor field. The subtype field is never read or
+ written by Hibernate.
+
+|R8
+|Persistent subtype field, and a same-name ancestor field which is not
+ persistent, including any field of a nonmanaged superclass.
+|One attribute: the subtype field. The ancestor field is never read or
+ written by Hibernate.
+
+|R9
+|Persistent subtype property overriding an accessor which is not persistent:
+ `@Transient` on the ancestor accessor, an accessor of a nonmanaged class, or
+ an interface method.
+|One attribute, established and mapped by the subtype's annotations.
+
+|R10
+|Persistent ancestor property overridden by a subtype accessor annotated
+ `@Transient`.
+|Rejected
+
+|R11
+|Same attribute name declared by two sibling entity subclasses.
+|Not rejected by this rule
+
+|R12
+|`@AttributeOverride` or `@AssociationOverride` of an inherited attribute;
+ a generic attribute whose type is specialized by a subtype without a
+ redeclaration.
+|Not a duplicate. Unchanged.
+|===
+
+For R7 and R8, "never read or written" covers every access path: reflection,
+the bytecode-optimized accessors, enhanced helpers, identifier and version
+access, merge, and the JPA metamodel. All of them must use the one selected
+declaration.
+
+[[override-test]]
+=== Genuine override
+
+A subtype accessor is a genuine override of a supertype accessor when it
+overrides it under the Java language rules for instance methods. In
+particular it is *not* an override when:
+
+* either method is `static`;
+* the supertype method is `private`;
+* the supertype method is package-private and the two classes are in
+  different packages;
+* the signatures differ, so the subtype method is an overload. `getActive()`
+  and `isActive()` are different methods although both name `active`.
+
+A covariant or generic-specializing return type is a genuine override. A
+compiler-generated bridge method is not a separate declaration.
+
+The test is applied to the getter. A property is one attribute when the
+subtype declares no accessor for that property which fails the test. A
+subtype which overrides only the getter and inherits the setter, or only the
+setter, therefore still has one attribute. This paragraph is <<open-items>>
+item 1 and is not yet confirmed.
+
+[[override-annotations]]
+=== Annotations on an overriding accessor
+
+Applies only to R5 and R6, where the overridden property is already
+persistent. An overriding accessor (getter or setter) must not carry a mapping
+annotation, whether it changes the inherited mapping or repeats it. A
+violation is rejected at bootstrap.
+
+A mapping annotation is any of:
+
+* an annotation type in the package `jakarta.persistence`;
+* an annotation type in the package `org.hibernate.annotations`;
+* an annotation type which is itself meta-annotated with an annotation from
+  either package (for example a custom generator or attribute-binder
+  annotation).
+
+`@Transient` falls under this definition and gives R10. `@Access` on the
+overriding accessor is likewise rejected.
+
+Not mapping annotations, and never a reason for rejection: `@Override`,
+`@Deprecated`, nullability annotations, Bean Validation constraints, and any
+other annotation outside the definition above.
+
+The XML equivalent is rejected in the same way: an attribute entry of a
+subtype in a mapping document which names a property inherited as persistent
+from a supertype under R5.
+
+Where the overridden accessor is not persistent (R9), annotations on the
+subtype accessor are required and are not rejected.
+
+[[embeddables]]
+=== Embeddables
+
+The same rule applies to embeddable classes. This is Hibernate policy; the
+Jakarta Persistence clause covers only entity inheritance.
+
+. The effective attribute set of an embeddable is the persistent members of
+  the embeddable and of its managed superclasses.
+. For a discriminated embeddable hierarchy, which is bound as one component,
+  the effective attribute set also includes the persistent members of every
+  embeddable subclass. Same-name members declared by two sibling embeddable
+  subclasses are therefore rejected (stricter than R11 for entities).
+. R1 to R10 and R12 apply unchanged. A genuine override between an embeddable
+  and its superclass or subclass is one attribute.
+. Members of nonmanaged superclasses are not persistent members (R8). See
+  <<dependencies>> for the current `wip/9.0` defect in this area.
+. The rule applies to every embeddable usage: embedded attributes, element
+  collections, embedded identifiers, id classes, and aggregate or composite
+  user type components.
+
+A duplicate must produce the diagnostic in <<diagnostics>>. The existing
+`IllegalArgumentException` from `AppliedEmbeddableMapping` ("Duplicate applied
+attribute role within embeddable") must not be what the user sees for these
+shapes, and the silent replacement in
+`EmbeddableTypeMetadataImpl.collectPersistentMembers()` must not occur.
+
+[[diagnostics]]
+=== Diagnostics
+
+A violation fails bootstrap with a `MappingException` (an
+`AnnotationException` where the source is annotations). No session factory is
+produced. The message must name:
+
+* the managed type whose effective attribute set is invalid;
+* the attribute name;
+* both declarations, each as its declaring class, whether it is a field or a
+  property accessor, and the member name;
+* for R10 and <<override-annotations>>, the offending annotation type.
+
+Required content, with illustrative wording:
+
+[source]
+----
+Entity 'org.acme.Child' has more than one persistent attribute named 'name':
+field 'org.acme.Parent.name' and field 'org.acme.Child.name'. A managed type
+may not declare or inherit two persistent attributes with the same name.
+----
+
+[source]
+----
+Property accessor 'org.acme.Child.getId' overrides persistent property
+'org.acme.Parent.getId' and may not be annotated '@GeneratedValue'. The
+mapping of an overridden property is inherited.
+----
+
+Tests assert on the exception type and on the presence of the attribute name
+and both declaring class names, not on exact wording.
+
+All violations in one managed type hierarchy need not be collected; failing
+on the first is acceptable.
+
+=== Validation point
+
+. Validation runs in the bootstrap model phase which determines each managed
+  type's persistent members, before any attribute is bound and before any
+  same-name suppression.
+. It considers the whole inheritance path, not only the immediate supertype.
+. It uses effective metadata, so annotation-mapped, XML-mapped, and
+  XML-overridden models are treated alike.
+. The existing suppression in
+  `IdentifiableTypeBinder.overridesSuperAttribute()` is replaced: for a
+  genuine override it continues to bind one attribute from the ancestor; for
+  anything else the mapping has already been rejected.
+. Bootstrap is the only rejection point. Bytecode enhancement does not reject
+  same-name fields, because its eligibility predicate does not know access
+  types.
+
+=== Bytecode enhancement
+
+The enhancer instruments fields, not attributes, and a valid mapping can have
+two instrumented fields with the same name on one inheritance path (R6, R7,
+R8 when the nonpersistent field is still instrumented). Required behavior:
+
+. An instrumented read or write of a field reaches exactly the field
+  declaration which the original bytecode referenced, whatever fields a
+  subclass or superclass declares.
+. To that end the generated reader and writer helpers are identified by
+  declaring class, field name, and descriptor. The helper name incorporates
+  an injective encoding of the declaring class's binary name in addition to
+  the field name. The `$$_hibernate_read_` and `$$_hibernate_write_` prefixes
+  in `EnhancerConstants` are retained.
+. The helper which a subclass generates to delegate to an inherited
+  mapped-superclass field keeps the name derived from the *ancestor's*
+  declaration, so it still overrides only that declaration's helper.
+. This applies across entity superclasses as well as mapped superclasses.
+. This is a binary-incompatible change to enhanced classes, accepted for 9.0.
+  Code outside Hibernate which composes helper names as prefix plus field
+  name no longer finds them; this is noted in the migration guide.
+. No new mechanism for detecting older enhanced classes is added. The
+  enhancer already refuses a class whose `@EnhancementInfo` version differs
+  from the running version (`VersionMismatchException`). Whether a class
+  enhanced by an older version is also refused when merely loaded at runtime
+  is to be confirmed during implementation; if it is not, that is existing
+  behavior and is recorded, not changed here.
+
+`ClientEnhancementTests.resolvesShadowedFieldsByDescriptor()` stays as an
+enhancer-level test. Its `ShadowBook` model is made a valid mapping by making
+the hiding field nonpersistent, or is documented as bytecode-only.
+
+=== Static metamodel generator
+
+`hibernate-processor` must not generate a metamodel which contradicts the
+runtime:
+
+. For R5 and R6 it generates the attribute once, on the metamodel class of
+  the type which first declares it, and nothing for the overriding subtype.
+. For a rejected shape which it can determine from the classes being
+  processed (R1 to R4 and R10), it reports a compilation error on the subtype
+  member, with the same content as <<diagnostics>>.
+. Where it cannot determine the shape, for example when access type depends
+  on XML it does not see, it reports nothing and the runtime decides.
+
+The processor's current handling of these shapes has not been inventoried.
+That inventory is the first implementation task for this section, and any
+difference from the three points above which it reveals is brought back as a
+specification amendment.
+
+== Compatibility and migration
+
+This is a breaking change in 9.0. Mappings which redeclare an inherited
+persistent field, including the HHH-15505 shape pinned by
+`OverriddenFieldTest`, stop booting.
+
+The migration guide for 9.0 gains an entry covering:
+
+* the rule and its Jakarta Persistence 4.0 basis;
+* the 8.x warning `HHH90000049` as the way to find affected mappings before
+  upgrading;
+* migrations: remove the redeclared subtype field; mark a deliberate
+  auxiliary field `@Transient`; use read/write property access with
+  overriding accessors where virtual behavior is intended;
+* the per-subtype `getId()` generator pattern: mark the mapped-superclass
+  accessor `@Transient`, or declare it in a nonmanaged class or interface;
+  not available when the ancestor is the entity root;
+* Kotlin: `override val` creates a second backing field; pass the value as a
+  plain constructor parameter, or use an abstract property on a mapped
+  superclass; data-class subtypes of an entity root have no field-access
+  form;
+* the change to enhancement helper names, and that all classes must be
+  re-enhanced with 9.0.
+
+No change is made to `main` or older lines by this specification.
+
+[[dependencies]]
+== Dependencies
+
+On `wip/9.0` an embeddable currently collects the members of a nonmanaged
+superclass as persistent (confirmed by execution; see `proposal.adoc`). While
+that defect exists, R8 cannot hold for embeddables: a field hidden in a plain
+superclass would be reported as a duplicate. That defect has no Jira issue
+yet. It is fixed independently, and must be fixed before, or together with,
+the embeddable part of this work. The validation specified here must not be
+written to compensate for it.
+
+== Existing tests affected
+
+Known from the 8.x warning run on `main`; the list must be re-derived on
+`wip/9.0` as the first step of implementation, by running the suite with the
+validation in place.
+
+* `OverriddenFieldTest` (HHH-15505): becomes a negative test for R1.
+* `SingleTableAbstractDiscriminatorTests`, `MultipleInheritanceTest`, and the
+  `Ancestor`/`AncestorEntity` model of the bytecode optimizer tests: each has
+  a redeclared field; the model is corrected so the test keeps its purpose.
+* `HierarchyPropertyAccessTest` and
+  `MappedSuperClassBasicPropertyIdAttributeOverrideTest`: a mapped-superclass
+  field re-mapped through a subtype getter (R2); the model is corrected, or
+  the test becomes a negative test if the redeclaration is its subject.
+* `ClientEnhancementTests`: as described under bytecode enhancement.
+
+A test is converted to a negative test only when the duplicate is what it
+tests. Otherwise the model is fixed and the original assertion kept.
+
+== Verification
+
+New tests, written with the Hibernate testing extensions and static inner
+models, annotated `@Jira` with HHH-21416:
+
+[cols="1,4"]
+|===
+|Area |Cases
+
+|Entity rejection
+|One negative test per rejected row R1, R2 (both directions), R3, R4 (private
+ accessor, package-private across packages, `get`/`is` mismatch), R10. R1
+ additionally for `@Id`, `@Version`, an association, an ancestor entity
+ versus an ancestor mapped superclass, and a duplicate two levels apart.
+
+|Entity acceptance
+|R5, R6, R7, R8, R9 (each of the three ancestor kinds), R11, R12, and a
+ covariant override. Each boots, and persists and reloads a value through the
+ expected declaration, asserting that the other same-name field is untouched.
+
+|Override annotations
+|Rejected: `@Column`, `@Id` with `@GeneratedValue`, `@Access`, a Hibernate
+ annotation, a meta-annotated custom annotation, a redundant repeat of the
+ inherited annotation, and the XML form. Accepted: `@Override`, a Bean
+ Validation constraint, a nullability annotation.
+
+|Embeddables
+|Rejected: redeclaration by the embedded type, by a subtype of the embedded
+ type, and by sibling subtypes; each through an embedded attribute, an
+ element collection, and an embedded id. Accepted: genuine override, and a
+ hidden field in a nonmanaged superclass.
+
+|Diagnostics
+|Exception type and message content for one case of each diagnostic form.
+
+|Enhancement
+|With enhancement enabled, R6, R7, and R8: ancestor code reads and writes the
+ ancestor field and subtype code the subtype field; lazy loading and inline
+ dirty tracking of the selected field work. The same across an entity
+ superclass. A client class accessing a public field of each declaration.
+
+|Processor
+|Generated metamodel for R5 and R6; compilation error for R1 and R2.
+|===
+
+Execution, all on H2, since the behavior is independent of the database:
+
+* the new tests;
+* the full `hibernate-core` test suite, to derive and then confirm the list
+  of affected existing tests;
+* the `hibernate-processor` (metamodel generator) test suite;
+* the bytecode enhancement tests of the Gradle and Maven tooling modules, for
+  the helper rename;
+* `./gradlew formatChecks`.
+
+No database-specific run is required. Approval of this specification
+authorizes the runs listed here.
+
+== Acceptance criteria
+
+. Every row of the table in <<rule>> behaves as stated, demonstrated by a test.
+. No same-name persistent declaration is silently dropped or replaced
+  anywhere in bootstrap, for entities, mapped superclasses, or embeddables.
+. Rejections surface as `MappingException` with the required content.
+. With enhancement, no access to one field declaration is redirected to
+  another.
+. The affected existing tests are converted or corrected as described, and
+  the full `hibernate-core` suite passes on H2.
+. The migration guide entry exists.
+. The temporary documents in this directory are removed once Steve accepts
+  the implementation, after lasting details are moved to maintained
+  documentation.
+
+[[open-items]]
+== Open items
+
+. *Getter-only override (proposal question 6).* This document assumes that a
+  subtype overriding only one accessor of a persistent property still has one
+  attribute. Needs Steve's decision.
+. *Helper name encoding.* The contract is fixed above (declaring class, name,
+  descriptor); the exact encoding of the declaring class into the method name
+  is left as an implementation choice unless Steve wants it specified.
+. *Processor severity.* A compilation error is specified for determinable
+  duplicates. A warning is the alternative if failing the build from the
+  annotation processor is considered too strong.
+. *Regression issue.* The embeddable nonmanaged-superclass regression under
+  <<dependencies>> needs a Jira issue before the embeddable part can proceed.
+
+== Approval record
+
+No approval has been given. Record Steve's explicit approval, with its date
+and any conditions, here before implementation begins.

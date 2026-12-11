@@ -3,11 +3,8 @@ package org.hibernate.query.sqm.sql.internal;
 import jakarta.annotation.Nonnull;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HashSet;
-import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.function.Function;
 import java.util.Map;
@@ -16,14 +13,13 @@ import java.util.Set;
 import jakarta.annotation.Nullable;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.metamodel.CollectionClassification;
-import org.hibernate.metamodel.mapping.ColumnValueTransformer;
 import org.hibernate.metamodel.mapping.EntityMappingType;
 import org.hibernate.query.SortDirection;
 import org.hibernate.spi.NavigablePath;
 import org.hibernate.query.sqm.mutation.internal.SqmInsertStrategyHelper;
 import org.hibernate.query.sqm.sql.spi.SqmToSqlAstConverter;
 import org.hibernate.sql.ast.spi.AbstractSqlAstWalker;
-import org.hibernate.sql.ast.spi.transform.ExpressionReplacementWalker;
+import org.hibernate.sql.ast.spi.transform.DerivedTableProjection;
 import org.hibernate.sql.ast.spi.query.select.SqlSelection;
 import org.hibernate.sql.ast.spi.SqlAstNode;
 import org.hibernate.sql.ast.spi.query.expression.AggregateFunctionExpression;
@@ -54,16 +50,13 @@ import org.hibernate.sql.ast.spi.query.select.QuerySpec;
 import org.hibernate.sql.ast.spi.query.select.SelectStatement;
 import org.hibernate.sql.ast.spi.query.select.SortSpecification;
 import org.hibernate.sql.results.internal.ResolvedSqlSelection;
-import org.hibernate.sql.results.internal.SqlSelectionImpl;
-import org.hibernate.type.BasicType;
-import org.hibernate.type.descriptor.ValueExtractor;
-import org.hibernate.type.descriptor.java.JavaType;
 
 import static java.util.Collections.emptyList;
 import static org.hibernate.query.sqm.sql.internal.ResultRowIdentifierQueryTransformer.addResultRowIdentifierSelection;
 import static org.hibernate.dialect.function.spi.WindowFunctionSupport.Feature.WINDOW_FUNCTIONS;
 import static org.hibernate.sql.ast.spi.query.SqlAstTreeHelper.hasFetchedPluralReachable;
-import static org.hibernate.sql.ast.spi.query.from.SqlAstJoinType.*;
+import static org.hibernate.sql.ast.spi.query.from.SqlAstJoinType.INNER;
+import static org.hibernate.sql.ast.spi.query.from.SqlAstJoinType.LEFT;
 
 /**
  * Deals with many-valued join fetches in a query with pagination or a limit.
@@ -254,20 +247,26 @@ public class CollectionFetchPaginationQueryTransformer {
 		// project the original domain results. Capture them before the inner rewrite.
 		final var originalSelections =
 				new ArrayList<>( querySpec.getSelectClause().getSqlSelections() );
-		final var columnNames = rebuildInnerSelect( operand );
-		addProjectedExpressions( querySpec, primaryAlias, columnNames, operand.projectedExpressions() );
+		final var projection = operand.projection();
+		projection.applySelections( querySpec.getSelectClause() );
 		detachMovedJoins( operand.movedJoins() );
 		flattenSortSpecifications( querySpec );
 		final var originalSortSpecifications =
-				prepareInnerSortSpecifications( querySpec, operand.outerAliases(), primaryAlias, columnNames );
+				prepareInnerSortSpecifications( querySpec, operand.outerAliases(), primaryAlias, projection );
 		var inner = querySpec.asSubQuery();
 		final List<ColumnReference> resultRowIdentifiers;
 		if ( rowIdentifiers != null ) {
-			resultRowIdentifiers = identifyQueryRows( inner, primaryAlias, columnNames, rowIdentifiers );
+			resultRowIdentifiers = identifyQueryRows( inner, projection, rowIdentifiers );
 		}
 		else if ( numberQueryRows ) {
-			final var numbered = numberQueryRows( inner, converter, operand.primaryRoot(),
-					primaryAlias, operand.primaryTableExpression(), columnNames );
+			final var numbered = numberQueryRows(
+					inner,
+					converter,
+					operand.primaryRoot(),
+					primaryAlias,
+					operand.primaryTableExpression(),
+					projection
+			);
 			inner = numbered.querySpec();
 			resultRowIdentifiers = List.of( numbered.rowIdentifier() );
 		}
@@ -279,7 +278,6 @@ public class CollectionFetchPaginationQueryTransformer {
 				operand,
 				inner,
 				originalSelections,
-				columnNames,
 				originalSortSpecifications,
 				resultRowIdentifiers,
 				converter
@@ -344,15 +342,11 @@ public class CollectionFetchPaginationQueryTransformer {
 			SqmToSqlAstConverter converter
 	) {
 		final var first = operands.get( 0 );
-		List<String> columnNames = null;
+		final var projection = first.projection();
 		for ( var operand : operands ) {
 			applyInnerJoinFetchPredicates( operand.querySpec(), operand.movedJoins(), converter );
-			final var operandColumnNames = rebuildInnerSelect( operand );
+			operand.projection().applySelections( operand.querySpec().getSelectClause() );
 			detachMovedJoins( operand.movedJoins() );
-			if ( columnNames == null ) {
-				// The derived tables expose the columns under the names of the first operand
-				columnNames = operandColumnNames;
-			}
 		}
 		// An operand with an inner join fetch now has the effect of that join in a
 		// predicate of its own. The joins of the outer query are shared by every
@@ -368,8 +362,7 @@ public class CollectionFetchPaginationQueryTransformer {
 						? prepareInnerSortSpecifications(
 								originalSortSpecifications,
 								operands,
-								originalSelections,
-								columnNames
+								originalSelections
 						)
 						// Only the outer query needs ordering when no rows are being limited.
 						: List.<SortSpecification>of();
@@ -380,17 +373,10 @@ public class CollectionFetchPaginationQueryTransformer {
 				first.primaryRoot(),
 				primaryAlias,
 				first.primaryTableExpression(),
-				new ArrayList<>( columnNames ),
+				projection.getColumnNames(),
 				new QueryGroup( false, queryGroup.getSetOperator(), queryGroup.getQueryParts() )
 		) );
-		final var innerSelections = first.querySpec().getSelectClause().getSqlSelections();
-		for ( int i = 0; i < columnNames.size(); i++ ) {
-			inner.getSelectClause().addSqlSelection( new ResolvedSqlSelection(
-					i,
-					derivedColumn( primaryAlias, columnNames.get( i ), innerSelections.get( i ) ),
-					(BasicType<?>) innerSelections.get( i ).getExpressionType().getSingleJdbcMapping()
-			) );
-		}
+		projection.selectColumns( inner.getSelectClause() );
 		for ( var sort : innerSortSpecifications ) {
 			inner.addSortSpecification( sort );
 		}
@@ -406,7 +392,7 @@ public class CollectionFetchPaginationQueryTransformer {
 					first.primaryRoot(),
 					primaryAlias,
 					first.primaryTableExpression(),
-					columnNames
+					projection
 			);
 			inner = numbered.querySpec();
 			resultRowIdentifiers = List.of( numbered.rowIdentifier() );
@@ -419,23 +405,9 @@ public class CollectionFetchPaginationQueryTransformer {
 				first,
 				inner,
 				originalSelections.get( 0 ),
-				columnNames,
 				originalSortSpecifications,
 				resultRowIdentifiers,
 				converter
-		);
-	}
-
-	private static @Nonnull ColumnReference derivedColumn(
-			@Nonnull String alias,
-			@Nonnull String columnName,
-			@Nonnull SqlSelection selection) {
-		return new ColumnReference(
-				alias,
-				columnName,
-				false,
-				null,
-				selection.getExpressionType().getSingleJdbcMapping()
 		);
 	}
 
@@ -455,7 +427,7 @@ public class CollectionFetchPaginationQueryTransformer {
 							? null
 							: operand( querySpec );
 			if ( operand == null
-					|| !operand.projectedExpressions().isEmpty()
+					|| operand.projectsExpressions()
 					|| !operands.isEmpty() && !operand.exposesSameColumnsAs( operands.get( 0 ) ) ) {
 				return false;
 			}
@@ -514,42 +486,33 @@ public class CollectionFetchPaginationQueryTransformer {
 	private static @Nonnull List<SortSpecification> prepareInnerSortSpecifications(
 			@Nonnull List<SortSpecification> originalSortSpecifications,
 			@Nonnull List<Operand> operands,
-			@Nonnull List<List<SqlSelection>> originalSelections,
-			@Nonnull List<String> columnNames) {
+			@Nonnull List<List<SqlSelection>> originalSelections
+	) {
 		final var first = operands.get( 0 );
-		final var innerSelections = first.querySpec().getSelectClause().getSqlSelections();
+		final var projection = first.projection();
 		final List<SortSpecification> innerSortSpecifications =
 				new ArrayList<>( originalSortSpecifications.size() );
 		for ( var sort : originalSortSpecifications ) {
 			final var original = ( (SqlSelectionExpression) sort.getSortExpression() ).getSelection();
 			if ( !sqlAstReferencesAnyAlias( original, first.outerAliases(), first.primaryAlias() ) ) {
-				var selection = findSqlSelection( innerSelections, original.getExpression() );
-				if ( selection == null ) {
+				var selected = projection.find( original.getExpression() );
+				if ( selected == null ) {
 					// Every operand must expose the expression which
 					// occupies this position of its original selections
 					final int index = originalSelections.get( 0 ).indexOf( original );
-					final int position = columnNames.size();
+					final int position = projection.size();
 					for ( int i = 0; i < operands.size(); i++ ) {
+						final var operand = operands.get( i );
 						final var operandSelection = originalSelections.get( i ).get( index );
-						operands.get( i ).querySpec().getSelectClause().getSqlSelections().add(
-								new ResolvedSqlSelection(
-										position,
-										operandSelection.getExpression(),
-										// not always a basic type, since the discriminator
-										// of an entity with joined inheritance has a type
-										// of its own
-										(BasicType<?>) operandSelection.getExpressionType().getSingleJdbcMapping()
-								)
+						final var added = operand.projection().append(
+								operandSelection.getExpression(),
+								"hib_gen_" + position
 						);
+						operand.querySpec().getSelectClause().addSqlSelection( added.selection() );
 					}
-					columnNames.add( "hib_gen_" + position );
-					selection = innerSelections.get( position );
+					selected = projection.get( position );
 				}
-				innerSortSpecifications.add( sort.withSortExpression( derivedColumn(
-						first.primaryAlias(),
-						columnNames.get( innerSelections.indexOf( selection ) ),
-						selection
-				) ) );
+				innerSortSpecifications.add( sort.withSortExpression( selected.reference() ) );
 			}
 		}
 		return innerSortSpecifications;
@@ -585,10 +548,10 @@ public class CollectionFetchPaginationQueryTransformer {
 			@Nonnull Operand operand,
 			@Nonnull QueryPart inner,
 			@Nonnull List<SqlSelection> originalSelections,
-			@Nonnull List<String> columnNames,
 			@Nonnull List<SortSpecification> originalSortSpecifications,
 			@Nonnull List<ColumnReference> resultRowIdentifiers,
-			@Nonnull SqmToSqlAstConverter converter) {
+			@Nonnull SqmToSqlAstConverter converter
+	) {
 		final String primaryAlias = operand.primaryAlias();
 		final var outer = new QuerySpec( root, 1 );
 		// the outer query returns the results, and locks the rows of its entities
@@ -598,12 +561,12 @@ public class CollectionFetchPaginationQueryTransformer {
 				operand.primaryRoot(),
 				primaryAlias,
 				operand.primaryTableExpression(),
-				columnNames,
+				operand.projection().getColumnNames(),
 				inner
 		);
 		outer.getFromClause().addRoot( derivedRoot );
 		final var rewriter =
-				new ColumnReferenceRewriter( operand.absorption(), operand.projectedExpressions() );
+				new ColumnReferenceRewriter( operand.projection() );
 		reattachMovedJoins( derivedRoot, operand.movedJoins(), rewriter );
 		addOuterSelections( outer, originalSelections, rewriter );
 		for ( var resultRowIdentifier : resultRowIdentifiers ) {
@@ -635,25 +598,17 @@ public class CollectionFetchPaginationQueryTransformer {
 			@Nullable String primaryTableExpression,
 			@Nonnull List<MovedJoin> movedJoins,
 			@Nonnull Set<String> outerAliases,
-			@Nonnull Map<Expression, ColumnReference> projectedExpressions,
-			@Nonnull Map<ColumnReference, ColumnReference> absorption) {
-
-		/**
-		 * The columns which the derived table exposes. References which
-		 * render the same SQL share a column.
-		 */
-		@Nonnull List<ColumnReference> exposedColumns() {
-			return List.copyOf( new LinkedHashSet<>( absorption.values() ) );
-		}
+			boolean projectsExpressions,
+			@Nonnull DerivedTableProjection projection
+	) {
 
 		boolean exposesSameColumnsAs(@Nonnull Operand operand) {
-			final var exposedColumns = exposedColumns();
-			final var otherExposedColumns = operand.exposedColumns();
-			if ( primaryEntity != operand.primaryEntity || exposedColumns.size() != otherExposedColumns.size() ) {
+			final var other = operand.projection();
+			if ( primaryEntity != operand.primaryEntity || projection.size() != other.size() ) {
 				return false;
 			}
-			for ( int i = 0; i < exposedColumns.size(); i++ ) {
-				if ( exposedColumns.get( i ).getJdbcMapping() != otherExposedColumns.get( i ).getJdbcMapping() ) {
+			for ( int i = 0; i < projection.size(); i++ ) {
+				if ( projection.get( i ).reference().getJdbcMapping() != other.get( i ).reference().getJdbcMapping() ) {
 					return false;
 				}
 			}
@@ -710,7 +665,7 @@ public class CollectionFetchPaginationQueryTransformer {
 		// outer query has to be projected through the derived table first.
 		final var outerAliases = collectOuterAliases( primaryAlias, movedJoins );
 		final var projectedExpressions = collectProjectedExpressions( querySpec, outerAliases, primaryAlias );
-		final var absorption = collectAbsorption(
+		final var projection = collectProjection(
 				querySpec,
 				roots,
 				movedJoins,
@@ -719,7 +674,7 @@ public class CollectionFetchPaginationQueryTransformer {
 				primaryAlias,
 				primaryEntity
 		);
-		return absorption == null
+		return projection == null
 				? null
 				: new Operand(
 						querySpec,
@@ -729,14 +684,17 @@ public class CollectionFetchPaginationQueryTransformer {
 						primaryTableExpression,
 						movedJoins,
 						outerAliases,
-						projectedExpressions,
-						absorption
+						!projectedExpressions.isEmpty(),
+						projection
 				);
 	}
 
-	private Map<Expression, ColumnReference> collectProjectedExpressions(
-			QuerySpec querySpec, Set<String> outerAliases, String primaryAlias) {
-		final Map<Expression, ColumnReference> projectedExpressions = new LinkedHashMap<>();
+	private Map<Expression, String> collectProjectedExpressions(
+			QuerySpec querySpec,
+			Set<String> outerAliases,
+			String primaryAlias
+	) {
+		final Map<Expression, String> projectedExpressions = new LinkedHashMap<>();
 		// When the rows are numbered, or distinct, they are the rows of the query
 		// without its fetched collections, and so every value which does not depend
 		// on a fetched collection is computed in the derived table, over just those
@@ -751,9 +709,7 @@ public class CollectionFetchPaginationQueryTransformer {
 			if ( expression.getColumnReference() == null
 					&& ( computeInDerivedTable || containsSubquery( expression ) || guardsFormula( expression ) )
 					&& !sqlAstReferencesAnyAlias( expression, outerAliases, primaryAlias ) ) {
-				projectedExpressions.put( expression, new ColumnReference(
-						primaryAlias, "hibernate_expr_" + selection.getValuesArrayPosition(),
-						false, null, expression.getExpressionType().getSingleJdbcMapping() ) );
+				projectedExpressions.put( expression, "hibernate_expr_" + selection.getValuesArrayPosition() );
 			}
 		}
 		// A value by which the query is ordered, and which is computed across its
@@ -769,9 +725,7 @@ public class CollectionFetchPaginationQueryTransformer {
 						&& !projectedExpressions.containsKey( expression )
 						&& ( computesAcrossRows( expression ) || guardsFormula( expression ) )
 						&& !sqlAstReferencesAnyAlias( expression, outerAliases, primaryAlias ) ) {
-					projectedExpressions.put( expression, new ColumnReference(
-							primaryAlias, "hibernate_sort_" + i,
-							false, null, expression.getExpressionType().getSingleJdbcMapping() ) );
+					projectedExpressions.put( expression, "hibernate_sort_" + i );
 				}
 			}
 		}
@@ -874,27 +828,6 @@ public class CollectionFetchPaginationQueryTransformer {
 		return walker.found;
 	}
 
-	private static void addProjectedExpressions(
-			QuerySpec querySpec,
-			String primaryAlias,
-			List<String> columnNames,
-			Map<Expression, ColumnReference> projectedExpressions) {
-		for ( var entry : projectedExpressions.entrySet() ) {
-			var projected = entry.getValue();
-			String name = projected.getColumnExpression();
-			while ( columnNames.contains( name ) ) {
-				name += "_";
-			}
-			if ( !name.equals( projected.getColumnExpression() ) ) {
-				projected = new ColumnReference( primaryAlias, name, false, null, projected.getJdbcMapping() );
-				entry.setValue( projected );
-			}
-			querySpec.getSelectClause().addSqlSelection( new ResolvedSqlSelection(
-					columnNames.size(), entry.getKey(), (BasicType<?>) projected.getJdbcMapping() ) );
-			columnNames.add( name );
-		}
-	}
-
 	private record NumberedQuery(QuerySpec querySpec, ColumnReference rowIdentifier) {}
 
 	private static NumberedQuery numberQueryRows(
@@ -903,23 +836,25 @@ public class CollectionFetchPaginationQueryTransformer {
 			TableGroup primaryRoot,
 			String primaryAlias,
 			@Nullable String primaryTableExpr,
-			List<String> columnNames) {
+			DerivedTableProjection projection
+	) {
 		final var factory = converter.getLoadQueryInfluencers().getSessionFactory();
 		final boolean windowFunctions = factory.getJdbcServices().getDialect()
 				.getWindowFunctionSupport().supports( WINDOW_FUNCTIONS );
 		// Apply DISTINCT before numbering, otherwise the row number defeats DISTINCT.
 		// Native rownum functions also need to run after grouping and pagination.
 		if ( inner.getSelectClause().isDistinct() || !windowFunctions ) {
-			final var distinctRows = createDerivedRoot( converter, primaryRoot, primaryAlias,
-					primaryTableExpr, new ArrayList<>( columnNames ), inner );
+			final var distinctRows = createDerivedRoot(
+					converter,
+					primaryRoot,
+					primaryAlias,
+					primaryTableExpr,
+					projection.getColumnNames(),
+					inner
+			);
 			final var numbered = new QuerySpec( false, 1 );
 			numbered.getFromClause().addRoot( distinctRows );
-			for ( int i = 0; i < columnNames.size(); i++ ) {
-				final var type = (BasicType<?>) inner.getSelectClause().getSqlSelections().get( i )
-						.getExpressionType().getSingleJdbcMapping();
-				numbered.getSelectClause().addSqlSelection( new ResolvedSqlSelection(
-						i, new ColumnReference( primaryAlias, columnNames.get( i ), false, null, type ), type ) );
-			}
+			projection.selectColumns( numbered.getSelectClause() );
 			inner = numbered;
 		}
 		// Number source rows before fetching expands them.
@@ -929,14 +864,9 @@ public class CollectionFetchPaginationQueryTransformer {
 				? SqmInsertStrategyHelper.createRowNumberingExpression( inner, factory )
 				: engine.getSqmFunctionRegistry().findFunctionDescriptor( "rownum" )
 						.generateSqmExpression( emptyList(), type, engine ).convertToSqlAst( converter );
-		String columnName = "hibernate_row_nr";
-		while ( columnNames.contains( columnName ) ) {
-			columnName += "_";
-		}
-		inner.getSelectClause().addSqlSelection(
-				new ResolvedSqlSelection( columnNames.size(), rowNumber, type ) );
-		columnNames.add( columnName );
-		return new NumberedQuery( inner, new ColumnReference( primaryAlias, columnName, false, null, type ) );
+		final var identifier = projection.append( rowNumber, "hibernate_row_nr" );
+		inner.getSelectClause().addSqlSelection( identifier.selection() );
+		return new NumberedQuery( inner, identifier.reference() );
 	}
 
 	/**
@@ -946,20 +876,14 @@ public class CollectionFetchPaginationQueryTransformer {
 	 */
 	private static List<ColumnReference> identifyQueryRows(
 			QuerySpec inner,
-			String primaryAlias,
-			List<String> columnNames,
-			ResultRowIdentifierQueryTransformer rowIdentifiers) {
+			DerivedTableProjection projection,
+			ResultRowIdentifierQueryTransformer rowIdentifiers
+	) {
 		final List<ColumnReference> identifiers = new ArrayList<>();
 		for ( var column : rowIdentifiers.identifierColumns() ) {
-			final var type = (BasicType<?>) column.getJdbcMapping();
-			String columnName = "hibernate_row_id";
-			while ( columnNames.contains( columnName ) ) {
-				columnName += "_";
-			}
-			inner.getSelectClause().addSqlSelection(
-					new ResolvedSqlSelection( columnNames.size(), column, type ) );
-			columnNames.add( columnName );
-			identifiers.add( new ColumnReference( primaryAlias, columnName, false, null, type ) );
+			final var identifier = projection.append( column, "hibernate_row_id" );
+			inner.getSelectClause().addSqlSelection( identifier.selection() );
+			identifiers.add( identifier.reference() );
 		}
 		return identifiers;
 	}
@@ -988,31 +912,36 @@ public class CollectionFetchPaginationQueryTransformer {
 		return outerAliases;
 	}
 
-	private @Nullable Map<ColumnReference, ColumnReference> collectAbsorption(
+	private @Nullable DerivedTableProjection collectProjection(
 			QuerySpec querySpec,
 			List<TableGroup> roots,
 			List<MovedJoin> movedJoins,
 			Set<String> outerAliases,
-			Map<Expression, ColumnReference> projectedExpressions,
+			Map<Expression, String> projectedExpressions,
 			String primaryAlias,
 			@Nullable EntityMappingType primaryEntity
 	) {
-		final Map<ColumnReference, ColumnReference> absorption = new LinkedHashMap<>();
-		final var collector = new AbsorbedColumnCollector( outerAliases, primaryAlias, absorption );
+		final var projection = new DerivedTableProjection( primaryAlias );
+		final var collector = new AbsorbedColumnCollector( outerAliases, primaryAlias, projection );
 		collectAbsorbedReferences( querySpec, movedJoins, collector, projectedExpressions );
 		if ( groupRowsByOwnerForScroll && !numberQueryRows && primaryEntity != null ) {
 			// The outer query also orders by the owner identifier to keep its rows together.
 			primaryEntity.getIdentifierMapping().forEachSelectable( (index, selectable) ->
 					collector.visitColumnReference( new ColumnReference( primaryAlias, selectable ) ) );
 		}
-		return allAbsorbedAliasesRemainInner( roots, absorption ) ? absorption : null;
+		if ( !allAbsorbedAliasesRemainInner( roots, projection.getSourceColumns() ) ) {
+			return null;
+		}
+		projectedExpressions.forEach( projection::projectExpression );
+		return projection;
 	}
 
 	private static void collectAbsorbedReferences(
 			QuerySpec querySpec,
 			List<MovedJoin> movedJoins,
 			AbsorbedColumnCollector collector,
-			Map<Expression, ColumnReference> projectedExpressions) {
+			Map<Expression, String> projectedExpressions
+	) {
 		// Project the references needed by the outer query, including references to
 		// the primary alias. Walking the SQL expressions avoids selecting unused lazy
 		// attributes, and lets the outer query read formulas and custom read expressions
@@ -1047,14 +976,14 @@ public class CollectionFetchPaginationQueryTransformer {
 
 	private static boolean allAbsorbedAliasesRemainInner(
 			List<TableGroup> roots,
-			Map<ColumnReference, ColumnReference> absorption
+			Set<ColumnReference> sourceColumns
 	) {
 		final Set<String> innerAliases = new HashSet<>();
 		for ( var root : roots ) {
 			collectAliases( root, innerAliases );
 		}
 		// the primary alias is in both - that's fine
-		for ( var key : absorption.keySet() ) {
+		for ( var key : sourceColumns ) {
 			if ( !innerAliases.contains( key.getQualifier() ) ) {
 				// The rewriter only knows how to remap inner-only aliases through the
 				// derived table. If an absorbed qualifier is not even part of the inner
@@ -1183,26 +1112,6 @@ public class CollectionFetchPaginationQueryTransformer {
 		return strippedGroup;
 	}
 
-	private static @Nonnull List<String> rebuildInnerSelect(@Nonnull Operand operand) {
-		final var selections = operand.querySpec().getSelectClause().getSqlSelections();
-		selections.clear();
-		final List<String> columnNames = new ArrayList<>();
-		final Set<ColumnReference> exposedColumns = new HashSet<>();
-		for ( var entry : operand.absorption().entrySet() ) {
-			// References which render the same SQL share a column of the derived table
-			if ( exposedColumns.add( entry.getValue() ) ) {
-				final var expression = entry.getKey();
-				selections.add( new ResolvedSqlSelection(
-						selections.size(),
-						expression,
-						(BasicType<?>) expression.getJdbcMapping()
-				) );
-				columnNames.add( entry.getValue().getColumnExpression() );
-			}
-		}
-		return columnNames;
-	}
-
 	private static void detachMovedJoins(List<MovedJoin> movedJoins) {
 		// Detach the moved (fetched) plural joins from whichever group they were
 		// attached to in the inner — the primary root for direct fetches, or a
@@ -1216,7 +1125,8 @@ public class CollectionFetchPaginationQueryTransformer {
 			QuerySpec querySpec,
 			Set<String> outerAliases,
 			String primaryAlias,
-			List<String> columnNames) {
+			DerivedTableProjection projection
+	) {
 		// Split sort specs: those that reference an alias that's now in the outer
 		// (e.g. the synthetic ORDER BY Hibernate adds on a fetched collection's FK)
 		// can't stay on the inner — they'd reference a TableGroup we just removed.
@@ -1239,21 +1149,15 @@ public class CollectionFetchPaginationQueryTransformer {
 				final var sortExpression = sort.getSortExpression();
 				if ( sortExpression instanceof SqlSelectionExpression selectionExpression ) {
 					if ( !sqlAstReferencesAnyAlias( selectionExpression.getSelection(), outerAliases, primaryAlias ) ) {
-						SqlSelection selection = findSqlSelection(
-								querySpec.getSelectClause().getSqlSelections(),
-								selectionExpression.getSelection().getExpression()
-						);
-						if ( selection == null ) {
-							selection = new ResolvedSqlSelection(
-									columnNames.size(),
-									selectionExpression.getSelection().getExpression(),
-									(BasicType<?>) selectionExpression.getSelection().getExpressionType()
-											.getSingleJdbcMapping()
-							);
-							querySpec.getSelectClause().getSqlSelections().add( selection );
-							columnNames.add( "hib_gen_" + columnNames.size() );
+						final var expression = selectionExpression.getSelection().getExpression();
+						var selected = projection.find( expression );
+						if ( selected == null ) {
+							selected = projection.append( expression, "hib_gen_" + projection.size() );
+							querySpec.getSelectClause().addSqlSelection( selected.selection() );
 						}
-						innerSortSpecifications.add( sort.withSortExpression( new SqlSelectionExpression( selection ) ) );
+						innerSortSpecifications.add(
+								sort.withSortExpression( new SqlSelectionExpression( selected.selection() ) )
+						);
 					}
 				}
 				else {
@@ -1266,20 +1170,6 @@ public class CollectionFetchPaginationQueryTransformer {
 			sortSpecifications.addAll( innerSortSpecifications );
 			return originalSortSpecifications;
 		}
-	}
-
-	private static @Nullable SqlSelection findSqlSelection(List<SqlSelection> sqlSelections, Expression expression) {
-		for ( SqlSelection sqlSelection : sqlSelections ) {
-			final var selectionExpression = sqlSelection.getExpression();
-			if ( selectionExpression == expression ) {
-				return sqlSelection;
-			}
-			else if ( selectionExpression instanceof ColumnReference columnReference
-				&& expression.equals( columnReference ) ) {
-				return sqlSelection;
-			}
-		}
-		return null;
 	}
 
 	private static QueryPartTableGroup createDerivedRoot(
@@ -1343,51 +1233,7 @@ public class CollectionFetchPaginationQueryTransformer {
 			List<SqlSelection> originalSelections,
 			ColumnReferenceRewriter rewriter) {
 		for ( var selection : originalSelections ) {
-			final var expression = selection.getExpression();
-			final var rewritten = rewriter.rewrite( expression );
-			// Keep the result positions, and the way each value is read, while
-			// replacing references to inner columns with references to the
-			// expressions projected by the derived table.
-			if ( rewritten == expression ) {
-				outer.getSelectClause().addSqlSelection( selection );
-			}
-			else {
-				final var outerSelection = new RewrittenSqlSelection( selection, rewritten );
-				outer.getSelectClause().addSqlSelection( outerSelection );
-				rewriter.outerSelections.put( selection, outerSelection );
-			}
-		}
-	}
-
-	/**
-	 * A selection of the outer query which reads its value just as the selection
-	 * of the original query did, from an expression which was rewritten to refer
-	 * to the derived table. The original selection might read with a Java type
-	 * or a value extractor which its expression alone does not determine, as it
-	 * does for an aggregate embeddable, or for a column which is mapped twice.
-	 */
-	private static class RewrittenSqlSelection extends SqlSelectionImpl {
-		private final SqlSelection original;
-
-		private RewrittenSqlSelection(SqlSelection original, Expression rewritten) {
-			super(
-					original.getJdbcResultSetIndex(),
-					original.getValuesArrayPosition(),
-					rewritten,
-					original.isVirtual()
-			);
-			this.original = original;
-		}
-
-		@Override
-		@SuppressWarnings("rawtypes")
-		public ValueExtractor getJdbcValueExtractor() {
-			return original.getJdbcValueExtractor();
-		}
-
-		@Override
-		public JavaType<?> getJdbcJavaType() {
-			return original.getJdbcJavaType();
+			outer.getSelectClause().addSqlSelection( rewriter.rewriteSelection( selection ) );
 		}
 	}
 
@@ -1645,55 +1491,28 @@ public class CollectionFetchPaginationQueryTransformer {
 	}
 
 	/**
-	 * Collects references to columns which remain in the inner query and assigns
-	 * them names in the derived table. A raw column is distinguished from a formula
-	 * or custom read expression using the same column by the SQL which each renders,
-	 * and references which render the same SQL share a column of the derived table.
+	 * Collects references to columns which remain in the inner query.
 	 */
 	private static class AbsorbedColumnCollector extends AbstractSqlAstWalker {
 		private final Set<String> outerAliases;
 		private final String primaryAlias;
-		private final Map<ColumnReference, ColumnReference> absorption;
-		private final Map<ExposedColumnKey, ColumnReference> exposedColumns = new HashMap<>();
-
-		/**
-		 * What a reference to a column of the inner query renders, together with
-		 * the transformation of its value, which the rendered SQL does not include.
-		 */
-		private record ExposedColumnKey(String expressionText, @Nullable ColumnValueTransformer valueTransformer) {
-		}
+		private final DerivedTableProjection projection;
 
 		private AbsorbedColumnCollector(
 				Set<String> outerAliases,
 				String primaryAlias,
-				Map<ColumnReference, ColumnReference> absorption
+				DerivedTableProjection projection
 		) {
 			this.outerAliases = outerAliases;
 			this.primaryAlias = primaryAlias;
-			this.absorption = absorption;
+			this.projection = projection;
 		}
 
 		@Override
 		public void visitColumnReference(ColumnReference columnReference) {
 			final var qualifier = columnReference.getQualifier();
-			if ( qualifier != null && ( primaryAlias.equals( qualifier ) || !outerAliases.contains( qualifier ) )
-					&& !absorption.containsKey( columnReference ) ) {
-				absorption.put(
-						columnReference,
-						exposedColumns.computeIfAbsent(
-								new ExposedColumnKey(
-										columnReference.getExpressionText(),
-										columnReference.getValueTransformer()
-								),
-								key -> new ColumnReference(
-										primaryAlias,
-										"hibernate_col_" + exposedColumns.size(),
-										false,
-										null,
-										columnReference.getJdbcMapping()
-								)
-						)
-				);
+			if ( qualifier != null && ( primaryAlias.equals( qualifier ) || !outerAliases.contains( qualifier ) ) ) {
+				projection.projectColumn( columnReference );
 			}
 		}
 	}
@@ -1702,22 +1521,9 @@ public class CollectionFetchPaginationQueryTransformer {
 	 * Rewrites references to projected expressions to address the corresponding
 	 * columns of the derived table.
 	 */
-	private static class ColumnReferenceRewriter extends ExpressionReplacementWalker {
-		private final Map<ColumnReference, ColumnReference> absorption;
-		private final Map<Expression, ColumnReference> projectedExpressions;
-		// The selections of the outer query, by the selections which they replace
-		private final Map<SqlSelection, SqlSelection> outerSelections = new IdentityHashMap<>();
-
-		private ColumnReferenceRewriter(
-				Map<ColumnReference, ColumnReference> absorption,
-				Map<Expression, ColumnReference> projectedExpressions
-		) {
-			this.absorption = absorption;
-			this.projectedExpressions = projectedExpressions;
-		}
-
-		private Expression rewrite(Expression expression) {
-			return replaceExpressions( expression );
+	private static class ColumnReferenceRewriter extends DerivedTableProjection.Rewriter {
+		private ColumnReferenceRewriter(DerivedTableProjection projection) {
+			super( projection );
 		}
 
 		@Override
@@ -1737,40 +1543,6 @@ public class CollectionFetchPaginationQueryTransformer {
 		@Override
 		public void visitFilterFragmentPredicate(FilterPredicate.FilterFragmentPredicate predicate) {
 			keepExpression( predicate );
-		}
-
-		@Override
-		@SuppressWarnings("unchecked")
-		protected <X extends SqlAstNode> X replaceExpression(X expression) {
-			final var projected = projectedExpressions.get( expression );
-			if ( projected != null ) {
-				return (X) projected;
-			}
-			if ( expression instanceof ColumnReference columnReference ) {
-				final var projectedColumn = absorption.get( columnReference );
-				if ( projectedColumn != null ) {
-					// A column which is mapped more than once is exposed
-					// once, and each reference keeps its own mapping
-					return (X) ( projectedColumn.getJdbcMapping() == columnReference.getJdbcMapping()
-							? projectedColumn
-							: new ColumnReference(
-									projectedColumn.getQualifier(),
-									projectedColumn.getColumnExpression(),
-									false,
-									null,
-									columnReference.getJdbcMapping()
-							) );
-				}
-			}
-			else if ( expression instanceof SqlSelectionExpression selectionExpression ) {
-				// An ordering by a selection is rendered from the expression of
-				// the selection when it is not rendered as a position
-				final var outerSelection = outerSelections.get( selectionExpression.getSelection() );
-				if ( outerSelection != null ) {
-					return (X) new SqlSelectionExpression( outerSelection );
-				}
-			}
-			return expression;
 		}
 	}
 }

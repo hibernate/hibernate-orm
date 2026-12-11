@@ -1,0 +1,883 @@
+= Hidden fields and persistent attribute identity
+:toc: left
+
+== Metadata
+
+Date:: 2026-12-10
+Issue:: https://hibernate.atlassian.net/browse/HHH-21416[HHH-21416]
+Status:: Direction accepted; working specification not yet written.
+Direction approval:: Accepted by Steve on 2026-12-11, as recorded under <<direction-decisions>>. One point remains open there.
+Specification approval:: No working specification exists.
+Implementation approval:: Not requested. This proposal does not authorize implementation.
+Related issues:: HHH-15874, HHH-18047, HHH-20979; prior behavior HHH-15505; linked duplicates HHH-16735, HHH-17365.
+Related PRs:: https://github.com/hibernate/hibernate-orm/pull/13653[#13653] and https://github.com/hibernate/hibernate-orm/pull/13722[#13722].
+Evidence and source revisions:: See `ledger.adoc`.
+
+== Recommended direction
+
+*A persistent field is a specific declaration, never a virtual slot selected
+by name. A persistent property may be overridden through normal Java method
+overriding. An effective managed type must not contain two distinct persistent
+attributes with the same name.*
+
+Reject duplicate persistent attributes during bootstrap. Do not choose a
+winner, silently discard a declaration, copy state between fields, or select a
+different field because it has a compatible type. Apply the same rule to entity
+and mapped-superclass declarations, identifiers, versions, natural ids, and
+ordinary attributes.
+
+Legal Java field hiding remains possible when it does not introduce a second
+persistent attribute. Hibernate must preserve the selected declaration and
+leave the other storage alone. This distinction is essential: rejecting every
+same-name Java field would also reject valid property-access implementations.
+
+=== Governing rule
+
+The rule is taken from the Jakarta Persistence `4.0.0-M8` draft, section
+"Duplicate Attributes in Inheritance Hierarchies":
+
+[quote]
+An entity class must not have two persistent attributes--declared or
+inherited--with the same name.
+
+The draft decides whether two same-name declarations are one attribute or two
+as follows (paraphrased):
+
+* Under field access, persistent fields declared by different classes are
+  always different attributes.
+* Under property access, persistent properties declared by different classes
+  are different attributes unless the subtype's accessors override the
+  supertype's accessors.
+
+Every case in <<boundary>> is an application of this rule. Nothing in this
+proposal permits an entity class to have two same-name persistent attributes.
+
+=== Hibernate policy beyond the draft
+
+The draft states the prohibition and leaves the behavior of a violating
+mapping undefined. The following choices are Hibernate policy. Each is stricter
+than the draft, never looser, and none is claimed to be mandated by it:
+
+. A violating mapping is rejected with a bootstrap error rather than being
+  given some provider-defined behavior.
+. Mapping annotations on an overriding property are rejected. The draft makes
+  their behavior undefined.
+. A field in one class and a property in another, both persistent and with
+  the same name, are treated as two attributes. The draft's two tests cover
+  only field-versus-field and property-versus-property; this reading follows
+  from the governing sentence.
+. A field and a property with the same name, both persistent in the *same*
+  class, are equally a duplicate ("declared or inherited").
+. Embeddable inheritance is a Hibernate extension outside the draft clause.
+  The same rule is applied to it for consistency (see
+  <<embeddable-inheritance>>). That is Hibernate's choice; the draft clause
+  does not standardize it.
+
+This is a proposed Hibernate policy for invalid/undefined duplicate mappings,
+not a claim that every historical provider behavior violated JPA.
+
+== Goals and constraints
+
+* Give users a rule they can determine from the mapping and Java declarations.
+* Make reflection, optimized bulk access, enhancement, loading, flushing,
+  merge, identity handling, and metamodel access agree. The static metamodel
+  generator (`hibernate-processor`) discovers attributes independently and
+  must reach the same answer.
+* Preserve property overriding, valid access overrides, and supported generic
+  specialization without confusing them with new field declarations.
+* Avoid language-specific inference: Java and Kotlin bytecode follow the same
+  mapping rules.
+* Account for existing accepted mappings and regression tests explicitly.
+* Keep final-field lazy loading independent of duplicate-attribute policy.
+
+No production code, test model, compatibility switch, or public API is changed
+by this proposal document. The direction itself, once specified and
+implemented in 9.0, is expected to change the generated enhancement helper
+contract (see <<enforcement>>). A binary-incompatible enhancement change is
+acceptable in a new major version.
+
+== Terminology and rationale
+
+`Parent.value` and `Child.value` are separate storage locations even if their
+names and types are identical. An overriding getter does not merge them.
+An object may contain different values in those two fields. Parent business
+methods can continue to access the parent's field while child methods access
+the child's field. Choosing the child because a getter happens to return it
+substitutes property-like behavior for field access.
+
+Java language field hiding formally concerns accessible superclass fields;
+the ORM problem also includes same-name private declarations. This document
+uses "hidden fields" broadly to include both cases.
+
+An attribute has a mapping origin, an access kind, and an associated Java
+member. For field access the member includes its declaring type and field
+type. For property access the accessor contract admits normal virtual method
+dispatch. Resolving an inherited generic type changes the interpreted type of
+an existing member; it does not create a child field.
+
+The JVM resolves a field reference using its symbolic owner, name, and
+descriptor. The owner can name a subclass of the actual declaring class.
+Enhancement must resolve that reference and preserve its meaning, including
+same-name fields with different descriptors. Resolving the right field before
+rewriting is necessary, but generated virtual helper methods must also avoid
+redirecting access to a different declaration.
+
+Sources: https://docs.oracle.com/javase/specs/jls/se25/html/jls-8.html#jls-8.3[JLS 8.3]
+and https://docs.oracle.com/javase/specs/jvms/se25/html/jvms-5.html#jvms-5.4.3.2[JVMS 5.4.3.2].
+
+== Relationship to Jakarta Persistence
+
+The https://jakarta.ee/specifications/persistence/3.2/jakarta-persistence-spec-3.2[3.2 specification],
+sections 2.2.2 and 2.3.2, supports property accessor overriding and preserves
+the access type of inherited state. Section 2.13.2 permits mapping overrides
+of mapped-superclass attributes; those overrides do not replace Java fields.
+Section 2.1 requires non-final entity methods and persistent instance variables.
+Property access requires read/write accessors, so changing Kotlin annotation
+targets alone is not a portable solution for getter-only properties.
+
+`wip/9.0` uses Jakarta Persistence `4.0.0-M8`. Its
+https://github.com/jakartaee/persistence/blob/4.0.0-M8/spec/src/main/asciidoc/ch02-entities.adoc#L2794-L2824[Duplicate Attributes in Inheritance Hierarchies]
+section prohibits two same-name persistent attributes in an entity class,
+whether declared or inherited (quoted under <<_governing_rule>>). It explicitly
+distinguishes distinct field declarations from property overrides, and makes
+the behavior of a mapping which violates the prohibition undefined and
+nonportable.
+It also preserves inherited mapping for overriding properties and makes
+annotations on the overriding property undefined. The draft permits tooling
+to satisfy the non-final requirement. This milestone is draft evidence, not
+an assertion about an already-final Persistence 4.0 standard.
+
+Our policy choice is deterministic rejection of duplicates. The specification
+does not mandate the child-wins behavior proposed in #13653. Conversely,
+rejecting genuine property overrides would conflict with supported JPA usage.
+
+[[boundary]]
+== Proposed boundary
+
+Persistence eligibility is evaluated using effective annotation/XML metadata,
+the access rules, and transient exclusions *before* checking for duplicate
+attributes. Missing annotations on a child field do not make it nonpersistent
+under field access.
+
+[cols="3,4"]
+|===
+|Situation |Proposed result
+
+|Two persistent fields named `value` on one inheritance path
+|Bootstrap error, regardless of equal types, different types, columns,
+ matching annotations, or whether an ancestor is an entity or mapped superclass.
+
+|Inherited persistent field plus a nonpersistent same-name child field
+|Keep accessing the ancestor declaration. The child field neither replaces nor
+ suppresses it. Excluding a child declaration does not erase inherited state.
+
+|Persistent child field plus nonpersistent same-name ancestor field
+|Map only the child declaration. Do not manage the ancestor storage.
+
+|Nonpersistent ancestor accessor (`@Transient`, nonmanaged class, or
+ interface) overridden by a persistent subtype property
+|Map only the subtype declaration; its annotations establish the attribute
+ and are its mapping. This is the property-access counterpart of the previous row, and is
+ the supported way for each subtype to map an accessor its ancestor declares.
+
+|Persistent ancestor property overridden by a `@Transient` subtype accessor
+|Bootstrap error. An override cannot erase inherited persistent state, just
+ as a nonpersistent child field cannot.
+
+|Property access with genuinely overriding accessors
+|One inherited attribute and mapping; invoke methods with normal virtual
+ dispatch. Backing-field layout is the application's concern.
+
+|Same-name persistent properties in different classes without a genuine
+ override (see <<genuine-override>>)
+|Bootstrap error: two attributes. A same-name method, setter overload, or
+ bridge alone does not prove a valid property override.
+
+|Persistent field in one class and same-name persistent property in another
+ class on the same inheritance path (mixed access)
+|Bootstrap error: two attributes, in either direction. An accessor never
+ overrides a field, so the two declarations cannot be one attribute.
+
+|Persistent field and same-name persistent property declared by the same class
+|Bootstrap error. One of the two members must be excluded from persistence.
+
+|Subclass of a property-access ancestor which overrides the accessors and
+ declares a same-name backing field
+|One attribute only while the backing field is not itself persistent, that is,
+ while the subclass's effective access for that member is property access. If
+ the subclass's effective access makes the backing field persistent, it is a
+ second attribute: bootstrap error. This is the shape of the draft's "allowed"
+ example, where the subclass is explicitly property-access.
+
+|Valid `AttributeOverride` or `AssociationOverride`
+|Change the permitted relational mapping of the inherited attribute; keep its
+ Java member/access semantics. Do not require a redeclared field.
+
+|Generic type specialization without a redeclaration
+|Retain the member and specialize its type in context. Do not classify the
+ internal specialization model as a duplicate user declaration.
+
+|Same-name declarations in sibling entity branches
+|Do not reject solely because of the shared name: neither sibling inherits
+ the other's attribute. Normal polymorphic query and column rules still apply.
+ Sibling embeddable subclasses differ; see <<embeddable-inheritance>>.
+
+|Nonmanaged superclass or property-access backing fields
+|Do not treat every Java field as persistent. Determine eligibility first;
+ this policy does not expand persistence into nonmanaged superclass state.
+|===
+
+[[genuine-override]]
+=== Genuine property override
+
+A subtype property is the same attribute as a supertype property only when its
+accessors override the supertype's accessors under the Java language rules for
+method overriding. This is the draft's test. Consequently the following
+same-name declarations are *not* overrides and produce two attributes:
+
+* the ancestor accessor is private;
+* the ancestor accessor is package-private and the subtype is in a different
+  package;
+* the subtype method has a different signature, so it overloads rather than
+  overrides.
+
+A covariant or generic-specializing accessor (`T getId()` overridden by
+`Long getId()`) is a genuine override; the compiler's bridge method is
+evidence of that override, not a second declaration.
+
+Open point: a subtype which overrides only the getter and inherits the setter.
+The proposed reading is that this is still one attribute, because the subtype
+declares no accessor which fails to override. Confirm in the acceptance
+questions.
+
+[[embeddable-inheritance]]
+=== Embeddable inheritance
+
+The governing sentence speaks of entity classes and what they inherit from
+entities and mapped superclasses. Embeddable inheritance is outside it. For
+consistency the same rule is applied: an embeddable must not have two
+same-name persistent attributes, declared or inherited, on one inheritance
+path, and a violation is a bootstrap error. Do not claim the JPA
+entity-inheritance clause standardizes this.
+
+One case cannot simply follow the entity rule: same-name attributes in
+*sibling* embeddable subclasses. For entities each subclass has its own
+attribute list, so siblings are independent and are not rejected. A
+discriminated embeddable hierarchy is flattened into a single component whose
+attributes are keyed by name, so two sibling declarations cannot both exist as
+distinct attributes of that component.
+
+On `main` the result is silent suppression: all subclasses share one property
+list while members are collected, and a member whose name is already present
+is skipped, so the first sibling collected wins. On `wip/9.0`, as read,
+sibling duplicates under an embedded base type already fail bootstrap, on an
+internal invariant and without a user-facing message (see <<existing-code>>).
+The options are:
+
+* reject sibling duplicates in embeddable hierarchies as well. This is
+  stricter than the entity rule, but it replaces silent suppression with a
+  diagnostic and needs no model change. On `wip/9.0` it turns an existing
+  incidental failure into a designed one. *Recommended.*
+* permit them when the declarations are equivalent, treating them as one
+  shared attribute. This needs an equivalence rule of the kind this proposal
+  otherwise avoids.
+* give each embeddable subclass its own attribute space. This is a model
+  change well beyond this proposal.
+
+The validation surface for embeddables must be identified separately in the
+working specification, on `wip/9.0`, where the binding code differs from
+`main`.
+
+=== Annotations on an overriding property
+
+The rejection applies in exactly one situation: an accessor which overrides an
+*already persistent* property, so that the subtype inherits that property's
+mapping. There, any mapping annotation on the overriding accessor is rejected,
+whether it changes the inherited mapping or merely repeats it. Comparing
+annotations for equivalence in order to tolerate redundant ones would be a
+merge rule under another name. Mapping changes remain available through the
+standard mapping-override mechanisms in the contexts where those are allowed.
+
+It does not apply where the overridden declaration contributes no persistent
+property. Annotations on the subtype accessor then *establish* the attribute
+and are required, not rejected:
+
+* the ancestor accessor is `@Transient`;
+* the ancestor is a nonmanaged class;
+* the accessor is declared by an interface.
+
+Proposed meaning of "mapping annotation" here:
+
+* Rejected, on an override of a persistent property: annotations in
+  `jakarta.persistence` and `org.hibernate.annotations` which Hibernate would
+  consume when binding the attribute. This includes `@Access` and `@Transient`
+  on the overriding accessor.
+* Not rejected: annotations Hibernate does not bind as attribute mapping, such
+  as `@Override`, nullability annotations, Bean Validation constraints, and
+  serialization annotations. Bean Validation's own inheritance rules continue
+  to apply and are not Hibernate's to redefine.
+
+The exact annotation set belongs in the working specification.
+
+One widespread pattern is affected and must be acknowledged as a cost: a
+property-access mapped superclass declaring `getId()`, with each entity
+overriding it to add `@Id`, `@GeneratedValue`, and its own generator. Under
+property access the ancestor accessor is already persistent, so the subtype
+annotations are rejected. Migration paths:
+
+* mark the ancestor accessor `@Transient`, making the subtype declaration the
+  only persistent one (see <<boundary>>);
+* declare the accessor in a nonmanaged class or interface instead of a mapped
+  superclass;
+* keep the mapping on the ancestor where it does not need to vary.
+
+The first two paths are available for an identifier only when the ancestor is
+a mapped superclass or nonmanaged type above the entity root. An entity root
+must itself have, or inherit, the identifier (Jakarta Persistence 3.2, section
+2.4), so the identifier of a polymorphic entity hierarchy cannot be moved down
+to the subclasses.
+
+[[enforcement]]
+== Enforcement points
+
+=== Bootstrap rejects
+
+Bootstrap is the authoritative and, by default, the only rejection point. It
+has the complete effective metadata, including access types and XML, and must
+walk the whole inheritance path rather than only the immediate supertype.
+
+=== Enhancement eligibility is not attribute identity
+
+The enhancer must not be the judge of duplicate persistent attributes.
+`DefaultEnhancementModel.isPersistentField()` returns true for every field not
+annotated `@Transient`. It does not know the access type, so it cannot tell a
+field-access attribute from the backing field of a property-access attribute.
+"The enhancer instruments this field" and "this field is a JPA persistent
+attribute" are different statements and must be kept apart.
+
+The consequence is that a mapping this proposal supports looks like a
+duplicate to the enhancer. In a property-access hierarchy where a parent and a
+child each keep a `name` backing field behind genuinely overriding accessors,
+there is one attribute, but the enhancer sees two eligible fields. Rejecting
+on the enhancer's predicate would reject that valid mapping.
+
+Therefore:
+
+* Enhancement does not reject same-name fields on the strength of its own
+  eligibility predicate. Ambiguous cases are left to bootstrap.
+* Enhancement may reject only where it has been given accurate attribute and
+  access information. `EnhancementModel` is an SPI, so a model carrying that
+  information is conceivable; whether any current enhancement entry point can
+  supply it has not been investigated.
+
+=== Helper dispatch remains a correctness requirement
+
+Rejecting duplicate attributes does *not* remove helper-dispatch concerns.
+Generated readers and writers are named from the field name alone and invoked
+virtually. When two classes on one inheritance path each have an instrumented
+field with the same name and descriptor, the subclass helper overrides the
+ancestor helper, and enhanced code in the ancestor reads and writes the
+subclass field. This applies to the valid property-access shape above as much
+as to the invalid duplicate. It is also how enhanced classes came to use the
+subclass field in the HHH-15505 case.
+
+The direction therefore requires declaration-specific helper semantics: an
+instrumented access to a field must reach that field's declaration and no
+other, whatever a subclass declares. This changes the generated helper
+contract and is binary incompatible with classes enhanced by earlier versions.
+Because the direction targets 9.0, that is acceptable. The working
+specification must define the helper naming or dispatch scheme, and how
+classes enhanced by an older version are detected and refused.
+
+The enhancer currently gathers inherited fields only from mapped superclasses,
+not from entity superclasses. Helper collisions across an entity superclass
+arise through virtual dispatch all the same, and the scheme must cover them.
+
+None of the helper-dispatch behavior described here has been executed in this
+review; it is read from `PersistentAttributeTransformer`.
+
+[[existing-code]]
+== What the existing code establishes
+
+Current upstream `main` skips some same-name subclass properties in
+`PropertyBinder.alreadyProcessedBySuper()`. Runtime inheritance reuses
+supertype mappings in `AbstractEntityPersister`, while representation access
+can be rebuilt from the concrete mapped class and name.
+`ReflectHelper.locateField()` searches the concrete class first and does not
+filter by persistence eligibility. These paths explain how skipping duplicate
+binding can coexist with inconsistent physical field selection.
+
+In `wip/9.0`, `IdentifiableTypeBinder.overridesSuperAttribute()` skips a local
+attribute when it finds a same-name immediate-supertype attribute. It does
+not distinguish field hiding from genuine method overriding. The helper's
+supertype lookup is not itself a recursive hierarchy collision validator.
+This is existing suppression behavior, not complete enforcement of the
+proposed rule.
+
+The enhancer already resolves field declarations using descriptors in
+`PersistentAttributeTransformer.getEnhancedField()`. Its generated readers
+and writers still use name-based virtual helper methods. The proposal needs
+both correct field resolution and preservation of that field through the
+rewrite; this review has not executed a reproducer for helper dispatch.
+
+For embeddables on `main`, two mechanisms must be distinguished:
+
+* Binding-time suppression does not apply: `alreadyProcessedBySuper()`
+  explicitly excludes components.
+* Collection-time suppression does apply. `PropertyBinder.addProperty()`
+  returns early when the in-flight property list already holds an entry with
+  the same name. `EmbeddableBinder.collectSubclassElements()` passes one shared
+  list to `addElementsOfClass()` for every subclass, recursively. A same-name
+  member in a subclass, or in a sibling subclass, is therefore dropped in favor
+  of whichever declaration was collected first.
+* The collection order is fixed by `collectClassElements()`: the embedded
+  type's own members first, then its superclasses going upward, then (for a
+  polymorphic embeddable) its subclasses. So the embedded type's declaration
+  wins over a same-name member of its superclass, and over one in a subclass.
+* Superclasses contribute only while `isValidSuperclass()` holds, which for an
+  ordinary embeddable means the superclass is annotated `@MappedSuperclass`.
+  The upward walk stops at the first superclass which is not. Nonmanaged
+  superclass state is not collected. (An id class is the exception: every
+  superclass below `Object` and `Record` is walked.)
+
+So redeclaration in an embeddable hierarchy is silently suppressed today, not
+rejected and not doubled. Future validation must run before, or instead of,
+this suppression; otherwise the duplicate is gone before it can be diagnosed.
+Mappings relying on it will start to fail.
+
+On `wip/9.0` (`9587bbe69c2`) the legacy collection path is gone and the
+outcome depends on which type is embedded. Traced by reading source; nothing
+was executed.
+
+_Members of the embedded type and its supertypes._
+`EmbeddableTypeMetadataImpl.collectPersistentMembers()` walks to the topmost
+superclass first, then puts each class's members into a `LinkedHashMap` keyed
+by attribute name. A member redeclared lower down replaces the inherited entry.
+When the embedded type itself redeclares an inherited member, the result is
+silent child-wins. That is the same winner as on `main` for this shape,
+reached by a different mechanism, and still with no diagnostic.
+
+_Members of subtypes of the embedded type._
+`AttributeMetadataResolver.embeddedValue()` resolves a separate usage for each
+strict subtype. `EmbeddableContribution.from()` then appends, from each subtype
+usage, the attributes that subtype declares itself. There is no name check, so
+a subtype member which redeclares a base member, and same-name members of two
+sibling subtypes, all reach `ComponentBinder` alongside the base member.
+
+_In the binder._ `ComponentBinder` builds one applied attribute per member,
+with its role formed from the component role plus the attribute name. Two
+same-name members therefore get equal roles, and the `AppliedEmbeddableMapping`
+constructor throws `IllegalArgumentException` ("Duplicate applied attribute
+role within embeddable"). That happens before any property is created.
+
+_Without a mapping role._ When the component has no mapping role, no
+`AppliedEmbeddableMapping` is built. `Component.addProperty()` appends to a
+list without a name check, so both properties would be added, and
+`Component.getProperty(name)` returns the first. Which component usages are
+roleless was not traced.
+
+So on `wip/9.0` the same Java redeclaration gives three results depending on
+where it sits relative to the embedded type:
+
+[cols="3,3"]
+|===
+|Shape |Result as read
+
+|Embedded type redeclares a member of its own supertype
+|Silent; the subtype declaration replaces the inherited one.
+
+|A subtype of the embedded type redeclares a member of the embedded type
+|Bootstrap fails on the duplicate-role invariant, where the component has a
+ role.
+
+|Two sibling subtypes of the embedded type declare the same name
+|Bootstrap fails on the same invariant.
+|===
+
+The failure in the last two rows is an internal consistency check surfacing as
+an `IllegalArgumentException`, not a designed user diagnostic. It does mean
+that for a discriminated hierarchy embedded through its base type, `wip/9.0`
+already cannot bind sibling or subtype duplicates, which supports rejecting
+them deliberately with a proper message.
+
+No test on `wip/9.0` was found which exercises these shapes, so the reading is
+unconfirmed by execution.
+
+_Nonmanaged supertypes on `wip/9.0`._ The member resolver does not filter
+them. `StandardPersistentAttributeMemberResolver`, the only implementation and
+the context default, works on the single class it is handed: it applies
+member-level `@Access`, the class-level access type, `isPersistable()`, and
+`@Transient`. It never asks whether that class is a managed type; choosing
+which classes to visit is left to the caller.
+
+The entity-side caller, `AbstractManagedTypeMetadata`, passes only its own
+class, which is managed by construction. The two embeddable-side callers do
+not restrict themselves:
+
+* `EmbeddableTypeMetadataImpl.collectPersistentMembers()` recurses into every
+  superclass other than `Object`;
+* `ComponentSource.collectMembers()` does the same through
+  `isPersistentComponentSuperType()`, which despite its name tests only for
+  non-null and not `Object`.
+
+As read, an embeddable on `wip/9.0` therefore picks up the eligible fields or
+properties of a plain, unannotated superclass as persistent attributes. `main`
+does not, because it requires `@MappedSuperclass`. This contradicts the
+nonmanaged-superclass row of <<boundary>>, and it widens the duplicate
+question: a field hidden in a nonmanaged superclass of an embeddable would
+count as an inherited persistent member there.
+
+This has been confirmed by execution on H2. A diagnostic test with a plain
+`Base` class, an `@Embeddable Value extends Base`, and an embedding entity
+fails on `wip/9.0` `9587bbe69c2`: both the boot `Component` and the runtime
+embeddable mapping contain the `Base` field as well as the `Value` field. The
+same test passes on `main` `2a8e61e7408`, and its `@MappedSuperclass` variant
+passes on both. It is a regression on `wip/9.0`, independent of this proposal.
+For an ordinary embedded attribute the responsible walk is
+`EmbeddableTypeMetadataImpl.collectPersistentMembers()`. A throwaway guard
+there, recursing only into superclasses annotated `@MappedSuperclass` or
+`@Embeddable`, makes all four test methods pass. The same guard applied only
+in `ComponentSource` changes nothing: the two nonmanaged-superclass methods
+still fail identically. That matches the call paths, since an ordinary
+embedded attribute takes its members from the categorized usage, while
+`ComponentSource.members()` serves synthetic (composite user type), identifier,
+and aggregate components.
+
+Whether the `ComponentSource` walk leaks nonmanaged superclass state in those
+other shapes was not exercised and remains a source reading. A guard there
+would also have to keep the id-class exception which `main` has.
+
+Both diagnostic edits were reverted. The test is uncommitted, there is no Jira
+issue for it, and no fix has been designed or attempted.
+
+`ClientEnhancementTests.resolvesShadowedFieldsByDescriptor()`, present on both
+`main` and `wip/9.0`, checks transformation behavior for different field types.
+Its `ShadowBook` model is an `@Entity` which redeclares the public `title`
+field of its entity superclass with another type, so as a mapping it is a
+duplicate under this proposal. The test never bootstraps that model. It should
+remain as an enhancer-level check that field references resolve by descriptor,
+with the model either made a valid mapping (the hiding field nonpersistent) or
+clearly marked as bytecode-only. That bounded test does not establish that
+duplicate persistent attributes are a supported ORM mapping.
+
+`OverriddenFieldTest` is stronger compatibility evidence, and it has a
+history in https://hibernate.atlassian.net/browse/HHH-15505[HHH-15505]
+(Bug, Fixed; fix versions 5.6.12, 6.1.4, and 6.2.0.CR1).
+
+* *Report:* with bytecode enhancement, an entity redeclaring a
+  mapped-superclass field loaded its data, but the entity's getter returned
+  `null`. The model in the issue is the test's model.
+* *Origin:* https://github.com/quarkusio/quarkus/issues/27893[quarkusio/quarkus#27893].
+  A user migrating from Spring Boot found that the same mapping worked without
+  enhancement and failed under Quarkus, which always enhances. So the
+  non-enhanced runtime already used the subclass field; the defect was that
+  enhancement disagreed with it.
+* *Fix:* `PersistentAttributeTransformer.collectPersistentFields()` was
+  reordered so that mapped-superclass fields are gathered before the entity's
+  own, making enhancement select the subclass field too.
+
+The issue has no comments, links, or attachments, and the fix PR
+(https://github.com/hibernate/hibernate-orm/pull/5279[#5279]) was approved
+without discussion. Nothing in the record decides that redeclaration is a
+supported mapping. In the Quarkus thread the fixer called the setup weird,
+advised not repeating the field, and suggested property access with overrides
+on the getter where overriding is needed. HHH-15505 is therefore best read as a
+narrow fix which removed an enhanced/non-enhanced discrepancy, not as a policy
+decision. That is consistent with this proposal's premise and with Steve's
+statement on #13653 that redeclaration is not supported.
+
+Its practical effect is nonetheless that child-wins for a mapped-superclass
+redeclaration has worked in both modes since 5.6.12 and 6.1.4, and is pinned
+by a test. Under the proposed policy this mapping fails bootstrap. Accepting
+the direction reverses that behavior explicitly; the test must become a
+negative test, not sit beside an assertion that existing behavior is unchanged.
+
+The Quarkus reporter described a legacy codebase with hundreds of such
+redeclarations. That is direct evidence of the migration cost, and that this
+shape is not confined to Kotlin.
+
+`hibernate-processor` has not been inspected. How it treats same-name members
+across a hierarchy is an inventory item for the working specification.
+
+== Implications for the PRs
+
+=== PR 13653
+
+Reviewed at head `b8848392c29` (2026-12-10), rebased onto upstream `main`
+`048f5ae02b1` and currently reported as conflicting with its base. Compared
+with the previously inspected head `aaf00f01485`, the production changes are
+the same. The differences are:
+
+* the HHH-20979 generic-specialization fix is now its own commit, separate
+  from the HHH-15874 commit;
+* a Kotlin test, `OverriddenPropertyFieldAccessTest`, is added (see
+  <<kotlin>>);
+* the migration note now states that enhancement and bulk accessors preferred
+  the subclass field, while identifier access and direct attribute-mapping
+  access preferred the superclass field. That is the PR's own account of
+  current behavior and has not been executed here; it agrees with the source
+  reading above.
+
+Do not adopt its most-derived-compatible-field selection as the general
+contract. The compatibility test changes which storage is managed based on
+types; generic specialization and primitive/wrapper handling add further
+selection rules. It retains parent mapping metadata but regenerates runtime
+access for child storage, including identifiers, versions, and natural ids.
+That is a support expansion, as Steve's review comment identifies.
+
+Retain its demonstrated consistency problems as motivation and use its test
+scenarios as an inventory. For duplicate persistent declarations, the expected
+outcome becomes a bootstrap diagnostic. For valid single-attribute mappings,
+all access mechanisms must agree on the selected member.
+
+Evaluate HHH-20979 independently. Its reproducer has generic parent, concrete
+specialization, and concrete descendant, with no child field declaration.
+Avoiding repeated internal specialization is compatible with the proposed
+boundary and need not depend on accepting field replacement. Since the PR now
+carries it as a separate commit, it can be reviewed and merged on its own.
+
+=== PR 13722
+
+Treat lazy loading of a single selected final field as an independent
+enhancement question. It need not introduce duplicate-attribute support.
+Any accepted writer must initialize that selected declaration and preserve
+fetch and dirty-tracking semantics. Inherited private fields and repeated
+intercepted reads matter even without hiding.
+
+The proposed raw writer is publicly generated and delegates through superclass
+helpers. Its dispatch and compatibility with already-enhanced artifacts need
+separate assessment; this proposal neither approves its implementation nor
+promises general immutability semantics. JVM restrictions on illegal final
+mutation must not be bypassed by assumption.
+
+Source references:
+https://github.com/hibernate/hibernate-orm/pull/13653[#13653],
+https://github.com/hibernate/hibernate-orm/pull/13653#issuecomment-6834172931[Steve's review],
+https://github.com/hibernate/hibernate-orm/pull/13722[#13722], and
+https://hibernate.atlassian.net/browse/HHH-20979[HHH-20979].
+
+[[kotlin]]
+== Kotlin shapes
+
+The rule is language-neutral, but Kotlin drives HHH-15874, so the common
+shapes are classified here by the bytecode they produce. The statements about
+which member a Kotlin annotation lands on are not verified by compilation in
+this review and must be confirmed in the working specification.
+
+[cols="3,2,3"]
+|===
+|Kotlin shape |Result |Notes
+
+|`abstract class Order(@Id open val oid: String)` with
+ `data class PlaneOrder(val foo: String, override val oid: String) : Order(oid)`
+|Bootstrap error
+|Each class gets its own `oid` backing field, and both are persistent under
+ field access. This is exactly the model in the PR's new Kotlin test.
+
+|Same base, with the subclass taking a plain constructor parameter:
+ `class PlaneOrder(val foo: String, oid: String) : Order(oid)`
+|Valid
+|One backing field, in `Order`. This is the direct migration for the previous
+ shape when the subclass only needed to pass the value up.
+
+|`abstract val oid: String` in the base, `override val oid` in the subclass
+|Valid only when the base is a mapped superclass or nonmanaged class
+|An abstract property has no backing field, so the only field is the
+ subclass's, and the base contributes no attribute. For an identifier this is
+ not available when the base is the entity root, as `Order` is in the first
+ row: the root would be left without its required identifier.
+
+|Interface declaring `val oid: String`, implemented by the entity
+|Valid
+|An interface is not a managed type and has no field.
+
+|Mapped through accessors (`@get:` targets) with `open`/`override` properties
+|One attribute if the hierarchy uses property access
+|Kotlin getters override normally. A `val` has no setter, so this only works
+ where a setter exists or is not required; see the migration paragraph below.
+|===
+
+A Kotlin `data class` requires every primary-constructor parameter to be a
+property, which is what pushes users to `override val` and rules out the plain
+parameter of the second row for data classes. What remains depends on the
+base:
+
+* Base is a mapped superclass or nonmanaged class: the abstract-property shape
+  works, with the identifier mapped by each concrete entity.
+* Base is the polymorphic entity root, as in the PR's test: the identifier
+  must stay on the root, so there is no field-access mapping which lets a
+  data-class subtype redeclare it. The remaining choices are property access
+  with overriding accessors, which needs a setter and so `var` rather than
+  `val`, or not using a data class for the subtype.
+
+The proposal offers no shape which keeps two persistent backing fields. For
+the entity-root data-class case that is a real loss of a pattern users want,
+and should be weighed as such.
+
+== Disposition by branch
+
+`main` is `8.1.0-SNAPSHOT`; `wip/9.0` carries the next major. Both PRs target
+`main`.
+
+* *9.0:* implement the rejection there. The working specification and
+  implementation branch must be based on `wip/9.0`; the current
+  `hidden-field-policy` branch was cut from `main` and holds documents only.
+* *`main` (8.1):* do not introduce the rejection in a minor release, and do
+  not merge the child-wins expansion of #13653 either, since it would add
+  support in 8.1 which 9.0 then removes. Existing behavior, including the
+  HHH-15505 case and its inconsistencies, stays as it is.
+* *`main` (8.1), warning:* when duplicate persistent attributes are detected,
+  log a warning at bootstrap that the mapping will be rejected in 9.0 because
+  of the Jakarta Persistence 4.0 clarification. Accepted by Steve on
+  2026-12-11. This is a production change on `main`; it needs its own
+  specification scope, and its detection has the same accuracy requirement as
+  the 9.0 rejection (it must not warn about valid property overrides).
+* *#13653:* ask the author to reduce it to the HHH-20979 commit, which stands
+  alone. The HHH-15874 commit is not accepted under this direction.
+* *#13722:* proceeds or not on its own merits, as described above.
+* Older maintenance lines: no change proposed.
+
+== Alternatives and tradeoffs
+
+[cols="2,3,3"]
+|===
+|Direction |Benefit |Cost
+
+|Reject distinct duplicate persistent attributes (recommended)
+|Simple public boundary; preserves Java field identity and JPA property overriding;
+ makes invalid mappings visible before runtime.
+|Breaks mappings and tests currently relying on implicit field replacement;
+ requires real validation rather than duplicate suppression.
+
+|Keep the ancestor and ignore persistent child declarations
+|Less immediate disruption in paths already selecting the ancestor.
+|Silently ignores an otherwise persistent declaration and may leave the field
+ exposed by application getters empty; annotations on the child become misleading.
+
+|Choose the most-derived compatible field
+|Supports the Kotlin patterns motivating #13653.
+|Field access acquires virtual replacement semantics; type compatibility decides
+ storage identity; parent methods may observe different unmanaged state.
+
+|Synchronize all same-name fields
+|Can conceal divergent storage from some callers.
+|Introduces a state-synchronization contract, ambiguous writes, and extra dirty,
+ fetch, identity, and merge interactions. No basis for making fields aliases.
+
+|Merge or tolerate mapping annotations on overriding properties
+|Keeps the per-subtype `getId()` generator pattern and redundant annotations
+ working without migration.
+|Needs precedence and equivalence rules for every mapping annotation; the
+ draft leaves this undefined, so any rule is Hibernate-specific and nonportable.
+
+|Offer a configurable compatibility policy
+|Could provide a migration window.
+|Multiplies behavior and verification paths. A warning does not resolve
+ inconsistent access. No switch is proposed without evidence of a required
+ transition and one fully defined legacy behavior.
+|===
+
+Users can migrate by removing redundant child fields, marking genuinely
+nonpersistent auxiliary state appropriately, or consistently using read/write
+property access where virtual behavior is intended. Kotlin `val` lacks a
+setter, so property access is not an automatic answer for every affected model.
+Renaming storage or redesigning the accessor contract may be necessary.
+
+[[direction-decisions]]
+== Direction decisions
+
+Steve accepted the direction on 2026-12-11 by agreeing to the recommendations
+summarized for him that day. Recorded against the questions below:
+
+[cols="1,5"]
+|===
+|Question |Outcome
+
+|1, 2
+|Accepted. Duplicate same-name persistent attributes are rejected at
+ bootstrap; nonpersistent hiding and genuine property overrides stay valid.
+ The reversal of the HHH-15505 behavior is accepted as a cost.
+
+|3
+|Accepted. 9.0 only; `main` (8.1) behavior unchanged. #13653 is declined
+ apart from its HHH-20979 commit.
+
+|4
+|Accepted as summarized: mapping annotations on an accessor overriding an
+ already persistent property are rejected.
+
+|5
+|Follows from the accepted rule. Not discussed separately.
+
+|6
+|*Open.* The getter-only override reading was not put to Steve.
+
+|7, 8
+|Accepted. Embeddables are included, and sibling embeddable subclasses
+ declaring the same name are rejected.
+
+|9
+|Accepted. Rejection is at bootstrap; the enhancer does not reject on its own
+ eligibility predicate.
+
+|10
+|Accepted. Declaration-specific helpers, with binary incompatibility, in 9.0.
+
+|11
+|Accepted on 2026-12-11. On 8.x such mappings keep working as they do today,
+ and Hibernate logs a warning that the mapping will be rejected in 9.0 because
+ of the Jakarta Persistence 4.0 clarification.
+|===
+
+Also decided:
+
+* #13722 is to be looked at separately, on its own merits.
+* The working specification is to be written on a `hidden-field-policy-90`
+  branch based on `wip/9.0`, after this proposal work is committed on the
+  `main`-based `hidden-field-policy` branch.
+* The `wip/9.0` regression in embeddable superclass handling is to be filed
+  and fixed independently of this work.
+
+Direction acceptance does not approve a specification or authorize
+implementation.
+
+== Questions for direction acceptance
+
+. Accept bootstrap rejection of distinct same-name persistent attributes,
+  including mapped-superclass fields, identifiers, and versions, rather than
+  selecting or ignoring one? This explicitly reverses the HHH-15505 behavior.
+. Accept nonpersistent field hiding and true property overrides, with exact
+  declaration preservation across runtime and enhancement?
+. Apply this in 9.0 only, leaving `main` (8.1) behavior unchanged and asking
+  for #13653 to be reduced to its HHH-20979 commit?
+. Accept rejection of mapping annotations on an accessor which overrides an
+  already persistent property, including redundant ones, rather than
+  attempting to merge them? Annotations which establish a property over a
+  nonpersistent or nonmanaged ancestor declaration stay allowed. "Mapping
+  annotation" is scoped as proposed, and the per-subtype `getId()` pattern
+  migrates as described.
+. Accept the reading that a persistent field and a same-name persistent
+  property are two attributes, whether declared by different classes on one
+  inheritance path or by the same class?
+. Accept Java method overriding of the accessors as the sole test for a
+  genuine property override, with a getter-only override still counting as
+  one attribute?
+. Apply the same rejection to Hibernate embeddable inheritance? Steve has
+  indicated that embeddables should be included for consistency; the proposal
+  is written that way. Not yet recorded as accepted.
+. For sibling embeddable subclasses declaring the same attribute name, accept
+  rejection as recommended in <<embeddable-inheritance>>, although entity
+  siblings are not rejected?
+. Accept that rejection happens at bootstrap, with enhancement rejecting only
+  where it is given accurate attribute and access information?
+. Accept declaration-specific enhancement helpers as part of the direction,
+  with the resulting binary incompatibility? Steve has indicated that this is
+  fine for 9.0. Not yet recorded as accepted.
+. Add a deprecation warning for duplicate persistent attributes on `main`
+  (8.1)?
+
+If the direction is accepted, develop a working specification defining the
+validation point, diagnostic content, annotation/XML cases, property override
+recognition, the rejected annotation set, the enhancement helper scheme and
+old-artifact detection, embeddable validation, `hibernate-processor` behavior, migration behavior, and the verification
+matrix. Implementation must wait for explicit specification approval.

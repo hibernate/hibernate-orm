@@ -730,6 +730,32 @@ public class UnionCollectionFetchPaginationTest {
 
 	@ParameterizedTest
 	@ValueSource(classes = { Author.class, Object[].class, Tuple.class })
+	@RequiresDialectFeature(feature = SupportsExcept.class)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsUnionInSubquery.class)
+	@SkipForDialect(dialectClass = MariaDBDialect.class,
+			reason = "MariaDB reports a duplicate column name for a nested set operation"
+					+ " whose operands select two columns with the same name")
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21378")
+	void nestedExcept(
+			Class<?> resultType,
+			SessionFactoryScope scope
+	) {
+		final var operand = "select a from Author a left join fetch a.books";
+		final var union = "(" + operand + " union all " + operand + ")";
+		final var hql = "(" + union + " except " + operand + " where a.id = 2) order by 1";
+		assertAuthors( scope, resultType, hql, query -> query, 1, 3, 4, 5 );
+		assertAuthors(
+				scope,
+				resultType,
+				hql,
+				query -> query.setFirstResult( 1 ).setMaxResults( 2 ),
+				3,
+				4
+		);
+	}
+
+	@ParameterizedTest
+	@ValueSource(classes = { Author.class, Object[].class, Tuple.class })
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsExceptAll.class)
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsUnionInSubquery.class)
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsRowNumbering.class)
@@ -958,6 +984,13 @@ public class UnionCollectionFetchPaginationTest {
 		}
 		else {
 			return (Author) result;
+		}
+	}
+
+	public static class SupportsExcept implements DialectFeatureCheck {
+		@Override
+		public boolean apply(Dialect dialect) {
+			return dialect.getSetOperationSupport().supports( SetOperator.EXCEPT );
 		}
 	}
 

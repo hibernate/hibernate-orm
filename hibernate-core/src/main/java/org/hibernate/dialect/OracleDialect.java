@@ -1863,9 +1863,12 @@ public class OracleDialect extends Dialect implements CurrentTemporalSupport, Te
 	@Override
 	@SPI({ USE, IMPLEMENT })
 	public String getSetOperatorSqlString(SetOperator setOperator) {
-		return setOperator == SetOperator.EXCEPT && getVersion().isBefore( 21 )
-				? "minus"
-				: super.getSetOperatorSqlString( setOperator );
+		// EXCEPT and EXCEPT ALL fail after a parenthesized operand on Oracle 23.
+		return switch ( setOperator ) {
+			case EXCEPT -> "minus";
+			case EXCEPT_ALL -> "minus all";
+			default -> super.getSetOperatorSqlString( setOperator );
+		};
 	}
 
 	@Override

@@ -32,6 +32,7 @@ import static org.hibernate.type.SqlTypes.VARCHAR;
  * @author Steve Ebersole
  */
 public class EnumJavaType<T extends Enum<T>> extends AbstractClassJavaType<T> {
+	private volatile T[] enumUniverse;
 
 	public EnumJavaType(Class<T> type) {
 		super( type, ImmutableMutabilityPlan.instance() );
@@ -75,7 +76,7 @@ public class EnumJavaType<T extends Enum<T>> extends AbstractClassJavaType<T> {
 
 	public boolean hasManyValues() {
 		// a bit arbitrary, but gives us some headroom
-		return getJavaTypeClass().getEnumConstants().length > 128;
+		return getEnumUniverse().length > 128;
 	}
 
 	@Override
@@ -139,7 +140,7 @@ public class EnumJavaType<T extends Enum<T>> extends AbstractClassJavaType<T> {
 			return fromByte( byteValue );
 		}
 		else if ( value instanceof Number number ) {
-			return fromLong( number.longValue() );
+			return fromInteger( (int) number.longValue() );
 		}
 		else if ( getJavaType().isInstance( value ) ) {
 			return (T) value;
@@ -206,7 +207,7 @@ public class EnumJavaType<T extends Enum<T>> extends AbstractClassJavaType<T> {
 		if ( relationalForm == null ) {
 			return null;
 		}
-		return getJavaTypeClass().getEnumConstants()[ relationalForm ];
+		return fromOrdinalValue( relationalForm );
 	}
 
 	/**
@@ -216,7 +217,7 @@ public class EnumJavaType<T extends Enum<T>> extends AbstractClassJavaType<T> {
 		if ( relationalForm == null ) {
 			return null;
 		}
-		return getJavaTypeClass().getEnumConstants()[ relationalForm ];
+		return fromOrdinalValue( relationalForm );
 	}
 
 	/**
@@ -226,7 +227,7 @@ public class EnumJavaType<T extends Enum<T>> extends AbstractClassJavaType<T> {
 		if ( relationalForm == null ) {
 			return null;
 		}
-		return getJavaTypeClass().getEnumConstants()[ relationalForm ];
+		return fromOrdinalValue( relationalForm );
 	}
 
 	/**
@@ -236,7 +237,7 @@ public class EnumJavaType<T extends Enum<T>> extends AbstractClassJavaType<T> {
 		if ( relationalForm == null ) {
 			return null;
 		}
-		return getJavaTypeClass().getEnumConstants()[ relationalForm.intValue() ];
+		return fromOrdinalValue( relationalForm.intValue() );
 	}
 
 	/**
@@ -267,7 +268,7 @@ public class EnumJavaType<T extends Enum<T>> extends AbstractClassJavaType<T> {
 			return renderConvertedEnumCheckConstraint( columnName, jdbcType, converter, dialect );
 		}
 		else if ( jdbcType.isInteger() ) {
-			int max = getJavaTypeClass().getEnumConstants().length - 1;
+			int max = getEnumUniverse().length - 1;
 			return dialect.getEnumSupport().getCheckCondition( columnName, 0, max );
 		}
 		else if ( jdbcType.isString() ) {
@@ -304,7 +305,7 @@ public class EnumJavaType<T extends Enum<T>> extends AbstractClassJavaType<T> {
 				return null;
 			}
 			else {
-				final T[] enumConstants = getJavaTypeClass().getEnumConstants();
+				final T[] enumConstants = getEnumUniverse();
 				final Set<R> valueSet = setOfSize( enumConstants.length );
 				for ( T enumConstant : enumConstants ) {
 					valueSet.add( converter.toRelationalValue( enumConstant ) );
@@ -312,5 +313,27 @@ public class EnumJavaType<T extends Enum<T>> extends AbstractClassJavaType<T> {
 				return valueSet;
 			}
 		}
+	}
+
+	private T fromOrdinalValue(int ordinal) {
+		final T[] enumConstants = getEnumUniverse();
+		try {
+			return enumConstants[ ordinal ];
+		}
+		catch (ArrayIndexOutOfBoundsException e) {
+			throw new ArrayIndexOutOfBoundsException(
+					"Invalid ordinal " + ordinal + " for enum " + getJavaTypeClass().getName()
+							+ " (" + enumConstants.length + " constants)"
+			);
+		}
+	}
+
+	private T[] getEnumUniverse() {
+		T[] constants = enumUniverse;
+		if ( constants == null ) {
+			constants = getJavaTypeClass().getEnumConstants();
+			enumUniverse = constants;
+		}
+		return constants;
 	}
 }

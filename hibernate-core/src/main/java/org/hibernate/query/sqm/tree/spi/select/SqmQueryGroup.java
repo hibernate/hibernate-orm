@@ -39,6 +39,7 @@ public class SqmQueryGroup<T> extends SqmQueryPart<T> implements JpaQueryGroup<T
 
 	private final List<SqmQueryPart<T>> queryParts;
 	private final SetOperator setOperator;
+	private boolean orderByInherited;
 
 	public SqmQueryGroup(@Nonnull SqmQueryPart<T> queryPart, @Nonnull SetOperator setOperator) {
 		this( queryPart.nodeBuilder(), setOperator, listOf( queryPart ) );
@@ -69,6 +70,7 @@ public class SqmQueryGroup<T> extends SqmQueryPart<T> implements JpaQueryGroup<T
 					context.registerCopy( this,
 							new SqmQueryGroup<>( nodeBuilder(), setOperator, queryParts ) );
 			copyTo( queryGroup, context );
+			queryGroup.orderByInherited = orderByInherited;
 			return queryGroup;
 		}
 	}
@@ -112,9 +114,35 @@ public class SqmQueryGroup<T> extends SqmQueryPart<T> implements JpaQueryGroup<T
 		return setOperator;
 	}
 
+	/**
+	 * Keep the ordering of the query wrapped by this single-operand group,
+	 * including expressions which are not in its select list.
+	 */
+	public void inheritOrderByClause() {
+		assert queryParts.size() == 1;
+		final var inherited = queryParts.get( 0 ).getOrderByClause();
+		if ( inherited != null ) {
+			final var orderBy = new SqmOrderByClause( inherited.getSortSpecifications().size() );
+			inherited.getSortSpecifications().forEach( orderBy::addSortSpecification );
+			setOrderByClause( orderBy );
+			orderByInherited = true;
+		}
+	}
+
+	public boolean isOrderByInherited() {
+		return orderByInherited;
+	}
+
+	@Override
+	public void setOrderByClause(@Nullable SqmOrderByClause orderByClause) {
+		super.setOrderByClause( orderByClause );
+		orderByInherited = false;
+	}
+
 	@Nonnull
 	@Override
 	public SqmQueryGroup<T> setSortSpecifications(@Nonnull List<? extends JpaOrder> sortSpecifications) {
+		orderByInherited = false;
 		super.setSortSpecifications( sortSpecifications );
 		return this;
 	}
@@ -151,8 +179,9 @@ public class SqmQueryGroup<T> extends SqmQueryPart<T> implements JpaQueryGroup<T
 	 */
 	@Override
 	public boolean producesOneResultPerRoot() {
-		return !retainsDuplicates( setOperator )
-			&& selectsSameRootAs( getFirstQuerySpec() );
+		return queryParts.size() == 1
+				? queryParts.get( 0 ).producesOneResultPerRoot()
+				: !retainsDuplicates( setOperator ) && selectsSameRootAs( getFirstQuerySpec() );
 	}
 
 	/**
@@ -172,7 +201,9 @@ public class SqmQueryGroup<T> extends SqmQueryPart<T> implements JpaQueryGroup<T
 	 */
 	@Override
 	public boolean mergesRepeatedEntities() {
-		return selectsSameRootAs( getFirstQuerySpec() )
+		return queryParts.size() == 1
+				? queryParts.get( 0 ).mergesRepeatedEntities()
+				: selectsSameRootAs( getFirstQuerySpec() )
 			&& switch ( setOperator ) {
 				case UNION, INTERSECT, EXCEPT -> true;
 				case INTERSECT_ALL, EXCEPT_ALL -> everyOperandProducesOneResultPerRoot();
@@ -358,6 +389,12 @@ public class SqmQueryGroup<T> extends SqmQueryPart<T> implements JpaQueryGroup<T
 
 	@Override
 	public void appendHqlString(@Nonnull StringBuilder hql, @Nonnull SqmRenderContext context) {
+		// otherwise the clauses would belong to the last operand
+		final boolean needsParenthesis = queryParts.size() > 1
+				&& ( !getSortSpecifications().isEmpty() || getOffsetExpression() != null || getFetchExpression() != null );
+		if ( needsParenthesis ) {
+			hql.append( '(' );
+		}
 		appendQueryPart( queryParts.get( 0 ), hql, context );
 		for ( int i = 1; i < queryParts.size(); i++ ) {
 			hql.append( ' ' );
@@ -365,7 +402,15 @@ public class SqmQueryGroup<T> extends SqmQueryPart<T> implements JpaQueryGroup<T
 			hql.append( ' ' );
 			appendQueryPart( queryParts.get( i ), hql, context );
 		}
-		super.appendHqlString( hql, context );
+		if ( needsParenthesis ) {
+			hql.append( ')' );
+		}
+		if ( orderByInherited ) {
+			appendOffsetAndFetchHqlString( hql, context );
+		}
+		else {
+			super.appendHqlString( hql, context );
+		}
 	}
 
 	private static void appendQueryPart(@Nonnull SqmQueryPart<?> queryPart, @Nonnull StringBuilder sb, @Nonnull SqmRenderContext context) {
@@ -387,6 +432,7 @@ public class SqmQueryGroup<T> extends SqmQueryPart<T> implements JpaQueryGroup<T
 		return object instanceof SqmQueryGroup<?> that
 			&& super.equals( that )
 			&& this.setOperator == that.setOperator
+			&& this.orderByInherited == that.orderByInherited
 			&& Objects.equals( this.queryParts, that.queryParts );
 	}
 
@@ -395,6 +441,7 @@ public class SqmQueryGroup<T> extends SqmQueryPart<T> implements JpaQueryGroup<T
 		int result = super.hashCode();
 		result = 31 * result + Objects.hashCode( queryParts );
 		result = 31 * result + setOperator.hashCode();
+		result = 31 * result + Boolean.hashCode( orderByInherited );
 		return result;
 	}
 
@@ -403,6 +450,7 @@ public class SqmQueryGroup<T> extends SqmQueryPart<T> implements JpaQueryGroup<T
 		return object instanceof SqmQueryGroup<?> that
 			&& super.isCompatible( that )
 			&& this.setOperator == that.setOperator
+			&& this.orderByInherited == that.orderByInherited
 			&& SqmCacheable.areCompatible( this.queryParts, that.queryParts );
 	}
 
@@ -411,6 +459,7 @@ public class SqmQueryGroup<T> extends SqmQueryPart<T> implements JpaQueryGroup<T
 		int result = super.cacheHashCode();
 		result = 31 * result + SqmCacheable.cacheHashCode( queryParts );
 		result = 31 * result + setOperator.hashCode();
+		result = 31 * result + Boolean.hashCode( orderByInherited );
 		return result;
 	}
 }

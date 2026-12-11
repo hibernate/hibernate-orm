@@ -274,6 +274,7 @@ import org.hibernate.dialect.sql.ast.spi.SyntheticTableGroupSupport;
 import org.hibernate.query.sqm.tuple.internal.AnonymousTupleEntityValuedModelPart;
 import org.hibernate.query.sqm.tuple.internal.AnonymousTupleTableGroupProducer;
 import org.hibernate.query.sqm.tuple.internal.AnonymousTupleType;
+import org.hibernate.spi.EntityIdentifierNavigablePath;
 import org.hibernate.spi.NavigablePath;
 import org.hibernate.sql.ast.spi.translation.Clause;
 import org.hibernate.sql.ast.spi.query.from.SqlAstJoinType;
@@ -737,11 +738,24 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 	 * @see ResultRowIdentifierQueryTransformer
 	 */
 	public static boolean identifiesFetchedRows(@Nonnull SqmSelectStatement<?> selectStatement) {
-		final var queryPart = selectStatement.getQueryPart();
+		final var queryPart = unwrapQueryPart( selectStatement.getQueryPart() );
 		final var querySpec = queryPart.getFirstQuerySpec();
 		return queryPart == querySpec
 			&& !querySpec.selectsElementsAsRows()
 			&& !querySpec.mergesRepeatedEntities();
+	}
+
+	private static SqmQueryPart<?> unwrapQueryPart(SqmQueryPart<?> queryPart) {
+		while ( queryPart instanceof SqmQueryGroup<?> group && group.getQueryParts().size() == 1 ) {
+			queryPart = group.getQueryParts().get( 0 );
+		}
+		return queryPart;
+	}
+
+	private boolean isWrappedResultQuerySpec(SqmQueryPart<?> queryPart) {
+		return statement instanceof SqmSelectStatement<?> selectStatement
+				&& !selectStatement.usesDistinct()
+				&& unwrapQueryPart( selectStatement.getQueryPart() ) == queryPart;
 	}
 
 	/**
@@ -827,7 +841,7 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 		if ( !containsCollectionFetches
 				|| implicitCollectionJoins.isEmpty()
 				|| !( statement instanceof SqmSelectStatement<?> selectStatement )
-				|| !( selectStatement.getQueryPart() instanceof SqmQuerySpec<?> ) ) {
+				|| !( unwrapQueryPart( selectStatement.getQueryPart() ) instanceof SqmQuerySpec<?> ) ) {
 			return emptyList();
 		}
 		final var fromClauseIndex = getFromClauseIndex();
@@ -2155,7 +2169,7 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 
 		final var originalTrackedFetchSelectionsForGroup = trackedFetchSelectionsForGroup;
 		final var orderByClause = queryGroup.getOrderByClause();
-		if ( orderByClause != null && orderByClause.hasPositionalSortItem() ) {
+		if ( orderByClause != null && !queryGroup.isOrderByInherited() && orderByClause.hasPositionalSortItem() ) {
 			trackSelectionsForGroup = true;
 			// Find the order by elements which refer to attributes of the selections
 			// and register the navigable paths so that a list of SqlSelection is tracked for the fetch
@@ -2165,18 +2179,18 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 					final var navigablePath = nodeRef.getNavigablePath();
 					if ( navigablePath != null ) {
 						if ( trackedFetchSelectionsForGroup == null ) {
-							trackedFetchSelectionsForGroup = new HashMap<>();
+							// keep tracking the selections of an enclosing query group
+							trackedFetchSelectionsForGroup = new HashMap<>( originalTrackedFetchSelectionsForGroup );
 						}
-						trackedFetchSelectionsForGroup.put( navigablePath,
+						trackedFetchSelectionsForGroup.putIfAbsent( navigablePath,
 								new AbstractMap.SimpleEntry<>( nodeRef.getPosition() - 1, new ArrayList<>() ) );
 					}
 				}
 			}
 
-			this.trackedFetchSelectionsForGroup =
-					trackedFetchSelectionsForGroup == null
-							? emptyMap()
-							: trackedFetchSelectionsForGroup;
+			if ( trackedFetchSelectionsForGroup != null ) {
+				this.trackedFetchSelectionsForGroup = trackedFetchSelectionsForGroup;
+			}
 		}
 
 		final var processingState = new SqlAstQueryPartProcessingStateImpl(
@@ -2205,6 +2219,10 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 							lastPoppedProcessingState.getSqlExpressionResolver()
 			);
 
+			if ( queryGroup.isOrderByInherited() ) {
+				group.setOrderByInherited( true );
+				newQueryParts.get( 0 ).visitSortSpecifications( group::addSortSpecification );
+			}
 			visitOrderByOffsetAndFetch( queryGroup, group );
 			if ( canPushPaginationDown( queryGroup, group ) ) {
 				// The fetch joins can only be moved out of the operands once every
@@ -2213,13 +2231,14 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 			}
 
 			trackSelectionsForGroup = false;
-			trackedFetchSelectionsForGroup = originalTrackedFetchSelectionsForGroup;
+			trackedFetchSelectionsForGroup = emptyMap();
 			for ( int i = 1; i < size; i++ ) {
 				newQueryParts.add( visitQueryPart( queryParts.get( i ) ) );
 			}
 			return group;
 		}
 		finally {
+			trackedFetchSelectionsForGroup = originalTrackedFetchSelectionsForGroup;
 			popProcessingStateStack();
 			sqmQueryPartStack.pop();
 			lastPoppedFromClauseIndex = firstQueryPartIndex;
@@ -2413,7 +2432,8 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 	}
 
 	protected void visitOrderByOffsetAndFetch(SqmQueryPart<?> sqmQueryPart, QueryPart sqlQueryPart) {
-		if ( sqmQueryPart.getOrderByClause() != null ) {
+		if ( sqmQueryPart.getOrderByClause() != null
+				&& !( sqmQueryPart instanceof SqmQueryGroup<?> group && group.isOrderByInherited() ) ) {
 			currentClauseStack.push( Clause.ORDER );
 			inferrableTypeAccessStack.push( () -> null );
 			try {
@@ -2437,7 +2457,8 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 			}
 			registerQueryTransformer( new CollectionFetchPaginationQueryTransformer( profileCollectionFetches ) );
 		}
-		else if ( sqlQueryPart.isRoot() && sqlQueryPart == sqlQueryPart.getFirstQuerySpec()
+		else if ( ( sqlQueryPart.isRoot() || isWrappedResultQuerySpec( sqmQueryPart ) )
+				&& sqlQueryPart == sqlQueryPart.getFirstQuerySpec()
 				&& currentClauseStack.isEmpty()
 				&& ( identifiesFetchedRows() || !implicitJoinsOfRows().isEmpty() ) ) {
 			final var selectStatement = (SqmSelectStatement<?>) statement;
@@ -2521,6 +2542,15 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 							fetchesJoinedCollection && sqlQuerySpec.isRoot()
 									&& canNumberQueryRows( creationContext.getSessionFactory() )
 					)
+			);
+		}
+		else if ( !sqlQueryPart.isRoot()
+				&& sqmQueryPart instanceof SqmQueryGroup<?> group && group.getQueryParts().size() == 1
+				&& ( group.getOffsetExpression() != null || group.getFetchExpression() != null ) ) {
+			// The query plan only applies the pagination of the query itself
+			throw new QueryException(
+					"Query fetches a collection, but the 'limit' or 'offset' of a parenthesized query"
+							+ " nested within it cannot be applied to its results"
 			);
 		}
 		// Otherwise the query plan applies pagination to the assembled results.
@@ -9674,18 +9704,34 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 		return createFetch( fetchParent, identifierMapping, false );
 	}
 
+	private Map.Entry<Integer, List<SqlSelection>> trackedFetchSelections(NavigablePath path) {
+		if ( trackedFetchSelectionsForGroup.isEmpty() ) {
+			return null;
+		}
+		final var tracked = trackedFetchSelectionsForGroup.get( path );
+		return tracked == null
+			&& path instanceof EntityIdentifierNavigablePath identifierPath
+			&& identifierPath.getIdentifierAttributeName() != null
+				// an 'order by' item refers to the identifier by the name of its attribute
+				? trackedFetchSelectionsForGroup.get(
+						identifierPath.getParent().append( identifierPath.getIdentifierAttributeName() ) )
+				: tracked;
+	}
+
+	private static int selectionCount(List<SqlSelection> selections) {
+		return selections == null ? 0 : selections.size();
+	}
+
 	private Fetch createFetch(FetchParent fetchParent, Fetchable fetchable, Boolean isKeyFetchable) {
 		if ( !fetchable.isSelectable() || isFetchableAuditExcluded( fetchParent, fetchable, this ) ) {
 			return null;
 		}
 		final var resolvedNavigablePath = fetchParent.resolveNavigablePath( fetchable );
-		final var sqlSelectionsToTrack = trackedFetchSelectionsForGroup.get( resolvedNavigablePath );
+		final var sqlSelectionsToTrack = trackedFetchSelections( resolvedNavigablePath );
 		final int sqlSelectionStartIndexForFetch =
 				sqlSelectionsToTrack == null
 						? -1
-						: currentSqlSelectionCollector()
-								.getSelections( sqlSelectionsToTrack.getKey() )
-								.size();
+						: selectionCount( currentSqlSelectionCollector().getSelections( sqlSelectionsToTrack.getKey() ) );
 
 		final String alias;
 		FetchTiming fetchTiming = fetchable.getMappedFetchOptions().getTiming();
@@ -9887,8 +9933,10 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 
 			if ( sqlSelectionsToTrack != null ) {
 				final var selections = currentSqlSelectionCollector().getSelections( sqlSelectionsToTrack.getKey() );
-				sqlSelectionsToTrack.getValue()
-						.addAll( selections.subList( sqlSelectionStartIndexForFetch, selections.size() ) );
+				if ( selections != null ) {
+					sqlSelectionsToTrack.getValue()
+							.addAll( selections.subList( sqlSelectionStartIndexForFetch, selections.size() ) );
+				}
 			}
 
 			if ( fetch != null && fetch.getTiming() == FetchTiming.IMMEDIATE ) {

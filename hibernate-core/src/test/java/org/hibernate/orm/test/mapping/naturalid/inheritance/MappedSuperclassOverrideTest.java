@@ -5,31 +5,37 @@ import jakarta.persistence.Id;
 import jakarta.persistence.MappedSuperclass;
 import jakarta.persistence.Table;
 
+import org.hibernate.AnnotationException;
+import org.hibernate.boot.pipeline.internal.MetadataBuildingHelper;
+import org.hibernate.boot.pipeline.internal.source.MappingSources;
 import org.hibernate.annotations.NaturalId;
-import org.hibernate.persister.entity.EntityPersister;
 
-import org.hibernate.testing.orm.junit.DomainModel;
-import org.hibernate.testing.orm.junit.SessionFactory;
-import org.hibernate.testing.orm.junit.SessionFactoryScope;
+import org.hibernate.testing.orm.junit.Jira;
+import org.hibernate.testing.orm.junit.ServiceRegistry;
+import org.hibernate.testing.orm.junit.ServiceRegistryScope;
 import org.junit.jupiter.api.Test;
 
-import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
-@DomainModel( annotatedClasses = { MappedSuperclassOverrideTest.MyMappedSuperclass.class, MappedSuperclassOverrideTest.MyEntity.class } )
-@SessionFactory( exportSchema = false )
+/**
+ * An accessor which overrides a persistent property of a mapped superclass
+ * inherits its mapping, and so may not be annotated {@code @NaturalId}.
+ */
+@ServiceRegistry
 public class MappedSuperclassOverrideTest {
 	@Test
-	public void testModel(SessionFactoryScope scope) {
-		final EntityPersister entityPersister = scope.getSessionFactory()
-				.getRuntimeMetamodels()
-				.getMappingMetamodel()
-				.getEntityDescriptor( MyEntity.class )
-				.getEntityPersister();
-
-		// defining a natural-id on a sub-entity is not allowed, only on the root.
-		// 		- here, because the root does not declare `#getName` as a natural-id
-		//		the hierarchy does not define a natural-id
-		assertFalse( entityPersister.hasNaturalIdentifier() );
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21416")
+	public void testModel(ServiceRegistryScope scope) {
+		final var sources = new MappingSources()
+				.addManagedClass( MyMappedSuperclass.class )
+				.addManagedClass( MyEntity.class );
+		final var exception = assertThrows(
+				AnnotationException.class,
+				() -> MetadataBuildingHelper.buildMetadata( scope.getRegistry(), sources )
+		);
+		assertTrue( exception.getMessage().contains( "'@NaturalId'" ), exception.getMessage() );
+		assertTrue( exception.getMessage().contains( MyEntity.class.getName() + ".getName" ), exception.getMessage() );
 	}
 
 	@MappedSuperclass

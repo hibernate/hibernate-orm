@@ -48,7 +48,10 @@ class AccessTypeTest {
 
 	@Entity
 	static class SomeEntity extends Base {
+		// the backing fields of the properties inherited from Base
+		@Transient
 		String id;
+		@Transient
 		LocalDateTime created;
 
 		@Basic(optional = false)

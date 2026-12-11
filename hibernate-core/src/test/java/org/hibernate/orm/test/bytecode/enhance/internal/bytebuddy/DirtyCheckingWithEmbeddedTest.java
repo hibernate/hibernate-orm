@@ -27,8 +27,8 @@ import static org.hibernate.bytecode.enhance.spi.EnhancerConstants.ENTITY_INSTAN
 import static org.hibernate.bytecode.enhance.spi.EnhancerConstants.NEXT_FIELD_NAME;
 import static org.hibernate.bytecode.enhance.spi.EnhancerConstants.NEXT_GETTER_NAME;
 import static org.hibernate.bytecode.enhance.spi.EnhancerConstants.NEXT_SETTER_NAME;
-import static org.hibernate.bytecode.enhance.spi.EnhancerConstants.PERSISTENT_FIELD_READER_PREFIX;
-import static org.hibernate.bytecode.enhance.spi.EnhancerConstants.PERSISTENT_FIELD_WRITER_PREFIX;
+import static org.hibernate.orm.test.bytecode.enhance.internal.bytebuddy.EnhancedFieldAccessors.fieldReaderName;
+import static org.hibernate.orm.test.bytecode.enhance.internal.bytebuddy.EnhancedFieldAccessors.fieldWriterName;
 import static org.hibernate.bytecode.enhance.spi.EnhancerConstants.PREVIOUS_FIELD_NAME;
 import static org.hibernate.bytecode.enhance.spi.EnhancerConstants.PREVIOUS_GETTER_NAME;
 import static org.hibernate.bytecode.enhance.spi.EnhancerConstants.PREVIOUS_SETTER_NAME;
@@ -55,8 +55,8 @@ public class DirtyCheckingWithEmbeddedTest {
 	@Test
 	public void shouldDeclareMethodsInEntityClass() {
 		assertThat( CardGame.class )
-				.hasDeclaredMethods( PERSISTENT_FIELD_READER_PREFIX + "id", PERSISTENT_FIELD_WRITER_PREFIX + "id" )
-				.hasDeclaredMethods( PERSISTENT_FIELD_READER_PREFIX + "name", PERSISTENT_FIELD_WRITER_PREFIX + "name" )
+				.hasDeclaredMethods( fieldReaderName( CardGame.class, "id" ), fieldWriterName( CardGame.class, "id" ) )
+				.hasDeclaredMethods( fieldReaderName( CardGame.class, "name" ), fieldWriterName( CardGame.class, "name" ) )
 				.hasDeclaredMethods( ENTITY_INSTANCE_GETTER_NAME, ENTITY_ENTRY_GETTER_NAME )
 				.hasDeclaredMethods( PREVIOUS_GETTER_NAME, PREVIOUS_SETTER_NAME, NEXT_GETTER_NAME, NEXT_SETTER_NAME )
 				.hasDeclaredMethods(
@@ -73,7 +73,7 @@ public class DirtyCheckingWithEmbeddedTest {
 	public void shouldDeclareMethodsInEmbeddedClass() {
 		assertThat( Component.class )
 				.hasDeclaredMethods(
-						PERSISTENT_FIELD_READER_PREFIX + "component", PERSISTENT_FIELD_WRITER_PREFIX + "component" )
+						fieldReaderName( Component.class, "component" ), fieldWriterName( Component.class, "component" ) )
 				.hasDeclaredMethods( TRACKER_COMPOSITE_SET_OWNER, TRACKER_COMPOSITE_CLEAR_OWNER );
 	}
 

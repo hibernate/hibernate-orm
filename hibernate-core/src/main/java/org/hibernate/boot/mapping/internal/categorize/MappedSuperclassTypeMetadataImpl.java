@@ -26,7 +26,7 @@ public class MappedSuperclassTypeMetadataImpl
 		super( classDetails, hierarchy, inheritanceState, modelContext );
 
 		final LifecycleCallbackCollector lifecycleCallbackCollector = new LifecycleCallbackCollector( classDetails );
-		this.attributeList = resolveAttributes( lifecycleCallbackCollector );
+		this.attributeList = DuplicateAttributeValidator.validate( this, resolveAttributes( lifecycleCallbackCollector ) );
 		this.hierarchyEventListeners = collectHierarchyEventListeners( lifecycleCallbackCollector.resolve() );
 		this.completeEventListeners = collectCompleteEventListeners( modelContext );
 
@@ -43,7 +43,7 @@ public class MappedSuperclassTypeMetadataImpl
 		super( classDetails, hierarchy, superType, inheritanceState, modelContext );
 
 		final LifecycleCallbackCollector lifecycleCallbackCollector = new LifecycleCallbackCollector( classDetails );
-		this.attributeList = resolveAttributes( lifecycleCallbackCollector );
+		this.attributeList = DuplicateAttributeValidator.validate( this, resolveAttributes( lifecycleCallbackCollector ) );
 		this.hierarchyEventListeners = collectHierarchyEventListeners( lifecycleCallbackCollector.resolve() );
 		this.completeEventListeners = collectCompleteEventListeners( modelContext );
 

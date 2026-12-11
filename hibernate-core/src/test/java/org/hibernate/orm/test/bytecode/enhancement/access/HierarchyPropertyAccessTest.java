@@ -86,6 +86,8 @@ public class HierarchyPropertyAccessTest {
 
 	@MappedSuperclass
 	static abstract class AbstractSuperclass {
+		// mapped by the property accessor of ParentEntity
+		@Transient
 		protected Integer superProperty;
 	}
 

@@ -24,6 +24,7 @@ import org.hibernate.query.sqm.tree.spi.SqmTypedNode;
 import org.hibernate.query.sqm.tree.spi.from.SqmAttributeJoin;
 import org.hibernate.query.sqm.tree.spi.from.SqmFrom;
 import org.hibernate.query.sqm.tree.spi.from.SqmJoin;
+import org.hibernate.query.sqm.tree.spi.from.SqmRoot;
 import org.hibernate.type.descriptor.java.JavaType;
 
 import static java.util.Collections.unmodifiableList;
@@ -156,29 +157,95 @@ public class SqmQueryGroup<T> extends SqmQueryPart<T> implements JpaQueryGroup<T
 
 	/**
 	 * When every operand selects just its root, and the same entity in every
-	 * operand, and either the set operation removes duplicate rows, or every
-	 * operand returns each instance of its root in one row, the rows of an
-	 * operand which repeat an instance of the root are the rows which a fetched
-	 * collection adds, and so they are merged into one result. A set operation
-	 * which retains duplicates might also return such an instance from several
-	 * operands, and those results are merged too, since nothing identifies the
-	 * operand a row belongs to.
+	 * operand, and the set operation removes duplicate rows, the rows which
+	 * repeat an instance of the root are the rows which a fetched collection
+	 * adds, and so they are merged into one result. That is also the case for
+	 * an {@code intersect all} or {@code except all} whose every operand returns
+	 * each instance of its root in one result, since such a set operation never
+	 * returns a result more often than one of its operands does.
+	 * <p>
+	 * A {@code union all} returns every result of every operand, and so a row
+	 * of one operand is never merged with a row of another operand, even when
+	 * the rows hold the same instance of the root.
+	 *
+	 * @see #mergesRepeatedEntitiesOfEachOperand()
 	 */
 	@Override
 	public boolean mergesRepeatedEntities() {
 		return selectsSameRootAs( getFirstQuerySpec() )
-			&& ( !retainsDuplicates( setOperator ) || everyOperandProducesOneResultPerRoot() );
+			&& switch ( setOperator ) {
+				case UNION, INTERSECT, EXCEPT -> true;
+				case INTERSECT_ALL, EXCEPT_ALL -> everyOperandProducesOneResultPerRoot();
+				case UNION_ALL -> false;
+			};
 	}
 
-	private boolean everyOperandProducesOneResultPerRoot() {
+	/**
+	 * Is this a {@code union all} whose every operand returns each instance of
+	 * its root in one result, when any fetched collection is disregarded, and do
+	 * the operands all have the same root entity? Then the rows of an operand
+	 * which repeat an instance of the root are the rows which a fetched collection
+	 * adds, and so they are merged into one result, but they are never merged
+	 * with the rows of another operand. A result is thus identified by the
+	 * operand which returns it, along with the instance of the root.
+	 * <p>
+	 * An operand which is itself a {@code union all} contributes each of its
+	 * own operands. An operand which is any other set operation must
+	 * {@linkplain #mergesRepeatedEntities merge the rows} which repeat an
+	 * instance of the root.
+	 */
+	public boolean mergesRepeatedEntitiesOfEachOperand() {
+		return setOperator == SetOperator.UNION_ALL
+			&& everyOperandOfUnionAllProducesOneResultPerRoot( getFirstQuerySpec().getResultRoot() );
+	}
+
+	private boolean everyOperandOfUnionAllProducesOneResultPerRoot(@Nullable SqmRoot<?> firstRoot) {
+		if ( firstRoot == null ) {
+			return false;
+		}
 		for ( var queryPart : queryParts ) {
-			if ( queryPart instanceof SqmQueryGroup<?> queryGroup
-					? !queryGroup.mergesRepeatedEntities()
-					: !queryPart.producesOneResultPerRoot() ) {
+			if ( queryPart instanceof SqmQueryGroup<?> unionAll && unionAll.setOperator == SetOperator.UNION_ALL ) {
+				if ( !unionAll.everyOperandOfUnionAllProducesOneResultPerRoot( firstRoot ) ) {
+					return false;
+				}
+			}
+			else if ( !hasSameEntity( queryPart.getFirstQuerySpec().getResultRoot(), firstRoot )
+					|| !returnsEachRootOnce( queryPart ) ) {
 				return false;
 			}
 		}
 		return true;
+	}
+
+	private static boolean hasSameEntity(@Nullable SqmRoot<?> root, @Nonnull SqmRoot<?> firstRoot) {
+		return root != null && root.getEntityName().equals( firstRoot.getEntityName() );
+	}
+
+	/**
+	 * Does this set operation return a row once for each time its operands
+	 * return it, instead of removing duplicate rows?
+	 */
+	public boolean retainsDuplicates() {
+		return retainsDuplicates( setOperator );
+	}
+
+	private boolean everyOperandProducesOneResultPerRoot() {
+		for ( var queryPart : queryParts ) {
+			if ( !returnsEachRootOnce( queryPart ) ) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * Does the given operand return each instance of its root in one result,
+	 * once the rows which a fetched collection adds are merged?
+	 */
+	private static boolean returnsEachRootOnce(@Nonnull SqmQueryPart<?> operand) {
+		return operand instanceof SqmQueryGroup<?> queryGroup
+				? queryGroup.mergesRepeatedEntities()
+				: operand.producesOneResultPerRoot();
 	}
 
 	private boolean selectsSameRootAs(@Nonnull SqmQuerySpec<?> firstQuerySpec) {

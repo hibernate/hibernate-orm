@@ -143,9 +143,17 @@ The setting `hibernate.query.fail_on_pagination_over_collection_fetch` also appl
 Some queries need the rewrite to preserve their result rows even without pagination.
 If that rewrite cannot be performed, Hibernate now throws `QueryException` instead of returning incorrect results.
 
-A set operation which retains duplicates, such as `union all`, may repeat the selected entity within an operand.
-When such a query fetches a collection, Hibernate must number the results of the set operation before fetching the collection.
-If the database cannot number rows, the query is rejected, even without pagination.
+A set operation which retains duplicates, such as `union all`, may return an entity more than once.
+When every operand of a `union all` returns the entity at most once, a result is identified by the operand which returns it, and the query needs no rewrite unless it is paginated by the database.
+Otherwise, when an operand repeats the selected entity, as it does when it has an additional root, or joins a collection, Hibernate must number the results of the set operation before fetching the collection, even without pagination.
+The query is rejected if the database cannot number rows, or does not support a set operation in a subquery, or if the operands do not each select just one entity, the same entity in every operand, without an `order by`, offset, or limit of their own.
+
+[[union-all-collection-fetch]]
+=== Results of a `union all` which fetches a collection
+
+A `union all` which fetches a collection, by a `join fetch`, an entity graph, or a fetch profile, now returns an entity once for each operand which returns it, just as it does when it fetches no collection.
+Previously, an entity returned by several operands occurred just once in the results of such a query, though `getResultCount()` counted it once for each operand.
+Use `union` to remove duplicate instances.
 
 [[restricted-collection-fetches]]
 === Restrictions on fetched collections

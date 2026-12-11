@@ -134,6 +134,7 @@ import org.hibernate.query.sqm.sql.internal.EntityValuedPathInterpretation;
 import org.hibernate.query.sqm.sql.internal.ForeignKeyAssignment;
 import org.hibernate.query.sqm.sql.internal.NonAggregatedCompositeValuedPathInterpretation;
 import org.hibernate.query.sqm.sql.internal.PluralValuedSimplePathInterpretation;
+import org.hibernate.query.sqm.sql.internal.QueryGroupResultRowIdentifier;
 import org.hibernate.query.sqm.sql.internal.SqlAstProcessingStateImpl;
 import org.hibernate.query.sqm.sql.internal.SqlAstQueryNodeProcessingStateImpl;
 import org.hibernate.query.sqm.sql.internal.SqlAstQueryPartProcessingStateImpl;
@@ -435,6 +436,7 @@ import static java.util.Collections.singleton;
 import static java.util.Collections.singletonList;
 import static org.hibernate.boot.model.internal.AuditHelper.isFetchableAuditExcluded;
 import static org.hibernate.boot.model.process.internal.InferredBasicValueResolver.resolveSqlTypeIndicators;
+import static org.hibernate.dialect.sql.ast.spi.SetOperationSupport.Capability.UNION_IN_SUBQUERY;
 import static org.hibernate.dialect.sql.ast.spi.SubquerySupport.Feature.LATERAL;
 import static org.hibernate.internal.util.NullnessHelper.coalesceSuppliedValues;
 import static org.hibernate.internal.util.NullnessUtil.castNonNull;
@@ -573,10 +575,6 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 	private final Stack<Clause> currentClauseStack = new StandardStack<>();
 	private final Stack<Supplier<MappingModelExpressible<?>>> inferrableTypeAccessStack = new StandardStack<>();
 	private final Stack<List<QueryTransformer>> queryTransformers = new StandardStack<>();
-	// The root query group whose rows are paginated or numbered before fetching collections.
-	@Nullable
-	private QueryGroup collectionFetchQueryGroup;
-	private boolean numberCollectionFetchQueryGroupRows;
 	private boolean inTypeInference;
 	private boolean inImpliedResultTypeInference;
 	private boolean inNestedContext;
@@ -1827,7 +1825,8 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 		final var newCteContainer = visitCteContainer( statement ); // sets the current cteContainer
 		final var oldSqmStatement = currentSqmStatement;
 		currentSqmStatement = statement;
-		final var queryPart = transformCollectionFetches( visitQueryPart( statement.getQueryPart() ) );
+		final var sqmQueryPart = statement.getQueryPart();
+		final var queryPart = transformCollectionFetches( sqmQueryPart, visitQueryPart( sqmQueryPart ) );
 		try {
 			return new SelectStatement( newCteContainer, queryPart,
 					queryPart.isRoot() ? domainResults : emptyList() );
@@ -2211,8 +2210,9 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 			);
 
 			visitOrderByOffsetAndFetch( queryGroup, group );
-			final boolean paginateInDerivedTable = canPushPaginationDown( queryGroup, group );
-			if ( paginateInDerivedTable ) {
+			if ( canPushPaginationDown( queryGroup, group ) ) {
+				// The fetch joins can only be moved out of the operands once every
+				// one of them has been built, see transformCollectionFetches()
 				applyPushedDownOffsetAndFetch( queryGroup, group );
 			}
 
@@ -2220,23 +2220,6 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 			trackedFetchSelectionsForGroup = originalTrackedFetchSelectionsForGroup;
 			for ( int i = 1; i < size; i++ ) {
 				newQueryParts.add( visitQueryPart( queryParts.get( i ) ) );
-			}
-
-			final boolean numberRows = group.isRoot() && containsCollectionFetches
-					&& !queryGroup.mergesRepeatedEntities()
-					&& CollectionFetchPaginationHelper.canPaginateQueryGroup( queryGroup, getDialect() )
-					&& hasPluralFetchOnSomeRoot( group.getFirstQuerySpec().getFromClause() );
-			if ( numberRows && !canNumberQueryRows( creationContext.getSessionFactory() ) ) {
-				throw new QueryException(
-						"Query fetches a collection, but the rows of the set operation cannot be identified,"
-								+ " and the database cannot number the rows of a query"
-				);
-			}
-			if ( paginateInDerivedTable || numberRows ) {
-				// The fetch joins can only be moved out of the
-				// operands once every one of them has been built
-				collectionFetchQueryGroup = group;
-				numberCollectionFetchQueryGroupRows = numberRows;
 			}
 			return group;
 		}
@@ -2573,32 +2556,90 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 	}
 
 	/**
-	 * Move a set operation whose operands fetch collections into a derived table,
-	 * where its rows may be paginated or numbered before fetching. See
-	 * {@link CollectionFetchPaginationQueryTransformer#prepare(QueryGroup)}.
+	 * Decide how the rows of a set operation whose operands fetch collections are
+	 * made into its results, since a fetch join never changes their number.
+	 * <ul>
+	 * <li>When the rows which repeat an entity are {@linkplain
+	 *     SqmQueryGroup#mergesRepeatedEntities merged into one result}, as they are
+	 *     for a set operation which removes duplicates, nothing identifies a row.
+	 *     The set operation is moved into a derived table only to paginate it.
+	 * <li>A {@code union all} whose every operand returns an entity just once
+	 *     returns the entity once for each such operand, and so its results are
+	 *     {@linkplain SqmQueryGroup#mergesRepeatedEntitiesOfEachOperand identified
+	 *     by their operands}. If it is paginated by the database, its rows are
+	 *     numbered in the derived table instead.
+	 * <li>Any other set operation which retains duplicates might return an entity
+	 *     any number of times, and so its rows are numbered in a derived table,
+	 *     with the fetched collections joined outside it. If that isn't possible,
+	 *     the query is rejected, since its results can't be told apart.
+	 * </ul>
+	 *
+	 * @see CollectionFetchPaginationQueryTransformer#prepare(QueryGroup)
+	 * @see QueryGroupResultRowIdentifier
 	 */
 	@Nonnull
-	private QueryPart transformCollectionFetches(@Nonnull QueryPart queryPart) {
-		final var queryGroup = collectionFetchQueryGroup;
-		if ( queryGroup != null && queryGroup == queryPart ) {
-			collectionFetchQueryGroup = null;
-			final var transformer = new CollectionFetchPaginationQueryTransformer(
-					queryOptions.isScrollExecution(),
-					numberCollectionFetchQueryGroupRows
-			);
+	private QueryPart transformCollectionFetches(@Nonnull SqmQueryPart<?> sqmQueryPart, @Nonnull QueryPart queryPart) {
+		if ( !( sqmQueryPart instanceof SqmQueryGroup<?> sqmQueryGroup )
+				|| !( queryPart instanceof QueryGroup queryGroup )
+				|| !queryGroup.isRoot()
+				|| !containsCollectionFetches
+				|| !hasPluralFetchOnSomeRoot( queryGroup.getFirstQuerySpec().getFromClause() ) ) {
+			return queryPart;
+		}
+		// A limit is only pushed down to such a set operation to be applied in a
+		// derived table. If it is not, the query plan paginates the results in memory.
+		final boolean paginated = queryGroup.hasOffsetOrFetchClause();
+		// The results of a set operation which removes duplicates are never told apart
+		final boolean merged = !sqmQueryGroup.retainsDuplicates() || sqmQueryGroup.mergesRepeatedEntities();
+		final boolean identifiedByOperand = !merged && sqmQueryGroup.mergesRepeatedEntitiesOfEachOperand();
+		final String unnumberedRows = merged ? null : unnumberedRowsReason( sqmQueryGroup );
+		final boolean numbered = !merged && unnumberedRows == null && ( paginated || !identifiedByOperand );
+		if ( numbered || merged && paginated ) {
+			final var transformer =
+					CollectionFetchPaginationQueryTransformer.forQueryGroup(
+							queryOptions.isScrollExecution(),
+							numbered
+					);
 			final var prepared = transformer.prepare( queryGroup );
 			if ( prepared != null ) {
-				final var transformed = prepared.apply( this );
-				paginationInDerivedTable = queryGroup.hasOffsetOrFetchClause();
-				return transformed;
+				paginationInDerivedTable = paginated;
+				return prepared.apply( this );
 			}
-			if ( transformer.isRequired() ) {
-				throw new QueryException( "Cannot move collection fetches outside the set operation's derived table" );
-			}
-			return queryGroup;
+		}
+		if ( identifiedByOperand ) {
+			QueryGroupResultRowIdentifier.identifyRows(
+					sqmQueryGroup,
+					queryGroup,
+					getTypeConfiguration().getBasicTypeForJavaType( Integer.class )
+			);
+		}
+		else if ( !merged ) {
+			throw new QueryException(
+					"Query fetches a collection, but the rows of the set operation cannot be identified, "
+							+ ( unnumberedRows != null
+									? unnumberedRows
+									: "since its fetched collections cannot be joined to a derived table"
+											+ " which numbers the rows of its operands" )
+			);
+		}
+		return queryGroup;
+	}
+
+	/**
+	 * Why the rows of the given set operation, which fetches a collection, can't
+	 * be numbered in a derived table, with the fetched collections joined outside
+	 * it, or {@code null} if they can.
+	 */
+	private @Nullable String unnumberedRowsReason(@Nonnull SqmQueryGroup<?> queryGroup) {
+		if ( !canNumberQueryRows( creationContext.getSessionFactory() ) ) {
+			return "and the database cannot number the rows of a query";
+		}
+		else if ( !getDialect().getSetOperationSupport().supports( UNION_IN_SUBQUERY ) ) {
+			return "and the database does not support a set operation in a subquery";
 		}
 		else {
-			return queryPart;
+			final String reason = CollectionFetchPaginationHelper.getUnsupportedOperandsReason( queryGroup );
+			return reason == null ? null : "since " + reason;
 		}
 	}
 

@@ -28,6 +28,7 @@ import org.hibernate.query.sqm.sql.spi.SqmPagination;
 import org.hibernate.query.sqm.sql.spi.SqmTranslationRequest;
 import org.hibernate.query.sqm.tree.spi.expression.SqmParameter;
 import org.hibernate.query.sqm.tree.spi.select.SqmJpaCompoundSelection;
+import org.hibernate.query.sqm.tree.spi.select.SqmQueryGroup;
 import org.hibernate.query.sqm.tree.spi.select.SqmSelectStatement;
 import org.hibernate.query.sqm.tree.spi.select.SqmSelection;
 import org.hibernate.sql.ast.spi.query.expression.Expression;
@@ -104,7 +105,10 @@ public class ConcreteSqmSelectQueryPlan<R> implements SelectQueryPlan<R> {
 		final boolean producesUniqueResults = sqm.producesUniqueResults();
 		// A fetched collection never multiplies the results of such a query
 		final boolean mergesRepeatedEntities = sqm.mergesRepeatedEntities();
-		final boolean distinct = sqm.usesDistinct();
+		// The distinct of an operand of a set operation which retains duplicates
+		// does not make the results of the set operation distinct
+		final boolean distinct = sqm.usesDistinct()
+				&& !( sqm.getQueryPart() instanceof SqmQueryGroup<?> queryGroup && queryGroup.retainsDuplicates() );
 		RowTransformer<R> precomputedRowTransformer;
 		try {
 			precomputedRowTransformer = determineRowTransformer( sqm, resultType, tupleMetadata );

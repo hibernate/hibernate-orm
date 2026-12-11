@@ -606,20 +606,20 @@ public interface SelectionQuery<R> extends TypedQuery<R>, Query<R> {
 	 * by the database, in a derived table over its root entity, only when
 	 * all of the following rules are satisfied:
 	 * <ol>
-	 * <li>Every item in the {@code from} clause is an entity, and not a
-	 *     subquery, CTE, or set-returning function.
+	 * <li>The root from which the collection is fetched is an entity.
+	 *     Other roots may be subqueries, CTEs, or set-returning functions.
 	 * <li>The {@code order by} criteria do not refer to an element of a
 	 *     fetched collection, nor to anything joined via such an element.
 	 * <li>If the query uses {@code union}, {@code intersect}, or
 	 *     {@code except}, then every operand selects exactly one entity,
-	 *     its root, the same entity in every operand, without an
+	 *     one of its roots, the same entity in every operand, without an
 	 *     {@code order by}, offset, or limit of its own, and every join
 	 *     below a fetched collection has the same join type in every
 	 *     operand.
 	 * <li>The database supports offset and fetch in a subquery, and, for
 	 *     a set operation, a set operation in a subquery. A query with
 	 *     {@code fetch first n percent} also requires support for window
-	 *     functions.
+	 *     functions or native percent fetching.
 	 * <li>Unless the entities which the query selects determine each of
 	 *     its rows, as when it selects just its root entity and joins no
 	 *     collection, the query is not {@code distinct}.
@@ -630,6 +630,11 @@ public interface SelectionQuery<R> extends TypedQuery<R>, Query<R> {
 	 * A warning is logged, or, if
 	 * {@value org.hibernate.cfg.QuerySettings#FAIL_ON_PAGINATION_OVER_COLLECTION_FETCH}
 	 * is enabled, an exception is thrown.
+	 * <p>
+	 * When a set operation retains duplicate rows, and its operands may
+	 * repeat the selected entity, the database must support row numbering
+	 * to distinguish these results from rows added by collection fetches.
+	 * Otherwise, the query is rejected, even without pagination.
 	 * <p>
 	 * For a query with implicit polymorphism, the offset and limit apply
 	 * to the concatenated results of the SQL queries executed for each

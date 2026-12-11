@@ -34,6 +34,8 @@ import org.hibernate.testing.orm.junit.SkipForDialect;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -253,6 +255,56 @@ public class UnionCollectionFetchPaginationTest {
 	void threeOperands(SessionFactoryScope scope) {
 		assertAuthors( scope, THREE_OPERANDS, query -> query.setFirstResult( 1 ).setMaxResults( 2 ), 2, 3 );
 		assertAuthors( scope, THREE_OPERANDS, query -> query.setFirstResult( 3 ), 4 );
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = { false, true })
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20178")
+	void multipleRoots(boolean selectedRootFirst, SessionFactoryScope scope) {
+		var hql = multipleRootsUnion( selectedRootFirst );
+		assertAuthors( scope, hql, query -> query, 1, 2, 3, 4 );
+		assertAuthors( scope, hql, query -> query.setFirstResult( 1 ).setMaxResults( 2 ), 2, 3 );
+		assertAuthors( scope, hql, query -> query.setFirstResult( 3 ), 4 );
+		scope.inTransaction( session ->
+				assertEquals( 4L, session.createSelectionQuery( hql, Author.class ).getResultCount() ) );
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = { false, true })
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21372")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsOffsetInSubquery.class)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsUnionInSubquery.class)
+	void multipleRootsPaginatedInDerivedTable(boolean selectedRootFirst, SessionFactoryScope scope) {
+		assertPaginatedInDerivedTable( scope, multipleRootsUnion( selectedRootFirst ) );
+	}
+
+	private static String multipleRootsUnion(boolean selectedRootFirst) {
+		// The additional root repeats each author once for each of their books.
+		var first = "select a from Author a left join fetch a.books, Book b where b.author = a";
+		var second = "select a from Book b, Author a left join fetch a.books where b.author = a";
+		return "(" + ( selectedRootFirst ? first + " union " + second : second + " union " + first )
+				+ ") order by 1";
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = { false, true })
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20178")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsRowNumbering.class)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsUnionInSubquery.class)
+	void multipleRootsUnionAll(boolean selectedRootFirst, SessionFactoryScope scope) {
+		var hql = multipleRootsUnion( selectedRootFirst ).replace( " union ", " union all " );
+		assertAuthors( scope, hql, query -> query, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 3, 3, 4, 4, 4, 4 );
+		assertAuthors( scope, hql, query -> query.setFirstResult( 3 ).setMaxResults( 4 ), 1, 2, 2, 2 );
+		scope.inTransaction( session ->
+				assertEquals( 16L, session.createSelectionQuery( hql, Author.class ).getResultCount() ) );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21372")
+	void multipleRootsWithNestedFetches(SessionFactoryScope scope) {
+		var hql = NESTED_LEFT_FETCH.replace( "from Author a", "from Author x, Author a" );
+		assertAuthors( scope, hql, query -> query, 1, 2, 4, 5 );
+		assertAuthors( scope, hql, query -> query.setFirstResult( 1 ).setMaxResults( 2 ), 2, 4 );
 	}
 
 	@Test

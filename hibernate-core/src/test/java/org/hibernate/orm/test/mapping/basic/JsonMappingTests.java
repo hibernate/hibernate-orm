@@ -287,7 +287,6 @@ public abstract class JsonMappingTests {
 			reason = "Altibase doesn't support comparing CLOBs with the = operator")
 	@SkipForDialect(dialectClass = InformixDialect.class,
 			reason = "Blobs are not allowed in this expression")
-	@SkipForDialect( dialectClass = SpannerPostgreSQLDialect.class, reason = "Spanner doesn't support comparing JSONB type")
 	@SkipForDialect(dialectClass = GaussDBDialect.class, reason = "GaussDB doesn't support comparing JSON type")
 	public void verifyComparisonWorks(SessionFactoryScope scope) {
 		scope.inTransaction(

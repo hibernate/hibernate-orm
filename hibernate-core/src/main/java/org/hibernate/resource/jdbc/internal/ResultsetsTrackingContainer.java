@@ -54,7 +54,10 @@ final class ResultsetsTrackingContainer {
 		}
 	}
 
-	//Assertion helper only:
+	public boolean isRegistered(final Statement statement) {
+		return !statementNotExisting( statement );
+	}
+
 	private boolean statementNotExisting(final Statement statement) {
 		if ( key_1 == statement ) {
 			return false;

@@ -26,22 +26,11 @@ import org.hibernate.query.sqm.internal.SqmPathVisitor;
 import org.hibernate.query.sqm.internal.SqmUtil;
 import org.hibernate.query.sqm.tree.spi.SqmCopyContext;
 import org.hibernate.query.sqm.tree.spi.SqmStatement;
-import org.hibernate.query.sqm.tree.spi.domain.SqmBagJoin;
-import org.hibernate.query.sqm.tree.spi.domain.SqmBagPersistentAttribute;
-import org.hibernate.query.sqm.tree.spi.domain.SqmListJoin;
-import org.hibernate.query.sqm.tree.spi.domain.SqmListPersistentAttribute;
-import org.hibernate.query.sqm.tree.spi.domain.SqmMapJoin;
-import org.hibernate.query.sqm.tree.spi.domain.SqmMapPersistentAttribute;
-import org.hibernate.query.sqm.tree.spi.domain.SqmSetJoin;
-import org.hibernate.query.sqm.tree.spi.domain.SqmSetPersistentAttribute;
-import org.hibernate.query.sqm.tree.spi.domain.SqmSingularJoin;
-import org.hibernate.query.sqm.tree.spi.domain.SqmSingularPersistentAttribute;
 import org.hibernate.query.sqm.tree.spi.domain.SqmPath;
 import org.hibernate.query.sqm.tree.spi.domain.SqmPluralValuedSimplePath;
 import org.hibernate.query.sqm.tree.spi.cte.SqmCteStatement;
 import org.hibernate.query.sqm.tree.spi.expression.SqmParameter;
 import org.hibernate.query.sqm.tree.spi.from.SqmFrom;
-import org.hibernate.query.sqm.tree.spi.from.SqmJoin;
 import org.hibernate.metamodel.mapping.ForeignKeyDescriptor;
 import org.hibernate.metamodel.mapping.internal.ToOneAttributeMapping;
 import org.hibernate.metamodel.model.domain.EntityDomainType;
@@ -800,81 +789,26 @@ public class SqmSelectStatement<T> extends AbstractSqmSelectQuery<T>
 		return join;
 	}
 
-	@SuppressWarnings("unchecked")
 	private static <L> SqmFrom<?, ?> joinPath(SqmFrom<?, L> lhs, SqmPath<?> path) {
 		final var pathSource = path.getReferencedPathSource();
 		final var nature = CollectionPart.Nature.fromNameExact( pathSource.getPathName() );
-		if ( nature == CollectionPart.Nature.ELEMENT ) {
+		if ( nature == null ) {
+			// Preserve the implicit path's identity instead of creating an independent join.
+			return lhs.join( pathSource.getPathName(), SqmJoinType.INNER, IMPLICIT_ALIAS );
+		}
+		else if ( nature == CollectionPart.Nature.ELEMENT ) {
 			// A join of a collection joins its elements.
 			return lhs;
 		}
-		// Preserve the implicit path's identity. A fresh alias would create an
-		// independent join instead of the join already implied by the selection.
-		final var joinSource = nature == null
-				? lhs.getReferencedPathSource().getSubPathSource( pathSource.getPathName() )
-				: pathSource;
-		final SqmJoin<L, ?> join;
-		if ( joinSource instanceof SqmSingularPersistentAttribute<?, ?> attribute ) {
-			join = new SqmSingularJoin<>(
-					lhs,
-					(SqmSingularPersistentAttribute<L, ?>) attribute,
-					IMPLICIT_ALIAS,
-					SqmJoinType.INNER,
-					false,
-					path.nodeBuilder()
-			);
-		}
-		else if ( joinSource instanceof SqmBagPersistentAttribute<?, ?> attribute ) {
-			join = new SqmBagJoin<>(
-					lhs,
-					(SqmBagPersistentAttribute<L, ?>) attribute,
-					IMPLICIT_ALIAS,
-					SqmJoinType.INNER,
-					false,
-					path.nodeBuilder()
-			);
-		}
-		else if ( joinSource instanceof SqmListPersistentAttribute<?, ?> attribute ) {
-			join = new SqmListJoin<>(
-					lhs,
-					(SqmListPersistentAttribute<L, ?>) attribute,
-					IMPLICIT_ALIAS,
-					SqmJoinType.INNER,
-					false,
-					path.nodeBuilder()
-			);
-		}
-		else if ( joinSource instanceof SqmSetPersistentAttribute<?, ?> attribute ) {
-			join = new SqmSetJoin<>(
-					lhs,
-					(SqmSetPersistentAttribute<L, ?>) attribute,
-					IMPLICIT_ALIAS,
-					SqmJoinType.INNER,
-					false,
-					path.nodeBuilder()
-			);
-		}
-		else if ( joinSource instanceof SqmMapPersistentAttribute<?, ?, ?> attribute ) {
-			join = new SqmMapJoin<>(
-					lhs,
-					(SqmMapPersistentAttribute<L, ?, ?>) attribute,
-					IMPLICIT_ALIAS,
-					SqmJoinType.INNER,
-					false,
-					path.nodeBuilder()
-			);
-		}
-		else {
-			// A map key is part of the collection join,
-			// not an association attribute of the element entity.
-			join = new SqmPluralPartJoin<>(
-					lhs,
-					pathSource,
-					IMPLICIT_ALIAS,
-					SqmJoinType.INNER,
-					path.nodeBuilder()
-			);
-		}
+		// A map key is part of the collection join,
+		// not an association attribute of the element entity.
+		final var join = new SqmPluralPartJoin<>(
+				lhs,
+				pathSource,
+				IMPLICIT_ALIAS,
+				SqmJoinType.INNER,
+				path.nodeBuilder()
+		);
 		lhs.addSqmJoin( join );
 		return join;
 	}

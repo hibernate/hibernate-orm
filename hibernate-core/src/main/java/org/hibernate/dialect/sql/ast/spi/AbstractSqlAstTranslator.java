@@ -4773,7 +4773,18 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		String separator = "";
 		for ( int i = 0; i < queryParts.size(); i++ ) {
 			appendSql( separator );
-			queryParts.get( i ).accept( this );
+			final var part = queryParts.get( i );
+			if ( part instanceof QueryGroup group
+					&& queryGroup.getSetOperator() == SetOperator.UNION_ALL
+					&& group.getSetOperator() == SetOperator.UNION_ALL
+					&& !group.hasSortSpecifications() && !group.hasOffsetOrFetchClause() ) {
+				// UNION ALL is associative. In a derived table, Sybase ASE
+				// interprets a parenthesized first operand as another derived table.
+				renderQueryParts( group );
+			}
+			else {
+				part.accept( this );
+			}
 			separator = setOperatorString;
 		}
 	}

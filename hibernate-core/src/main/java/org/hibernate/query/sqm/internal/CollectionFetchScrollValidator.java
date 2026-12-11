@@ -12,7 +12,10 @@ import org.hibernate.query.sqm.tree.spi.from.SqmFrom;
 import org.hibernate.query.sqm.tree.spi.select.SqmQueryGroup;
 import org.hibernate.query.sqm.tree.spi.select.SqmQueryPart;
 import org.hibernate.query.sqm.tree.spi.select.SqmSelectStatement;
+import org.hibernate.sql.ast.spi.AbstractSqlAstWalker;
 import org.hibernate.sql.ast.spi.query.expression.Expression;
+import org.hibernate.sql.ast.spi.query.expression.FunctionExpression;
+import org.hibernate.sql.ast.spi.query.expression.SelfRenderingExpression;
 import org.hibernate.sql.ast.spi.query.expression.SqlSelectionExpression;
 import org.hibernate.sql.ast.spi.query.select.QueryGroup;
 import org.hibernate.sql.ast.spi.query.select.QueryPart;
@@ -136,6 +139,9 @@ final class CollectionFetchScrollValidator {
 						return false;
 					}
 				}
+				else if ( !identifiers.isEmpty() && containsRandomFunction( expression ) ) {
+					return false;
+				}
 				else if ( !sort.isIgnoreCase() ) {
 					identifiers.removeIf( id -> isSameColumn( expression, id.getExpression() ) );
 				}
@@ -149,6 +155,29 @@ final class CollectionFetchScrollValidator {
 		}
 		collectionOrder.forEach( part::addSortSpecification );
 		return true;
+	}
+
+	// A database may evaluate a random ordering expression separately
+	// for each fetched element, even if it is projected by a derived table.
+	private static boolean containsRandomFunction(Expression expression) {
+		class Walker extends AbstractSqlAstWalker {
+			boolean found;
+
+			@Override
+			public void visitSelfRenderingExpression(SelfRenderingExpression expression) {
+				if ( expression instanceof FunctionExpression function
+						&& ( "rand".equalsIgnoreCase( function.getFunctionName() )
+							|| "random".equalsIgnoreCase( function.getFunctionName() ) ) ) {
+					found = true;
+				}
+				else {
+					super.visitSelfRenderingExpression( expression );
+				}
+			}
+		}
+		final var walker = new Walker();
+		expression.accept( walker );
+		return walker.found;
 	}
 
 	private static Expression unwrap(Expression expression, QueryPart part) {

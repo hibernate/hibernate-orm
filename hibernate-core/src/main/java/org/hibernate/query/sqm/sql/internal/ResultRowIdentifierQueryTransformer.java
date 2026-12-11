@@ -278,6 +278,9 @@ public class ResultRowIdentifierQueryTransformer implements QueryTransformer {
 			@Nullable CteContainer cteContainer,
 			@Nonnull QuerySpec querySpec,
 			@Nonnull SqmToSqlAstConverter converter) {
+		// Ordering by the position of an entity already orders by its
+		// identifier, as one of the columns of the tuple.
+		CollectionFetchPaginationQueryTransformer.flattenSortSpecifications( querySpec );
 		final List<SortSpecification> identifierSortSpecifications = new ArrayList<>();
 		for ( var column : identifierColumns() ) {
 			addResultRowIdentifierSelection( querySpec, column );

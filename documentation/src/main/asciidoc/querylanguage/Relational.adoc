@@ -710,6 +710,7 @@ cte
 
 The `with` clause comes right at the start of a query.
 It may declare multiple CTEs with different names.
+A subquery may have its own `with` clause, but a parenthesized operand of a set operation like `union` may not.
 
 [source, hql]
 [%unbreakable]

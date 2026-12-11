@@ -7,6 +7,7 @@ import java.util.function.Consumer;
 import org.hibernate.dialect.SybaseASEDialect;
 import org.hibernate.community.dialect.TiDBDialect;
 import org.hibernate.query.Query;
+import org.hibernate.query.SemanticException;
 import org.hibernate.query.criteria.HibernateCriteriaBuilder;
 import org.hibernate.query.criteria.JpaCriteriaQuery;
 import org.hibernate.query.criteria.JpaCteCriteria;
@@ -31,10 +32,13 @@ import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import jakarta.persistence.Tuple;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -586,6 +590,51 @@ public class CteTests {
 					);
 				}
 		);
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {
+			"select c.id from Contact c union all"
+					+ " (with x as (select c.id id from Contact c) select f.id from x f)",
+			"(with x as (select c.id id from Contact c) select f.id from x f)"
+					+ " union all select c.id from Contact c",
+			"select c.id from Contact c union all"
+					+ " (with x as (select c.id id from Contact c) select f.id from x f)"
+					+ " union all select c.id from Contact c",
+			"select c.id from Contact c intersect"
+					+ " ((with x as (select c.id id from Contact c) select f.id from x f))",
+			"select c.id from Contact c union all (with x as (select c.id id from Contact c)"
+					+ " select f.id from x f union all select c.id from Contact c)",
+			"select c.id from Contact c where c.id in (select c.id from Contact c union all"
+					+ " (with x as (select c.id id from Contact c) select f.id from x f))",
+			"with y as (select c.id id from Contact c union all"
+					+ " (with x as (select c.id id from Contact c) select f.id id from x f))"
+					+ " select g.id from y g",
+			"with y as (select c.id id from Contact c intersect"
+					+ " (with x as (select c.id id from Contact c) select f.id id from x f))"
+					+ " select g.id from y g"
+	})
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21417")
+	public void testWithClauseInSetOperandRejected(String hql, SessionFactoryScope scope) {
+		scope.inSession( session -> assertThatThrownBy( () -> session.createSelectionQuery( hql, Integer.class ) )
+				.isInstanceOf( SemanticException.class )
+				.hasMessageContaining( "An operand of a set operation has a 'with' clause" ) );
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {
+			"(with x as (select c.id id from Contact c) select f.id from x f)",
+			"((with x as (select c.id id from Contact c) select f.id from x f)) order by 1",
+			"with x as (select c.id id from Contact c)"
+					+ " select c.id from Contact c union all (select f.id from x f)",
+			"select c.id from Contact c where c.id in"
+					+ " (with x as (select c.id id from Contact c) select f.id from x f)",
+			"with y as (select c.id id from Contact c union all select c.id id from Contact c)"
+					+ " select g.id from y g"
+	})
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21417")
+	public void testWithClauseOutsideSetOperandAccepted(String hql, SessionFactoryScope scope) {
+		scope.inSession( session -> session.createSelectionQuery( hql, Integer.class ) );
 	}
 
 	@BeforeEach

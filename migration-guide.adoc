@@ -222,6 +222,14 @@ In particular, an alias declared by `join parent.children child` refers to an in
 so `size(child)` is invalid. Use `size(parent.children)` for the collection's cardinality,
 or `count(child)` to count the joined rows after applying the query's restrictions.
 
+[[cte-in-set-operand]]
+=== A `with` clause in an operand of a set operation
+
+A parenthesized operand of a set operation, such as `union`, may no longer begin with a `with` clause.
+Its CTEs were not scoped to the operand: a CTE declared by the first operand was visible to the whole query, and a CTE declared by any later operand was lost.
+Hibernate now rejects such a query with a semantic error.
+Declare the CTE in the `with` clause of the enclosing query instead.
+
 [[collection-audit-tables]]
 === Audit tables for element collections and join tables
 

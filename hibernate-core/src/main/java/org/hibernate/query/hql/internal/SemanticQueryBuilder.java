@@ -830,6 +830,8 @@ public class SemanticQueryBuilder<R> extends HqlParserBaseVisitor<Object> implem
 		switch ( setOperator ) {
 			case UNION:
 			case UNION_ALL:
+				// the operands are visited here, not by visitQueryExpression()
+				checkNoCteInSetOperands( setContext );
 				final var nonRecursiveQueryContext = setContext.orderedQuery(0);
 				final var recursiveQueryContext = setContext.orderedQuery(1);
 				// First visit the non-recursive part
@@ -1021,6 +1023,7 @@ public class SemanticQueryBuilder<R> extends HqlParserBaseVisitor<Object> implem
 
 	@Override
 	public SqmQueryPart<?> visitQueryExpression(HqlParser.QueryExpressionContext ctx) {
+		checkNoCteInSetOperands( ctx );
 		var withClauseContext = ctx.withClause();
 		if ( withClauseContext != null ) {
 			withClauseContext.accept( this );
@@ -1052,6 +1055,38 @@ public class SemanticQueryBuilder<R> extends HqlParserBaseVisitor<Object> implem
 		}
 		finally {
 			processingStateStack.push( firstProcessingState );
+		}
+	}
+
+	/**
+	 * A parenthesized operand of a set operation may not begin with a
+	 * {@code with} clause. Its CTEs would not be scoped to the operand,
+	 * and most databases do not accept a {@code with} clause there.
+	 */
+	private void checkNoCteInSetOperands(HqlParser.QueryExpressionContext ctx) {
+		final var orderedQueryContexts = ctx.orderedQuery();
+		if ( orderedQueryContexts.size() > 1 ) {
+			for ( var orderedQueryContext : orderedQueryContexts ) {
+				if ( declaresCte( orderedQueryContext ) ) {
+					throw new SemanticException(
+							"An operand of a set operation has a 'with' clause"
+									+ " (declare the CTE in the 'with' clause of the enclosing query)",
+							query
+					);
+				}
+			}
+		}
+	}
+
+	private static boolean declaresCte(HqlParser.OrderedQueryContext ctx) {
+		if ( ctx instanceof HqlParser.NestedQueryExpressionContext nestedQueryContext ) {
+			final var queryExpressionContext = nestedQueryContext.queryExpression();
+			return queryExpressionContext.withClause() != null
+				|| queryExpressionContext.orderedQuery().size() == 1
+					&& declaresCte( queryExpressionContext.orderedQuery( 0 ) );
+		}
+		else {
+			return false;
 		}
 	}
 

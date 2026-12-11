@@ -311,6 +311,7 @@ public class DomainModelCategorizerTests {
 		private String name;
 	}
 
+	@MappedSuperclass
 	public static class CategorizedDetailsBase {
 		private String inheritedName;
 	}

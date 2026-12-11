@@ -4572,7 +4572,138 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			);
 		}
 		consumeLateralJoinPredicate();
-		renderQueryGroup( queryGroup );
+		if ( queryGroup.isOrderByInherited() && queryGroup.hasSortSpecifications() ) {
+			renderQueryGroupWithInheritedOrder( queryGroup );
+		}
+		else {
+			renderQueryGroup( queryGroup );
+		}
+	}
+
+	/**
+	 * An inherited sort expression need not be selected by the wrapped query.
+	 * Expose it in the derived table, but keep it out of the outer select list,
+	 * especially when this query is used as a scalar or an IN subquery.
+	 */
+	private void renderQueryGroupWithInheritedOrder(QueryGroup queryGroup) {
+		assert queryGroup.getQueryParts().size() == 1;
+		final var nestedQuery = copyForInheritedOrder( queryGroup.getQueryParts().get( 0 ), true );
+		final var selections = nestedQuery.getFirstQuerySpec().getSelectClause().getSqlSelections();
+		final int selectionCount = selections.size();
+		final var alias = "grp_" + queryGroupAliasCounter++ + '_';
+		final var wrapper = new QuerySpec( queryGroup.isRoot(), 1 );
+		for ( int i = 0; i < selectionCount; i++ ) {
+			final var selection = selections.get( i );
+			wrapper.getSelectClause().addSqlSelection( new SqlSelectionImpl(
+					selection.getJdbcResultSetIndex(),
+					selection.getValuesArrayPosition(),
+					new ColumnReference(
+							alias,
+							"c" + i,
+							false,
+							null,
+							selection.getExpressionType().getSingleJdbcMapping()
+					),
+					selection.isVirtual()
+			) );
+		}
+		for ( var sort : queryGroup.getSortSpecifications() ) {
+			final var expression = sort.getSortExpression();
+			final var tuple = getSqlTuple( expression );
+			if ( tuple == null ) {
+				addInheritedSort( wrapper, selections, alias, sort, expression );
+			}
+			else {
+				for ( var element : tuple.getExpressions() ) {
+					addInheritedSort( wrapper, selections, alias, sort, element );
+				}
+			}
+		}
+		final List<String> columnNames = new ArrayList<>( selections.size() );
+		for ( int i = 0; i < selections.size(); i++ ) {
+			columnNames.add( "c" + i );
+		}
+		wrapper.getFromClause().addRoot( new QueryPartTableGroup(
+				null,
+				null,
+				new SelectStatement( nestedQuery ),
+				alias,
+				columnNames,
+				false,
+				true,
+				sessionFactory
+		) );
+		wrapper.setOffsetClauseExpression( queryGroup.getOffsetClauseExpression() );
+		wrapper.setFetchClauseExpression( queryGroup.getFetchClauseExpression(), queryGroup.getFetchClauseType() );
+		wrapper.accept( this );
+	}
+
+	private static QueryPart copyForInheritedOrder(QueryPart queryPart, boolean derivedTable) {
+		final QueryPart copy;
+		if ( queryPart instanceof QueryGroup group ) {
+			final var groupCopy = new QueryGroup(
+					group.isRoot(),
+					group.getSetOperator(),
+					group.getQueryParts().stream().map( part -> copyForInheritedOrder( part, false ) ).toList()
+			);
+			groupCopy.setOrderByInherited( group.isOrderByInherited() );
+			copy = groupCopy;
+		}
+		else {
+			final var spec = (QuerySpec) queryPart;
+			final var specCopy = new QuerySpec( spec.isRoot(), spec.getFromClause().getRoots().size() );
+			spec.getFromClause().getRoots().forEach( specCopy.getFromClause()::addRoot );
+			spec.getSelectClause().getSqlSelections().forEach( specCopy.getSelectClause()::addSqlSelection );
+			specCopy.getSelectClause().makeDistinct( spec.getSelectClause().isDistinct() );
+			specCopy.applyPredicate( spec.getWhereClauseRestrictions() );
+			specCopy.setGroupByClauseExpressions( spec.getGroupByClauseExpressions() );
+			specCopy.setHavingClauseRestrictions( spec.getHavingClauseRestrictions() );
+			specCopy.applyLockingOf( spec );
+			copy = specCopy;
+		}
+		if ( !derivedTable || queryPart.hasOffsetOrFetchClause() ) {
+			// not every database accepts an 'order by' in a derived table with no limit
+			queryPart.visitSortSpecifications( copy::addSortSpecification );
+		}
+		copy.setOffsetClauseExpression( queryPart.getOffsetClauseExpression() );
+		copy.setFetchClauseExpression( queryPart.getFetchClauseExpression(), queryPart.getFetchClauseType() );
+		return copy;
+	}
+
+	private static void addInheritedSort(
+			QuerySpec wrapper,
+			List<SqlSelection> selections,
+			String alias,
+			SortSpecification sort,
+			Expression expression
+	) {
+		int position;
+		if ( expression instanceof SqlSelectionExpression selectionExpression ) {
+			// a reference to a select item of the wrapped query
+			position = selectionExpression.getSelection().getValuesArrayPosition();
+		}
+		else {
+			position = 0;
+			while ( position < selections.size()
+					&& !selections.get( position ).getExpression().equals( expression ) ) {
+				position++;
+			}
+			if ( position == selections.size() ) {
+				selections.add( new SqlSelectionImpl( position, expression ) );
+			}
+		}
+		wrapper.addSortSpecification( new SortSpecification(
+				new ColumnReference(
+						alias,
+						"c" + position,
+						false,
+						null,
+						selections.get( position ).getExpressionType().getSingleJdbcMapping()
+				),
+				sort.getSortOrder(),
+				sort.getNullPrecedence(),
+				sort.isIgnoreCase()
+		) );
 	}
 
 	/// Render a query group.
@@ -4703,8 +4834,17 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	}
 
 	private boolean nonsimpleQueryGrouping(QueryPart currentQueryPart) {
-		return currentQueryPart instanceof QueryGroup
-			&& !dialect.getSetOperationSupport().supports( SIMPLE_QUERY_GROUPING );
+		return currentQueryPart instanceof QueryGroup queryGroup
+			&& ( !dialect.getSetOperationSupport().supports( SIMPLE_QUERY_GROUPING )
+				|| isSingleQueryPartGroup( queryGroup ) );
+	}
+
+	/// A query group with just one query part applies its own order-by and
+	/// offset/fetch clauses to the result of that query part. Not every
+	/// database applies them correctly when they follow a parenthesized
+	/// query, so the query part is rendered as a derived table.
+	private static boolean isSingleQueryPartGroup(QueryGroup queryGroup) {
+		return queryGroup.getQueryParts().size() == 1;
 	}
 
 	private boolean needsRowNumbering(QueryGroup queryGroup, QueryPart queryPartForRowNumbering) {
@@ -4903,7 +5043,8 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			// If the parent is a query group with a fetch clause, we must use a select wrapper
 			// Or, if the database does not support simple query grouping, we must use a select wrapper
 			if ( ( !dialect.getSetOperationSupport().supports( SIMPLE_QUERY_GROUPING )
-					|| currentQueryPart.hasOffsetOrFetchClause() )
+					|| currentQueryPart.hasOffsetOrFetchClause()
+					|| isSingleQueryPartGroup( (QueryGroup) currentQueryPart ) )
 					// We can skip it though if this query spec is being row numbered,
 					// because then we already have a wrapper
 					&& queryPartForRowNumbering != querySpec ) {
@@ -4913,7 +5054,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 				appendSql( queryGroupAlias );
 				appendSql( ".* from " );
 				// We need to assign aliases when we render a query spec as subquery to avoid clashing aliases
-				this.needsSelectAliases = this.needsSelectAliases || hasDuplicateSelectItems( querySpec );
+				this.needsSelectAliases = true;
 				return queryGroupAlias;
 			}
 			else if ( !dialect.getSetOperationSupport().supports( DUPLICATE_SELECT_ITEMS ) ) {
@@ -7103,25 +7244,30 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			final var sqlSelections = selectClause.getSqlSelections();
 			for ( int i = 0; i < specificationsSize; i++ ) {
 				final var sortSpecification = sortSpecifications.get( i );
-				final int position;
 				final var sortExpression = sortSpecification.getSortExpression();
-				if ( sortExpression instanceof SqlSelectionExpression selectionExpression ) {
-					position = selectionExpression.getSelection().getValuesArrayPosition();
+				final var sqlTuple = getSqlTuple( sortExpression );
+				// a positional reference to an entity or embeddable is a tuple of its columns
+				final var sortExpressions = sqlTuple == null ? List.of( sortExpression ) : sqlTuple.getExpressions();
+				for ( var expression : sortExpressions ) {
+					final int position;
+					if ( expression instanceof SqlSelectionExpression selectionExpression ) {
+						position = selectionExpression.getSelection().getValuesArrayPosition();
+					}
+					else if ( expression instanceof QueryLiteral<?> queryLiteral )  {
+						assert queryLiteral.getLiteralValue() instanceof Integer;
+						position = (Integer) queryLiteral.getLiteralValue();
+					}
+					else {
+						throw new AssertionFailure( "Unrecognized sort expression" );
+					}
+					sortSpecificationsRowNumbering.add(
+							new SortSpecification(
+									new SqlSelectionExpression( sqlSelections.get( position ) ),
+									sortSpecification.getSortOrder(),
+									sortSpecification.getNullPrecedence()
+							)
+					);
 				}
-				else if ( sortExpression instanceof QueryLiteral<?> queryLiteral )  {
-					assert queryLiteral.getLiteralValue() instanceof Integer;
-					position = (Integer) queryLiteral.getLiteralValue();
-				}
-				else {
-					throw new AssertionFailure( "Unrecognized sort expression" );
-				}
-				sortSpecificationsRowNumbering.add(
-						new SortSpecification(
-								new SqlSelectionExpression( sqlSelections.get( position ) ),
-								sortSpecification.getSortOrder(),
-								sortSpecification.getNullPrecedence()
-						)
-				);
 			}
 			return sortSpecificationsRowNumbering;
 		}

@@ -28,6 +28,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /// A query which selects an element through a separate ordinary join has a
 /// result for each element of the collection.
@@ -376,6 +377,81 @@ class CollectionFetchSelectedElementPaginationTest {
 			assertThat( Hibernate.isInitialized( owner.items ) ).isTrue();
 			assertThat( owner.items ).hasSize( 3 - owner.id );
 		}
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {
+			"(select o from Owner o join fetch o.items order by o.id limit 2) order by 1 desc",
+			"(select o from Owner o join fetch o.items order by o.id desc limit :limit) limit 3"
+	})
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21419")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsOrderByInSubquery.class)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsOffsetInSubquery.class)
+	void parenthesizedCollectionFetch(String hql, SessionFactoryScope scope) {
+		scope.inSession( session -> {
+			final var query = session.createSelectionQuery( hql, Owner.class );
+			if ( hql.contains( ":limit" ) ) {
+				query.setParameter( "limit", 2 );
+			}
+			final var owners = query.getResultList();
+			assertThat( owners ).extracting( owner -> owner.id ).containsExactly( 2, 1 );
+			for ( var owner : owners ) {
+				assertThat( Hibernate.isInitialized( owner.items ) ).isTrue();
+				assertThat( owner.items ).hasSize( 3 - owner.id );
+			}
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21419")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsOrderByInSubquery.class)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsOffsetInSubquery.class)
+	void nestedParenthesizedCollectionFetch(SessionFactoryScope scope) {
+		scope.inSession( session -> {
+			final var owners = session.createSelectionQuery(
+							"((select o from Owner o join fetch o.items order by o.id desc limit :limit) offset 1) limit 1",
+							Owner.class
+					)
+					.setParameter( "limit", 2 )
+					.getResultList();
+			assertThat( owners ).extracting( owner -> owner.id ).containsExactly( 1 );
+			assertThat( owners.get( 0 ).items ).hasSize( 2 );
+			// the 'offset' of the nested query cannot be applied in memory
+			assertThatThrownBy( () -> session.createSelectionQuery(
+							"((select o from Owner o join fetch o.items order by o.id desc limit :limit) offset :offset) limit 1",
+							Owner.class
+					)
+					.setParameter( "limit", 2 )
+					.setParameter( "offset", 1 )
+					.getResultList() )
+					.hasMessageContaining( "nested within it cannot be applied" );
+		} );
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {
+			"join o.items i where i.id > 0",
+			"where element(o.items).id > 0"
+	})
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21419")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsOrderByInSubquery.class)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsOffsetInSubquery.class)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsRowNumbering.class)
+	void parenthesizedCollectionFetchWithRepeatedOwner(String restriction, SessionFactoryScope scope) {
+		scope.inSession( session -> {
+			final var owners = session.createSelectionQuery(
+							"(select o from Owner o join fetch o.items " + restriction
+									+ " order by o.id limit :limit) limit 3",
+							Owner.class
+					)
+					.setParameter( "limit", 2 )
+					.getResultList();
+			assertThat( owners ).extracting( owner -> owner.id ).containsExactly( 1, 1 );
+			for ( var owner : owners ) {
+				assertThat( Hibernate.isInitialized( owner.items ) ).isTrue();
+				assertThat( owner.items ).hasSize( 2 );
+			}
+		} );
 	}
 
 	/// Asserts the results of the given query, as a list, as a stream, and as

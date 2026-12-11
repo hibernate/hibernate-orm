@@ -223,6 +223,10 @@ public abstract class SqmQueryPart<T> implements SqmVisitableNode, JpaQueryPart<
 			}
 		}
 
+		appendOffsetAndFetchHqlString( hql, context );
+	}
+
+	protected void appendOffsetAndFetchHqlString(@Nonnull StringBuilder hql, @Nonnull SqmRenderContext context) {
 		final SqmExpression<? extends Number> offsetExpression = this.offsetExpression;
 		if ( offsetExpression != null ) {
 			hql.append( " offset " );

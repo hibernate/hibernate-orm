@@ -13,6 +13,7 @@ import org.hibernate.sql.ast.spi.SqlAstWalker;
 public class QueryGroup extends QueryPart {
 	private final SetOperator setOperator;
 	private final List<? extends QueryPart> queryParts;
+	private boolean orderByInherited;
 
 	public QueryGroup(boolean isRoot, SetOperator setOperator, List<? extends QueryPart> queryParts) {
 		super( isRoot );
@@ -54,6 +55,14 @@ public class QueryGroup extends QueryPart {
 
 	public List<? extends QueryPart> getQueryParts() {
 		return queryParts;
+	}
+
+	public boolean isOrderByInherited() {
+		return orderByInherited;
+	}
+
+	public void setOrderByInherited(boolean orderByInherited) {
+		this.orderByInherited = orderByInherited;
 	}
 
 	@Override

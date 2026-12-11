@@ -133,6 +133,17 @@ An audit row of an entity is no longer written from the state of an entity insta
 
 This section describes changes in behavior that applications should be aware of.
 
+[[parenthesized-query-pagination]]
+=== Pagination of parenthesized queries
+
+An `order by`, `limit`, or `offset` after a parenthesized HQL query now applies to the results of that query, preserving any limit or offset inside the parentheses.
+Previously, the outer clauses could replace the inner clauses and return different rows.
+For example, `(select c.id from Cat c order by c.id desc limit 2) offset 1` now returns at most one row.
+
+Preserving both levels of pagination sometimes requires a derived table.
+When the parenthesized query references an outer query, databases which do not allow that reference from a derived table, including H2 and MariaDB, reject the SQL.
+Such queries previously ran with the inner clauses overwritten and must be rewritten for these databases.
+
 [[declined-collection-fetch-rewrites]]
 === Collection fetches which cannot be rewritten
 

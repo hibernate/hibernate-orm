@@ -3,40 +3,57 @@
 
 == Metadata
 
-Date:: 2026-12-09
-Status:: Problem statement and options. No direction proposed for acceptance yet.
-Direction approval:: Not requested.
-Specification approval:: No working specification exists.
-Implementation approval:: Not requested. This document does not authorize implementation.
+Date:: 2026-12-11 (problem statement first recorded 2026-12-09)
+Status:: Design proposal. Direction accepted; see `specification.adoc`.
+Direction approval:: Accepted by Steve on 2026-12-11.
+Specification approval:: Approved by Steve on 2026-12-11. See `specification.adoc`.
+Implementation approval:: Given with specification approval. See `specification.adoc`.
 Issue:: https://hibernate.atlassian.net/browse/HHH-21401[HHH-21401].
+Branch:: `oracle-lob-locator-scope`, from `main` at `6eb202e2563`.
 Origin:: Decision 3 of `design/working/aggregate-lob-handling.adoc`.
-Reviewed revision:: `996d292a6824119c00f335192f68d500c12d1487` (`nested-aggregate-binding`).
-Evidence:: Source review of `hibernate-core` main sources only. Nothing here was executed.
+Reviewed revision:: `6eb202e2563` (`main`, after PR 13498 was merged).
+Evidence:: Source review and Git history of `hibernate-core` main sources. Nothing
+here was executed against Oracle.
 
-== Summary
+== Proposed direction
 
-The Oracle LOB binders merged with PR 14255 create temporary LOB locators for
-large values that are not direct column values. Hibernate owns those locators
-and must free them. Three gaps in that ownership were found while reviewing the
-aggregate JSON delegation. They exist in merged code for ordinary BLOB, CLOB,
-and NCLOB values, and the JSON delegation extends them to JSON; it does not
-create them.
+Tie each temporary LOB locator that an Oracle binder creates to the statement it
+is bound to, and free it when that statement is released, instead of holding it
+until transaction completion.
 
-. A locator is not registered, and so never freed by Hibernate, when the
-  binder is called with a `WrapperOptions` that is not a session.
-. With connection release mode `ON_CLOSE`, registered locators are not released
-  at transaction completion when completion goes through the coordinator.
-. With `AFTER_STATEMENT`, a registered locator prevents connection release
-  until transaction completion.
+. *Statement scope (gaps 2 and 3).* The resource registry gains a way to register
+  a LOB against a statement. Releasing the statement frees its LOBs. The Oracle
+  BLOB, CLOB, and NCLOB binders use it. A locator bound to a statement the
+  registry does not know keeps today's transaction-scoped registration.
+. *No session (gap 1).* When the `WrapperOptions` is not a session, do not
+  create a locator. Bind a no-length stream so that the Oracle driver creates
+  and owns the temporary LOB itself. Scope: nothing in this repository binds
+  without a session, so this changes no Hibernate behavior; it only affects
+  outside code that calls a binder with its own `WrapperOptions`. See <<gap1>>.
+. *`ON_CLOSE` switch.* Leave `JdbcCoordinatorImpl.afterTransaction()` unchanged.
+  The statement scope removes the Oracle accumulation without changing release
+  behavior for every database.
+. *Documentation.* None is needed for `AFTER_STATEMENT` if item 1 lands, because
+  the connection is no longer held. The fallback in item 1 is noted in the
+  registry Javadoc.
 
-The JSON delegation proceeds without changing any of this.
+== Goals and constraints
 
-== Gap 1: non-session `WrapperOptions`
+* Hibernate frees every temporary LOB it creates, in every connection release
+  mode and with both resource-local and JTA transactions.
+* A temporary LOB does not outlive the statement that uses it, so a long
+  session or transaction does not accumulate them.
+* A large non-direct LOB bind does not change when `AFTER_STATEMENT` releases
+  the connection.
+* No change to which transport is chosen for a value, and no change for other
+  databases.
+* `ResourceRegistry` is an SPI. Additions must keep existing implementations
+  compiling.
 
-=== Behavior
+== Current behavior
 
 `OracleBlobJdbcType.createTemporaryBlob()`, and the CLOB and NCLOB equivalents,
-create and populate a locator, then register it only inside
+create a locator with `Connection.createBlob()`, fill it, and then:
 
 [source,java]
 ----
@@ -45,130 +62,296 @@ if ( options instanceof SharedSessionContractImplementor session ) {
 }
 ----
 
-For any other `WrapperOptions` the locator is returned and bound unregistered.
-An Oracle temporary LOB then lives until the database session ends. On a pooled
-connection that can be a long time.
+A registered LOB is freed only by `ResourceRegistry.releaseResources()`.
 
-=== Who can reach it
+=== Gap 1: no session, no owner
 
-* `hibernate-core` has two `WrapperOptions` implementations: the session
-  contract and `SessionFactoryBasedWrapperOptions`.
-* The sessionless one is created only by `SessionFactoryImpl.getWrapperOptions()`
-  and throws from `getSession()`. The callers found use it for literal
-  rendering, wrapping and unwrapping, and string conversion. None binds a JDBC
-  statement with it.
-* `AbstractStandardBasicType` and `BaseUserTypeSupport` forward whatever options
-  their caller supplies.
+For any other `WrapperOptions` the locator is bound unregistered. An Oracle
+temporary LOB then lives until the database session ends.
 
-No in-tree binding path was found that reaches the branch without a session. A
-third-party `WrapperOptions` implementation, or a user type that calls a binder
-with one, could. Other modules and test sources were not searched.
+This does not happen inside Hibernate. Searched at the reviewed revision, main
+sources of every module:
 
-=== Options
+* `WrapperOptions` has two implementations: the session contract and
+  `SessionFactoryBasedWrapperOptions`.
+* The second is obtained only through `SessionFactoryImplementor.getWrapperOptions()`
+  and its `TypeConfiguration`, `SqlAstCreationContext`, and translator
+  shortcuts. Every caller uses it for literal rendering, wrapping or unwrapping,
+  version seeding, or string conversion. None passes it to a `ValueBinder`.
+
+The only way to reach the branch is code outside Hibernate that implements
+`WrapperOptions` itself and calls an Oracle LOB binder with a value over 32767
+bytes in a non-direct position. The test sources have four such
+implementations, all in unit tests of descriptors.
+
+=== Gap 2: `ON_CLOSE` and coordinator-driven completion
+
+* Resource-local commit and rollback release registry resources in every mode.
+* JTA completion and operations outside a transaction go through
+  `JdbcCoordinatorImpl.afterTransaction()`, which calls
+  `logicalConnection.afterTransaction()` only for `AFTER_STATEMENT`,
+  `AFTER_TRANSACTION`, and `BEFORE_TRANSACTION_COMPLETION`.
+
+So under `ON_CLOSE` with JTA, registered locators stay until the session closes.
+
+History of that condition:
+
+* `08d9fe2117a` (2011, HHH-5949): released unconditionally.
+* `b476094d43e` (2015, HHH-9747): rewritten to release only for
+  `AFTER_STATEMENT` and `AFTER_TRANSACTION`. The commit is a large import and
+  gives no reason for excluding `ON_CLOSE`.
+* `3825a671a70` (2021, HHH-14557): added `BEFORE_TRANSACTION_COMPLETION`.
+
+The exclusion is therefore ten years old and unexplained. It is not shown to be
+deliberate, and it is not shown to be safe to remove: statements and result sets
+that today survive a JTA completion under `ON_CLOSE` would be closed.
+
+=== Gap 3: `AFTER_STATEMENT`
+
+`JdbcCoordinatorImpl.afterStatementExecution()` and
+`LogicalConnectionManagedImpl.afterStatement()` skip connection release while the
+registry has resources, and registered LOBs count. After one large non-direct
+LOB bind, the connection is held until transaction completion.
+
+== Statement scope
+
+=== Why it is sufficient
+
+The locator is needed only while its statement can still execute or fetch. The
+registry already tracks statements and closes their result sets on
+`release(Statement)`. In `hibernate-core`, 14 of the 18 direct
+`getResourceRegistry().release( statement )` call sites are followed within
+three lines by `afterStatementExecution()`; batches release through the
+statement group after `executeBatch()`.
+
+Freeing on statement release therefore:
+
+* removes the accumulation in gap 2 for every release mode and transaction
+  type, because the locator is gone long before completion;
+* removes gap 3, because the registry is empty again when
+  `afterStatementExecution()` checks it;
+* keeps a batch correct, because every locator added to a batched statement
+  lives until that statement is released.
+
+=== Shape
+
+A new registration on `ResourceRegistry` that takes the LOB and its statement,
+as default methods so existing implementations keep compiling. The default
+delegates to the existing `register(Blob)` and so keeps transaction scope.
+`ResourceRegistryStandardImpl` stores the LOB with the statement's entry and
+frees it in `release(Statement)` and `releaseResources()`. If the statement is
+not registered, it falls back to the existing registration.
+
+The exact signatures, and whether there is one method or one per LOB type,
+belong in the specification.
+
+=== Statement access and coverage
+
+Established by source review at the reviewed revision; none of it was run.
+
+*The binders have the statement.* Each locator is created in a private helper
+that already takes it: `createTemporaryBlob(st, ...)`,
+`createTemporaryClob(st, ...)`, and `createTemporaryNClob(st, ...)`. Each is
+called from both the indexed and the named `doBind`, and holds the existing
+`register` call. The registry keys statements in a `HashMap<Statement, ...>` and
+statements have not been proxied since HHH-7902, so the binder's `st` is the
+object the preparer registered. `release(Statement)` receives the same object.
+
+*Statements are registered at preparation.* Every statement Hibernate binds
+values on is prepared by `StatementPreparerImpl` or
+`MutationStatementPreparerImpl`. All of their preparation templates, including
+the generated-keys, column-names, and scrollable query variants, register the
+statement in `postProcess()`. `StatementAccessImpl` also registers, but creates
+plain `Statement` objects that take no binds.
+
+*Every preparation path, with its release.* Main sources of `hibernate-core`
+and `hibernate-envers` were searched for `prepareStatement(` and
+`prepareCall(`.
+
+[cols="3,3,2"]
+|===
+|Path |Released through the registry by |Covered
+
+|Select queries (`StandardStatementCreator`, the only
+ `JdbcSelectExecutor.StatementCreator` implementation found)
+|`DeferredResultSetAccess.release()`, then `afterStatementExecution()`
+|Yes
+
+|HQL, criteria, and native non-select queries; inline and temporary-table
+ multi-table handlers
+|`StandardJdbcMutationExecutor`, in a `finally`
+|Yes
+
+|Entity and collection mutations, batched or not
+ (`PreparedStatementGroupStandard`, `PreparedStatementGroupSingleTable`,
+ `SingleStatementBatchImpl`)
+|`PreparedStatementDetailsStandard.releaseStatement()` and the batch
+|Yes
+
+|Optional-table update and merge (`OptionalTableUpdateOperation`)
+|In the operation
+|Yes
+
+|Generated-value inserts (`GetGeneratedKeysDelegate`,
+ `AbstractReturningDelegate` and `InsertReturningDelegate`,
+ `AbstractSelectingDelegate`, `UpdateVersionSelectDelegate`)
+|In each delegate
+|Yes
+
+|Graph-based flush (`AbstractStepExecutor`)
+|On success only
+|Success path only
+
+|Procedure calls
+|`OutputsImpl.release()`
+|Yes
+
+|Internal selects binding identifiers, keys, or tenant ids (locking
+ strategies, `TenantIdLoader`, version and collection-size selects,
+ `IncrementGenerator`, `MergeCoordinatorTemporal`, temporary-table helpers,
+ Envers `ValidityAuditStrategy`)
+|At each site
+|Yes, though a LOB bind there is not expected
+
+|Statements on a raw `Connection` (table and sequence generators on an
+ isolated connection, row-level-security tenant setters, schema extraction)
+|Not registered
+|Not applicable: none uses a `ValueBinder`
+|===
+
+Tooling modules (`hibernate-reveng`) and `hibernate-spatial` prepare only
+metadata or utility statements on raw connections and were not examined
+further.
+
+*One registry detail to handle.* `ResourceRegistryStandardImpl.release(ResultSet,
+Statement)` removes the statement's entry without going through
+`release(Statement)` when the last result set is released and the statement is
+already closed. LOBs held for that statement must be freed on that path too.
+
+*Procedure calls are covered.*
+
+. `ProcedureCallImpl` prepares through
+  `StatementPreparerImpl.prepareCallableStatement()`, which uses the same
+  preparation template; its `postProcess()` registers the statement.
+. Parameters are bound by position on that statement through
+  `AbstractJdbcParameter`, with the session as options.
+. `OutputsImpl.release()` calls `getResourceRegistry().release( jdbcStatement )`
+  and then `afterStatementExecution()`. It runs from `ProcedureCall.close()`,
+  from the `finally` of `executeUpdate()`, and a bind failure releases the
+  statement before throwing.
+
+A locator therefore lives until the outputs are released, after result sets and
+output parameters have been read. If the application never closes the
+`ProcedureCall`, the statement and its locator stay until transaction
+completion, as today.
+
+*Callable custom SQL for mutations is covered.* It is prepared with
+`prepareStatement( sql, isCallable )` through the same registering templates and
+released through the registry after execution.
+
+*Paths that keep transaction scope.* None of these is worse than today.
+
+* `AbstractStepExecutor.executePreparableDirectly()` calls
+  `registry.release( stmnt )` only on success. On failure, try-with-resources
+  closes the statement but leaves it registered, so its locators wait for
+  transaction completion.
+* The named `bind( CallableStatement, value, name, options )` has no caller in
+  `hibernate-core` main sources other than type classes forwarding to each
+  other; procedure calls bind by position even for named parameters. It is
+  reached only by outside code using the type API on its own, unregistered,
+  statement.
+* Any statement Hibernate did not prepare, such as one a user creates in
+  `Session.doWork()`.
+
+=== Risks
+
+* *Free before use.* If any path released a statement and then still depended
+  on the bound value, freeing would break it. None is known. The specification
+  must list the release sites and cover query, mutation, batch, callable, and
+  scrollable or streamed results on Oracle.
+* *Statements Hibernate does not register, or does not release.* These fall
+  back to transaction scope; see the list above. This is today's behavior, not
+  a regression.
+* *SPI growth.* Up to three default methods on `ResourceRegistry`.
+
+== [[gap1]]No session
+
+=== Scope and impact
+
+No Hibernate code path reaches this case, so the change has no effect on
+Hibernate's own behavior, SQL, or round trips. It applies only when outside
+code implements `WrapperOptions` and binds a value over 32767 bytes or
+characters in a non-direct position. Today that caller leaks a temporary LOB
+until the database session ends. With the change it pays the driver's implicit
+two-trip LOB creation instead, and nothing leaks.
+
+=== Change
+
+Where the binders now call `createTemporaryBlob()` and its CLOB and NCLOB
+equivalents, a non-session caller gets `setBlob(InputStream)`,
+`setClob(Reader)`, or `setNClob(Reader)` without a length. The driver creates,
+binds, and frees the temporary LOB. The binders already note that a stream of
+known length fails in these positions just as `setBytes()` does, so the length
+is deliberately omitted.
+
+=== Evidence
+
+* BLOB: `OracleJsonBlobJdbcType` bound large JSON this way in comparisons
+  before PR 13498 delegated to the materialized BLOB binder, and those tests
+  passed on Oracle.
+* CLOB and NCLOB: not verified in non-direct positions. The specification must
+  check them on Oracle. If either fails, that type logs a warning and binds the
+  unowned locator as today, and the specification records it.
+
+=== Rejected
+
+* *Fail fast.* Breaks the existing descriptor unit tests that bind with a mock
+  `WrapperOptions`, and any equivalent outside code.
+* *Leave as is.* A silent leak, even if only for outside callers.
+
+== Alternatives to statement scope
 
 [cols="2,4,4"]
 |===
-|Option |Benefit |Cost or risk
-|Leave as is and document
-|No change to merged behavior.
-|A silent leak for an unsupported but possible caller.
+|Alternative |Benefit |Cost or risk
 
-|Fall back to a non-locator transport when there is no session
-|No unowned locator. For BLOB the no-length stream is driver-owned.
-|More round trips on that path; a stream is not usable in every SQL position
- (the JSON binder's comment notes comparisons). Needs Oracle evidence per type.
+|Add `ON_CLOSE` to the coordinator switch
+|One line. Makes JTA match resource-local.
+|Changes when statements and result sets close for every database under
+ `ON_CLOSE` with JTA. Does nothing for gap 3. The reason for the 2015 exclusion
+ is unknown.
 
-|Fail fast when there is no session
-|Makes the unsupported case visible.
-|Breaks a caller that works today, leak aside.
+|Release only LOBs at completion under `ON_CLOSE`
+|Narrower than the switch change.
+|A third release behavior. Does nothing for gap 3. Locators still accumulate
+ within a long transaction.
 
-|Log a warning and proceed
-|Visible without breaking anything.
-|Still leaks.
+|Document all three gaps and change nothing
+|No risk of regression.
+|Leaves a leak and an accumulation in merged code.
 |===
 
-No recommendation yet. The choice depends on whether binding with a non-session
-`WrapperOptions` is a supported use, which is Steve's call.
+== Verification the specification will need
 
-== Gap 2: `ON_CLOSE` release
+All on Oracle, through real sessions:
 
-=== Behavior
+* A large non-direct bind leaves the registry empty after the statement is
+  released, for query, single mutation, batched mutation, and callable
+  statement.
+* Several large binds in one transaction, and across JTA transactions under
+  `ON_CLOSE`, do not accumulate registered LOBs.
+* Under `AFTER_STATEMENT`, the connection is released after a statement with a
+  large non-direct bind.
+* Results are still correct when the bound value is used during fetch, with
+  scrolled and streamed results.
+* A large non-direct bind with a non-session `WrapperOptions` succeeds for
+  BLOB, CLOB, and NCLOB on a plain JDBC statement, using the no-length setter.
+* Existing LOB and JSON tests still pass on Oracle and H2.
 
-* Resource-local: `commit()` and `rollback()` on the logical connection call
-  `afterCompletion()`, then `afterTransaction()`, which releases registry
-  resources in every release mode. `LogicalConnectionManagedImpl` then keeps the
-  physical connection under `ON_CLOSE`.
-* Coordinator-driven completion (JTA) and operations outside a transaction go
-  through `JdbcCoordinatorImpl.afterTransaction()`:
-+
-[source,java]
-----
-switch ( logicalConnection.resolvedConnectionReleaseMode() ) {
-	case AFTER_STATEMENT:
-	case AFTER_TRANSACTION:
-	case BEFORE_TRANSACTION_COMPLETION:
-		logicalConnection.afterTransaction();
-}
-----
-+
-`ON_CLOSE` is omitted, so registered locators, statements, and result sets stay
-until the session closes or disconnects.
-
-So the two transaction paths disagree for `ON_CLOSE`. Whether the omission is
-deliberate is not established; the history of that switch was not examined.
-
-=== Options
-
-[cols="2,4,4"]
-|===
-|Option |Benefit |Cost or risk
-|Leave as is and document
-|No behavior change. `ON_CLOSE` means "hold", and the session close still
- releases everything.
-|A long-lived JTA session with `ON_CLOSE` accumulates temporary LOBs across
- transactions.
-
-|Add `ON_CLOSE` to the switch
-|One line; makes JTA match resource-local. `LogicalConnectionManagedImpl`
- already keeps the connection in that mode.
-|Also closes statements and result sets at JTA completion for every database.
- Anything relying on them surviving would break. Needs the history checked and
- broad testing.
-
-|Release only LOB locators at completion under `ON_CLOSE`
-|Fixes the accumulation without touching statements or result sets.
-|New registry operation and a third release behavior to maintain.
-|===
-
-Tentative preference: check why `ON_CLOSE` was omitted first. If nothing depends
-on it, adding it to the switch is the simplest consistent fix. If something
-does, release LOB locators only.
-
-== Gap 3: `AFTER_STATEMENT` connection release
-
-`JdbcCoordinatorImpl.afterStatementExecution()` skips connection release when
-the registry has resources, and `ResourceRegistryStandardImpl` counts registered
-BLOBs, CLOBs, and NCLOBs. After one large non-direct LOB bind, the connection is
-held until transaction completion instead of being released after each
-statement.
-
-This is required for correctness: the locator belongs to that physical
-connection and may still be needed by a pending batch. It is recorded here
-because it changes connection usage for `AFTER_STATEMENT` users, and should be
-stated in user-facing documentation if it is not already. No code change is
-proposed.
-
-== Verification that belongs here
-
-These were deliberately left out of the JSON delegation's verification:
-
-* Registration through a real session, and release after commit and rollback.
-* Resource-local versus JTA completion for each release mode, including
-  `ON_CLOSE`.
-* Several batches in one transaction, to observe retention.
-* A bind with a non-session `WrapperOptions`, to confirm gap 1 on Oracle.
+JTA coverage needs a test transaction manager; whether the existing test
+infrastructure for that runs against Oracle locally is to be established.
 
 == Open questions
 
-. Is binding with a non-session `WrapperOptions` a supported use?
-. Was `ON_CLOSE` omitted from the coordinator switch on purpose?
+. Should the general `ON_CLOSE` disagreement between resource-local and JTA
+  completion get its own issue? This proposal leaves it alone.

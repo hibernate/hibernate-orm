@@ -1,5 +1,6 @@
 package org.hibernate.dialect.type.internal;
 
+import java.io.StringReader;
 import java.sql.CallableStatement;
 import java.sql.Clob;
 import java.sql.PreparedStatement;
@@ -31,6 +32,13 @@ import org.hibernate.type.descriptor.jdbc.ClobJdbcType;
  * a value exceeding the limit is therefore bound as {@code CLOB}, whereas smaller values are still bound as string or stream,
  * because that allows JDBC batching and avoids the additional round trips which are necessary
  * to create a temporary LOB.
+ * <p>
+ * A temporary LOB which this type creates is registered with the
+ * {@linkplain org.hibernate.resource.jdbc.ResourceRegistry resource registry} of the session
+ * for the statement it is bound to, and is freed when that statement is released.
+ * If the {@link WrapperOptions} are not a session, nobody could free a locator,
+ * so the value is bound as a stream of unknown length instead,
+ * for which the driver creates and frees the temporary LOB.
  */
 public class OracleClobJdbcType extends ClobJdbcType {
 
@@ -126,7 +134,14 @@ public class OracleClobJdbcType extends ClobJdbcType {
 					throws SQLException {
 				final String string = javaType.unwrap( value, String.class, options );
 				if ( exceedsStringBindLimit( string ) ) {
-					st.setClob( index, createTemporaryClob( st, string, options ) );
+					if ( options instanceof SharedSessionContractImplementor session ) {
+						st.setClob( index, createTemporaryClob( st, string, session ) );
+					}
+					else {
+						// Nobody could free a locator, so let the driver create and own the temporary LOB,
+						// which it only does for a stream of unknown length
+						st.setClob( index, new StringReader( string ) );
+					}
 				}
 				else {
 					st.setString( index, string );
@@ -154,7 +169,14 @@ public class OracleClobJdbcType extends ClobJdbcType {
 					throws SQLException {
 				final String string = javaType.unwrap( value, String.class, options );
 				if ( exceedsStringBindLimit( string ) ) {
-					st.setClob( name, createTemporaryClob( st, string, options ) );
+					if ( options instanceof SharedSessionContractImplementor session ) {
+						st.setClob( name, createTemporaryClob( st, string, session ) );
+					}
+					else {
+						// Nobody could free a locator, so let the driver create and own the temporary LOB,
+						// which it only does for a stream of unknown length
+						st.setClob( name, new StringReader( string ) );
+					}
 				}
 				else {
 					st.setString( name, string );
@@ -248,7 +270,10 @@ public class OracleClobJdbcType extends ClobJdbcType {
 				: javaType.unwrap( value, CharacterStream.class, options );
 	}
 
-	private static Clob createTemporaryClob(PreparedStatement st, String string, WrapperOptions options)
+	private static Clob createTemporaryClob(
+			PreparedStatement st,
+			String string,
+			SharedSessionContractImplementor session)
 			throws SQLException {
 		// Always create a real locator, regardless of the configured LobCreator,
 		// because binding a stream of known length fails just like setString()
@@ -266,10 +291,9 @@ public class OracleClobJdbcType extends ClobJdbcType {
 			}
 			throw e;
 		}
-		if ( options instanceof SharedSessionContractImplementor session ) {
-			// A temporary LOB lives until the end of the database session unless it is freed
-			session.getJdbcCoordinator().getLogicalConnection().getResourceRegistry().register( clob );
-		}
+		// A temporary LOB lives until the end of the database session unless it is freed,
+		// and it is only needed until the statement is released
+		session.getJdbcCoordinator().getLogicalConnection().getResourceRegistry().registerLocator( clob, st );
 		return clob;
 	}
 

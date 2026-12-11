@@ -14,6 +14,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
+import java.util.stream.LongStream;
 
 import org.hibernate.JDBCException;
 import org.hibernate.annotations.JdbcTypeCode;
@@ -46,6 +47,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /// Structural JSON comparisons retain SQL null semantics on Oracle.
@@ -277,6 +279,36 @@ public class OracleJsonComparisonTest {
 				"select d.id from OracleJsonDocument d where d.document=:value", Long.class )
 				.setParameter( "value", other ).getResultList() ) );
 		assertIds( scope, "d.id=5 and d.document is not distinct from d.otherDocument", List.of( 5L ) );
+	}
+
+	/// A temporary LOB which was created for the parameter must stay usable while rows are fetched,
+	/// and must be freed along with the statement.
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21401")
+	void largeDocumentWhileFetching(SessionFactoryScope scope) {
+		final var json = "{\"text\":\"" + "x".repeat( 40000 ) + "\"}";
+		for ( long id = 5; id < 30; id++ ) {
+			insert( scope, id, json, json );
+		}
+		final var expected = LongStream.range( 5, 30 ).boxed().toList();
+		final var hql = "select d.id from OracleJsonDocument d where d.document=:value order by d.id";
+		scope.inTransaction( session -> {
+			final var registry = session.getJdbcCoordinator().getLogicalConnection().getResourceRegistry();
+			final var scrolled = new ArrayList<Long>();
+			try ( var results = session.createQuery( hql, Long.class )
+					.setParameter( "value", json ).setFetchSize( 2 ).scroll() ) {
+				while ( results.next() ) {
+					scrolled.add( results.get() );
+				}
+			}
+			assertEquals( expected, scrolled );
+			assertFalse( registry.hasRegisteredResources() );
+			try ( var results = session.createQuery( hql, Long.class )
+					.setParameter( "value", json ).setFetchSize( 2 ).getResultStream() ) {
+				assertEquals( expected, results.toList() );
+			}
+			assertFalse( registry.hasRegisteredResources() );
+		} );
 	}
 
 	@Test

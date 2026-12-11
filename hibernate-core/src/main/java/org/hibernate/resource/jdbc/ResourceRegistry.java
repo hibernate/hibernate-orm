@@ -66,6 +66,50 @@ public interface ResourceRegistry {
 	void register(NClob nclob);
 	void release(NClob nclob);
 
+	/**
+	 * Register a LOB which is only needed by the given statement.
+	 * <p>
+	 * The registry takes ownership of the LOB and frees it no later than
+	 * {@link #releaseResources()}. An implementation may free it earlier,
+	 * when the given statement is {@linkplain #release(Statement) released}.
+	 * If the statement is not registered with this registry, this is
+	 * equivalent to {@link #register(Blob)}.
+	 *
+	 * @param blob The LOB to register.
+	 * @param statement The statement the LOB is bound to.
+	 *
+	 * @since 8.0
+	 */
+	default void registerLocator(Blob blob, Statement statement) {
+		register( blob );
+	}
+
+	/**
+	 * Register a LOB which is only needed by the given statement.
+	 *
+	 * @param clob The LOB to register.
+	 * @param statement The statement the LOB is bound to.
+	 *
+	 * @see #registerLocator(Blob, Statement)
+	 * @since 8.0
+	 */
+	default void registerLocator(Clob clob, Statement statement) {
+		register( clob );
+	}
+
+	/**
+	 * Register a LOB which is only needed by the given statement.
+	 *
+	 * @param nclob The LOB to register.
+	 * @param statement The statement the LOB is bound to.
+	 *
+	 * @see #registerLocator(Blob, Statement)
+	 * @since 8.0
+	 */
+	default void registerLocator(NClob nclob, Statement statement) {
+		register( nclob );
+	}
+
 	void cancelLastQuery();
 
 }

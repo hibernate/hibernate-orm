@@ -171,8 +171,7 @@ jobs:
 
   # Every check except the database tests and formatting checks, which run in their own jobs:
   # tests of modules which don't use the database, plugin integration tests, static analysis,
-  # and release checks (releasePrepare), which render all documentation, including aggregated Javadoc,
-  # and check that artifacts can be published.
+  # and release preparation, which renders documentation and stages publications locally.
   # Runs in parallel with the test matrix.
   checks:
     name: Checks and documentation
@@ -231,10 +230,9 @@ jobs:
       - name: Run build script
         run: |
           read -ra common_gradle_args <<< "$COMMON_GRADLE_ARGS"
-          ./ci/build-github.sh "${common_gradle_args[@]}" -PskipDatabaseTests -x formatChecks -x spotlessCheck
+          ./ci/build-github.sh "${common_gradle_args[@]}" releasePrepare -PskipDatabaseTests -x formatChecks -x spotlessCheck
         env:
           RDBMS: h2
-          RELEASE_PREPARE: "true"
           POPULATE_REMOTE_GRADLE_CACHE: ${{ github.event_name != 'pull_request' && github.repository == 'hibernate/hibernate-orm' && 'true' || 'false' }}
           DEVELOCITY_ACCESS_KEY: "${{ steps.credentials.outputs.develocity-access-key }}"
 

@@ -3,6 +3,7 @@ package org.hibernate.orm.test.batch.api;
 import jakarta.persistence.TransactionRequiredException;
 import org.hibernate.Batch;
 import org.hibernate.SharedSessionContract;
+import org.hibernate.TransactionException;
 import org.hibernate.orm.test.batch.api.StatementBatchSizeTests.Thing;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
@@ -263,6 +264,40 @@ public class StatementBatchTransactionTests {
 		} );
 		assertCount( scope, 7 );
 		scope.inStatelessTransaction( session -> assertEquals( "thing1", session.get( Thing.class, 1 ).name ) );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21393")
+	void transactionTimeoutExpiresBetweenChunks(SessionFactoryScope scope) {
+		scope.inSession( session -> {
+			final var transaction = session.getTransaction();
+			transaction.setTimeout( 1 );
+			transaction.begin();
+			try {
+				final var batch = session.createBatch( INSERT_THING, new Batch.Size( 2 ) );
+				// the first chunk is sent in time
+				addThings( batch, 2 );
+				try {
+					Thread.sleep( 1500 );
+				}
+				catch (InterruptedException e) {
+					Thread.currentThread().interrupt();
+					throw new IllegalStateException( e );
+				}
+				batch.add( row -> row.setParameter( "id", 3 ).setParameter( "name", "thing3" ) );
+				// just as for any other statement executed after the timeout
+				final var exception = assertThrows(
+						TransactionException.class,
+						() -> batch.add( row -> row.setParameter( "id", 4 ).setParameter( "name", "thing4" ) )
+				);
+				assertTrue( exception.getMessage().contains( "timeout" ), exception.getMessage() );
+				assertAbandoned( batch );
+			}
+			finally {
+				transaction.rollback();
+			}
+		} );
+		assertCount( scope, 0 );
 	}
 
 	/// Add things with ids from 1 to the given number of rows.

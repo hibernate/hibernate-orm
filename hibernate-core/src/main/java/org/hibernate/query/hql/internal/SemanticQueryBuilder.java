@@ -359,6 +359,8 @@ public class SemanticQueryBuilder<R> extends HqlParserBaseVisitor<Object> implem
 	// This is necessary, so that the recursive query part of a CTE can access its own structure.
 	// Note that the structure is based on the non-recursive query part, so there is no cycle
 	private JpaCteCriteria<?> currentPotentialRecursiveCte;
+	// Whether the query being processed is an operand of a set operation
+	private boolean inSetOperation;
 
 	public SemanticQueryBuilder(
 			Class<R> expectedResultType,
@@ -1026,10 +1028,23 @@ public class SemanticQueryBuilder<R> extends HqlParserBaseVisitor<Object> implem
 			withClauseContext.accept( this );
 		}
 		final var orderedQueryContexts = ctx.orderedQuery();
-		final var firstQueryPart = (SqmQueryPart<?>) orderedQueryContexts.get( 0 ).accept( this );
 		if ( orderedQueryContexts.size() == 1 ) {
-			return firstQueryPart;
+			return (SqmQueryPart<?>) orderedQueryContexts.get( 0 ).accept( this );
 		}
+		final boolean wasInSetOperation = inSetOperation;
+		inSetOperation = true;
+		try {
+			return visitSetOperation( ctx, orderedQueryContexts );
+		}
+		finally {
+			inSetOperation = wasInSetOperation;
+		}
+	}
+
+	private SqmQueryPart<?> visitSetOperation(
+			HqlParser.QueryExpressionContext ctx,
+			List<HqlParser.OrderedQueryContext> orderedQueryContexts) {
+		final var firstQueryPart = (SqmQueryPart<?>) orderedQueryContexts.get( 0 ).accept( this );
 		final var setOperatorContexts = ctx.setOperator();
 		SqmQueryGroup<?> queryGroup =
 				firstQueryPart instanceof SqmQueryGroup<?> sqmQueryGroup
@@ -2118,6 +2133,13 @@ public class SemanticQueryBuilder<R> extends HqlParserBaseVisitor<Object> implem
 			if ( processingStateStack.depth() > 1 ) {
 				throw new SemanticException(
 						"Implicitly-polymorphic domain path in subquery '" + entityDescriptor.getName() + "'",
+						query
+				);
+			}
+			if ( inSetOperation ) {
+				throw new SemanticException(
+						"Implicitly-polymorphic domain path in operand of set operation '"
+								+ entityDescriptor.getName() + "'",
 						query
 				);
 			}

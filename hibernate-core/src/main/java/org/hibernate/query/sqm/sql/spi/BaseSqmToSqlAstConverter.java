@@ -811,15 +811,15 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 	}
 
 	/// The implicit joins of collections which are joins of the rows of the query,
-	/// when the query implicitly joins a collection which a fetch join, entity
-	/// graph, or fetch profile also fetches, or else an empty list.
+	/// when the query also fetches a collection, or else an empty list.
 	///
-	/// The collection is fetched by a join of its own, and never by the implicit
+	/// A collection is fetched by a join of its own, and never by an implicit
 	/// join, which might not have every element of the collection. So the rows of
 	/// the query must be identified, even when the query itself does not reveal
 	/// that a join multiplies its rows. Then each row of the implicit join is a
 	/// result, just as for an explicit join of the collection, and the rows which
-	/// the fetch adds to it are merged into it.
+	/// the fetch adds to it are merged into it. This is so whether the fetched
+	/// collection is the implicitly joined collection, or any other collection.
 	///
 	/// The caller handles a `distinct` query separately: its results are its
 	/// distinct selections, and so its rows are not identified.
@@ -832,18 +832,14 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 		}
 		final var fromClauseIndex = getFromClauseIndex();
 		final List<PluralTableGroup> implicitJoins = new ArrayList<>();
-		boolean fetched = false;
 		for ( var implicitJoin : implicitCollectionJoins ) {
 			final var path = implicitJoin.getNavigablePath();
 			// an implicit join in a subquery is not a join of the rows of the query
 			if ( fromClauseIndex.findTableGroupOnCurrentFromClause( path ) == implicitJoin ) {
 				implicitJoins.add( implicitJoin );
-				fetched = fetched
-						|| fromClauseIndex.findFetchedJoinByPath( path ) != null
-						|| fromClauseIndex.findTableGroupOnCurrentFromClause( collectionFetchPath( path ) ) != null;
 			}
 		}
-		return fetched ? implicitJoins : emptyList();
+		return implicitJoins;
 	}
 
 	private SessionFactoryImplementor getSessionFactory() {

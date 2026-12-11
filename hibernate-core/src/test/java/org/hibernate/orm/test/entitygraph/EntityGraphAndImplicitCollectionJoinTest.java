@@ -216,6 +216,34 @@ public class EntityGraphAndImplicitCollectionJoinTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21407")
+	void implicitJoinOfUnfetchedCollection(SessionFactoryScope scope) {
+		// the lines are not fetched, and each row of their implicit join is a result
+		assertCarts(
+				scope,
+				session -> session.createSelectionQuery(
+						"select cart from Cart cart where element(cart.lines).code in ('A', 'B') order by cart.id",
+						Cart.class
+				),
+				1L,
+				1L,
+				2L
+		);
+		assertCarts(
+				scope,
+				session -> session.createSelectionQuery(
+								"select cart from Cart cart where element(cart.lines).code in ('A', 'B')"
+										+ " order by cart.id",
+								Cart.class
+						)
+						.setFirstResult( 1 )
+						.setMaxResults( 2 ),
+				1L,
+				2L
+		);
+	}
+
+	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21411")
 	void implicitJoinInSelectClause(SessionFactoryScope scope) {
 		final var hql =

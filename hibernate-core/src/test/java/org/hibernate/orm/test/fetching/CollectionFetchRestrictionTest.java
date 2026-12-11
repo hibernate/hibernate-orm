@@ -192,6 +192,14 @@ class CollectionFetchRestrictionTest {
 	@ParameterizedTest
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21413")
 	@ValueSource(strings = {
+			"select b, a.name from (select book.id as id from Book book) ids"
+					+ " join Book b on b.id = ids.id left join fetch b.authors a",
+			"select b, sum(a.id) from (select book.id as id from Book book) ids"
+					+ " join Book b on b.id = ids.id left join fetch b.authors a group by b",
+			"with ids as (select book.id as id from Book book)"
+					+ " select b, a.name from ids x join Book b on b.id = x.id left join fetch b.authors a",
+			"with ids as (select book.id as id from Book book)"
+					+ " select b, sum(a.id) from ids x join Book b on b.id = x.id left join fetch b.authors a group by b",
 			"select b, a from Book b left join fetch b.authors a",
 			"select b, a.name from Book b left join fetch b.authors a",
 			"select b, sum(a.id) from Book b left join fetch b.authors a",
@@ -225,6 +233,16 @@ class CollectionFetchRestrictionTest {
 	@ParameterizedTest
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21413")
 	@ValueSource(strings = {
+			"select b from (select book.id as id from Book book) ids"
+					+ " join Book b on b.id = ids.id left join fetch b.authors a left join a.books other",
+			"select b from (select book.id as id from Book book) ids"
+					+ " join Book b on b.id = ids.id left join fetch b.authors a left join Author other on other = a",
+			"with ids as (select book.id as id from Book book)"
+					+ " select b from ids x join Book b on b.id = x.id"
+					+ " left join fetch b.authors a left join a.books other",
+			"with ids as (select book.id as id from Book book)"
+					+ " select b from ids x join Book b on b.id = x.id"
+					+ " left join fetch b.authors a left join Author other on other = a",
 			"select b from Book b left join fetch b.authors a join a.books other",
 			"select b from Book b left join fetch b.authors a left join a.books other",
 			"select b from Book b left join fetch b.authors a right join a.books other",

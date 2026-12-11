@@ -12,6 +12,7 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 
 import org.hibernate.Hibernate;
+import org.hibernate.QueryException;
 import org.hibernate.ScrollMode;
 import org.hibernate.query.SelectionQuery;
 
@@ -426,6 +427,23 @@ class CollectionFetchSelectedElementPaginationTest {
 					.getResultList() )
 					.hasMessageContaining( "nested within it cannot be applied" );
 		} );
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {
+			"(select o from Owner o join fetch o.items i order by i.id desc limit 1) limit 3",
+			"(select o from Owner o join o.tags t join fetch o.items i order by i.id offset 1) limit 3",
+			"((select o from Owner o left join fetch o.items where o.id < 3"
+					+ " union select o from Owner o left join fetch o.items where o.id = 3) order by 1 limit 1) limit 3",
+			"((select o from Owner o left join fetch o.items where o.id < 3"
+					+ " union all select o from Owner o left join fetch o.items where o.id = 3) order by 1 limit 1) limit 3"
+	})
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21419")
+	void rejectsNestedPaginationInMemory(String hql, SessionFactoryScope scope) {
+		scope.inSession( session -> assertThatThrownBy( () ->
+				session.createSelectionQuery( hql, Owner.class ).getResultList() )
+				.isInstanceOf( QueryException.class )
+				.hasMessageContaining( "nested within it cannot be applied" ) );
 	}
 
 	@ParameterizedTest

@@ -151,6 +151,10 @@ When a rewrite is needed only for pagination and cannot be performed, pagination
 This prevents limits from truncating a fetched collection if SQL translation declines the rewrite.
 The setting `hibernate.query.fail_on_pagination_over_collection_fetch` also applies to this fallback.
 
+Only the outermost query can be paginated in memory.
+If Hibernate cannot apply a `limit` or `offset` inside a parenthesized query or an operand of a set operation that fetches a collection, it now throws `QueryException`.
+Previously, Hibernate could silently ignore the inner clause.
+
 Some queries need the rewrite to preserve their result rows even without pagination.
 If that rewrite cannot be performed, Hibernate now throws `QueryException` instead of returning incorrect results.
 

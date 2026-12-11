@@ -2544,17 +2544,16 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 					)
 			);
 		}
-		else if ( !sqlQueryPart.isRoot()
-				&& sqmQueryPart instanceof SqmQueryGroup<?> group && group.getQueryParts().size() == 1
-				&& ( group.getOffsetExpression() != null || group.getFetchExpression() != null ) ) {
-			// The query plan only applies the pagination of the query itself
+
+		// The query plan can only paginate the results of the outermost query in memory.
+		if ( containsCollectionFetches && !sqlQueryPart.isRoot()
+				&& !sqlQueryPart.hasOffsetOrFetchClause()
+				&& ( sqmQueryPart.getOffsetExpression() != null || sqmQueryPart.getFetchExpression() != null ) ) {
 			throw new QueryException(
 					"Query fetches a collection, but the 'limit' or 'offset' of a parenthesized query"
 							+ " nested within it cannot be applied to its results"
 			);
 		}
-		// Otherwise the query plan applies pagination to the assembled results.
-		// Query groups are handled by visitQueryGroup().
 	}
 
 	/**

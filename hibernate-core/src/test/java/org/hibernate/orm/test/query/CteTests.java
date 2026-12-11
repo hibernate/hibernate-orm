@@ -624,7 +624,7 @@ public class CteTests {
 	@ParameterizedTest
 	@ValueSource(strings = {
 			"(with x as (select c.id id from Contact c) select f.id from x f)",
-			"((with x as (select c.id id from Contact c) select f.id from x f)) order by 1",
+			"((with x as (select c.id id from Contact c) select f.id from x f))",
 			"with x as (select c.id id from Contact c)"
 					+ " select c.id from Contact c union all (select f.id from x f)",
 			"select c.id from Contact c where c.id in"

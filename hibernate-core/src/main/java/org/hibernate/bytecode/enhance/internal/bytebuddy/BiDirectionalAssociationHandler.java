@@ -1,5 +1,6 @@
 package org.hibernate.bytecode.enhance.internal.bytebuddy;
 
+import org.hibernate.bytecode.enhance.spi.PersistentFieldAccessorNames;
 import java.util.Collection;
 import java.util.Map;
 import java.util.Objects;
@@ -14,7 +15,6 @@ import jakarta.persistence.OneToOne;
 import net.bytebuddy.utility.OpenedClassReader;
 import org.hibernate.bytecode.enhance.internal.bytebuddy.EnhancerImpl.AnnotatedFieldDescription;
 import org.hibernate.bytecode.enhance.spi.EnhancementException;
-import org.hibernate.bytecode.enhance.spi.EnhancerConstants;
 
 import net.bytebuddy.asm.Advice;
 import net.bytebuddy.description.annotation.AnnotationValue;
@@ -62,13 +62,13 @@ final class BiDirectionalAssociationHandler implements Implementation {
 			return implementation;
 		}
 
-		final var targetType =
+		final var targetField =
 				FieldLocator.ForClassHierarchy.Factory.INSTANCE.make( targetEntity )
 						.locate( bidirectionalAttributeName )
 						.getField()
-						.asDefined()
-						.getType()
-						.asErasure();
+						.asDefined();
+		final var targetType = targetField.getType().asErasure();
+		final String targetFieldDeclarer = targetField.getDeclaringType().getName();
 
 		if ( persistentField.hasAnnotation( OneToOne.class ) ) {
 			implementation = Advice.withCustomMapping()
@@ -126,7 +126,7 @@ final class BiDirectionalAssociationHandler implements Implementation {
 					.wrap( implementation );
 		}
 
-		return new BiDirectionalAssociationHandler( implementation, managedCtClass, persistentField, targetEntity, targetType, bidirectionalAttributeName );
+		return new BiDirectionalAssociationHandler( implementation, managedCtClass, persistentField, targetEntity, targetType, targetFieldDeclarer, bidirectionalAttributeName );
 	}
 
 	public static TypeDescription getTargetEntityClass(TypeDescription managedCtClass, AnnotatedFieldDescription persistentField) {
@@ -279,6 +279,8 @@ final class BiDirectionalAssociationHandler implements Implementation {
 
 	private final TypeDescription targetType;
 
+	private final String targetFieldDeclarer;
+
 	private final String bidirectionalAttributeName;
 
 	private BiDirectionalAssociationHandler(
@@ -287,12 +289,14 @@ final class BiDirectionalAssociationHandler implements Implementation {
 			AnnotatedFieldDescription field,
 			TypeDescription targetEntity,
 			TypeDescription targetType,
+			String targetFieldDeclarer,
 			String bidirectionalAttributeName) {
 		this.delegate = delegate;
 		this.entity = entity;
 		this.field = field;
 		this.targetEntity = targetEntity;
 		this.targetType = targetType;
+		this.targetFieldDeclarer = targetFieldDeclarer;
 		this.bidirectionalAttributeName = bidirectionalAttributeName;
 	}
 
@@ -328,8 +332,10 @@ final class BiDirectionalAssociationHandler implements Implementation {
 								super.visitMethodInsn(
 										Opcodes.INVOKEVIRTUAL,
 										targetEntityInternalName,
-										EnhancerConstants.PERSISTENT_FIELD_READER_PREFIX
-												+ bidirectionalAttributeName,
+										PersistentFieldAccessorNames.readerName(
+												targetFieldDeclarer,
+												bidirectionalAttributeName
+										),
 										Type.getMethodDescriptor( Type.getType( targetType.getDescriptor() ) ),
 										false
 								);
@@ -339,8 +345,10 @@ final class BiDirectionalAssociationHandler implements Implementation {
 								super.visitMethodInsn(
 										Opcodes.INVOKEVIRTUAL,
 										entity.getInternalName(),
-										EnhancerConstants.PERSISTENT_FIELD_READER_PREFIX
-												+ field.getName(),
+										PersistentFieldAccessorNames.readerName(
+												field.getDeclaringType().asErasure().getName(),
+												field.getName()
+										),
 										Type.getMethodDescriptor( Type.getType( field.asDefined().getDescriptor() ) ),
 										false
 								);
@@ -352,8 +360,10 @@ final class BiDirectionalAssociationHandler implements Implementation {
 								super.visitMethodInsn(
 										Opcodes.INVOKEVIRTUAL,
 										targetEntityInternalName,
-										EnhancerConstants.PERSISTENT_FIELD_WRITER_PREFIX
-												+ bidirectionalAttributeName,
+										PersistentFieldAccessorNames.writerName(
+												targetFieldDeclarer,
+												bidirectionalAttributeName
+										),
 										Type.getMethodDescriptor( Type.getType( void.class ),
 												Type.getType( targetType.getDescriptor() ) ),
 										false
@@ -366,8 +376,10 @@ final class BiDirectionalAssociationHandler implements Implementation {
 								super.visitMethodInsn(
 										Opcodes.INVOKEVIRTUAL,
 										targetEntityInternalName,
-										EnhancerConstants.PERSISTENT_FIELD_WRITER_PREFIX
-												+ bidirectionalAttributeName,
+										PersistentFieldAccessorNames.writerName(
+												targetFieldDeclarer,
+												bidirectionalAttributeName
+										),
 										Type.getMethodDescriptor( Type.getType( void.class ),
 												Type.getType( targetType.getDescriptor() ) ),
 										false

@@ -13,8 +13,8 @@ import jakarta.persistence.MappedSuperclass;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
-import static org.hibernate.bytecode.enhance.spi.EnhancerConstants.PERSISTENT_FIELD_READER_PREFIX;
-import static org.hibernate.bytecode.enhance.spi.EnhancerConstants.PERSISTENT_FIELD_WRITER_PREFIX;
+import static org.hibernate.orm.test.bytecode.enhance.internal.bytebuddy.EnhancedFieldAccessors.fieldReaderName;
+import static org.hibernate.orm.test.bytecode.enhance.internal.bytebuddy.EnhancedFieldAccessors.fieldWriterName;
 
 @BytecodeEnhanced
 @EnhancementOptions(inlineDirtyChecking = true)
@@ -26,8 +26,8 @@ public class DirtyCheckingWithEmbeddableExtedingAnotherEmbeddableAndTwiceRemoved
 		// Check the class has been enhanced
 		assertThat( MyEntity.class )
 				.hasDeclaredMethods(
-						PERSISTENT_FIELD_READER_PREFIX + "embedded",
-						PERSISTENT_FIELD_WRITER_PREFIX + "embedded"
+						fieldReaderName( MyEntity.class, "embedded" ),
+						fieldWriterName( MyEntity.class, "embedded" )
 				);
 
 		assertThatCode( () -> new MyEntity( 0, "Magic the Gathering" ) )

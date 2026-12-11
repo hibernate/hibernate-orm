@@ -40,7 +40,7 @@ class ClientEnhancementTest {
 		}
 		run( root, client, legacy );
 		final var output = Files.readAllBytes( root.resolve( Client.class.getName().replace( '.', '/' ) + ".class" ) );
-		assertEquals( expected, new String( output, StandardCharsets.ISO_8859_1 ).contains( "$$_hibernate_read_title" ) );
+		assertEquals( expected, new String( output, StandardCharsets.ISO_8859_1 ).contains( "$$_hibernate_read_ClientEnhancementTest$Book$title" ) );
 	}
 
 	@Entity

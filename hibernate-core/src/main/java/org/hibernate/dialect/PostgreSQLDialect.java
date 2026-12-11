@@ -702,6 +702,7 @@ public class PostgreSQLDialect extends Dialect implements CurrentTemporalSupport
 		final var functionFactory = new CommonFunctionFactory( functionContributions );
 		final var functionRegistry =  functionContributions.getFunctionRegistry();
 
+		functionFactory.rand_random();
 		functionFactory.localtimeLocaltimestamp();
 
 		functionFactory.median_percentileCont( false );

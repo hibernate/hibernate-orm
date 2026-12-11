@@ -461,6 +461,22 @@ public class CommonFunctionFactory {
 				.register();
 	}
 
+	/// Registers zero-argument rand() using PostgreSQL's random().
+	public void rand_random() {
+		functionRegistry.noArgsBuilder( "rand", "random" )
+				.setUseParenthesesWhenNoArgs( true )
+				.setInvariantType( doubleType )
+				.register();
+	}
+
+	/// Registers zero-argument rand() using Oracle's dbms_random.value.
+	public void rand_dbmsRandomValue() {
+		functionRegistry.patternDescriptorBuilder( "rand", "dbms_random.value" )
+				.setExactArgumentCount( 0 )
+				.setInvariantType( doubleType )
+				.register();
+	}
+
 	public void median() {
 		functionRegistry.namedAggregateDescriptorBuilder( "median" )
 				.setInvariantType(doubleType)

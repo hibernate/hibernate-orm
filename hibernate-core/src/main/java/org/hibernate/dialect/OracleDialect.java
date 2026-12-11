@@ -434,6 +434,7 @@ public class OracleDialect extends Dialect implements CurrentTemporalSupport, Te
 		functionFactory.tanh();
 		functionFactory.log();
 		functionFactory.log10_log();
+		functionFactory.rand_dbmsRandomValue();
 		functionFactory.soundex();
 		functionFactory.trim2();
 		functionFactory.initcap();

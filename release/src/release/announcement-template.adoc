@@ -1,70 +1,44 @@
-= Hibernate {version}
+:release-version: 8.0.0.CR3
+:release-family: 8.0
+
+= Hibernate {release-version}
 Steve Ebersole
+:toc:
+:toclevels: 2
 :awestruct-tags: ["Hibernate ORM", "Releases"]
 :awestruct-layout: blog-post
 
-:version: 6.4.0.CR1
-:family: 6.4
+:orm-docs: https://docs.hibernate.org/orm/{release-family}
+:issues: https://hibernate.atlassian.net/browse
+:release-tag: https://github.com/hibernate/hibernate-orm/releases/tag/{release-version}
 
-:docs-url: https://docs.hibernate.org/orm/{family}
-:javadocs-url: {docs-url}/javadocs
-:migration-guide-url: {docs-url}/migration-guide/
-:intro-guide-url: {docs-url}/introduction/html_single/
-:user-guide-url: {docs-url}/userguide/html_single/
-
-6.4 adds some cool new features, in addition to many improvements and fixes.
-
-[[soft-delete]]
-== Soft Delete
+Hibernate ORM link:{release-tag}[{release-version}] is ....
 
 
-6.4 adds support for soft deletes using the new `@SoftDelete` annotation.
+[[thing-1]]
+== Thing 1
 
-[source,java]
-----
-@Entity
-@SoftDelete
-class Account {
-	...
-}
-----
-
-Dealing with values as deleted/non-deleted versus active/inactive (reversed) is simple using an annotation attribute:
-
-This has the ability to easily handle active v. deleted tracking using a simple annotation attribute:
-
-[source,java]
-----
-@Entity
-@SoftDelete(strategy=ACTIVE)
-class Account {
-	...
-}
-----
-
-It even supports pluggable converters for storing the indicator value into the database.strategy
-
-See the link:{userGuideBase}#soft-delete[User Guide] for details.
+The first thing...
 
 
+[[thing-2]]
+== Thing2
+
+The other thing...
 
 
+[[more]]
+== And more...
 
-== Finally,
+* this
+* that
+* the other
 
-For additional details, see:
 
-- the https://hibernate.org/orm/releases/6.0/[release page]
-- the link:{migration-guide-url}[Migration Guide]
-- the link:{intro-guide-url}[Hibernate 6 Introduction]
-- the link:{user-guide-url}[User Guide]
+[[tias]]
+== Try it out
 
-See also the following resources related to supported APIs:
+Use version `{release-version}` of the `org.hibernate.orm` artifacts.
+For requirements and compatibility information, see the https://hibernate.org/orm/releases/8.0/[Hibernate ORM 8.0 release page].
 
-- the https://hibernate.org/community/compatibility-policy/[compatibility policy]
-- the link:{docs-url}/incubating/incubating.txt[incubating elements report] (`@Incubating`)
-- the link:{docs-url}/deprecated/deprecated.txt[deprecated elements report] (`@Deprecated`)
-- the link:{docs-url}/removal/removal.txt[removal elements report] (`@Remove`)
-- the link:{docs-url}/internals/internal.txt[internal elements report] (internal packages, `@Internal`)
-
-Visit the https://hibernate.org/community/[website] for details on getting in touch with us.
+Please report problems through the https://hibernate.atlassian.net/projects/HHH[Hibernate issue tracker] and share feedback on https://discourse.hibernate.org/[the Hibernate forum].

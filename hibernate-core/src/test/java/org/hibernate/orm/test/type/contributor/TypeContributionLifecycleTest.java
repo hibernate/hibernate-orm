@@ -30,6 +30,7 @@ import org.hibernate.orm.test.type.contributor.usertype.MyCompositeValueType;
 import org.hibernate.orm.test.type.contributor.usertype.StringWrapper;
 import org.hibernate.orm.test.type.contributor.usertype.StringWrapperUserType;
 import org.hibernate.service.ServiceRegistry;
+import org.hibernate.testing.orm.junit.RequiresDialect;
 import org.hibernate.type.CustomType;
 import org.hibernate.type.UserComponentType;
 import org.hibernate.type.descriptor.java.StringJavaType;
@@ -66,6 +67,7 @@ import static org.hibernate.jpa.boot.spi.JpaSettings.TYPE_CONTRIBUTORS;
 ///
 /// @author Steve Ebersole
 @BaseUnitTest
+@RequiresDialect(H2Dialect.class)
 public class TypeContributionLifecycleTest {
 
 	private static final String UNIT_NAME = "type-contribution-lifecycle";

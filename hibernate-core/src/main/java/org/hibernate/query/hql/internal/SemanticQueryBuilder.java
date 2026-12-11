@@ -1048,7 +1048,7 @@ public class SemanticQueryBuilder<R> extends HqlParserBaseVisitor<Object> implem
 	}
 
 	private SqmQueryPart<?> visitSetOperation(
-			HqlParser.QueryExpressionContext ctx,
+			HqlParser.QueryExpressionBodyContext ctx,
 			List<HqlParser.OrderedQueryContext> orderedQueryContexts) {
 		final var firstQueryPart = (SqmQueryPart<?>) orderedQueryContexts.get( 0 ).accept( this );
 		final var setOperatorContexts = ctx.setOperator();

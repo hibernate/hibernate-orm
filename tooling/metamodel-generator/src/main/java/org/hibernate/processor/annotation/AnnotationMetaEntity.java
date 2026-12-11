@@ -3035,7 +3035,7 @@ public class AnnotationMetaEntity extends AnnotationMeta implements AnnotationMe
 			if ( selectStatement == null ) {
 				return null;
 			}
-			final var orderedQueries = selectStatement.queryExpression().orderedQuery();
+			final var orderedQueries = selectStatement.queryExpression().queryExpressionBody().orderedQuery();
 			if ( orderedQueries.size() != 1
 					|| !( orderedQueries.get( 0 ) instanceof HqlParser.QuerySpecExpressionContext querySpec ) ) {
 				return null;

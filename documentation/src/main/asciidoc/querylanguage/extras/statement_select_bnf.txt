@@ -2,10 +2,13 @@ selectStatement
 	: queryExpression
 
 queryExpression
-	: withClause? orderedQuery (setOperator orderedQuery)*
+	: withClause? queryExpressionBody
+
+queryExpressionBody
+	: orderedQuery (setOperator orderedQuery)*
 
 orderedQuery
-	: (query | "(" queryExpression ")") queryOrder?
+	: (query | "(" queryExpressionBody ")") queryOrder?
 
 query
 	: selectClause fromClause? whereClause? (groupByClause havingClause?)?

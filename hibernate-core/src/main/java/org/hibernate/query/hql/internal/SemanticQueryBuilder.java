@@ -801,8 +801,9 @@ public class SemanticQueryBuilder<R> extends HqlParserBaseVisitor<Object> implem
 		try {
 			currentPotentialRecursiveCte = null;
 			// A recursive query is only possible if there are 2 ordered queries e.g. `q1 op q2`
-			if ( queryExpressionContext.orderedQuery().size() == 2 ) {
-				if ( handleRecursive( ctx, queryExpressionContext, cteContainer, name, cte, materialization ) ) {
+			final var queryExpressionBodyContext = queryExpressionContext.queryExpressionBody();
+			if ( queryExpressionBodyContext.orderedQuery().size() == 2 ) {
+				if ( handleRecursive( ctx, queryExpressionBodyContext, cteContainer, name, cte, materialization ) ) {
 					return null;
 				}
 			}
@@ -821,7 +822,7 @@ public class SemanticQueryBuilder<R> extends HqlParserBaseVisitor<Object> implem
 
 	private boolean handleRecursive(
 			HqlParser.CteContext cteContext,
-			HqlParser.QueryExpressionContext setContext,
+			HqlParser.QueryExpressionBodyContext setContext,
 			SqmCteContainer cteContainer,
 			String name,
 			SqmSelectQuery<Object> cte,
@@ -1005,7 +1006,7 @@ public class SemanticQueryBuilder<R> extends HqlParserBaseVisitor<Object> implem
 
 	@Override
 	public SqmQueryPart<?> visitNestedQueryExpression(HqlParser.NestedQueryExpressionContext ctx) {
-		final var queryPart = (SqmQueryPart<?>) ctx.queryExpression().accept( this );
+		final var queryPart = visitQueryExpressionBody( ctx.queryExpressionBody() );
 		final var firstProcessingState = processingStateStack.pop();
 		processingStateStack.push(
 				new SqmQueryPartCreationProcessingStateStandardImpl(
@@ -1025,6 +1026,11 @@ public class SemanticQueryBuilder<R> extends HqlParserBaseVisitor<Object> implem
 		if ( withClauseContext != null ) {
 			withClauseContext.accept( this );
 		}
+		return visitQueryExpressionBody( ctx.queryExpressionBody() );
+	}
+
+	@Override
+	public SqmQueryPart<?> visitQueryExpressionBody(HqlParser.QueryExpressionBodyContext ctx) {
 		final var orderedQueryContexts = ctx.orderedQuery();
 		final var firstQueryPart = (SqmQueryPart<?>) orderedQueryContexts.get( 0 ).accept( this );
 		if ( orderedQueryContexts.size() == 1 ) {

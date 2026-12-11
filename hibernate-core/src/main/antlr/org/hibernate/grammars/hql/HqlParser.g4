@@ -147,16 +147,23 @@ cycleClause
  * A toplevel query of subquery, which may be a union or intersection of subqueries
  */
 queryExpression
-	: withClause? orderedQuery (setOperator orderedQuery)*
+	: withClause? queryExpressionBody
+	;
+
+/**
+ * One or more queries combined using set operators
+ */
+queryExpressionBody
+	: orderedQuery (setOperator orderedQuery)*
 	;
 
 /**
  * A query with an optional 'order by' clause
  */
 orderedQuery
-	: query orderByClause? limitOffset                                   # QuerySpecExpression
-	| LEFT_PAREN queryExpression RIGHT_PAREN orderByClause? limitOffset  # NestedQueryExpression
-	| orderByClause	limitOffset                                          # QueryOrderExpression
+	: query orderByClause? limitOffset                                       # QuerySpecExpression
+	| LEFT_PAREN queryExpressionBody RIGHT_PAREN orderByClause? limitOffset  # NestedQueryExpression
+	| orderByClause	limitOffset                                              # QueryOrderExpression
 	;
 
 /**

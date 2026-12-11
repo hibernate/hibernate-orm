@@ -13,6 +13,7 @@ import org.hibernate.community.dialect.InformixDialect;
 import org.hibernate.dialect.SpannerPostgreSQLDialect;
 import org.hibernate.dialect.CockroachDialect;
 import org.hibernate.dialect.DB2Dialect;
+import org.hibernate.dialect.Dialect;
 import org.hibernate.community.dialect.DerbyDialect;
 import org.hibernate.community.dialect.GaussDBDialect;
 import org.hibernate.dialect.H2Dialect;
@@ -38,6 +39,7 @@ import org.hibernate.testing.orm.domain.gambit.EntityOfLists;
 import org.hibernate.testing.orm.domain.gambit.EntityOfMaps;
 import org.hibernate.testing.orm.domain.gambit.SimpleEntity;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
+import org.hibernate.testing.orm.junit.DialectFeatureCheck;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.RequiresDialect;
@@ -66,6 +68,7 @@ import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -73,6 +76,7 @@ import java.util.UUID;
 
 import static org.hamcrest.CoreMatchers.*;
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.greaterThan;
 import static org.hamcrest.Matchers.greaterThanOrEqualTo;
 import static org.hamcrest.Matchers.isOneOf;
 
@@ -559,6 +563,68 @@ public class FunctionTests {
 					assertThat( session.createQuery("select sqrt(9.0)", Double.class).getSingleResult(), is(3.0d) );
 				}
 		);
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21415")
+	@RequiresDialectFeature(feature = SupportsRand.class)
+	public void testRandFunction(SessionFactoryScope scope) {
+		scope.inSession( session -> {
+			var query = session.createQuery( "select rand()", Double.class );
+			var values = new HashSet<Double>();
+			for ( int i = 0; i < 32; i++ ) {
+				var value = query.getSingleResult();
+				assertThat( value, greaterThanOrEqualTo( 0.0 ) );
+				assertThat( value, lessThanOrEqualTo( 1.0 ) );
+				values.add( value );
+			}
+			assertThat( values.size(), greaterThan( 1 ) );
+			assertThat( session.createQuery( "select rand()", Object.class ).getSingleResult(), instanceOf( Double.class ) );
+			var projectedValues = session.createQuery( "select rand() from SimpleEntity", Double.class ).getResultList();
+			assertEquals( 2, projectedValues.size() );
+			for ( var value : projectedValues ) {
+				assertThat( value, greaterThanOrEqualTo( 0.0 ) );
+				assertThat( value, lessThanOrEqualTo( 1.0 ) );
+			}
+			var value = session.createQuery( "select rand() / 2", Double.class ).getSingleResult();
+			assertThat( value, greaterThanOrEqualTo( 0.0 ) );
+			assertThat( value, lessThanOrEqualTo( 0.5 ) );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21415")
+	@RequiresDialectFeature(feature = SupportsRand.class)
+	public void testRandCriteria(SessionFactoryScope scope) {
+		scope.inSession( session -> {
+			var builder = session.getCriteriaBuilder();
+			var query = builder.createQuery( Double.class );
+			query.select( builder.function( "rand", Double.class ) );
+			var value = session.createQuery( query ).getSingleResult();
+			assertThat( value, greaterThanOrEqualTo( 0.0 ) );
+			assertThat( value, lessThanOrEqualTo( 1.0 ) );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21415")
+	@RequiresDialectFeature(feature = SupportsRand.class)
+	public void testRandPredicateAndOrdering(SessionFactoryScope scope) {
+		scope.inSession( session -> {
+			var results = session.createQuery(
+					"from SimpleEntity where rand() >= 0 and rand() <= 1 order by rand()",
+					SimpleEntity.class
+			).getResultList();
+			assertEquals( 2, results.size() );
+			var values = session.createQuery(
+					"select rand() as r from SimpleEntity order by r",
+					Double.class
+			).getResultList();
+			assertEquals( 2, values.size() );
+			assertThat( values.get( 0 ), greaterThanOrEqualTo( 0.0 ) );
+			assertThat( values.get( 0 ), lessThanOrEqualTo( values.get( 1 ) ) );
+			assertThat( values.get( 1 ), lessThanOrEqualTo( 1.0 ) );
+		} );
 	}
 
 	@Test
@@ -2917,5 +2983,12 @@ public class FunctionTests {
 
 			session.remove( entityOfBasics );
 		} );
+	}
+
+	public static class SupportsRand implements DialectFeatureCheck {
+		@Override
+		public boolean apply(Dialect dialect) {
+			return DialectFeatureChecks.definesFunction( dialect, "rand" );
+		}
 	}
 }

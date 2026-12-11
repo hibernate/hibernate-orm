@@ -293,6 +293,11 @@ public interface Batch extends AutoCloseable {
 	/// the caller of [Batch#add] or [Batch#execute()]. The rows of the chunk
 	/// were already sent, and are counted in the result of the batch.
 	///
+	/// The function may not add rows to the batch nor execute it: a call to
+	/// [Batch#add], [Batch#addAll] or [Batch#execute()] made by the function
+	/// throws an [IllegalStateException]. It may [close][Batch#close()] the
+	/// batch.
+	///
 	/// A statement translates to several JDBC statements only when that is
 	/// allowed by a [JdbcStatementLimit]. In that case the function is still
 	/// called once for each chunk, after the JDBC batch of every JDBC

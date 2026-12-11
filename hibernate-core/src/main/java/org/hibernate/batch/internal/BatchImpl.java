@@ -57,6 +57,8 @@ public final class BatchImpl implements Batch {
 
 	private boolean ended;
 	private boolean chunkSent;
+	// whether the observer is being told about a chunk right now
+	private boolean notifyingObserver;
 	// rows in the JDBC batch, not yet sent
 	private int pendingRows;
 	// rows sent in completed chunks
@@ -196,6 +198,10 @@ public final class BatchImpl implements Batch {
 	}
 
 	private void checkOpen() {
+		if ( notifyingObserver ) {
+			// a row added now could be discarded without ever being sent
+			throw new IllegalStateException( "Batch may not be used by its ChunkObserver" );
+		}
 		if ( !ended ) {
 			if ( session.isClosed() ) {
 				end();
@@ -331,7 +337,7 @@ public final class BatchImpl implements Batch {
 			final var jdbcServices = session.getJdbcServices();
 			final boolean commentsEnabled = session.getFactory().getSessionFactoryOptions().isCommentsEnabled();
 			final var statementPreparer = session.getJdbcCoordinator().getStatementPreparer();
-			final var timeout = chunkTimeout != null ? chunkTimeout : queryOptions.getTimeout();
+			final var timeout = statementTimeout();
 			final var sql = new String[operations.size()];
 			final var statements = new PreparedStatement[operations.size()];
 			// assigned up front so that statements prepared before a failure are released
@@ -367,6 +373,7 @@ public final class BatchImpl implements Batch {
 	/// Execute the JDBC batches, sending every pending row to the database.
 	private void sendChunk() {
 		try {
+			applyTransactionTimeout();
 			if ( flushEveryChunk ) {
 				// requested explicitly, so regardless of the flush mode of the session
 				session.flush();
@@ -427,13 +434,40 @@ public final class BatchImpl implements Batch {
 
 		if ( rowsAffected != null ) {
 			final var chunk = new ChunkImpl( firstRow, rowsAffected );
+			notifyingObserver = true;
 			try {
 				chunkObserver.accept( chunk );
 			}
 			finally {
+				notifyingObserver = false;
 				chunk.release();
 			}
 		}
+	}
+
+	/// Check that the timeout of the transaction, if it has one, has not
+	/// expired, and limit the JDBC statements to the time remaining.
+	///
+	/// The JDBC statements are reused for every chunk, so the limit given
+	/// to them when they were prepared is out of date by now.
+	private void applyTransactionTimeout() {
+		final int remainingSeconds = session.getJdbcCoordinator().determineRemainingTransactionTimeOutPeriod();
+		if ( remainingSeconds > 0 && !Timeouts.isRealTimeout( statementTimeout() ) ) {
+			for ( int i = 0; i < statements.length; i++ ) {
+				try {
+					statements[i].setQueryTimeout( remainingSeconds );
+				}
+				catch (SQLException e) {
+					throw session.getJdbcServices().getSqlExceptionHelper()
+							.convert( e, "JDBC exception setting timeout of batch", sql[i] );
+				}
+			}
+		}
+	}
+
+	/// The timeout explicitly requested for the JDBC statements, if any.
+	private Timeout statementTimeout() {
+		return chunkTimeout != null ? chunkTimeout : query.getQueryOptions().getTimeout();
 	}
 
 	/// Add the given update counts of one JDBC statement to the rows

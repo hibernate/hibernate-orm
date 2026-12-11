@@ -320,6 +320,8 @@ var batch = session.createBatch(
 );
 ----
 
+The function may not add rows to the batch nor execute it.
+
 The count of a row is empty if the JDBC driver does not report one.
 The object passed to the function may not be used after the function returns, so nothing is retained for rows already sent.
 

@@ -16,6 +16,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Tuple;
+import jakarta.persistence.criteria.JoinType;
 
 import org.hibernate.Hibernate;
 import org.hibernate.ScrollMode;
@@ -56,6 +57,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 })
 @SessionFactory(useCollectingStatementInspector = true)
 @Jira("https://hibernate.atlassian.net/browse/HHH-21375")
+@Jira("https://hibernate.atlassian.net/browse/HHH-21377")
 class EntityGraphOnJoinedEntityPaginationTest {
 
 	static final String JOINED_OWNER = "select o from Holder h join h.owner o order by o.id";
@@ -114,6 +116,26 @@ class EntityGraphOnJoinedEntityPaginationTest {
 							"select o from Owner o join fetch o.address a left join fetch a.phones order by o.id",
 							Owner.class
 					),
+					owner -> owner.address.phones
+			),
+			owners(
+					"join fetch on an aliased join of an embeddable",
+					session -> session.createSelectionQuery(
+							"select o from Owner o join o.address a left join fetch a.phones order by o.id",
+							Owner.class
+					),
+					owner -> owner.address.phones
+			),
+			owners(
+					"criteria fetch on a join of an embeddable",
+					session -> {
+						final var builder = session.getCriteriaBuilder();
+						final var query = builder.createQuery( Owner.class );
+						final var owner = query.from( Owner.class );
+						owner.join( "address" ).fetch( "phones", JoinType.LEFT );
+						query.select( owner ).orderBy( builder.asc( owner.get( "id" ) ) );
+						return session.createSelectionQuery( query );
+					},
 					owner -> owner.address.phones
 			),
 			children(

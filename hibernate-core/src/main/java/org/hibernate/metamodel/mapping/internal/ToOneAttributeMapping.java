@@ -88,6 +88,7 @@ import org.hibernate.sql.results.graph.FetchOptions;
 import org.hibernate.sql.results.graph.FetchParent;
 import org.hibernate.sql.results.graph.Fetchable;
 import org.hibernate.sql.results.graph.InitializerParent;
+import org.hibernate.sql.results.graph.embeddable.EmbeddableResultGraphNode;
 import org.hibernate.sql.results.graph.embeddable.EmbeddableValuedFetchable;
 import org.hibernate.sql.results.graph.entity.EntityFetch;
 import org.hibernate.sql.results.graph.entity.EntityValuedFetchable;
@@ -1711,6 +1712,9 @@ public class ToOneAttributeMapping
 
 		final var parentNavigablePath = castNonNull( fetchablePath.getParent() );
 		assert parentNavigablePath.equals( fetchParentNavigablePath )
+			// An explicit embeddable join may have an alias absent from the fetch parent's path.
+			|| fetchParent instanceof EmbeddableResultGraphNode
+					&& parentNavigablePath.pathsMatch( fetchParentNavigablePath )
 			|| fetchParentNavigablePath instanceof TreatedNavigablePath
 					&& parentNavigablePath.equals( fetchParentNavigablePath.getRealParent() );
 

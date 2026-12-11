@@ -3,10 +3,12 @@ package org.hibernate.query.sqm.sql.spi;
 import java.util.HashMap;
 import java.util.Map;
 
-import org.hibernate.spi.NavigablePath;
+import org.hibernate.metamodel.mapping.EmbeddableValuedModelPart;
 import org.hibernate.query.sqm.tree.spi.domain.SqmPath;
 import org.hibernate.query.sqm.tree.spi.from.SqmAttributeJoin;
 import org.hibernate.query.sqm.tree.spi.from.SqmFrom;
+import org.hibernate.spi.NavigablePath;
+import org.hibernate.spi.TreatedNavigablePath;
 import org.hibernate.sql.ast.spi.creation.SimpleFromClauseAccessImpl;
 import org.hibernate.sql.ast.spi.query.from.TableGroup;
 
@@ -68,11 +70,11 @@ public class FromClauseIndex extends SimpleFromClauseAccessImpl {
 			fetchesByPath = new HashMap<>();
 		}
 		if ( identifierForTableGroup != null ) {
-			fetchesByPath.put( identifierForTableGroup.getIdentifierForTableGroup(), sqmJoin );
+			fetchesByPath.put( getFetchPath( identifierForTableGroup ), sqmJoin );
 		}
 		else {
 			final NavigablePath navigablePath = sqmJoin.getNavigablePath();
-			fetchesByPath.put( navigablePath.getIdentifierForTableGroup(), sqmJoin );
+			fetchesByPath.put( getFetchPath( navigablePath ), sqmJoin );
 		}
 	}
 
@@ -82,6 +84,21 @@ public class FromClauseIndex extends SimpleFromClauseAccessImpl {
 	}
 
 	public SqmAttributeJoin<?,?> findFetchedJoinByPath(NavigablePath path) {
-		return fetchesByPath == null ? null : fetchesByPath.get( path.getIdentifierForTableGroup() );
+		return fetchesByPath == null ? null : fetchesByPath.get( getFetchPath( path ) );
+	}
+
+	private String getFetchPath(NavigablePath path) {
+		final var parent = path.getRealParent();
+		if ( parent != null
+				&& !( path instanceof TreatedNavigablePath )
+				&& !( parent instanceof TreatedNavigablePath ) ) {
+			final var tableGroup = findTableGroup( parent );
+			if ( tableGroup != null && tableGroup.getModelPart() instanceof EmbeddableValuedModelPart ) {
+				// An embeddable join refers to the same value as the unaliased path used
+				// to fetch its owner. Entity and collection join aliases remain significant.
+				return getFetchPath( parent ) + "." + path.getLocalName();
+			}
+		}
+		return path.getIdentifierForTableGroup();
 	}
 }

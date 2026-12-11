@@ -112,7 +112,13 @@ public final class SqmCollectionFetchValidator {
 		}
 		for ( var join : from.getSqmJoins() ) {
 			if ( !( join instanceof SqmAttributeJoin<?, ?> attributeJoin && attributeJoin.isFetched() ) ) {
-				validateJoinDependency( join.getLhs() );
+				// An intermediate embeddable path, such as b.id in a fetch of b.id.entity,
+				// is represented by an implicit SQM join, but is not an ordinary association join.
+				if ( !( join instanceof SqmAttributeJoin<?, ?> implicitJoin
+						&& implicitJoin.isImplicitJoin()
+						&& join.getReferencedPathSource().getPathType() instanceof EmbeddableDomainType<?> ) ) {
+					validateJoinDependency( join.getLhs() );
+				}
 				var dependencies = new RestrictionVisitor( querySpec, SqmCollectionFetchValidator::validateJoinDependency );
 				if ( join.getJoinPredicate() != null ) {
 					join.getJoinPredicate().accept( dependencies );

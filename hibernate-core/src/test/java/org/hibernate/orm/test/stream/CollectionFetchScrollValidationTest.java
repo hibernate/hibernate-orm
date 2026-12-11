@@ -176,10 +176,22 @@ class CollectionFetchScrollValidationTest {
 	@ParameterizedTest
 	@ValueSource(strings = { "order by c.id", "order by o.id, c.id" })
 	@Jira("https://hibernate.atlassian.net/browse/HHH-16588")
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21413")
 	void tupleValuesArePreserved(String ordering, SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
-			var query = session.createSelectionQuery( "select o, c.id " + FETCH + " " + ordering, Object[].class );
-			assertMaterialized( query, scope );
+			var query = session.createSelectionQuery(
+					"select o, c.id from Owner o join o.children c join fetch o.children " + ordering,
+					Object[].class
+			);
+			var expected = query.getResultList();
+			try ( var rows = query.scroll( ScrollMode.FORWARD_ONLY ) ) {
+				assertThat( rows ).isNotInstanceOf( ListScrollableResults.class );
+				var actual = new ArrayList<Object[]>();
+				while ( rows.next() ) {
+					actual.add( rows.get() );
+				}
+				assertThat( actual ).usingRecursiveComparison().isEqualTo( expected );
+			}
 			try ( var stream = query.getResultStream() ) {
 				var rows = stream.toList();
 				assertThat( rows ).hasSize( 6 );
@@ -372,8 +384,9 @@ class CollectionFetchScrollValidationTest {
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = { "c.id = 1", "restricted.id > 0" })
+	@ValueSource(strings = { "h.id = 1", "restricted.id > 0" })
 	@Jira("https://hibernate.atlassian.net/browse/HHH-16588")
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21413")
 	void additionalJoinConditionsRequireIdentifierFirst(String condition, SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			var hql = "from Holder h join fetch h.owner o join fetch o.children c "

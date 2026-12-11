@@ -1489,15 +1489,21 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 	 * derived table.
 	 * <p>
 	 * So each such join becomes a join of the table group which the collection is
-	 * joined to, directly after the join of the collection, which leaves the order
-	 * of the joins unchanged.
+	 * joined to, directly after the join of the collection. Joins of the fetched
+	 * collection may in turn follow such a join, and must stay with the collection.
+	 * Separate those descendants too, preserving the order of the joins on each
+	 * side of the derived table.
 	 */
 	private static void separateFollowingJoins(@Nonnull TableGroup group, int index) {
 		final var joins = group.getTableGroupJoins();
 		final var fetched = joins.get( index ).getJoinedGroup();
 		final var next = index + 1 < joins.size() ? joins.get( index + 1 ) : null;
+		final List<TableGroupJoin> fetchedJoins = new ArrayList<>();
 		final List<TableGroupJoin> following = new ArrayList<>();
-		detachFollowingJoins( fetched, fetched.getNavigablePath(), following );
+		separateJoins( fetched, fetched.getNavigablePath(), fetchedJoins, following );
+		for ( var join : fetchedJoins ) {
+			fetched.addTableGroupJoin( join );
+		}
 		for ( var join : following ) {
 			if ( next == null ) {
 				group.addTableGroupJoin( join );
@@ -1508,18 +1514,28 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 		}
 	}
 
-	private static void detachFollowingJoins(
+	private static void separateJoins(
 			@Nonnull TableGroup joined,
 			@Nonnull NavigablePath fetchedPath,
-			@Nonnull List<TableGroupJoin> following) {
+			@Nonnull List<TableGroupJoin> fetched,
+			@Nonnull List<TableGroupJoin> following
+	) {
 		for ( var join : new ArrayList<>( joined.getTableGroupJoins() ) ) {
+			joined.removeTableGroupJoin( join );
+			final var joinedGroup = join.getJoinedGroup();
+			final List<TableGroupJoin> nested = new ArrayList<>();
 			if ( fetchedPath.isParent( join.getNavigablePath() ) ) {
-				// a join of the collection, or of something reached through it
-				detachFollowingJoins( join.getJoinedGroup(), fetchedPath, following );
+				fetched.add( join );
+				separateJoins( joinedGroup, fetchedPath, nested, following );
 			}
 			else {
-				joined.removeTableGroupJoin( join );
 				following.add( join );
+				separateJoins( joinedGroup, fetchedPath, fetched, nested );
+			}
+			// Descendants on the same side keep their parent. Descendants on the
+			// other side are attached to the nearest ancestor on that side.
+			for ( var nestedJoin : nested ) {
+				joinedGroup.addTableGroupJoin( nestedJoin );
 			}
 		}
 	}

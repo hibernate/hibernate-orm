@@ -85,6 +85,20 @@ class CollectionFetchUnidentifiedRowsTest {
 			"select b, a.id from Book b join Editor e on e.book.id = b.id"
 					+ " left join fetch b.reviews r left join fetch r.book join b.authors a";
 
+	private static final String JOIN_BETWEEN_FETCHES =
+			"select b, a.id from Book b join Editor e on e.book.id = b.id"
+					+ " left join fetch b.reviews r join b.authors a left join fetch r.book";
+
+	private static final String SUBQUERY_ROOT_JOIN_BETWEEN_FETCHES =
+			"select b, a.id from (select e.id as editorId, e.book.id as bookId from Editor e) s"
+					+ " join Book b on b.id = s.bookId"
+					+ " left join fetch b.reviews r join b.authors a left join fetch r.book";
+
+	private static final String JOINS_BETWEEN_NESTED_FETCHES =
+			"select b, a.id from Book b left join fetch b.reviews r"
+					+ " join Editor e on e.book.id = b.id left join fetch r.book rb"
+					+ " join b.authors a left join fetch rb.editors";
+
 	@BeforeAll
 	void createData(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
@@ -199,7 +213,14 @@ class CollectionFetchUnidentifiedRowsTest {
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = { SUBQUERY_ROOT_JOIN_AFTER_FETCH, ENTITY_JOIN_AFTER_FETCH, JOIN_AFTER_NESTED_FETCH })
+	@ValueSource(strings = {
+			SUBQUERY_ROOT_JOIN_AFTER_FETCH,
+			ENTITY_JOIN_AFTER_FETCH,
+			JOIN_AFTER_NESTED_FETCH,
+			JOIN_BETWEEN_FETCHES,
+			SUBQUERY_ROOT_JOIN_BETWEEN_FETCHES,
+			JOINS_BETWEEN_NESTED_FETCHES
+	})
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21410")
 	@RequiresDialectFeature(feature = SupportsRowNumbering.class)
 	void joinWrittenAfterFetch(String hql, SessionFactoryScope scope) {
@@ -209,6 +230,30 @@ class CollectionFetchUnidentifiedRowsTest {
 			assertThat( rows ).hasSize( 6 );
 			assertThat( rows ).extracting( row -> row[1] ).containsOnly( 1 );
 			assertThat( ( (Book) rows.get( 0 )[0] ).reviews ).hasSize( 2 );
+		} );
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {
+			JOIN_BETWEEN_FETCHES,
+			SUBQUERY_ROOT_JOIN_BETWEEN_FETCHES,
+			JOINS_BETWEEN_NESTED_FETCHES
+	})
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21410")
+	@RequiresDialectFeature(feature = SupportsRowNumbering.class)
+	void paginatedJoinBetweenFetches(String hql, SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var rows = session.createSelectionQuery( hql, Object[].class )
+					.setFirstResult( 1 )
+					.setMaxResults( 2 )
+					.getResultList();
+			assertThat( rows ).hasSize( 2 );
+			assertThat( rows ).extracting( row -> row[1] ).containsOnly( 1 );
+			for ( var row : rows ) {
+				final var book = (Book) row[0];
+				assertThat( book.reviews ).hasSize( 2 );
+				assertThat( book.reviews ).extracting( review -> review.book ).containsOnly( book );
+			}
 		} );
 	}
 

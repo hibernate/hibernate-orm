@@ -7,6 +7,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import jakarta.persistence.MappedSuperclass;
+import jakarta.persistence.Embeddable;
 import jakarta.persistence.Access;
 import jakarta.persistence.AccessType;
 
@@ -118,7 +120,7 @@ public final class EmbeddableTypeMetadataImpl implements EmbeddableTypeMetadata 
 			CategorizationContext context,
 			Map<String, PersistentMember> members) {
 		final ClassDetails superClass = currentType.getSuperClass();
-		if ( superClass != null && superClass != ClassDetails.OBJECT_CLASS_DETAILS ) {
+		if ( isManagedSuperType( superClass ) ) {
 			collectPersistentMembers( superClass, inheritedAccessType, context, members );
 		}
 
@@ -132,6 +134,16 @@ public final class EmbeddableTypeMetadataImpl implements EmbeddableTypeMetadata 
 					new PersistentMember( member, accessType )
 			);
 		}
+	}
+
+	/// An embeddable inherits persistent state only from its managed supertypes.
+	/// The walk stops at the first superclass which is neither a mapped
+	/// superclass nor an embeddable: state of such a class is not persistent.
+	static boolean isManagedSuperType(ClassDetails superClass) {
+		return superClass != null
+			&& superClass != ClassDetails.OBJECT_CLASS_DETAILS
+			&& ( superClass.hasDirectAnnotationUsage( MappedSuperclass.class )
+					|| superClass.hasDirectAnnotationUsage( Embeddable.class ) );
 	}
 
 	private record PersistentMember(MemberDetails member, AccessType accessType) {

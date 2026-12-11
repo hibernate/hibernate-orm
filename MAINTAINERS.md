@@ -47,10 +47,12 @@ propagate to included builds (`local-build-plugins`).
 [Nightly](.github/workflows/nightly.yml) runs additional JDKs and accepts manual
 dispatch on this branch. Both call [build.yml](.github/workflows/build.yml). Use the `jdk` or `jdk-<version>` PR label to run those JDKs before merging. Use the `tidb` or `informix` label for those databases.
 
+CI runs the Jakarta Persistence 3.2 TCK against PostgreSQL on pull requests. To test a staged TCK, dispatch CI on this branch with its ZIP URL and SHA-256. Download the reports from the workflow run’s artifacts.
+
 ### Jenkins jobs
 
 The [main pipeline](Jenkinsfile) runs environments requiring dedicated infrastructure.
-The branch’s standalone JPA TCK job remains in ci/jpa-3.2-tck.Jenkinsfile alongside its Quarkus compatibility job.
+The [Quarkus compatibility pipeline](ci/quarkus.Jenkinsfile) also runs on Jenkins.
 
 ### Publishing workflow
 
@@ -213,4 +215,3 @@ Once the release series (e.g. 7.3) is branched out and goes into maintenance mod
   - In this example above, replace `{HIBERNATE_SEARCH_VERSION}` and `{HIBERNATE_ORM_VERSION}` with actual release series, e.g. `8.3`/`7.3` 
 * Update main build [Jenkinsfile](Jenkinsfile) (for the branch)
   - Stop running this build for pushes to the branch
-* Update TCK job [jpa-3.2-tck.Jenkinsfile](ci/jpa-3.2-tck.Jenkinsfile) to always run for PRs and not for the pushes to the branch

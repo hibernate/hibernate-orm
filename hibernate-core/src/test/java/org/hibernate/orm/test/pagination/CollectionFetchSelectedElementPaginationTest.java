@@ -129,6 +129,7 @@ class CollectionFetchSelectedElementPaginationTest {
 	void implicitElementWithoutLimit(String fetch, SessionFactoryScope scope) {
 		final var hql = "select o, element(o.items).id from Owner o " + fetch + " order by o.id";
 		assertResults( scope, hql, query -> query, "1/11/2", "1/12/2", "2/21/1" );
+		assertCount( scope, hql, 3 );
 	}
 
 	@ParameterizedTest
@@ -196,6 +197,7 @@ class CollectionFetchSelectedElementPaginationTest {
 		// the tags are not fetched, and each tag of an owner is a result
 		final var hql = "select o, " + selection + " from Owner o join fetch o.items order by o.id";
 		assertResults( scope, hql, query -> query, "1/101/2", "1/102/2", "2/201/1" );
+		assertCount( scope, hql, 3 );
 		assertResults( scope, hql, query -> query.setMaxResults( 2 ), "1/101/2", "1/102/2" );
 		assertResults( scope, hql, query -> query.setFirstResult( 2 ).setMaxResults( 1 ), "2/201/1" );
 		assertResults( scope, hql + " fetch first 2 rows only", query -> query, "1/101/2", "1/102/2" );
@@ -213,22 +215,72 @@ class CollectionFetchSelectedElementPaginationTest {
 		assertResults( scope, hql.replace( "> 0", "= 102" ), query -> query.setMaxResults( 1 ), "1/0/2" );
 	}
 
+	@ParameterizedTest
+	@ValueSource(strings = { "tags", "items" })
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21407")
+	void ownersRestrictedByImplicitElement(String collection, SessionFactoryScope scope) {
+		// the query has the same results whether or not it fetches the items
+		final var unfetched = "select o from Owner o where element(o." + collection + ").id > 0 order by o.id";
+		scope.inTransaction( session -> assertThat(
+				session.createSelectionQuery( unfetched, Owner.class ).getResultList()
+		).extracting( owner -> owner.id ).containsExactly( 1, 1, 2 ) );
+		final var hql = "select o from Owner o join fetch o.items"
+				+ " where element(o." + collection + ").id > 0 order by o.id";
+		assertOwners( scope, hql, query -> query, 1, 1, 2 );
+		assertOwners( scope, hql, query -> query.setFirstResult( 1 ).setMaxResults( 2 ), 1, 2 );
+		assertOwners( scope, hql + " offset 1 rows fetch first 2 rows only", query -> query, 1, 2 );
+		assertCount( scope, hql, 3 );
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "tags", "items" })
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21407")
+	void implicitElementInJoinPredicate(String collection, SessionFactoryScope scope) {
+		final var target = collection.equals( "tags" ) ? "Tag" : "Item";
+		final var hql = "select o from Owner o join fetch o.items"
+				+ " join " + target + " e on e.id = element(o." + collection + ").id order by o.id";
+		assertOwners( scope, hql, query -> query, 1, 1, 2 );
+		assertOwners( scope, hql, query -> query.setFirstResult( 1 ).setMaxResults( 2 ), 1, 2 );
+		assertCount( scope, hql, 3 );
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "tags", "items" })
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21407")
+	void implicitElementInSubquery(String collection, SessionFactoryScope scope) {
+		// an implicit join in a subquery is not a join of the rows of the query
+		final var target = collection.equals( "tags" ) ? "Tag" : "Item";
+		final var hql = "select o from Owner o join fetch o.items"
+				+ " where exists (select 1 from " + target + " e where e.id = element(o." + collection + ").id)"
+				+ " order by o.id";
+		assertOwners( scope, hql, query -> query, 1, 2 );
+		assertOwners( scope, hql, query -> query.setFirstResult( 1 ).setMaxResults( 1 ), 2 );
+		assertCount( scope, hql, 2 );
+	}
+
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21407")
-	void ownersRestrictedByImplicitElementOfOtherCollection(SessionFactoryScope scope) {
-		// the query has the same results whether or not it fetches the items
-		for ( var fetch : List.of( "", " join fetch o.items" ) ) {
-			final var hql = "select o from Owner o" + fetch + " where element(o.tags).id > 0 order by o.id";
-			scope.inTransaction( session -> assertThat(
-					session.createSelectionQuery( hql, Owner.class ).getResultList()
-			).extracting( owner -> owner.id ).containsExactly( 1, 1, 2 ) );
-			scope.inTransaction( session -> assertThat(
-					session.createSelectionQuery( hql, Owner.class )
-							.setFirstResult( 1 )
-							.setMaxResults( 2 )
-							.getResultList()
-			).extracting( owner -> owner.id ).containsExactly( 1, 2 ) );
-		}
+	void implicitElementBelowJoinedElement(SessionFactoryScope scope) {
+		// the implicit join belongs to the owner of a joined item, and each of its
+		// rows is a result for each item of the owner
+		final var hql = "select o, element(i.owner.tags).id from Owner o join o.items i join fetch o.items"
+				+ " order by o.id";
+		assertResults( scope, hql, query -> query, "1/101/2", "1/101/2", "1/102/2", "1/102/2", "2/201/1" );
+		assertResults( scope, hql, query -> query.setMaxResults( 4 ), "1/101/2", "1/101/2", "1/102/2", "1/102/2" );
+		assertResults( scope, hql, query -> query.setFirstResult( 4 ), "2/201/1" );
+		assertCount( scope, hql, 5 );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21407")
+	void implicitElementsOfTwoCollections(SessionFactoryScope scope) {
+		// each tag of an owner is a result for each item of the owner
+		final var hql = "select o, element(o.tags).id from Owner o join fetch o.items"
+				+ " where element(o.items).id > 0 order by o.id";
+		assertResults( scope, hql, query -> query, "1/101/2", "1/101/2", "1/102/2", "1/102/2", "2/201/1" );
+		assertResults( scope, hql, query -> query.setMaxResults( 4 ), "1/101/2", "1/101/2", "1/102/2", "1/102/2" );
+		assertResults( scope, hql + " offset 4 rows", query -> query, "2/201/1" );
+		assertCount( scope, hql, 5 );
 	}
 
 	@Test
@@ -238,6 +290,38 @@ class CollectionFetchSelectedElementPaginationTest {
 				+ " where element(o.tags).id > 0 order by o.id";
 		assertResults( scope, hql, query -> query, "1/0/2", "2/0/1" );
 		assertResults( scope, hql, query -> query.setFirstResult( 1 ).setMaxResults( 1 ), "2/0/1" );
+	}
+
+	private static void assertCount(SessionFactoryScope scope, String hql, long count) {
+		scope.inTransaction( session -> assertThat(
+				session.createSelectionQuery( hql, Object.class ).getResultCount()
+		).isEqualTo( count ) );
+	}
+
+	/// Asserts that the given query returns the owners with the given ids, in
+	/// order, as a list and as a stream, each with every one of its items.
+	private static void assertOwners(
+			SessionFactoryScope scope,
+			String hql,
+			UnaryOperator<SelectionQuery<Owner>> limit,
+			Integer... ids) {
+		scope.inTransaction( session -> assertOwners(
+				limit.apply( session.createSelectionQuery( hql, Owner.class ) ).getResultList(),
+				ids
+		) );
+		scope.inTransaction( session -> {
+			try ( var stream = limit.apply( session.createSelectionQuery( hql, Owner.class ) ).getResultStream() ) {
+				assertOwners( stream.toList(), ids );
+			}
+		} );
+	}
+
+	private static void assertOwners(List<Owner> owners, Integer... ids) {
+		assertThat( owners ).extracting( owner -> owner.id ).containsExactly( ids );
+		for ( var owner : owners ) {
+			assertThat( Hibernate.isInitialized( owner.items ) ).isTrue();
+			assertThat( owner.items ).hasSize( 3 - owner.id );
+		}
 	}
 
 	/// Asserts the results of the given query, as a list, as a stream, and as

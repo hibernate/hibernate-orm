@@ -10,6 +10,7 @@ import java.util.function.BiConsumer;
 import java.util.function.Function;
 
 import org.hibernate.Hibernate;
+import org.hibernate.QueryException;
 import org.hibernate.Session;
 import org.hibernate.annotations.FetchMode;
 import org.hibernate.annotations.FetchProfile;
@@ -37,6 +38,7 @@ import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /// A collection fetched by an entity graph or fetch profile is fetched by a join
 /// of its own, and never by an implicit join of the collection, which is a join
@@ -241,6 +243,41 @@ public class EntityGraphAndImplicitCollectionJoinTest {
 				1L,
 				2L
 		);
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21407")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsRowNumbering.class)
+	void implicitJoinOfUnfetchedBag(SessionFactoryScope scope) {
+		// a bag has no key which identifies the rows of its implicit join
+		assertCarts(
+				scope,
+				session -> session.createSelectionQuery(
+						"select cart from Cart cart where element(cart.gifts).code in ('A', 'B') order by cart.id",
+						Cart.class
+				),
+				1L,
+				1L,
+				2L
+		);
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21407")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsRowNumbering.class, reverse = true)
+	void implicitJoinOfUnfetchedBagWithoutRowNumbering(SessionFactoryScope scope) {
+		for ( var fetching : FETCHINGS ) {
+			scope.inTransaction( session -> {
+				final var query = session.createSelectionQuery(
+						"select cart from Cart cart where element(cart.gifts).code in ('A', 'B') order by cart.id",
+						Cart.class
+				);
+				fetching.applier.accept( session, query );
+				assertThatThrownBy( query::getResultList ).as( fetching.name )
+						.isInstanceOf( QueryException.class )
+						.hasMessageContaining( "joins a collection which may hold an element more than once" );
+			} );
+		}
 	}
 
 	@Test

@@ -23,6 +23,17 @@ on:
       - 'dependabot/maven/build-dependencies-**'
       - 'dependabot/github_actions/workflow-actions-**'
   workflow_dispatch:
+    inputs:
+      tck-version:
+        description: Persistence TCK version (used in the ZIP filename)
+        type: string
+        default: '3.1.6'
+      tck-url:
+        description: Optional staged Persistence TCK ZIP URL
+        type: string
+      tck-sha256:
+        description: SHA-256 of the staged TCK ZIP
+        type: string
 
 permissions: { }
 
@@ -72,3 +83,57 @@ jobs:
           {"name": "Oracle 26ai (Test Pilot)", "rdbms": "base-database-service-26ai"}
         ]
     secrets: inherit
+
+  persistence-tck:
+    name: Persistence TCK 3.1 (Derby)
+    # Maintenance branches run the TCK on PRs; manual CI runs can verify a staged TCK.
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      TCK_VERSION: ${{ inputs.tck-version || '3.1.6' }}
+      TCK_URL: ${{ inputs.tck-url || format('https://download.eclipse.org/jakartaee/persistence/3.1/jakarta-persistence-tck-{0}.zip', inputs.tck-version || '3.1.6') }}
+      TCK_SHA256: ${{ inputs.tck-sha256 || '790ca7a2a95ea098cfedafa2689c0d7a379fa62c74fed9505dd23191292f59fe' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: hibernate/jakarta-tck-runner
+          ref: dea6c976dfae0f714b91ec6b078205f87d4b70ec
+          path: tck-runner
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '11'
+      - name: Install this checkout into the local Maven repository
+        run: |
+          ./gradlew publishToMavenLocal -DjakartaJpaVersion=3.1.0
+          echo "HIBERNATE_VERSION=$(sed -n 's/^hibernateVersion=//p' gradle/version.properties)" >> "$GITHUB_ENV"
+      - name: Build the Derby TCK runner
+        run: |
+          [[ "$TCK_SHA256" =~ ^[[:xdigit:]]{64}$ ]]
+          docker build --file tck-runner/jpa-3.1/Dockerfile.jdk11 --tag orm-tck \
+            --build-arg "TCK_VERSION=$TCK_VERSION" --build-arg "TCK_URL=$TCK_URL" --build-arg "TCK_SHA=$TCK_SHA256" tck-runner/jpa-3.1
+      - name: Run the Persistence TCK
+        id: tck
+        run: |
+          docker run --name orm-tck -e HIBERNATE_VERSION -e NO_SLEEP=true \
+            -v "$HOME/.m2/repository/org/hibernate:/root/.m2/repository/org/hibernate" orm-tck
+      - name: Check the harness summary
+        if: ${{ !cancelled() && steps.tck.outcome != 'skipped' }}
+        run: |
+          mkdir -p results
+          docker cp orm-tck:/tck/persistence-tck/tmp/. results
+          rm -rf results/jdk-bundles
+          # The harness can exit successfully with failed tests. Require a nonempty all-passing summary.
+          awk 'NF { print; count++; if ($0 !~ /Passed[.]$/) failed++ } END { exit (!count || failed) }' results/JTreport/text/summary.txt
+      - name: Upload TCK reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: persistence-tck-reports
+          path: results/

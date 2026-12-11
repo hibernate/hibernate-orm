@@ -47,10 +47,11 @@ propagate to included builds (`local-build-plugins`).
 [Nightly](.github/workflows/nightly.yml) runs additional JDKs and accepts manual
 dispatch on this branch. Both call [build.yml](.github/workflows/build.yml). Use the `jdk` or `jdk-<version>` PR label to run those JDKs before merging.
 
+CI runs the Jakarta Persistence 3.1 TCK against Derby on pull requests. To test a staged TCK, dispatch CI on this branch with its version, ZIP URL and SHA-256. Download the reports from the workflow run’s artifacts.
+
 ### Jenkins jobs
 
 The [main pipeline](Jenkinsfile) runs environments requiring dedicated infrastructure.
-The branch’s standalone JPA TCK job remains in ci/jpa-3.1-tck.Jenkinsfile.
 
 ### Publishing workflow
 

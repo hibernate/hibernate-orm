@@ -70,7 +70,6 @@ import static org.hibernate.query.internal.QueryLogging.QUERY_MESSAGE_LOGGER;
 import static org.hibernate.query.internal.SqlOmittingQueryOptions.omitSqlQueryOptions;
 import static org.hibernate.query.sqm.internal.SqmUtil.generateJdbcParamsXref;
 import static org.hibernate.query.sqm.internal.SqmUtil.isSelectionAssignableToResultType;
-import static org.hibernate.query.sqm.sql.spi.BaseSqmToSqlAstConverter.identifiesFetchedRows;
 
 /**
  * Standard implementation of {@link SelectQueryPlan} for SQM-backed
@@ -105,10 +104,11 @@ public class ConcreteSqmSelectQueryPlan<R> implements SelectQueryPlan<R> {
 		final boolean producesUniqueResults = sqm.producesUniqueResults();
 		// A fetched collection never multiplies the results of such a query
 		final boolean mergesRepeatedEntities = sqm.mergesRepeatedEntities();
-		// The distinct of an operand of a set operation which retains duplicates
-		// does not make the results of the set operation distinct
-		final boolean distinct = sqm.usesDistinct()
-				&& !( sqm.getQueryPart() instanceof SqmQueryGroup<?> queryGroup && queryGroup.retainsDuplicates() );
+		// The set operator determines whether the results are distinct,
+		// independently of any distinct in an operand.
+		final boolean distinct = sqm.getQueryPart() instanceof SqmQueryGroup<?> queryGroup
+				? !queryGroup.retainsDuplicates()
+				: sqm.usesDistinct();
 		RowTransformer<R> precomputedRowTransformer;
 		try {
 			precomputedRowTransformer = determineRowTransformer( sqm, resultType, tupleMetadata );
@@ -259,8 +259,7 @@ public class ConcreteSqmSelectQueryPlan<R> implements SelectQueryPlan<R> {
 	private static boolean containsCollectionFetches(SelectStatement statement) {
 		// The resolved fetch graph also includes collection joins added by fetch profiles.
 		for ( var result : statement.getDomainResultDescriptors() ) {
-			final var fetchParent = result.asFetchParent();
-			if ( fetchParent != null && fetchParent.containsCollectionFetches() ) {
+			if ( CollectionFetchScrollValidator.hasCollectionFetches( result ) ) {
 				return true;
 			}
 		}
@@ -678,11 +677,9 @@ public class ConcreteSqmSelectQueryPlan<R> implements SelectQueryPlan<R> {
 						);
 		final var sqmInterpretation = sqmTranslator.translate();
 		final boolean requiresListForScroll = queryOptions.isScrollExecution()
-				&& ( sqm.usesDistinct() && identifiesFetchedRows( sqm )
-						&& containsCollectionFetches( sqmInterpretation.getSqlAst() )
-						|| sqmInterpretation.getPagination() == SqmPagination.MEMORY
+				&& ( sqmInterpretation.getPagination() == SqmPagination.MEMORY
 								&& SqmResultPage.requiresResultCount( sqm, executionContext )
-						|| !CollectionFetchScrollValidator.prepare( sqmInterpretation, sqm, executionContext ) );
+						|| !CollectionFetchScrollValidator.prepare( sqmInterpretation.getSqlAst(), sqm ) );
 
 		final var selectTranslator =
 				sessionFactory.getJdbcServices().getJdbcEnvironment()

@@ -14,7 +14,6 @@ import jakarta.annotation.Nullable;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.metamodel.CollectionClassification;
 import org.hibernate.metamodel.mapping.EntityMappingType;
-import org.hibernate.query.SortDirection;
 import org.hibernate.spi.NavigablePath;
 import org.hibernate.query.sqm.mutation.internal.SqmInsertStrategyHelper;
 import org.hibernate.query.sqm.sql.spi.SqmToSqlAstConverter;
@@ -54,6 +53,7 @@ import org.hibernate.sql.results.internal.ResolvedSqlSelection;
 import static java.util.Collections.emptyList;
 import static org.hibernate.query.sqm.sql.internal.ResultRowIdentifierQueryTransformer.addResultRowIdentifierSelection;
 import static org.hibernate.dialect.function.spi.WindowFunctionSupport.Feature.WINDOW_FUNCTIONS;
+import static org.hibernate.sql.Template.TEMPLATE;
 import static org.hibernate.sql.ast.spi.query.SqlAstTreeHelper.hasFetchedPluralReachable;
 import static org.hibernate.sql.ast.spi.query.from.SqlAstJoinType.INNER;
 import static org.hibernate.sql.ast.spi.query.from.SqlAstJoinType.LEFT;
@@ -94,8 +94,10 @@ import static org.hibernate.sql.ast.spi.query.from.SqlAstJoinType.LEFT;
  * expression which guards a formula or custom read expression, since the
  * formula must not be evaluated for the rows which the case expression excludes.
  * <p>
- * Predicates and order-by elements may not reference fetched collection
- * elements (an HQL constraint we depend on here).
+ * Predicates may not reference fetched collection elements. An ordering
+ * expression which references them stays in the outer query. When scrolling,
+ * other ordering expressions are computed in the derived table so their
+ * values are shared by all the rows which a collection fetch adds.
  * <p>
  * For tuple and constructor queries with collection fetch profiles, the same
  * separation preserves the original query rows even without pagination. Only
@@ -123,24 +125,26 @@ import static org.hibernate.sql.ast.spi.query.from.SqlAstJoinType.LEFT;
  * @author Gavin King
  */
 public class CollectionFetchPaginationQueryTransformer {
-	private final boolean groupRowsByOwnerForScroll;
+	private final boolean scroll;
 	private final boolean numberQueryRows;
 	private final boolean computeInDerivedTable;
 	private final Set<TableGroup> profileCollectionFetches;
 	private final @Nullable ResultRowIdentifierQueryTransformer rowIdentifiers;
 
-	public CollectionFetchPaginationQueryTransformer(boolean groupRowsByOwnerForScroll) {
-		this( groupRowsByOwnerForScroll, false );
+	public CollectionFetchPaginationQueryTransformer(boolean scroll) {
+		this( scroll, false );
 	}
 
-	public CollectionFetchPaginationQueryTransformer(boolean groupRowsByOwnerForScroll, boolean numberQueryRows) {
-		this( groupRowsByOwnerForScroll, numberQueryRows, numberQueryRows, null, null );
+	public CollectionFetchPaginationQueryTransformer(boolean scroll, boolean numberQueryRows) {
+		this( scroll, numberQueryRows, numberQueryRows, null, null );
 	}
 
 	public CollectionFetchPaginationQueryTransformer(
-			boolean groupRowsByOwnerForScroll, Set<TableGroup> profileCollectionFetches) {
+			boolean scroll,
+			Set<TableGroup> profileCollectionFetches
+	) {
 		this(
-				groupRowsByOwnerForScroll,
+				scroll,
 				profileCollectionFetches != null,
 				profileCollectionFetches != null,
 				profileCollectionFetches,
@@ -153,9 +157,10 @@ public class CollectionFetchPaginationQueryTransformer {
 	 * identifiers of the elements which make them up, instead of numbering them.
 	 */
 	public CollectionFetchPaginationQueryTransformer(
-			boolean groupRowsByOwnerForScroll,
-			@Nonnull ResultRowIdentifierQueryTransformer rowIdentifiers) {
-		this( groupRowsByOwnerForScroll, true, true, null, rowIdentifiers );
+			boolean scroll,
+			@Nonnull ResultRowIdentifierQueryTransformer rowIdentifiers
+	) {
+		this( scroll, true, true, null, rowIdentifiers );
 	}
 
 	/**
@@ -165,8 +170,8 @@ public class CollectionFetchPaginationQueryTransformer {
 	 * change it. The rows of the derived table are distinct, and are neither
 	 * numbered nor identified.
 	 */
-	public static CollectionFetchPaginationQueryTransformer forDistinctRows(boolean groupRowsByOwnerForScroll) {
-		return new CollectionFetchPaginationQueryTransformer( groupRowsByOwnerForScroll, false, true, null, null );
+	public static CollectionFetchPaginationQueryTransformer forDistinctRows(boolean scroll) {
+		return new CollectionFetchPaginationQueryTransformer( scroll, false, true, null, null );
 	}
 
 	/**
@@ -182,10 +187,11 @@ public class CollectionFetchPaginationQueryTransformer {
 	 *                        once
 	 */
 	public static CollectionFetchPaginationQueryTransformer forQueryGroup(
-			boolean groupRowsByOwnerForScroll,
-			boolean numberQueryRows) {
+			boolean scroll,
+			boolean numberQueryRows
+	) {
 		return new CollectionFetchPaginationQueryTransformer(
-				groupRowsByOwnerForScroll,
+				scroll,
 				numberQueryRows,
 				false,
 				null,
@@ -194,12 +200,13 @@ public class CollectionFetchPaginationQueryTransformer {
 	}
 
 	private CollectionFetchPaginationQueryTransformer(
-			boolean groupRowsByOwnerForScroll,
+			boolean scroll,
 			boolean numberQueryRows,
 			boolean computeInDerivedTable,
 			@Nullable Set<TableGroup> profileCollectionFetches,
-			@Nullable ResultRowIdentifierQueryTransformer rowIdentifiers) {
-		this.groupRowsByOwnerForScroll = groupRowsByOwnerForScroll;
+			@Nullable ResultRowIdentifierQueryTransformer rowIdentifiers
+	) {
+		this.scroll = scroll;
 		this.numberQueryRows = numberQueryRows;
 		this.computeInDerivedTable = computeInDerivedTable;
 		this.profileCollectionFetches = profileCollectionFetches;
@@ -243,6 +250,12 @@ public class CollectionFetchPaginationQueryTransformer {
 		final var querySpec = operand.querySpec();
 		final String primaryAlias = operand.primaryAlias();
 		applyInnerJoinFetchPredicates( querySpec, operand.movedJoins(), converter );
+		if ( scroll && operand.projectsExpressions() ) {
+			// The EXISTS predicates already filter the rows. A left join keeps
+			// the derived table on the driving side of the join, so that H2
+			// doesn't reevaluate a volatile ordering expression for each child.
+			useLeftJoins( operand.movedJoins() );
+		}
 		// The inner SELECT is rebuilt from scratch, but the outer query still has to
 		// project the original domain results. Capture them before the inner rewrite.
 		final var originalSelections =
@@ -250,7 +263,6 @@ public class CollectionFetchPaginationQueryTransformer {
 		final var projection = operand.projection();
 		projection.applySelections( querySpec.getSelectClause() );
 		detachMovedJoins( operand.movedJoins() );
-		flattenSortSpecifications( querySpec );
 		final var originalSortSpecifications =
 				prepareInnerSortSpecifications( querySpec, operand.outerAliases(), primaryAlias, projection );
 		var inner = querySpec.asSubQuery();
@@ -351,12 +363,7 @@ public class CollectionFetchPaginationQueryTransformer {
 		// An operand with an inner join fetch now has the effect of that join in a
 		// predicate of its own. The joins of the outer query are shared by every
 		// operand, and must not discard the rows of an operand with a left join fetch.
-		for ( var moved : first.movedJoins() ) {
-			final var join = moved.join();
-			if ( join.getJoinType() == INNER && join.getPredicate() != null ) {
-				join.setJoinType( LEFT );
-			}
-		}
+		useLeftJoins( first.movedJoins() );
 		final var innerSortSpecifications =
 				queryGroup.hasOffsetOrFetchClause()
 						? prepareInnerSortSpecifications(
@@ -523,7 +530,7 @@ public class CollectionFetchPaginationQueryTransformer {
 	 * columns, some of which might belong to a moved join. Sort by each column
 	 * separately, so that the others can still order the inner query.
 	 */
-	private static void flattenSortSpecifications(@Nonnull QueryPart queryPart) {
+	public static void flattenSortSpecifications(@Nonnull QueryPart queryPart) {
 		if ( queryPart.hasSortSpecifications() ) {
 			final var sortSpecifications = queryPart.getSortSpecifications();
 			final List<SortSpecification> flattened = new ArrayList<>( sortSpecifications.size() );
@@ -572,15 +579,9 @@ public class CollectionFetchPaginationQueryTransformer {
 		for ( var resultRowIdentifier : resultRowIdentifiers ) {
 			addResultRowIdentifierSelection( outer, resultRowIdentifier );
 		}
-		addOuterSortSpecifications(
-				outer,
-				originalSortSpecifications,
-				operand.outerAliases(),
-				primaryAlias,
-				operand.primaryEntity(),
-				rewriter,
-				resultRowIdentifiers
-		);
+		for ( var sort : originalSortSpecifications ) {
+			outer.addSortSpecification( sort.withSortExpression( rewriter.rewrite( sort.getSortExpression() ) ) );
+		}
 		return outer;
 	}
 
@@ -664,6 +665,7 @@ public class CollectionFetchPaginationQueryTransformer {
 		// the plural fetch joins are moved there. Anything else referenced by the
 		// outer query has to be projected through the derived table first.
 		final var outerAliases = collectOuterAliases( primaryAlias, movedJoins );
+		flattenSortSpecifications( querySpec );
 		final var projectedExpressions = collectProjectedExpressions( querySpec, outerAliases, primaryAlias );
 		final var projection = collectProjection(
 				querySpec,
@@ -671,8 +673,7 @@ public class CollectionFetchPaginationQueryTransformer {
 				movedJoins,
 				outerAliases,
 				projectedExpressions,
-				primaryAlias,
-				primaryEntity
+				primaryAlias
 		);
 		return projection == null
 				? null
@@ -687,6 +688,41 @@ public class CollectionFetchPaginationQueryTransformer {
 						!projectedExpressions.isEmpty(),
 						projection
 				);
+	}
+
+	/**
+	 * Compute ordering expressions once per result, before joining the
+	 * fetched collections. Ordinary column references need no derived table.
+	 */
+	public static boolean needsDerivedTableForOrdering(QuerySpec querySpec) {
+		if ( querySpec.hasSortSpecifications() ) {
+			Set<String> fetchedAliases = null;
+			for ( var sort : querySpec.getSortSpecifications() ) {
+				if ( !sort.isCollectionOrder() && requiresProjection( sort.getSortExpression() ) ) {
+					if ( fetchedAliases == null ) {
+						fetchedAliases = ResultRowIdentifierQueryTransformer.fetchedCollectionAliases( querySpec );
+					}
+					if ( !sqlAstReferencesAnyAlias( sort.getSortExpression(), fetchedAliases, null ) ) {
+						return true;
+					}
+				}
+			}
+		}
+		return false;
+	}
+
+	private static boolean requiresProjection(Expression expression) {
+		final var tuple = SqlTupleContainer.getSqlTuple( expression );
+		if ( tuple != null ) {
+			return tuple.getExpressions().stream().anyMatch( CollectionFetchPaginationQueryTransformer::requiresProjection );
+		}
+		if ( expression instanceof EntityValuedPathInterpretation<?> entity ) {
+			return requiresProjection( entity.getSqlExpression() );
+		}
+		final var column = expression.getColumnReference();
+		return column == null || column.isColumnExpressionFormula()
+			|| column.getReadExpression() != null
+				&& !column.getReadExpression().equals( TEMPLATE + '.' + column.getColumnExpression() );
 	}
 
 	private Map<Expression, String> collectProjectedExpressions(
@@ -720,10 +756,14 @@ public class CollectionFetchPaginationQueryTransformer {
 		if ( querySpec.hasSortSpecifications() ) {
 			final var sortSpecifications = querySpec.getSortSpecifications();
 			for ( int i = 0; i < sortSpecifications.size(); i++ ) {
-				final var expression = sortSpecifications.get( i ).getSortExpression();
+				final var sort = sortSpecifications.get( i );
+				final var expression = scroll && sort.getSortExpression() instanceof SqlSelectionExpression selection
+						? selection.getSelection().getExpression()
+						: sort.getSortExpression();
 				if ( !( expression instanceof SqlSelectionExpression )
-						&& !projectedExpressions.containsKey( expression )
-						&& ( computesAcrossRows( expression ) || guardsFormula( expression ) )
+						&& !sort.isCollectionOrder() && !projectedExpressions.containsKey( expression )
+						&& ( scroll && requiresProjection( expression )
+								|| computesAcrossRows( expression ) || guardsFormula( expression ) )
 						&& !sqlAstReferencesAnyAlias( expression, outerAliases, primaryAlias ) ) {
 					projectedExpressions.put( expression, "hibernate_sort_" + i );
 				}
@@ -918,17 +958,11 @@ public class CollectionFetchPaginationQueryTransformer {
 			List<MovedJoin> movedJoins,
 			Set<String> outerAliases,
 			Map<Expression, String> projectedExpressions,
-			String primaryAlias,
-			@Nullable EntityMappingType primaryEntity
+			String primaryAlias
 	) {
 		final var projection = new DerivedTableProjection( primaryAlias );
 		final var collector = new AbsorbedColumnCollector( outerAliases, primaryAlias, projection );
 		collectAbsorbedReferences( querySpec, movedJoins, collector, projectedExpressions );
-		if ( groupRowsByOwnerForScroll && !numberQueryRows && primaryEntity != null ) {
-			// The outer query also orders by the owner identifier to keep its rows together.
-			primaryEntity.getIdentifierMapping().forEachSelectable( (index, selectable) ->
-					collector.visitColumnReference( new ColumnReference( primaryAlias, selectable ) ) );
-		}
 		if ( !allAbsorbedAliasesRemainInner( roots, projection.getSourceColumns() ) ) {
 			return null;
 		}
@@ -992,6 +1026,15 @@ public class CollectionFetchPaginationQueryTransformer {
 			}
 		}
 		return true;
+	}
+
+	private static void useLeftJoins(List<MovedJoin> movedJoins) {
+		for ( var moved : movedJoins ) {
+			final var join = moved.join();
+			if ( join.getJoinType() == INNER && join.getPredicate() != null ) {
+				join.setJoinType( LEFT );
+			}
+		}
 	}
 
 	private static void applyInnerJoinFetchPredicates(
@@ -1121,7 +1164,7 @@ public class CollectionFetchPaginationQueryTransformer {
 		}
 	}
 
-	private static List<SortSpecification> prepareInnerSortSpecifications(
+	private List<SortSpecification> prepareInnerSortSpecifications(
 			QuerySpec querySpec,
 			Set<String> outerAliases,
 			String primaryAlias,
@@ -1160,10 +1203,13 @@ public class CollectionFetchPaginationQueryTransformer {
 						);
 					}
 				}
-				else {
-					if ( !referencesMovedAlias( sort, outerAliases, primaryAlias ) ) {
-						innerSortSpecifications.add( sort );
-					}
+				else if ( !referencesMovedAlias( sort, outerAliases, primaryAlias ) ) {
+					final var selected = scroll && requiresProjection( sortExpression )
+							? projection.find( sortExpression ) : null;
+					innerSortSpecifications.add(
+							selected == null ? sort
+									: sort.withSortExpression( new SqlSelectionExpression( selected.selection() ) )
+					);
 				}
 			}
 			sortSpecifications.clear();
@@ -1237,79 +1283,6 @@ public class CollectionFetchPaginationQueryTransformer {
 		}
 	}
 
-	private void addOuterSortSpecifications(
-			QuerySpec outer,
-			List<SortSpecification> originalSortSpecifications,
-			Set<String> outerAliases,
-			String primaryAlias,
-			@Nullable EntityMappingType primaryEntity,
-			ColumnReferenceRewriter rewriter,
-			List<ColumnReference> resultRowIdentifiers) {
-		// Scroll()/getResultStream() groups fetched rows into a logical result only
-		// while the root entity key stays consecutive. When collection ordering
-		// moved to the outer query (for example, via @OrderBy on the fetched
-		// collection), sorting only by child columns can interleave rows from
-		// different parents. Stabilize the outer row order by inserting the root
-		// identifier between the root-level ordering and the moved collection
-		// ordering. List execution does not need this.
-		if ( groupRowsByOwnerForScroll ) {
-			final int ownerIdInsertionIndex =
-					findOwnerIdInsertionIndex( originalSortSpecifications, outerAliases, primaryAlias );
-			for ( int i = 0; i < ownerIdInsertionIndex; i++ ) {
-				addOuterSortSpecification( outer, originalSortSpecifications.get( i ), rewriter );
-			}
-			if ( resultRowIdentifiers.isEmpty() ) {
-				// A primary root which is not an entity has no identifier to order by
-				if ( primaryEntity != null ) {
-					addOwnerIdentifierSortSpecifications( outer, primaryAlias, primaryEntity, rewriter );
-				}
-			}
-			else {
-				for ( var resultRowIdentifier : resultRowIdentifiers ) {
-					outer.addSortSpecification( new SortSpecification( resultRowIdentifier, SortDirection.ASCENDING ) );
-				}
-			}
-			for ( int i = ownerIdInsertionIndex; i < originalSortSpecifications.size(); i++ ) {
-				addOuterSortSpecification( outer, originalSortSpecifications.get( i ), rewriter );
-			}
-		}
-		else {
-			// Outer ORDER BY mirrors the original (full) sort specs, with absorbed
-			// column references rewritten through the derived alias.
-			for ( var sort : originalSortSpecifications ) {
-				addOuterSortSpecification( outer, sort, rewriter );
-			}
-		}
-	}
-
-	private static int findOwnerIdInsertionIndex(
-			List<SortSpecification> originalSortSpecifications,
-			Set<String> outerAliases,
-			String primaryAlias) {
-		int lastOuterIndex = -1;
-		for ( int i = 0; i < originalSortSpecifications.size(); i++ ) {
-			var sortSpecification = originalSortSpecifications.get( i );
-			if ( !referencesMovedAlias( sortSpecification, outerAliases, primaryAlias ) ) {
-				lastOuterIndex = i;
-			}
-		}
-		return lastOuterIndex + 1;
-	}
-
-	private static void addOwnerIdentifierSortSpecifications(
-			QuerySpec outer,
-			String primaryAlias,
-			EntityMappingType primaryEntity,
-			ColumnReferenceRewriter rewriter
-	) {
-		primaryEntity.getIdentifierMapping().forEachSelectable( (selectionIndex, selectableMapping) -> {
-			final var identifierColumn = rewriter.rewrite( new ColumnReference( primaryAlias, selectableMapping ) );
-			if ( !hasSortExpression( outer.getSortSpecifications(), identifierColumn ) ) {
-				outer.addSortSpecification( new SortSpecification( identifierColumn, SortDirection.ASCENDING ) );
-			}
-		} );
-	}
-
 	private static boolean referencesMovedAlias(
 			SortSpecification sortSpecification,
 			Set<String> outerAliases,
@@ -1318,26 +1291,6 @@ public class CollectionFetchPaginationQueryTransformer {
 		// expression touches one of them, it cannot stay on the inner query after the
 		// join is detached there.
 		return sqlAstReferencesAnyAlias( sortSpecification.getSortExpression(), outerAliases, primaryAlias );
-	}
-
-	private static void addOuterSortSpecification(
-			QuerySpec outer,
-			SortSpecification sort,
-			ColumnReferenceRewriter rewriter) {
-		final var sortExpression = sort.getSortExpression();
-		final var rewritten = rewriter.rewrite( sortExpression );
-		outer.addSortSpecification( sort.withSortExpression( rewritten ) );
-	}
-
-	private static boolean hasSortExpression(List<SortSpecification> sortSpecifications, Expression expression) {
-		if ( sortSpecifications != null ) {
-			for ( var sortSpecification : sortSpecifications ) {
-				if ( expression.equals( sortSpecification.getSortExpression() ) ) {
-					return true;
-				}
-			}
-		}
-		return false;
 	}
 
 	private static @Nullable TableGroup primaryRoot(List<TableGroup> roots) {
@@ -1524,14 +1477,6 @@ public class CollectionFetchPaginationQueryTransformer {
 	private static class ColumnReferenceRewriter extends DerivedTableProjection.Rewriter {
 		private ColumnReferenceRewriter(DerivedTableProjection projection) {
 			super( projection );
-		}
-
-		@Override
-		public void visitOver(Over<?> over) {
-			// A window function is computed in the derived table, over the rows of
-			// the query without its fetched collections, and exposed as a column
-			assert false : "window function was not computed in the derived table";
-			super.visitOver( over );
 		}
 
 		@Override

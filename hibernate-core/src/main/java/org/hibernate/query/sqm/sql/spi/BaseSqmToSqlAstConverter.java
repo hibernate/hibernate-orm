@@ -2430,6 +2430,9 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 			}
 		}
 
+		final boolean projectOrdering = queryOptions.isScrollExecution() && containsCollectionFetches
+				&& sqlQueryPart.isRoot() && sqlQueryPart instanceof QuerySpec spec
+				&& CollectionFetchPaginationQueryTransformer.needsDerivedTableForOrdering( spec );
 		if ( sqlQueryPart.isRoot() && sqlQueryPart == sqlQueryPart.getFirstQuerySpec()
 				&& needsResultRowIdentifier( sqlQueryPart.getFirstQuerySpec() ) ) {
 			if ( canPushPaginationDown( sqmQueryPart, sqlQueryPart.getFirstQuerySpec() ) ) {
@@ -2447,7 +2450,7 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 			// so its rows are neither numbered nor identified
 			final var querySpec = selectStatement.getQueryPart().getFirstQuerySpec();
 			if ( selectStatement.usesDistinct() ) {
-				if ( querySpec.computesAcrossRows() ) {
+				if ( querySpec.computesAcrossRows() || projectOrdering ) {
 					// A value computed across rows is computed in a derived table, with the
 					// fetched collections joined outside, so that the rows which they add
 					// don't change it. The rows of the derived table are distinct, and so
@@ -2491,34 +2494,39 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 									+ " cannot number the rows of a query"
 					);
 				}
-				else if ( paginatedInDerivedTable ) {
-					// Otherwise, the identifiers of the elements which make up a row identify
-					// it, and the derived table which paginates the query holds them in place
-					// of a row number
-					applyPushedDownOffsetAndFetch( sqmQueryPart, sqlQueryPart );
+				else if ( paginatedInDerivedTable || projectOrdering ) {
+					// The derived table holds the identifiers of the elements of
+					// each row in place of a row number.
+					if ( paginatedInDerivedTable ) {
+						applyPushedDownOffsetAndFetch( sqmQueryPart, sqlQueryPart );
+					}
 					registerQueryTransformer(
 							new CollectionFetchPaginationQueryTransformer( queryOptions.isScrollExecution(), rowIdentifiers )
 					);
 				}
 				else {
-					// A query with no limit, or which can't be paginated in a derived table,
-					// and is read in full, and paginated in memory, selects the identifiers
-					registerQueryTransformer( rowIdentifiers );
+					// Without a derived table the query selects the identifiers directly.
+					registerQueryTransformer(
+							queryOptions.isScrollExecution() ? rowIdentifiers::identifyRowsForScroll : rowIdentifiers
+					);
 				}
 			}
 		}
-		else if ( sqlQueryPart.isRoot() && queryOptions.isLimitInMemoryEnabled() == TRUE ) {
+		else if ( sqlQueryPart.isRoot() && queryOptions.isLimitInMemoryEnabled() == TRUE && !projectOrdering ) {
 			// Suppress SQL-level pagination for the top-level query so the runtime
 			// can apply the requested slice in memory instead.
 		}
 		else if ( !containsCollectionFetches || !currentClauseStack.isEmpty() ) {
 			applyOffsetAndFetch( sqmQueryPart, sqlQueryPart );
 		}
-		else if ( sqlQueryPart instanceof QuerySpec sqlQuerySpec
-				&& canPushPaginationDown( sqmQueryPart, sqlQuerySpec ) ) {
-			// Push the offset/fetch into a derived table over the root entity, leaving
-			// the plural fetch joins on an outer query. See CollectionFetchPaginationQueryTransformer.
-			applyPushedDownOffsetAndFetch( sqmQueryPart, sqlQueryPart );
+		else if ( sqlQueryPart instanceof QuerySpec sqlQuerySpec ) {
+			// Compute the ordering and apply the limit before joining the fetched collections.
+			if ( canPushPaginationDown( sqmQueryPart, sqlQuerySpec ) ) {
+				applyPushedDownOffsetAndFetch( sqmQueryPart, sqlQueryPart );
+			}
+			else if ( !projectOrdering ) {
+				return;
+			}
 			registerQueryTransformer(
 					new CollectionFetchPaginationQueryTransformer(
 							queryOptions.isScrollExecution(),

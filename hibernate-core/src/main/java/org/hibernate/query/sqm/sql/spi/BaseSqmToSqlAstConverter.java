@@ -573,9 +573,10 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 	private final Stack<Clause> currentClauseStack = new StandardStack<>();
 	private final Stack<Supplier<MappingModelExpressible<?>>> inferrableTypeAccessStack = new StandardStack<>();
 	private final Stack<List<QueryTransformer>> queryTransformers = new StandardStack<>();
-	// The root query group whose pagination moves into a derived table over its operands
+	// The root query group whose rows are paginated or numbered before fetching collections.
 	@Nullable
-	private QueryGroup collectionFetchPaginationQueryGroup;
+	private QueryGroup collectionFetchQueryGroup;
+	private boolean numberCollectionFetchQueryGroupRows;
 	private boolean inTypeInference;
 	private boolean inImpliedResultTypeInference;
 	private boolean inNestedContext;
@@ -1826,7 +1827,7 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 		final var newCteContainer = visitCteContainer( statement ); // sets the current cteContainer
 		final var oldSqmStatement = currentSqmStatement;
 		currentSqmStatement = statement;
-		final var queryPart = paginateCollectionFetches( visitQueryPart( statement.getQueryPart() ) );
+		final var queryPart = transformCollectionFetches( visitQueryPart( statement.getQueryPart() ) );
 		try {
 			return new SelectStatement( newCteContainer, queryPart,
 					queryPart.isRoot() ? domainResults : emptyList() );
@@ -2221,10 +2222,21 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 				newQueryParts.add( visitQueryPart( queryParts.get( i ) ) );
 			}
 
-			if ( paginateInDerivedTable ) {
+			final boolean numberRows = group.isRoot() && containsCollectionFetches
+					&& !queryGroup.mergesRepeatedEntities()
+					&& CollectionFetchPaginationHelper.canPaginateQueryGroup( queryGroup, getDialect() )
+					&& hasPluralFetchOnSomeRoot( group.getFirstQuerySpec().getFromClause() );
+			if ( numberRows && !canNumberQueryRows( creationContext.getSessionFactory() ) ) {
+				throw new QueryException(
+						"Query fetches a collection, but the rows of the set operation cannot be identified,"
+								+ " and the database cannot number the rows of a query"
+				);
+			}
+			if ( paginateInDerivedTable || numberRows ) {
 				// The fetch joins can only be moved out of the
 				// operands once every one of them has been built
-				collectionFetchPaginationQueryGroup = group;
+				collectionFetchQueryGroup = group;
+				numberCollectionFetchQueryGroupRows = numberRows;
 			}
 			return group;
 		}
@@ -2561,21 +2573,27 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 	}
 
 	/**
-	 * Move the pagination of a set operation whose operands fetch collections
-	 * into a derived table over its operands. See
+	 * Move a set operation whose operands fetch collections into a derived table,
+	 * where its rows may be paginated or numbered before fetching. See
 	 * {@link CollectionFetchPaginationQueryTransformer#prepare(QueryGroup)}.
 	 */
 	@Nonnull
-	private QueryPart paginateCollectionFetches(@Nonnull QueryPart queryPart) {
-		final var queryGroup = collectionFetchPaginationQueryGroup;
+	private QueryPart transformCollectionFetches(@Nonnull QueryPart queryPart) {
+		final var queryGroup = collectionFetchQueryGroup;
 		if ( queryGroup != null && queryGroup == queryPart ) {
-			collectionFetchPaginationQueryGroup = null;
-			final var prepared = new CollectionFetchPaginationQueryTransformer( queryOptions.isScrollExecution() )
-					.prepare( queryGroup );
+			collectionFetchQueryGroup = null;
+			final var transformer = new CollectionFetchPaginationQueryTransformer(
+					queryOptions.isScrollExecution(),
+					numberCollectionFetchQueryGroupRows
+			);
+			final var prepared = transformer.prepare( queryGroup );
 			if ( prepared != null ) {
 				final var transformed = prepared.apply( this );
-				paginationInDerivedTable = true;
+				paginationInDerivedTable = queryGroup.hasOffsetOrFetchClause();
 				return transformed;
+			}
+			if ( transformer.isRequired() ) {
+				throw new QueryException( "Cannot move collection fetches outside the set operation's derived table" );
 			}
 			return queryGroup;
 		}
@@ -2650,8 +2668,10 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 		// table, or else every root is an entity whose identifier the derived table
 		// holds. Either way, the derived table holds every root of the query, whether
 		// the root is an entity, a subquery, a CTE, or a set-returning function.
-		// Otherwise, every root must be an entity, whose primary table columns the
-		// derived table exposes.
+		// Otherwise, the root contributing the collection fetch must be an entity,
+		// whose primary table columns the derived table exposes. Other roots stay
+		// inside the derived table, which projects any of their columns that the
+		// outer query needs.
 		return ( sqlQuerySpec.isRoot() && identifiesFetchedRows()
 						? hasPluralFetch( fromClause )
 						: hasPluralFetchOnSomeRoot( fromClause ) )
@@ -2710,11 +2730,9 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 
 	private static boolean hasPluralFetchOnSomeRoot(FromClause fromClause) {
 		for ( var root : fromClause.getRoots() ) {
-			if ( !( root.getModelPart() instanceof EntityMappingType ) ) {
-				return false;
-			}
-			else if ( hasFetchedPluralReachable( root ) ) {
-				return true;
+			if ( hasFetchedPluralReachable( root ) ) {
+				// This is also the primary root chosen by the transformer.
+				return root.getModelPart() instanceof EntityMappingType;
 			}
 		}
 		return false;

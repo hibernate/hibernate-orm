@@ -143,6 +143,10 @@ The setting `hibernate.query.fail_on_pagination_over_collection_fetch` also appl
 Some queries need the rewrite to preserve their result rows even without pagination.
 If that rewrite cannot be performed, Hibernate now throws `QueryException` instead of returning incorrect results.
 
+A set operation which retains duplicates, such as `union all`, may repeat the selected entity within an operand.
+When such a query fetches a collection, Hibernate must number the results of the set operation before fetching the collection.
+If the database cannot number rows, the query is rejected, even without pagination.
+
 [[restricted-collection-fetches]]
 === Restrictions on fetched collections
 

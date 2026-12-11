@@ -67,7 +67,7 @@ public final class CollectionFetchPaginationHelper {
 	/// operand, and that the dialect allows a set operation in a subquery. The join
 	/// fetches of the operands always agree, but for the types of the joins, which
 	/// may only differ for a join which itself fetches a collection.
-	private static boolean canPaginateQueryGroup(@Nonnull SqmQueryGroup<?> queryGroup, @Nonnull Dialect dialect) {
+	public static boolean canPaginateQueryGroup(@Nonnull SqmQueryGroup<?> queryGroup, @Nonnull Dialect dialect) {
 		return dialect.getSetOperationSupport().supports( SetOperationSupport.Capability.UNION_IN_SUBQUERY )
 			&& canPaginateInDerivedTable( queryGroup, queryGroup.getFirstQuerySpec() );
 	}
@@ -76,6 +76,10 @@ public final class CollectionFetchPaginationHelper {
 			@Nonnull SqmQueryGroup<?> queryGroup,
 			@Nonnull SqmQuerySpec<?> firstQuerySpec
 	) {
+		final var firstRoot = firstQuerySpec.getSelectedRoot();
+		if ( firstRoot == null ) {
+			return false;
+		}
 		for ( var queryPart : queryGroup.getQueryParts() ) {
 			if ( queryPart.getOffsetExpression() != null
 					|| queryPart.getFetchExpression() != null
@@ -89,10 +93,11 @@ public final class CollectionFetchPaginationHelper {
 			}
 			else {
 				final var querySpec = queryPart.getFirstQuerySpec();
-				if ( !querySpec.selectsSameRootAs( firstQuerySpec )
+				final var root = querySpec.getSelectedRoot();
+				if ( root == null || !querySpec.selectsSameRootAs( firstQuerySpec )
 						|| !hasSameJoinTypesBelowCollectionFetches(
-								firstQuerySpec.getFromClause().getRoots().get( 0 ),
-								querySpec.getFromClause().getRoots().get( 0 ),
+								firstRoot,
+								root,
 								false
 						) ) {
 					return false;

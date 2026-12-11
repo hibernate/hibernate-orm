@@ -671,23 +671,28 @@ public class SqmQuerySpec<T> extends SqmQueryPart<T>
 	}
 
 	/**
-	 * Does this query select just its root, which is its only root, and the same
-	 * entity as the root of the given query? Then a row of this query and a row
-	 * of the given query are the same row when they hold the same instance.
+	 * Does this query select just one of its roots, and the same entity as the
+	 * selected root of the given query? A set operation which removes duplicates
+	 * then treats rows holding the same instance as the same result.
 	 */
 	public boolean selectsSameRootAs(@Nonnull SqmQuerySpec<?> querySpec) {
-		final var roots = fromClause.getRoots();
+		final var root = getSelectedRoot();
+		final var otherRoot = querySpec.getSelectedRoot();
+		return root != null && otherRoot != null
+			&& root.getEntityName().equals( otherRoot.getEntityName() );
+	}
+
+	/**
+	 * The entity root selected by this query, if it selects just one root.
+	 * Other roots may restrict or repeat the selected root.
+	 */
+	public @Nullable SqmRoot<?> getSelectedRoot() {
 		final var selections = selectedNodes();
-		if ( roots.size() != 1 || selections.size() != 1 ) {
-			return false;
-		}
-		else {
-			final var root = roots.get( 0 );
-			final var otherRoots = querySpec.getFromClause().getRoots();
-			return selections.get( 0 ) == root
-				&& !otherRoots.isEmpty()
-				&& root.getEntityName().equals( otherRoots.get( 0 ).getEntityName() );
-		}
+		return selections.size() == 1
+				&& selections.get( 0 ) instanceof SqmRoot<?> root
+				&& root.getReferencedPathSource() instanceof EntityDomainType<?>
+				&& fromClause.getRoots().contains( root )
+				? root : null;
 	}
 
 	private static boolean selects(@Nonnull SqmSelectableNode<?> node, @Nonnull SqmRoot<?> sqmRoot) {

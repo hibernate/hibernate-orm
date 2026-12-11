@@ -350,7 +350,7 @@ public class CollectionFetchPaginationQueryTransformer {
 						// Only the outer query needs ordering when no rows are being limited.
 						: List.<SortSpecification>of();
 		final var primaryAlias = first.primaryAlias();
-		final var inner = new QuerySpec( false, 1 );
+		var inner = new QuerySpec( false, 1 );
 		inner.getFromClause().addRoot( createDerivedRoot(
 				converter,
 				first.primaryRoot(),
@@ -372,6 +372,24 @@ public class CollectionFetchPaginationQueryTransformer {
 		}
 		inner.setOffsetClauseExpression( queryGroup.getOffsetClauseExpression() );
 		inner.setFetchClauseExpression( queryGroup.getFetchClauseExpression(), queryGroup.getFetchClauseType() );
+		final List<ColumnReference> resultRowIdentifiers;
+		if ( numberQueryRows ) {
+			// Number the results of the set operation, so that UNION ALL keeps
+			// repeated owners without also keeping the rows added by their fetches.
+			final var numbered = numberQueryRows(
+					inner,
+					converter,
+					first.primaryRoot(),
+					primaryAlias,
+					first.primaryTableExpression(),
+					columnNames
+			);
+			inner = numbered.querySpec();
+			resultRowIdentifiers = List.of( numbered.rowIdentifier() );
+		}
+		else {
+			resultRowIdentifiers = emptyList();
+		}
 		return outerQuerySpec(
 				queryGroup.isRoot(),
 				first,
@@ -379,7 +397,7 @@ public class CollectionFetchPaginationQueryTransformer {
 				originalSelections.get( 0 ),
 				columnNames,
 				originalSortSpecifications,
-				emptyList(),
+				resultRowIdentifiers,
 				converter
 		);
 	}

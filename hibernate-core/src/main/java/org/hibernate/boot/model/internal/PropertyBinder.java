@@ -78,6 +78,8 @@ import java.util.List;
 import java.util.Map;
 
 import static jakarta.persistence.FetchType.LAZY;
+import static org.hibernate.boot.model.internal.DuplicateAttributeWarnings.duplicateCollected;
+import static org.hibernate.boot.model.internal.DuplicateAttributeWarnings.duplicateOfSuperEntityAttribute;
 import static org.hibernate.boot.model.internal.AnyBinder.bindAny;
 import static org.hibernate.boot.model.internal.BasicValueBinder.Kind.ATTRIBUTE;
 import static org.hibernate.boot.model.internal.BinderHelper.getMappedSuperclassOrNull;
@@ -746,6 +748,7 @@ public class PropertyBinder {
 		for ( var propertyData : inFlightPropertyDataList ) {
 			if ( propertyData.getPropertyName().equals( property.resolveAttributeName() ) ) {
 				checkIdProperty( property, propertyData, context.getBootstrapContext().getModelsContext() );
+				duplicateCollected( propertyData.getAttributeMember(), property );
 				// EARLY EXIT!!!
 				return idPropertyCounter;
 			}
@@ -834,7 +837,10 @@ public class PropertyBinder {
 			Map<ClassDetails, InheritanceState> inheritanceStatePerClass)
 					throws MappingException {
 
-		if ( !alreadyProcessedBySuper( propertyHolder, inferredData, entityBinder ) ) {
+		if ( alreadyProcessedBySuper( propertyHolder, inferredData, entityBinder ) ) {
+			duplicateOfSuperEntityAttribute( inferredData.getAttributeMember(), inheritanceStatePerClass );
+		}
+		else {
 			// inSecondPass can only be used to apply right away the second pass of a composite-element
 			// Because it's a value type, there is no bidirectional association, hence second pass
 			// ordering does not matter

@@ -72,7 +72,9 @@ public class TimeUtcAsJdbcTimeJdbcType implements JdbcType {
 		return (appender, value, dialect, options) ->
 				dialect.getLiteralSupport().appendDateTimeLiteral(
 						appender,
-						javaType.unwrap( value, OffsetTime.class, options ).withOffsetSameInstant( ZoneOffset.UTC ),
+						javaType.unwrap( value, OffsetTime.class, options )
+								.withOffsetSameInstant( ZoneOffset.UTC )
+								.toLocalTime(),
 						TemporalType.TIME,
 						TimeZone.getTimeZone( ZoneOffset.UTC )
 				);

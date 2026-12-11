@@ -11,6 +11,7 @@ import java.time.ZoneOffset;
 import java.util.Calendar;
 import java.util.TimeZone;
 
+import org.hibernate.dialect.OracleDialect;
 import org.hibernate.type.SqlTypes;
 import org.hibernate.type.descriptor.ValueBinder;
 import org.hibernate.type.descriptor.ValueExtractor;
@@ -67,13 +68,16 @@ public class TimestampUtcAsJdbcTimestampJdbcType implements JdbcType {
 
 	@Override
 	public <T> JdbcLiteralFormatter<T> getJdbcLiteralFormatter(JavaType<T> javaType) {
-		return (appender, value, dialect, options) ->
-				dialect.getLiteralSupport().appendDateTimeLiteral(
-						appender,
-						javaType.unwrap( value, Instant.class, options ).atOffset( ZoneOffset.UTC ),
-						TemporalType.TIMESTAMP,
-						TimeZone.getTimeZone( ZoneOffset.UTC )
-				);
+		return (appender, value, dialect, options) -> {
+			final var utc = javaType.unwrap( value, Instant.class, options ).atOffset( ZoneOffset.UTC );
+			// An offset makes Oracle compare a plain TIMESTAMP in the session time zone.
+			dialect.getLiteralSupport().appendDateTimeLiteral(
+					appender,
+					dialect instanceof OracleDialect ? utc.toLocalDateTime() : utc,
+					TemporalType.TIMESTAMP,
+					TimeZone.getTimeZone( ZoneOffset.UTC )
+			);
+		};
 	}
 
 	@Override

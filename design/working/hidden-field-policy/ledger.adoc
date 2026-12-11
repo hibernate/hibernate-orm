@@ -338,7 +338,27 @@ it relies on, read on `wip/9.0` at `9587bbe69c2` and not executed:
 * `hibernate-processor` (`AnnotationMetaEntity`) collects members per class;
   its handling of same-name members across a hierarchy was not inventoried.
 
-Remaining: Steve's review and approval of the specification, including its
-four open items; a Jira issue for the embeddable nonmanaged-superclass
-regression. No implementation of the 9.0 rejection has been performed or is
+On 2026-12-11 filed https://hibernate.atlassian.net/browse/HHH-21422[HHH-21422]
+for the embeddable nonmanaged-superclass regression. Also read
+`AnnotationMetaEntity` (`addPersistentMembers`, `isPersistent`,
+`addConcreteGenericInheritedMembers`): the processor generates per declaring
+class with no cross-hierarchy name check, so a redeclared field and an
+overriding accessor each produce a hiding metamodel field today. A search of
+main sources found `@EnhancementInfo` read only by `EnhancerImpl`, so nothing
+checks the enhancement version when an enhanced class is merely loaded at
+runtime.
+
+Decisions by Steve on 2026-12-11, applied to the specification: a getter-only
+or setter-only override is one attribute (proposal question 6); enhancement
+helper names use the declaring class's name without its package; the
+processor warns only and its output for genuine overrides is unchanged. Filed
+https://hibernate.atlassian.net/browse/HHH-21423[HHH-21423] for a runtime
+check of the `@EnhancementInfo` version, at his request, as a separate issue.
+
+Steve also accepted, on 2026-12-11, that the enhancer fails when two
+same-named classes on one inheritance path would produce colliding helper
+names, with no processor warning for that case.
+
+Remaining: Steve's explicit approval of the specification. It has no open
+items. No implementation of the 9.0 rejection has been performed or is
 authorized.

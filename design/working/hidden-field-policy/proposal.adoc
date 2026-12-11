@@ -6,7 +6,7 @@
 Date:: 2026-12-10
 Issue:: https://hibernate.atlassian.net/browse/HHH-21416[HHH-21416]
 Status:: Direction accepted; working specification drafted in `specification.adoc`, not yet approved.
-Direction approval:: Accepted by Steve on 2026-12-11, as recorded under <<direction-decisions>>. One point remains open there.
+Direction approval:: Accepted by Steve on 2026-12-11, as recorded under <<direction-decisions>>. No question remains open.
 Specification approval:: Not approved. See `specification.adoc`.
 Implementation approval:: Not requested. This proposal does not authorize implementation.
 Related issues:: HHH-15874, HHH-18047, HHH-20979; prior behavior HHH-15505; linked duplicates HHH-16735, HHH-17365.
@@ -245,10 +245,9 @@ A covariant or generic-specializing accessor (`T getId()` overridden by
 `Long getId()`) is a genuine override; the compiler's bridge method is
 evidence of that override, not a second declaration.
 
-Open point: a subtype which overrides only the getter and inherits the setter.
-The proposed reading is that this is still one attribute, because the subtype
-declares no accessor which fails to override. Confirm in the acceptance
-questions.
+A subtype which overrides only the getter and inherits the setter still has
+one attribute, because the subtype declares no accessor which fails to
+override. Steve accepted this reading on 2026-12-11.
 
 [[embeddable-inheritance]]
 === Embeddable inheritance
@@ -810,7 +809,8 @@ summarized for him that day. Recorded against the questions below:
 |Follows from the accepted rule. Not discussed separately.
 
 |6
-|*Open.* The getter-only override reading was not put to Steve.
+|Accepted on 2026-12-11. A subtype which overrides only the getter, or only
+ the setter, of a persistent property still has one attribute.
 
 |7, 8
 |Accepted. Embeddables are included, and sibling embeddable subclasses
@@ -844,7 +844,7 @@ implementation.
 == Questions for direction acceptance
 
 The questions below are retained as the numbered reference for
-<<direction-decisions>>. Only question 6 remains open.
+<<direction-decisions>>. All are decided.
 
 . Accept bootstrap rejection of distinct same-name persistent attributes,
   including mapped-superclass fields, identifiers, and versions, rather than
@@ -883,6 +883,6 @@ Next, develop a working specification defining the
 validation point, diagnostic content, annotation/XML cases, property override
 recognition, the rejected annotation set, the enhancement helper scheme and
 old-artifact detection, embeddable validation, `hibernate-processor` behavior,
-migration behavior, and the verification matrix. Resolve question 6 before
-finalizing that contract. Implementation must wait for explicit specification
+migration behavior, and the verification matrix. That is now drafted in
+`specification.adoc`. Implementation must wait for explicit specification
 approval.

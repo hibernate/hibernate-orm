@@ -10,7 +10,7 @@ Target:: 9.0 (`wip/9.0`). Branch `hidden-field-policy-90`.
 Direction approval:: Accepted by Steve on 2026-12-11; see `proposal.adoc`, "Direction decisions".
 Specification approval:: Not approved. Awaiting Steve's review.
 Implementation approval:: None. Nothing in this document is implemented.
-Open items:: See <<open-items>>. Item 1 is proposal question 6, which the proposal asks to be resolved before this contract is final.
+Open items:: None; see <<open-items>> for the resolved ones.
 Related:: `proposal.adoc` (rationale, alternatives, code survey), `ledger.adoc` (evidence and revisions), https://github.com/hibernate/hibernate-orm/pull/14369[#14369] (the 8.x warning on `main`).
 
 == Scope
@@ -164,8 +164,8 @@ compiler-generated bridge method is not a separate declaration.
 The test is applied to the getter. A property is one attribute when the
 subtype declares no accessor for that property which fails the test. A
 subtype which overrides only the getter and inherits the setter, or only the
-setter, therefore still has one attribute. This paragraph is <<open-items>>
-item 1 and is not yet confirmed.
+setter, therefore still has one attribute. Steve accepted this reading on
+2026-12-11 (proposal question 6).
 
 [[override-annotations]]
 === Annotations on an overriding accessor
@@ -284,10 +284,20 @@ R8 when the nonpersistent field is still instrumented). Required behavior:
   declaration which the original bytecode referenced, whatever fields a
   subclass or superclass declares.
 . To that end the generated reader and writer helpers are identified by
-  declaring class, field name, and descriptor. The helper name incorporates
-  an injective encoding of the declaring class's binary name in addition to
-  the field name. The `$$_hibernate_read_` and `$$_hibernate_write_` prefixes
-  in `EnhancerConstants` are retained.
+  declaring class, field name, and descriptor. The helper name is the
+  existing prefix, the declaring class's name without its package, a `$`,
+  and the field name: for example `$$_hibernate_read_Parent$name`. A nested
+  class contributes its binary name without the package (`Outer$Inner`). The
+  package is deliberately left out, to keep method names short. The
+  `$$_hibernate_read_` and `$$_hibernate_write_` prefixes in
+  `EnhancerConstants` are retained, and the name is produced by one method
+  there so that integrations do not compose it themselves.
+. The unqualified name can collide only when two classes on one inheritance
+  path share a simple name and each declares an instrumented field with the
+  same name and descriptor. The enhancer detects that case and fails
+  enhancement of the subclass with an `EnhancementException` naming both
+  classes; it never lets one helper override the other. `hibernate-processor`
+  does not report this case.
 . The helper which a subclass generates to delegate to an inherited
   mapped-superclass field keeps the name derived from the *ancestor's*
   declaration, so it still overrides only that declaration's helper.
@@ -295,12 +305,13 @@ R8 when the nonpersistent field is still instrumented). Required behavior:
 . This is a binary-incompatible change to enhanced classes, accepted for 9.0.
   Code outside Hibernate which composes helper names as prefix plus field
   name no longer finds them; this is noted in the migration guide.
-. No new mechanism for detecting older enhanced classes is added. The
-  enhancer already refuses a class whose `@EnhancementInfo` version differs
-  from the running version (`VersionMismatchException`). Whether a class
-  enhanced by an older version is also refused when merely loaded at runtime
-  is to be confirmed during implementation; if it is not, that is existing
-  behavior and is recorded, not changed here.
+. No mechanism for detecting older enhanced classes is added by this work.
+  The enhancer already refuses a class whose `@EnhancementInfo` version
+  differs from the running version (`VersionMismatchException`), but nothing
+  checks that version when an enhanced class is merely loaded at runtime.
+  Adding that check is https://hibernate.atlassian.net/browse/HHH-21423[HHH-21423],
+  a separate issue. Until it exists, a class enhanced by an earlier version
+  fails at runtime with a linkage error when a renamed helper is called.
 
 `ClientEnhancementTests.resolvesShadowedFieldsByDescriptor()` stays as an
 enhancer-level test. Its `ShadowBook` model is made a valid mapping by making
@@ -308,21 +319,29 @@ the hiding field nonpersistent, or is documented as bytecode-only.
 
 === Static metamodel generator
 
-`hibernate-processor` must not generate a metamodel which contradicts the
-runtime:
+`hibernate-processor` decides persistence from the resolved access type,
+explicit `@Access`, `@Transient`, and modifiers. It may not have seen mapping
+XML, and it resolves the access type of a mapped superclass or embeddable
+from whichever type used it last. It can therefore be wrong, and it is never
+the authority: only the runtime rejects.
 
-. For R5 and R6 it generates the attribute once, on the metamodel class of
-  the type which first declares it, and nothing for the overriding subtype.
-. For a rejected shape which it can determine from the classes being
-  processed (R1 to R4 and R10), it reports a compilation error on the subtype
-  member, with the same content as <<diagnostics>>.
-. Where it cannot determine the shape, for example when access type depends
-  on XML it does not see, it reports nothing and the runtime decides.
+. For a rejected shape which the processor identifies from its own view of
+  the hierarchy (R1 to R4), it reports a compiler *warning* on the subtype
+  member, with the content required by <<diagnostics>> and a statement that
+  Hibernate will reject the mapping at bootstrap. It never reports an error
+  for these shapes and never fails the build because of them.
+. Generated output is unchanged. In particular an overriding accessor (R5,
+  R6) continues to produce a same-name field in the subtype's metamodel class
+  which hides the supertype's, as it does today and as the processor does
+  deliberately for generic specialization.
+. A genuine override is never warned about. The override test is that of
+  <<override-test>>.
 
-The processor's current handling of these shapes has not been inventoried.
-That inventory is the first implementation task for this section, and any
-difference from the three points above which it reveals is brought back as a
-specification amendment.
+Current behavior, read from `AnnotationMetaEntity` on `wip/9.0` and not
+executed: each metamodel class is generated from the members its own class
+declares, and nothing compares names across the hierarchy. Point 1 is the
+only change. Steve accepted warning-only and no change for genuine overrides
+on 2026-12-11.
 
 == Compatibility and migration
 
@@ -346,7 +365,8 @@ The migration guide for 9.0 gains an entry covering:
   superclass; data-class subtypes of an entity root have no field-access
   form;
 * the change to enhancement helper names, and that all classes must be
-  re-enhanced with 9.0.
+  re-enhanced with 9.0;
+* that `hibernate-processor` warns about, but does not reject, these mappings.
 
 No change is made to `main` or older lines by this specification.
 
@@ -356,8 +376,8 @@ No change is made to `main` or older lines by this specification.
 On `wip/9.0` an embeddable currently collects the members of a nonmanaged
 superclass as persistent (confirmed by execution; see `proposal.adoc`). While
 that defect exists, R8 cannot hold for embeddables: a field hidden in a plain
-superclass would be reported as a duplicate. That defect has no Jira issue
-yet. It is fixed independently, and must be fixed before, or together with,
+superclass would be reported as a duplicate. That defect is
+https://hibernate.atlassian.net/browse/HHH-21422[HHH-21422]. It is fixed independently, and must be fixed before, or together with,
 the embeddable part of this work. The validation specified here must not be
 written to compensate for it.
 
@@ -422,7 +442,8 @@ models, annotated `@Jira` with HHH-21416:
  superclass. A client class accessing a public field of each declaration.
 
 |Processor
-|Generated metamodel for R5 and R6; compilation error for R1 and R2.
+|Compiler warning, and a successful compilation, for R1 and R2. No warning
+ and unchanged generated metamodel for R5 and R6.
 |===
 
 Execution, all on H2, since the behavior is independent of the database:
@@ -456,17 +477,18 @@ authorizes the runs listed here.
 [[open-items]]
 == Open items
 
-. *Getter-only override (proposal question 6).* This document assumes that a
-  subtype overriding only one accessor of a persistent property still has one
-  attribute. Needs Steve's decision.
-. *Helper name encoding.* The contract is fixed above (declaring class, name,
-  descriptor); the exact encoding of the declaring class into the method name
-  is left as an implementation choice unless Steve wants it specified.
-. *Processor severity.* A compilation error is specified for determinable
-  duplicates. A warning is the alternative if failing the build from the
-  annotation processor is considered too strong.
-. *Regression issue.* The embeddable nonmanaged-superclass regression under
-  <<dependencies>> needs a Jira issue before the embeddable part can proceed.
+None.
+
+Resolved on 2026-12-11:
+
+* Simple-name collision in helper names: the enhancer fails, as specified
+  under bytecode enhancement. `hibernate-processor` does not warn about this
+  case. Accepted.
+
+* Getter-only override (proposal question 6): one attribute. Accepted.
+* Processor: warning only; no change for genuine overrides. Accepted.
+* Regression issue: filed as HHH-21422.
+* Runtime check of the enhancement version: filed separately as HHH-21423.
 
 == Approval record
 

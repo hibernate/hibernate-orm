@@ -811,6 +811,44 @@ public class UnionCollectionFetchPaginationTest {
 				.hasMessageContaining( "Fetch join is a right outer join" ) );
 	}
 
+	@ParameterizedTest
+	@ValueSource(strings = {
+			"select a from Author a union all select a from Author a right join fetch a.books",
+			"select a from Author a union all select a from Author a"
+					+ " union all select a from Author a right join fetch a.books",
+			"select a from Author a intersect select a from Author a right join fetch a.books"
+	})
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21421")
+	void preservesLaterOperandError(String hql, SessionFactoryScope scope) {
+		scope.inSession( session -> assertThatThrownBy( () -> session.createSelectionQuery( hql, Author.class ) )
+				.isInstanceOf( SemanticException.class )
+				.hasMessageContaining( "Fetch join is a right outer join" ) );
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {
+			"select a.id from Author a union all (select a.id from Author a where a.id = 3 limit 1)",
+			"(select a.id from Author a where a.id = 3 limit 1) union all select a.id from Author a"
+	})
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21421")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsOffsetInSubquery.class)
+	void limitWithoutOrderByInOperand(String hql, SessionFactoryScope scope) {
+		scope.inSession( session -> assertEquals(
+				List.of( 1, 2, 3, 3, 4, 5 ),
+				session.createSelectionQuery( hql, Integer.class ).getResultList().stream().sorted().toList()
+		) );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21421")
+	void limitWithoutOrderByInOperandOfSubquery(SessionFactoryScope scope) {
+		final var hql = "select a from Author a where a.id in"
+				+ " (select a.id from Author a union all (select a.id from Author a limit 1))";
+		scope.inSession( session -> assertThatThrownBy( () -> session.createSelectionQuery( hql, Author.class ) )
+				.isInstanceOf( SemanticException.class )
+				.hasMessageContaining( "requires an 'order by' clause when used in a subquery" ) );
+	}
+
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-20178")
 	void unionAllSelectingOwnerWithItsState(SessionFactoryScope scope) {

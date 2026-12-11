@@ -2,7 +2,7 @@
 
 Details for releasing ORM manually from developers machine.
 
-The release can alternatively be performed via a Jenkins job - see <<./jenkins-release-process.adoc>> for details
+For normal releases use the publishing workflow described in link:../MAINTAINERS.md[MAINTAINERS.md].
 
 
 == Resources

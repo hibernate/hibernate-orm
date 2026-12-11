@@ -1,6 +1,7 @@
 package org.hibernate.query.sqm.sql.internal;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
@@ -9,6 +10,7 @@ import java.util.Set;
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 import org.hibernate.action.queue.spi.decompose.collection.CollectionMutationTarget;
+import org.hibernate.metamodel.mapping.EntityValuedModelPart;
 import org.hibernate.metamodel.mapping.ModelPart;
 import org.hibernate.metamodel.mapping.PluralAttributeMapping;
 import org.hibernate.metamodel.mapping.internal.ManyToManyCollectionPart;
@@ -81,24 +83,27 @@ public class ResultRowIdentifierQueryTransformer implements QueryTransformer {
 			@Nonnull List<SqmFrom<?, ?>> elementsOfRows,
 			@Nonnull FromClauseAccess fromClauseAccess,
 			@Nonnull MappingMetamodelImplementor metamodel) {
-		final List<RowElement> elements = new ArrayList<>( elementsOfRows.size() );
+		return create( elementsOfRows, List.of(), fromClauseAccess, metamodel );
+	}
+
+	/// A transformer which identifies the rows made up of the given elements of
+	/// the from clause, and of the given implicit joins of collections, which are
+	/// joins of the rows of the query, but not elements of its from clause, or
+	/// `null` if the rows can't be identified.
+	public static @Nullable ResultRowIdentifierQueryTransformer create(
+			@Nonnull List<SqmFrom<?, ?>> elementsOfRows,
+			@Nonnull Collection<PluralTableGroup> implicitJoins,
+			@Nonnull FromClauseAccess fromClauseAccess,
+			@Nonnull MappingMetamodelImplementor metamodel) {
+		final List<RowElement> elements = new ArrayList<>( elementsOfRows.size() + implicitJoins.size() );
 		String unidentifiedRowsReason = null;
 		for ( var element : elementsOfRows ) {
 			final var tableGroup = fromClauseAccess.findTableGroup( element.getNavigablePath() );
 			if ( tableGroup instanceof PluralTableGroup pluralTableGroup
 					&& !pluralTableGroup.getModelPart().getCollectionDescriptor().isOneToMany() ) {
-				// each row of the collection table is a row of the join
-				final var collection = pluralTableGroup.getModelPart();
-				final var key = collectionRowKey( collection );
-				if ( key != null ) {
-					elements.add( new RowElement( tableGroup, key ) );
-				}
-				else if ( unidentifiedRowsReason == null ) {
-					unidentifiedRowsReason =
-							isBag( collection.getCollectionDescriptor().getCollectionSemantics()
-									.getCollectionClassification() )
-									? "joins a collection which may hold an element more than once"
-									: "joins a collection whose index or element cannot be compared";
+				final String reason = addCollectionRow( pluralTableGroup, elements );
+				if ( unidentifiedRowsReason == null ) {
+					unidentifiedRowsReason = reason;
 				}
 			}
 			else {
@@ -117,7 +122,49 @@ public class ResultRowIdentifierQueryTransformer implements QueryTransformer {
 				elements.add( new RowElement( tableGroup, entity.getIdentifierMapping() ) );
 			}
 		}
+		for ( var implicitJoin : implicitJoins ) {
+			final var collection = implicitJoin.getModelPart();
+			if ( !collection.getCollectionDescriptor().isOneToMany() ) {
+				final String reason = addCollectionRow( implicitJoin, elements );
+				if ( unidentifiedRowsReason == null ) {
+					unidentifiedRowsReason = reason;
+				}
+			}
+			else if ( collection.getElementDescriptor() instanceof EntityValuedModelPart element ) {
+				// each element of the association is a row of the join
+				elements.add( new RowElement(
+						implicitJoin,
+						element.getEntityMappingType().getIdentifierMapping()
+				) );
+			}
+			else {
+				return null;
+			}
+		}
 		return new ResultRowIdentifierQueryTransformer( elements, unidentifiedRowsReason );
+	}
+
+	/// Add the row of the collection table of the given join of a collection to
+	/// the given elements of the rows of the query, since each row of the table
+	/// is a row of the join.
+	///
+	/// @return why nothing identifies a row of the collection table, or `null`
+	///         if the row was added
+	private static @Nullable String addCollectionRow(
+			@Nonnull PluralTableGroup tableGroup,
+			@Nonnull List<RowElement> elements) {
+		final var collection = tableGroup.getModelPart();
+		final var key = collectionRowKey( collection );
+		if ( key != null ) {
+			elements.add( new RowElement( tableGroup, key ) );
+			return null;
+		}
+		else {
+			return isBag( collection.getCollectionDescriptor().getCollectionSemantics()
+					.getCollectionClassification() )
+					? "joins a collection which may hold an element more than once"
+					: "joins a collection whose index or element cannot be compared";
+		}
 	}
 
 	/// The part of the given collection, which has a collection table, whose

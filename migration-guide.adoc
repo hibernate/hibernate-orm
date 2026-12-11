@@ -208,6 +208,10 @@ Duplicate instances were also removed from the results of a query which fetched 
 Only the rows which a fetched collection adds to a row of the query are still merged into one result.
 Use `select distinct` to remove duplicate instances.
 
+An implicit join of a collection, for example `element(c.legs)` in the `where` clause, is also a join of the rows of the query.
+When an entity graph or fetch profile fetches the same collection, the collection is now fetched by a join of its own, with every one of its elements, and the query returns an entity once for each row of the implicit join.
+Previously, the fetch and the implicit join shared one join, and so a restriction on the implicit join left the fetched collection incomplete.
+
 [[timezone-storage-property-access]]
 === Timezone column storage with property access
 

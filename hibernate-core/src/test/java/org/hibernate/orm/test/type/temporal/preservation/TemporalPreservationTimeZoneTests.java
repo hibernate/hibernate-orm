@@ -16,6 +16,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.TimeZone;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
+
+import jakarta.persistence.Table;
 
 import org.hibernate.Session;
 import org.hibernate.TemporalPreservationException;
@@ -47,6 +50,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.hibernate.resource.jdbc.spi.PhysicalConnectionHandlingMode.DELAYED_ACQUISITION_AND_HOLD;
 
 /// Verifies against a live database that what temporal preservation stores
 /// and reads does not depend on any time zone in the environment.
@@ -189,9 +193,12 @@ class TemporalPreservationTimeZoneTests {
 			SessionFactoryImplementor factory,
 			String sessionJdbcZone,
 			String databaseSessionZone,
-			java.util.function.Consumer<Session> action) {
+			Consumer<Session> action) {
 		final Dialect dialect = factory.getJdbcServices().getDialect();
-		final var sessionBuilder = factory.withOptions();
+		// The session time zone belongs to the physical connection. Keep it
+		// for both the checks and the reset, even with aggressive release.
+		final var sessionBuilder = factory.withOptions()
+				.connectionHandlingMode( DELAYED_ACQUISITION_AND_HOLD );
 		if ( sessionJdbcZone != null ) {
 			sessionBuilder.jdbcTimeZone( TimeZone.getTimeZone( sessionJdbcZone ) );
 		}
@@ -240,7 +247,7 @@ class TemporalPreservationTimeZoneTests {
 
 	private void checkSample(Session session, Dialect dialect, Object value, String literal, String combination) {
 		final Class<?> entityClass = entityClassFor( value );
-		final String table = entityClass.getAnnotation( jakarta.persistence.Table.class ).name();
+		final String table = entityClass.getAnnotation( Table.class ).name();
 		final String entityName = entityClass.getSimpleName();
 		final int id = ids.incrementAndGet();
 		final String description = value + " with " + combination;
@@ -431,7 +438,7 @@ class TemporalPreservationTimeZoneTests {
 		}
 	}
 
-	private static void inFactory(String jdbcZone, java.util.function.Consumer<SessionFactoryImplementor> action) {
+	private static void inFactory(String jdbcZone, Consumer<SessionFactoryImplementor> action) {
 		final var registryBuilder = ServiceRegistryUtil.serviceRegistryBuilder();
 		registryBuilder.applySetting( "hibernate.hbm2ddl.auto", "create-drop" );
 		registryBuilder.applySetting( MappingSettings.TEMPORAL_PRESERVATION, true );

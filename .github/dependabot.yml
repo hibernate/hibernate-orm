@@ -5,6 +5,11 @@ registries:
     url: https://plugins.gradle.org/m2
     username: dummy # Required by dependabot
     password: dummy # Required by dependabot
+  ibm-icr:
+    type: docker-registry
+    url: https://icr.io
+    username: dummy # Required by dependabot
+    password: dummy # Required by dependabot
 updates:
   - package-ecosystem: github-actions
     directory: "/"
@@ -163,6 +168,8 @@ updates:
         versions: ["3.0.1"]
   # Monitor docker images in compose files for database version updates
   - package-ecosystem: docker-compose
+    registries:
+      - ibm-icr
     directories:
       - "/docker-compose/latest/cockroachdb"
       - "/docker-compose/latest/cubrid"

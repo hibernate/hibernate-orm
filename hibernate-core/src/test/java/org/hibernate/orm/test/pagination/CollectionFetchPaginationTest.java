@@ -21,6 +21,7 @@ import org.hibernate.cfg.QuerySettings;
 import org.hibernate.graph.GraphSemantic;
 import org.hibernate.jpa.HibernateHints;
 import org.hibernate.jpa.SpecHints;
+import org.hibernate.query.SelectionQuery;
 import org.hibernate.query.SortDirection;
 
 import org.hibernate.testing.jdbc.CollectingStatementObserver;
@@ -40,6 +41,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -891,6 +893,139 @@ public class CollectionFetchPaginationTest {
 			assertEquals( 1, sql.getSqlQueries().size() );
 			assertTrue( sql.getSqlQueries().get( 0 ).toLowerCase().contains( "from (select" ) );
 		} );
+	}
+
+	/**
+	 * A row of a query whose from clause begins with a subquery, or with a CTE,
+	 * is only identified by its number. The derived table which numbers the rows
+	 * holds the query without its fetched collections, and so it also applies
+	 * the limit, to the rows of the query, and not to the rows which the fetch
+	 * adds. Here the query has a row for each author, with the book of the
+	 * author, and all the authors of the book.
+	 */
+	@ParameterizedTest
+	@ValueSource(strings = {
+			"select s.authorId, b from (select a.id as authorId, a.book.isbn as isbn from Author a) s"
+					+ " join Book b on b.isbn = s.isbn left join fetch b.authors order by s.authorId",
+			"with ids as (select a.id as authorId, a.book.isbn as isbn from Author a)"
+					+ " select s.authorId, b from ids s join Book b on b.isbn = s.isbn"
+					+ " left join fetch b.authors order by s.authorId"
+	})
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21410")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsRowNumbering.class)
+	void fetchJoinAfterSubqueryOrCteWithFirstAndMaxResults(String hql, SessionFactoryScope scope) {
+		final var sql = scope.getCollectingStatementObserver();
+		scope.inTransaction( s -> {
+			sql.clear();
+
+			final var rows = s.createSelectionQuery( hql, Object[].class )
+					.setFirstResult( 2 )
+					.setMaxResults( 3 )
+					.list();
+
+			assertAuthorRows( rows );
+			assertEquals( 1, sql.getSqlQueries().size() );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21410")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsRowNumbering.class)
+	void fetchJoinAfterSubqueryWithLimitClause(SessionFactoryScope scope) {
+		scope.inTransaction( s -> assertAuthorRows(
+				s.createSelectionQuery( AUTHOR_ROWS + " offset 2 rows fetch first 3 rows only", Object[].class )
+						.list()
+		) );
+	}
+
+	/**
+	 * A stream or a scroll applies a limit which the query does not as it reads
+	 * the results, without complaint, so check that the limit changes the query.
+	 */
+	@ParameterizedTest
+	@ValueSource(booleans = { false, true })
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21410")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsRowNumbering.class)
+	void fetchJoinAfterSubqueryWithFirstAndMaxResultsAsStreamOrScroll(boolean scroll, SessionFactoryScope scope) {
+		final var sql = scope.getCollectingStatementObserver();
+		scope.inTransaction( s -> {
+			final var query = s.createSelectionQuery( AUTHOR_ROWS, Object[].class );
+			sql.clear();
+			assertEquals( 15, readAuthorRows( query, scroll ).size() );
+			assertEquals( 1, sql.getSqlQueries().size() );
+			final String unlimited = sql.getSqlQueries().get( 0 );
+
+			s.clear();
+			sql.clear();
+			assertAuthorRows( readAuthorRows( query.setFirstResult( 2 ).setMaxResults( 3 ), scroll ) );
+			assertEquals( 1, sql.getSqlQueries().size() );
+			assertNotEquals( unlimited, sql.getSqlQueries().get( 0 ) );
+		} );
+	}
+
+	private static List<Object[]> readAuthorRows(SelectionQuery<Object[]> query, boolean scroll) {
+		if ( scroll ) {
+			final List<Object[]> rows = new ArrayList<>();
+			try ( var results = query.scroll( ScrollMode.FORWARD_ONLY ) ) {
+				while ( results.next() ) {
+					rows.add( results.get() );
+				}
+			}
+			return rows;
+		}
+		else {
+			try ( var stream = query.getResultStream() ) {
+				return stream.toList();
+			}
+		}
+	}
+
+	/**
+	 * The collection is fetched by an entity graph, and not by a fetch join.
+	 */
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21410")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsRowNumbering.class)
+	void entityGraphAfterSubqueryWithFirstAndMaxResults(SessionFactoryScope scope) {
+		final var sql = scope.getCollectingStatementObserver();
+		scope.inTransaction( s -> {
+			sql.clear();
+
+			final var graph = s.createEntityGraph( Book.class );
+			graph.addAttributeNode( "authors" );
+
+			final var books = s.createSelectionQuery(
+					"select b from (select a.id as authorId, a.book.isbn as isbn from Author a) s"
+							+ " join Book b on b.isbn = s.isbn order by s.authorId",
+					Book.class
+			).setEntityGraph( graph, GraphSemantic.FETCH )
+					.setFirstResult( 2 )
+					.setMaxResults( 3 )
+					.list();
+
+			assertEquals( List.of( "isbn-0", "isbn-1", "isbn-1" ), books.stream().map( Book::getIsbn ).toList() );
+			for ( var book : books ) {
+				assertTrue( Hibernate.isInitialized( book.getAuthors() ) );
+				assertEquals( 3, book.getAuthors().size() );
+			}
+			assertEquals( 1, sql.getSqlQueries().size() );
+		} );
+	}
+
+	private static final String AUTHOR_ROWS =
+			"select s.authorId, b from (select a.id as authorId, a.book.isbn as isbn from Author a) s"
+					+ " join Book b on b.isbn = s.isbn left join fetch b.authors order by s.authorId";
+
+	/// The third, fourth, and fifth of the rows of a query with a row for each author
+	private static void assertAuthorRows(List<Object[]> rows) {
+		assertEquals( List.of( 2L, 10L, 11L ), rows.stream().map( row -> row[0] ).toList() );
+		assertEquals(
+				List.of( "isbn-0", "isbn-1", "isbn-1" ),
+				rows.stream().map( row -> ( (Book) row[1] ).getIsbn() ).toList()
+		);
+		for ( var row : rows ) {
+			assertEquals( 3, ( (Book) row[1] ).getAuthors().size() );
+		}
 	}
 
 	@Entity(name = "Book")

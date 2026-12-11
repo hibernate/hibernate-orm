@@ -18,6 +18,7 @@ import org.hibernate.metamodel.CollectionClassification;
 import org.hibernate.metamodel.mapping.ColumnValueTransformer;
 import org.hibernate.metamodel.mapping.EntityMappingType;
 import org.hibernate.query.SortDirection;
+import org.hibernate.spi.NavigablePath;
 import org.hibernate.query.sqm.mutation.internal.SqmInsertStrategyHelper;
 import org.hibernate.query.sqm.sql.spi.SqmToSqlAstConverter;
 import org.hibernate.sql.ast.spi.AbstractSqlAstWalker;
@@ -120,6 +121,11 @@ import static org.hibernate.sql.ast.spi.query.from.SqlAstJoinType.*;
  * When the database can't number the rows of a query, the derived table holds
  * the identifiers of the elements which make up each row in place of the row
  * number, and they identify the row instead.
+ * <p>
+ * The from clause need not begin with an entity. When it begins with a subquery,
+ * a CTE, or a set-returning function, and a collection of an entity joined to it
+ * is fetched, the derived table takes its alias, and the rows of the query are
+ * numbered, since it has no identifier.
  *
  * @author Gavin King
  */
@@ -558,13 +564,15 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 	/**
 	 * A query whose root entity can be isolated in a derived table, together
 	 * with what must move out of that derived table, and what it must expose.
+	 * The primary root has no entity, and no table expression, when it is a
+	 * subquery, a CTE, or a set-returning function.
 	 */
 	private record Operand(
 			@Nonnull QuerySpec querySpec,
 			@Nonnull TableGroup primaryRoot,
-			@Nonnull EntityMappingType primaryEntity,
+			@Nullable EntityMappingType primaryEntity,
 			@Nonnull String primaryAlias,
-			@Nonnull String primaryTableExpression,
+			@Nullable String primaryTableExpression,
 			@Nonnull List<MovedJoin> movedJoins,
 			@Nonnull Set<String> outerAliases,
 			@Nonnull Map<Expression, ColumnReference> projectedExpressions,
@@ -599,46 +607,71 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 		if ( primaryRoot instanceof AbstractTableGroup
 				&& primaryRoot.getModelPart() instanceof EntityMappingType primaryEntity
 				&& primaryRoot.getPrimaryTableReference() instanceof NamedTableReference primaryTableReference ) {
-			final String primaryAlias = primaryTableReference.getIdentificationVariable();
-			final var movedJoins = collectMovedJoins( primaryRoot );
-			// The collections fetched for the other roots are also joined outside
-			// the derived table, so that they don't multiply the rows it limits
-			for ( var root : roots ) {
-				if ( root != primaryRoot ) {
-					collectMovedPluralFetches( root, movedJoins );
-				}
-			}
-			// Aliases that will still be directly reachable from the outer query after
-			// the plural fetch joins are moved there. Anything else referenced by the
-			// outer query has to be projected through the derived table first.
-			final var outerAliases = collectOuterAliases( primaryAlias, movedJoins );
-			final var projectedExpressions = collectProjectedExpressions( querySpec, outerAliases, primaryAlias );
-			final var absorption = collectAbsorption(
+			return operand(
 					querySpec,
-					roots,
-					movedJoins,
-					outerAliases,
-					projectedExpressions,
-					primaryAlias,
-					primaryEntity
+					primaryRoot,
+					primaryEntity,
+					primaryTableReference.getIdentificationVariable(),
+					primaryTableReference.getTableExpression()
 			);
-			return absorption == null
-					? null
-					: new Operand(
-							querySpec,
-							primaryRoot,
-							primaryEntity,
-							primaryAlias,
-							primaryTableReference.getTableExpression(),
-							movedJoins,
-							outerAliases,
-							projectedExpressions,
-							absorption
-					);
+		}
+		else if ( primaryRoot != null && !( primaryRoot.getModelPart() instanceof EntityMappingType ) ) {
+			// A subquery, a CTE, or a set-returning function, joined to the entity
+			// whose collection is fetched. It has no identifier, and so the rows of
+			// the query are numbered in the derived table, which holds every root
+			// and join of the query except for the fetched collections.
+			final var primaryTableReference = primaryRoot.getPrimaryTableReference();
+			final String primaryAlias =
+					primaryTableReference == null ? null : primaryTableReference.getIdentificationVariable();
+			return primaryAlias == null ? null : operand( querySpec, primaryRoot, null, primaryAlias, null );
 		}
 		else {
 			return null;
 		}
+	}
+
+	private @Nullable Operand operand(
+			@Nonnull QuerySpec querySpec,
+			@Nonnull TableGroup primaryRoot,
+			@Nullable EntityMappingType primaryEntity,
+			@Nonnull String primaryAlias,
+			@Nullable String primaryTableExpression) {
+		final var roots = querySpec.getFromClause().getRoots();
+		final var movedJoins = collectMovedJoins( primaryRoot );
+		// The collections fetched for the other roots are also joined outside
+		// the derived table, so that they don't multiply the rows it limits
+		for ( var root : roots ) {
+			if ( root != primaryRoot ) {
+				collectMovedPluralFetches( root, movedJoins );
+			}
+		}
+		// Aliases that will still be directly reachable from the outer query after
+		// the plural fetch joins are moved there. Anything else referenced by the
+		// outer query has to be projected through the derived table first.
+		final var outerAliases = collectOuterAliases( primaryAlias, movedJoins );
+		final var projectedExpressions = collectProjectedExpressions( querySpec, outerAliases, primaryAlias );
+		final var absorption = collectAbsorption(
+				querySpec,
+				roots,
+				movedJoins,
+				outerAliases,
+				projectedExpressions,
+				primaryAlias,
+				primaryEntity
+		);
+		return absorption == null
+				? null
+				: new Operand(
+						querySpec,
+						primaryRoot,
+						primaryEntity,
+						primaryAlias,
+						primaryTableExpression,
+						movedJoins,
+						outerAliases,
+						projectedExpressions,
+						absorption
+				);
 	}
 
 	private Map<Expression, ColumnReference> collectProjectedExpressions(
@@ -809,7 +842,7 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 			SqmToSqlAstConverter converter,
 			TableGroup primaryRoot,
 			String primaryAlias,
-			String primaryTableExpr,
+			@Nullable String primaryTableExpr,
 			List<String> columnNames) {
 		final var factory = converter.getLoadQueryInfluencers().getSessionFactory();
 		final boolean windowFunctions = factory.getJdbcServices().getDialect()
@@ -902,12 +935,12 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 			Set<String> outerAliases,
 			Map<Expression, ColumnReference> projectedExpressions,
 			String primaryAlias,
-			EntityMappingType primaryEntity
+			@Nullable EntityMappingType primaryEntity
 	) {
 		final Map<ColumnReference, ColumnReference> absorption = new LinkedHashMap<>();
 		final var collector = new AbsorbedColumnCollector( outerAliases, primaryAlias, absorption );
 		collectAbsorbedReferences( querySpec, movedJoins, collector, projectedExpressions );
-		if ( groupRowsByOwnerForScroll && !numberQueryRows ) {
+		if ( groupRowsByOwnerForScroll && !numberQueryRows && primaryEntity != null ) {
 			// The outer query also orders by the owner identifier to keep its rows together.
 			primaryEntity.getIdentifierMapping().forEachSelectable( (index, selectable) ->
 					collector.visitColumnReference( new ColumnReference( primaryAlias, selectable ) ) );
@@ -1192,7 +1225,7 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 			SqmToSqlAstConverter converter,
 			TableGroup primaryRoot,
 			String primaryAlias,
-			String primaryTableExpr,
+			@Nullable String primaryTableExpr,
 			List<String> columnNames,
 			@Nonnull QueryPart inner) {
 		// Reuse the root alias for the derived table and its projected expressions.
@@ -1202,7 +1235,7 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 				new SelectStatement( inner ),
 				primaryAlias,
 				columnNames,
-				new HashSet<>( Set.of( primaryTableExpr ) ),
+				primaryTableExpr == null ? new HashSet<>() : new HashSet<>( Set.of( primaryTableExpr ) ),
 				false,
 				true,
 				converter.getLoadQueryInfluencers().getSessionFactory()
@@ -1302,7 +1335,7 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 			List<SortSpecification> originalSortSpecifications,
 			Set<String> outerAliases,
 			String primaryAlias,
-			EntityMappingType primaryEntity,
+			@Nullable EntityMappingType primaryEntity,
 			ColumnReferenceRewriter rewriter,
 			List<ColumnReference> resultRowIdentifiers) {
 		// Scroll()/getResultStream() groups fetched rows into a logical result only
@@ -1319,7 +1352,10 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 				addOuterSortSpecification( outer, originalSortSpecifications.get( i ), rewriter );
 			}
 			if ( resultRowIdentifiers.isEmpty() ) {
-				addOwnerIdentifierSortSpecifications( outer, primaryAlias, primaryEntity, rewriter );
+				// A primary root which is not an entity has no identifier to order by
+				if ( primaryEntity != null ) {
+					addOwnerIdentifierSortSpecifications( outer, primaryAlias, primaryEntity, rewriter );
+				}
 			}
 			else {
 				for ( var resultRowIdentifier : resultRowIdentifiers ) {
@@ -1417,11 +1453,15 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 	 * absorbed.
 	 */
 	private void collectMovedPluralFetches(@Nonnull TableGroup group, @Nonnull List<MovedJoin> out) {
-		for ( var join : group.getTableGroupJoins() ) {
+		// A join which follows a moved fetch becomes a join of this group
+		final var joins = group.getTableGroupJoins();
+		for ( int i = 0; i < joins.size(); i++ ) {
+			final var join = joins.get( i );
 			final var joined = join.getJoinedGroup();
 			if ( joined.isFetched()
 					&& joined instanceof PluralTableGroup
 					&& ( profileCollectionFetches == null || profileCollectionFetches.contains( joined ) ) ) {
+				separateFollowingJoins( group, i );
 				out.add( new MovedJoin( group, join ) );
 			}
 			else {
@@ -1433,6 +1473,70 @@ public class CollectionFetchPaginationQueryTransformer implements QueryTransform
 		// An implicit join in an ON clause is a nested join of its parent
 		for ( var join : group.getNestedTableGroupJoins() ) {
 			collectMovedPluralFetches( join.getJoinedGroup(), out );
+		}
+	}
+
+	/**
+	 * When a query has a join which is not the join of an attribute, such as the
+	 * join of an entity, a subquery, or a CTE, its joins are rendered in the order
+	 * in which they were written, and so each of them is a join of the table group
+	 * of the join written before it. A join written after the fetch of a collection
+	 * is then found among the joins of the fetched collection, or of something
+	 * fetched along with it, even though it does not belong to the collection, and
+	 * it must not move out of the derived table along with it. A join which is not
+	 * a fetch belongs to the rows of the query. The fetch of another collection is
+	 * moved by itself, since its predicate refers to its owner, which stays in the
+	 * derived table.
+	 * <p>
+	 * So each such join becomes a join of the table group which the collection is
+	 * joined to, directly after the join of the collection. Joins of the fetched
+	 * collection may in turn follow such a join, and must stay with the collection.
+	 * Separate those descendants too, preserving the order of the joins on each
+	 * side of the derived table.
+	 */
+	private static void separateFollowingJoins(@Nonnull TableGroup group, int index) {
+		final var joins = group.getTableGroupJoins();
+		final var fetched = joins.get( index ).getJoinedGroup();
+		final var next = index + 1 < joins.size() ? joins.get( index + 1 ) : null;
+		final List<TableGroupJoin> fetchedJoins = new ArrayList<>();
+		final List<TableGroupJoin> following = new ArrayList<>();
+		separateJoins( fetched, fetched.getNavigablePath(), fetchedJoins, following );
+		for ( var join : fetchedJoins ) {
+			fetched.addTableGroupJoin( join );
+		}
+		for ( var join : following ) {
+			if ( next == null ) {
+				group.addTableGroupJoin( join );
+			}
+			else {
+				group.prependTableGroupJoin( next.getNavigablePath(), join );
+			}
+		}
+	}
+
+	private static void separateJoins(
+			@Nonnull TableGroup joined,
+			@Nonnull NavigablePath fetchedPath,
+			@Nonnull List<TableGroupJoin> fetched,
+			@Nonnull List<TableGroupJoin> following
+	) {
+		for ( var join : new ArrayList<>( joined.getTableGroupJoins() ) ) {
+			joined.removeTableGroupJoin( join );
+			final var joinedGroup = join.getJoinedGroup();
+			final List<TableGroupJoin> nested = new ArrayList<>();
+			if ( fetchedPath.isParent( join.getNavigablePath() ) ) {
+				fetched.add( join );
+				separateJoins( joinedGroup, fetchedPath, nested, following );
+			}
+			else {
+				following.add( join );
+				separateJoins( joinedGroup, fetchedPath, fetched, nested );
+			}
+			// Descendants on the same side keep their parent. Descendants on the
+			// other side are attached to the nearest ancestor on that side.
+			for ( var nestedJoin : nested ) {
+				joinedGroup.addTableGroupJoin( nestedJoin );
+			}
 		}
 	}
 

@@ -1489,24 +1489,26 @@ public class SelectionQueryImpl<R>
 		// leaves the limit on the original query spec; if the runtime suppresses
 		// the in-memory fallback here too, the query silently returns unpaginated
 		// results. Match the converter's preconditions.
-		final boolean fetchedByGraphOrProfile =
-				hasCollectionFetchesViaGraphOrProfile( roots, sessionFactory.getMappingMetamodel() );
-		if ( !hasAnyReachableFetchedPlural( roots, sessionFactory.getMappingMetamodel() )
-				&& !fetchedByGraphOrProfile ) {
-			return false;
-		}
-		// Mirror the converter: when the rows of the query must be identified, but
-		// its results are its distinct selections, the query is read in full, and
-		// paginated in memory
 		final var statement = getSqmStatement();
-		return !BaseSqmToSqlAstConverter.identifiesFetchedRows( statement )
-			|| BaseSqmToSqlAstConverter.paginatesRowsInDerivedTable( statement );
+		if ( identifiesFetchedRows( statement ) ) {
+			// The rows of the query are numbered, or identified, in the derived table
+			// which paginates it, and which holds every root of the query, whether the
+			// root is an entity, a subquery, a CTE, or a set-returning function. But
+			// when the results of the query are its distinct selections, the query is
+			// read in full, and paginated in memory.
+			return BaseSqmToSqlAstConverter.paginatesRowsInDerivedTable( statement )
+				&& ( hasAnyReachableFetchedPlural( roots ) || hasCollectionFetchesViaGraphOrProfile() );
+		}
+		else {
+			// Otherwise the derived table exposes the columns of the root entities
+			final var metamodel = sessionFactory.getMappingMetamodel();
+			return allRootsAreEntities( roots, metamodel )
+				&& ( hasAnyReachableFetchedPlural( roots ) || hasCollectionFetchesViaGraphOrProfile() );
+		}
 	}
 
-	private boolean hasCollectionFetchesViaGraphOrProfile(
-			List<SqmRoot<?>> roots, MappingMetamodelImplementor metamodel) {
-		return ( containsCollectionFetches( getQueryOptions() ) || hasCollectionFetchesViaFetchProfiles() )
-			&& allRootsAreEntities( roots, metamodel );
+	private boolean hasCollectionFetchesViaGraphOrProfile() {
+		return containsCollectionFetches( getQueryOptions() ) || hasCollectionFetchesViaFetchProfiles();
 	}
 
 	private boolean hasCollectionFetchesViaFetchProfiles() {
@@ -1516,18 +1518,13 @@ public class SelectionQueryImpl<R>
 					getSqmStatement(), getSession().getLoadQueryInfluencers() );
 	}
 
-	private static boolean hasAnyReachableFetchedPlural(
-			List<SqmRoot<?>> roots, MappingMetamodelImplementor metamodel) {
-		boolean anyReachable = false;
+	private static boolean hasAnyReachableFetchedPlural(List<SqmRoot<?>> roots) {
 		for ( var root : roots ) {
-			if ( !isEntityRoot( root, metamodel ) ) {
-				return false;
-			}
-			if ( !anyReachable && hasReachableFetchedPluralJoin( root ) ) {
-				anyReachable = true;
+			if ( hasReachableFetchedPluralJoin( root ) ) {
+				return true;
 			}
 		}
-		return anyReachable;
+		return false;
 	}
 
 	private static boolean allRootsAreEntities(List<SqmRoot<?>> roots, MappingMetamodelImplementor metamodel) {

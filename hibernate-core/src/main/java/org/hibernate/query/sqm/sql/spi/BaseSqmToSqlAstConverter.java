@@ -2610,13 +2610,21 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 	}
 
 	private boolean canPushPaginationDown(SqmQueryPart<?> sqmQueryPart, QuerySpec sqlQuerySpec) {
-		// Every root must be an entity (so the rewrite knows how to project its
-		// primary-table columns). At least one root must contribute a plural
-		// fetched join, otherwise the limit semantics are unaffected and the
-		// rewrite is pointless. Secondary tables and joined-inheritance subtype
-		// tables come along inside the inner derived table; their columns get
-		// absorbed into the column-list and outer references rewritten.
-		return hasPluralFetchOnSomeRoot( sqlQuerySpec.getFromClause() )
+		// At least one root must contribute a plural fetched join, otherwise the
+		// limit semantics are unaffected and the rewrite is pointless. Secondary
+		// tables and joined-inheritance subtype tables come along inside the inner
+		// derived table; their columns get absorbed into the column-list and outer
+		// references rewritten.
+		final var fromClause = sqlQuerySpec.getFromClause();
+		// When the rows of the query are identified, they are numbered in the derived
+		// table, or else every root is an entity whose identifier the derived table
+		// holds. Either way, the derived table holds every root of the query, whether
+		// the root is an entity, a subquery, a CTE, or a set-returning function.
+		// Otherwise, every root must be an entity, whose primary table columns the
+		// derived table exposes.
+		return ( sqlQuerySpec.isRoot() && identifiesFetchedRows()
+						? hasPluralFetch( fromClause )
+						: hasPluralFetchOnSomeRoot( fromClause ) )
 			&& isPaginatedInDerivedTable( sqmQueryPart, sqlQuerySpec.isRoot() );
 	}
 
@@ -2659,6 +2667,15 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 		return sqmQueryGroup.getFetchExpression() != null
 			|| sqmQueryGroup.getOffsetExpression() != null
 			|| !queryOptions.peekOriginalLimit().isEmpty();
+	}
+
+	private static boolean hasPluralFetch(FromClause fromClause) {
+		for ( var root : fromClause.getRoots() ) {
+			if ( hasFetchedPluralReachable( root ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	private static boolean hasPluralFetchOnSomeRoot(FromClause fromClause) {

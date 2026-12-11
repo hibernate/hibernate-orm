@@ -669,6 +669,122 @@ public class UnionCollectionFetchPaginationTest {
 		assertAuthors( scope, hql, query -> query.setFirstResult( 1 ).setMaxResults( 3 ), 2, 2, 3 );
 	}
 
+	@ParameterizedTest
+	@ValueSource(classes = { Author.class, Object[].class, Tuple.class })
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsUnionInSubquery.class)
+	@SkipForDialect(dialectClass = MariaDBDialect.class,
+			reason = "MariaDB reports a duplicate column name for a nested set operation"
+					+ " whose operands select two columns with the same name")
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21378")
+	void nestedUnionAll(
+			Class<?> resultType,
+			SessionFactoryScope scope
+	) {
+		final var first = "select a from Author a left join fetch a.books where a.id <= 2";
+		final var second = "select a from Author a left join fetch a.books where a.id >= 2";
+		final var third = "select a from Author a left join fetch a.books where a.id = 2";
+		for ( var operands : List.of(
+				"(" + first + " union all " + second + ") union all " + third,
+				first + " union all (" + second + " union all " + third + ")",
+				first + " union all ((" + second + ") union all (" + third + "))"
+		) ) {
+			final var hql = "(" + operands + ") order by 1";
+			assertAuthors( scope, resultType, hql, query -> query, 1, 2, 2, 2, 3, 4, 5 );
+			assertAuthors(
+					scope,
+					resultType,
+					hql,
+					query -> query.setFirstResult( 2 ).setMaxResults( 3 ),
+					2,
+					2,
+					3
+			);
+		}
+	}
+
+	@ParameterizedTest
+	@ValueSource(classes = { Author.class, Object[].class, Tuple.class })
+	@RequiresDialectFeature(feature = SupportsIntersectAll.class)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsUnionInSubquery.class)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsRowNumbering.class)
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21378")
+	void nestedIntersectAll(
+			Class<?> resultType,
+			SessionFactoryScope scope
+	) {
+		final var operand = "select a from Author a left join fetch a.books";
+		final var union = "(" + operand + " union all " + operand + ")";
+		for ( var operands : List.of( operand + " intersect all " + union, union + " intersect all " + operand ) ) {
+			final var hql = "(" + operands + ") order by 1";
+			assertAuthors( scope, resultType, hql, query -> query, 1, 2, 3, 4, 5 );
+			assertAuthors(
+					scope,
+					resultType,
+					hql,
+					query -> query.setFirstResult( 1 ).setMaxResults( 2 ),
+					2,
+					3
+			);
+		}
+	}
+
+	@ParameterizedTest
+	@ValueSource(classes = { Author.class, Object[].class, Tuple.class })
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsExceptAll.class)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsUnionInSubquery.class)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsRowNumbering.class)
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21378")
+	void nestedExceptAll(
+			Class<?> resultType,
+			SessionFactoryScope scope
+	) {
+		final var operand = "select a from Author a left join fetch a.books";
+		final var union = "(" + operand + " union all " + operand + ")";
+		final var empty = "(" + operand + " except all " + union + ") order by 1";
+		assertAuthors( scope, resultType, empty, query -> query );
+		assertAuthors( scope, resultType, empty, query -> query.setMaxResults( 2 ) );
+		final var hql = "(" + union + " except all " + operand + ") order by 1";
+		assertAuthors( scope, resultType, hql, query -> query, 1, 2, 3, 4, 5 );
+		assertAuthors(
+				scope,
+				resultType,
+				hql,
+				query -> query.setFirstResult( 1 ).setMaxResults( 2 ),
+				2,
+				3
+		);
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {
+			"select a from Author a where exists (select b from Author b join fetch b.books)",
+			"select a from Author a where exists (select b from Author b union all"
+					+ " (select b from Author b join fetch b.books))",
+			"select a from Author a where exists ((select b from Author b join fetch b.books)"
+					+ " union all select b from Author b)",
+			"with authors as (select a as author from Author a join fetch a.books)"
+					+ " select a.author from authors a"
+	})
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21378")
+	void rejectsFetchInSubqueryOrCte(
+			String hql,
+			SessionFactoryScope scope
+	) {
+		scope.inSession( session -> assertThatThrownBy( () -> session.createSelectionQuery( hql, Author.class ) )
+				.isInstanceOf( SemanticException.class )
+				.hasMessageContaining( "The 'from' clause of a subquery has a 'fetch'" ) );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21378")
+	void preservesNestedOperandError(SessionFactoryScope scope) {
+		final var hql = "select a from Author a union all"
+				+ " (select a from Author a right join fetch a.books)";
+		scope.inSession( session -> assertThatThrownBy( () -> session.createSelectionQuery( hql, Author.class ) )
+				.isInstanceOf( SemanticException.class )
+				.hasMessageContaining( "Fetch join is a right outer join" ) );
+	}
+
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-20178")
 	void unionAllSelectingOwnerWithItsState(SessionFactoryScope scope) {

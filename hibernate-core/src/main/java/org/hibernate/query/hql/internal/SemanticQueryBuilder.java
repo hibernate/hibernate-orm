@@ -1037,18 +1037,22 @@ public class SemanticQueryBuilder<R> extends HqlParserBaseVisitor<Object> implem
 						: new SqmQueryGroup<>( firstQueryPart, visitSetOperator( setOperatorContexts.get( 0 ) ) );
 		setCurrentQueryPart( queryGroup );
 		final var firstProcessingState = processingStateStack.pop();
-		for ( int i = 0; i < setOperatorContexts.size(); i++ ) {
-			queryGroup = getSqmQueryGroup(
-					visitSetOperator( setOperatorContexts.get(i) ),
-					orderedQueryContexts.get( i + 1 ),
-					queryGroup,
-					setOperatorContexts.size(),
-					firstProcessingState,
-					i
-			);
+		try {
+			for ( int i = 0; i < setOperatorContexts.size(); i++ ) {
+				queryGroup = getSqmQueryGroup(
+						visitSetOperator( setOperatorContexts.get(i) ),
+						orderedQueryContexts.get( i + 1 ),
+						queryGroup,
+						setOperatorContexts.size(),
+						firstProcessingState,
+						i
+				);
+			}
+			return queryGroup;
 		}
-		processingStateStack.push( firstProcessingState );
-		return queryGroup;
+		finally {
+			processingStateStack.push( firstProcessingState );
+		}
 	}
 
 	private <X> SqmQueryGroup<X> getSqmQueryGroup(
@@ -1083,22 +1087,20 @@ public class SemanticQueryBuilder<R> extends HqlParserBaseVisitor<Object> implem
 				visitQuerySpecExpression( querySpecContext );
 			}
 			else if ( simpleQueryCtx instanceof HqlParser.NestedQueryExpressionContext nestedQueryContext ) {
-				try {
-					final var selectStatement = new SqmSelectStatement<>( nodeBuilder() );
-					processingStateStack.push(
-							new SqmQueryPartCreationProcessingStateStandardImpl(
-									processingStateStack.getCurrent(),
-									selectStatement,
-									this
-							)
-					);
-					@SuppressWarnings("unchecked")
-					final var queryPart = (SqmQueryPart<X>) visitNestedQueryExpression( nestedQueryContext );
-					queryParts.add( queryPart );
-				}
-				finally {
-					processingStateStack.pop();
-				}
+				// A parenthesized operand has its own query, but is not a subquery.
+				// Replace the operand's state without adding a nesting level.
+				final var selectStatement = new SqmSelectStatement<>( nodeBuilder() );
+				processingStateStack.pop();
+				processingStateStack.push(
+						new SqmQueryPartCreationProcessingStateStandardImpl(
+								processingStateStack.getCurrent(),
+								selectStatement,
+								this
+						)
+				);
+				@SuppressWarnings("unchecked")
+				final var queryPart = (SqmQueryPart<X>) visitNestedQueryExpression( nestedQueryContext );
+				queryParts.add( queryPart );
 			}
 			// else if QueryOrderExpressionContext, nothing to do
 		}

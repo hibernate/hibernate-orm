@@ -1,6 +1,7 @@
 package org.hibernate.batch.internal;
 
 import jakarta.annotation.Nonnull;
+import jakarta.persistence.Timeout;
 import jakarta.persistence.TransactionRequiredException;
 import org.hibernate.Batch;
 import org.hibernate.BatchResult;
@@ -43,6 +44,8 @@ public final class BatchImpl implements Batch {
 	private final BatchPlan plan;
 	private final int batchSize;
 	private final boolean flushEveryChunk;
+	private final Timeout chunkTimeout;
+	private final Consumer<? super Chunk> chunkObserver;
 	private final BatchRegistry registry;
 	// the parameter binders for each operation of the plan
 	private final List<List<JdbcParameterBinder>> parameterBinders;
@@ -67,12 +70,16 @@ public final class BatchImpl implements Batch {
 			BatchPlan plan,
 			int batchSize,
 			boolean flushEveryChunk,
+			Timeout chunkTimeout,
+			Consumer<? super Chunk> chunkObserver,
 			BatchRegistry registry) {
 		this.query = query;
 		this.session = session;
 		this.plan = plan;
 		this.batchSize = batchSize;
 		this.flushEveryChunk = flushEveryChunk;
+		this.chunkTimeout = chunkTimeout;
+		this.chunkObserver = chunkObserver;
 		this.registry = registry;
 		this.parameterBinders = captureParameterBinders( plan, session );
 	}
@@ -109,7 +116,10 @@ public final class BatchImpl implements Batch {
 			SharedSessionContractImplementor session,
 			BatchRegistry registry) {
 		final var resolvedOptions = BatchOptions.resolve( options, session );
-		if ( !session.isTransactionInProgress() ) {
+		// A stateless session with a supplied connection always claims to be in
+		// a transaction, so ask the transaction coordinator as well, since a
+		// batch depends on its transaction being tracked.
+		if ( !session.isTransactionInProgress() || !session.getTransactionCoordinator().isTransactionActive() ) {
 			throw new TransactionRequiredException( "A Batch may only be created within an active transaction" );
 		}
 		if ( !session.getJdbcServices().getExtractedMetaDataSupport().supportsBatchUpdates() ) {
@@ -129,6 +139,8 @@ public final class BatchImpl implements Batch {
 				plan,
 				resolvedOptions.batchSize(),
 				resolvedOptions.flushEveryChunk(),
+				resolvedOptions.chunkTimeout(),
+				resolvedOptions.chunkObserver(),
 				registry
 		);
 		registry.register( batch, session );
@@ -319,7 +331,7 @@ public final class BatchImpl implements Batch {
 			final var jdbcServices = session.getJdbcServices();
 			final boolean commentsEnabled = session.getFactory().getSessionFactoryOptions().isCommentsEnabled();
 			final var statementPreparer = session.getJdbcCoordinator().getStatementPreparer();
-			final var timeout = queryOptions.getTimeout();
+			final var timeout = chunkTimeout != null ? chunkTimeout : queryOptions.getTimeout();
 			final var sql = new String[operations.size()];
 			final var statements = new PreparedStatement[operations.size()];
 			// assigned up front so that statements prepared before a failure are released
@@ -381,6 +393,9 @@ public final class BatchImpl implements Batch {
 			}
 		}
 
+		// the rows affected by each row of the chunk, if anyone is interested
+		final int[] rowsAffected = chunkObserver == null ? null : new int[pendingRows];
+
 		final var eventListenerManager = session.getEventListenerManager();
 		final var eventMonitor = session.getEventMonitor();
 		for ( int i = 0; i < statements.length; i++ ) {
@@ -399,12 +414,45 @@ public final class BatchImpl implements Batch {
 			}
 			if ( plan.isCounted( i ) ) {
 				countAffectedRows( updateCounts );
+				if ( rowsAffected != null ) {
+					countAffectedRows( updateCounts, rowsAffected );
+				}
 			}
 		}
 
+		final long firstRow = sentRows;
 		chunkSent = true;
 		sentRows += pendingRows;
 		pendingRows = 0;
+
+		if ( rowsAffected != null ) {
+			final var chunk = new ChunkImpl( firstRow, rowsAffected );
+			try {
+				chunkObserver.accept( chunk );
+			}
+			finally {
+				chunk.release();
+			}
+		}
+	}
+
+	/// Add the given update counts of one JDBC statement to the rows
+	/// affected by each row of the chunk.
+	private static void countAffectedRows(int[] updateCounts, int[] rowsAffected) {
+		for ( int row = 0; row < rowsAffected.length; row++ ) {
+			// a driver which does not report one count for each row tells
+			// us nothing about the individual rows
+			final int updateCount =
+					updateCounts.length == rowsAffected.length
+							? updateCounts[row]
+							: Statement.SUCCESS_NO_INFO;
+			if ( updateCount < 0 ) {
+				rowsAffected[row] = ChunkImpl.UNKNOWN;
+			}
+			else if ( rowsAffected[row] != ChunkImpl.UNKNOWN ) {
+				rowsAffected[row] += updateCount;
+			}
+		}
 	}
 
 	private void countAffectedRows(int[] updateCounts) {

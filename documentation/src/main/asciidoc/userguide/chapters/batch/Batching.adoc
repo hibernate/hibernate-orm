@@ -294,6 +294,35 @@ but they are applied when the batch is created.
 The values of the filter parameters in effect at that moment are used for every row,
 and enabling or disabling a filter while the batch is open has no effect on the batch.
 
+The option `Batch.ChunkTimeout` sets a timeout for sending rows, for example `new Batch.ChunkTimeout( Timeout.seconds( 30 ) )`.
+The timeout applies to each execution of a JDBC batch separately, not to the batch as a whole,
+and its precise effect depends on the JDBC driver.
+Without the option, the timeout of the session applies, if it has one.
+
+The result of `execute()` reports only totals for the whole batch.
+To learn how many rows of the database each individual row of the batch affected, for example to find the rows of
+an update which matched nothing, pass a `Batch.ChunkObserver`.
+Its function is called after each successful execution of a JDBC batch, with the position of the first row sent
+and a count for each row:
+
+[source,java]
+----
+var batch = session.createBatch(
+        "update Item set quantity = :quantity where id = :id",
+        new Batch.Size( 50 ),
+        new Batch.ChunkObserver( chunk -> {
+            for ( int i = 0; i < chunk.getRowCount(); i++ ) {
+                if ( chunk.getRowsAffected( i ).orElse( -1 ) == 0 ) {
+                    log.warn( "no item for row " + ( chunk.getFirstRow() + i ) );
+                }
+            }
+        } )
+);
+----
+
+The count of a row is empty if the JDBC driver does not report one.
+The object passed to the function may not be used after the function returns, so nothing is retained for rows already sent.
+
 [[batch-statement-lifecycle]]
 ==== Lifecycle and transactions
 

@@ -3,7 +3,9 @@ package org.hibernate;
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 import jakarta.persistence.Parameter;
+import jakarta.persistence.Timeout;
 
+import java.util.OptionalInt;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
@@ -190,6 +192,8 @@ public interface Batch extends AutoCloseable {
 	/// @see JdbcStatementLimit
 	/// @see EntityArguments
 	/// @see Flush
+	/// @see ChunkTimeout
+	/// @see ChunkObserver
 	interface Option {
 	}
 
@@ -248,6 +252,105 @@ public interface Batch extends AutoCloseable {
 		/// associated with the session for changes, so this can be costly
 		/// for a session with many entities.
 		EVERY_CHUNK
+	}
+
+	/// Specifies a timeout for the execution of each chunk of the batch.
+	///
+	/// The timeout applies separately to each execution of a JDBC batch, and
+	/// not to the batch as a whole. So a batch with many chunks may take much
+	/// longer than the timeout. When a statement translates to several JDBC
+	/// statements, the timeout applies to the JDBC batch of each of them.
+	///
+	/// By default, the timeout of the session applies, if it has one.
+	///
+	/// @apiNote The timeout is passed to the JDBC driver, with a granularity
+	///          of seconds, and its precise effect on the execution of a JDBC
+	///          batch depends on the driver.
+	///
+	/// @param timeout the timeout
+	///
+	/// @see java.sql.Statement#setQueryTimeout(int)
+	record ChunkTimeout(@Nonnull Timeout timeout) implements Option {
+		/// @throws IllegalArgumentException if the timeout is `null`
+		public ChunkTimeout {
+			if ( timeout == null ) {
+				throw new IllegalArgumentException( "Timeout must not be null" );
+			}
+		}
+	}
+
+	/// Specifies a function which is called with the outcome of each chunk
+	/// of the batch.  This allows the number of rows affected by each individual
+	/// row of the batch to be observed, without the outcome of every row
+	/// being held in memory.
+	///
+	/// The function is called once for each chunk, immediately after the
+	/// chunk was sent to the database successfully, and before the call to
+	/// [Batch#add] or [Batch#execute()] which sent the chunk returns. It is
+	/// not called for a chunk which failed.
+	///
+	/// If the function throws an exception, the exception is propagated to
+	/// the caller of [Batch#add] or [Batch#execute()]. The rows of the chunk
+	/// were already sent, and are counted in the result of the batch.
+	///
+	/// A statement translates to several JDBC statements only when that is
+	/// allowed by a [JdbcStatementLimit]. In that case the function is still
+	/// called once for each chunk, after the JDBC batch of every JDBC
+	/// statement was executed, and the count reported for a row is a sum
+	/// over the same JDBC statements which contribute to
+	/// [BatchResult#getRowsAffected()].
+	///
+	/// The count of a row is unavailable if the JDBC driver did not report
+	/// one for it. If the JDBC driver returns a number of update counts
+	/// different to the number of rows in the chunk, the counts cannot be
+	/// matched to rows, and so the count of every row of that chunk is
+	/// unavailable.
+	///
+	/// @param observer the function to call with each chunk
+	///
+	/// @see Chunk
+	/// @see JdbcStatementLimit
+	record ChunkObserver(@Nonnull Consumer<? super Chunk> observer) implements Option {
+		/// @throws IllegalArgumentException if the function is `null`
+		public ChunkObserver {
+			if ( observer == null ) {
+				throw new IllegalArgumentException( "Observer must not be null" );
+			}
+		}
+	}
+
+	/// The outcome of one chunk of a [Batch] which was sent to the database
+	/// successfully.
+	///
+	/// An instance is passed to the function given by a [ChunkObserver] and
+	/// must not be used after that function returns.
+	///
+	/// @see ChunkObserver
+	interface Chunk {
+		/// The position within the batch of the first row of this chunk,
+		/// where the first row added to the batch has position 0.
+		long getFirstRow();
+
+		/// The number of rows in this chunk.
+		int getRowCount();
+
+		/// The number of rows in the database affected by the given row of
+		/// this chunk.
+		///
+		/// When the statement translates to several JDBC statements, as
+		/// allowed by a [JdbcStatementLimit], this is a sum over the same
+		/// JDBC statements which contribute to
+		/// [BatchResult#getRowsAffected()].
+		///
+		/// @param row the position of the row within this chunk, from 0 to
+		///        [#getRowCount()] - 1
+		///
+		/// @return the number of rows affected, or an empty optional if the
+		///         JDBC driver did not report a count for the row
+		///
+		/// @throws IndexOutOfBoundsException if there is no such row
+		@Nonnull
+		OptionalInt getRowsAffected(int row);
 	}
 
 	/// Allows a statement which translates to more than one JDBC statement to

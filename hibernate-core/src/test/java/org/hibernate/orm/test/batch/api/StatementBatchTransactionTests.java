@@ -13,6 +13,8 @@ import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
+import java.sql.SQLException;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.hibernate.orm.test.batch.api.StatementBatchSizeTests.INSERT_THING;
@@ -165,6 +167,60 @@ public class StatementBatchTransactionTests {
 			transaction.commit();
 		}
 		assertCount( scope, 3 );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21393")
+	void statelessWithSuppliedConnection(SessionFactoryScope scope) throws SQLException {
+		final var connectionAccess = scope.getSessionFactory().getJdbcServices().getBootstrapJdbcConnectionAccess();
+		final var connection = connectionAccess.obtainConnection();
+		final boolean autoCommit = connection.getAutoCommit();
+		try {
+			connection.setAutoCommit( true );
+			try ( var session = scope.getSessionFactory().openStatelessSession( connection ) ) {
+				// a transaction which the session knows nothing about does not count
+				assertThrows(
+						TransactionRequiredException.class,
+						() -> session.createBatch( INSERT_THING, new Batch.Size( 2 ) )
+				);
+				session.beginTransaction();
+				final var abandoned = session.createBatch( INSERT_THING, new Batch.Size( 2 ) );
+				addThings( abandoned, 3 );
+				session.getTransaction().rollback();
+				assertAbandoned( abandoned );
+
+				session.beginTransaction();
+				final var batch = session.createBatch( INSERT_THING, new Batch.Size( 2 ) );
+				addThings( batch, 5 );
+				assertEquals( 5, batch.execute().getRowsExecuted() );
+				session.getTransaction().commit();
+			}
+		}
+		finally {
+			connection.setAutoCommit( autoCommit );
+			connectionAccess.releaseConnection( connection );
+		}
+		assertCount( scope, 5 );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21393")
+	void statelessRollbackDiscardsBeforeCompletionCallbacks(SessionFactoryScope scope) {
+		final var calls = new AtomicInteger();
+		scope.inStatelessSession( session -> {
+			for ( int i = 0; i < 3; i++ ) {
+				session.beginTransaction();
+				session.getTransactionCompletionCallbacks().registerCallback( s -> calls.incrementAndGet() );
+				session.createBatch( INSERT_THING, new Batch.Size( 2 ) ).close();
+				session.getTransaction().rollback();
+			}
+			assertEquals( 0, calls.get() );
+			// callbacks of the transactions rolled back do not run when a later one commits
+			session.beginTransaction();
+			session.getTransactionCompletionCallbacks().registerCallback( s -> calls.incrementAndGet() );
+			session.getTransaction().commit();
+			assertEquals( 1, calls.get() );
+		} );
 	}
 
 	@Test

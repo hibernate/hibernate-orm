@@ -1890,6 +1890,11 @@ public class StatelessSessionImpl
 	@Override
 	public void afterTransactionCompletion(boolean successful, boolean delayed) {
 		try {
+			if ( !successful ) {
+				// never run when the transaction did not commit, and must not
+				// be left to run when a later transaction commits
+				transactionCompletionCallbacks.clearBeforeTransactionCallbacks();
+			}
 			transactionCompletionCallbacks.afterTransactionCompletion( successful );
 			afterTransactionCompletionEvents( successful );
 		}

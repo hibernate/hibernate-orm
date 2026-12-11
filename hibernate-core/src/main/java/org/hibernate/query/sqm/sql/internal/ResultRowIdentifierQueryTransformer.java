@@ -260,6 +260,19 @@ public class ResultRowIdentifierQueryTransformer implements QueryTransformer {
 		return columns;
 	}
 
+	/// Scrolling orders by the row identifier after checking the explicit
+	/// ordering of the query, before any ordering from a collection mapping.
+	public @Nonnull QuerySpec identifyRowsForScroll(
+			@Nullable CteContainer cteContainer,
+			@Nonnull QuerySpec querySpec,
+			@Nonnull SqmToSqlAstConverter converter
+	) {
+		for ( var column : identifierColumns() ) {
+			addResultRowIdentifierSelection( querySpec, column );
+		}
+		return querySpec;
+	}
+
 	@Override
 	public @Nonnull QuerySpec transform(
 			@Nullable CteContainer cteContainer,
@@ -331,10 +344,7 @@ public class ResultRowIdentifierQueryTransformer implements QueryTransformer {
 			identifierSortSpecifications.forEach( querySpec::addSortSpecification );
 		}
 		else {
-			final Set<String> fetchedAliases = new HashSet<>();
-			for ( var root : querySpec.getFromClause().getRoots() ) {
-				collectFetchedCollectionAliases( root, fetchedAliases );
-			}
+			final var fetchedAliases = fetchedCollectionAliases( querySpec );
 			int index = 0;
 			for ( int i = 0; i < sortSpecifications.size(); i++ ) {
 				if ( !referencesAnyAlias( sortSpecifications.get( i ).getSortExpression(), fetchedAliases ) ) {
@@ -374,9 +384,17 @@ public class ResultRowIdentifierQueryTransformer implements QueryTransformer {
 		return CollectionFetchPaginationQueryTransformer.sqlAstReferencesAnyAlias( expression, aliases, null );
 	}
 
-	/// Collects the aliases of the tables of every fetched collection which is
-	/// joined to the given table group, and of whatever is joined to them.
-	public static void collectFetchedCollectionAliases(@Nonnull TableGroup group, @Nonnull Set<String> aliases) {
+	/// The aliases of the tables of every fetched collection in the given
+	/// query, and of whatever is joined to them.
+	public static Set<String> fetchedCollectionAliases(@Nonnull QuerySpec querySpec) {
+		final var aliases = new HashSet<String>();
+		for ( var root : querySpec.getFromClause().getRoots() ) {
+			collectFetchedCollectionAliases( root, aliases );
+		}
+		return aliases;
+	}
+
+	private static void collectFetchedCollectionAliases(@Nonnull TableGroup group, @Nonnull Set<String> aliases) {
 		for ( var join : group.getTableGroupJoins() ) {
 			final var joined = join.getJoinedGroup();
 			if ( joined.isFetched() && joined instanceof PluralTableGroup ) {

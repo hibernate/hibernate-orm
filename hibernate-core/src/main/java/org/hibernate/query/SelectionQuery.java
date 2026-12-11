@@ -193,30 +193,31 @@ public interface SelectionQuery<R> extends TypedQuery<R>, Query<R> {
 	 * A query which fetches a collection can be processed incrementally
 	 * only when all of the following rules are satisfied:
 	 * <ol>
-	 * <li>The result query does not use {@code union}, {@code intersect},
-	 *     or {@code except}.
-	 * <li>The {@code select} list must contain exactly one entity, without
-	 *     additional selections or constructor projection. The selected
-	 *     entity may be a root or a joined entity.
-	 * <li>The {@code order by} criteria must follow a constrained format.
-	 *     Before the complete selected entity identifier, each item must
-	 *     be the entity itself, an ordinary mapped attribute, a path
-	 *     through embedded attributes or inner/left to-one joins without
-	 *     an additional {@code on} condition, or a supported deterministic
-	 *     scalar expression over such values, literals, and parameters.
-	 *     Next, every identifier attribute of the entity must be listed.
-	 *     Any other ordering expression must come after the complete
-	 *     identifier. Missing identifier columns are automatically appended
-	 *     to the end of the {@code order by} list. Thus,
-	 *     {@code order by p.name, p.id, c.name} is accepted;
-	 *     {@code order by p.name} is accepted as a shorthand for
-	 *     {@code order by p.name, p.id};
-	 *     but {@code order by p.name, c.name} is rejected when {@code c}
-	 *     is a collection element.
-	 * <li>The query must be executed without a {@link ResultListTransformer}
-	 *     and, usually, without a {@link TupleTransformer} or result type
-	 *     constructor used to package the query results.
+	 * <li>The query is executed without a {@link ResultListTransformer}.
+	 * <li>A {@code distinct} query selects a single entity.
+	 * <li>Every operand of a set operation such as {@code union all}
+	 *     selects a single entity of the same type.
+	 * <li>No {@code order by} item refers to an element of a fetched
+	 *     collection, except as described below.
 	 * </ol>
+	 * An ordering expression may refer to a fetched collection element
+	 * if the query selects just its single root, every join is a fetch join
+	 * or an inner or left join to a singular attribute, and the complete
+	 * identifier of the root precedes the expression in the {@code order by}
+	 * list. Thus, given {@code from Parent p join fetch p.children c},
+	 * both {@code order by p.name} and {@code order by p.name, p.id, c.name}
+	 * allow incremental processing, but {@code order by p.name, c.name}
+	 * requires materialization.
+	 * <p>
+	 * An ordinary join to the same collection is independent of the fetch
+	 * join. For example, the following query may be processed incrementally:
+	 * <pre>
+	 * select p, c.name
+	 * from Parent p join p.children c join fetch p.children
+	 * order by c.name
+	 * </pre>
+	 * There are no further restrictions on the select list, constructor
+	 * expressions, or the use of a {@link TupleTransformer}.
 	 * <p>
 	 * If these requirements are not met, the complete result list is
 	 * materialized into memory before the stream is returned, which is

@@ -348,7 +348,7 @@ class FetchProfileCollectionQueryTest {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-16588")
-	void testScrollSetOperationWithCollectionProfileMaterializes(SessionFactoryScope scope) {
+	void testScrollSetOperationWithCollectionProfile(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			session.enableFetchProfile( "eager" );
 			var inspector = scope.getCollectingStatementInspector();
@@ -356,7 +356,7 @@ class FetchProfileCollectionQueryTest {
 			var query = session.createQuery(
 					"from Parent p where p.id = 1 union all from Parent p where p.id = 1", Parent.class ).setMaxResults( 1 );
 			try ( var rows = query.scroll() ) {
-				assertThat( rows ).isInstanceOf( ListScrollableResults.class );
+				assertThat( rows ).isNotInstanceOf( ListScrollableResults.class );
 				assertThat( rows.next() ).isTrue();
 				assertFetching( rows.get(), "eager" );
 				assertThat( rows.next() ).isFalse();

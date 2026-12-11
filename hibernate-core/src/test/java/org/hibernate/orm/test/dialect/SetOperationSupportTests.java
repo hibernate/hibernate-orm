@@ -21,6 +21,8 @@ import org.hibernate.sql.ast.spi.query.select.QuerySpec;
 import org.hibernate.sql.ast.spi.query.select.SelectStatement;
 import org.hibernate.sql.exec.spi.JdbcSelect;
 
+import org.hibernate.testing.orm.junit.Jira;
+
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -99,6 +101,7 @@ public class SetOperationSupportTests {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21378")
 	void maintainedProfilesMatchTheAuditedGrammarMatrix() {
 		assertProfile( new Dialect( DatabaseVersion.make( 1 ) ) {
 		}.getSetOperationSupport(), SetOperator.values() );
@@ -129,7 +132,7 @@ public class SetOperationSupportTests {
 		assertProfile( mariaDB.getSetOperationSupport(), SetOperator.values() );
 		assertCapabilities( mariaDB.getSetOperationSupport(), UNION_IN_SUBQUERY, SIMPLE_QUERY_GROUPING );
 
-		// Oracle 21 adds the ALL forms; earlier releases spell EXCEPT as MINUS.
+		// Oracle 21 adds the ALL forms. MINUS also works after a parenthesized operand.
 		final OracleDialect oracle19 = new OracleDialect( DatabaseVersion.make( 19 ) );
 		assertProfile( oracle19.getSetOperationSupport(), UNION, UNION_ALL, INTERSECT, EXCEPT );
 		assertCapabilities( oracle19.getSetOperationSupport(), UNION_IN_SUBQUERY, SIMPLE_QUERY_GROUPING );
@@ -137,7 +140,8 @@ public class SetOperationSupportTests {
 		assertThat( render( oracle19, EXCEPT ) ).contains( "minus" );
 		final OracleDialect oracle21 = new OracleDialect( DatabaseVersion.make( 21 ) );
 		assertProfile( oracle21.getSetOperationSupport(), SetOperator.values() );
-		assertThat( oracle21.getSetOperatorSqlString( EXCEPT ) ).isEqualTo( "except" );
+		assertThat( oracle21.getSetOperatorSqlString( EXCEPT ) ).isEqualTo( "minus" );
+		assertThat( oracle21.getSetOperatorSqlString( EXCEPT_ALL ) ).isEqualTo( "minus all" );
 
 		// Transact-SQL grammar has ALL only for UNION.
 		final SQLServerDialect sqlServer = new SQLServerDialect();

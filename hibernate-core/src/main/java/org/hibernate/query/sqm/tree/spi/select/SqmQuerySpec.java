@@ -112,7 +112,8 @@ public class SqmQuerySpec<T> extends SqmQueryPart<T>
 		if ( existing != null ) {
 			return existing;
 		}
-		final SqmQuerySpec<T> querySpec = context.registerCopy( this, new SqmQuerySpec<>( nodeBuilder() ) );
+		final SqmQuerySpec<T> querySpec =
+				context.registerCopy( this, new SqmQuerySpec<>( nodeBuilder() ) );
 		querySpec.fromClause = fromClause.copy( context );
 		querySpec.selectClause = selectClause.copy( context );
 		if ( whereClause != null ) {
@@ -588,8 +589,7 @@ public class SqmQuerySpec<T> extends SqmQueryPart<T>
 
 	/**
 	 * Does this query order by scalar expressions involving only the entity
-	 * it selects and its singular attributes? Ordering by fetched collection
-	 * elements is checked separately, after resolving the fetches.
+	 * it selects and its singular attributes?
 	 */
 	public boolean ordersByStateOfSelectedEntity() {
 		if ( getSortSpecifications().isEmpty() ) {
@@ -611,7 +611,7 @@ public class SqmQuerySpec<T> extends SqmQueryPart<T>
 			}
 		}
 		for ( var path : paths ) {
-			if ( !isStateOfEntity( path, entities ) && SqmCollectionFetchValidator.findCollectionFetch( path ) == null ) {
+			if ( !isStateOfEntity( path, entities ) ) {
 				return false;
 			}
 		}
@@ -699,10 +699,11 @@ public class SqmQuerySpec<T> extends SqmQueryPart<T>
 	public @Nullable SqmRoot<?> getSelectedRoot() {
 		final var selections = selectedNodes();
 		return selections.size() == 1
-				&& selections.get( 0 ) instanceof SqmRoot<?> root
-				&& root.getReferencedPathSource() instanceof EntityDomainType<?>
-				&& fromClause.getRoots().contains( root )
-				? root : null;
+			&& selections.get( 0 ) instanceof SqmRoot<?> root
+			&& root.getReferencedPathSource() instanceof EntityDomainType<?>
+			&& fromClause.getRoots().contains( root )
+					? root
+					: null;
 	}
 
 	/**

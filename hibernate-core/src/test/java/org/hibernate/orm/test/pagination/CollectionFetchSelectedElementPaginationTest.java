@@ -22,6 +22,8 @@ import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -113,6 +115,72 @@ class CollectionFetchSelectedElementPaginationTest {
 		final String hql = "select o, i.id + 100 from Owner o join o.items i left join fetch o.items order by o.id";
 		assertResults( scope, hql, query -> query.setMaxResults( 2 ), "1/111/2", "1/112/2" );
 		assertResults( scope, hql + " offset 2 rows", query -> query, "2/121/1" );
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "join fetch o.items", "left join fetch o.items", "join fetch o.items fetched" })
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21407")
+	void implicitElementWithoutLimit(String fetch, SessionFactoryScope scope) {
+		final var hql = "select o, element(o.items).id from Owner o " + fetch + " order by o.id";
+		assertResults( scope, hql, query -> query, "1/11/2", "1/12/2", "2/21/1" );
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "element(o.items).id", "element(o.items)" })
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21407")
+	void implicitElementWithQueryOptionLimit(String selection, SessionFactoryScope scope) {
+		final var hql = "select o, " + selection + " from Owner o join fetch o.items order by o.id";
+		assertResults( scope, hql, query -> query.setMaxResults( 2 ), "1/11/2", "1/12/2" );
+		assertResults( scope, hql, query -> query.setFirstResult( 2 ), "2/21/1" );
+		assertResults( scope, hql, query -> query.setFirstResult( 2 ).setMaxResults( 1 ), "2/21/1" );
+		assertResults( scope, hql, query -> query.setFirstResult( 3 ) );
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "element(o.items).id", "element(o.items)" })
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21407")
+	void implicitElementWithLimitInQuery(String selection, SessionFactoryScope scope) {
+		final var hql = "select o, " + selection + " from Owner o join fetch o.items order by o.id";
+		assertResults( scope, hql + " fetch first 2 rows only", query -> query, "1/11/2", "1/12/2" );
+		assertResults( scope, hql + " offset 2 rows", query -> query, "2/21/1" );
+		assertResults( scope, hql + " offset 2 rows fetch first 1 rows only", query -> query, "2/21/1" );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21407")
+	void implicitElementsWithSameSelectedValue(SessionFactoryScope scope) {
+		final var hql = "select o, element(o.items).id - element(o.items).id"
+				+ " from Owner o join fetch o.items order by o.id";
+		assertResults( scope, hql, query -> query, "1/0/2", "1/0/2", "2/0/1" );
+		assertResults( scope, hql, query -> query.setFirstResult( 1 ).setMaxResults( 2 ), "1/0/2", "2/0/1" );
+		assertResults( scope, hql + " offset 1 rows fetch first 2 rows only", query -> query, "1/0/2", "2/0/1" );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21407")
+	void restrictedImplicitElementWithLimit(SessionFactoryScope scope) {
+		final var hql = "select o, element(o.items).id from Owner o join fetch o.items"
+				+ " where element(o.items).id = 12 order by o.id";
+		assertResults( scope, hql, query -> query.setMaxResults( 1 ), "1/12/2" );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21407")
+	void orderedImplicitElementWithLimit(SessionFactoryScope scope) {
+		final var hql = "select o, element(o.items).id from Owner o join fetch o.items"
+				+ " order by o.id, element(o.items).id";
+		assertResults( scope, hql, query -> query.setFirstResult( 1 ).setMaxResults( 1 ), "1/12/2" );
+		assertResults( scope, hql + " offset 1 rows fetch first 1 rows only", query -> query, "1/12/2" );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21407")
+	void distinctImplicitElementValues(SessionFactoryScope scope) {
+		final var hql = "select distinct o, element(o.items).id - element(o.items).id"
+				+ " from Owner o join fetch o.items order by o.id";
+		assertResults( scope, hql, query -> query, "1/0/2", "2/0/1" );
+		assertResults( scope, hql, query -> query.setFirstResult( 1 ).setMaxResults( 1 ), "2/0/1" );
+		assertResults( scope, hql + " offset 1 rows fetch first 1 rows only", query -> query, "2/0/1" );
 	}
 
 	/// Asserts the results of the given query, as a list, as a stream, and as

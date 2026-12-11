@@ -811,8 +811,8 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 	}
 
 	/// The implicit joins of collections which are joins of the rows of the query,
-	/// when the query implicitly joins a collection which an entity graph or fetch
-	/// profile also fetches, or else an empty list.
+	/// when the query implicitly joins a collection which a fetch join, entity
+	/// graph, or fetch profile also fetches, or else an empty list.
 	///
 	/// The collection is fetched by a join of its own, and never by the implicit
 	/// join, which might not have every element of the collection. So the rows of
@@ -821,14 +821,13 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 	/// result, just as for an explicit join of the collection, and the rows which
 	/// the fetch adds to it are merged into it.
 	///
-	/// The results of a `distinct` query are its distinct selections, and so its
-	/// rows are not identified.
+	/// The caller handles a `distinct` query separately: its results are its
+	/// distinct selections, and so its rows are not identified.
 	private List<PluralTableGroup> implicitJoinsOfRows() {
 		if ( !containsCollectionFetches
 				|| implicitCollectionJoins.isEmpty()
 				|| !( statement instanceof SqmSelectStatement<?> selectStatement )
-				|| !( selectStatement.getQueryPart() instanceof SqmQuerySpec<?> )
-				|| selectStatement.usesDistinct() ) {
+				|| !( selectStatement.getQueryPart() instanceof SqmQuerySpec<?> ) ) {
 			return emptyList();
 		}
 		final var fromClauseIndex = getFromClauseIndex();
@@ -840,6 +839,7 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 			if ( fromClauseIndex.findTableGroupOnCurrentFromClause( path ) == implicitJoin ) {
 				implicitJoins.add( implicitJoin );
 				fetched = fetched
+						|| fromClauseIndex.findFetchedJoinByPath( path ) != null
 						|| fromClauseIndex.findTableGroupOnCurrentFromClause( collectionFetchPath( path ) ) != null;
 			}
 		}

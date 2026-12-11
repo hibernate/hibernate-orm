@@ -21,6 +21,13 @@ on:
       - 'dependabot/maven/build-dependencies-**'
       - 'dependabot/github_actions/workflow-actions-**'
   workflow_dispatch:
+    inputs:
+      tck-url:
+        description: Optional staged Persistence TCK ZIP URL
+        type: string
+      tck-sha256:
+        description: SHA-256 of the staged TCK ZIP
+        type: string
 
 permissions: { }
 
@@ -71,3 +78,60 @@ jobs:
           {"name": "Oracle 26ai (Test Pilot)", "rdbms": "base-database-service-26ai"}
         ]
     secrets: inherit
+
+  persistence-tck:
+    name: Persistence TCK 3.2 (PostgreSQL)
+    # Maintenance branches run the TCK on PRs; manual CI runs can verify a staged TCK.
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      TCK_URL: ${{ inputs.tck-url || 'https://download.eclipse.org/jakartaee/persistence/3.2/jakarta-persistence-tck-3.2.1.zip' }}
+      TCK_SHA256: ${{ inputs.tck-sha256 || '1d282675f43fa13cf8ab2537d6dbfb1e1c95f7b838ab7cdd053e185c363a6519' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: hibernate/jakarta-tck-runner
+          ref: dea6c976dfae0f714b91ec6b078205f87d4b70ec
+          path: tck-runner
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: Install this checkout into the local Maven repository
+        run: |
+          ./gradlew -Igradle/init.gradle publishToMavenLocal :hibernate-testing:publishToMavenLocal :hibernate-platform:publishToMavenLocal -x test --no-scan
+          echo "HIBERNATE_VERSION=$(sed -n 's/^hibernateVersion=//p' gradle/version.properties)" >> "$GITHUB_ENV"
+      - name: Start PostgreSQL
+        run: ./docker_db.sh postgresql
+      # ORM builds on JDK 25; the TCK tests the supported Java 17 baseline.
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Run the Persistence TCK
+        env:
+          TCK_HOME: ${{ runner.temp }}/tck
+          RDBMS: postgresql
+        run: |
+          mkdir -p "$TCK_HOME"
+          curl --fail --location --silent --show-error "$TCK_URL" -o "$TCK_HOME/bundle.zip"
+          [[ "$TCK_SHA256" =~ ^[[:xdigit:]]{64}$ ]]
+          echo "$TCK_SHA256  $TCK_HOME/bundle.zip" | sha256sum --check
+          unzip -qo "$TCK_HOME/bundle.zip" -d "$TCK_HOME"
+          # The PostgreSQL profile runs directly on the runner and needs no private JDBC driver.
+          bash -e tck-runner/jpa-3.2/run.sh
+          test -s "$TCK_HOME/persistence-tck/bin/target/failsafe-reports/failsafe-summary.xml"
+      - name: Upload TCK reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: persistence-tck-reports
+          path: |
+            ${{ runner.temp }}/tck/persistence-tck/bin/target/failsafe-reports/
+            ${{ runner.temp }}/tck/persistence-tck/bin/target/test-reports/

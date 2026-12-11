@@ -270,6 +270,16 @@ public abstract class AbstractReadWriteAccess extends AbstractCachedDomainDataAc
 		getStorageAccess().putIntoCache( key, newLock, session );
 	}
 
+	/**
+	 * A soft lock is not cached data, so a key mapped to a soft lock,
+	 * for example after the entry was removed or invalidated, is not
+	 * reported.
+	 */
+	@Override
+	public boolean contains(@Nonnull Object key) {
+		return getStorageAccess().contains( key, item -> ( (Lockable) item ).getValue() != null );
+	}
+
 	@Override
 	public void remove(@Nonnull SharedSessionContractImplementor session, @Nonnull Object key) {
 		if ( getStorageAccess().getFromCache( key, session ) instanceof SoftLock ) {

@@ -90,44 +90,6 @@ final class AuditCollectionRowMutationHelper {
 		);
 	}
 
-	void bindInsertValues(
-			@Nonnull PersistentCollection<?> collection,
-			@Nonnull Object key,
-			@Nonnull Object rowValue,
-			int rowPosition,
-			@Nonnull ModificationType modificationType,
-			@Nonnull Object changesetId,
-			@Nonnull SharedSessionContractImplementor session,
-			@Nonnull org.hibernate.action.queue.spi.bind.JdbcValueBindings jdbcValueBindings) {
-		if ( key == null ) {
-			throw new IllegalArgumentException( "null key for collection: " + mutationTarget.getRolePath() );
-		}
-
-		decomposeRowIdentity(
-				collection,
-				key,
-				rowValue,
-				rowPosition,
-				session,
-				jdbcValueBindings,
-				ParameterUsage.SET
-		);
-
-		if ( !useServerTransactionTimestamps ) {
-			jdbcValueBindings.bindValue(
-					changesetId,
-					changesetIdMapping.getSelectionExpression(),
-					ParameterUsage.SET
-			);
-		}
-
-		jdbcValueBindings.bindValue(
-				modificationType,
-				modificationTypeMapping.getSelectionExpression(),
-				ParameterUsage.SET
-		);
-	}
-
 	/**
 	 * Bind values for a REVEND UPDATE WHERE clause - same identity columns
 	 * as the INSERT, but with {@link ParameterUsage#RESTRICT}.
@@ -150,24 +112,6 @@ final class AuditCollectionRowMutationHelper {
 		);
 	}
 
-	void bindRestrictValues(
-			@Nonnull PersistentCollection<?> collection,
-			@Nonnull Object key,
-			@Nonnull Object rowValue,
-			int rowPosition,
-			@Nonnull SharedSessionContractImplementor session,
-			@Nonnull org.hibernate.action.queue.spi.bind.JdbcValueBindings jdbcValueBindings) {
-		decomposeRowIdentity(
-				collection,
-				key,
-				rowValue,
-				rowPosition,
-				session,
-				jdbcValueBindings,
-				ParameterUsage.RESTRICT
-		);
-	}
-
 	/**
 	 * Decompose the collection row's identity columns (key + identifier/index + element)
 	 * into JDBC value bindings with the given {@link ParameterUsage}.
@@ -179,57 +123,6 @@ final class AuditCollectionRowMutationHelper {
 			int rowPosition,
 			@Nonnull SharedSessionContractImplementor session,
 			@Nonnull JdbcValueBindings jdbcValueBindings,
-			@Nonnull ParameterUsage parameterUsage) {
-		attributeMapping.getKeyDescriptor().getKeyPart().decompose(
-				key, 0, jdbcValueBindings, null,
-				(valueIndex, bindings, unused, jdbcValue, mapping) ->
-						bindValue( bindings, jdbcValue, mapping, parameterUsage ),
-				session
-		);
-
-		final var identifierDescriptor = attributeMapping.getIdentifierDescriptor();
-		if ( identifierDescriptor != null ) {
-			identifierDescriptor.decompose(
-					resolveIdentifier( collection, rowValue, rowPosition ),
-					0, jdbcValueBindings, null,
-					(valueIndex, bindings, unused, jdbcValue, mapping) ->
-							bindValue( bindings, jdbcValue, mapping, parameterUsage ),
-					session
-			);
-		}
-		else {
-			final var indexDescriptor = attributeMapping.getIndexDescriptor();
-			if ( indexDescriptor != null ) {
-				final Object index = indexIncrementer.apply(
-						collection.getIndex( rowValue, rowPosition, attributeMapping.getCollectionDescriptor() )
-				);
-				indexDescriptor.decompose(
-						index, 0, indexColumnIsSettable, jdbcValueBindings,
-						(valueIndex, settable, bindings, jdbcValue, mapping) ->
-								bindSettableValue( valueIndex, settable, bindings, jdbcValue, mapping, parameterUsage ),
-						session
-				);
-			}
-		}
-
-		attributeMapping.getElementDescriptor().decompose(
-				resolveElement( collection, rowValue ),
-				0,
-				elementColumnIsSettable,
-				jdbcValueBindings,
-				(valueIndex, settable, bindings, jdbcValue, mapping) ->
-						bindSettableValue( valueIndex, settable, bindings, jdbcValue, mapping, parameterUsage ),
-				session
-		);
-	}
-
-	private void decomposeRowIdentity(
-			@Nonnull PersistentCollection<?> collection,
-			@Nonnull Object key,
-			@Nonnull Object rowValue,
-			int rowPosition,
-			@Nonnull SharedSessionContractImplementor session,
-			@Nonnull org.hibernate.action.queue.spi.bind.JdbcValueBindings jdbcValueBindings,
 			@Nonnull ParameterUsage parameterUsage) {
 		attributeMapping.getKeyDescriptor().getKeyPart().decompose(
 				key, 0, jdbcValueBindings, null,
@@ -301,16 +194,6 @@ final class AuditCollectionRowMutationHelper {
 				: collection.getElement( rowValue );
 	}
 
-	private void bindValue(
-			@Nonnull org.hibernate.action.queue.spi.bind.JdbcValueBindings bindings,
-			@Nullable Object jdbcValue,
-			@Nonnull SelectableMapping mapping,
-			@Nonnull ParameterUsage parameterUsage) {
-		if ( !mapping.isFormula() ) {
-			bindings.bindValue( jdbcValue, mapping.getSelectionExpression(), parameterUsage );
-		}
-	}
-
 	private void bindSettableValue(
 			int valueIndex,
 			@Nonnull boolean[] settable,
@@ -320,18 +203,6 @@ final class AuditCollectionRowMutationHelper {
 			@Nonnull ParameterUsage parameterUsage) {
 		if ( settable[valueIndex] && !mapping.isFormula() ) {
 			bindings.bindValue( jdbcValue, auditTableName, mapping.getSelectionExpression(), parameterUsage );
-		}
-	}
-
-	private void bindSettableValue(
-			int valueIndex,
-			@Nonnull boolean[] settable,
-			@Nonnull org.hibernate.action.queue.spi.bind.JdbcValueBindings bindings,
-			@Nullable Object jdbcValue,
-			@Nonnull SelectableMapping mapping,
-			@Nonnull ParameterUsage parameterUsage) {
-		if ( settable[valueIndex] && !mapping.isFormula() ) {
-			bindings.bindValue( jdbcValue, mapping.getSelectionExpression(), parameterUsage );
 		}
 	}
 }

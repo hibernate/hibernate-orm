@@ -939,6 +939,60 @@ public class StatementBatchTests {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21393")
+	void chunkObserverUsingBatch(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var reference = new AtomicReference<Batch>();
+			final var failures = new ArrayList<RuntimeException>();
+			final var batch = session.createBatch(
+					INSERT_ITEM,
+					new Batch.Size( 2 ),
+					new Batch.ChunkObserver( chunk -> {
+						// a row added here by the last chunk would never be sent
+						failures.add( assertThrows(
+								IllegalStateException.class,
+								() -> reference.get().add( row -> bindItem( row, 10, "ten", 10 ) )
+						) );
+						failures.add( assertThrows(
+								IllegalStateException.class,
+								() -> reference.get().addAll( List.of( 11 ), (row, id) -> bindItem( row, id, "more", id ) )
+						) );
+						failures.add( assertThrows(
+								IllegalStateException.class,
+								() -> reference.get().execute()
+						) );
+					} )
+			);
+			reference.set( batch );
+			batch.add( row -> bindItem( row, 1, "one", 1 ) );
+			batch.add( row -> bindItem( row, 2, "two", 2 ) );
+			batch.add( row -> bindItem( row, 3, "three", 3 ) );
+			assertResult( batch.execute(), 3, 3 );
+			// three calls for each of the two chunks
+			assertEquals( 6, failures.size() );
+		} );
+		scope.inTransaction( session -> assertEquals( 3L, count( session ) ) );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21393")
+	void chunkObserverClosingBatch(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var reference = new AtomicReference<Batch>();
+			final var batch = session.createBatch(
+					INSERT_ITEM,
+					new Batch.Size( 2 ),
+					new Batch.ChunkObserver( chunk -> reference.get().close() )
+			);
+			reference.set( batch );
+			batch.add( row -> bindItem( row, 1, "one", 1 ) );
+			batch.add( row -> bindItem( row, 2, "two", 2 ) );
+			assertThrows( IllegalStateException.class, () -> batch.add( row -> bindItem( row, 3, "three", 3 ) ) );
+		} );
+		scope.inTransaction( session -> assertEquals( 2L, count( session ) ) );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21393")
 	void chunkObserverOption(SessionFactoryScope scope) {
 		assertThrows( IllegalArgumentException.class, () -> new Batch.ChunkObserver( null ) );
 		scope.inTransaction( session -> assertThrows(

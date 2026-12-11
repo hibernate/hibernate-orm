@@ -589,6 +589,8 @@ public class AnnotationMetaEntity extends AnnotationMeta implements AnnotationMe
 
 			addPersistentMembers( fieldsOfClass, AccessType.FIELD );
 			addPersistentMembers( gettersAndSettersOfClass, AccessType.PROPERTY );
+			warnAboutDuplicateAttributes( fieldsOfClass, AccessType.FIELD );
+			warnAboutDuplicateAttributes( gettersAndSettersOfClass, AccessType.PROPERTY );
 			addConcreteGenericInheritedMembers();
 
 			if ( needsLifecycleEventListener() ) {
@@ -1389,6 +1391,73 @@ public class AnnotationMetaEntity extends AnnotationMeta implements AnnotationMe
 				}
 			}
 		}
+	}
+
+	/**
+	 * An entity may not declare or inherit two persistent attributes with the
+	 * same name, and Hibernate rejects such a mapping when it bootstraps. An
+	 * accessor which overrides the accessor of an inherited persistent property
+	 * is the same attribute, and is fine.
+	 * <p>
+	 * We only warn, since we do not necessarily see the whole mapping: the
+	 * access type might, for example, be changed by XML we were not given.
+	 */
+	private void warnAboutDuplicateAttributes(List<? extends Element> membersOfClass, AccessType membersKind) {
+		if ( hasAnnotation( element, ENTITY, MAPPED_SUPERCLASS ) ) {
+			for ( var memberOfClass : membersOfClass ) {
+				if ( declaresAttribute( memberOfClass ) && isPersistent( memberOfClass, membersKind ) ) {
+					final var inherited = findInheritedPersistentMember( propertyName( memberOfClass ) );
+					if ( inherited != null && !overridesAccessor( memberOfClass, inherited ) ) {
+						message( memberOfClass,
+								"persistent attribute '" + propertyName( memberOfClass )
+										+ "' is also declared by '"
+										+ ( (TypeElement) inherited.getEnclosingElement() ).getQualifiedName()
+										+ "' (a managed type may not declare or inherit two persistent attributes"
+										+ " with the same name, and Hibernate will reject this mapping)",
+								Diagnostic.Kind.WARNING );
+					}
+				}
+			}
+		}
+	}
+
+	private static boolean declaresAttribute(Element member) {
+		return !( member instanceof ExecutableElement method )
+			|| method.getParameters().isEmpty() && method.getReturnType().getKind() != TypeKind.VOID;
+	}
+
+	private boolean overridesAccessor(Element member, Element inherited) {
+		return member instanceof ExecutableElement method
+			&& inherited instanceof ExecutableElement inheritedMethod
+			&& context.getElementUtils().overrides( method, inheritedMethod, element );
+	}
+
+	private @Nullable Element findInheritedPersistentMember(String attributeName) {
+		TypeMirror superType = element.getSuperclass();
+		while ( superType instanceof DeclaredType declaredSuperType
+				&& declaredSuperType.asElement() instanceof TypeElement superElement ) {
+			if ( hasAnnotation( superElement, ENTITY, MAPPED_SUPERCLASS ) ) {
+				final var access = context.getAccessTypeInfo( superElement.getQualifiedName().toString() );
+				if ( access != null ) {
+					for ( var field : fieldsIn( superElement.getEnclosedElements() ) ) {
+						if ( propertyName( field ).equals( attributeName )
+								&& isPersistent( field, AccessType.FIELD, access ) ) {
+							return field;
+						}
+					}
+					for ( var method : methodsIn( superElement.getEnclosedElements() ) ) {
+						if ( declaresAttribute( method )
+								&& isGetterOrSetter( method )
+								&& attributeName.equals( propertyName( method ) )
+								&& isPersistent( method, AccessType.PROPERTY, access ) ) {
+							return method;
+						}
+					}
+				}
+			}
+			superType = superElement.getSuperclass();
+		}
+		return null;
 	}
 
 	private void addPersistentMembers(List<? extends Element> membersOfClass, AccessType membersKind) {

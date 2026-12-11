@@ -5,8 +5,8 @@ import static org.hibernate.bytecode.enhance.spi.EnhancerConstants.ENTITY_ENTRY_
 import static org.hibernate.bytecode.enhance.spi.EnhancerConstants.ENTITY_INSTANCE_GETTER_NAME;
 import static org.hibernate.bytecode.enhance.spi.EnhancerConstants.NEXT_GETTER_NAME;
 import static org.hibernate.bytecode.enhance.spi.EnhancerConstants.NEXT_SETTER_NAME;
-import static org.hibernate.bytecode.enhance.spi.EnhancerConstants.PERSISTENT_FIELD_READER_PREFIX;
-import static org.hibernate.bytecode.enhance.spi.EnhancerConstants.PERSISTENT_FIELD_WRITER_PREFIX;
+import static org.hibernate.orm.test.bytecode.enhance.internal.bytebuddy.EnhancedFieldAccessors.fieldReaderName;
+import static org.hibernate.orm.test.bytecode.enhance.internal.bytebuddy.EnhancedFieldAccessors.fieldWriterName;
 import static org.hibernate.bytecode.enhance.spi.EnhancerConstants.PREVIOUS_GETTER_NAME;
 import static org.hibernate.bytecode.enhance.spi.EnhancerConstants.PREVIOUS_SETTER_NAME;
 import static org.hibernate.bytecode.enhance.spi.EnhancerConstants.TRACKER_CLEAR_NAME;
@@ -37,8 +37,8 @@ public class DirtyCheckingWithEmbeddableAndNonVisibleGenericMappedSuperclassWith
 		// does not fail with a StackOverflowError.
 		// But it doesn't hurt to perform a few additional checks.
 		assertThat( MyEntity.class )
-				.hasDeclaredMethods( PERSISTENT_FIELD_READER_PREFIX + "id", PERSISTENT_FIELD_WRITER_PREFIX + "id" )
-				.hasDeclaredMethods( PERSISTENT_FIELD_READER_PREFIX + "embedded", PERSISTENT_FIELD_WRITER_PREFIX + "embedded" )
+				.hasDeclaredMethods( fieldReaderName( MyEntity.class, "id" ), fieldWriterName( MyEntity.class, "id" ) )
+				.hasDeclaredMethods( fieldReaderName( MyEntity.class, "embedded" ), fieldWriterName( MyEntity.class, "embedded" ) )
 				.hasDeclaredMethods( ENTITY_INSTANCE_GETTER_NAME, ENTITY_ENTRY_GETTER_NAME )
 				.hasDeclaredMethods( PREVIOUS_GETTER_NAME, PREVIOUS_SETTER_NAME, NEXT_GETTER_NAME, NEXT_SETTER_NAME )
 				.hasDeclaredMethods( TRACKER_HAS_CHANGED_NAME, TRACKER_CLEAR_NAME, TRACKER_SUSPEND_NAME, TRACKER_GET_NAME );

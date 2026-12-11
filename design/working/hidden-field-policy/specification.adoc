@@ -5,11 +5,11 @@
 
 Date:: 2026-12-11
 Issue:: https://hibernate.atlassian.net/browse/HHH-21416[HHH-21416]
-Status:: Working specification, draft. Not approved.
+Status:: Approved specification. Implementation in progress.
 Target:: 9.0 (`wip/9.0`). Branch `hidden-field-policy-90`.
 Direction approval:: Accepted by Steve on 2026-12-11; see `proposal.adoc`, "Direction decisions".
-Specification approval:: Not approved. Awaiting Steve's review.
-Implementation approval:: None. Nothing in this document is implemented.
+Specification approval:: Approved by Steve on 2026-12-11.
+Implementation approval:: Given by the specification approval, for the behavior and verification scope described here.
 Open items:: None; see <<open-items>> for the resolved ones.
 Related:: `proposal.adoc` (rationale, alternatives, code survey), `ledger.adoc` (evidence and revisions), https://github.com/hibernate/hibernate-orm/pull/14369[#14369] (the 8.x warning on `main`).
 
@@ -85,9 +85,15 @@ Consequences, each of which is a required behavior:
 |Rejected
 
 |R3
-|Persistent field and persistent property with the same name declared by the
- same class.
+|Field and property accessor with the same name declared by the same class,
+ each explicitly made persistent with `@Access`.
 |Rejected
+
+|R3a
+|As R3, but only one of the two carries an explicit `@Access`: for example a
+ field-access class with `@Access(PROPERTY)` on a getter, whose same-name
+ field is not marked `@Transient`.
+|One attribute: the explicitly annotated member. Unchanged existing behavior.
 
 |R4
 |Persistent properties with the same name in two classes on one path, where
@@ -290,8 +296,9 @@ R8 when the nonpersistent field is still instrumented). Required behavior:
   class contributes its binary name without the package (`Outer$Inner`). The
   package is deliberately left out, to keep method names short. The
   `$$_hibernate_read_` and `$$_hibernate_write_` prefixes in
-  `EnhancerConstants` are retained, and the name is produced by one method
-  there so that integrations do not compose it themselves.
+  `EnhancerConstants` are retained. The name is produced by the SPI class
+  `PersistentFieldAccessorNames`, so that integrations do not compose it
+  themselves; `EnhancerConstants` holds constants only.
 . The unqualified name can collide only when two classes on one inheritance
   path share a simple name and each declares an instrumented field with the
   same name and descriptor. The enhancer detects that case and fails
@@ -380,6 +387,10 @@ superclass would be reported as a duplicate. That defect is
 https://hibernate.atlassian.net/browse/HHH-21422[HHH-21422]. It is fixed independently, and must be fixed before, or together with,
 the embeddable part of this work. The validation specified here must not be
 written to compensate for it.
+
+At Steve's direction (2026-12-11) HHH-21422 is fixed together with this
+work: an embeddable inherits persistent state only from superclasses which
+are mapped superclasses or embeddables.
 
 == Existing tests affected
 
@@ -492,5 +503,12 @@ Resolved on 2026-12-11:
 
 == Approval record
 
-No approval has been given. Record Steve's explicit approval, with its date
-and any conditions, here before implementation begins.
+Steve approved this specification on 2026-12-11, at commit `595795aeaae`,
+with no conditions. The approval covers implementation of the behavior
+described here and the verification runs listed under Verification.
+
+Amendment, approved by Steve on 2026-12-11: R3 is limited to the case where
+both the field and the accessor carry an explicit `@Access`; R3a records the
+unchanged behavior otherwise. Strict enforcement would have rejected the
+common mapping which annotates a getter `@Access(PROPERTY)` without marking
+the field `@Transient`.

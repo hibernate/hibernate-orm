@@ -1,5 +1,6 @@
 package org.hibernate.metamodel.internal;
 
+import java.lang.reflect.Modifier;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Member;
 import java.lang.reflect.Method;
@@ -31,6 +32,35 @@ import org.hibernate.property.access.spi.SetterFieldImpl;
 import static org.hibernate.internal.util.StringHelper.isNotEmpty;
 
 class PropertyAccessHelper {
+
+	/**
+	 * The class from which the member of a persistent attribute is to be located.
+	 * <p>
+	 * This is the mapped class itself, except where the attribute is a field
+	 * declared by a superclass and hidden by a field of the same name which is
+	 * not persistent, declared by the mapped class or by a class between the
+	 * two. A lookup by name from the mapped class would then find the wrong
+	 * field, so the lookup starts from the declaring class instead.
+	 */
+	static Class<?> accessContainer(Property bootAttributeDescriptor, Class<?> mappedClass) {
+		final var member = bootAttributeDescriptor.getMemberDetails();
+		if ( member == null || !member.isField() || member.getDeclaringType() == null ) {
+			return mappedClass;
+		}
+		final String declaringClassName = member.getDeclaringType().getClassName();
+		boolean hidden = false;
+		for ( Class<?> type = mappedClass; type != null && type != Object.class; type = type.getSuperclass() ) {
+			if ( type.getName().equals( declaringClassName ) ) {
+				return hidden ? type : mappedClass;
+			}
+			for ( var field : type.getDeclaredFields() ) {
+				if ( field.getName().equals( member.getName() ) && !Modifier.isStatic( field.getModifiers() ) ) {
+					hidden = true;
+				}
+			}
+		}
+		return mappedClass;
+	}
 
 	static PropertyAccessStrategy propertyAccessStrategy(
 			Property bootAttributeDescriptor,

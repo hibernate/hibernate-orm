@@ -56,13 +56,13 @@ class ClientEnhancementTest {
 		options.getClassNames().set( java.util.List.of( Book.class.getName(), Client.class.getName() ) );
 		EnhancementHelper.enhance( root, loader, orm );
 		assertThat( new String( java.nio.file.Files.readAllBytes( clientFile ), StandardCharsets.ISO_8859_1 ) )
-				.contains( "$$_hibernate_read_title" );
+				.contains( "$$_hibernate_read_ClientEnhancementTest$Book$title" );
 		java.nio.file.Files.write( clientFile, bytes( Client.class ) );
 		options.getEnableDirtyTracking().set( false );
 		options.getEnableLazyInitialization().set( false );
 		EnhancementHelper.enhance( root, loader, orm );
 		assertThat( new String( java.nio.file.Files.readAllBytes( clientFile ), StandardCharsets.ISO_8859_1 ) )
-				.contains( "$$_hibernate_read_title" );
+				.contains( "$$_hibernate_read_ClientEnhancementTest$Book$title" );
 	}
 
 	@Test
@@ -90,7 +90,7 @@ class ClientEnhancementTest {
 		final var result = enhancer.enhance( Client.class.getName(), bytes( Client.class ) );
 		if ( expected ) {
 			assertThat( result ).isNotNull();
-			assertThat( new String( result, StandardCharsets.ISO_8859_1 ) ).contains( "$$_hibernate_read_title" );
+			assertThat( new String( result, StandardCharsets.ISO_8859_1 ) ).contains( "$$_hibernate_read_ClientEnhancementTest$Book$title" );
 		}
 		else {
 			assertThat( result ).isNull();

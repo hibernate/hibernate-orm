@@ -1,15 +1,15 @@
 package org.hibernate.bytecode.enhance.internal.bytebuddy;
 
+import org.hibernate.bytecode.enhance.spi.PersistentFieldAccessorNames;
 import static java.util.Collections.emptyList;
 import static net.bytebuddy.matcher.ElementMatchers.anyOf;
 import static net.bytebuddy.matcher.ElementMatchers.nameStartsWith;
 import static net.bytebuddy.matcher.ElementMatchers.not;
 import static org.hibernate.bytecode.enhance.internal.BytecodeEnhancementLogging.ENHANCEMENT_LOGGER;
-import static org.hibernate.bytecode.enhance.spi.EnhancerConstants.PERSISTENT_FIELD_READER_PREFIX;
-import static org.hibernate.bytecode.enhance.spi.EnhancerConstants.PERSISTENT_FIELD_WRITER_PREFIX;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.util.Locale;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -18,6 +18,7 @@ import java.util.Objects;
 import java.util.Set;
 
 import org.hibernate.bytecode.enhance.internal.bytebuddy.EnhancerImpl.AnnotatedFieldDescription;
+import org.hibernate.bytecode.enhance.spi.EnhancementException;
 import org.hibernate.bytecode.enhance.spi.EnhancerConstants;
 
 import org.hibernate.annotations.Immutable;
@@ -166,6 +167,8 @@ final class PersistentAttributeTransformer implements AsmVisitorWrapper.ForDecla
 			}
 		}
 
+		checkAccessorNameCollisions( managedCtClass, enhancementContext );
+
 		final var orderedFields =
 				enhancementContext.order( persistentFieldList.toArray( new AnnotatedFieldDescription[0] ) );
 		if ( ENHANCEMENT_LOGGER.isTraceEnabled() ) {
@@ -175,6 +178,53 @@ final class PersistentAttributeTransformer implements AsmVisitorWrapper.ForDecla
 			);
 		}
 		return new PersistentAttributeTransformer( managedCtClass, enhancementContext, classPool, orderedFields, constants );
+	}
+
+	/**
+	 * The generated field readers and writers are named after the class declaring the
+	 * field, without its package. Two classes of one hierarchy which share a simple name
+	 * and each declare an enhanced field with the same name and type would therefore
+	 * get the same accessor name, with one silently overriding the other.
+	 */
+	private static void checkAccessorNameCollisions(
+			TypeDescription managedCtClass,
+			ByteBuddyEnhancementContext enhancementContext) {
+		final String simpleName = unqualify( managedCtClass.getName() );
+		TypeDefinition superclass = managedCtClass.getSuperClass();
+		while ( superclass != null && !superclass.represents( Object.class ) ) {
+			if ( unqualify( superclass.asErasure().getName() ).equals( simpleName ) ) {
+				for ( var field : managedCtClass.getDeclaredFields() ) {
+					if ( isEnhanced( field, enhancementContext ) ) {
+						for ( var superField : superclass.getDeclaredFields() ) {
+							if ( superField.getName().equals( field.getName() )
+									&& superField.getDescriptor().equals( field.getDescriptor() )
+									&& isEnhanced( superField, enhancementContext ) ) {
+								throw new EnhancementException( String.format(
+										Locale.ROOT,
+										"Classes [%s] and [%s] of one hierarchy have the same simple name and both declare"
+												+ " the enhanced field [%s]: their generated accessors would collide",
+										managedCtClass.getName(),
+										superclass.asErasure().getName(),
+										field.getName()
+								) );
+							}
+						}
+					}
+				}
+			}
+			superclass = superclass.getSuperClass();
+		}
+	}
+
+	private static boolean isEnhanced(FieldDescription field, ByteBuddyEnhancementContext enhancementContext) {
+		return !field.isStatic()
+			&& !field.getName().startsWith( "$$_hibernate_" )
+			&& !"this$0".equals( field.getName() )
+			&& enhancementContext.isPersistentField( new AnnotatedFieldDescription( enhancementContext, field ) );
+	}
+
+	private static String unqualify(String className) {
+		return className.substring( className.lastIndexOf( '.' ) + 1 );
 	}
 
 	private static Collection<AnnotatedFieldDescription> collectInheritPersistentFields(
@@ -230,7 +280,7 @@ final class PersistentAttributeTransformer implements AsmVisitorWrapper.ForDecla
 							methodVisitor.visitMethodInsn(
 									Opcodes.INVOKEVIRTUAL,
 									owner,
-									PERSISTENT_FIELD_READER_PREFIX + name,
+									readerName( enhancedField ),
 									"()" + desc,
 									false
 							);
@@ -244,7 +294,7 @@ final class PersistentAttributeTransformer implements AsmVisitorWrapper.ForDecla
 							methodVisitor.visitMethodInsn(
 									Opcodes.INVOKEVIRTUAL,
 									owner,
-									PERSISTENT_FIELD_WRITER_PREFIX + name,
+									writerName( enhancedField ),
 									"(" + desc + ")V",
 									false
 							);
@@ -254,6 +304,14 @@ final class PersistentAttributeTransformer implements AsmVisitorWrapper.ForDecla
 				super.visitFieldInsn( opcode, owner, name, desc );
 			}
 		};
+	}
+
+	static String readerName(AnnotatedFieldDescription field) {
+		return PersistentFieldAccessorNames.readerName( field.getDeclaringType().asErasure().getName(), field.getName() );
+	}
+
+	static String writerName(AnnotatedFieldDescription field) {
+		return PersistentFieldAccessorNames.writerName( field.getDeclaringType().asErasure().getName(), field.getName() );
 	}
 
 	private AnnotatedFieldDescription getEnhancedField(String owner, String name, String desc) {
@@ -337,7 +395,7 @@ final class PersistentAttributeTransformer implements AsmVisitorWrapper.ForDecla
 		for ( var enhancedField : enhancedFields ) {
 			builder = builder
 					.defineMethod(
-							PERSISTENT_FIELD_READER_PREFIX + enhancedField.getName(),
+							readerName( enhancedField ),
 							enhancedField.asDefined().getType().asErasure(),
 							constants.modifierPUBLIC
 					)
@@ -347,7 +405,7 @@ final class PersistentAttributeTransformer implements AsmVisitorWrapper.ForDecla
 			if ( !enhancedField.getFieldDescription().isFinal() ) {
 				builder = builder
 						.defineMethod(
-								PERSISTENT_FIELD_WRITER_PREFIX + enhancedField.getName(),
+								writerName( enhancedField ),
 								constants.TypeVoid,
 								constants.modifierPUBLIC
 						)
@@ -497,7 +555,7 @@ final class PersistentAttributeTransformer implements AsmVisitorWrapper.ForDecla
 			methodVisitor.visitMethodInsn(
 					Opcodes.INVOKESPECIAL,
 					managedCtClass.getSuperClass().asErasure().getInternalName(),
-					PERSISTENT_FIELD_READER_PREFIX + persistentField.getName(),
+					readerName( persistentField ),
 					Type.getMethodDescriptor( Type.getType( descriptor ) ),
 					false
 			);
@@ -530,7 +588,7 @@ final class PersistentAttributeTransformer implements AsmVisitorWrapper.ForDecla
 			methodVisitor.visitMethodInsn(
 					Opcodes.INVOKESPECIAL,
 					managedCtClass.getSuperClass().asErasure().getInternalName(),
-					PERSISTENT_FIELD_WRITER_PREFIX + persistentField.getName(),
+					writerName( persistentField ),
 					Type.getMethodDescriptor( Type.getType( void.class ), Type.getType( descriptor ) ),
 					false
 			);

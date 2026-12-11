@@ -246,9 +246,6 @@ public abstract class IdentifiableTypeBinder extends ManagedTypeBinder {
 			if ( !attributeFilter.test( attributeMetadata ) ) {
 				return;
 			}
-			if ( overridesSuperAttribute( sourceType, attributeMetadata ) ) {
-				return;
-			}
 
 			final AttributeBindingView attributeBinding = createAttributeBindingView(
 					sourceType,
@@ -616,19 +613,6 @@ public abstract class IdentifiableTypeBinder extends ManagedTypeBinder {
 			AttributeMetadataImplementor attributeMetadata,
 			AbstractIdentifiableTypeMetadata usageSite) {
 		return attributeMetadata.resolveAttributeType( usageSite.getClassDetails() );
-	}
-
-	private boolean overridesSuperAttribute(
-			AbstractIdentifiableTypeMetadata sourceType,
-			AttributeMetadataImplementor attributeMetadata) {
-		final var sourceSuperType = sourceType.getSuperType();
-		if ( sourceSuperType == null || sourceSuperType.findAttribute( attributeMetadata.getName() ) == null ) {
-			return false;
-		}
-		return attributeMetadata.getMember()
-				.getDeclaringType()
-				.getClassName()
-				.equals( sourceType.getClassDetails().getClassName() );
 	}
 
 	protected PersistentClass resolveAttributeOwnerBinding() {

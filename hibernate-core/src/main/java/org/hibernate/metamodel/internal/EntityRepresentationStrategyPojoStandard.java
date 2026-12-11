@@ -43,6 +43,7 @@ import static java.lang.reflect.Modifier.isFinal;
 import static org.hibernate.engine.internal.ManagedTypeHelper.isPersistentAttributeInterceptableType;
 import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
 import static org.hibernate.internal.util.ReflectHelper.getMethod;
+import static org.hibernate.metamodel.internal.PropertyAccessHelper.accessContainer;
 import static org.hibernate.metamodel.internal.PropertyAccessHelper.propertyAccessStrategy;
 
 /**
@@ -415,7 +416,12 @@ public class EntityRepresentationStrategyPojoStandard implements EntityRepresent
 					)
 			);
 		}
-		return strategy.buildPropertyAccess( propertyAccessorService, mappedClass, descriptorName, true );
+		return strategy.buildPropertyAccess(
+				propertyAccessorService,
+				accessContainer( bootAttributeDescriptor, mappedClass ),
+				descriptorName,
+				true
+		);
 	}
 
 	@Override

@@ -5,10 +5,10 @@
 
 Date:: 2026-12-10
 Issue:: https://hibernate.atlassian.net/browse/HHH-21416[HHH-21416]
-Status:: Direction accepted 2026-12-11; working specification drafted 2026-12-11, awaiting approval.
+Status:: Specification approved 2026-12-11; implementation in progress.
 Direction approval:: Accepted by Steve on 2026-12-11; see the proposal's Direction decisions section.
-Specification approval:: Not approved. `specification.adoc` is a draft awaiting Steve's review.
-Implementation approval:: Not requested; no implementation performed.
+Specification approval:: Approved by Steve on 2026-12-11 (specification at `595795aeaae`).
+Implementation approval:: Given by the specification approval.
 Related issues:: HHH-15874, HHH-18047, HHH-20979.
 Branch:: `hidden-field-policy-90`, based on `wip/9.0` (`9587bbe69c2`). The `main`-based `hidden-field-policy` branch and its pull request #14362 were retired on 2026-12-11 after its commits were cherry-picked here.
 
@@ -359,6 +359,110 @@ Steve also accepted, on 2026-12-11, that the enhancer fails when two
 same-named classes on one inheritance path would produce colliding helper
 names, with no processor warning for that case.
 
-Remaining: Steve's explicit approval of the specification. It has no open
-items. No implementation of the 9.0 rejection has been performed or is
-authorized.
+Steve approved the specification on 2026-12-11 at commit `595795aeaae`, and
+then amended R3 to apply only when both members carry explicit `@Access`.
+
+== Implementation on wip/9.0
+
+Implemented on `hidden-field-policy-90`, 2026-12-11, uncommitted:
+
+* `DuplicateAttributeValidator`, applied when `EntityTypeMetadataImpl` and
+  `MappedSuperclassTypeMetadataImpl` resolve their attributes; the immediate
+  supertype suppression in `IdentifiableTypeBinder` is removed.
+* R3 in `StandardPersistentAttributeMemberResolver`.
+* Embeddables: `EmbeddableTypeMetadataImpl.collectPersistentMembers`,
+  `ComponentSource` (members and subtype members), and
+  `EmbeddedValueMetadataImpl` for sibling subtypes.
+* HHH-21422, at Steve's direction, in the same change: both embeddable
+  superclass walks now stop at the first superclass which is neither a mapped
+  superclass nor an embeddable. In `ComponentSource` a class which is not
+  itself an embeddable, such as an id class, keeps contributing its whole
+  class hierarchy, as on main.
+* Enhancement helper names from the new SPI class
+  `PersistentFieldAccessorNames`. They were first added to
+  `EnhancerConstants`; Steve objected to behavior in a constants class, so
+  they were moved and the specification wording updated.
+  `PersistentAttributeTransformer` throws `EnhancementException` on a
+  simple-name collision.
+* Processor warning in `AnnotationMetaEntity.warnAboutDuplicateAttributes`.
+* Migration guide entry `duplicate-persistent-attributes`.
+
+Existing tests changed because their models broke the rule:
+
+* converted to negative tests: `OverriddenFieldTest`,
+  `MappedSuperClassBasicPropertyIdAttributeOverrideTest`,
+  `MappedSuperclassOverrideTest`;
+* models corrected: `AncestorEntity`, `SingleTableAbstractDiscriminatorTests`,
+  `MultipleInheritanceTest`, `HierarchyPropertyAccessTest`, `AccessTypeTest`;
+* assertions relaxed: `RedeclaredIdInSubclassTest`, since the new rule now
+  rejects those models first;
+* helper names: eight `DirtyCheckingWith*` tests and the three tooling
+  `ClientEnhancementTest` classes.
+
+New tests: `DuplicatePersistentAttributeTest` (25),
+`DuplicateEmbeddableAttributeTest` (8), `SameNameFieldDispatchTest` (2,
+confirmed to fail with the old helper names),
+`EmbeddableNonManagedSuperclassTest` (7, HHH-21422), and the processor's
+`DuplicateAttributeWarningTest` (2).
+
+Observations for Steve:
+
+* A property-access mapped superclass with abstract accessors, extended by a
+  field-access entity with same-name backing fields (the old `AccessTypeTest`
+  model), is now rejected under R2. This shape is probably common.
+* `@NaturalId` on an overriding getter was silently ignored and is now
+  rejected.
+
+Verification on H2, 2026-12-11, working tree on top of `595795aeaae`:
+
+* `:hibernate-core:formatChecks` and `:hibernate-processor:formatChecks`
+  passed.
+* `:hibernate-core:test`: 28,838 tests, 1,627 skipped, 1 failed.
+  The failure was `DomainModelCategorizerTests`, whose embeddable model
+  relied on HHH-21422 (state inherited from an unannotated superclass). Its
+  superclass is now a `@MappedSuperclass`; rerun alone, 8 of 8 passed. The
+  full suite was not rerun after that test-only change.
+* `:hibernate-processor:test`: 162 tests, none failed.
+* `:hibernate-ant:test` and `:hibernate-maven-plugin:test` passed, including
+  their `ClientEnhancementTest`. `:hibernate-gradle-plugin:test` was skipped
+  by the build.
+* `:hibernate-ant:legacyTest`: `JDBCConfigWithRevEngXml`
+  `testJDBCConfigWithRevEngXml` failed on an assertion about reverse
+  engineered source. It looks unrelated, but was not run on an unmodified
+  tree to confirm.
+
+Remaining verification-matrix tests added at Steve's request, 2026-12-11:
+
+* `DuplicatePersistentAttributeTest`, now 32 cases: `@Id` redeclared, a
+  private accessor, a package-private accessor across packages (base class in
+  the `other` subpackage), a meta-annotated annotation, a repeated inherited
+  annotation, the XML form (`mappings/duplicate/annotated-override.xml`), and
+  an accepted nullability annotation.
+* `SameNameMemberRuntimeTest`, 11 cases: persist and reload of R5, R6, R7, R8,
+  R9 (three ancestor kinds), R11, R12 (attribute override and a specialized
+  generic attribute), and a covariant override.
+* `DuplicateEmbeddableAttributeTest`, now 10 cases: subtype and sibling
+  subtypes through an element collection. Subtypes through an embedded id
+  are not tested, since an embedded id does not collect subtype members.
+* `SameNameFieldDispatchTest`, now 4 cases, with lazy loading, inline dirty
+  checking and extended enhancement enabled: R7 and R8, with client access to
+  the public field of each declaration.
+* `AccessorNameCollisionTest`, 2 cases, with models in
+  `bytecode/enhance/collision`.
+* Processor `DuplicateAttributeWarningTest`, now 4 cases: R2 warning, and R5
+  and R6 without a warning and with the attribute still generated.
+
+Defect found by the R7 tests and fixed: runtime field access located a field
+by name starting from the mapped class (`ReflectHelper.findField`), so a
+`@Transient` subclass field hiding an inherited persistent field was read and
+written in its place. `PropertyAccessHelper.accessContainer` now starts the
+lookup from the declaring class when, and only when, the persistent field is
+hidden. Used by `EntityRepresentationStrategyPojoStandard` and
+`EmbeddableRepresentationStrategyPojo`. The same lookup exists on main, so
+this was not a 9.0 regression.
+
+After those tests and the field-access fix, on H2, 2026-12-11:
+`:hibernate-core:formatChecks`, `:hibernate-processor:formatChecks` and
+`:hibernate-core:test` passed: 28,862 tests, 1,627 skipped, none failed. The
+processor's `DuplicateAttributeWarningTest` passed 4 of 4; the tooling
+modules were not rerun, as nothing they cover changed.

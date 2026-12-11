@@ -76,7 +76,7 @@ public class EntityTypeMetadataImpl
 		this.jpaEntityName = determineJpaEntityName( entityAnnotation, entityName );
 
 		final LifecycleCallbackCollector lifecycleCallbackCollector = new LifecycleCallbackCollector( classDetails );
-		this.attributeList = resolveAttributes( lifecycleCallbackCollector );
+		this.attributeList = DuplicateAttributeValidator.validate( this, resolveAttributes( lifecycleCallbackCollector ) );
 		this.hierarchyEventListeners = collectHierarchyEventListeners( lifecycleCallbackCollector.resolve() );
 		this.completeEventListeners = collectCompleteEventListeners( modelContext );
 
@@ -117,7 +117,7 @@ public class EntityTypeMetadataImpl
 		this.jpaEntityName = determineJpaEntityName( entityAnnotation, entityName );
 
 		final LifecycleCallbackCollector lifecycleCallbackCollector = new LifecycleCallbackCollector( classDetails );
-		this.attributeList = resolveAttributes( lifecycleCallbackCollector );
+		this.attributeList = DuplicateAttributeValidator.validate( this, resolveAttributes( lifecycleCallbackCollector ) );
 		this.hierarchyEventListeners = collectHierarchyEventListeners( lifecycleCallbackCollector.resolve() );
 		this.completeEventListeners = collectCompleteEventListeners( modelContext );
 

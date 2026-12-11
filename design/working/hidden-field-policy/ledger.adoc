@@ -18,7 +18,7 @@ Investigate hidden-field behavior, the specific `wip/9.0` changes, both PRs,
 and Jakarta Persistence requirements. Prepare a proposal; stop before a
 working specification or implementation. No comments posted to GitHub/Jira.
 
-Recommended policy, not an approved decision: reject duplicate persistent
+Accepted direction, as recorded in the proposal: reject duplicate persistent
 attributes, preserve exact field declarations for valid mappings, and permit
 genuine property overriding. Keep final-field support and generic
 specialization separate from duplicate-field acceptance.
@@ -277,17 +277,33 @@ Do not represent these as executed failures or successful fixes.
 
 == Verification and remaining work
 
-No Gradle build, tests, database, or diagnostic Java experiment was run.
-Only proposal/ledger documents were added. Whitespace and document structure
-checks are appropriate for this stage; runtime verification belongs in the
-subsequent approved scope.
+The diagnostic H2 runs recorded above concern the independent nonmanaged
+embeddable-superclass regression. No implementation of the hidden-field
+policy or runtime verification of that policy has been performed. This branch
+contains only the proposal and ledger.
 
-Remaining: Steve's direction acceptance; working specification; explicit
+Remaining: resolve question 6; working specification; explicit
 specification approval; implementation and required verification if authorized;
 Steve's implementation acceptance. Embeddable inheritance, bridge/covariant
 accessors, XML overrides, and migration diagnostics need precise treatment in
-the working specification. No compatibility flag or maintenance backport is
-authorized by this proposal.
+the working specification. The accepted 8.x warning needs its own specification
+scope. No compatibility flag or production implementation is authorized by
+this proposal alone.
+
+== Rebase and publication review
+
+On 2026-12-11, rebased the proposal commit `b0223ae7102` onto fetched
+`upstream/main` at `9ccbfba7e3eab4667e957accd75e72c13052faa7`.
+The rebase completed without conflicts, and `git range-diff` confirmed the
+proposal commit's patch was unchanged. The inspected main binding, reflection,
+representation, and enhancement source paths are unchanged from the recorded
+upstream revision `048f5ae02b1`.
+
+Reviewed both documents and reconciled stale approval, verification, and
+commit-status statements with their later recorded evidence. The accepted
+direction and open getter-only override question are unchanged. No runtime
+tests were run for this documentation review; whitespace, document structure,
+and internal-reference checks are the verification for this update.
 
 The pre-existing untracked `design/working/temporal-preservation/` directory
-was preserved. No changes were committed.
+was preserved and is excluded from the proposal commits.

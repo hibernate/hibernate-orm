@@ -1,5 +1,94 @@
 # Hibernate ORM Changelog
 
+## 8.0.0.CR3 (December 11, 2026)
+
+[Full changelog](https://hibernate.atlassian.net/projects/HHH/versions/40549)
+
+
+### Bug
+* [HHH-21352](https://hibernate.atlassian.net/browse/HHH-21352) - Graph action queue can run an entity's post-insert/post-update handling before all of that entity's statements have executed
+* [HHH-21300](https://hibernate.atlassian.net/browse/HHH-21300) - Collection element added and removed in one transaction fails with a history table
+* [HHH-21298](https://hibernate.atlassian.net/browse/HHH-21298) - Multi-column BETWEEN fails on MySQL and MariaDB
+* [HHH-21289](https://hibernate.atlassian.net/browse/HHH-21289) - Stateless upsert loses the incoming value of an update-only column
+* [HHH-21288](https://hibernate.atlassian.net/browse/HHH-21288) - Stateless upsert of a missing row with @ExcludedFromVersioning executes an update
+* [HHH-21285](https://hibernate.atlassian.net/browse/HHH-21285) - HISTORY_TABLE revisions can contain different generated property values from the live row
+* [HHH-21283](https://hibernate.atlassian.net/browse/HHH-21283) - Updating an optional secondary table deletes a row which has data in a column that is not updated
+* [HHH-21282](https://hibernate.atlassian.net/browse/HHH-21282) - Updating a @Temporal entity with a @PartitionKey leaves the partition key parameter unbound
+* [HHH-21281](https://hibernate.atlassian.net/browse/HHH-21281) - Upsert and optional secondary table update name the @PartitionKey column twice
+* [HHH-21280](https://hibernate.atlassian.net/browse/HHH-21280) - A @PartitionKey in a secondary table is added to the primary key of the primary table
+* [HHH-21279](https://hibernate.atlassian.net/browse/HHH-21279) - StatelessSession and the legacy action queue fail to update or delete entities with a @PartitionKey
+* [HHH-21277](https://hibernate.atlassian.net/browse/HHH-21277) - Temporal HISTORY_TABLE loses subclass columns and types with TABLE_PER_CLASS inheritance
+* [HHH-21276](https://hibernate.atlassian.net/browse/HHH-21276) - Removing a temporal entity in the transaction that inserted or updated it fails when the session is flushed in between
+* [HHH-21275](https://hibernate.atlassian.net/browse/HHH-21275) - Graph action queue cannot persist temporal entities with table-per-class inheritance and a history table
+* [HHH-21274](https://hibernate.atlassian.net/browse/HHH-21274) - Removing an unloaded versioned temporal entity leaves a JDBC parameter unbound
+* [HHH-21272](https://hibernate.atlassian.net/browse/HHH-21272) - Graph action queue fails to update or delete entities with null partition keys
+* [HHH-21271](https://hibernate.atlassian.net/browse/HHH-21271) - Graph action queue uses the query table expression for version checks on TABLE_PER_CLASS entities
+* [HHH-21267](https://hibernate.atlassian.net/browse/HHH-21267) - AuditLog matches the given identifier against an attribute named id instead of the identifier of the entity
+* [HHH-21264](https://hibernate.atlassian.net/browse/HHH-21264) - Removing an unloaded instance fails with the legacy action queue
+* [HHH-21263](https://hibernate.atlassian.net/browse/HHH-21263) - A stale soft delete is not detected with @OptimisticLocking(type = ALL) and the graph-based action queue
+* [HHH-21262](https://hibernate.atlassian.net/browse/HHH-21262) - Removing an entity with @SoftDelete and a non-null @PartitionKey fails with the graph-based action queue
+* [HHH-21260](https://hibernate.atlassian.net/browse/HHH-21260) - The index of a one-to-many list with @OrderColumn(updatable = false) is never written, and the flush fails with the graph-based action queue
+* [HHH-21259](https://hibernate.atlassian.net/browse/HHH-21259) - Removing an entity with @SoftDelete and @Version fails with the graph-based action queue
+* [HHH-21258](https://hibernate.atlassian.net/browse/HHH-21258) - A right join of a many-to-many association does not return every associated entity, or returns one twice
+* [HHH-21257](https://hibernate.atlassian.net/browse/HHH-21257) - An entity joined through a join table which references a unique key is compared by its primary key with the unique key
+* [HHH-21256](https://hibernate.atlassian.net/browse/HHH-21256) - Validity audit strategy fails with JDBC batching when the audit rows are written by the mutation coordinators
+* [HHH-21255](https://hibernate.atlassian.net/browse/HHH-21255) - Audited entity with an IDENTITY id fails at commit when changed in the transaction that inserts it, with the graph flush queue
+* [HHH-21254](https://hibernate.atlassian.net/browse/HHH-21254) - Xml mapping ignores <map-key-foreign-key> 
+* [HHH-21252](https://hibernate.atlassian.net/browse/HHH-21252) - Xml mapping ignores <primary-key-foreign-key> 
+* [HHH-21249](https://hibernate.atlassian.net/browse/HHH-21249) - Querying a COUNT on a @MappedSuperclass root returns duplicated results for entities whose direct parent is an intermediate @MappedSuperclass nested under an entity
+* [HHH-21248](https://hibernate.atlassian.net/browse/HHH-21248) - Removing an element of a set joined by a unique key of the element fails with the graph-based action queue
+* [HHH-21238](https://hibernate.atlassian.net/browse/HHH-21238) - Collection mutation tries to bind UNFETCHED_PROPERTY when the collection key refers to a lazy attribute of its owner
+* [HHH-21237](https://hibernate.atlassian.net/browse/HHH-21237) - Map entry insert binds a null composite foreign key when the map key is an enhanced reference
+* [HHH-21231](https://hibernate.atlassian.net/browse/HHH-21231) - Detaching a historical proxy in an ALL_CHANGESETS session also detaches the current entity with the same ID
+* [HHH-21227](https://hibernate.atlassian.net/browse/HHH-21227) - Updating a temporal entity with an unfetched lazy basic attribute throws ClassCastException
+* [HHH-21226](https://hibernate.atlassian.net/browse/HHH-21226) - Cacheable historical HQL returns a result from a different changeset
+* [HHH-21221](https://hibernate.atlassian.net/browse/HHH-21221) - Updating a temporal entity with an IDENTITY-generated id fails
+* [HHH-21220](https://hibernate.atlassian.net/browse/HHH-21220) - Changing a temporal entity twice in one transaction fails when the session is flushed in between
+* [HHH-21219](https://hibernate.atlassian.net/browse/HHH-21219) - Removing a temporal entity and the same-type entity it references in one flush fails
+* [HHH-21189](https://hibernate.atlassian.net/browse/HHH-21189) - @TimeZoneStorage(COLUMN) on a getter maps no columns and silently loses the value
+* [HHH-21187](https://hibernate.atlassian.net/browse/HHH-21187) - StatementOrTypedQuery.asStatement() does not throw IllegalStateException for a native SELECT query that returns a result set
+* [HHH-21162](https://hibernate.atlassian.net/browse/HHH-21162) - StatelessSession: Upserting a BLOB column is also not possible on Oracle
+* [HHH-21143](https://hibernate.atlassian.net/browse/HHH-21143) - audit row of an UPDATE misses values of BeforeExecutionGenerator properties generated on UPDATE
+* [HHH-21097](https://hibernate.atlassian.net/browse/HHH-21097) - Interceptor#instantiate is no longer called for an entity assembled from the second-level cache
+* [HHH-21089](https://hibernate.atlassian.net/browse/HHH-21089) - Read batch size from session instead of session owner
+* [HHH-21078](https://hibernate.atlassian.net/browse/HHH-21078) - GROUP BY on a to-one association with @SQLRestriction on the target renders PK of a joined table instead of the FK column (since 7.4.8)
+
+### 
+* [](https://hibernate.atlassian.net/browse/) - 
+
+### Bug
+* [HHH-21067](https://hibernate.atlassian.net/browse/HHH-21067) - Bulk UPDATE assigning NULL to a to-one writes the joined target's PK column instead of the FK when the target forces a join (@SQLRestriction since 7.4.8 / HHH-20806, @SoftDelete)
+* [HHH-21060](https://hibernate.atlassian.net/browse/HHH-21060) - @Audited entity with GenerationType.IDENTITY id fails on persist: "cannot generate an EntityKey when id is null"
+* [HHH-20971](https://hibernate.atlassian.net/browse/HHH-20971) - Stale update of a versioned entity with @Generated(UPDATE) fails with HibernateException instead of StaleObjectStateException
+* [HHH-20874](https://hibernate.atlassian.net/browse/HHH-20874) - Align AltibaseDialect Java Time JDBC support and timestamp precision semantics with the driver
+* [HHH-20835](https://hibernate.atlassian.net/browse/HHH-20835) - StatelessSession: Upserting a CLOB isn't possible with Oracle and long Strings
+* [HHH-20360](https://hibernate.atlassian.net/browse/HHH-20360) - MySQL: Handling of server based foreign keys 
+* [HHH-20202](https://hibernate.atlassian.net/browse/HHH-20202) - Bulk UPDATE assigning to-one association produces incorrect SQL with @SoftDelete
+* [HHH-20142](https://hibernate.atlassian.net/browse/HHH-20142) - NPE in BaseSqmToSqlAstConverter.withTreatRestriction when using treat() with @ElementCollection join on SINGLE_TABLE inheritance
+* [HHH-18766](https://hibernate.atlassian.net/browse/HHH-18766) - Differences of @ManyToOne @JoinColumn between v5 and v6.
+* [HHH-17819](https://hibernate.atlassian.net/browse/HHH-17819) - Using hibernate-core 6.4.4.final query is going in infinite loop
+* [HHH-17785](https://hibernate.atlassian.net/browse/HHH-17785) - NPE when merging detached entity with partition key
+* [HHH-14459](https://hibernate.atlassian.net/browse/HHH-14459) - Wrong SQL is generated when UPDATE query
+* [HHH-13988](https://hibernate.atlassian.net/browse/HHH-13988) - Entity which refers to itself: invalid update statement created
+* [HHH-13399](https://hibernate.atlassian.net/browse/HHH-13399) - updatable = false on @JoinColumn breaks update of @OrderColumn
+
+### Improvement
+* [HHH-21360](https://hibernate.atlassian.net/browse/HHH-21360) - Pin Jakarta Persistence API and TCK to use same version
+* [HHH-21359](https://hibernate.atlassian.net/browse/HHH-21359) - Avoid binding bytes/String as Blob/Clob/NClob for direct assignments on Oracle
+* [HHH-21299](https://hibernate.atlassian.net/browse/HHH-21299) - SQL MERGE and @DynamicInsert/@DynamicUpdate
+* [HHH-21290](https://hibernate.atlassian.net/browse/HHH-21290) - Validate @ExcludedFromVersioning on versioned HISTORY_TABLE entities
+* [HHH-21266](https://hibernate.atlassian.net/browse/HHH-21266) - Update to Hibernate Models 1.3.5
+* [HHH-21265](https://hibernate.atlassian.net/browse/HHH-21265) - Update to Hibernate Accessor 0.1.0
+* [HHH-21242](https://hibernate.atlassian.net/browse/HHH-21242) - Additional stabilization work for SqlAstTranslator
+* [HHH-21192](https://hibernate.atlassian.net/browse/HHH-21192) - Upgrade to Models 1.3.5
+
+### New Feature
+* [HHH-21241](https://hibernate.atlassian.net/browse/HHH-21241) - Allow integrators to replace the lazy loading interceptors of enhanced entities
+
+### Task
+* [HHH-21373](https://hibernate.atlassian.net/browse/HHH-21373) - Upgrade Micrometer to 1.18.0
+* [HHH-21291](https://hibernate.atlassian.net/browse/HHH-21291) - Guard against assigning an unchanged primary-key version in a history update
+
 ## 8.0.0.CR2 (November 24, 2026)
 
 [Full changelog](https://hibernate.atlassian.net/projects/HHH/versions/40542)

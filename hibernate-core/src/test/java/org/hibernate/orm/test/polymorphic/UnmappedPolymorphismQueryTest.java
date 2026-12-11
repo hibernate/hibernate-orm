@@ -3,13 +3,19 @@ package org.hibernate.orm.test.polymorphic;
 import java.util.List;
 import java.util.Set;
 
+import org.hibernate.query.SemanticException;
+
+import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.Jira;
+import org.hibernate.testing.orm.junit.RequiresDialectFeature;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
@@ -17,6 +23,7 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * @author Marco Belladelli
@@ -122,12 +129,51 @@ public class UnmappedPolymorphismQueryTest {
 		} );
 	}
 
-	public interface IEntityA {
+	@ParameterizedTest
+	@ValueSource(strings = {
+			"select x.id from %s x union all select a.id from EntityA a",
+			"select a.id from EntityA a union all select x.id from %s x",
+			"(select x.id from %s x) union all select a.id from EntityA a",
+			"select a.id from EntityA a union all (select x.id from %s x)",
+			"select a.id from EntityA a union all (select b.id from EntityB b union all select x.id from %s x)",
+			"select x.id from %s x intersect select a.id from EntityA a",
+			"select x.id from %s x except select a.id from EntityA a"
+	})
+	@Jira( "https://hibernate.atlassian.net/browse/HHH-21420" )
+	public void testSetOperationRejected(String hql, SessionFactoryScope scope) {
+		scope.inSession( session -> assertThatThrownBy( () -> session.createSelectionQuery(
+						String.format( hql, Identified.class.getName() ),
+						Long.class
+				).getResultList() )
+				.isInstanceOf( SemanticException.class )
+				.hasMessageContaining( "Implicitly-polymorphic domain path in operand of set operation" ) );
+	}
+
+	@Test
+	@Jira( "https://hibernate.atlassian.net/browse/HHH-21420" )
+	@RequiresDialectFeature( feature = DialectFeatureChecks.SupportsUnionInSubquery.class )
+	public void testSetOperationInSubquery(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final List<Long> ids = session.createQuery(
+					String.format(
+							"select x.id from %s x where x.id in "
+									+ "(select a.id from EntityA a union all select b.id from EntityB b)",
+							Identified.class.getName()
+					),
+					Long.class
+			).getResultList();
+			assertThat( ids ).containsExactlyInAnyOrder( 1L, 2L, 4L );
+		} );
+	}
+
+	public interface Identified {
 		Long getId();
 	}
 
-	public interface IEntityB {
-		Long getId();
+	public interface IEntityA extends Identified {
+	}
+
+	public interface IEntityB extends Identified {
 	}
 
 	public interface IEntityC {

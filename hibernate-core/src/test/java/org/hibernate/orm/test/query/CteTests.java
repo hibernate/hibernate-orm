@@ -277,6 +277,52 @@ public class CteTests {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21418")
+	public void testCteInParenthesizedSetOperand(SessionFactoryScope scope) {
+		final String females = "with females as (select c.id id from Contact c where c.gender = FEMALE) ";
+		final String male = "select c.id from Contact c where c.gender = MALE";
+		final String fourth = "select c.id from Contact c where c.id = 4";
+		assertEquals(
+				List.of( 1, 2, 3 ),
+				sortedIds( scope, females + male + " union all (select f.id from females f)" )
+		);
+		assertEquals(
+				List.of( 1, 2, 3 ),
+				sortedIds( scope, females + male + " union all ((select f.id from females f))" )
+		);
+		assertEquals(
+				List.of( 1, 2, 3, 4 ),
+				sortedIds( scope, females + male + " union all (select f.id from females f) union all " + fourth )
+		);
+		assertEquals(
+				List.of( 1, 2, 3, 4 ),
+				sortedIds( scope, females + male + " union all (select f.id from females f union all " + fourth + ")" )
+		);
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21418")
+	@SkipForDialect(dialectClass = SybaseASEDialect.class, reason = "The emulation of CTEs in subqueries results in correlation in nesting level 2, which is not possible with Sybase ASE")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsUnionInSubquery.class)
+	public void testCteInParenthesizedSetOperandOfSubquery(SessionFactoryScope scope) {
+		assertEquals(
+				List.of( 1, 2, 3 ),
+				sortedIds(
+						scope,
+						"select c.id from Contact c where c.id in ("
+								+ "with females as (select c.id id from Contact c where c.gender = FEMALE)"
+								+ " select c.id from Contact c where c.gender = MALE"
+								+ " union all (select f.id from females f))"
+				)
+		);
+	}
+
+	private static List<Integer> sortedIds(SessionFactoryScope scope, String hql) {
+		return scope.fromSession( session -> session.createSelectionQuery( hql, Integer.class )
+				.getResultList().stream().sorted().toList() );
+	}
+
+	@Test
 	public void testMaterialized(SessionFactoryScope scope) {
 		scope.inTransaction(
 				session -> {

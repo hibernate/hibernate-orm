@@ -210,12 +210,10 @@ public class SqmQuerySpec<T> extends SqmQueryPart<T>
 	 * which belongs to an element of a collection, since then each element of the
 	 * collection is a distinct result. Nor is it the case when the query selects
 	 * something by way of an outer join with a restriction, since the restriction
-	 * might refer to an element of a fetched collection, or by way of a right or
+	 * might depend on another query root, or by way of a right or
 	 * full join, since such a join produces results which have no instance of the
 	 * root. Nor when the query computes a value from several of its rows, since the
-	 * rows which a fetched collection adds then change the value, nor when a join
-	 * which is not fetched depends on a fetched collection, since such a join is a
-	 * join of the rows of the query.
+	 * rows which a fetched collection adds then change the value.
 	 */
 	@Override
 	public boolean producesOneResultPerRoot() {
@@ -231,7 +229,7 @@ public class SqmQuerySpec<T> extends SqmQueryPart<T>
 			selectsRoot = selectsRoot || selects( node, sqmRoot );
 		}
 		return selectsRoot
-			&& !altersCardinality( sqmRoot, true, false )
+			&& !altersCardinality( sqmRoot, true )
 			&& !computesAcrossRows();
 	}
 
@@ -397,10 +395,7 @@ public class SqmQuerySpec<T> extends SqmQueryPart<T>
 		}
 		final List<SqmJoin<?, ?>> joins = new ArrayList<>();
 		for ( var root : fromClause.getRoots() ) {
-			if ( !collectJoinsOfRows( root, joins, false ) ) {
-				// a join of the rows of the query depends on a fetched collection
-				return false;
-			}
+			collectJoinsOfRows( root, joins );
 		}
 		determine( joins, determined );
 		for ( var root : fromClause.getRoots() ) {
@@ -417,12 +412,9 @@ public class SqmQuerySpec<T> extends SqmQueryPart<T>
 	}
 
 	/**
-	 * Are the elements of a collection rows of this query, and not merely elements
-	 * of a fetched collection? That is the case when the query selects a collection,
-	 * or something which belongs to an element of a collection, since then each
-	 * element is a distinct result, or when a join which is not fetched depends on
-	 * a fetched collection, or is restricted by an element of a collection, since
-	 * such a join is a join of the rows of the query.
+	 * Does the query select an implicitly joined collection element, or refer to
+	 * one in a join predicate? Explicit collection fetches cannot be used in these
+	 * positions, as checked by semantic validation.
 	 */
 	public boolean selectsElementsAsRows() {
 		for ( var node : selectedNodes() ) {
@@ -432,9 +424,7 @@ public class SqmQuerySpec<T> extends SqmQueryPart<T>
 		}
 		final List<SqmJoin<?, ?>> joins = new ArrayList<>();
 		for ( var root : fromClause.getRoots() ) {
-			if ( !collectJoinsOfRows( root, joins, false ) ) {
-				return true;
-			}
+			collectJoinsOfRows( root, joins );
 		}
 		for ( var join : joins ) {
 			final var predicate = join.getJoinPredicate();
@@ -454,7 +444,7 @@ public class SqmQuerySpec<T> extends SqmQueryPart<T>
 		final List<SqmJoin<?, ?>> joins = new ArrayList<>();
 		final List<SqmFrom<?, ?>> elements = new ArrayList<>( fromClause.getRoots() );
 		for ( var root : fromClause.getRoots() ) {
-			collectJoinsOfRows( root, joins, false );
+			collectJoinsOfRows( root, joins );
 		}
 		elements.addAll( joins );
 		return elements;
@@ -474,33 +464,21 @@ public class SqmQuerySpec<T> extends SqmQueryPart<T>
 	 * Collect the joins of the given element of the from clause which belong to the
 	 * rows of the query, that is, every join but the joins which fetch a collection,
 	 * and whatever is joined to those.
-	 *
-	 * @return {@code false} if a join which is not fetched depends on a fetched
-	 *         collection
 	 */
-	private static boolean collectJoinsOfRows(
+	private static void collectJoinsOfRows(
 			@Nonnull SqmFrom<?, ?> from,
-			@Nonnull List<SqmJoin<?, ?>> joins,
-			boolean belowCollectionFetch) {
+			@Nonnull List<SqmJoin<?, ?>> joins
+	) {
 		for ( var join : from.getSqmJoins() ) {
-			final boolean fetched = join instanceof SqmAttributeJoin<?, ?> attributeJoin && attributeJoin.isFetched();
-			if ( belowCollectionFetch && !fetched ) {
-				return false;
-			}
-			final boolean collectionFetch = fetched && isCollectionJoin( join );
-			if ( !belowCollectionFetch && !collectionFetch ) {
+			if ( !( join instanceof SqmAttributeJoin<?, ?> attributeJoin
+					&& attributeJoin.isFetched() && isCollectionJoin( join ) ) ) {
 				joins.add( join );
-			}
-			if ( !collectJoinsOfRows( join, joins, belowCollectionFetch || collectionFetch ) ) {
-				return false;
+				collectJoinsOfRows( join, joins );
 			}
 		}
 		for ( var treat : from.getSqmTreats() ) {
-			if ( !collectJoinsOfRows( treat, joins, belowCollectionFetch ) ) {
-				return false;
-			}
+			collectJoinsOfRows( treat, joins );
 		}
-		return true;
 	}
 
 	/**
@@ -587,7 +565,7 @@ public class SqmQuerySpec<T> extends SqmQueryPart<T>
 	/**
 	 * Collect the paths selected by the given node, unless it selects something
 	 * which is not a path, or a collection, or something which belongs to an
-	 * element of a fetched collection.
+	 * element of an implicitly joined collection.
 	 */
 	private static boolean collectSelectedPaths(
 			@Nonnull SqmSelectableNode<?> node,
@@ -747,15 +725,12 @@ public class SqmQuerySpec<T> extends SqmQueryPart<T>
 	}
 
 	/**
-	 * Is the given path a fetched collection join, or does it navigate from a
-	 * fetched collection join, or from an implicitly joined collection?
+	 * Does the given path navigate from an implicitly joined collection?
 	 */
 	private static boolean belongsToCollectionElement(@Nonnull SqmPath<?> path) {
 		SqmPath<?> current = path;
 		while ( current != null ) {
-			if ( current instanceof SqmAttributeJoin<?, ?> join
-					? join.isFetched() && join.getAttribute().isCollection()
-					: current != path && current instanceof SqmPluralValuedSimplePath<?> ) {
+			if ( current != path && current instanceof SqmPluralValuedSimplePath<?> ) {
 				return true;
 			}
 			current = navigatedFrom( current );
@@ -763,20 +738,13 @@ public class SqmQuerySpec<T> extends SqmQueryPart<T>
 		return false;
 	}
 
-	private static boolean altersCardinality(@Nonnull SqmRoot<?> sqmRoot, boolean ignoreCollectionFetches) {
-		return altersCardinality( sqmRoot, ignoreCollectionFetches, false );
-	}
-
 	/**
-	 * Does a join of the given element of the from clause multiply the rows of the
-	 * query? A join which fetches a collection might be ignored, but a join which is
-	 * not fetched, and depends on a fetched collection, is a join of the rows of the
-	 * query, and is never ignored.
+	 * Does a join of the given element of the from clause multiply the rows of the query?
 	 */
 	private static boolean altersCardinality(
 			@Nonnull SqmFrom<?, ?> from,
-			boolean ignoreCollectionFetches,
-			boolean belowCollectionFetch) {
+			boolean ignoreCollectionFetches
+	) {
 		for ( var sqmJoin : from.getSqmJoins() ) {
 			if ( sqmJoin instanceof SqmAttributeJoin<?, ?> join ) {
 				if ( join.getAttribute().isCollection()
@@ -784,24 +752,17 @@ public class SqmQuerySpec<T> extends SqmQueryPart<T>
 					// Collection joins always alter cardinality
 					return true;
 				}
-				else if ( belowCollectionFetch && !join.isFetched() ) {
-					return true;
-				}
 			}
 			else {
 				// For now, consider all non-attribute joins as cardinality altering
 				return true;
 			}
-			if ( altersCardinality(
-					sqmJoin,
-					ignoreCollectionFetches,
-					belowCollectionFetch || isCollectionJoin( sqmJoin )
-			) ) {
+			if ( altersCardinality( sqmJoin, ignoreCollectionFetches ) ) {
 				return true;
 			}
 		}
 		for ( var treat : from.getSqmTreats() ) {
-			if ( altersCardinality( treat, ignoreCollectionFetches, belowCollectionFetch ) ) {
+			if ( altersCardinality( treat, ignoreCollectionFetches ) ) {
 				return true;
 			}
 		}

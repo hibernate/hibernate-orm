@@ -25,8 +25,8 @@ import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/// A query which selects an element of a fetched collection, or something
-/// which belongs to one, has a result for each element of the collection.
+/// A query which selects an element through a separate ordinary join has a
+/// result for each element of the collection.
 /// Its limit applies to those results, and not to the owners of the
 /// collection, and the fetched collections are complete.
 @DomainModel(annotatedClasses = {
@@ -34,13 +34,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 		CollectionFetchSelectedElementPaginationTest.Item.class
 })
 @SessionFactory
+@Jira("https://hibernate.atlassian.net/browse/HHH-21413")
 class CollectionFetchSelectedElementPaginationTest {
 
 	// owner 1 has items 11 and 12, owner 2 has item 21, and owner 3 has none
 	private static final String ATTRIBUTE =
-			"select o, i.id from Owner o left join fetch o.items i order by o.id";
+			"select o, i.id from Owner o left join o.items i left join fetch o.items order by o.id";
 	private static final String ELEMENT =
-			"select o, i from Owner o join fetch o.items i order by o.id";
+			"select o, i from Owner o join o.items i left join fetch o.items order by o.id";
 
 	@BeforeAll
 	void createData(SessionFactoryScope scope) {
@@ -109,7 +110,7 @@ class CollectionFetchSelectedElementPaginationTest {
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-20178")
 	void expressionOfElementWithLimit(SessionFactoryScope scope) {
-		final String hql = "select o, i.id + 100 from Owner o join fetch o.items i order by o.id";
+		final String hql = "select o, i.id + 100 from Owner o join o.items i left join fetch o.items order by o.id";
 		assertResults( scope, hql, query -> query.setMaxResults( 2 ), "1/111/2", "1/112/2" );
 		assertResults( scope, hql + " offset 2 rows", query -> query, "2/121/1" );
 	}

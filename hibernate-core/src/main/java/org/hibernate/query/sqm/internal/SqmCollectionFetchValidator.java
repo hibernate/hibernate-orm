@@ -2,6 +2,7 @@ package org.hibernate.query.sqm.internal;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 
 import jakarta.annotation.Nullable;
 
@@ -34,25 +35,43 @@ import org.hibernate.query.sqm.tree.spi.select.SqmQuerySpec;
 import org.hibernate.query.sqm.tree.spi.select.SqmSelectableNode;
 import org.hibernate.query.sqm.tree.spi.select.SqmSubQuery;
 
-/// Rejects uses of a collection fetch which can discard elements of the collection.
+/// Validates collection fetch references and rejects ordinary joins which depend on fetch joins.
 public final class SqmCollectionFetchValidator {
 	private SqmCollectionFetchValidator() {
 	}
 
 	public static void validate(SqmQuerySpec<?> querySpec) {
-		boolean containsCollectionFetches = false;
+		boolean containsFetches = false;
 		for ( var root : querySpec.getFromClause().getRoots() ) {
-			containsCollectionFetches |= validateJoins( root, querySpec );
+			containsFetches |= validateJoins( root, querySpec );
 		}
-		if ( !containsCollectionFetches ) {
+		if ( !containsFetches ) {
 			return;
 		}
+		if ( querySpec.containsCollectionFetches() ) {
+			validateCollectionReferences( querySpec );
+		}
+		new BaseSemanticQueryWalker() {
+			@Override
+			public Object visitQuerySpec(SqmQuerySpec<?> nestedQuerySpec) {
+				if ( nestedQuerySpec == querySpec ) {
+					return super.visitQuerySpec( nestedQuerySpec );
+				}
+				validate( nestedQuerySpec );
+				return nestedQuerySpec;
+			}
+		}.visitQuerySpec( querySpec );
+	}
+
+	private static void validateCollectionReferences(SqmQuerySpec<?> querySpec) {
 		new RestrictionVisitor( querySpec, "the where clause" )
 				.visitWhereClause( querySpec.getWhereClause() );
 		new RestrictionVisitor( querySpec, "the group by clause" )
 				.visitGroupByClause( querySpec.getGroupByClauseExpressions() );
 		new RestrictionVisitor( querySpec, "the having clause" )
 				.visitHavingClause( querySpec.getHavingClausePredicate() );
+		new RestrictionVisitor( querySpec, SqmCollectionFetchValidator::validateSelection )
+				.visitSelectClause( querySpec.getSelectClause() );
 		var aggregates = new BaseSemanticQueryWalker() {
 			@Override
 			public Object visitFunction(SqmFunction<?> function) {
@@ -74,24 +93,44 @@ public final class SqmCollectionFetchValidator {
 				return subQuery;
 			}
 		};
-		aggregates.visitSelectClause( querySpec.getSelectClause() );
 		aggregates.visitOrderByClause( querySpec.getOrderByClause() );
 	}
 
 	private static boolean validateJoins(SqmFrom<?, ?> from, SqmQuerySpec<?> querySpec) {
-		boolean containsCollectionFetches = false;
+		boolean containsFetches = false;
 		if ( from instanceof SqmAttributeJoin<?, ?> attributeJoin
-				&& attributeJoin.isFetched() && attributeJoin.getAttribute().isCollection() ) {
-			containsCollectionFetches = true;
-			if ( attributeJoin.getJoinPredicate() != null ) {
-				throw incompleteCollection( attributeJoin, "a join predicate" );
-			}
-			if ( attributeJoin instanceof SqmTreatedPath<?, ?> ) {
-				throw incompleteCollection( attributeJoin, "a treat() restriction" );
+				&& attributeJoin.isFetched() ) {
+			containsFetches = true;
+			if ( attributeJoin.getAttribute().isCollection() ) {
+				if ( attributeJoin.getJoinPredicate() != null ) {
+					throw incompleteCollection( attributeJoin, "a join predicate" );
+				}
+				if ( attributeJoin instanceof SqmTreatedPath<?, ?> ) {
+					throw incompleteCollection( attributeJoin, "a treat() restriction" );
+				}
 			}
 		}
 		for ( var join : from.getSqmJoins() ) {
-			if ( join.getSqmJoinType() == SqmJoinType.INNER
+			if ( !( join instanceof SqmAttributeJoin<?, ?> attributeJoin && attributeJoin.isFetched() ) ) {
+				// An intermediate embeddable path, such as b.id in a fetch of b.id.entity,
+				// is represented by an implicit SQM join, but is not an ordinary association join.
+				if ( !( join instanceof SqmAttributeJoin<?, ?> implicitJoin
+						&& implicitJoin.isImplicitJoin()
+						&& join.getReferencedPathSource().getPathType() instanceof EmbeddableDomainType<?> ) ) {
+					validateJoinDependency( join.getLhs() );
+				}
+				var dependencies = new RestrictionVisitor( querySpec, SqmCollectionFetchValidator::validateJoinDependency );
+				if ( join.getJoinPredicate() != null ) {
+					join.getJoinPredicate().accept( dependencies );
+				}
+				if ( join instanceof SqmDerivedJoin<?> derivedJoin ) {
+					derivedJoin.getQueryPart().accept( dependencies );
+				}
+				else if ( join instanceof SqmFunctionJoin<?> functionJoin ) {
+					functionJoin.getFunction().accept( dependencies );
+				}
+			}
+			else if ( join.getSqmJoinType() == SqmJoinType.INNER
 					|| join.getSqmJoinType() == SqmJoinType.RIGHT
 					|| join.getSqmJoinType() == SqmJoinType.CROSS ) {
 				if ( !( join.getReferencedPathSource().getPathType() instanceof EmbeddableDomainType<?> ) ) {
@@ -104,19 +143,13 @@ public final class SqmCollectionFetchValidator {
 				if ( join.getJoinPredicate() != null ) {
 					join.getJoinPredicate().accept( restrictions );
 				}
-				if ( join instanceof SqmDerivedJoin<?> derivedJoin ) {
-					derivedJoin.getQueryPart().accept( restrictions );
-				}
-				else if ( join instanceof SqmFunctionJoin<?> functionJoin ) {
-					functionJoin.getFunction().accept( restrictions );
-				}
 			}
-			containsCollectionFetches |= validateJoins( join, querySpec );
+			containsFetches |= validateJoins( join, querySpec );
 		}
 		for ( var treat : from.getSqmTreats() ) {
-			containsCollectionFetches |= validateJoins( treat, querySpec );
+			containsFetches |= validateJoins( treat, querySpec );
 		}
-		return containsCollectionFetches;
+		return containsFetches;
 	}
 
 	public static void validatePath(@Nullable SqmPath<?> path, String usage) {
@@ -127,10 +160,39 @@ public final class SqmCollectionFetchValidator {
 	}
 
 	public static @Nullable SqmAttributeJoin<?, ?> findCollectionFetch(@Nullable SqmPath<?> path) {
+		return findFetch( path, true );
+	}
+
+	private static void validateSelection(SqmPath<?> path) {
+		var fetch = findCollectionFetch( path );
+		if ( fetch != null ) {
+			throw new SemanticException(
+					"The select clause must not reference fetched collection '" + fetch.asLoggableText()
+							+ "'. Use a separate ordinary join to select collection elements",
+					(String) null
+			);
+		}
+	}
+
+	private static void validateJoinDependency(@Nullable SqmPath<?> path) {
+		var fetch = findFetch( path, false );
+		if ( fetch != null ) {
+			throw new SemanticException(
+					"An ordinary join must not depend on fetch join '" + fetch.asLoggableText()
+							+ "' through its join path or join predicate. Use a separate ordinary join",
+					(String) null
+			);
+		}
+	}
+
+	private static @Nullable SqmAttributeJoin<?, ?> findFetch(
+			@Nullable SqmPath<?> path,
+			boolean collectionOnly
+	) {
 		var current = path;
 		while ( current != null ) {
 			if ( current instanceof SqmAttributeJoin<?, ?> join
-					&& join.isFetched() && join.getAttribute().isCollection() ) {
+					&& join.isFetched() && ( !collectionOnly || join.getAttribute().isCollection() ) ) {
 				return join;
 			}
 			var parent = current instanceof SqmPathWrapper<?, ?> wrapper
@@ -157,12 +219,16 @@ public final class SqmCollectionFetchValidator {
 	/// join of the same association with the join which fetches the collection.
 	private static class RestrictionVisitor extends SqmPathVisitor {
 		private SqmQuerySpec<?> querySpec;
-		private final String usage;
+		private final Consumer<SqmPath<?>> pathValidator;
 
 		RestrictionVisitor(SqmQuerySpec<?> querySpec, String usage) {
-			super( path -> validatePath( path, usage ) );
+			this( querySpec, path -> validatePath( path, usage ) );
+		}
+
+		RestrictionVisitor(SqmQuerySpec<?> querySpec, Consumer<SqmPath<?>> pathValidator) {
+			super( pathValidator );
 			this.querySpec = querySpec;
-			this.usage = usage;
+			this.pathValidator = pathValidator;
 		}
 
 		@Override
@@ -208,43 +274,43 @@ public final class SqmCollectionFetchValidator {
 
 		@Override
 		protected void consumeFromClauseRoot(SqmRoot<?> root) {
-			validatePath( root, usage );
+			pathValidator.accept( root );
 			super.consumeFromClauseRoot( root );
 		}
 
 		@Override
 		protected void consumeExplicitJoin(SqmJoin<?, ?> join, boolean transitive) {
-			validatePath( join, usage );
+			pathValidator.accept( join );
 			super.consumeExplicitJoin( join, transitive );
 		}
 
 		@Override
 		public Object visitCorrelation(SqmCorrelation<?, ?> correlation) {
-			validatePath( correlation, usage );
+			pathValidator.accept( correlation );
 			return correlation;
 		}
 
 		@Override
 		public Object visitFkExpression(SqmFkExpression<?> expression) {
-			validatePath( expression, usage );
+			pathValidator.accept( expression );
 			return expression;
 		}
 
 		@Override
 		public Object visitIndexedPluralAccessPath(SqmIndexedCollectionAccessPath<?> path) {
-			validatePath( path, usage );
+			pathValidator.accept( path );
 			return path;
 		}
 
 		@Override
 		public Object visitElementAggregateFunction(SqmElementAggregateFunction<?> path) {
-			validatePath( path, usage );
+			pathValidator.accept( path );
 			return path;
 		}
 
 		@Override
 		public Object visitIndexAggregateFunction(SqmIndexAggregateFunction<?> path) {
-			validatePath( path, usage );
+			pathValidator.accept( path );
 			return path;
 		}
 	}

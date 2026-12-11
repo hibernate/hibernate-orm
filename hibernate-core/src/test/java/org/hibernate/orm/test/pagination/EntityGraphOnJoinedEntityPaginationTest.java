@@ -257,11 +257,13 @@ class EntityGraphOnJoinedEntityPaginationTest {
 	}
 
 	@Test
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsNestedJoinGroups.class)
 	void unpaginated(SessionFactoryScope scope) {
 		assertPage( scope, query -> query, 0, Integer.MAX_VALUE );
 	}
 
 	@Test
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsNestedJoinGroups.class)
 	void maxResults(SessionFactoryScope scope) {
 		assertPage( scope, query -> query.setMaxResults( 2 ), 0, 2 );
 	}
@@ -272,6 +274,7 @@ class EntityGraphOnJoinedEntityPaginationTest {
 	}
 
 	@Test
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsNestedJoinGroups.class)
 	void firstResultAndMaxResults(SessionFactoryScope scope) {
 		assertPage( scope, query -> query.setFirstResult( 1 ).setMaxResults( 2 ), 1, 2 );
 	}

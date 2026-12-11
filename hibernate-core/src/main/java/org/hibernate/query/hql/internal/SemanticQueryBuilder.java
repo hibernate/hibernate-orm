@@ -1009,7 +1009,7 @@ public class SemanticQueryBuilder<R> extends HqlParserBaseVisitor<Object> implem
 		final var firstProcessingState = processingStateStack.pop();
 		processingStateStack.push(
 				new SqmQueryPartCreationProcessingStateStandardImpl(
-						processingStateStack.getCurrent(),
+						firstProcessingState.getParentProcessingState(),
 						firstProcessingState.getProcessingQuery(),
 						this
 				)
@@ -1088,12 +1088,13 @@ public class SemanticQueryBuilder<R> extends HqlParserBaseVisitor<Object> implem
 			}
 			else if ( simpleQueryCtx instanceof HqlParser.NestedQueryExpressionContext nestedQueryContext ) {
 				// A parenthesized operand has its own query, but is not a subquery.
-				// Replace the operand's state without adding a nesting level.
+				// Replace the operand's state without adding a nesting level, but
+				// keep it as the parent, since its query holds the CTEs in scope.
 				final var selectStatement = new SqmSelectStatement<>( nodeBuilder() );
-				processingStateStack.pop();
+				final var operandProcessingState = processingStateStack.pop();
 				processingStateStack.push(
 						new SqmQueryPartCreationProcessingStateStandardImpl(
-								processingStateStack.getCurrent(),
+								operandProcessingState,
 								selectStatement,
 								this
 						)
@@ -2174,16 +2175,24 @@ public class SemanticQueryBuilder<R> extends HqlParserBaseVisitor<Object> implem
 
 	@Override
 	public SqmCteStatement<?> findCteStatement(String name) {
-		return currentPotentialRecursiveCte != null
-			&& name.equals( currentPotentialRecursiveCte.getName() )
-				? (SqmCteStatement<?>) currentPotentialRecursiveCte
-				: processingStateStack.findCurrentFirstWithParameter( name, SemanticQueryBuilder::matchCteStatement );
-	}
-
-	private static SqmCteStatement<?> matchCteStatement(SqmCreationProcessingState state, String n) {
-		return state.getProcessingQuery() instanceof SqmCteContainer container
-				? container.getCteStatement( n )
-				: null;
+		if ( currentPotentialRecursiveCte != null
+				&& name.equals( currentPotentialRecursiveCte.getName() ) ) {
+			return (SqmCteStatement<?>) currentPotentialRecursiveCte;
+		}
+		// Follow the parent states, not the stack: the state of a parenthesized
+		// operand of a set operation replaces the state of the query holding
+		// the CTEs on the stack, but keeps it as its parent.
+		for ( var processingState = processingStateStack.getCurrent();
+				processingState != null;
+				processingState = processingState.getParentProcessingState() ) {
+			if ( processingState.getProcessingQuery() instanceof SqmCteContainer container ) {
+				final var cteStatement = container.getCteStatement( name );
+				if ( cteStatement != null ) {
+					return cteStatement;
+				}
+			}
+		}
+		return null;
 	}
 
 	@Override

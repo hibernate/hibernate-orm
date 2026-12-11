@@ -168,9 +168,8 @@ public class CollectionAuditSupport {
 			@Nonnull Object collectionKey,
 			@Nonnull PersistentCollection<?> collection,
 			@Nonnull SharedSessionContractImplementor session) {
-		final var ownerPersister = persister.getOwnerEntityPersister();
-		final var ownerMutationSupport = ownerPersister.getEntityAuditSupport();
-		if ( ownerMutationSupport == null ) {
+		final var declaringPersister = persister.getOwnerEntityPersister();
+		if ( declaringPersister.getEntityAuditSupport() == null ) {
 			return null;
 		}
 		final var context = session.getPersistenceContextInternal();
@@ -181,6 +180,15 @@ public class CollectionAuditSupport {
 		}
 		final var ownerEntry = context.getEntry( owner );
 		if ( ownerEntry != null && ownerEntry.getStatus().isDeletedOrGone() ) {
+			return null;
+		}
+		// The owner may be an instance of a subclass of the entity declaring the collection,
+		// and the audit row must be written with that subclass's audit support
+		final var ownerPersister = ownerEntry != null
+				? ownerEntry.getPersister()
+				: declaringPersister.getSubclassEntityPersister( owner, session.getFactory() );
+		final var ownerMutationSupport = ownerPersister.getEntityAuditSupport();
+		if ( ownerMutationSupport == null ) {
 			return null;
 		}
 		final var ownerKey = session.generateEntityKey( ownerPersister.getIdentifier( owner, session ), ownerPersister );

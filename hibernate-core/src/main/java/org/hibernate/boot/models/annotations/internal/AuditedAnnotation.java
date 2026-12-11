@@ -28,7 +28,7 @@ public class AuditedAnnotation implements Audited {
 	public AuditedAnnotation(Map<String, Object> attributeValues, ModelsContext modelContext) {
 	}
 
-	@Override
+	@java.lang.Override
 	public Class<? extends Annotation> annotationType() {
 		return Audited.class;
 	}

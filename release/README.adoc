@@ -1,22 +1,18 @@
-This project coordinates the tasks that need to be performed as part of creating a release for Hibernate.
+= ORM Releases
+:toc:
 
-== Artifacts
+== Where is the information
 
-Both snapshot and release artifacts are published to Sonatype https://oss.sonatype.org/[OSSRH].
+If you're looking for information about how to release Hibernate ORM, see link:../MAINTAINERS.md[MAINTAINERS.md]
 
-The "official" detials about OSSRH + Gradle can be found at https://central.sonatype.org/publish/publish-gradle/.
-However, its content is way out of date as of the time of this writing.
-https://dev.to/kengotoda/deploying-to-ossrh-with-gradle-in-2020-1lhi presents a much better guide.  Regardless,
-This is all just for background; all of this information is "backed into" the build scripts.
+If you're looking for information about how releases are implemented technically, read on.
 
-After release, be sure to manage the staging repository created for it on https://oss.sonatype.org/[OSSRH].
+== How it works
 
+Maintainers start releases and snapshots through link:../.github/workflows/publish.yml[publish.yml].
+Schedules use the same entry point. See https://github.com/hibernate/.github/blob/main/PUBLISHING.md[PUBLISHING.md]
+for manual publishing and schedule configuration.
 
-== Documentation
-
-JBoss doc server...
-
-
-== SourceForge
-
-Release bundles (as ZIP and TGZ) are uploaded to https://sourceforge.net/projects/hibernate/files/hibernate-orm/[SourceForge]
+The `releasePrepare` tasks stage Maven publications and relocation POMs under
+`target/staging-deploy/maven`. The link:release.gradle[release module] stages the
+guides and Javadocs under `target/staging-deploy/documentation`.

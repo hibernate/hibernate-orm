@@ -1,5 +1,6 @@
 package org.hibernate.dialect.type.internal;
 
+import java.io.StringReader;
 import java.sql.CallableStatement;
 import java.sql.NClob;
 import java.sql.PreparedStatement;
@@ -26,6 +27,13 @@ import org.hibernate.type.descriptor.jdbc.NClobJdbcType;
  * national character set, which is either {@code AL16UTF16} with 2 bytes per {@code char}
  * or {@code UTF8} with up to 3 bytes per {@code char}. Since the national character set
  * is not known here, the limit is conservatively {@value #MAX_STRING_BIND_CHARS} chars.
+ * <p>
+ * A temporary LOB which this type creates is registered with the
+ * {@linkplain org.hibernate.resource.jdbc.ResourceRegistry resource registry} of the session
+ * for the statement it is bound to, and is freed when that statement is released.
+ * If the {@link WrapperOptions} are not a session, nobody could free a locator,
+ * so the value is bound as a stream of unknown length instead,
+ * for which the driver creates and frees the temporary LOB.
  */
 public class OracleNClobJdbcType extends NClobJdbcType {
 
@@ -116,7 +124,14 @@ public class OracleNClobJdbcType extends NClobJdbcType {
 					throws SQLException {
 				final String string = javaType.unwrap( value, String.class, options );
 				if ( string.length() > MAX_STRING_BIND_CHARS ) {
-					st.setNClob( index, createTemporaryNClob( st, string, options ) );
+					if ( options instanceof SharedSessionContractImplementor session ) {
+						st.setNClob( index, createTemporaryNClob( st, string, session ) );
+					}
+					else {
+						// Nobody could free a locator, so let the driver create and own the temporary LOB,
+						// which it only does for a stream of unknown length
+						st.setNClob( index, new StringReader( string ) );
+					}
 				}
 				else {
 					st.setNString( index, string );
@@ -144,7 +159,14 @@ public class OracleNClobJdbcType extends NClobJdbcType {
 					throws SQLException {
 				final String string = javaType.unwrap( value, String.class, options );
 				if ( string.length() > MAX_STRING_BIND_CHARS ) {
-					st.setNClob( name, createTemporaryNClob( st, string, options ) );
+					if ( options instanceof SharedSessionContractImplementor session ) {
+						st.setNClob( name, createTemporaryNClob( st, string, session ) );
+					}
+					else {
+						// Nobody could free a locator, so let the driver create and own the temporary LOB,
+						// which it only does for a stream of unknown length
+						st.setNClob( name, new StringReader( string ) );
+					}
 				}
 				else {
 					st.setNString( name, string );
@@ -238,7 +260,10 @@ public class OracleNClobJdbcType extends NClobJdbcType {
 				: javaType.unwrap( value, CharacterStream.class, options );
 	}
 
-	private static NClob createTemporaryNClob(PreparedStatement st, String string, WrapperOptions options)
+	private static NClob createTemporaryNClob(
+			PreparedStatement st,
+			String string,
+			SharedSessionContractImplementor session)
 			throws SQLException {
 		// Always create a real locator, regardless of the configured LobCreator,
 		// because binding a stream of known length fails just like setNString()
@@ -256,10 +281,9 @@ public class OracleNClobJdbcType extends NClobJdbcType {
 			}
 			throw e;
 		}
-		if ( options instanceof SharedSessionContractImplementor session ) {
-			// A temporary LOB lives until the end of the database session unless it is freed
-			session.getJdbcCoordinator().getLogicalConnection().getResourceRegistry().register( clob );
-		}
+		// A temporary LOB lives until the end of the database session unless it is freed,
+		// and it is only needed until the statement is released
+		session.getJdbcCoordinator().getLogicalConnection().getResourceRegistry().registerLocator( clob, st );
 		return clob;
 	}
 }

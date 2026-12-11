@@ -2585,9 +2585,15 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 		// A limit is only pushed down to such a set operation to be applied in a
 		// derived table. If it is not, the query plan paginates the results in memory.
 		final boolean paginated = queryGroup.hasOffsetOrFetchClause();
+		// An implicit join of a collection is a join of the rows of its operand, and
+		// each of its rows is a result, so that the operand might return an entity
+		// any number of times, even though the query itself does not reveal it
+		final boolean implicitJoinsOfRows = hasImplicitJoinOfRows( queryGroup );
 		// The results of a set operation which removes duplicates are never told apart
-		final boolean merged = !sqmQueryGroup.retainsDuplicates() || sqmQueryGroup.mergesRepeatedEntities();
-		final boolean identifiedByOperand = !merged && sqmQueryGroup.mergesRepeatedEntitiesOfEachOperand();
+		final boolean merged = !sqmQueryGroup.retainsDuplicates()
+				|| !implicitJoinsOfRows && sqmQueryGroup.mergesRepeatedEntities();
+		final boolean identifiedByOperand = !merged && !implicitJoinsOfRows
+				&& sqmQueryGroup.mergesRepeatedEntitiesOfEachOperand();
 		final String unnumberedRows = merged ? null : unnumberedRowsReason( sqmQueryGroup );
 		final boolean numbered = !merged && unnumberedRows == null && ( paginated || !identifiedByOperand );
 		if ( numbered || merged && paginated ) {
@@ -2619,6 +2625,17 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 			);
 		}
 		return queryGroup;
+	}
+
+	/// Whether an operand of the given set operation has an [implicit join of a
+	/// collection][#implicitJoinsOfRows] which is a join of its rows, and not a
+	/// join of a subquery.
+	private boolean hasImplicitJoinOfRows(@Nonnull QueryGroup queryGroup) {
+		return !implicitCollectionJoins.isEmpty()
+			&& queryGroup.queryQuerySpecs( operand -> operand.getFromClause().queryTableGroups(
+					tableGroup -> tableGroup instanceof PluralTableGroup pluralTableGroup
+							&& implicitCollectionJoins.contains( pluralTableGroup ) ? TRUE : null
+			) ) != null;
 	}
 
 	/**

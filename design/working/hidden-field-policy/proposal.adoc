@@ -5,9 +5,9 @@
 
 Date:: 2026-12-10
 Issue:: https://hibernate.atlassian.net/browse/HHH-21416[HHH-21416]
-Status:: Direction accepted; working specification not yet written.
+Status:: Direction accepted; working specification drafted in `specification.adoc`, not yet approved.
 Direction approval:: Accepted by Steve on 2026-12-11, as recorded under <<direction-decisions>>. One point remains open there.
-Specification approval:: No working specification exists.
+Specification approval:: Not approved. See `specification.adoc`.
 Implementation approval:: Not requested. This proposal does not authorize implementation.
 Related issues:: HHH-15874, HHH-18047, HHH-20979; prior behavior HHH-15505; linked duplicates HHH-16735, HHH-17365.
 Related PRs:: https://github.com/hibernate/hibernate-orm/pull/13653[#13653] and https://github.com/hibernate/hibernate-orm/pull/13722[#13722].

@@ -5,12 +5,12 @@
 
 Date:: 2026-12-10
 Issue:: https://hibernate.atlassian.net/browse/HHH-21416[HHH-21416]
-Status:: Direction accepted 2026-12-11; working specification is next.
+Status:: Direction accepted 2026-12-11; working specification drafted 2026-12-11, awaiting approval.
 Direction approval:: Accepted by Steve on 2026-12-11; see the proposal's Direction decisions section.
-Specification approval:: Not requested; no specification written.
+Specification approval:: Not approved. `specification.adoc` is a draft awaiting Steve's review.
 Implementation approval:: Not requested; no implementation performed.
 Related issues:: HHH-15874, HHH-18047, HHH-20979.
-Branch:: `hidden-field-policy`, created from local `main` per repository default.
+Branch:: `hidden-field-policy-90`, based on `wip/9.0` (`9587bbe69c2`). The `main`-based `hidden-field-policy` branch and its pull request #14362 were retired on 2026-12-11 after its commits were cherry-picked here.
 
 == Scope and decisions
 
@@ -307,3 +307,38 @@ and internal-reference checks are the verification for this update.
 
 The pre-existing untracked `design/working/temporal-preservation/` directory
 was preserved and is excluded from the proposal commits.
+
+== 8.x warning and working specification
+
+On 2026-12-11 Steve asked for the accepted 8.x warning to be implemented
+directly, without a separate specification. It is on branch
+`duplicate-attribute-warning` (commit `2b075137100`, based on `main`
+`144fcfcd11a`), pull request #14369. It logs `HHH90000049` from the two places
+where `main` drops a same-name member. Executed on H2: its new test (9 cases)
+and 3051 tests of the annotations, inheritance, embeddable, id-class, and
+bytecode enhancement packages, with no failures; `formatChecks` passed. The
+full `hibernate-core` suite was not run. Six existing test models logged the
+warning in that run; they are listed in the specification as tests affected
+on 9.0. Not covered by the warning: a persistent property overridden by a
+`@Transient` accessor, and mapping annotations on an overriding accessor.
+
+Also on 2026-12-11, drafted `specification.adoc` on this branch. Source facts
+it relies on, read on `wip/9.0` at `9587bbe69c2` and not executed:
+
+* `IdentifiableTypeBinder.overridesSuperAttribute()` is the entity-side
+  suppression, called while attributes are bound.
+* Enhancement helpers are named prefix plus field name in
+  `PersistentAttributeTransformer`, `EnhancerImpl`, `CodeTemplates`, and
+  `InlineDirtyCheckingHandler`; a subclass generates delegating helpers for
+  inherited mapped-superclass fields with `INVOKESPECIAL` to its superclass.
+* `EnhancerImpl.verifyEnhancementVersion()` already throws
+  `VersionMismatchException` when a class's `@EnhancementInfo` version is not
+  the running version. Whether anything checks this when an enhanced class is
+  only loaded at runtime was not investigated.
+* `hibernate-processor` (`AnnotationMetaEntity`) collects members per class;
+  its handling of same-name members across a hierarchy was not inventoried.
+
+Remaining: Steve's review and approval of the specification, including its
+four open items; a Jira issue for the embeddable nonmanaged-superclass
+regression. No implementation of the 9.0 rejection has been performed or is
+authorized.

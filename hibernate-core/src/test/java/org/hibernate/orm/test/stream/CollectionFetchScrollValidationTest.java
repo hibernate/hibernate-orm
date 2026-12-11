@@ -173,7 +173,7 @@ class CollectionFetchScrollValidationTest {
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = { "order by c.id", "order by o.id, c.id", "order by 1, c.id" })
+	@ValueSource(strings = { "order by c.id", "order by o.id, c.id", "order by 1, c.id", "order by 1 desc, c.id" })
 	@Jira("https://hibernate.atlassian.net/browse/HHH-16588")
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21413")
 	void tupleValuesArePreserved(String ordering, SessionFactoryScope scope) {
@@ -204,11 +204,11 @@ class CollectionFetchScrollValidationTest {
 	@ValueSource(booleans = { true, false })
 	@RequiresDialectFeature(feature = SupportsRand.class)
 	@Jira("https://hibernate.atlassian.net/browse/HHH-16588")
-	void randomOrdering(boolean identifierFirst, SessionFactoryScope scope) {
+	void randomOrderingRequiresIdentifierFirst(boolean identifierFirst, SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			var ordering = identifierFirst ? " order by o.id, rand()" : " order by rand()";
 			try ( var rows = session.createSelectionQuery( FETCH + ordering, Owner.class ).scroll() ) {
-				assertThat( rows ).isNotInstanceOf( ListScrollableResults.class );
+				assertThat( rows instanceof ListScrollableResults<?> ).isEqualTo( !identifierFirst );
 				var ids = new ArrayList<Long>();
 				while ( rows.next() ) {
 					assertChildren( rows.get() );
@@ -426,16 +426,17 @@ class CollectionFetchScrollValidationTest {
 		} );
 	}
 
-	@Test
+	@ParameterizedTest
+	@ValueSource(ints = { 1, Integer.MAX_VALUE })
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsWindowFunctions.class)
 	@Jira("https://hibernate.atlassian.net/browse/HHH-16588")
-	void windowOrderingRequiresIdentifierFirst(SessionFactoryScope scope) {
+	void windowOrderingRequiresIdentifierFirst(int limit, SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			assertMaterialized( session.createSelectionQuery( FETCH + " order by row_number() over(order by c.id)", Owner.class ), scope );
 			try ( var rows = session.createSelectionQuery(
 					FETCH + " order by lower(o.name), o.id, row_number() over(order by c.id)",
 					Owner.class
-			).scroll() ) {
+			).setMaxResults( limit ).scroll() ) {
 				assertThat( rows ).isNotInstanceOf( ListScrollableResults.class );
 				while ( rows.next() ) {
 					assertChildren( rows.get() );
@@ -655,17 +656,21 @@ class CollectionFetchScrollValidationTest {
 		} );
 	}
 
-	@Test
+	@ParameterizedTest
+	@ValueSource(booleans = { true, false })
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsUnion.class)
 	@Jira("https://hibernate.atlassian.net/browse/HHH-16588")
-	void criteriaSetOperations(SessionFactoryScope scope) {
+	void criteriaSetOperations(boolean leftNested, SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			var builder = session.getCriteriaBuilder();
 			var branch = builder.createQuery( Owner.class );
 			var owner = branch.from( Owner.class );
 			owner.fetch( "children" );
 			branch.select( owner );
-			var query = session.createQuery( builder.unionAll( builder.unionAll( branch, branch ), branch ) );
+			var union = builder.unionAll( branch, branch );
+			var query = session.createQuery(
+					leftNested ? builder.unionAll( union, branch ) : builder.unionAll( branch, union )
+			);
 			assertIncremental( query );
 			try ( var stream = query.getResultStream() ) {
 				assertThat( stream.toList() ).hasSize( 6 ).allSatisfy( CollectionFetchScrollValidationTest::assertChildren );

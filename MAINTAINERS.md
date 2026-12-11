@@ -43,22 +43,14 @@ propagate to included builds (`local-build-plugins`).
 
 ### GitHub Actions workflows
 
-TODO: describe the workflows available.
+[CI](.github/workflows/ci.yml) runs the database matrix and baseline JDK checks.
+[Nightly](.github/workflows/nightly.yml) runs additional JDKs and accepts manual
+dispatch on this branch. Both call [build.yml](.github/workflows/build.yml). Use the `jdk` or `jdk-<version>` PR label to run those JDKs before merging. Use the `tidb` label for TiDB.
 
-### Jenkins main pipeline
+### Jenkins jobs
 
-https://ci.hibernate.org/job/hibernate-orm-pipeline/
-
-This job takes care of testing additional DBs for:
-
-* Primary branch builds
-* Pull request builds
-
-It is generally triggered on push,
-but can also be triggered manually,
-which is particularly useful to test more environments on a pull request.
-
-See [Jenkinsfile](Jenkinsfile) for the job definition. 
+The [main pipeline](Jenkinsfile) runs environments requiring dedicated infrastructure.
+The branch’s standalone JPA TCK job remains in ci/jpa-3.2-tck.Jenkinsfile alongside its Quarkus compatibility job.
 
 ### Release pipeline
 

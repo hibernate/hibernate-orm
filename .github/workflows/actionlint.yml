@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Red Hat Inc. and Hibernate Authors
+
+# Lint workflow changes on pull requests.
+name: GitHub Actions linter
+
+on:
+  pull_request:
+
+jobs:
+  actionlint:
+    uses: hibernate/.github/.github/workflows/actionlint.yml@main
+    permissions:
+      pull-requests: read

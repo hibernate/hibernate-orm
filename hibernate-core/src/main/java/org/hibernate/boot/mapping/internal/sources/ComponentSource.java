@@ -27,6 +27,8 @@ import org.hibernate.models.spi.TypeVariableScope;
 import org.hibernate.usertype.internal.AbstractTimeZoneStorageCompositeUserType;
 import org.hibernate.usertype.internal.OffsetTimeCompositeUserType;
 
+import jakarta.persistence.MappedSuperclass;
+import jakarta.persistence.Embeddable;
 import jakarta.persistence.Access;
 import jakarta.persistence.AccessType;
 import jakarta.persistence.AssociationOverride;
@@ -606,9 +608,20 @@ public record ComponentSource(
 		return access == null ? defaultAccessType : access.value();
 	}
 
-	private static boolean isPersistentComponentSuperType(ClassDetails superClass) {
-		return superClass != null
-			&& superClass != ClassDetails.OBJECT_CLASS_DETAILS;
+	/// An embeddable inherits persistent state only from its managed supertypes:
+	/// state of a superclass which is neither a mapped superclass nor an
+	/// embeddable is not persistent. A class which is not itself an embeddable,
+	/// such as an id class, is not a managed type, and its whole class hierarchy
+	/// contributes.
+	private boolean isPersistentComponentSuperType(ClassDetails superClass) {
+		if ( superClass == null
+				|| superClass == ClassDetails.OBJECT_CLASS_DETAILS
+				|| superClass.getName().equals( Record.class.getName() ) ) {
+			return false;
+		}
+		return !memberSourceType.hasDirectAnnotationUsage( Embeddable.class )
+			|| superClass.hasDirectAnnotationUsage( MappedSuperclass.class )
+			|| superClass.hasDirectAnnotationUsage( Embeddable.class );
 	}
 
 	private static AccessType fallbackAccessType(MemberDetails member) {

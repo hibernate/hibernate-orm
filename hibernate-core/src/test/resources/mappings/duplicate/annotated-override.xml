@@ -1,0 +1,14 @@
+<?xml version="1.0"?>
+<entity-mappings xmlns="http://www.hibernate.org/xsd/orm/mapping"
+                 xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                 version="7.0">
+  <package>org.hibernate.orm.test.mapping.duplicate</package>
+
+  <entity class="DuplicatePersistentAttributeTest$XmlOverrideEntity" access="PROPERTY">
+    <attributes>
+      <basic name="name">
+        <column name="xml_name"/>
+      </basic>
+    </attributes>
+  </entity>
+</entity-mappings>

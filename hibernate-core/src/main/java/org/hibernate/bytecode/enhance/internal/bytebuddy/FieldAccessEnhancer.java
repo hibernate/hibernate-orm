@@ -1,5 +1,6 @@
 package org.hibernate.bytecode.enhance.internal.bytebuddy;
 
+import org.hibernate.bytecode.enhance.spi.PersistentFieldAccessorNames;
 import static net.bytebuddy.matcher.ElementMatchers.hasDescriptor;
 import static net.bytebuddy.matcher.ElementMatchers.named;
 import static org.hibernate.bytecode.enhance.internal.BytecodeEnhancementLogging.ENHANCEMENT_LOGGER;
@@ -12,7 +13,6 @@ import net.bytebuddy.utility.OpenedClassReader;
 import jakarta.annotation.Nonnull;
 import org.hibernate.bytecode.enhance.internal.bytebuddy.EnhancerImpl.AnnotatedFieldDescription;
 import org.hibernate.bytecode.enhance.spi.EnhancementException;
-import org.hibernate.bytecode.enhance.spi.EnhancerConstants;
 
 import net.bytebuddy.asm.AsmVisitorWrapper;
 import net.bytebuddy.description.field.FieldList;
@@ -102,7 +102,7 @@ final class FieldAccessEnhancer implements AsmVisitorWrapper.ForDeclaredMethods.
 								methodVisitor.visitMethodInsn(
 										Opcodes.INVOKEVIRTUAL,
 										owner,
-										EnhancerConstants.PERSISTENT_FIELD_READER_PREFIX + name,
+										PersistentFieldAccessorNames.readerName( field.getDeclaringType().asErasure().getName(), name ),
 										Type.getMethodDescriptor( Type.getType( desc ) ),
 										false
 								);
@@ -117,7 +117,7 @@ final class FieldAccessEnhancer implements AsmVisitorWrapper.ForDeclaredMethods.
 								methodVisitor.visitMethodInsn(
 										Opcodes.INVOKEVIRTUAL,
 										owner,
-										EnhancerConstants.PERSISTENT_FIELD_WRITER_PREFIX + name,
+										PersistentFieldAccessorNames.writerName( field.getDeclaringType().asErasure().getName(), name ),
 										Type.getMethodDescriptor( Type.getType( void.class ), Type.getType( desc ) ),
 										false
 								);

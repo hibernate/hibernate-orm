@@ -9,17 +9,7 @@ import org.hibernate.orm.test.bytecode.enhancement.optimizer.parent.Ancestor;
 @Inheritance(strategy = InheritanceType.JOINED)
 public class AncestorEntity extends Ancestor {
 
-	private Long id;
-
 	private String field;
-
-	public Long getId() {
-		return id;
-	}
-
-	public void setId(Long id) {
-		this.id = id;
-	}
 
 	public String getField() {
 		return field;

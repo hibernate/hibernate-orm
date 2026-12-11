@@ -483,6 +483,10 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 
 //	private static final Logger LOG = Logger.getLogger( BaseSqmToSqlAstConverter.class );
 
+	/// The alias of the path of a join which fetches a collection, when an entity
+	/// graph or fetch profile fetches the collection, and there is no fetch join.
+	private static final String COLLECTION_FETCH_ALIAS = "{fetch}";
+
 	private final SqlAstCreationContext creationContext;
 	private final boolean jpaQueryComplianceEnabled;
 	private final SqmStatement<?> statement;
@@ -534,6 +538,12 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 	 * occurs once for each element of the collection.
 	 */
 	private boolean fetchesJoinedCollection;
+	/// The implicit joins of collections. An implicit join is a join of the rows
+	/// of a query, but it is not an element of the from clause of the query, and
+	/// so only the translation of the query reveals that it multiplies the rows.
+	///
+	/// @see #implicitJoinsOfRows()
+	private final List<PluralTableGroup> implicitCollectionJoins = new ArrayList<>();
 	private boolean trackSelectionsForGroup;
 	private SyntheticTableGroupDescriptor syntheticTableGroupDescriptor;
 
@@ -799,6 +809,42 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 			identifyFetchedRows = identifiesFetchedRows( selectStatement );
 		}
 		return identifyFetchedRows;
+	}
+
+	/// The implicit joins of collections which are joins of the rows of the query,
+	/// when the query implicitly joins a collection which an entity graph or fetch
+	/// profile also fetches, or else an empty list.
+	///
+	/// The collection is fetched by a join of its own, and never by the implicit
+	/// join, which might not have every element of the collection. So the rows of
+	/// the query must be identified, even when the query itself does not reveal
+	/// that a join multiplies its rows. Then each row of the implicit join is a
+	/// result, just as for an explicit join of the collection, and the rows which
+	/// the fetch adds to it are merged into it.
+	///
+	/// The results of a `distinct` query are its distinct selections, and so its
+	/// rows are not identified.
+	private List<PluralTableGroup> implicitJoinsOfRows() {
+		if ( !containsCollectionFetches
+				|| implicitCollectionJoins.isEmpty()
+				|| !( statement instanceof SqmSelectStatement<?> selectStatement )
+				|| !( selectStatement.getQueryPart() instanceof SqmQuerySpec<?> )
+				|| selectStatement.usesDistinct() ) {
+			return emptyList();
+		}
+		final var fromClauseIndex = getFromClauseIndex();
+		final List<PluralTableGroup> implicitJoins = new ArrayList<>();
+		boolean fetched = false;
+		for ( var implicitJoin : implicitCollectionJoins ) {
+			final var path = implicitJoin.getNavigablePath();
+			// an implicit join in a subquery is not a join of the rows of the query
+			if ( fromClauseIndex.findTableGroupOnCurrentFromClause( path ) == implicitJoin ) {
+				implicitJoins.add( implicitJoin );
+				fetched = fetched
+						|| fromClauseIndex.findTableGroupOnCurrentFromClause( collectionFetchPath( path ) ) != null;
+			}
+		}
+		return fetched ? implicitJoins : emptyList();
 	}
 
 	private SessionFactoryImplementor getSessionFactory() {
@@ -2358,7 +2404,8 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 					queryOptions.isScrollExecution(), profileCollectionFetches ) );
 		}
 		else if ( sqlQueryPart.isRoot() && sqlQueryPart == sqlQueryPart.getFirstQuerySpec()
-				&& currentClauseStack.isEmpty() && identifiesFetchedRows() ) {
+				&& currentClauseStack.isEmpty()
+				&& ( identifiesFetchedRows() || !implicitJoinsOfRows().isEmpty() ) ) {
 			final var selectStatement = (SqmSelectStatement<?>) statement;
 			// The results of a distinct query are its distinct selections, which are
 			// found in memory as the query is read in full, and then paginated, and
@@ -2379,6 +2426,7 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 				final var rowIdentifiers =
 						ResultRowIdentifierQueryTransformer.create(
 								querySpec.getFromElementsOfRows(),
+								implicitJoinsOfRows(),
 								getFromClauseAccess(),
 								creationContext.getMappingMetamodel()
 						);
@@ -4618,6 +4666,9 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 						parentTableGroup.addTableGroupJoin( tableGroupJoin );
 					}
 					tableGroup = tableGroupJoin.getJoinedGroup();
+					if ( tableGroup instanceof PluralTableGroup pluralTableGroup ) {
+						implicitCollectionJoins.add( pluralTableGroup );
+					}
 				}
 				else {
 					tableGroup = compatibleTableGroup;
@@ -4684,6 +4735,14 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 				);
 			}
 		}
+	}
+
+	/// The path of the join which fetches a collection with the given path, when
+	/// an entity graph or fetch profile fetches the collection. Like a fetch join,
+	/// the join has a path of its own. The path of the collection is the path of
+	/// an implicit join of the collection, which is a join of the rows of the query.
+	private static NavigablePath collectionFetchPath(NavigablePath collectionPath) {
+		return collectionPath.getRealParent().append( collectionPath.getLocalName(), COLLECTION_FETCH_ALIAS );
 	}
 
 	@Override
@@ -9525,15 +9584,15 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 			}
 		}
 		else {
-			fetchablePath = resolvedNavigablePath;
 			// there was not an explicit fetch in the SQM
 			alias = null;
+			FetchOptions fetchOptions = null;
 
 			if ( !( fetchable instanceof CollectionPart ) ) {
 				if ( entityGraphTraversalState != null ) {
 					traversalResult = entityGraphTraversalState.traverse( fetchParent, fetchable, isKeyFetchable );
 					final var fetchStrategy = traversalResult.getFetchStrategy();
-					registerFetchOptions( fetchablePath, traversalResult.getFetchOptions() );
+					fetchOptions = traversalResult.getFetchOptions();
 					if ( fetchStrategy != null ) {
 						fetchTiming = fetchStrategy.getFetchTiming();
 						joined = fetchStrategy.isJoined();
@@ -9557,12 +9616,10 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 								joined = fetchTiming == FetchTiming.IMMEDIATE
 										&& ( joined || profileFetch.getMethod() == FetchStyle.JOIN );
 								if ( profileFetch.getMethod() == FetchStyle.SUBSELECT ) {
-									registerFetchOptions( fetchablePath,
-											FetchOptions.of( null, null, null, FetchMethod.BY_SUBQUERY ) );
+									fetchOptions = FetchOptions.of( null, null, null, FetchMethod.BY_SUBQUERY );
 								}
 								else if ( profileFetch.getMethod() == FetchStyle.NESTED ) {
-									registerFetchOptions( fetchablePath,
-											FetchOptions.of( null, null, null, FetchMethod.NESTED ) );
+									fetchOptions = FetchOptions.of( null, null, null, FetchMethod.NESTED );
 								}
 								if ( shouldExplicitFetch( maxDepth, fetchable ) ) {
 									explicitFetch = true;
@@ -9593,6 +9650,20 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 			// the rows of a subquery are the elements of a collection, a joined collection would repeat them
 			if ( joined && subqueryDepth > 0 && fetchable instanceof PluralAttributeMapping ) {
 				joined = false;
+			}
+
+			if ( joined && fetchable instanceof PluralAttributeMapping ) {
+				// A collection is fetched by a join of its own, just as if by a fetch join,
+				// and so the join has a path of its own. An implicit join of the collection
+				// has the path of the collection, and is a join of the rows of the query,
+				// which might not have every element of the collection.
+				fetchablePath = collectionFetchPath( resolvedNavigablePath );
+			}
+			else {
+				fetchablePath = resolvedNavigablePath;
+			}
+			if ( fetchOptions != null ) {
+				registerFetchOptions( fetchablePath, fetchOptions );
 			}
 
 			if ( joined && fetchable instanceof TableGroupJoinProducer joinProducer ) {

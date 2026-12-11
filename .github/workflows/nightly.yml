@@ -1,0 +1,42 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Red Hat Inc. and Hibernate Authors
+
+# See MAINTAINERS.md for details about all available CI jobs.
+#
+# Nightly CI: runs additional environments that are too expensive for every push/PR,
+# plus a reproducible build check for the selected branch.
+# Uses the same reusable workflow as ci.yml for the build + test pattern.
+
+name: Nightly
+run-name: Nightly (${{ github.ref_name }})
+
+on:
+  workflow_dispatch:
+
+permissions: { }
+
+jobs:
+  reproducible-build-check:
+    uses: hibernate/.github/.github/workflows/reproducible-build-check.yml@main
+    with:
+      branch: ${{ github.ref_name }}
+    permissions:
+      contents: read
+
+  build:
+    uses: ./.github/workflows/build.yml
+    permissions:
+      contents: read
+    with:
+      run-formatting-checks: false
+      # Nightly jobs use GitHub-hosted runners and retain the branch-specific preview flags.
+      matrix-json: >-
+        [
+          {"name": "JDK", "java-test-version": "21"},
+          {"name": "JDK", "java-test-version": "25", "java-launcher-args": "--enable-preview"},
+          {"name": "JDK", "java-test-version": "26", "java-launcher-args": "--enable-preview"},
+          {"name": "JDK", "java-test-version": "27", "java-launcher-args": "--enable-preview", "gradle-args": "-PskipJacoco=true"},
+          {"name": "JDK", "java-test-version": "28", "java-launcher-args": "--enable-preview -Dnet.bytebuddy.experimental=true", "java-test-from": "jdk.java.net", "gradle-args": "-PskipJacoco=true -PskipCheckerFramework=true"},
+          {"name": "informix", "rdbms": "informix", "gradle-args": "-Ptest.threads=1"}
+        ]
+    secrets: inherit

@@ -20,7 +20,9 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 import static org.hibernate.orm.test.batch.api.StatementBatchTests.countBatchExecutions;
@@ -120,15 +122,27 @@ public class StatementBatchMultiStatementTests {
 		scope.inTransaction( session -> {
 			final var executions = countBatchExecutions( session );
 			inspector.clear();
+			final int[] expected = {1, 1, 1, 0};
+			final List<Long> chunks = new ArrayList<>();
 			final var batch = session.createBatch(
 					DELETE_ARTICLE,
 					new Batch.Size( 2 ),
-					new Batch.JdbcStatementLimit( 3 )
+					new Batch.JdbcStatementLimit( 3 ),
+					new Batch.ChunkObserver( chunk -> {
+						chunks.add( chunk.getFirstRow() );
+						for ( int i = 0; i < chunk.getRowCount(); i++ ) {
+							final int row = (int) chunk.getFirstRow() + i;
+							// rows of the collection tables are not counted
+							chunk.getRowsAffected( i )
+									.ifPresent( affected -> assertEquals( expected[row], affected ) );
+						}
+					} )
 			);
 			for ( int id : new int[] {1, 2, 3, 99} ) {
 				batch.add( row -> row.setParameter( "id", id ) );
 			}
 			final var result = batch.execute();
+			assertEquals( List.of( 0L, 2L ), chunks );
 			assertEquals( 4, result.getRowsExecuted() );
 			// rows of the collection tables are not counted
 			result.getRowsAffected().ifPresent( affected -> assertEquals( 3, affected ) );

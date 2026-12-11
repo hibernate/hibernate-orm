@@ -184,7 +184,7 @@ class AuditToOneAssociationTest {
 
 	@Test
 	@Order(2)
-	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsSubqueryInOnClause.class)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsAtChangesetJoin.class)
 	void testPointInTimeRead(SessionFactoryScope scope) {
 		final var sf = scope.getSessionFactory();
 
@@ -219,7 +219,7 @@ class AuditToOneAssociationTest {
 
 	@Test
 	@Order(3)
-	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsSubqueryInOnClause.class)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsAtChangesetJoin.class)
 	void testLazyPointInTimeRead(SessionFactoryScope scope) {
 		final var sf = scope.getSessionFactory();
 
@@ -240,7 +240,7 @@ class AuditToOneAssociationTest {
 
 	@Test
 	@Order(4)
-	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsSubqueryInOnClause.class)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsAtChangesetJoin.class)
 	void testGetHistory(SessionFactoryScope scope) {
 		try (var auditLog = AuditLogFactory.create( scope.getSessionFactory() )) {
 			var history = auditLog.getHistory( Book.class, 1L );
@@ -271,7 +271,7 @@ class AuditToOneAssociationTest {
 
 	@Test
 	@Order(5)
-	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsSubqueryInOnClause.class)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsAtChangesetJoin.class)
 	void testJoinFetchAllRevisions(SessionFactoryScope scope) {
 		try (var session = scope.getSessionFactory().withOptions()
 				.atChangeset( AuditLog.ALL_CHANGESETS ).openSession()) {
@@ -308,7 +308,7 @@ class AuditToOneAssociationTest {
 
 	@Test
 	@Order(6)
-	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsSubqueryInOnClause.class)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsAtChangesetJoin.class)
 	void testJoinFetchPointInTime(SessionFactoryScope scope) {
 		final var sf = scope.getSessionFactory();
 
@@ -336,7 +336,7 @@ class AuditToOneAssociationTest {
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21066")
 	@Order(7)
-	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsSubqueryInOnClause.class)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsAtChangesetJoin.class)
 	void testExplicitEntityJoinPointInTime(SessionFactoryScope scope) {
 		final var sf = scope.getSessionFactory();
 
@@ -383,7 +383,7 @@ class AuditToOneAssociationTest {
 
 	@Test
 	@Order(8)
-	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsSubqueryInOnClause.class)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsAtChangesetJoin.class)
 	void testNullAssociationPointInTimeRead(SessionFactoryScope scope) {
 		final var sf = scope.getSessionFactory();
 
@@ -402,7 +402,7 @@ class AuditToOneAssociationTest {
 
 	@Test
 	@Order(9)
-	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsSubqueryInOnClause.class)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsAtChangesetJoin.class)
 	void testNullAssociationGetHistory(SessionFactoryScope scope) {
 		try (var auditLog = AuditLogFactory.create( scope.getSessionFactory() )) {
 			var history = auditLog.getHistory( Book.class, 10L );
@@ -421,7 +421,7 @@ class AuditToOneAssociationTest {
 
 	@Test
 	@Order(10)
-	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsSubqueryInOnClause.class)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsAtChangesetJoin.class)
 	void testLeftJoinFetchNullAssociationAllRevisions(SessionFactoryScope scope) {
 		try (var session = scope.getSessionFactory().withOptions()
 				.atChangeset( AuditLog.ALL_CHANGESETS ).openSession()) {
@@ -444,7 +444,7 @@ class AuditToOneAssociationTest {
 
 	@Test
 	@Order(11)
-	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsSubqueryInOnClause.class)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsAtChangesetJoin.class)
 	void testOneToOnePointInTimeRead(SessionFactoryScope scope) {
 		final var sf = scope.getSessionFactory();
 
@@ -475,7 +475,7 @@ class AuditToOneAssociationTest {
 
 	@Test
 	@Order(13)
-	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsSubqueryInOnClause.class)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsAtChangesetJoin.class)
 	void joinFetchedArticleUsesEachEventRevisionForItsAuthor(SessionFactoryScope scope) {
 		createArticleEventHistory( scope, 42L );
 
@@ -496,7 +496,7 @@ class AuditToOneAssociationTest {
 
 	@Test
 	@Order(14)
-	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsSubqueryInOnClause.class)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsAtChangesetJoin.class)
 	void nestedJoinFetchUsesSameAuthorRevisionAsLazyAssociation(SessionFactoryScope scope) {
 		createArticleEventHistory( scope, 43L );
 		try (var session = scope.getSessionFactory().withOptions().atChangeset( AuditLog.ALL_CHANGESETS ).openSession()) {

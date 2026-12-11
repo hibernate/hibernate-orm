@@ -843,6 +843,9 @@ implementation.
 
 == Questions for direction acceptance
 
+The questions below are retained as the numbered reference for
+<<direction-decisions>>. Only question 6 remains open.
+
 . Accept bootstrap rejection of distinct same-name persistent attributes,
   including mapped-superclass fields, identifiers, and versions, rather than
   selecting or ignoring one? This explicitly reverses the HHH-15505 behavior.
@@ -864,7 +867,7 @@ implementation.
   one attribute?
 . Apply the same rejection to Hibernate embeddable inheritance? Steve has
   indicated that embeddables should be included for consistency; the proposal
-  is written that way. Not yet recorded as accepted.
+  is written that way. Accepted as recorded above.
 . For sibling embeddable subclasses declaring the same attribute name, accept
   rejection as recommended in <<embeddable-inheritance>>, although entity
   siblings are not rejected?
@@ -872,12 +875,14 @@ implementation.
   where it is given accurate attribute and access information?
 . Accept declaration-specific enhancement helpers as part of the direction,
   with the resulting binary incompatibility? Steve has indicated that this is
-  fine for 9.0. Not yet recorded as accepted.
+  fine for 9.0. Accepted as recorded above.
 . Add a deprecation warning for duplicate persistent attributes on `main`
   (8.1)?
 
-If the direction is accepted, develop a working specification defining the
+Next, develop a working specification defining the
 validation point, diagnostic content, annotation/XML cases, property override
 recognition, the rejected annotation set, the enhancement helper scheme and
-old-artifact detection, embeddable validation, `hibernate-processor` behavior, migration behavior, and the verification
-matrix. Implementation must wait for explicit specification approval.
+old-artifact detection, embeddable validation, `hibernate-processor` behavior,
+migration behavior, and the verification matrix. Resolve question 6 before
+finalizing that contract. Implementation must wait for explicit specification
+approval.

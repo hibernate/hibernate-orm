@@ -10,6 +10,7 @@ import org.hibernate.encryption.internal.StandardEncryptionKeyProvider;
 import org.hibernate.encryption.spi.EncryptionKeyProvider;
 import org.hibernate.service.spi.ServiceRegistryImplementor;
 
+import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_INDEX_KEY;
 import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_KEY;
 import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_KEY_PROVIDER;
 
@@ -31,7 +32,8 @@ public final class EncryptionKeyProviderInitiator implements StandardServiceInit
 			@Nonnull ServiceRegistryImplementor registry) {
 		final Object provider = configurationValues.get( ENCRYPTION_KEY_PROVIDER );
 		return provider == null
-				? new StandardEncryptionKeyProvider( configurationValues.get( ENCRYPTION_KEY ) )
+				? new StandardEncryptionKeyProvider( configurationValues.get( ENCRYPTION_KEY ),
+						configurationValues.get( ENCRYPTION_INDEX_KEY ) )
 				: registry.requireService( StrategySelector.class )
 						.resolveStrategy( EncryptionKeyProvider.class, provider );
 	}

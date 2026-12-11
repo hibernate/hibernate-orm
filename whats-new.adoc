@@ -109,6 +109,7 @@ String nationalId;
 ----
 
 The key is a Base64-encoded random 32-byte key specified using `hibernate.encryption.key`, or is supplied by a custom `EncryptionKeyProvider`, and is always passed to the database as a JDBC parameter.
+Each stored value records the version of the key which encrypted it, so that the key may be rotated without downtime.
 
 An attribute annotated `@Encrypted(indexColumn = "...")` also has a blind index, an HMAC of its value, which equality predicates, natural ids, and unique constraints use instead of decrypting every row.
 

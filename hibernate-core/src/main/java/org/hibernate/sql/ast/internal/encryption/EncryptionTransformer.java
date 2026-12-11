@@ -17,20 +17,24 @@ import org.hibernate.query.sqm.produce.function.internal.PatternRenderer;
 import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
 import org.hibernate.sql.ast.spi.query.expression.Expression;
 import org.hibernate.type.StandardBasicTypes;
+import org.hibernate.type.descriptor.WrapperOptions;
+import org.hibernate.type.descriptor.java.JavaType;
 import org.hibernate.type.spi.TypeConfiguration;
+
+import static org.hibernate.sql.ast.internal.encryption.EncryptionKey.hmacSha256;
 
 /// Encrypts the values of an [@Encrypted][org.hibernate.annotations.Encrypted]
 /// column using the native encryption functions of the database.
 ///
-/// The stored value begins with the version of the key, which is always 1, and
-/// a value with any other version is rejected.
+/// A value is encrypted using the current key, and decrypted using the key with
+/// the version stored with the value.
 public final class EncryptionTransformer implements ColumnValueTransformer {
-	private static final int KEY_VERSION = 1;
 	private static final Pattern PARAMETER = Pattern.compile( "\\?(\\d+)" );
 
 	private final PatternRenderer encrypt;
+	private final List<KeyValue> encryptKeyMaterial;
 	private final PatternRenderer decrypt;
-	private final List<KeyValue> keyMaterial;
+	private final List<KeyValue> decryptKeyMaterial;
 	private final @Nullable BlindIndex index;
 
 	/// @param binary whether the plaintext is binary, rather than character, data
@@ -39,29 +43,38 @@ public final class EncryptionTransformer implements ColumnValueTransformer {
 	/// @param indexColumn the name of the column holding the blind index, if any
 	public EncryptionTransformer(
 			@Nonnull EncryptionSupport support,
-			@Nonnull EncryptionKey key,
+			@Nonnull EncryptionKeys keys,
 			boolean binary,
 			@Nonnull TypeConfiguration types,
 			@Nonnull String table,
 			@Nonnull String column,
 			@Nullable String indexColumn) {
-		this.encrypt = new PatternRenderer( support.encryptPattern( binary, KEY_VERSION ) );
-		// case when ?1 is null then null when version(?1)=1 then decrypt(unversioned(?1)) else failure(?1) end
-		final String unversioned = support.unversionedPattern();
-		this.decrypt = new PatternRenderer( "case when ?1 is null then null when " + support.versionPattern()
-				+ "=" + KEY_VERSION + " then "
-				+ substitute( support.decryptPattern( binary ), n -> n == 1 ? unversioned : "?" + n )
-				+ " else " + support.failurePattern( binary ) + " end" );
 		final var registry = types.getBasicTypeRegistry();
 		final JdbcMapping textType = registry.resolve( StandardBasicTypes.STRING );
 		final JdbcMapping binaryType = registry.resolve( StandardBasicTypes.BINARY );
-		final List<KeyValue> keyMaterial = new ArrayList<>();
-		for ( var material : support.getKeyMaterial() ) {
-			keyMaterial.add( material == KeyMaterial.BASE64_KEY
-					? new KeyValue( textType, key.text(), null )
-					: new KeyValue( binaryType, null, key.bytes( material ) ) );
+
+		final var current = keys.current();
+		this.encrypt = new PatternRenderer( support.encryptPattern( binary, current.version() ) );
+		this.encryptKeyMaterial = keyMaterial( support, current, textType, binaryType );
+
+		// case when ?1 is null then null when version(?1)=v then decrypt_v(unversioned(?1)) ... else failure(?1) end
+		final String version = support.versionPattern();
+		final String ciphertext = support.unversionedPattern();
+		final String decryptPattern = support.decryptPattern( binary );
+		final var read = new StringBuilder( "case when ?1 is null then null" );
+		final List<KeyValue> decryptKeyMaterial = new ArrayList<>();
+		for ( var key : keys.all() ) {
+			// The key material of each version follows that of the preceding versions
+			final int offset = decryptKeyMaterial.size();
+			read.append( " when " ).append( version ).append( '=' ).append( key.version() )
+					.append( " then " )
+					.append( substitute( decryptPattern, n -> n == 1 ? ciphertext : "?" + ( n + offset ) ) );
+			decryptKeyMaterial.addAll( keyMaterial( support, key, textType, binaryType ) );
 		}
-		this.keyMaterial = List.copyOf( keyMaterial );
+		read.append( " else " ).append( support.failurePattern( binary ) ).append( " end" );
+		this.decrypt = new PatternRenderer( read.toString() );
+		this.decryptKeyMaterial = List.copyOf( decryptKeyMaterial );
+
 		if ( indexColumn == null ) {
 			this.index = null;
 		}
@@ -72,11 +85,27 @@ public final class EncryptionTransformer implements ColumnValueTransformer {
 			}
 			final List<KeyValue> indexKeyMaterial = new ArrayList<>();
 			for ( var material : support.getIndexKeyMaterial() ) {
-				indexKeyMaterial.add( new KeyValue( binaryType, null, key.indexBytes( material, table, column ) ) );
+				indexKeyMaterial.add( new KeyValue( binaryType, null, keys.indexBytes( material, table, column ) ) );
 			}
-			this.index = new BlindIndex( indexColumn, binaryType,
-					new PatternRenderer( indexPattern ), List.copyOf( indexKeyMaterial ) );
+			this.index = new BlindIndex( indexColumn, binaryType, new PatternRenderer( indexPattern ),
+					List.copyOf( indexKeyMaterial ), support, binary,
+					keys.indexBytes( KeyMaterial.INDEX_KEY, table, column ) );
 		}
+	}
+
+	/// The key material of the given key, in the order of the parameters of the patterns
+	private static @Nonnull List<KeyValue> keyMaterial(
+			@Nonnull EncryptionSupport support,
+			@Nonnull EncryptionKey key,
+			@Nonnull JdbcMapping textType,
+			@Nonnull JdbcMapping binaryType) {
+		final List<KeyValue> keyMaterial = new ArrayList<>();
+		for ( var material : support.getKeyMaterial() ) {
+			keyMaterial.add( material == KeyMaterial.BASE64_KEY
+					? new KeyValue( textType, key.text(), null )
+					: new KeyValue( binaryType, null, key.bytes( material ) ) );
+		}
+		return List.copyOf( keyMaterial );
 	}
 
 	/// The given pattern, with each parameter `?n` replaced by the given text
@@ -86,13 +115,13 @@ public final class EncryptionTransformer implements ColumnValueTransformer {
 	}
 
 	@Override
-	public Expression read(ColumnReference column) {
-		return new EncryptedExpression( column, decrypt, keyMaterial, column.getExpressionType() );
+	public @Nonnull Expression read(@Nonnull ColumnReference column) {
+		return new EncryptedExpression( column, decrypt, decryptKeyMaterial, column.getExpressionType() );
 	}
 
 	@Override
-	public Expression write(Expression value) {
-		return new EncryptedExpression( value, encrypt, keyMaterial, value.getExpressionType() );
+	public @Nonnull Expression write(@Nonnull Expression value) {
+		return new EncryptedExpression( value, encrypt, encryptKeyMaterial, value.getExpressionType() );
 	}
 
 	@Override
@@ -108,22 +137,48 @@ public final class EncryptionTransformer implements ColumnValueTransformer {
 		}
 	}
 
-	/// An HMAC-SHA256 of the value, keyed by a key derived for the column
-	private record BlindIndex(String columnName, JdbcMapping jdbcMapping, PatternRenderer pattern, List<KeyValue> keyMaterial)
+	/// An HMAC-SHA256 of the value, keyed by a key derived for the column, computed
+	/// either by the database or, for the value of a parameter or literal, in Java
+	private record BlindIndex(
+			@Nonnull String columnName,
+			@Nonnull JdbcMapping jdbcMapping,
+			@Nonnull PatternRenderer pattern,
+			@Nonnull List<KeyValue> keyMaterial,
+			@Nonnull EncryptionSupport support,
+			boolean binary,
+			@Nonnull byte[] key)
 			implements Index {
 		@Override
-		public String getColumnName() {
+		public @Nonnull String getColumnName() {
 			return columnName;
 		}
 
 		@Override
-		public JdbcMapping getJdbcMapping() {
+		public @Nonnull JdbcMapping getJdbcMapping() {
 			return jdbcMapping;
 		}
 
 		@Override
-		public Expression of(Expression value) {
+		public @Nonnull Expression of(@Nonnull Expression value) {
 			return new EncryptedExpression( value, pattern, keyMaterial, jdbcMapping );
+		}
+
+		@Override
+		public boolean isComputable(@Nonnull JdbcMapping type) {
+			return type.getJdbcJavaType().getJavaTypeClass() == ( binary ? byte[].class : String.class );
+		}
+
+		@Override
+		public @Nullable Object compute(@Nullable Object value, @Nonnull JdbcMapping type, @Nonnull WrapperOptions options) {
+			if ( value == null ) {
+				return null;
+			}
+			//noinspection unchecked
+			final var javaType = (JavaType<Object>) type.getJdbcJavaType();
+			final byte[] bytes = binary
+					? support.indexedBytes( javaType.unwrap( value, byte[].class, options ) )
+					: support.indexedBytes( javaType.unwrap( value, String.class, options ) );
+			return bytes == null ? null : hmacSha256( key, bytes );
 		}
 	}
 }

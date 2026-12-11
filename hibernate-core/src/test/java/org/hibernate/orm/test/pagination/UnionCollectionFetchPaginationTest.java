@@ -7,10 +7,13 @@ import java.util.function.UnaryOperator;
 
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
+import jakarta.persistence.Inheritance;
+import jakarta.persistence.InheritanceType;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 
 import org.hibernate.Hibernate;
+import org.hibernate.QueryException;
 import org.hibernate.Session;
 import org.hibernate.annotations.FetchMode;
 import org.hibernate.annotations.FetchProfile;
@@ -39,6 +42,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -51,11 +55,17 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * The operands need not fetch the collection with the same type of join. An
  * inner join only discards the owners of its own operand. The collection may
  * also be fetched by an entity graph or a fetch profile.
+ * <p>
+ * A {@code union all} returns an owner once for each operand which returns it,
+ * and every one of those results comes with the complete collection.
  */
 @DomainModel(annotatedClasses = {
 		UnionCollectionFetchPaginationTest.Author.class,
 		UnionCollectionFetchPaginationTest.Book.class,
-		UnionCollectionFetchPaginationTest.Review.class
+		UnionCollectionFetchPaginationTest.Review.class,
+		UnionCollectionFetchPaginationTest.Animal.class,
+		UnionCollectionFetchPaginationTest.Dog.class,
+		UnionCollectionFetchPaginationTest.Toy.class
 })
 @SessionFactory(useCollectingStatementInspector = true)
 @RequiresDialectFeature(feature = DialectFeatureChecks.SupportsUnion.class)
@@ -127,9 +137,37 @@ public class UnionCollectionFetchPaginationTest {
 					+ " union select a from Author a where a.id >= 2)"
 					+ " order by 1";
 
+	// authors 1 and 2 in the first operand, 2, 3, 4 and 5 in the second
+	private static final String OVERLAPPING_UNION_ALL =
+			"(select a from Author a left join fetch a.books where a.id <= 2"
+					+ " union all select a from Author a left join fetch a.books where a.id >= 2)"
+					+ " order by 1";
+
+	private static final String OVERLAPPING_UNION_ALL_WITHOUT_FETCH =
+			"(select a from Author a where a.id <= 2"
+					+ " union all select a from Author a where a.id >= 2)"
+					+ " order by 1";
+
+	// animal 1, a dog, in the first operand, animals 1 and 2 in the second
+	private static final String JOINED_INHERITANCE_UNION =
+			"(select a from Animal a left join fetch a.toys where a.id <= 1"
+					+ " union select a from Animal a left join fetch a.toys where a.id >= 1)"
+					+ " order by 1";
+
+	// the additional root repeats each animal once for each of its toys
+	private static final String JOINED_INHERITANCE_WITH_ADDITIONAL_ROOT =
+			"select a from Animal a left join fetch a.toys, Toy t where t.owner = a";
+
 	@BeforeAll
 	void createTestData(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
+			final var dog = new Dog( 1, "Collie" );
+			final var animal = new Animal( 2 );
+			session.persist( dog );
+			session.persist( animal );
+			session.persist( new Toy( 11, dog ) );
+			session.persist( new Toy( 12, dog ) );
+			session.persist( new Toy( 21, animal ) );
 			for ( int id = 1; id <= 5; id++ ) {
 				final var author = new Author( id, "Author " + id );
 				session.persist( author );
@@ -205,14 +243,29 @@ public class UnionCollectionFetchPaginationTest {
 		assertPaginatedInDerivedTable(
 				scope,
 				UNION,
-				UNION_ALL,
 				UNION + clauses,
-				UNION_ALL + clauses,
 				THREE_OPERANDS,
 				INNER_AND_LEFT,
 				LEFT_AND_INNER,
 				INNER_DISCARDING_AND_LEFT,
 				LEFT_AND_INNER_DISCARDING
+		);
+	}
+
+	// The rows of a union all are numbered in the derived table which limits them
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20178")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsOffsetInSubquery.class)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsUnionInSubquery.class)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsRowNumbering.class)
+	void paginatesUnionAllInDerivedTable(SessionFactoryScope scope) {
+		final String clauses = " offset 1 rows fetch first 2 rows only";
+		assertPaginatedInDerivedTable(
+				scope,
+				UNION_ALL,
+				UNION_ALL + clauses,
+				OVERLAPPING_UNION_ALL,
+				OVERLAPPING_UNION_ALL + clauses
 		);
 	}
 
@@ -405,6 +458,201 @@ public class UnionCollectionFetchPaginationTest {
 		assertAuthors( scope, UNION + clauses, query -> query.setFirstResult( 2 ), 3, 4 );
 	}
 
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20178")
+	void unionAllReturnsOwnerOfEachOperand(SessionFactoryScope scope) {
+		assertAuthors( scope, OVERLAPPING_UNION_ALL, query -> query, 1, 2, 2, 3, 4, 5 );
+		assertAuthors( scope, OVERLAPPING_UNION_ALL, query -> query.setMaxResults( 2 ), 1, 2 );
+		assertAuthors( scope, OVERLAPPING_UNION_ALL, query -> query.setFirstResult( 1 ).setMaxResults( 3 ), 2, 2, 3 );
+		assertAuthors( scope, OVERLAPPING_UNION_ALL, query -> query.setFirstResult( 2 ), 2, 3, 4, 5 );
+		assertAuthors( scope, OVERLAPPING_UNION_ALL + " desc", query -> query.setMaxResults( 5 ), 5, 4, 3, 2, 2 );
+		assertAuthors( scope, OVERLAPPING_UNION_ALL + " offset 1 rows fetch first 2 rows only", query -> query, 2, 2 );
+		// an inner join discards the author with no books
+		assertAuthors( scope, OVERLAPPING_UNION_ALL.replace( "left join", "join" ), query -> query, 1, 2, 2, 3, 4 );
+		// just as many results as the query returns without the fetch
+		scope.inTransaction( session -> {
+			assertEquals( 6L,
+					session.createSelectionQuery( OVERLAPPING_UNION_ALL, Author.class ).getResultCount() );
+			assertEquals( 6,
+					session.createSelectionQuery( OVERLAPPING_UNION_ALL_WITHOUT_FETCH, Author.class )
+							.getResultList().size() );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20178")
+	void unionAllOfSameQuery(SessionFactoryScope scope) {
+		final String operand = "select a from Author a left join fetch a.books";
+		final String hql = "(" + operand + " union all " + operand + ") order by 1";
+		assertAuthors( scope, hql, query -> query, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5 );
+		assertAuthors( scope, hql, query -> query.setFirstResult( 1 ).setMaxResults( 3 ), 1, 2, 2 );
+		scope.inTransaction( session ->
+				assertEquals( 10L, session.createSelectionQuery( hql, Author.class ).getResultCount() ) );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20178")
+	void unionAllOfDistinctOperands(SessionFactoryScope scope) {
+		// the distinct of an operand does not make the results of the union all distinct
+		final String hql = OVERLAPPING_UNION_ALL.replace( "select a", "select distinct a" );
+		assertAuthors( scope, hql, query -> query, 1, 2, 2, 3, 4, 5 );
+		assertAuthors( scope, hql, query -> query.setFirstResult( 1 ).setMaxResults( 3 ), 2, 2, 3 );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20178")
+	void unionAllFetchedByEntityGraphOrFetchProfile(SessionFactoryScope scope) {
+		final List<UnaryOperator<SelectionQuery<Author>>> fetches =
+				List.of( fetchByEntityGraph( scope ), query -> query.enableFetchProfile( "author-books" ) );
+		for ( var fetch : fetches ) {
+			assertAuthors( scope, OVERLAPPING_UNION_ALL_WITHOUT_FETCH, fetch, 1, 2, 2, 3, 4, 5 );
+			assertAuthors( scope, OVERLAPPING_UNION_ALL_WITHOUT_FETCH,
+					query -> fetch.apply( query ).setFirstResult( 1 ).setMaxResults( 3 ), 2, 2, 3 );
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20178")
+	void unionAllOfThreeOperands(SessionFactoryScope scope) {
+		final String hql =
+				"(select a from Author a left join fetch a.books where a.id <= 2"
+						+ " union all select a from Author a left join fetch a.books where a.id >= 2"
+						+ " union all select a from Author a left join fetch a.books where a.id = 2)"
+						+ " order by 1";
+		assertAuthors( scope, hql, query -> query, 1, 2, 2, 2, 3, 4, 5 );
+		assertAuthors( scope, hql, query -> query.setFirstResult( 2 ).setMaxResults( 3 ), 2, 2, 3 );
+	}
+
+	// A database with no set operation in a subquery has no nested set operation
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20178")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsUnionInSubquery.class)
+	@SkipForDialect(dialectClass = MariaDBDialect.class,
+			reason = "MariaDB reports a duplicate column name for a nested set operation"
+					+ " whose operands select two columns with the same name")
+	void unionAllOfUnion(SessionFactoryScope scope) {
+		// the union returns each author once, and then the last operand returns author 2 again
+		final String hql =
+				"((select a from Author a left join fetch a.books where a.id <= 2"
+						+ " union select a from Author a left join fetch a.books where a.id >= 2)"
+						+ " union all select a from Author a left join fetch a.books where a.id = 2)"
+						+ " order by 1";
+		assertAuthors( scope, hql, query -> query, 1, 2, 2, 3, 4, 5 );
+		assertAuthors( scope, hql, query -> query.setFirstResult( 1 ).setMaxResults( 3 ), 2, 2, 3 );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20178")
+	void unionAllSelectingOwnerWithItsState(SessionFactoryScope scope) {
+		final String hql =
+				"(select a, a.name from Author a left join fetch a.books where a.id <= 2"
+						+ " union all select a, a.name from Author a left join fetch a.books where a.id >= 2)"
+						+ " order by 2";
+		for ( boolean inMemory : new boolean[] { false, true } ) {
+			scope.inTransaction( session -> {
+				final var rows =
+						session.createSelectionQuery( hql, Object[].class )
+								.setHint( HibernateHints.HINT_LIMIT_IN_MEMORY, inMemory )
+								.setFirstResult( 1 )
+								.setMaxResults( 3 )
+								.getResultList();
+				assertAuthors( rows.stream().map( row -> (Author) row[0] ).toList(), 2, 2, 3 );
+				assertEquals( List.of( "Author 2", "Author 2", "Author 3" ),
+						rows.stream().map( row -> row[1] ).toList() );
+			} );
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20178")
+	void joinedInheritanceUnion(SessionFactoryScope scope) {
+		assertAnimals( scope, JOINED_INHERITANCE_UNION, query -> query, 1, 2 );
+		assertAnimals( scope, JOINED_INHERITANCE_UNION, query -> query.setMaxResults( 1 ), 1 );
+		assertAnimals( scope, JOINED_INHERITANCE_UNION, query -> query.setFirstResult( 1 ), 2 );
+		assertAnimals( scope, JOINED_INHERITANCE_UNION + " desc", query -> query.setMaxResults( 1 ), 2 );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20178")
+	void joinedInheritanceUnionAll(SessionFactoryScope scope) {
+		final String hql = JOINED_INHERITANCE_UNION.replace( " union ", " union all " );
+		assertAnimals( scope, hql, query -> query, 1, 1, 2 );
+		assertAnimals( scope, hql, query -> query.setMaxResults( 2 ), 1, 1 );
+		assertAnimals( scope, hql, query -> query.setFirstResult( 1 ).setMaxResults( 2 ), 1, 2 );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20178")
+	void joinedInheritanceUnionWithAdditionalRoot(SessionFactoryScope scope) {
+		final String hql =
+				"(" + JOINED_INHERITANCE_WITH_ADDITIONAL_ROOT + " union " + JOINED_INHERITANCE_WITH_ADDITIONAL_ROOT
+						+ ") order by 1";
+		assertAnimals( scope, hql, query -> query, 1, 2 );
+		assertAnimals( scope, hql, query -> query.setFirstResult( 1 ).setMaxResults( 2 ), 2 );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20178")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsRowNumbering.class)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsUnionInSubquery.class)
+	void joinedInheritanceUnionAllWithAdditionalRoot(SessionFactoryScope scope) {
+		final String hql =
+				"(" + JOINED_INHERITANCE_WITH_ADDITIONAL_ROOT + " union all " + JOINED_INHERITANCE_WITH_ADDITIONAL_ROOT
+						+ ") order by 1";
+		assertAnimals( scope, hql, query -> query, 1, 1, 1, 1, 2, 2 );
+		assertAnimals( scope, hql, query -> query.setFirstResult( 3 ).setMaxResults( 2 ), 1, 2 );
+		scope.inTransaction( session ->
+				assertEquals( 6L, session.createSelectionQuery( hql, Animal.class ).getResultCount() ) );
+	}
+
+	// Nothing but a row number tells the results of such an operand apart
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20178")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsRowNumbering.class, reverse = true)
+	void rejectsUnionAllWhoseRowsCannotBeNumbered(SessionFactoryScope scope) {
+		final String hql = multipleRootsUnion( true ).replace( " union ", " union all " );
+		scope.inTransaction( session -> assertThatThrownBy( () ->
+				session.createSelectionQuery( hql, Author.class ).getResultList() )
+				.isInstanceOf( QueryException.class )
+				.hasMessageContaining( "rows of the set operation cannot be identified" )
+				.hasMessageContaining( "cannot number the rows of a query" ) );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20178")
+	void rejectsUnionAllWhoseOperandsCannotBeNumbered(SessionFactoryScope scope) {
+		// each operand returns an author once for each of their books, along with the book
+		final String operand = "select a, b.id from Author a left join fetch a.books, Book b where b.author = a";
+		final String hql = "(" + operand + " union all " + operand + ") order by 2";
+		scope.inTransaction( session -> assertThatThrownBy( () ->
+				session.createSelectionQuery( hql, Object[].class ).getResultList() )
+				.isInstanceOf( QueryException.class )
+				.hasMessageContaining( "rows of the set operation cannot be identified" ) );
+	}
+
+	private static void assertAnimals(
+			SessionFactoryScope scope,
+			String hql,
+			UnaryOperator<SelectionQuery<Animal>> pagination,
+			Integer... expectedIds) {
+		for ( boolean inMemory : new boolean[] { false, true } ) {
+			scope.inTransaction( session -> {
+				final var animals =
+						pagination.apply( session.createSelectionQuery( hql, Animal.class )
+										.setHint( HibernateHints.HINT_LIMIT_IN_MEMORY, inMemory ) )
+								.getResultList();
+				assertEquals( List.of( expectedIds ), animals.stream().map( animal -> animal.id ).toList() );
+				for ( var animal : animals ) {
+					assertTrue( Hibernate.isInitialized( animal.toys ) );
+					assertEquals( animal.id == 1 ? 2 : 1, animal.toys.size() );
+					if ( animal.id == 1 ) {
+						assertEquals( "Collie", assertInstanceOf( Dog.class, animal ).breed );
+					}
+				}
+			} );
+		}
+	}
+
 	private static void assertAuthors(
 			SessionFactoryScope scope,
 			String hql,
@@ -499,6 +747,51 @@ public class UnionCollectionFetchPaginationTest {
 		Review(Integer id, Book book) {
 			this.id = id;
 			this.book = book;
+		}
+	}
+
+	@Entity(name = "Animal")
+	@Inheritance(strategy = InheritanceType.JOINED)
+	public static class Animal {
+		@Id
+		Integer id;
+		@OneToMany(mappedBy = "owner")
+		Set<Toy> toys = new HashSet<>();
+
+		Animal() {
+		}
+
+		Animal(Integer id) {
+			this.id = id;
+		}
+	}
+
+	@Entity(name = "Dog")
+	public static class Dog extends Animal {
+		String breed;
+
+		Dog() {
+		}
+
+		Dog(Integer id, String breed) {
+			super( id );
+			this.breed = breed;
+		}
+	}
+
+	@Entity(name = "Toy")
+	public static class Toy {
+		@Id
+		Integer id;
+		@ManyToOne
+		Animal owner;
+
+		Toy() {
+		}
+
+		Toy(Integer id, Animal owner) {
+			this.id = id;
+			this.owner = owner;
 		}
 	}
 }

@@ -631,10 +631,20 @@ public interface SelectionQuery<R> extends TypedQuery<R>, Query<R> {
 	 * {@value org.hibernate.cfg.QuerySettings#FAIL_ON_PAGINATION_OVER_COLLECTION_FETCH}
 	 * is enabled, an exception is thrown.
 	 * <p>
-	 * When a set operation retains duplicate rows, and its operands may
-	 * repeat the selected entity, the database must support row numbering
-	 * to distinguish these results from rows added by collection fetches.
-	 * Otherwise, the query is rejected, even without pagination.
+	 * A set operation which retains duplicate rows, such as {@code union
+	 * all}, returns an entity once for each operand which returns it, and
+	 * each of those results has its complete collection. Such a query is
+	 * paginated by the database only if, in addition, the database can
+	 * number the rows of a query.
+	 * <p>
+	 * When an operand of such a set operation may itself return the
+	 * selected entity more than once, since it has an additional root, or
+	 * joins a collection, the rows of the set operation are numbered in a
+	 * derived table even when the query has no limit, so that its results
+	 * can be told apart from the rows which a fetched collection adds. If
+	 * the database cannot number the rows of a query, or does not support
+	 * a set operation in a subquery, or if the third rule above is not
+	 * satisfied, the query is rejected.
 	 * <p>
 	 * For a query with implicit polymorphism, the offset and limit apply
 	 * to the concatenated results of the SQL queries executed for each

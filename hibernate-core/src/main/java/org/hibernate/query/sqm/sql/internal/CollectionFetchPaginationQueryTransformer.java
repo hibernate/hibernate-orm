@@ -176,6 +176,30 @@ public class CollectionFetchPaginationQueryTransformer {
 		return new CollectionFetchPaginationQueryTransformer( groupRowsByOwnerForScroll, false, true, null, null );
 	}
 
+	/**
+	 * A transformer for a set operation whose operands fetch collections. Every
+	 * operand selects just an entity, and so computes no value across its rows,
+	 * and the values it selects are computed by the outer query, from columns of
+	 * the derived table. This matters for the discriminator of an entity with
+	 * joined inheritance, which is an expression involving the tables of its
+	 * subclasses, whose columns every operand exposes.
+	 *
+	 * @param numberQueryRows whether the rows of the set operation are numbered,
+	 *                        as they must be when it returns an entity more than
+	 *                        once
+	 */
+	public static CollectionFetchPaginationQueryTransformer forQueryGroup(
+			boolean groupRowsByOwnerForScroll,
+			boolean numberQueryRows) {
+		return new CollectionFetchPaginationQueryTransformer(
+				groupRowsByOwnerForScroll,
+				numberQueryRows,
+				false,
+				null,
+				null
+		);
+	}
+
 	private CollectionFetchPaginationQueryTransformer(
 			boolean groupRowsByOwnerForScroll,
 			boolean numberQueryRows,
@@ -219,7 +243,7 @@ public class CollectionFetchPaginationQueryTransformer {
 	}
 
 	public boolean isRequired() {
-		return computeInDerivedTable;
+		return numberQueryRows || computeInDerivedTable;
 	}
 
 	private @Nonnull QuerySpec transform(@Nonnull Operand operand, @Nonnull SqmToSqlAstConverter converter) {
@@ -511,7 +535,10 @@ public class CollectionFetchPaginationQueryTransformer {
 								new ResolvedSqlSelection(
 										position,
 										operandSelection.getExpression(),
-										(BasicType<?>) operandSelection.getExpressionType()
+										// not always a basic type, since the discriminator
+										// of an entity with joined inheritance has a type
+										// of its own
+										(BasicType<?>) operandSelection.getExpressionType().getSingleJdbcMapping()
 								)
 						);
 					}
@@ -1221,6 +1248,7 @@ public class CollectionFetchPaginationQueryTransformer {
 									columnNames.size(),
 									selectionExpression.getSelection().getExpression(),
 									(BasicType<?>) selectionExpression.getSelection().getExpressionType()
+											.getSingleJdbcMapping()
 							);
 							querySpec.getSelectClause().getSqlSelections().add( selection );
 							columnNames.add( "hib_gen_" + columnNames.size() );

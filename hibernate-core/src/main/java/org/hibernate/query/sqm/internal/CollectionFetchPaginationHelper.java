@@ -67,44 +67,56 @@ public final class CollectionFetchPaginationHelper {
 	/// operand, and that the dialect allows a set operation in a subquery. The join
 	/// fetches of the operands always agree, but for the types of the joins, which
 	/// may only differ for a join which itself fetches a collection.
-	public static boolean canPaginateQueryGroup(@Nonnull SqmQueryGroup<?> queryGroup, @Nonnull Dialect dialect) {
+	private static boolean canPaginateQueryGroup(@Nonnull SqmQueryGroup<?> queryGroup, @Nonnull Dialect dialect) {
 		return dialect.getSetOperationSupport().supports( SetOperationSupport.Capability.UNION_IN_SUBQUERY )
-			&& canPaginateInDerivedTable( queryGroup, queryGroup.getFirstQuerySpec() );
+			&& getUnsupportedOperandsReason( queryGroup ) == null;
 	}
 
-	private static boolean canPaginateInDerivedTable(
+	/// Why the operands of the given set operation, which fetch collections,
+	/// can't be gathered in a derived table over the rows of the root entity,
+	/// with the fetched collections joined outside it, or `null` if they can.
+	///
+	/// @see #canPaginateQueryGroup
+	public static @Nullable String getUnsupportedOperandsReason(@Nonnull SqmQueryGroup<?> queryGroup) {
+		return getUnsupportedOperandsReason( queryGroup, queryGroup.getFirstQuerySpec() );
+	}
+
+	private static @Nullable String getUnsupportedOperandsReason(
 			@Nonnull SqmQueryGroup<?> queryGroup,
 			@Nonnull SqmQuerySpec<?> firstQuerySpec
 	) {
 		final var firstRoot = firstQuerySpec.getSelectedRoot();
 		if ( firstRoot == null ) {
-			return false;
+			return "an operand does not select just a root entity";
 		}
 		for ( var queryPart : queryGroup.getQueryParts() ) {
 			if ( queryPart.getOffsetExpression() != null
 					|| queryPart.getFetchExpression() != null
 					|| !queryPart.getSortSpecifications().isEmpty() ) {
-				return false;
+				return "an operand is ordered or limited";
 			}
 			else if ( queryPart instanceof SqmQueryGroup<?> nestedQueryGroup ) {
-				if ( !canPaginateInDerivedTable( nestedQueryGroup, firstQuerySpec ) ) {
-					return false;
+				final String reason = getUnsupportedOperandsReason( nestedQueryGroup, firstQuerySpec );
+				if ( reason != null ) {
+					return reason;
 				}
 			}
 			else {
 				final var querySpec = queryPart.getFirstQuerySpec();
 				final var root = querySpec.getSelectedRoot();
-				if ( root == null || !querySpec.selectsSameRootAs( firstQuerySpec )
-						|| !hasSameJoinTypesBelowCollectionFetches(
-								firstRoot,
-								root,
-								false
-						) ) {
-					return false;
+				if ( root == null ) {
+					return "an operand does not select just a root entity";
+				}
+				else if ( !root.getEntityName().equals( firstRoot.getEntityName() ) ) {
+					return "the operands select different entities";
+				}
+				else if ( !hasSameJoinTypesBelowCollectionFetches( firstRoot, root, false ) ) {
+					return "the operands use different types of join to fetch an association"
+							+ " of an element of a fetched collection";
 				}
 			}
 		}
-		return true;
+		return null;
 	}
 
 	/// The join which fetches a collection is moved to the outer query as it is in

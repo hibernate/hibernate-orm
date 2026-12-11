@@ -279,6 +279,35 @@ public class ResultRowIdentifierQueryTransformer implements QueryTransformer {
 	/// Add a selection of the given column which identifies, along with the other
 	/// such selections, the row of the query to which a row of the result belongs.
 	static void addResultRowIdentifierSelection(@Nonnull QuerySpec querySpec, @Nonnull ColumnReference column) {
+		addResultRowIdentifierSelection( querySpec, column, (BasicType<?>) column.getJdbcMapping() );
+	}
+
+	/// Mark the selection which the given query makes of the given column as one
+	/// which identifies, along with the other such selections, the row of the
+	/// query to which a row of the result belongs. A selection of the column is
+	/// added only if the query does not select it already, since an operand of a
+	/// set operation must not select a column twice on a database where
+	/// [query-group branches may not repeat a select item]
+	/// [org.hibernate.dialect.sql.ast.spi.SetOperationSupport.Capability#DUPLICATE_SELECT_ITEMS].
+	static void identifyResultRowBySelection(@Nonnull QuerySpec querySpec, @Nonnull ColumnReference column) {
+		final var selections = querySpec.getSelectClause().getSqlSelections();
+		for ( int i = 0; i < selections.size(); i++ ) {
+			final var selection = selections.get( i );
+			if ( !selection.isVirtual() && column.equals( selection.getExpression() ) ) {
+				selections.set( i, new ResultRowIdentifierSelection( selection ) );
+				return;
+			}
+		}
+		addResultRowIdentifierSelection( querySpec, column );
+	}
+
+	/// Add a selection of the given expression which identifies, along with the
+	/// other such selections, the row of the query to which a row of the result
+	/// belongs.
+	static void addResultRowIdentifierSelection(
+			@Nonnull QuerySpec querySpec,
+			@Nonnull Expression expression,
+			@Nonnull BasicType<?> type) {
 		final var selectClause = querySpec.getSelectClause();
 		int jdbcPosition = 1;
 		for ( var selection : selectClause.getSqlSelections() ) {
@@ -289,8 +318,8 @@ public class ResultRowIdentifierQueryTransformer implements QueryTransformer {
 		selectClause.addSqlSelection( new ResultRowIdentifierSelection(
 				jdbcPosition,
 				selectClause.getSqlSelections().size(),
-				column,
-				(BasicType<?>) column.getJdbcMapping()
+				expression,
+				type
 		) );
 	}
 

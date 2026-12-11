@@ -695,6 +695,19 @@ public class SqmQuerySpec<T> extends SqmQueryPart<T>
 				? root : null;
 	}
 
+	/**
+	 * The entity root whose instances the results of this query are identified
+	 * by, when the rows which repeat an instance of it are merged into one
+	 * result: the {@linkplain #getSelectedRoot selected root}, or else the only
+	 * root of a query which selects its root along with other items.
+	 */
+	public @Nullable SqmRoot<?> getResultRoot() {
+		final var roots = fromClause.getRoots();
+		return roots.size() == 1 && roots.get( 0 ).getReferencedPathSource() instanceof EntityDomainType<?>
+				? roots.get( 0 )
+				: getSelectedRoot();
+	}
+
 	private static boolean selects(@Nonnull SqmSelectableNode<?> node, @Nonnull SqmRoot<?> sqmRoot) {
 		if ( node == sqmRoot ) {
 			return true;

@@ -252,7 +252,7 @@ class AuditTablePerClassInheritanceTest {
 
 	@Test
 	@Order(5)
-	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsSubqueryInOnClause.class)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsAtChangesetJoin.class)
 	void testToOneAssociation(SessionFactoryScope scope) {
 		final var sf = scope.getSessionFactory();
 

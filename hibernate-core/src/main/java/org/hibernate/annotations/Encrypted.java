@@ -54,7 +54,7 @@ import static java.lang.annotation.RetentionPolicy.RUNTIME;
  * Furthermore:
  * <ul>
  * <li>A PostgreSQL server must have {@code pgcrypto} installed.
- * <li>MySQL JDBC connections must use
+ * <li>MySQL 8.0.14 or newer is required. JDBC connections must use
  *     {@code block_encryption_mode='aes-256-cbc'}.
  * <li>On Oracle, permission to execute {@code SYS.DBMS_CRYPTO} is
  *     required.

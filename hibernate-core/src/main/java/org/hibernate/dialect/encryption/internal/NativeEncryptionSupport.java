@@ -92,7 +92,14 @@ public enum NativeEncryptionSupport implements EncryptionSupport {
 
 		@Override
 		public @Nonnull String encryptPattern(boolean binary, int keyVersion) {
-			return aesEncryptPattern( binary, keyVersion, "" );
+			// A plain derived table can reuse one ciphertext for a whole bulk update.
+			// LATERAL evaluates encryption for each input row and LIMIT prevents
+			// merging the derived table into the query that uses the ciphertext twice.
+			final var body = "concat(unhex('" + headerHex( keyVersion ) + "'),cipher_.c_)";
+			return "(select concat(" + body + "," + aesMac( body )
+					+ ") from (select " + aesValue( binary ) + " v_) input_,"
+					+ " lateral (select aes_encrypt(concat(random_bytes(16),input_.v_),?2,unhex(repeat('00',16))) c_"
+					+ " limit 1) cipher_)";
 		}
 
 		@Override
@@ -129,7 +136,12 @@ public enum NativeEncryptionSupport implements EncryptionSupport {
 	MARIADB {
 		@Override
 		public @Nonnull String encryptPattern(boolean binary, int keyVersion) {
-			return aesEncryptPattern( binary, keyVersion, ",'aes-256-cbc'" );
+			// JSON_TABLE gives both references to the ciphertext the same input.
+			final var body = "concat(unhex('" + headerHex( keyVersion ) + "'),unhex(cipher_.c_))";
+			return "case when ?1 is null then null else (select concat(" + body + "," + aesMac( body )
+					+ ") from json_table(json_array(hex(aes_encrypt(concat(random_bytes(16),"
+					+ aesValue( binary ) + "),?2,unhex(repeat('00',16)),'aes-256-cbc'"
+					+ "))),'$[*]' columns (c_ longtext path '$')) cipher_) end";
 		}
 
 		@Override
@@ -231,12 +243,11 @@ public enum NativeEncryptionSupport implements EncryptionSupport {
 			// NEWID prevents SQL Server from evaluating encryption of a constant
 			// just once for a whole bulk statement. CRYPT_GEN_RANDOM supplies the
 			// prefix; the GUID is only an additional seed, not an encryption key.
-			// Hex contains no comma, so STRING_SPLIT exposes exactly one row.
 			final var body = "cast(0x" + headerHex( keyVersion ) + " as varbinary(max))+c_";
 			return "(select " + body + "+" + sqlServerMac( body )
-					+ " from string_split(convert(varchar(max),encryptbypassphrase(cast(?2 as nvarchar(44)),"
+					+ " from (select encryptbypassphrase(cast(?2 as nvarchar(44)),"
 					+ "crypt_gen_random(16,convert(varbinary(16),newid()))+" + sqlServerValue( binary )
-					+ "),2),',') hex_ cross apply (select convert(varbinary(max),hex_.value,2) c_) cipher_)";
+					+ ") c_) cipher_)";
 		}
 
 		@Override
@@ -324,15 +335,6 @@ public enum NativeEncryptionSupport implements EncryptionSupport {
 
 	private static String aesIndexPattern(boolean binary) {
 		return hmac( aesValue( binary ), "?2", "?3" );
-	}
-
-	private static @Nonnull String aesEncryptPattern(boolean binary, int keyVersion, @Nonnull String modeArgument) {
-		// JSON_TABLE gives both references to the ciphertext the same input.
-		final var body = "concat(unhex('" + headerHex( keyVersion ) + "'),unhex(cipher_.c_))";
-		return "case when ?1 is null then null else (select concat(" + body + "," + aesMac( body )
-				+ ") from json_table(json_array(hex(aes_encrypt(concat(random_bytes(16),"
-				+ aesValue( binary ) + "),?2,unhex(repeat('00',16))" + modeArgument
-				+ "))),'$[*]' columns (c_ longtext path '$')) cipher_) end";
 	}
 
 	private static @Nonnull String aesHeaderMatchesPattern(int keyVersion) {

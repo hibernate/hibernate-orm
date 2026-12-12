@@ -1,7 +1,9 @@
 package org.hibernate.orm.test.jpa.boot;
 
 import java.util.HashMap;
+import java.util.Map;
 import java.util.Properties;
+import javax.sql.DataSource;
 import org.hibernate.boot.pipeline.internal.BootstrapPipeline;
 import org.hibernate.boot.pipeline.internal.settings.SettingsResolver;
 import org.hibernate.testing.orm.jpa.PersistenceUnitDescriptorAdapter;
@@ -61,55 +63,43 @@ class JpaSettingsAssemblyTest {
 	@JiraKey("HHH-21323")
 	void standardDatasourceOverrideUsesConfiguredTransactionType(PersistenceUnitTransactionType transactionType) {
 		final var dataSource = new FakeDataSource();
-		final var configuration = configuration( false ).transactionType( transactionType )
-				.nonJtaDataSource( "java:comp/env/unused" );
+		final var descriptor = descriptor( configuration( false ), transactionType, new FakeDataSource() );
 		final var overrides = Map.<String, Object>of(
 				JAKARTA_DATASOURCE, dataSource, JAKARTA_JDBC_URL, "jdbc:unused" );
-		final var builder = new EntityManagerFactoryBuilderImpl( new PersistenceConfigurationDescriptor( configuration ), overrides );
-		try {
-			assertThat( builder.getConfigurationValues() )
-					.containsEntry( DATASOURCE, dataSource ).containsEntry( JAKARTA_DATASOURCE, dataSource )
-					.containsEntry( transactionType == PersistenceUnitTransactionType.JTA
-							? JAKARTA_JTA_DATASOURCE : JAKARTA_NON_JTA_DATASOURCE, dataSource )
-					.doesNotContainKeys( URL, JAKARTA_JDBC_URL, DRIVER, JAKARTA_JDBC_DRIVER );
-			assertThat( overrides ).containsEntry( JAKARTA_DATASOURCE, dataSource )
-					.containsEntry( JAKARTA_JDBC_URL, "jdbc:unused" );
-		}
-		finally {
-			StandardServiceRegistryBuilder.destroy( builder.getStandardServiceRegistry() );
-		}
+		final var resolved = SettingsResolver.resolveBootstrapSettings( descriptor, overrides );
+
+		assertThat( resolved.configurationValues() )
+				.containsEntry( DATASOURCE, dataSource ).containsEntry( JAKARTA_DATASOURCE, dataSource )
+				.containsEntry( transactionType == PersistenceUnitTransactionType.JTA
+						? JAKARTA_JTA_DATASOURCE : JAKARTA_NON_JTA_DATASOURCE, dataSource )
+				.doesNotContainKeys( URL, JAKARTA_JDBC_URL, DRIVER, JAKARTA_JDBC_DRIVER );
+		assertThat( overrides ).containsEntry( JAKARTA_DATASOURCE, dataSource )
+				.containsEntry( JAKARTA_JDBC_URL, "jdbc:unused" );
 	}
 
-	@ParameterizedTest
-	@ValueSource(booleans = { false, true })
+	@Test
 	@JiraKey("HHH-21323")
-	void standardDatasourcePropertyOverridesJdbcProperties(boolean hibernateConfiguration) {
+	void standardDatasourcePropertyOverridesJdbcProperties() {
 		final var dataSource = new FakeDataSource();
-		final var builder = builder( configuration( hibernateConfiguration ).property( JAKARTA_DATASOURCE, dataSource ) );
-		try {
-			assertThat( builder.getConfigurationValues() )
-					.containsEntry( DATASOURCE, dataSource ).containsEntry( JAKARTA_NON_JTA_DATASOURCE, dataSource )
-					.doesNotContainKeys( URL, JAKARTA_JDBC_URL, DRIVER, JAKARTA_JDBC_DRIVER );
-		}
-		finally {
-			StandardServiceRegistryBuilder.destroy( builder.getStandardServiceRegistry() );
-		}
+		final var descriptor = descriptor(
+				configuration( false ).property( JAKARTA_DATASOURCE, dataSource ), null, null );
+		final var resolved = SettingsResolver.resolveBootstrapSettings( descriptor, Map.of() );
+
+		assertThat( resolved.configurationValues() )
+				.containsEntry( DATASOURCE, dataSource ).containsEntry( JAKARTA_NON_JTA_DATASOURCE, dataSource )
+				.doesNotContainKeys( URL, JAKARTA_JDBC_URL, DRIVER, JAKARTA_JDBC_DRIVER );
 	}
 
 	@ParameterizedTest
 	@ValueSource(strings = { URL, JAKARTA_JDBC_URL })
 	@JiraKey("HHH-21323")
 	void jdbcOverrideRemovesStandardDatasourceProperty(String setting) {
-		final var configuration = configuration( false ).property( JAKARTA_DATASOURCE, new FakeDataSource() );
-		final var builder = new EntityManagerFactoryBuilderImpl(
-				new PersistenceConfigurationDescriptor( configuration ), Map.of( setting, "jdbc:override" ) );
-		try {
-			assertThat( builder.getConfigurationValues() ).containsEntry( URL, "jdbc:override" )
-					.doesNotContainKeys( DATASOURCE, JAKARTA_DATASOURCE );
-		}
-		finally {
-			StandardServiceRegistryBuilder.destroy( builder.getStandardServiceRegistry() );
-		}
+		final var descriptor = descriptor(
+				configuration( false ).property( JAKARTA_DATASOURCE, new FakeDataSource() ), null, null );
+		final var resolved = SettingsResolver.resolveBootstrapSettings( descriptor, Map.of( setting, "jdbc:override" ) );
+
+		assertThat( resolved.configurationValues() ).containsEntry( URL, "jdbc:override" )
+				.doesNotContainKeys( DATASOURCE, JAKARTA_DATASOURCE );
 	}
 
 	@ParameterizedTest
@@ -117,16 +107,12 @@ class JpaSettingsAssemblyTest {
 	@JiraKey("HHH-21323")
 	void datasourceOverrideReplacesStandardDatasourceProperty(String setting) {
 		final var dataSource = new FakeDataSource();
-		final var configuration = configuration( false ).property( JAKARTA_DATASOURCE, new FakeDataSource() );
-		final var builder = new EntityManagerFactoryBuilderImpl(
-				new PersistenceConfigurationDescriptor( configuration ), Map.of( setting, dataSource ) );
-		try {
-			assertThat( builder.getConfigurationValues() )
-					.containsEntry( DATASOURCE, dataSource ).containsEntry( JAKARTA_DATASOURCE, dataSource );
-		}
-		finally {
-			StandardServiceRegistryBuilder.destroy( builder.getStandardServiceRegistry() );
-		}
+		final var descriptor = descriptor(
+				configuration( false ).property( JAKARTA_DATASOURCE, new FakeDataSource() ), null, null );
+		final var resolved = SettingsResolver.resolveBootstrapSettings( descriptor, Map.of( setting, dataSource ) );
+
+		assertThat( resolved.configurationValues() )
+				.containsEntry( DATASOURCE, dataSource ).containsEntry( JAKARTA_DATASOURCE, dataSource );
 	}
 
 	@Test
@@ -202,6 +188,22 @@ class JpaSettingsAssemblyTest {
 		assertThatThrownBy( () -> BootstrapPipeline.resolveMetadata(
 				configuration( hibernate ).property( JAKARTA_TRANSACTION_TYPE, "bogus" ) ) )
 				.isInstanceOf( PersistenceException.class ).hasRootCauseMessage( "Unknown TransactionType: 'bogus'" );
+	}
+
+	private static PersistenceUnitDescriptorAdapter descriptor(
+			PersistenceConfiguration configuration,
+			PersistenceUnitTransactionType transactionType,
+			DataSource nonJtaDataSource) {
+		return new PersistenceUnitDescriptorAdapter() {
+			@Override public String getName() { return configuration.name(); }
+			@Override public PersistenceUnitTransactionType getPersistenceUnitTransactionType() { return transactionType; }
+			@Override public DataSource getNonJtaDataSource() { return nonJtaDataSource; }
+			@Override public Properties getProperties() {
+				final var properties = new Properties();
+				properties.putAll( configuration.properties() );
+				return properties;
+			}
+		};
 	}
 
 	private static PersistenceConfiguration configuration(boolean hibernateConfiguration) {

@@ -14,6 +14,7 @@ import jakarta.persistence.OneToMany;
 import jakarta.persistence.criteria.JoinType;
 
 import org.hibernate.Session;
+import org.hibernate.community.dialect.AltibaseDialect;
 import org.hibernate.query.sqm.spi.SqmStatementAccess;
 
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
@@ -22,6 +23,7 @@ import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.RequiresDialectFeature;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
+import org.hibernate.testing.orm.junit.SkipForDialect;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -30,6 +32,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 /**
@@ -50,6 +53,9 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
 @SessionFactory
 @JiraKey("HHH-21128")
 public class CorrelatedPathJoinTest {
+
+	private static final String OUTER_REFERENCE_IN_ON_CLAUSE =
+			"Altibase cannot resolve an outer query column in the ON clause of a join inside a subquery";
 
 	@BeforeEach
 	public void setUp(SessionFactoryScope scope) {
@@ -129,6 +135,9 @@ public class CorrelatedPathJoinTest {
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsSubqueryInSelect.class)
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsCorrelatedAttributeJoin.class)
 	public void countPerParentWithTwoPathsAndOtherJoins(String fromClause, List<Integer> expected, SessionFactoryScope scope) {
+		assumeFalse( scope.getSessionFactory().getJdbcServices().getDialect() instanceof AltibaseDialect
+						&& fromClause.equals( "p.items i left join Item x on x.id = i.id join p.tags t" ),
+				OUTER_REFERENCE_IN_ON_CLAUSE );
 		scope.inSession( session -> assertRendered( session, expected,
 				"select (select cast(count(*) as Integer) from " + fromClause + ") from Parent p order by p.id" ) );
 	}
@@ -144,6 +153,7 @@ public class CorrelatedPathJoinTest {
 	@MethodSource("fromClausesWithLeftJoinOfSecondPath")
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsSubqueryInSelect.class)
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsNestedJoinGroups.class)
+	@SkipForDialect(dialectClass = AltibaseDialect.class, reason = OUTER_REFERENCE_IN_ON_CLAUSE)
 	public void countPerParentWithLeftJoinOfSecondPath(String fromClause, List<Integer> expected, SessionFactoryScope scope) {
 		scope.inSession( session -> {
 			final String hql =
@@ -212,6 +222,7 @@ public class CorrelatedPathJoinTest {
 
 	@Test
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsCorrelatedAttributeJoin.class)
+	@SkipForDialect(dialectClass = AltibaseDialect.class, reason = OUTER_REFERENCE_IN_ON_CLAUSE)
 	public void leftJoinOfOuterToOnePath(SessionFactoryScope scope) {
 		scope.inSession( session -> assertRendered( session, List.of( 1, 2, 3 ), """
 				select i.id from Item i where exists (
@@ -224,6 +235,7 @@ public class CorrelatedPathJoinTest {
 	@Test
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsNestedJoinGroups.class)
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsCorrelatedAttributeJoin.class)
+	@SkipForDialect(dialectClass = AltibaseDialect.class, reason = OUTER_REFERENCE_IN_ON_CLAUSE)
 	public void manyToManyPathAfterEntity(SessionFactoryScope scope) {
 		scope.inSession( session -> {
 			assertRendered( session, List.of( 1 ), """
@@ -276,6 +288,7 @@ public class CorrelatedPathJoinTest {
 
 	@Test
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsCorrelatedAttributeJoin.class)
+	@SkipForDialect(dialectClass = AltibaseDialect.class, reason = OUTER_REFERENCE_IN_ON_CLAUSE)
 	public void outerPathThenLeftJoinThenRightJoin(SessionFactoryScope scope) {
 		scope.inSession( session -> assertRendered( session, List.of( 1, 2 ), """
 				select p.id from Parent p where exists (

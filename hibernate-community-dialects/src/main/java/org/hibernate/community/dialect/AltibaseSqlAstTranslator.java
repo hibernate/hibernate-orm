@@ -25,6 +25,7 @@ import org.hibernate.sql.ast.spi.Statement;
 import org.hibernate.dialect.sql.ast.spi.SqlAstTranslationRequest;
 import org.hibernate.dialect.function.spi.WindowFunctionSupport;
 import org.hibernate.sql.ast.spi.SqlAstNode;
+import org.hibernate.sql.ast.spi.query.PathInterpretation;
 import org.hibernate.sql.ast.spi.query.delete.DeleteStatement;
 import org.hibernate.sql.ast.spi.query.expression.CaseSearchedExpression;
 import org.hibernate.sql.ast.spi.query.expression.CaseSimpleExpression;
@@ -118,15 +119,26 @@ public class AltibaseSqlAstTranslator<T extends JdbcOperation> extends AbstractS
 	}
 
 	private boolean hasSingleJdbcType(Expression expression) {
-		return expression.getExpressionType() != null && expression.getExpressionType().getJdbcTypeCount() == 1;
+		final Expression sqlExpression = renderedSqlExpression( expression );
+		return sqlExpression.getExpressionType() != null && sqlExpression.getExpressionType().getJdbcTypeCount() == 1;
 	}
 
 	private void renderCastedScalarSubquery(SelectStatement selectStatement, Expression targetTypeExpression) {
 		appendSql( "cast(" );
 		selectStatement.accept( this );
 		appendSql( " as " );
-		new CastTarget( targetTypeExpression.getExpressionType().getSingleJdbcMapping() ).accept( this );
+		new CastTarget( renderedSqlExpression( targetTypeExpression ).getExpressionType().getSingleJdbcMapping() )
+				.accept( this );
 		appendSql( ')' );
+	}
+
+	// The type of a path is the type of its model part, which, for an entity compared by a key
+	// other than its identifier (a unique key referenced by a join table), is not the type of
+	// the column which is rendered, so cast to the type of the rendered SQL expression.
+	private static Expression renderedSqlExpression(Expression expression) {
+		return expression instanceof PathInterpretation<?> pathInterpretation
+				? pathInterpretation.getSqlExpression()
+				: expression;
 	}
 
 	@Override
@@ -480,16 +492,23 @@ public class AltibaseSqlAstTranslator<T extends JdbcOperation> extends AbstractS
 		}
 	}
 
-	// Qualify assignment columns for multi-table updates to avoid ambiguity, but keep
-	// INSERT SELECT merge emulation assignments unqualified for Altibase MERGE syntax.
+	// Qualify assignment columns for multi-table updates and for updates with joins, which may
+	// join the target table to itself, to avoid ambiguity, but keep INSERT SELECT merge emulation
+	// assignments unqualified for Altibase MERGE syntax.
 	@Override
 	protected void renderAssignmentColumn(ColumnReference column) {
 		column.appendColumnForWrite(
 				this,
-				getAffectedTableNames().size() > 1 && !( getStatement() instanceof InsertSelectStatement )
+				( getAffectedTableNames().size() > 1 || isUpdateWithJoins() )
+						&& !( getStatement() instanceof InsertSelectStatement )
 						? determineColumnReferenceQualifier( column )
 						: null
 		);
+	}
+
+	private boolean isUpdateWithJoins() {
+		return getStatement() instanceof UpdateStatement updateStatement
+				&& hasNonTrivialFromClause( updateStatement.getFromClause() );
 	}
 
 	@Override

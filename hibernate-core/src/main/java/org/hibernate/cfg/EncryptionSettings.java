@@ -14,7 +14,8 @@ import org.hibernate.Incubating;
 public interface EncryptionSettings {
 
 	/**
-	 * A Base64-encoded, randomly generated 32-byte encryption key.
+	 * A Base64-encoded, randomly generated 32-byte master key from which
+	 * Hibernate derives keys for encryption, authentication, and blind indexes.
 	 * This is a secret, not a human-chosen password. Supply it from
 	 * a secret store and retain it for as long as the encrypted data
 	 * must remain readable.
@@ -27,7 +28,7 @@ public interface EncryptionSettings {
 
 	/**
 	 * An {@link org.hibernate.encryption.spi.EncryptionKeyProvider}
-	 * supplying the encryption key, specified as an instance, a
+	 * supplying the master key, specified as an instance, a
 	 * {@link Class}, or the name of a class.
 	 * <p>
 	 * By default, the key is given by {@link #ENCRYPTION_KEY}.

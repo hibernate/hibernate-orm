@@ -22,7 +22,7 @@ import static java.lang.annotation.RetentionPolicy.RUNTIME;
  * <p>
  * Encryption protects confidentiality and detects tampering.
  * <p>
- * A randomly generated 256-bit key must be supplied by the application
+ * A randomly generated 256-bit master key must be supplied by the application
  * program via:
  * <ul>
  * <li>a Base64-encoded string specified in configuration settings via
@@ -36,9 +36,10 @@ import static java.lang.annotation.RetentionPolicy.RUNTIME;
  * external secret manager, and should never be kept in Java code
  * nor in {@code peristence.xml}.
  * <p>
- * The HMAC key is the HMAC-SHA256 hash of the ASCII string
- * {@code org.hibernate.encryption.mac}, keyed by the configured
- * secret key.
+ * Hibernate derives separate keys for encryption and authentication
+ * by applying HMAC-SHA256 with the master key to the ASCII strings
+ * {@code org.hibernate.encryption.enc} and {@code org.hibernate.encryption.mac},
+ * respectively. Hibernate passes only derived key material to the database.
  * <p>
  * The database column mapped by the persistent attribute contains
  * binary ciphertext, but the attribute itself holds decrypted

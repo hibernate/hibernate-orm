@@ -18,7 +18,6 @@ import org.hibernate.testing.orm.junit.RequiresDialectFeature;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
-import org.hibernate.testing.orm.junit.SkipForDialect;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -29,11 +28,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 /// The key is supplied by a registered [EncryptionKeyProvider], with no
 /// `hibernate.encryption.key` setting.
 @RequiresDialectFeature(feature = DialectFeatureChecks.SupportsEncryption.class)
-@RequiresDialect(OracleDialect.class)
-@RequiresDialect(PostgreSQLDialect.class)
-@RequiresDialect(value = MySQLDialect.class, matchSubTypes = false)
-@RequiresDialect(value = MariaDBDialect.class, majorVersion = 11, minorVersion = 2)
-@RequiresDialect(value = SQLServerDialect.class, majorVersion = 14)
 @ServiceRegistry(services = @ServiceRegistry.Service(
 		role = EncryptionKeyProvider.class,
 		impl = EncryptedKeyProviderTest.KeyProvider.class))
@@ -73,14 +67,42 @@ class EncryptedKeyProviderTest {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
-	@SkipForDialect(dialectClass = PostgreSQLDialect.class, matchSubTypes = true,
-			reason = "pgcrypto uses the OpenPGP format")
-	@SkipForDialect(dialectClass = SQLServerDialect.class, matchSubTypes = true,
-			reason = "SQL Server uses its own format")
-	void encryptedWithSuppliedKey(SessionFactoryScope scope) throws Exception {
+	@RequiresDialect(OracleDialect.class)
+	@RequiresDialect(value = MySQLDialect.class, matchSubTypes = false)
+	@RequiresDialect(value = MariaDBDialect.class, majorVersion = 11, minorVersion = 2)
+	void encryptedWithDerivedKey(SessionFactoryScope scope) throws Exception {
 		scope.inTransaction( session -> session.persist( new EncryptedAttributeTest.Secret( 1, TEXT, DATA ) ) );
 		final byte[] ciphertext = scope.fromSession( session -> session.createNativeQuery(
 				"select secret_text from encrypted_secret where id = 1", byte[].class ).getSingleResult() );
 		assertThat( EncryptionTestSupport.decryptAuthenticated( ciphertext ) ).isEqualTo( TEXT.getBytes( UTF_8 ) );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	@RequiresDialect(PostgreSQLDialect.class)
+	void postgresqlUsesDerivedKey(SessionFactoryScope scope) throws Exception {
+		assertDecryptedData( scope, "pgp_sym_decrypt_bytea(substr(secret_data,2),:key)" );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	@RequiresDialect(value = SQLServerDialect.class, majorVersion = 14)
+	void sqlServerUsesDerivedKey(SessionFactoryScope scope) throws Exception {
+		// Strip the version and MAC, then discard the random prefix after decryption.
+		assertDecryptedData(
+				scope,
+				"substring(decryptbypassphrase(cast(:key as nvarchar(44)),"
+						+ "substring(secret_data,2,datalength(secret_data)-33)),17,8000)"
+		);
+	}
+
+	private static void assertDecryptedData(SessionFactoryScope scope, String expression) throws Exception {
+		final var passphrase = Base64.getEncoder().encodeToString( EncryptionTestSupport.encryptionKey() );
+		scope.inTransaction( session -> session.persist( new EncryptedAttributeTest.Secret( 1, TEXT, DATA ) ) );
+		final var data = scope.fromSession( session -> session.createNativeQuery(
+				"select " + expression + " from encrypted_secret where id = 1",
+				byte[].class
+		).setParameter( "key", passphrase ).getSingleResult() );
+		assertThat( data ).isEqualTo( DATA );
 	}
 }

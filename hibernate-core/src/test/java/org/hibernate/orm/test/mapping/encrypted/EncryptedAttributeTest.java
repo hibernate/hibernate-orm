@@ -79,7 +79,8 @@ public class EncryptedAttributeTest {
 	}
 
 	@Test
-	void roundTripAndPredicates(SessionFactoryScope scope, MessageKeyWatcher bindLog) {
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void roundTripAndPredicates(SessionFactoryScope scope, MessageKeyWatcher bindLog) throws Exception {
 		scope.inTransaction( session -> {
 			session.persist( new Secret( 1, TEXT, BYTES ) );
 			session.persist( new Secret( 2, TEXT, BYTES ) );
@@ -112,11 +113,18 @@ public class EncryptedAttributeTest {
 		} );
 		scope.inTransaction( session -> assertThat( session.find( Secret.class, 1 ).text ).isEqualTo( "changed" ) );
 		assertThat( bindLog.wasTriggered() ).isTrue();
+		final var encryptionKey = EncryptionTestSupport.encryptionKey();
+		final var base64Key = Base64.getEncoder().encodeToString( encryptionKey );
 		assertThat( bindLog.getTriggeredMessages() ).allSatisfy( message -> assertThat( message )
-				.doesNotContain( KEY, Arrays.toString( Base64.getDecoder().decode( KEY ) ),
-						"0123456789abcdef0123456789abcdef" ) );
+				.doesNotContain(
+						KEY,
+						Arrays.toString( Base64.getDecoder().decode( KEY ) ),
+						"0123456789abcdef0123456789abcdef",
+						base64Key,
+						Arrays.toString( encryptionKey )
+				) );
 		assertThat( scope.getCollectingStatementInspector().getSqlQueries() )
-				.allSatisfy( sql -> assertThat( sql ).doesNotContain( KEY, "{hibernate-encrypted}" ) );
+				.allSatisfy( sql -> assertThat( sql ).doesNotContain( KEY, base64Key, "{hibernate-encrypted}" ) );
 		assertThat( scope.getSessionFactory().getProperties() ).doesNotContainValue( KEY );
 	}
 

@@ -728,7 +728,7 @@ String secret;
 - On MySQL, MariaDB, Oracle, or SQL Server, the encrypted form uses a random IV and an HMAC-SHA256 tag authenticating the key version and ciphertext.
 - On PostgreSQL, OpenPGP symmetric encryption is used, so `pgcrypto` must be installed.
 
-We must supply a randomly-generated 256-bit key, either:
+We must supply a randomly-generated 256-bit master key, either:
 
 - as a Base64-encoded string specified via the setting link:{doc-javadoc-url}/org/hibernate/cfg/EncryptionSettings.html#ENCRYPTION_KEY[`hibernate.encryption.key`], or
 - by installing a custom link:{doc-javadoc-url}/org/hibernate/encryption/spi/EncryptionKeyProvider.html[`EncryptionKeyProvider`].
@@ -736,6 +736,8 @@ We must supply a randomly-generated 256-bit key, either:
 This key should be stored in a Java KeyStore or external secret manager.
 It should never be kept in Java code or in `persistence.xml`.
 It may be shared with other programs which read and write the same data.
+Hibernate derives separate keys for encryption, authentication, and blind indexes.
+Only derived key material is sent to the database.
 
 [WARNING]
 The entity field holds plaintext, and the text is not encrypted until it reaches the database.

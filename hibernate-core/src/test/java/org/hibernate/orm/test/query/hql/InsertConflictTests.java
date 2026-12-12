@@ -140,6 +140,25 @@ public class InsertConflictTests {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21393")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsUpsertOrMerge.class)
+	public void testOnConflictDoUpdateWithExistingValue(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			var upsert = session.createMutationQuery(
+					"insert into BasicEntity (id, data) values (:id, :data)"
+							+ " on conflict(id) do update set data = coalesce(data, excluded.data)"
+			);
+			upsert.setParameter( "id", 1 ).setParameter( "data", "John" ).executeUpdate();
+			upsert.setParameter( "id", 2 ).setParameter( "data", "Jane" ).executeUpdate();
+			upsert.setParameter( "id", 2 ).setParameter( "data", "Doe" ).executeUpdate();
+		} );
+		scope.inTransaction( session -> {
+			assertEquals( "data", session.find( BasicEntity.class, 1 ).getData() );
+			assertEquals( "Jane", session.find( BasicEntity.class, 2 ).getData() );
+		} );
+	}
+
+	@Test
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsUpsertOrMerge.class)
 	@SkipForDialect(dialectClass = SpannerPostgreSQLDialect.class,
 			reason = "Spanner does not support predicates (WHERE clause) in conflict clauses")

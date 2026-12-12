@@ -13,6 +13,13 @@ public class AggregatedNonSelectQueryPlanImpl implements NonSelectQueryPlan {
 		this.aggregatedQueryPlans = aggregatedQueryPlans;
 	}
 
+	/**
+	 * The plans aggregated by this plan, in order of execution.
+	 */
+	public NonSelectQueryPlan[] getAggregatedQueryPlans() {
+		return aggregatedQueryPlans.clone();
+	}
+
 	@Override
 	public int executeUpdate(DomainQueryExecutionContext executionContext) {
 		int updated = 0;

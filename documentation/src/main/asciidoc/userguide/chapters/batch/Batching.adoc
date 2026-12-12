@@ -206,7 +206,234 @@ Use explicit groups when their execution boundary better matches the application
 === Bulk query execution
 
 Bulk mutation execution is distinct from JDBC batching of entity operations.
+To execute one mutation statement many times with different parameter values, see <<batch-statement>>.
 See <<query-mutations>> for affected counts, persistence-context synchronization, and multi-table mutation strategies.
+
+[[batch-statement]]
+=== Batching a mutation statement
+
+A bulk mutation applies one statement, once, to every row matching its restriction.
+Sometimes the need is instead to execute one HQL or criteria `insert`, `update`, or `delete` statement many times,
+each time with different parameter values, as when upserting a list of rows using `insert ... on conflict do update`.
+Executing a `MutationQuery` in a loop costs a round trip to the database for each execution.
+A `Batch` sends the executions to the database using JDBC batching.
+
+NOTE: `Batch` is an incubating API.
+
+[source,java,indent=0]
+----
+Batch batch = session.createBatch(
+        "insert into Item (id, name, quantity) values (:id, :name, :quantity)"
+                + " on conflict (id) do update set quantity = excluded.quantity",
+        new Batch.Size( 50 )
+);
+for ( Item item : items ) {
+    batch.add( row -> row.setParameter( "id", item.getId() )
+            .setParameter( "name", item.getName() )
+            .setParameter( "quantity", item.getQuantity() ) );
+}
+BatchResult result = batch.execute();
+----
+
+Each call to `add()` supplies the parameter values of one _row_, that is, of one execution of the statement.
+The same thing may be written as a single expression:
+
+[source,java,indent=0]
+----
+BatchResult result =
+        session.createBatch( hql, new Batch.Size( 50 ) )
+                .addAll( items, (row, item) -> row.setParameter( "id", item.getId() )
+                        .setParameter( "name", item.getName() )
+                        .setParameter( "quantity", item.getQuantity() ) )
+                .execute();
+----
+
+A batch may be created by a stateful session or by a stateless session, from HQL or from a `CriteriaStatement`.
+A parameter of a row is set by name or by position.
+For a criteria statement only, it may also be set by passing the `Parameter` object which was used to build the statement,
+which is the only way to set a criteria parameter with no name.
+Named and native statements are not currently supported.
+
+[[batch-statement-size]]
+==== Batch size
+
+The batch size is the maximum number of rows sent to the database in one round trip. It is the first of:
+
+. the size given by a `Batch.Size` option passed to `createBatch()`,
+. the JDBC batch size of the session, as set by `setJdbcBatchSize()`, and then
+. the value of `hibernate.jdbc.batch_size`.
+
+A size of one or less at any level means that no size is specified at that level.
+If no size is specified at any level, `createBatch()` throws `UndefinedBatchSizeException`.
+
+Rows are not held in memory.
+Each row is bound to the JDBC statement as it is added, and whenever the number of rows which have been added
+reaches the batch size, they are sent to the database immediately.
+So `add()` may execute SQL, and rows already sent are visible to later queries in the same transaction,
+whereas rows which have been added but not yet sent are not.
+Calling `execute()` sends any remaining rows.
+
+By default, any pending changes to entities which affect the tables of the statement are flushed before the first rows
+are sent, according to the flush mode of the session, just as they would be before the statement was executed as a query.
+
+[IMPORTANT]
+====
+By default, this flush happens once. A change made to an entity after the first rows were sent is not flushed before later rows are sent.
+If rows of the batch depend on entities which are persisted or modified while the rows are being added, for example
+through a foreign key, call `flush()` explicitly, make the changes before creating the batch, or pass `Batch.Flush.EVERY_CHUNK`.
+====
+
+The option `Batch.Flush.EVERY_CHUNK` flushes the session each time rows are about to be sent, regardless of the
+flush mode of the session, even `FlushMode.MANUAL`.
+Each such flush checks every entity associated with the session for changes, which is costly for a session holding many entities,
+so prefer an explicit `flush()` at the points where entities actually change.
+The option has no effect for a `StatelessSession`.
+
+Filters enabled for the session apply to the statement as they would if it were executed as a query,
+but they are applied when the batch is created.
+The values of the filter parameters in effect at that moment are used for every row,
+and enabling or disabling a filter while the batch is open has no effect on the batch.
+
+The option `Batch.ChunkTimeout` sets a timeout for sending rows, for example `new Batch.ChunkTimeout( Timeout.seconds( 30 ) )`.
+The timeout applies to each execution of a JDBC batch separately, not to the batch as a whole,
+and its precise effect depends on the JDBC driver.
+Without the option, the timeout of the session applies, if it has one.
+
+The result of `execute()` reports only totals for the whole batch.
+To learn how many rows of the database each individual row of the batch affected, for example to find the rows of
+an update which matched nothing, pass a `Batch.ChunkObserver`.
+Its function is called after each successful execution of a JDBC batch, with the position of the first row sent
+and a count for each row:
+
+[source,java]
+----
+var batch = session.createBatch(
+        "update Item set quantity = :quantity where id = :id",
+        new Batch.Size( 50 ),
+        new Batch.ChunkObserver( chunk -> {
+            for ( int i = 0; i < chunk.getRowCount(); i++ ) {
+                if ( chunk.getRowsAffected( i ).orElse( -1 ) == 0 ) {
+                    log.warn( "no item for row " + ( chunk.getFirstRow() + i ) );
+                }
+            }
+        } )
+);
+----
+
+The function may not add rows to the batch nor execute it.
+
+The count of a row is empty if the JDBC driver does not report one.
+The object passed to the function may not be used after the function returns, so nothing is retained for rows already sent.
+
+[[batch-statement-lifecycle]]
+==== Lifecycle and transactions
+
+A batch belongs to the transaction in which it was created, and may be used once:
+
+* `createBatch()` requires an active transaction.
+* `execute()` sends any remaining rows and ends the batch.
+  The `BatchResult` reports the number of rows executed and, if the JDBC driver reported a count for every row,
+  the total number of rows affected in the database.
+* `close()` ends the batch, discarding any rows which were not yet sent. Rows which were already sent are not undone.
+  `Batch` is `AutoCloseable`, and so may be used in a `try`-with-resources statement.
+* A batch which has ended may not be used again.
+* Committing the transaction while a batch is still open is an error: the commit fails and the transaction is rolled back.
+  This protects against silently losing rows which were added but never sent.
+* Rolling back the transaction ends any open batch.
+* Closing the session while a batch is still open ends the batch and abandons the work of the transaction,
+  including rows of the batch which were already sent: a resource-local transaction is rolled back, and a JTA
+  transaction is marked for rollback.
+
+[[batch-statement-typing]]
+==== Parameter types
+
+When a `MutationQuery` is executed, the type of a parameter may be inferred from the argument bound to it.
+The SQL of a batch is generated once, before any row is added, and so the type of every parameter must be
+determined by the statement alone: by its target in an `insert` or `set` clause, by the other operand of a comparison,
+and so on.
+If the type of a parameter cannot be determined, `createBatch()` throws `UnbatchableStatementException`.
+In HQL, the remedy is an explicit `cast()`. Here, nothing else determines the type of the first occurrence of `:minimum`:
+
+[source,hql]
+----
+delete from Item where id = :id and (cast(:minimum as Integer) is null or quantity < :minimum)
+----
+
+The argument of a parameter in a given row must be acceptable to the type of the parameter. It may always be `null`.
+A parameter may not be bound to a list of values.
+
+A parameter which gets its type from a `cast()` is the exception: as when a query is executed, its argument is bound
+according to the type of the argument itself, and the database performs the conversion.
+The target type of the cast is used only to bind a `null` argument.
+
+[[batch-statement-entity-arguments]]
+==== Entity arguments
+
+An entity may be passed as the argument of a parameter which is compared with an association.
+If the association references a unique key of the associated entity other than its primary key, the statement needs
+that unique key, and an uninitialized proxy holds only the primary key.
+By default, such a row is rejected by `add()`, the batch remains usable, and the row is accepted once the
+entity has been initialized.
+Alternatively, the `Batch.EntityArguments.POSSIBLY_UNINITIALIZED` option makes the statement look the unique key up in
+the database, using a subquery, for every row:
+
+[source,java,indent=0]
+----
+Batch batch = session.createBatch(
+        "delete from Entry where account = :account",
+        new Batch.Size( 50 ),
+        Batch.EntityArguments.POSSIBLY_UNINITIALIZED
+);
+----
+
+This option has no effect on an association which references the primary key.
+
+The validity of a row is checked when it is added.
+If a row is rejected, for example because a parameter was not set, an exception is thrown,
+the row is discarded, and the batch remains usable.
+
+[[batch-statement-failure]]
+==== Failure
+
+If the database rejects a row, `BatchExecutionException` is thrown by the call to `add()`, `addAll()`,
+or `execute()` which sent the row, the batch ends, and the transaction is marked for rollback.
+It is not possible to continue with the remaining rows, nor in general to determine reliably which rows were applied.
+The exception reports the number of rows sent successfully before the group of rows which failed, along with the
+update counts reported by the JDBC driver, if any.
+
+A statement with an `on conflict do nothing` clause which Hibernate must emulate by handling a constraint violation
+cannot be batched, for the same reason.
+
+[[batch-statement-limit]]
+==== Statements which translate to several JDBC statements
+
+Some HQL statements translate to more than one SQL statement.
+For example, deleting an entity with an element collection requires deletion from the collection table,
+and a `delete` whose target is a class with several unrelated entity subclasses is executed for each of them.
+By default, `createBatch()` rejects such a statement.
+The `Batch.JdbcStatementLimit` option allows it, up to the given number of JDBC statements:
+
+[source,java,indent=0]
+----
+Batch batch = session.createBatch(
+        "delete from Article where id = :id",
+        new Batch.Size( 50 ),
+        new Batch.JdbcStatementLimit( 3 )
+);
+----
+
+[WARNING]
+====
+Each JDBC statement has its own JDBC batch, and the JDBC batches are executed one after the other.
+So every row of a group is processed by the first JDBC statement before any row is processed by the second.
+This is not the same as executing the HQL statement once for each row, and the outcome may be different
+if the restriction of the statement depends on data which the statement itself changes.
+Only use this option when the rows of the batch do not affect one another.
+====
+
+A statement which must be executed using a <<query-mutations,multi-table mutation strategy>>, such as an `update` or
+`delete` of an entity with joined inheritance or a secondary table, cannot be batched at all, and neither can a statement for which the
+generated SQL depends on the values of its parameters.
 
 [[batch-verification]]
 === Measuring and verifying batching

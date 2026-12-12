@@ -114,3 +114,26 @@ An attribute annotated `@Encrypted(indexColumn = "...")` also has a blind index,
 
 This is currently supported on PostgreSQL with `pgcrypto`, MySQL, MariaDB 11.2+, Oracle, and SQL Server 2017+.
 See the link:{userGuideBase}#mapping-column-encrypted[user guide] for database setup, limitations, and security considerations.
+
+[[statement-batch]]
+== JDBC batching of HQL and criteria mutation statements
+
+The new incubating `Batch` API executes an HQL or criteria `insert`, `update`, or `delete` statement many times, each time with different parameter values, using JDBC batching instead of one round trip to the database for each execution.
+
+[source,java]
+----
+BatchResult result =
+        session.createBatch(
+                        "insert into Item (id, name, quantity) values (:id, :name, :quantity)"
+                                + " on conflict (id) do update set quantity = excluded.quantity",
+                        new Batch.Size( 50 )
+                )
+                .addAll( items, (row, item) -> row.setParameter( "id", item.getId() )
+                        .setParameter( "name", item.getName() )
+                        .setParameter( "quantity", item.getQuantity() ) )
+                .execute();
+----
+
+Rows are sent to the database whenever the batch size is reached, and the batch must be executed or closed before the transaction commits.
+A `Batch` may be created by a `Session` or by a `StatelessSession`.
+See the link:{userGuideBase}#batch-statement[user guide] for the details.

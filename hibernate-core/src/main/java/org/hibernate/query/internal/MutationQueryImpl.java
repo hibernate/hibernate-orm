@@ -39,6 +39,7 @@ import org.hibernate.query.spi.NonSelectQueryPlan;
 import org.hibernate.query.spi.ParameterMetadataImplementor;
 import org.hibernate.query.spi.QueryImplementor;
 import org.hibernate.query.spi.QueryParameterBindings;
+import org.hibernate.query.spi.QueryParameterImplementor;
 import org.hibernate.query.spi.SelectionQueryImplementor;
 import org.hibernate.query.sqm.internal.AggregatedNonSelectQueryPlanImpl;
 import org.hibernate.query.sqm.internal.DomainParameterXref;
@@ -255,6 +256,53 @@ public class MutationQueryImpl<T>
 			interpretationCache.cacheNonSelectQueryPlan( cacheKey, queryPlan );
 		}
 		return queryPlan;
+	}
+
+	/**
+	 * Build a new, uncached plan for this statement, for use by a
+	 * {@link org.hibernate.Batch}. The plan held in the interpretation cache
+	 * cannot be shared with a batch, since it may hold an interpretation built
+	 * from bound parameter values.
+	 */
+	public NonSelectQueryPlan buildNonSelectQueryPlanForBatch() {
+		return buildNonSelectQueryPlan();
+	}
+
+	/**
+	 * Resolve a parameter object passed to a row of a {@link org.hibernate.Batch}
+	 * to the parameter of this query it represents.
+	 *
+	 * @throws IllegalArgumentException if it is not a parameter of this query
+	 */
+	public QueryParameterImplementor<?> resolveParameterForBatch(Parameter<?> parameter) {
+		if ( parameter instanceof QueryParameterImplementor<?> parameterImplementor ) {
+			final QueryParameterImplementor<?> resolved;
+			try {
+				resolved = getQueryParameter( parameterImplementor );
+			}
+			catch (RuntimeException e) {
+				throw new IllegalArgumentException( "Not a parameter of the statement: " + parameter, e );
+			}
+			if ( resolved != null ) {
+				return resolved;
+			}
+		}
+		throw new IllegalArgumentException( "Not a parameter of the statement: " + parameter );
+	}
+
+	/**
+	 * Create the parameter bindings for one row of a {@link org.hibernate.Batch}.
+	 * The bindings have no bound values, apart from the values of any criteria
+	 * literals, but keep the parameter types of the bindings of this query.
+	 */
+	public QueryParameterBindings createRowBindingsForBatch() {
+		final var factory = getSession().getFactory();
+		final var rowBindings =
+				parameterBindings instanceof QueryParameterBindingsImpl bindings
+						? bindings.copyWithoutValues( factory )
+						: parameterMetadata.createBindings( factory );
+		bindValueBindCriteriaParameters( domainParameterXref, rowBindings );
+		return rowBindings;
 	}
 
 	private NonSelectQueryPlan buildNonSelectQueryPlan() {

@@ -16,6 +16,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import org.hibernate.dialect.Dialect;
 import org.hibernate.dialect.SpannerDialect;
+import org.hibernate.dialect.SpannerPostgreSQLDialect;
 
 /**
  * This is how to do batch processing in Hibernate. Remember to enable JDBC batch updates, or this test will take a
@@ -33,6 +34,7 @@ public class BatchTest {
 
 	@Test
 	@SkipForDialect(dialectClass = SpannerDialect.class, reason = "Long running test on emulator")
+	@SkipForDialect(dialectClass = SpannerPostgreSQLDialect.class, reason = "Long running test on emulator")
 	public void testBatchInsertUpdate(SessionFactoryScope factoryScope) {
 		long start = System.currentTimeMillis();
 		final int N = 5000; //26 secs with batch flush, 26 without

@@ -8927,6 +8927,10 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 			final var parameter = getSqmParameter( operand );
 			final var queryParameter = parameterMapping.getQueryParameter( parameter );
 			final var binding = domainParameterBindings.getBinding( queryParameter );
+			if ( parameterMapping.lookupAssociationKeys() ) {
+				// the translation is independent of the binding
+				return parameterKey( parameter, association, false );
+			}
 			final var targetKey = association.getForeignKeyDescriptor().getTargetPart();
 			final boolean available = AssociationKeyAccess.isAvailable( binding.getBindValue(), targetKey );
 			parameterMapping.registerAssociationKeyAccess( new AssociationKeyAccess( queryParameter, targetKey, available ) );

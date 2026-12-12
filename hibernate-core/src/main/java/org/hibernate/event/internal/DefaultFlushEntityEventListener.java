@@ -364,10 +364,24 @@ public class DefaultFlushEntityEventListener implements FlushEntityEventListener
 		//give the Interceptor a chance to modify property values
 		final boolean intercepted = invokeInterceptor( event );
 		//now we might need to recalculate the dirtyProperties array
-		if ( intercepted && event.isDirtyCheckPossible() ) {
+		if ( ( intercepted || hasPreUpdateCallbacks( event ) ) && event.isDirtyCheckPossible() ) {
 			dirtyCheck( event );
 		}
 		return intercepted;
+	}
+
+	/**
+	 * A {@link jakarta.persistence.PreUpdate @PreUpdate} callback may change a value in place,
+	 * for example a field of an embedded value. Comparing the values before and after the
+	 * callback can't detect that, since they're the same instance, so the dirty check is
+	 * repeated after the callback. Otherwise an update which only writes the dirty columns
+	 * (lazy attributes, {@link org.hibernate.annotations.DynamicUpdate @DynamicUpdate})
+	 * would miss the change.
+	 */
+	private static boolean hasPreUpdateCallbacks(@Nonnull FlushEntityEvent event) {
+		final var entry = event.getEntityEntry();
+		return entry.getStatus() != Status.DELETED
+			&& entry.getPersister().getEntityCallbacks().hasRegisteredCallbacks( CallbackType.PRE_UPDATE );
 	}
 
 	protected boolean invokeInterceptor(@Nonnull FlushEntityEvent event) {

@@ -408,6 +408,13 @@ class CollectionFetchSelectedElementPaginationTest {
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsOrderByInSubquery.class)
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsOffsetInSubquery.class)
 	void nestedParenthesizedCollectionFetch(SessionFactoryScope scope) {
+		final var limited = "(select o from Owner o left join fetch o.items order by o.id limit :limit)";
+		final var offset = "(" + limited + " offset 1) limit 1";
+		assertOwners( scope, offset, query -> query.setParameter( "limit", 3 ).setMaxResults( 2 ), 2, 3 );
+		assertOwners( scope, offset, query -> query.setParameter( "limit", 3 ).setFirstResult( 1 ), 3 );
+		final var capped = "(" + limited + " limit 2) offset 1";
+		assertOwners( scope, capped, query -> query.setParameter( "limit", 3 ).setMaxResults( 3 ), 1, 2 );
+		assertOwners( scope, capped, query -> query.setParameter( "limit", 3 ).setFirstResult( 2 ) );
 		scope.inSession( session -> {
 			final var owners = session.createSelectionQuery(
 							"((select o from Owner o join fetch o.items order by o.id desc limit :limit) offset 1) limit 1",

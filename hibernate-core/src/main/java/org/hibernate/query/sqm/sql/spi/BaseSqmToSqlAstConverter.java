@@ -2450,6 +2450,13 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 			}
 		}
 
+		if ( !sqlQueryPart.isRoot() && ( containsCollectionFetches || queryOptions.isLimitInMemoryEnabled() == TRUE )
+				&& statement instanceof SqmSelectStatement<?> select
+				&& sqmQueryPart == CollectionFetchPaginationHelper.nestedPage( select.getQueryPart() ) ) {
+			// SqmResultPage applies this page together with the outer page.
+			return;
+		}
+
 		if ( sqlQueryPart.isRoot() && sqlQueryPart == sqlQueryPart.getFirstQuerySpec()
 				&& needsResultRowIdentifier( sqlQueryPart.getFirstQuerySpec() ) ) {
 			if ( canPushPaginationDown( sqmQueryPart, sqlQueryPart.getFirstQuerySpec() ) ) {

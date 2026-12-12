@@ -5,6 +5,7 @@ import java.util.List;
 
 import org.hibernate.community.dialect.FirebirdDialect;
 import org.hibernate.dialect.OracleDialect;
+import org.hibernate.jpa.HibernateHints;
 import org.hibernate.query.SemanticException;
 import org.hibernate.query.sqm.SetOperator;
 import org.hibernate.query.sqm.spi.SqmStatementAccess;
@@ -513,6 +514,29 @@ public class SetOperationTest {
 			// replaces the 'offset', but not the 'limit' of the parenthesized query
 			Assertions.assertEquals( List.of( 1, 2 ), query.setMaxResults( 3 ).getResultList() );
 			Assertions.assertEquals( List.of( 2 ), query.setFirstResult( 1 ).getResultList() );
+		} );
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {
+			"((select e.id from EntityOfLists e order by e.id limit :limit) offset 1) limit 1",
+			"((select e.id from EntityOfLists e order by e.id limit 3) offset 1) limit 1"
+	})
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21419")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsOrderByInSubquery.class)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsOffsetInSubquery.class)
+	public void testQueryOptionsLimitOfNestedParenthesizedQuery(String hql, SessionFactoryScope scope) {
+		scope.inSession( session -> {
+			final var query = session.createSelectionQuery( hql, Integer.class );
+			if ( hql.contains( ":limit" ) ) {
+				query.setParameter( "limit", 3 );
+			}
+			Assertions.assertEquals( List.of( 2 ), query.getResultList() );
+			Assertions.assertEquals( List.of( 2, 3 ), query.setMaxResults( 2 ).getResultList() );
+			Assertions.assertEquals( List.of( 3 ), query.setFirstResult( 1 ).getResultList() );
+			query.setHint( HibernateHints.HINT_LIMIT_IN_MEMORY, true );
+			Assertions.assertEquals( List.of( 3 ), query.getResultList() );
+			Assertions.assertEquals( List.of( 2, 3 ), query.setFirstResult( 0 ).getResultList() );
 		} );
 	}
 

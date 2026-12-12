@@ -16,6 +16,7 @@ import org.hibernate.query.sqm.tree.spi.domain.AbstractSqmPluralJoin;
 import org.hibernate.query.sqm.tree.spi.domain.SqmPath;
 import org.hibernate.query.sqm.tree.spi.expression.SqmAliasedNodeRef;
 import org.hibernate.query.sqm.tree.spi.expression.SqmExpression;
+import org.hibernate.query.sqm.tree.spi.expression.SqmLiteral;
 import org.hibernate.query.sqm.tree.spi.from.SqmAttributeJoin;
 import org.hibernate.query.sqm.tree.spi.from.SqmFrom;
 import org.hibernate.query.sqm.tree.spi.from.SqmFromClause;
@@ -31,6 +32,26 @@ import static org.hibernate.dialect.sql.ast.spi.SubquerySupport.Feature.OFFSET;
 /// before preparing the rewrite.
 public final class CollectionFetchPaginationHelper {
 	private CollectionFetchPaginationHelper() {
+	}
+
+	/// When two successive pairs of literal pagination clauses apply to the
+	/// same ordered results, both may be applied in memory. Keep them separate
+	/// until execution, since query options replace only the outer pair.
+	public static @Nullable SqmQueryGroup<?> nestedPage(SqmQueryPart<?> queryPart) {
+		return queryPart instanceof SqmQueryGroup<?> outer
+				&& outer.getQueryParts().size() == 1
+				&& ( outer.isOrderByInherited() || outer.getSortSpecifications().isEmpty() )
+				&& outer.getQueryParts().get( 0 ) instanceof SqmQueryGroup<?> inner
+				&& inner.getQueryParts().size() == 1
+				&& hasLiteralPagination( outer ) && hasLiteralPagination( inner )
+						? inner : null;
+	}
+
+	private static boolean hasLiteralPagination(SqmQueryPart<?> part) {
+		return part.getFetchClauseType() == FetchClauseType.ROWS_ONLY
+			&& ( part.getOffsetExpression() != null || part.getFetchExpression() != null )
+			&& ( part.getOffsetExpression() == null || part.getOffsetExpression() instanceof SqmLiteral<?> )
+			&& ( part.getFetchExpression() == null || part.getFetchExpression() instanceof SqmLiteral<?> );
 	}
 
 	public static boolean isEligibleForDerivedTable(SqmQueryPart<?> queryPart, Dialect dialect) {

@@ -16,6 +16,8 @@ import org.hibernate.collection.internal.StandardCollectionSemanticsResolver;
 import org.hibernate.collection.spi.CollectionSemanticsResolver;
 import org.hibernate.dialect.type.spi.TimeZoneSupport;
 import org.hibernate.engine.jdbc.connections.spi.MultiTenantConnectionProvider;
+import org.hibernate.id.IdentifierGeneratorHelper;
+import org.hibernate.id.enhanced.ImplicitDatabaseObjectNamingStrategy;
 import org.hibernate.type.WrapperArrayHandling;
 import org.hibernate.type.spi.TypeConfiguration;
 import org.hibernate.usertype.CompositeUserType;
@@ -107,6 +109,18 @@ public interface MetadataBuildingOptions {
 	 * @see org.hibernate.cfg.AvailableSettings#COLUMN_ORDERING_STRATEGY
 	 */
 	ColumnOrderingStrategy getColumnOrderingStrategy();
+
+	/**
+	 * The {@link ImplicitDatabaseObjectNamingStrategy} to use for sequences and tables
+	 * of identifier generators which do not specify an explicit name.
+	 *
+	 * @since 8.1
+	 * @see org.hibernate.cfg.AvailableSettings#ID_DB_STRUCTURE_NAMING_STRATEGY
+	 */
+	@Incubating(since = "8.1")
+	default ImplicitDatabaseObjectNamingStrategy getImplicitDatabaseObjectNamingStrategy() {
+		return IdentifierGeneratorHelper.getNamingStrategy( getServiceRegistry() );
+	}
 
 	/**
 	 * Access to the {@link SharedCacheMode} to determine if the second-level cache is enabled.

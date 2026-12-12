@@ -35,6 +35,7 @@ import org.hibernate.engine.FetchStyle;
 import org.hibernate.generator.Generator;
 import org.hibernate.generator.GeneratorCreationContext;
 import org.hibernate.generator.internal.GeneratorTypeHelper;
+import org.hibernate.id.enhanced.ImplicitDatabaseObjectNamingStrategy;
 import org.hibernate.models.spi.MemberDetails;
 import org.hibernate.models.spi.TypeDetails;
 import org.hibernate.resource.beans.spi.ManagedBeanRegistry;
@@ -1144,6 +1145,11 @@ public abstract class SimpleValue implements KeyValue {
 		@Override
 		public MemberDetails getMemberDetails() {
 			return SimpleValue.this.getMemberDetails();
+		}
+
+		@Override
+		public ImplicitDatabaseObjectNamingStrategy getImplicitDatabaseObjectNamingStrategy() {
+			return buildingContext.getBuildingOptions().getImplicitDatabaseObjectNamingStrategy();
 		}
 
 		// we could add this if it helps integrate old infrastructure

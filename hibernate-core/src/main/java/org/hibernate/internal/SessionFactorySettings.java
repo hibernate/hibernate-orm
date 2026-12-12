@@ -10,6 +10,7 @@ import org.hibernate.query.sqm.mutation.internal.temptable.LocalTemporaryTableSt
 import org.hibernate.query.sqm.mutation.internal.temptable.PersistentTableStrategy;
 import org.hibernate.service.spi.SessionFactoryServiceRegistry;
 
+import java.security.KeyStore;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -74,14 +75,21 @@ class SessionFactorySettings {
 	}
 
 	static Map<String, Object> maskOutSensitiveInformation(Map<String, Object> props) {
-		return maskOut( props,
+		// A builder provides access to the key store and its protection parameters.
+		if ( props.get( EncryptionSettings.ENCRYPTION_KEY_STORE ) instanceof KeyStore.Builder ) {
+			props = maskOut( props, EncryptionSettings.ENCRYPTION_KEY_STORE );
+		}
+		return maskOut(
+				props,
 				JdbcSettings.JPA_JDBC_USER,
 				JdbcSettings.JPA_JDBC_PASSWORD,
 				JdbcSettings.JAKARTA_JDBC_USER,
 				JdbcSettings.JAKARTA_JDBC_PASSWORD,
 				JdbcSettings.USER,
 				JdbcSettings.PASS,
-				EncryptionSettings.ENCRYPTION_KEY );
+				EncryptionSettings.ENCRYPTION_KEY,
+				EncryptionSettings.ENCRYPTION_KEY_STORE_PASSWORD
+		);
 	}
 
 	static String determineJndiName(

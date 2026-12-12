@@ -13,8 +13,9 @@ import static org.hibernate.SPI.Role.IMPLEMENT;
 /// Hibernate derives keys for encryption, authentication, and blind indexes
 /// from this key.
 ///
-/// By default, the key is the Base64-encoded value of the setting
-/// [`hibernate.encryption.key`][org.hibernate.cfg.EncryptionSettings#ENCRYPTION_KEY].
+/// By default, the key is supplied via
+/// [`hibernate.encryption.key`][org.hibernate.cfg.EncryptionSettings#ENCRYPTION_KEY]
+/// or a [key store][org.hibernate.cfg.EncryptionSettings#ENCRYPTION_KEY_STORE].
 /// Another implementation may be specified using
 /// [`hibernate.encryption.key_provider`][org.hibernate.cfg.EncryptionSettings#ENCRYPTION_KEY_PROVIDER],
 /// or registered with the service registry.

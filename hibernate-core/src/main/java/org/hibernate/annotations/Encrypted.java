@@ -25,16 +25,17 @@ import static java.lang.annotation.RetentionPolicy.RUNTIME;
  * A randomly generated 256-bit master key must be supplied by the application
  * program via:
  * <ul>
- * <li>a Base64-encoded string specified in configuration settings via
+ * <li>a Base64-encoded string specified via
  *     {@value org.hibernate.cfg.EncryptionSettings#ENCRYPTION_KEY},
- *     or
+ * <li>a {@linkplain org.hibernate.cfg.EncryptionSettings#ENCRYPTION_KEY_STORE
+ *     Java key store}, or
  * <li>a custom
  *     {@linkplain org.hibernate.encryption.spi.EncryptionKeyProvider
  *     encryption key provider service}.
  * </ul>
  * The key should be stored in a {@link java.security.KeyStore} or
  * external secret manager, and should never be kept in Java code
- * nor in {@code peristence.xml}.
+ * nor in {@code persistence.xml}.
  * <p>
  * Hibernate derives separate keys for encryption, authentication, and
  * blind indexing for each {@linkplain #context encryption context}.

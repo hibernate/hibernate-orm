@@ -70,7 +70,7 @@ class InversePluralAssociationBinder {
 			);
 		}
 
-		final Property owningProperty = resolveMappedByProperty( targetTypeBinder, inverseBinding.mappedBy() );
+		final Property owningProperty = resolveMappedByProperty( inverseBinding, targetTypeBinder );
 		if ( !( owningProperty.getValue() instanceof Collection owningCollection ) ) {
 			throw new MappingException(
 					"Inverse plural association mappedBy did not name a collection-valued owning attribute - "
@@ -116,7 +116,7 @@ class InversePluralAssociationBinder {
 
 	private void bindInverseOneToMany(InversePluralAssociationBinding inverseBinding) {
 		final EntityTypeBinder targetTypeBinder = resolveTargetTypeBinder( inverseBinding );
-		final Property owningProperty = resolveMappedByProperty( targetTypeBinder, inverseBinding.mappedBy() );
+		final Property owningProperty = resolveMappedByProperty( inverseBinding, targetTypeBinder );
 		final Value owningValue = owningProperty.getValue();
 		if ( owningValue instanceof BasicValue owningBasicValue ) {
 			bindInverseOneToMany( inverseBinding, targetTypeBinder, owningBasicValue );
@@ -715,7 +715,25 @@ class InversePluralAssociationBinder {
 		);
 	}
 
-	private Property resolveMappedByProperty(EntityTypeBinder targetTypeBinder, String mappedBy) {
+	private Property resolveMappedByProperty(
+			InversePluralAssociationBinding inverseBinding,
+			EntityTypeBinder targetTypeBinder) {
+		try {
+			return findMappedByProperty( targetTypeBinder, inverseBinding.mappedBy() );
+		}
+		catch (MappingException e) {
+			throw new AnnotationException(
+					"Collection '" + inverseBinding.ownerBinding().getEntityName()
+							+ "." + inverseBinding.attributeMetadata().getName()
+							+ "' is 'mappedBy' a property named '" + inverseBinding.mappedBy()
+							+ "' which does not exist in the target entity '"
+							+ targetTypeBinder.getTypeBinding().getEntityName() + "'",
+					e
+			);
+		}
+	}
+
+	private Property findMappedByProperty(EntityTypeBinder targetTypeBinder, String mappedBy) {
 		if ( mappedBy.indexOf( '.' ) < 0 ) {
 			return targetTypeBinder.getTypeBinding().getProperty( mappedBy );
 		}

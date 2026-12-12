@@ -1,35 +1,73 @@
 package org.hibernate.boot.model.internal;
 
+import java.util.List;
+
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.ManyToMany;
+import jakarta.persistence.OneToMany;
+
 import org.hibernate.AnnotationException;
 import org.hibernate.MappingException;
-import org.hibernate.boot.spi.MetadataBuildingContext;
-import org.hibernate.mapping.RootClass;
+import org.hibernate.annotations.processing.Exclude;
+import org.hibernate.orm.test.boot.MetadataBuildingTestHelper;
 import org.hibernate.testing.orm.junit.JiraKey;
+import org.hibernate.testing.orm.junit.ServiceRegistry;
+import org.hibernate.testing.orm.junit.ServiceRegistryScope;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
 @JiraKey("HHH-16527")
+@ServiceRegistry
+@Exclude
 class InverseForeignKeyDiagnosticTest {
 	@Test
-	void missingInversePropertyIdentifiesAssociation() {
-		final var context = mock( MetadataBuildingContext.class );
-		final var target = new RootClass( context );
-		target.setEntityName( "Book" );
-		final var binder = new BagBinder( null, context );
-		binder.propertyHolder = mock( PropertyHolder.class );
-		when( binder.propertyHolder.getEntityName() ).thenReturn( "Author" );
-		binder.propertyName = "books";
-		final var joinColumns = new AnnotatedJoinColumns();
-		joinColumns.setMappedBy( "authors" );
-
-		final var exception = assertThrows( AnnotationException.class,
-				() -> binder.bindManyToManyInverseForeignKey( target, joinColumns, null, false ) );
-		assertThat( exception ).hasMessage( "Collection 'Author.books' is 'mappedBy' a property named 'authors'"
-				+ " which does not exist in the target entity 'Book'" );
+	void missingInversePropertyIdentifiesAssociation(ServiceRegistryScope scope) {
+		final var exception = assertThrows(
+				AnnotationException.class,
+				() -> MetadataBuildingTestHelper.buildMetadata( scope.getRegistry(), Author.class, Book.class )
+		);
+		assertThat( exception ).hasMessage( "Collection '" + Author.class.getName() + ".books'"
+				+ " is 'mappedBy' a property named 'authors'"
+				+ " which does not exist in the target entity '" + Book.class.getName() + "'" );
 		assertThat( exception.getCause() ).isInstanceOf( MappingException.class );
+	}
+
+	@Test
+	void missingInverseOneToManyPropertyIdentifiesAssociation(ServiceRegistryScope scope) {
+		final var exception = assertThrows(
+				AnnotationException.class,
+				() -> MetadataBuildingTestHelper.buildMetadata( scope.getRegistry(), Publisher.class, Book.class )
+		);
+		assertThat( exception ).hasMessage( "Collection '" + Publisher.class.getName() + ".books'"
+				+ " is 'mappedBy' a property named 'publisher'"
+				+ " which does not exist in the target entity '" + Book.class.getName() + "'" );
+		assertThat( exception.getCause() ).isInstanceOf( MappingException.class );
+	}
+
+	@Entity(name = "Author")
+	static class Author {
+		@Id
+		Long id;
+
+		@ManyToMany(mappedBy = "authors")
+		List<Book> books;
+	}
+
+	@Entity(name = "Publisher")
+	static class Publisher {
+		@Id
+		Long id;
+
+		@OneToMany(mappedBy = "publisher")
+		List<Book> books;
+	}
+
+	@Entity(name = "Book")
+	static class Book {
+		@Id
+		Long id;
 	}
 }

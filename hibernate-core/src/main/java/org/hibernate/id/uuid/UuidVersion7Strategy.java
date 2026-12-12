@@ -62,7 +62,10 @@ public class UuidVersion7Strategy implements UUIDGenerationStrategy, UuidValueGe
 		}
 
 		public State getNextState() {
-			final var now = Instant.now();
+			return getNextState( Instant.now() );
+		}
+
+		State getNextState(Instant now) {
 			if ( lastTimestampEarlierThan( now ) ) {
 				return new State( now, randomSequence() );
 			}
@@ -119,7 +122,42 @@ public class UuidVersion7Strategy implements UUIDGenerationStrategy, UuidValueGe
 
 	@Override
 	public UUID generateUuid(final SharedSessionContractImplementor session) {
-		final var state = lastState.updateAndGet( State::getNextState );
+		return toUuid( lastState.updateAndGet( State::getNextState ) );
+	}
+
+	/**
+	 * Generates the UUIDs by advancing the shared state {@code count} times
+	 * with a single clock read and a single atomic update.
+	 * The result is the same as for sequential calls.
+	 */
+	@Override
+	public UUID[] generateUuids(int count, SharedSessionContractImplementor session) {
+		final var states = new State[count];
+		final var now = Instant.now();
+		State previous;
+		State next;
+		do {
+			previous = lastState.get();
+			next = previous;
+			for ( int i = 0; i < count; i++ ) {
+				next = next.getNextState( now );
+				states[i] = next;
+			}
+		}
+		while ( !lastState.compareAndSet( previous, next ) );
+		final var uuids = new UUID[count];
+		for ( int i = 0; i < count; i++ ) {
+			uuids[i] = toUuid( states[i] );
+		}
+		return uuids;
+	}
+
+	@Override
+	public boolean supportsBatchGeneration() {
+		return true;
+	}
+
+	private static UUID toUuid(State state) {
 		return new UUID(
 				// MSB bits 0-47 - 48-bit big-endian unsigned number of the Unix Epoch timestamp in milliseconds
 				state.millis() << 16 & 0xFFFF_FFFF_FFFF_0000L

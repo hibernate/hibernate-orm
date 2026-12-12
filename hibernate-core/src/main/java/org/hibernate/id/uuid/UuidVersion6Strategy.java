@@ -40,7 +40,10 @@ public class UuidVersion6Strategy implements UUIDGenerationStrategy, UuidValueGe
 
 	private record State(long lastTimestamp, int lastSequence) {
 		public State getNextState() {
-			final long now = instantToTimestamp();
+			return getNextState( instantToTimestamp() );
+		}
+
+		State getNextState(long now) {
 			if ( lastTimestamp < now ) {
 				return new State( now, randomSequence() );
 			}
@@ -56,7 +59,7 @@ public class UuidVersion6Strategy implements UUIDGenerationStrategy, UuidValueGe
 			return Holder.numberGenerator.nextInt( 1 << 14 );
 		}
 
-		private static long instantToTimestamp() {
+		static long instantToTimestamp() {
 			final var instant = Instant.now();
 			final long seconds = instant.getEpochSecond() - Holder.EPOCH_1582_SECONDS;
 			return seconds * 10_000_000 + instant.getNano() / 100;
@@ -90,7 +93,49 @@ public class UuidVersion6Strategy implements UUIDGenerationStrategy, UuidValueGe
 
 	@Override
 	public UUID generateUuid(final SharedSessionContractImplementor session) {
-		final var state = lastState.updateAndGet( State::getNextState );
+		return toUuid( lastState.updateAndGet( State::getNextState ), randomNode() );
+	}
+
+	/**
+	 * Generates the UUIDs by advancing the shared state {@code count} times
+	 * with a single clock read and a single atomic update, and by drawing
+	 * the random node values with a single call.
+	 * The result is the same as for sequential calls.
+	 */
+	@Override
+	public UUID[] generateUuids(int count, SharedSessionContractImplementor session) {
+		final var states = new State[count];
+		final long now = State.instantToTimestamp();
+		State previous;
+		State next;
+		do {
+			previous = lastState.get();
+			next = previous;
+			for ( int i = 0; i < count; i++ ) {
+				next = next.getNextState( now );
+				states[i] = next;
+			}
+		}
+		while ( !lastState.compareAndSet( previous, next ) );
+		final var nodeBytes = new byte[count * 6];
+		Holder.numberGenerator.nextBytes( nodeBytes );
+		final var uuids = new UUID[count];
+		for ( int i = 0; i < count; i++ ) {
+			long node = 0;
+			for ( int j = 0; j < 6; j++ ) {
+				node = node << 8 | nodeBytes[i * 6 + j] & 0xFF;
+			}
+			uuids[i] = toUuid( states[i], node | 0x1000_0000_0000L );
+		}
+		return uuids;
+	}
+
+	@Override
+	public boolean supportsBatchGeneration() {
+		return true;
+	}
+
+	private static UUID toUuid(State state, long node) {
 		return new UUID(
 				// MSB bits 0-47 - the most significant 32 bits of the 60-bit starting timestamp
 				state.lastTimestamp << 4 & 0xFFFF_FFFF_FFFF_0000L
@@ -103,7 +148,7 @@ public class UuidVersion6Strategy implements UUIDGenerationStrategy, UuidValueGe
 				// LSB bits 2-15 - clock sequence
 				| (long) state.lastSequence << 48
 				// LSB bits 16-63 - pseudorandom data, the least significant bit of the first octet is set to 1
-				| randomNode()
+				| node
 		);
 	}
 

@@ -14,6 +14,7 @@ import org.hibernate.engine.OptimisticLockStyle;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.generator.BeforeExecutionGenerator;
+import org.hibernate.event.spi.BatchGenerationContext;
 import org.hibernate.metamodel.mapping.TemporalMapping;
 import org.hibernate.persister.entity.EntityPersister;
 import org.hibernate.sql.spi.mutation.MutationOperation;
@@ -260,15 +261,24 @@ public class TemporalEntityMutationPlanContributor implements EntityMutationPlan
 			return;
 		}
 		final var generators = entityPersister.getGenerators();
+		final var batchContext = context.decompositionContext() != null
+				? context.decompositionContext().getBatchGenerationContext()
+				: null;
 		for ( int i = 0; i < generators.length; i++ ) {
 			final var generator = generators[i];
 			if ( generator instanceof BeforeExecutionGenerator beforeExecution
 					&& generator.generatesOnUpdate()
 					&& generator.generatedBeforeExecution( context.entity(), context.session() ) ) {
 				// The physical insert represents an update to an existing entity.
-				final Object value = beforeExecution.generate( context.session(), context.entity(), context.state()[i], UPDATE );
-				context.state()[i] = value;
-				entityPersister.setValue( context.entity(), i, value );
+				if ( batchContext != null && beforeExecution.supportsBatchGeneration() ) {
+					batchContext.register( beforeExecution, i, context.entity(), context.state(), entityPersister, UPDATE );
+					context.state()[i] = BatchGenerationContext.PLACEHOLDER;
+				}
+				else {
+					final Object value = beforeExecution.generate( context.session(), context.entity(), context.state()[i], UPDATE );
+					context.state()[i] = value;
+					entityPersister.setValue( context.entity(), i, value );
+				}
 			}
 		}
 	}

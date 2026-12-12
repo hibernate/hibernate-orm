@@ -16,9 +16,11 @@ import org.hibernate.action.queue.spi.meta.TableDescriptorAsTableMapping;
 import org.hibernate.dialect.Dialect;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
+import jakarta.annotation.Nullable;
 import org.hibernate.generator.BeforeExecutionGenerator;
 import org.hibernate.generator.Generator;
 import org.hibernate.generator.OnExecutionGenerator;
+import org.hibernate.event.spi.BatchGenerationContext;
 import org.hibernate.internal.util.collections.CollectionHelper;
 import org.hibernate.metamodel.mapping.AttributeMapping;
 import org.hibernate.metamodel.mapping.TemporalMapping;
@@ -175,7 +177,11 @@ class EntityInsertMutationPlanner {
 				: staticInsertOperations;
 	}
 
-	boolean preInsertInMemoryValueGeneration(Object[] values, Object entity, SharedSessionContractImplementor session) {
+	boolean preInsertInMemoryValueGeneration(
+			Object[] values,
+			Object entity,
+			SharedSessionContractImplementor session,
+			@Nullable BatchGenerationContext batchContext) {
 		boolean foundStateDependentGenerator = false;
 		if ( entityPersister.hasPreInsertGeneratedProperties() ) {
 			final var generators = entityPersister.getGenerators();
@@ -184,16 +190,23 @@ class EntityInsertMutationPlanner {
 				if ( generator != null
 						&& generator.generatesOnInsert()
 						&& generator.generatedBeforeExecution( entity, session ) ) {
-					final Object generatedValue =
-							( (BeforeExecutionGenerator) generator ).generate( session, entity, values[i], INSERT );
-					final var type = entityPersister.getPropertyTypes()[i];
-					// keep the entity's own instance of a mutable value (an embeddable)
-					entityPersister.setValue( entity, i,
-							type.isMutable()
-									? copyGeneratedValue( type, generatedValue, entityPersister.getValue( entity, i ), entity, session )
-									: generatedValue );
-					// the snapshot must not share a mutable value (an embeddable) with the entity
-					values[i] = type.deepCopy( generatedValue, session.getFactory() );
+					final var beforeExecutionGenerator = (BeforeExecutionGenerator) generator;
+					if ( batchContext != null && beforeExecutionGenerator.supportsBatchGeneration() ) {
+						batchContext.register( beforeExecutionGenerator, i, entity, values, entityPersister, INSERT );
+						values[i] = BatchGenerationContext.PLACEHOLDER;
+					}
+					else {
+						final Object generatedValue =
+								beforeExecutionGenerator.generate( session, entity, values[i], INSERT );
+						final var type = entityPersister.getPropertyTypes()[i];
+						// keep the entity's own instance of a mutable value (an embeddable)
+						entityPersister.setValue( entity, i,
+								type.isMutable()
+										? copyGeneratedValue( type, generatedValue, entityPersister.getValue( entity, i ), entity, session )
+										: generatedValue );
+						// the snapshot must not share a mutable value (an embeddable) with the entity
+						values[i] = type.deepCopy( generatedValue, session.getFactory() );
+					}
 					foundStateDependentGenerator = foundStateDependentGenerator || generator.generatedOnExecution();
 				}
 			}

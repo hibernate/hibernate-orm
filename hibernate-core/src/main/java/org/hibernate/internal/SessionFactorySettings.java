@@ -74,14 +74,17 @@ class SessionFactorySettings {
 	}
 
 	static Map<String, Object> maskOutSensitiveInformation(Map<String, Object> props) {
-		return maskOut( props,
+		return maskOut(
+				props,
 				JdbcSettings.JPA_JDBC_USER,
 				JdbcSettings.JPA_JDBC_PASSWORD,
 				JdbcSettings.JAKARTA_JDBC_USER,
 				JdbcSettings.JAKARTA_JDBC_PASSWORD,
 				JdbcSettings.USER,
 				JdbcSettings.PASS,
-				EncryptionSettings.ENCRYPTION_KEY );
+				EncryptionSettings.ENCRYPTION_KEY,
+				EncryptionSettings.ENCRYPTION_KEY_STORE_PASSWORD
+		);
 	}
 
 	static String determineJndiName(

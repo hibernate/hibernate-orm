@@ -1994,7 +1994,7 @@ include::{domain-basic-types-extrasdir}/basic/mapping-column-formula-persistence
 ==== Encrypted columns
 
 Annotate a basic `String` or `byte[]` attribute with `@Encrypted` to store its value as binary ciphertext.
-Hibernate calls database native encryption functions when writing the column and decryption functions when reading it.
+Hibernate calls SQL encryption functions when writing the column and decryption functions when reading it.
 HQL and Criteria expressions, including predicates, operate on the decrypted value.
 
 [source,java]
@@ -2004,14 +2004,56 @@ HQL and Criteria expressions, including predicates, operate on the decrypted val
 String secret;
 ----
 
-Set `hibernate.encryption.key` to a Base64-encoded random 32-byte key obtained from a secret store.
-For example, generate a key once using `SecureRandom`, encode it using `Base64`, and retain it securely.
-The setting takes a cryptographic key, not a human-chosen password.
-Every application reading the same encrypted data must use the same key.
-Hibernate passes the key as a JDBC parameter and excludes it from its bind-value logging.
+Every application reading the same encrypted data must use the same randomly generated 32-byte master key.
+Hibernate requests the master key for shared data once when building the `SessionFactory`, and only if a shared attribute is encrypted.
+It requests the master key for tenant-specific data when a session first needs it.
+Hibernate derives separate keys for encryption, authentication, and blind indexes.
+It binds only derived key material to JDBC parameters and excludes it from bind-value logging.
 
-Alternatively, an `EncryptionKeyProvider` may supply the key, for example, from a key management service.
+One way to supply the master key is to store it in a Java `KeyStore`.
+For example, the following JDK command generates a new master key in a PKCS12 file and prompts for a password.
+
+[source,shell]
+----
+keytool -genseckey -keyalg HmacSHA256 -keysize 256 -alias hibernate \
+    -storetype PKCS12 -keystore keys.p12
+----
+
+Generate the key once and retain the file and password for as long as the data must remain readable.
+Configure the file path and the alias of the secret key entry.
+
+[source,properties]
+----
+hibernate.encryption.key_store=/etc/myapp/keys.p12
+hibernate.encryption.key_alias=hibernate
+----
+
+Supply `hibernate.encryption.key_store_password` at bootstrap as a string or `char[]` obtained from a secret manager.
+Hibernate uses the same password to open the file and recover the secret key.
+The JDK detects the file format.
+The secret key must be extractable as 32 raw bytes.
+
+Alternatively, supply a `KeyStore.Builder` programmatically, for example, to obtain the password via a callback.
+Here, `registryBuilder` is a `StandardServiceRegistryBuilder` and `handler` is a JAAS `CallbackHandler`.
+
+[source,java]
+----
+var builder = KeyStore.Builder.newInstance(
+        new File("/etc/myapp/keys.p12"),
+        new KeyStore.CallbackHandlerProtection(handler)
+);
+registryBuilder.applySetting(
+        "hibernate.encryption.key_provider",
+        EncryptionKeyProvider.fromKeyStore(builder, "hibernate")
+);
+----
+
+An application that already has a random master key may instead supply its Base64 encoding in `hibernate.encryption.key`.
+Do not combine this setting with the key store settings.
+
+A custom `EncryptionKeyProvider` may also supply the key, for example, from a key management service.
 Specify the implementation using `hibernate.encryption.key_provider`, or register it with the service registry.
+An explicit provider takes precedence over both the key store settings and `hibernate.encryption.key`.
 
 [source,java]
 ----
@@ -2022,8 +2064,6 @@ public class VaultKeyProvider implements EncryptionKeyProvider {
     }
 }
 ----
-
-Hibernate requests the key once, during bootstrap, and only when the mapping has an encrypted attribute.
 
 Since indexes on encrypted columns are useless, the table may be augmented by a _blind index_ column:
 
@@ -2040,20 +2080,133 @@ Here, `secret` holds the encrypted ciphertext, and `secret_indexed` holds an ind
 |===
 |Database |Requirements and behavior
 |PostgreSQL |Install the `pgcrypto` extension in a schema on the connection's search path. Uses `pgp_sym_encrypt` and `pgp_sym_decrypt` with AES-256.
-|MySQL |Uses built-in AES functions. Every connection must use `block_encryption_mode='aes-256-cbc'`.
-|MariaDB 11.2 or newer |Uses built-in AES functions with an explicit `aes-256-cbc` argument.
+|CockroachDB |Uses the built-in functions `encrypt`, `decrypt`, `gen_random_bytes`, and `hmac`. On CCL distributions, `encrypt` and `decrypt` require an Enterprise license.
+|Embedded H2 |Uses the JDK's cryptographic functions via three Java aliases. Hibernate creates the aliases during schema generation only if an attribute is annotated `@Encrypted`.
+|MySQL 8.0.14 or newer |Uses built-in AES functions with a `LATERAL` derived table to encrypt each row separately. Every connection must use `block_encryption_mode='aes-256-cbc'`.
+|MariaDB 11.2 or newer |Uses `JSON_TABLE` and built-in AES functions with an explicit `aes-256-cbc` argument.
 |Oracle |Uses the RAW functions of `DBMS_CRYPTO` with AES-256-CBC and PKCS padding. Requires `EXECUTE` permission on `SYS.DBMS_CRYPTO`; no custom database objects are needed.
-|SQL Server 2017 or newer |Uses `EncryptByPassPhrase` and `DecryptByPassPhrase`. A random 16-byte prefix ensures separate encryption for each row in bulk statements. Ciphertext is limited to 8000 bytes, including the version of the key, this prefix, the MAC, and encryption overhead.
+|SQL Server 2017 or newer |Uses `EncryptByPassPhrase` and `DecryptByPassPhrase`. A random 16-byte prefix ensures separate encryption for each row in bulk statements. Ciphertext is limited to 8000 bytes, including the two header bytes, this prefix, the MAC, and encryption overhead.
 |===
 
-Encryption is randomized.
-On every database, the stored value is a single byte holding the version of the key, currently always 1, followed by the ciphertext.
-For MySQL, MariaDB, and Oracle, which provide only unauthenticated AES-CBC, Hibernate stores the AES-256-CBC encryption, with a zero IV and PKCS#7 padding, of a fresh random 16-byte block, followed by the value, followed by the HMAC-SHA256 of the value.
-The first ciphertext block acts as an unpredictable IV for the remaining ciphertext and decryption discards this random prefix.
-`EncryptByPassPhrase` on SQL Server is also unauthenticated, so Hibernate encrypts the same sequence of random block, value, and HMAC, where the bytes of a string are its UTF-16LE encoding.
-The HMAC key is the HMAC-SHA256 of the ASCII string `org.hibernate.encryption.mac`, keyed by the configured key, so that other applications can read and write the same format.
+Creating H2 aliases requires administrator privileges.
+If you manage the schema yourself, include the following statements in the migration for each H2 schema that uses encrypted attributes.
 
-Reading a ciphertext which was modified in the database, or which was encrypted with a different key, fails with an error on every supported database.
+[source,sql]
+----
+create alias if not exists hibernate_encrypt for 'org.hibernate.dialect.encryption.internal.H2EncryptionSupport.encrypt';
+create alias if not exists hibernate_decrypt for 'org.hibernate.dialect.encryption.internal.H2EncryptionSupport.decrypt';
+create alias if not exists hibernate_hmac for 'org.hibernate.dialect.encryption.internal.H2EncryptionSupport.hmac';
+----
+
+The H2 engine must be able to load `hibernate-core`.
+With embedded H2, it normally shares the application's class loader.
+
+Encryption is randomized.
+Every stored value begins with a two-byte header.
+The first byte identifies the ciphertext format, and the second identifies the key.
+Hibernate currently writes `01 01` in hexadecimal and rejects unknown format or key versions.
+On PostgreSQL, the remaining bytes are an OpenPGP message.
+
+On CockroachDB, H2, MySQL, MariaDB, Oracle, and SQL Server, the header is followed by the ciphertext and a 32-byte authentication tag.
+The tag is the HMAC-SHA256 of both header bytes followed by the ciphertext.
+The database verifies the tag before decrypting the ciphertext.
+
+On CockroachDB, MySQL, MariaDB, and Oracle, the ciphertext is the AES-256-CBC encryption, with a zero IV and PKCS#7 padding, of a fresh random 16-byte block followed by the value.
+The first ciphertext block acts as an unpredictable IV for the remaining ciphertext and decryption discards the random prefix.
+H2 produces the same format by generating the IV directly and prepending it to the AES-256-CBC ciphertext.
+On SQL Server, `EncryptByPassPhrase` encrypts the random block followed by the value.
+Strings are encoded as UTF-8, except on SQL Server where they are encoded as UTF-16LE.
+
+[[mapping-column-encrypted-context]]
+===== Encryption contexts
+
+Each encrypted attribute has an _encryption context_ which determines the keys used to encrypt, authenticate, and index its values.
+By default, Hibernate joins the physical table and column names with a period, omitting the catalog and schema.
+It lowercases unquoted names, preserves the case of quoted names, and omits the quotation marks.
+Within each name, Hibernate escapes a period or backslash by prefixing it with a backslash.
+
+For example, the default context of the column `email` of the table `customer` is `customer.email`.
+If we rename the column to `email_address`, we can preserve both the ciphertext and the blind index by specifying the old context explicitly.
+
+[source,java]
+----
+@Encrypted(context = "customer.email", indexColumn = "email_hmac")
+@Column(name = "email_address")
+String email;
+----
+
+Hibernate uses a nonempty `context` verbatim, including its case.
+Changing the context requires re-encrypting existing values and recomputing any blind index.
+Audit and history tables use the context of the original attribute.
+
+Reading a modified ciphertext or a value encrypted under a different master key or context fails.
+Rows and columns sharing the same keys and context accept each other's ciphertext, and their blind indexes reveal which values are equal.
+
+For interoperability, Hibernate derives each key by computing the HMAC-SHA256 of a UTF-8 string using the master key.
+The inputs for encryption and authentication include the format version, so changing the format changes these keys even on PostgreSQL, where the header is outside the OpenPGP message.
+The blind index key is independent of the ciphertext format.
+The following table gives the inputs for the context `customer.email`.
+
+[cols="1,3",options="header"]
+|===
+|Purpose |Input to HMAC-SHA256
+|Encryption |`org.hibernate.encryption.enc.v1:customer.email`
+|Authentication |`org.hibernate.encryption.mac.v1:customer.email`
+|Blind index |`org.hibernate.encryption.index:customer.email`
+|===
+
+CockroachDB, H2, MySQL, MariaDB, and Oracle receive the 32 bytes of the derived encryption key directly.
+PostgreSQL and SQL Server receive the Base64 encoding of these bytes as a passphrase.
+
+[[mapping-column-encrypted-tenants]]
+===== Tenant-specific encryption
+
+Hibernate automatically derives separate keys for each tenant, even when all tenants share a single master key.
+With a database or schema per tenant, this applies to all encrypted attributes.
+With discriminator-based multitenancy, it applies to entities with a `@TenantId`.
+
+For example, for the tenant `acme`, Hibernate first computes HMAC-SHA256 of the UTF-8 bytes of `org.hibernate.encryption.tenant:acme` using the master key.
+The result replaces the master key in the table above.
+Thus, even when two tenants store the same value in the same column, their blind indexes differ and neither can decrypt the other's ciphertext.
+
+By default, the key store provider uses `hibernate.encryption.key_alias` for both shared and tenant-specific data.
+To give each tenant its own master key while retaining a common key for shared data, specify `hibernate.encryption.tenant_key_alias` with the placeholder `{tenant}`.
+
+[source,properties]
+----
+hibernate.encryption.key_store=/etc/myapp/keys.p12
+hibernate.encryption.key_alias=hibernate
+hibernate.encryption.tenant_key_alias=hibernate-{tenant}
+----
+
+The provider reads the key for shared data from the entry `hibernate`.
+For tenant-specific data, it replaces `{tenant}` with the result of `tenantIdentifier.toString()`, selecting `hibernate-acme` for tenant `acme`.
+If the tenant's entry is missing, the operation fails without falling back to the shared key.
+
+If all encrypted attributes are tenant-specific, you may omit `hibernate.encryption.key_alias` and specify only `hibernate.encryption.tenant_key_alias`.
+You may also use `{tenant}` directly in `hibernate.encryption.key_alias` and omit the tenant alias.
+If any shared attribute is encrypted, building the `SessionFactory` requires a `hibernate.encryption.key_alias` without `{tenant}`.
+
+With a `KeyStore.Builder`, pass both aliases or use `null` for the shared alias when all encrypted attributes are tenant-specific.
+
+[source,java]
+----
+var provider = EncryptionKeyProvider.fromKeyStore(builder, "hibernate", "hibernate-{tenant}");
+var tenantOnlyProvider = EncryptionKeyProvider.fromKeyStore(builder, null, "hibernate-{tenant}");
+----
+
+Alternatively, a custom provider may override `EncryptionKeyProvider.forTenant(Object tenantIdentifier)` to return a provider for the given tenant.
+Hibernate calls this method when the session first needs a tenant key, and includes the tenant identifier in key derivation even if the provider selects a different master key for each tenant.
+
+Shared entities use the provider's `getKey()` directly.
+A root session may query shared data and unencrypted attributes, but cannot use a tenant-specific key.
+
+For an entity with a tenant discriminator and encrypted attributes, a bulk insert must supply the session's tenant identifier as a literal or parameter for the `@TenantId` attribute.
+Use ordinary entity inserts when the tenant discriminator is part of the primary key.
+Hibernate rejects bulk reassignment of the tenant and `on conflict do update` for these entities.
+
+Use stable, distinct string representations of tenant identifiers.
+Moving shared data to a tenant, changing a tenant identifier, or changing the corresponding master key requires re-encrypting the affected values and recomputing their blind indexes.
 
 [[mapping-column-encrypted-blind-index]]
 ===== Blind indexes
@@ -2067,7 +2220,7 @@ An attribute annotated `@Encrypted(indexColumn = "...")` may be compared for equ
 String email;
 ----
 
-The named column holds the _blind index_ of the attribute, the HMAC-SHA256 of the value, keyed by a key derived for the column holding the ciphertext.
+The named column holds the _blind index_ of the attribute, the HMAC-SHA256 of the value, keyed by the blind index key of its <<mapping-column-encrypted-context,encryption context>>.
 Hibernate writes the blind index wherever it writes the attribute, including in HQL `insert` and `update` statements, and audit and history tables hold a copy of it.
 
 A predicate comparing the attribute with a value using `=`, `<>`, `in`, or `is distinct from` compares the blind index with the HMAC of the value instead, and so may use a database index.
@@ -2077,8 +2230,7 @@ Other comparisons, including `like`, ordering, and comparisons of grouped values
 Comparison is exact: two strings are equal only if their bytes are equal, whatever the collation of the database.
 
 The HMAC is computed from the UTF-8 bytes of a string, or on SQL Server, from the UTF-16LE bytes of an `NVARCHAR`.
-The key is the HMAC-SHA256 of the UTF-8 string `org.hibernate.encryption.index:__table__:__column__`, keyed by the configured key, where _table_ and _column_ are the unquoted names of the table and of the column holding the ciphertext, as mapped, in lowercase.
-Renaming either, other than by changing only its case, changes the key, and so requires the blind index to be computed again, for example by executing `update Entity set attribute = attribute`, which also computes the blind index of existing data when a blind index is added to an attribute.
+When adding a blind index to an existing encrypted attribute, execute `update Entity set attribute = attribute` to populate the index for existing rows.
 
 [IMPORTANT]
 ====
@@ -2090,7 +2242,7 @@ Native SQL which writes the column does not maintain its blind index.
 [IMPORTANT]
 ====
 This feature encrypts database column storage. Entity state, caches, query parameters, and application logs may still contain plaintext.
-Use an encrypted JDBC connection: the database receives both the plaintext and the key.
+Use an encrypted JDBC connection since the database receives both the plaintext and derived key material.
 Native SQL bypasses the transformations.
 Adding `@Encrypted` to an existing column or changing the configured key requires an explicit data migration; Hibernate does not rotate keys or convert existing plaintext automatically.
 ====

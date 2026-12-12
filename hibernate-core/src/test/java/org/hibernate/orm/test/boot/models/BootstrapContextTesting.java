@@ -23,6 +23,7 @@ import org.hibernate.query.sqm.function.SqmFunctionDescriptor;
 import org.hibernate.query.sqm.function.SqmFunctionRegistry;
 import org.hibernate.resource.beans.spi.BeanInstanceProducer;
 import org.hibernate.resource.beans.spi.ManagedBeanRegistry;
+import org.hibernate.sql.ast.internal.encryption.EncryptionKeys;
 import org.hibernate.type.BasicType;
 import org.hibernate.type.descriptor.java.JavaType;
 import org.hibernate.type.descriptor.jdbc.JdbcType;
@@ -34,7 +35,9 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 
 import static org.hibernate.boot.internal.BootstrapContextImpl.createModelBuildingContext;
 
@@ -51,6 +54,7 @@ public class BootstrapContextTesting implements BootstrapContext {
 	private final MetadataBuildingOptions metadataBuildingOptions;
 
 	private final TypeConfiguration typeConfiguration;
+	private final Set<EncryptionKeys.Request> encryptionKeyRequests = new HashSet<>();
 	private final SqmFunctionRegistry sqmFunctionRegistry;
 	private final MutableJpaCompliance jpaCompliance;
 
@@ -114,6 +118,11 @@ public class BootstrapContextTesting implements BootstrapContext {
 	@Override
 	public MutableJpaCompliance getJpaCompliance() {
 		return jpaCompliance;
+	}
+
+	@Override
+	public Set<EncryptionKeys.Request> getEncryptionKeyRequests() {
+		return encryptionKeyRequests;
 	}
 
 	@Override

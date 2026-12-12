@@ -7,6 +7,7 @@ import org.hibernate.annotations.Encrypted;
 import org.hibernate.binder.AttributeBinder;
 import org.hibernate.boot.model.naming.Identifier;
 import org.hibernate.boot.model.naming.ImplicitIndexNameSource;
+import org.hibernate.boot.model.relational.ExportableProducer;
 import org.hibernate.boot.spi.MetadataBuildingContext;
 import org.hibernate.engine.jdbc.Size;
 import org.hibernate.mapping.BasicValue;
@@ -61,7 +62,8 @@ public class EncryptedBinder implements AttributeBinder<Encrypted> {
 		if ( javaType != String.class && javaType != byte[].class ) {
 			throw invalid( role, "requires String or byte[]" );
 		}
-		final var dialect = context.getMetadataCollector().getDatabase().getDialect();
+		final var database = context.getMetadataCollector().getDatabase();
+		final var dialect = database.getDialect();
 		final var support = dialect.getEncryptionSupport();
 		if ( support == null ) {
 			throw invalid( role, "is not supported by " + dialect );
@@ -70,7 +72,6 @@ public class EncryptedBinder implements AttributeBinder<Encrypted> {
 		if ( indexed && support.indexPattern( binary ) == null ) {
 			throw invalid( role, "cannot have an index column on " + dialect );
 		}
-		final var key = context.getBootstrapContext().getEncryptionKey();
 		// The JDBC type describes the plaintext, the column the ciphertext
 		final int columnTypeCode = support.getColumnTypeCode();
 		column.setSqlTypeCode( columnTypeCode );
@@ -82,8 +83,27 @@ public class EncryptedBinder implements AttributeBinder<Encrypted> {
 		final String indexColumn = indexed
 				? bindIndexColumn( role, indexColumnName, value, column, table, property, context ).getQuotedName( dialect )
 				: null;
-		column.setValueTransformer( new EncryptionTransformer( support, key, binary, types,
-				table.getName(), column.getName(), indexColumn ) );
+		final var encryptionContext = annotation.context().isEmpty()
+				? escape( table.getNameIdentifier().getCanonicalName() ) + '.' + escape( column.getCanonicalName() )
+				: annotation.context();
+		final var requests = context.getBootstrapContext().getEncryptionKeyRequests();
+		if ( requests.isEmpty() && support instanceof ExportableProducer producer ) {
+			producer.registerExportables( database );
+		}
+		column.setValueTransformer( new EncryptionTransformer(
+				support,
+				requests,
+				entity.getEntityName(),
+				binary,
+				types,
+				encryptionContext,
+				indexColumn
+		) );
+	}
+
+	// Distinguish the column "b.c" of table "a" from the column "c" of table "a.b".
+	private static String escape(String name) {
+		return name.replace( "\\", "\\\\" ).replace( ".", "\\." );
 	}
 
 	/// Adds the column holding the blind index of an attribute, along with a

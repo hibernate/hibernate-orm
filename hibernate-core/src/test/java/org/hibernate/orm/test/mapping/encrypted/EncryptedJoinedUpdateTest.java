@@ -7,6 +7,8 @@ import jakarta.persistence.Table;
 
 import org.hibernate.annotations.Encrypted;
 import org.hibernate.cfg.AvailableSettings;
+import org.hibernate.dialect.CockroachDialect;
+import org.hibernate.dialect.H2Dialect;
 import org.hibernate.dialect.MariaDBDialect;
 import org.hibernate.dialect.MySQLDialect;
 import org.hibernate.dialect.OracleDialect;
@@ -32,6 +34,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 /// update of an inline view or a merge, encrypts the assigned value and
 /// maintains the blind index.
 @RequiresDialectFeature(feature = DialectFeatureChecks.SupportsEncryption.class)
+@RequiresDialect(CockroachDialect.class)
+@RequiresDialect(H2Dialect.class)
 @RequiresDialect(OracleDialect.class)
 @RequiresDialect(PostgreSQLDialect.class)
 @RequiresDialect(value = MySQLDialect.class, matchSubTypes = false)

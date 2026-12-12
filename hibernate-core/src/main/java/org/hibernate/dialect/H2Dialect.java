@@ -1,5 +1,7 @@
 package org.hibernate.dialect;
 
+import org.hibernate.dialect.encryption.internal.H2EncryptionSupport;
+import org.hibernate.dialect.encryption.spi.EncryptionSupport;
 import org.hibernate.dialect.function.spi.ExpressionCoercionSupport;
 import org.hibernate.dialect.sql.ast.spi.ArithmeticSupport;
 import org.hibernate.dialect.temporaltype.spi.TemporalValueSemantics;
@@ -358,6 +360,12 @@ public class H2Dialect extends Dialect implements CurrentTemporalSupport, Tempor
 		jdbcTypeRegistry.addDescriptor( EnumJdbcType.INSTANCE );
 		jdbcTypeRegistry.addDescriptor( OrdinalEnumJdbcType.INSTANCE );
 		jdbcTypeRegistry.addDescriptor( PostgreSQLJdbcTypes.enumType() );
+	}
+
+	@Override
+	@SPI({ IMPLEMENT, SUPPLY })
+	public EncryptionSupport getEncryptionSupport() {
+		return H2EncryptionSupport.INSTANCE;
 	}
 
 	@Override

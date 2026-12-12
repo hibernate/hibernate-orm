@@ -15,30 +15,35 @@ import static java.lang.annotation.RetentionPolicy.RUNTIME;
  * {@link String} or {@code byte[]} must be encrypted using database
  * functions implementing AES-256 with:
  * <ul>
- * <li>on MySQL, MariaDB, Oracle, or SQL Server, a random IV, and
- *     authentication by HMAC-SHA256, or
+ * <li>on CockroachDB, H2, MySQL, MariaDB, Oracle, or SQL Server, a random IV, and
+ *     an HMAC-SHA256 tag authenticating the format version, key version,
+ *     and ciphertext, or
  * <li>on PostgreSQL, OpenPGP symmetric encryption ({@code pgcrypto}).
  * </ul>
  * <p>
  * Encryption protects confidentiality and detects tampering.
  * <p>
- * A randomly generated 256-bit key must be supplied by the application
+ * A randomly generated 256-bit master key must be supplied by the application
  * program via:
  * <ul>
- * <li>a Base64-encoded string specified in configuration settings via
+ * <li>a Base64-encoded string specified via
  *     {@value org.hibernate.cfg.EncryptionSettings#ENCRYPTION_KEY},
- *     or
+ * <li>a {@linkplain org.hibernate.cfg.EncryptionSettings#ENCRYPTION_KEY_STORE
+ *     Java key store}, or
  * <li>a custom
  *     {@linkplain org.hibernate.encryption.spi.EncryptionKeyProvider
  *     encryption key provider service}.
  * </ul>
  * The key should be stored in a {@link java.security.KeyStore} or
  * external secret manager, and should never be kept in Java code
- * nor in {@code peristence.xml}.
+ * nor in {@code persistence.xml}.
  * <p>
- * The HMAC key is the HMAC-SHA256 hash of the ASCII string
- * {@code org.hibernate.encryption.mac}, keyed by the configured
- * secret key.
+ * Hibernate derives separate keys for encryption, authentication, and
+ * blind indexing for each {@linkplain #context encryption context}.
+ * With a separate database or schema per tenant, Hibernate derives
+ * distinct keys for each tenant. With discriminator-based multitenancy,
+ * it does so for entities with a {@link TenantId} attribute.
+ * Hibernate passes only derived key material to the database.
  * <p>
  * The database column mapped by the persistent attribute contains
  * binary ciphertext, but the attribute itself holds decrypted
@@ -49,23 +54,28 @@ import static java.lang.annotation.RetentionPolicy.RUNTIME;
  * Furthermore:
  * <ul>
  * <li>A PostgreSQL server must have {@code pgcrypto} installed.
- * <li>MySQL JDBC connections must use
+ * <li>On CockroachDB, the license must permit use of {@code encrypt()}
+ *     and {@code decrypt()}.
+ * <li>On H2, Hibernate schema generation registers three Java aliases
+ *     for encryption, decryption, and blind indexing when the mapping
+ *     contains an encrypted attribute. Creating aliases requires admin
+ *     rights. H2 must be able to load Hibernate Core.
+ * <li>MySQL 8.0.14 or newer is required. JDBC connections must use
  *     {@code block_encryption_mode='aes-256-cbc'}.
  * <li>On Oracle, permission to execute {@code SYS.DBMS_CRYPTO} is
  *     required.
  * </ul>
  * <p>
  * Reading a modified ciphertext, or a ciphertext encrypted with a
- * different key, fails with an error. But ciphertext is not bound
- * to its row or column, so copying a ciphertext from one encrypted
- * column or row to another is not detected.
+ * different key or context, fails with an error. Copying ciphertext
+ * between rows or columns sharing a key and context is not detected.
  * <p>
  * Some databases limit the length of an encrypted column.
  * <ul>
  * <li>On Oracle, ciphertext is stored as {@code RAW(2000)}, or
  *     {@code RAW(32767)} when {@code MAX_STRING_SIZE=EXTENDED},
  *     allowing a maximum UTF-8 plaintext length of 1935 or 32703
- *     bytes respectively, after accounting for the key version,
+ *     bytes respectively, after accounting for both version bytes,
  *     random prefix, MAC, and padding.
  * <li>On SQL Server, ciphertext is stored as {@code varbinary(8000)},
  *     allowing a maximum plaintext length of 7911 bytes, where a
@@ -87,9 +97,25 @@ import static java.lang.annotation.RetentionPolicy.RUNTIME;
 @Retention(RUNTIME)
 public @interface Encrypted {
 	/**
+	 * A stable name used to derive keys for this attribute. By default,
+	 * the context is the physical table name and column name separated
+	 * by a period, for example, {@code customer.email}. Unquoted names
+	 * are lowercased. A period or backslash within a name is escaped
+	 * with a backslash. The catalog and schema are omitted.
+	 * <p>
+	 * An explicit context is used verbatim. When renaming a table or
+	 * column, specify the previous context to keep existing ciphertext
+	 * and blind indexes readable.
+	 * <p>
+	 * Attributes sharing a context and master key accept each other's
+	 * ciphertext and reveal equal values via their blind indexes.
+	 */
+	String context() default "";
+
+	/**
 	 * A column holding the <em>blind index</em> of the attribute, an
-	 * HMAC-SHA256 hash of the value with a key derived for the column
-	 * holding the ciphertext. The blind index is used in {@code =},
+	 * HMAC-SHA256 hash of the value with a key derived for the
+	 * {@link #context}. The blind index is used in {@code =},
 	 * {@code <>}, {@code in}, and {@code is distinct from} comparisons
 	 * without the need to decrypt the ciphertext.
 	 * <p>

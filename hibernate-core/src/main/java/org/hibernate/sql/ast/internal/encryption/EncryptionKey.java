@@ -3,7 +3,6 @@ package org.hibernate.sql.ast.internal.encryption;
 import java.security.GeneralSecurityException;
 import java.util.Arrays;
 import java.util.Base64;
-import java.util.Locale;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
@@ -12,28 +11,22 @@ import org.hibernate.MappingException;
 import org.hibernate.dialect.encryption.spi.EncryptionSupport.KeyMaterial;
 import org.hibernate.encryption.spi.EncryptionKeyProvider;
 
-import static java.nio.charset.StandardCharsets.US_ASCII;
 import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.hibernate.dialect.encryption.spi.EncryptionSupport.FORMAT_VERSION;
 
-/// The encryption key, supplied by the [EncryptionKeyProvider] once at boot, along
-/// with the [key material][KeyMaterial] derived from it.
+/// The master key supplied by the [EncryptionKeyProvider] or a key derived for one tenant.
+/// Only the [key material][KeyMaterial] derived from it is bound to JDBC parameters.
 public final class EncryptionKey {
-	private static final String MAC_KEY_INFO = "org.hibernate.encryption.mac";
+	private static final String TENANT_KEY_INFO = "org.hibernate.encryption.tenant:";
+	private static final String ENCRYPTION_KEY_INFO = "org.hibernate.encryption.enc.v" + FORMAT_VERSION + ":";
+	private static final String MAC_KEY_INFO = "org.hibernate.encryption.mac.v" + FORMAT_VERSION + ":";
 	private static final String INDEX_KEY_INFO = "org.hibernate.encryption.index:";
 	private static final int HMAC_BLOCK_SIZE = 64;
 
-	private final String text;
-	private final byte[] bytes;
-	private final byte[] macKey;
-	private final byte[] macInnerKey;
-	private final byte[] macOuterKey;
+	private final SecretKeySpec masterKey;
 
-	private EncryptionKey(String text, byte[] bytes) {
-		this.text = text;
-		this.bytes = bytes;
-		this.macKey = hmacSha256( bytes, MAC_KEY_INFO.getBytes( US_ASCII ) );
-		this.macInnerKey = pad( macKey, (byte) 0x36 );
-		this.macOuterKey = pad( macKey, (byte) 0x5c );
+	private EncryptionKey(byte[] masterKey) {
+		this.masterKey = new SecretKeySpec( masterKey, "HmacSHA256" );
 	}
 
 	/// The key supplied by the given provider
@@ -44,47 +37,33 @@ public final class EncryptionKey {
 			throw new MappingException( "@Encrypted requires a 32-byte key, but " + provider.getClass().getName()
 					+ " supplied " + ( key == null ? "no key" : "a " + key.length + "-byte key" ) );
 		}
-		final byte[] bytes = key.clone();
-		return new EncryptionKey( Base64.getEncoder().encodeToString( bytes ), bytes );
+		return new EncryptionKey( key );
 	}
 
-	/// The Base64 text of the key
-	String text() {
-		return text;
+	EncryptionKey forTenant(String tenantIdentifier) {
+		return new EncryptionKey( derive( TENANT_KEY_INFO, tenantIdentifier ) );
 	}
 
-	/// The given binary key material
-	byte[] bytes(KeyMaterial material) {
+	/// The key material to bind as binary data or Base64 text.
+	Object material(KeyMaterial material, String context) {
+		final var key = switch ( material ) {
+			case KEY, BASE64_KEY -> derive( ENCRYPTION_KEY_INFO, context );
+			case MAC_KEY, MAC_INNER_KEY, MAC_OUTER_KEY -> derive( MAC_KEY_INFO, context );
+			case INDEX_KEY, INDEX_INNER_KEY, INDEX_OUTER_KEY -> derive( INDEX_KEY_INFO, context );
+		};
 		return switch ( material ) {
-			case KEY -> bytes;
-			case MAC_KEY -> macKey;
-			case MAC_INNER_KEY -> macInnerKey;
-			case MAC_OUTER_KEY -> macOuterKey;
-			case BASE64_KEY -> throw new IllegalArgumentException( "The Base64 key is text" );
-			case INDEX_KEY, INDEX_INNER_KEY, INDEX_OUTER_KEY ->
-					throw new IllegalArgumentException( "The index key depends on the column" );
+			case BASE64_KEY -> Base64.getEncoder().encodeToString( key );
+			case MAC_INNER_KEY, INDEX_INNER_KEY -> pad( key, (byte) 0x36 );
+			case MAC_OUTER_KEY, INDEX_OUTER_KEY -> pad( key, (byte) 0x5c );
+			default -> key;
 		};
 	}
 
-	/// The given key material of the blind index of the given column. The
-	/// names are lowercased, so that the key does not change when the mapping
-	/// changes only the case of a name.
-	byte[] indexBytes(KeyMaterial material, String table, String column) {
-		final String info = INDEX_KEY_INFO + table.toLowerCase( Locale.ROOT ) + ':' + column.toLowerCase( Locale.ROOT );
-		final byte[] indexKey = hmacSha256( bytes, info.getBytes( UTF_8 ) );
-		return switch ( material ) {
-			case INDEX_KEY -> indexKey;
-			case INDEX_INNER_KEY -> pad( indexKey, (byte) 0x36 );
-			case INDEX_OUTER_KEY -> pad( indexKey, (byte) 0x5c );
-			default -> throw new IllegalArgumentException( material + " is not index key material" );
-		};
-	}
-
-	private static byte[] hmacSha256(byte[] key, byte[] message) {
+	private byte[] derive(String purpose, String context) {
 		try {
 			final var mac = Mac.getInstance( "HmacSHA256" );
-			mac.init( new SecretKeySpec( key, "HmacSHA256" ) );
-			return mac.doFinal( message );
+			mac.init( masterKey );
+			return mac.doFinal( (purpose + context).getBytes( UTF_8 ) );
 		}
 		catch (GeneralSecurityException e) {
 			// Every Java platform supports HmacSHA256.

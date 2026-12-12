@@ -7,8 +7,10 @@ import org.hibernate.cfg.AvailableSettings;
 import org.hibernate.dialect.MySQLDialect;
 import org.hibernate.encryption.spi.EncryptionKeyProvider;
 import org.hibernate.engine.jdbc.connections.internal.DriverManagerConnectionProvider;
+import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.RequiresDialect;
+import org.hibernate.testing.orm.junit.RequiresDialectFeature;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -16,6 +18,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /// MySQL encrypts using the `block_encryption_mode` of the connection, which
 /// is checked when a `SessionFactory` with encrypted attributes is created.
+@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsEncryption.class)
 @RequiresDialect(value = MySQLDialect.class, matchSubTypes = false)
 class EncryptedBlockEncryptionModeTest {
 	@Test

@@ -62,9 +62,10 @@ class OracleEncryptedAttributeTest {
 			} ) );
 			// Independently verify the algorithm, all 32 key bytes, UTF-8 conversion,
 			// padding, the random prefix, and the MAC with the JDK's implementation.
-			assertThat( EncryptionTestSupport.decryptAuthenticated( ciphertext[0] ) )
+			assertThat( EncryptionTestSupport.decryptAuthenticated( "encrypted_secret.secret_text", ciphertext[0] ) )
 					.isEqualTo( text.getBytes( StandardCharsets.UTF_8 ) );
-			assertThat( EncryptionTestSupport.decryptAuthenticated( ciphertext[1] ) ).isEqualTo( data );
+			assertThat( EncryptionTestSupport.decryptAuthenticated( "Secret.données", ciphertext[1] ) )
+					.isEqualTo( data );
 		}
 	}
 
@@ -72,9 +73,9 @@ class OracleEncryptedAttributeTest {
 	void maximumRawValue(SessionFactoryScope scope) {
 		final int capacity = scope.getSessionFactory().getJdbcServices().getDialect()
 				.getTypeSizingProfile().maxVarbinaryLength();
-		// allowing for the version of the key, the random prefix, the MAC, and
+		// allowing for the two header bytes, the random prefix, the MAC, and
 		// at least one byte of padding
-		final int maximumPlaintext = ( capacity - 1 ) / 16 * 16 - 49;
+		final int maximumPlaintext = ( capacity - 2 ) / 16 * 16 - 49;
 		final byte[] data = new byte[maximumPlaintext];
 		Arrays.fill( data, (byte) 0xff );
 		// Exercise the byte limit with multibyte text too.

@@ -49,6 +49,7 @@ import org.hibernate.sql.ast.spi.query.expression.SqlTupleContainer;
 import org.hibernate.sql.ast.spi.query.expression.Summarization;
 import org.hibernate.sql.ast.spi.query.from.FromClause;
 import org.hibernate.sql.ast.spi.query.from.NamedTableReference;
+import org.hibernate.sql.ast.spi.query.from.QueryPartTableReference;
 import org.hibernate.sql.ast.spi.query.from.TableGroup;
 import org.hibernate.sql.ast.spi.query.from.UnionTableGroup;
 import org.hibernate.sql.ast.spi.query.insert.InsertSelectStatement;
@@ -113,6 +114,30 @@ public class OracleSqlAstTranslator<T extends JdbcOperation> extends SqlAstTrans
 		if ( getCurrentClause() != Clause.INSERT ) {
 			renderTableReferenceIdentificationVariable( tableReference );
 		}
+	}
+
+	// Oracle caches scalar subqueries for equal inputs. Give transformations
+	// which require a fresh result for each row a reference to the outer row.
+	@Override
+	protected ColumnReference getUpdateTargetRowIdentifier() {
+		final var target = getCurrentDmlStatement().getTargetTable();
+		final var alias = target.getIdentificationVariable();
+		final var type = getSessionFactory().getTypeConfiguration().getBasicTypeRegistry()
+				.resolve( Object.class, getDialect().getRowIdSupport().sqlTypeCode() );
+		return new ColumnReference( alias == null ? target.getTableExpression() : alias, "rowid", false, null, type );
+	}
+
+	@Override
+	protected ColumnReference getInsertSourceRowIdentifier() {
+		return new ColumnReference( "src_", "rn_", false, null, getIntegerType() );
+	}
+
+	@Override
+	protected void renderTransformedInsertTable(QueryPartTableReference source) {
+		// Number the result rows after DISTINCT, grouping, and set operations.
+		appendSql( "(select src_.*,rownum rn_ from " );
+		super.renderTransformedInsertTable( source );
+		appendSql( ") src_" );
 	}
 
 	@Override

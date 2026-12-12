@@ -2,9 +2,7 @@ package org.hibernate.sql.ast.internal.encryption;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.function.IntFunction;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
+import java.util.Set;
 
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
@@ -22,44 +20,39 @@ import org.hibernate.type.spi.TypeConfiguration;
 /// Encrypts the values of an [@Encrypted][org.hibernate.annotations.Encrypted]
 /// column using the native encryption functions of the database.
 ///
-/// The stored value begins with the version of the key, which is always 1, and
-/// a value with any other version is rejected.
+/// Reject stored values with an unknown format or key version.
 public final class EncryptionTransformer implements ColumnValueTransformer {
 	private static final int KEY_VERSION = 1;
-	private static final Pattern PARAMETER = Pattern.compile( "\\?(\\d+)" );
 
 	private final PatternRenderer encrypt;
+	private final @Nullable PatternRenderer bulkEncrypt;
 	private final PatternRenderer decrypt;
 	private final List<KeyValue> keyMaterial;
 	private final @Nullable BlindIndex index;
 
 	/// @param binary whether the plaintext is binary, rather than character, data
-	/// @param table the unquoted name of the table holding the ciphertext
-	/// @param column the unquoted name of the column holding the ciphertext
+	/// @param context the encryption context of the attribute
 	/// @param indexColumn the name of the column holding the blind index, if any
 	public EncryptionTransformer(
 			@Nonnull EncryptionSupport support,
-			@Nonnull EncryptionKey key,
+			Set<EncryptionKeys.Request> requests,
+			@Nonnull String entityName,
 			boolean binary,
 			@Nonnull TypeConfiguration types,
-			@Nonnull String table,
-			@Nonnull String column,
-			@Nullable String indexColumn) {
+			@Nonnull String context,
+			@Nullable String indexColumn
+	) {
 		this.encrypt = new PatternRenderer( support.encryptPattern( binary, KEY_VERSION ) );
-		// case when ?1 is null then null when version(?1)=1 then decrypt(unversioned(?1)) else failure(?1) end
-		final String unversioned = support.unversionedPattern();
-		this.decrypt = new PatternRenderer( "case when ?1 is null then null when " + support.versionPattern()
-				+ "=" + KEY_VERSION + " then "
-				+ substitute( support.decryptPattern( binary ), n -> n == 1 ? unversioned : "?" + n )
-				+ " else " + support.failurePattern( binary ) + " end" );
+		final var bulkPattern = support.bulkEncryptPattern( binary, KEY_VERSION );
+		this.bulkEncrypt = bulkPattern == null ? null : new PatternRenderer( bulkPattern );
+		this.decrypt = new PatternRenderer( support.decryptPattern( binary, KEY_VERSION ) );
 		final var registry = types.getBasicTypeRegistry();
 		final JdbcMapping textType = registry.resolve( StandardBasicTypes.STRING );
 		final JdbcMapping binaryType = registry.resolve( StandardBasicTypes.BINARY );
 		final List<KeyValue> keyMaterial = new ArrayList<>();
 		for ( var material : support.getKeyMaterial() ) {
-			keyMaterial.add( material == KeyMaterial.BASE64_KEY
-					? new KeyValue( textType, key.text(), null )
-					: new KeyValue( binaryType, null, key.bytes( material ) ) );
+			final var type = material == KeyMaterial.BASE64_KEY ? textType : binaryType;
+			keyMaterial.add( keyValue( type, requests, entityName, context, material ) );
 		}
 		this.keyMaterial = List.copyOf( keyMaterial );
 		if ( indexColumn == null ) {
@@ -72,27 +65,27 @@ public final class EncryptionTransformer implements ColumnValueTransformer {
 			}
 			final List<KeyValue> indexKeyMaterial = new ArrayList<>();
 			for ( var material : support.getIndexKeyMaterial() ) {
-				indexKeyMaterial.add( new KeyValue( binaryType, null, key.indexBytes( material, table, column ) ) );
+				indexKeyMaterial.add( keyValue( binaryType, requests, entityName, context, material ) );
 			}
 			this.index = new BlindIndex( indexColumn, binaryType,
 					new PatternRenderer( indexPattern ), List.copyOf( indexKeyMaterial ) );
 		}
 	}
 
-	/// The given pattern, with each parameter `?n` replaced by the given text
-	private static @Nonnull String substitute(@Nonnull String pattern, @Nonnull IntFunction<String> argument) {
-		return PARAMETER.matcher( pattern )
-				.replaceAll( match -> Matcher.quoteReplacement( argument.apply( Integer.parseInt( match.group( 1 ) ) ) ) );
-	}
-
 	@Override
 	public Expression read(ColumnReference column) {
-		return new EncryptedExpression( column, decrypt, keyMaterial, column.getExpressionType() );
+		return new EncryptedExpression( column, decrypt, keyMaterial, column.getExpressionType(), null );
 	}
 
 	@Override
 	public Expression write(Expression value) {
-		return new EncryptedExpression( value, encrypt, keyMaterial, value.getExpressionType() );
+		return new EncryptedExpression( value, encrypt, keyMaterial, value.getExpressionType(), null );
+	}
+
+	@Override
+	public Expression write(Expression value, ColumnReference rowIdentifier) {
+		return bulkEncrypt == null ? write( value )
+				: new EncryptedExpression( value, bulkEncrypt, keyMaterial, value.getExpressionType(), rowIdentifier );
 	}
 
 	@Override
@@ -100,15 +93,27 @@ public final class EncryptionTransformer implements ColumnValueTransformer {
 		return index;
 	}
 
+	private static KeyValue keyValue(
+			JdbcMapping type,
+			Set<EncryptionKeys.Request> requests,
+			String entityName,
+			String context,
+			KeyMaterial material
+	) {
+		final var request = new EncryptionKeys.Request( entityName, context, material );
+		requests.add( request );
+		return new KeyValue( type, request );
+	}
+
 	/// The value of key material, bound to a new parameter for each occurrence
 	/// in a statement
-	record KeyValue(JdbcMapping type, @Nullable String text, @Nullable byte[] bytes) {
+	record KeyValue(JdbcMapping type, EncryptionKeys.Request request) {
 		EncryptionKeyParameter parameter() {
-			return new EncryptionKeyParameter( type, text, bytes );
+			return new EncryptionKeyParameter( type, request );
 		}
 	}
 
-	/// An HMAC-SHA256 of the value, keyed by a key derived for the column
+	/// An HMAC-SHA256 of the value, keyed by a key derived for the encryption context
 	private record BlindIndex(String columnName, JdbcMapping jdbcMapping, PatternRenderer pattern, List<KeyValue> keyMaterial)
 			implements Index {
 		@Override
@@ -123,7 +128,7 @@ public final class EncryptionTransformer implements ColumnValueTransformer {
 
 		@Override
 		public Expression of(Expression value) {
-			return new EncryptedExpression( value, pattern, keyMaterial, jdbcMapping );
+			return new EncryptedExpression( value, pattern, keyMaterial, jdbcMapping, null );
 		}
 	}
 }

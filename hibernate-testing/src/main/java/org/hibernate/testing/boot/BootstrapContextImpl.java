@@ -20,6 +20,7 @@ import org.hibernate.query.sqm.function.SqmFunctionDescriptor;
 import org.hibernate.query.sqm.function.SqmFunctionRegistry;
 import org.hibernate.resource.beans.spi.BeanInstanceProducer;
 import org.hibernate.resource.beans.spi.ManagedBeanRegistry;
+import org.hibernate.sql.ast.internal.encryption.EncryptionKeys;
 import org.hibernate.type.BasicType;
 import org.hibernate.type.descriptor.java.JavaType;
 import org.hibernate.type.descriptor.jdbc.JdbcType;
@@ -27,6 +28,7 @@ import org.hibernate.type.spi.TypeConfiguration;
 
 import java.util.Collection;
 import java.util.Map;
+import java.util.Set;
 
 
 /**
@@ -57,6 +59,11 @@ public class BootstrapContextImpl implements BootstrapContext, AutoCloseable {
 	@Override
 	public TypeConfiguration getTypeConfiguration() {
 		return delegate.getTypeConfiguration();
+	}
+
+	@Override
+	public Set<EncryptionKeys.Request> getEncryptionKeyRequests() {
+		return delegate.getEncryptionKeyRequests();
 	}
 
 	@Override

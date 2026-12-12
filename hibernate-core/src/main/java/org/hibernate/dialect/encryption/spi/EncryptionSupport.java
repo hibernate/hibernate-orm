@@ -17,37 +17,34 @@ import static org.hibernate.type.SqlTypes.LONG32VARBINARY;
  * {@code ?3}, and so on are the {@linkplain #getKeyMaterial() key material}.
  * A pattern may refer to each of them more than once.
  * <p>
- * The stored value is the version of the key, a single byte, followed by the
- * ciphertext produced using the key with that version.
+ * The stored value begins with two bytes, the format version followed by the
+ * key version. The ciphertext and any authentication tag follow this header.
  */
 @Incubating(since = "8.1")
 @SPI({ SPI.Role.USE, SPI.Role.IMPLEMENT, SPI.Role.SUPPLY })
 public interface EncryptionSupport {
 
+	/** The first byte of the stored value, also used to derive encryption and MAC keys. */
+	int FORMAT_VERSION = 1;
+
 	/**
-	 * Material derived from the configured key, each bound to a parameter of a pattern.
+	 * Material derived from the configured master key and bound to a parameter of a pattern.
+	 * Each key is the HMAC-SHA256 of the UTF-8 bytes of its label followed by the
+	 * {@linkplain org.hibernate.annotations.Encrypted#context encryption context},
+	 * keyed by the master key.
 	 */
 	enum KeyMaterial {
-		/** The configured key, as Base64 text. */
+		/** The derived encryption key {@link #KEY} as Base64 text. */
 		BASE64_KEY,
-		/** The 32 bytes of the configured key. */
+		/** The 32-byte encryption key with label {@code org.hibernate.encryption.enc.v1:}. */
 		KEY,
-		/**
-		 * A 32-byte HMAC-SHA256 key: the HMAC-SHA256 of the ASCII bytes of
-		 * {@code org.hibernate.encryption.mac}, keyed by the configured key.
-		 */
+		/** The 32-byte authentication key with label {@code org.hibernate.encryption.mac.v1:}. */
 		MAC_KEY,
 		/** The {@link #MAC_KEY} padded to 64 bytes and XORed with {@code 0x36}, the inner pad of HMAC. */
 		MAC_INNER_KEY,
 		/** The {@link #MAC_KEY} padded to 64 bytes and XORed with {@code 0x5c}, the outer pad of HMAC. */
 		MAC_OUTER_KEY,
-		/**
-		 * A 32-byte HMAC-SHA256 key for the blind index of a column: the HMAC-SHA256
-		 * of the UTF-8 bytes of {@code org.hibernate.encryption.index:}<em>table</em>{@code :}<em>column</em>,
-		 * keyed by the configured key, where <em>table</em> and <em>column</em> are the
-		 * unquoted names of the table and of the column holding the ciphertext, in
-		 * lowercase.
-		 */
+		/** The 32-byte blind index key with label {@code org.hibernate.encryption.index:}. */
 		INDEX_KEY,
 		/** The {@link #INDEX_KEY} padded to 64 bytes and XORed with {@code 0x36}, the inner pad of HMAC. */
 		INDEX_INNER_KEY,
@@ -73,41 +70,27 @@ public interface EncryptionSupport {
 
 	/**
 	 * The pattern encrypting the value {@code ?1} using the key with the given
-	 * version, between 1 and 255, the stored value being the version, as a
-	 * single byte, followed by the ciphertext, or null for a null value.
+	 * version, between 1 and 255, and producing the complete stored value,
+	 * including the header, or null for a null value.
 	 */
 	@Nonnull
-	String encryptPattern(boolean binary, int version);
+	String encryptPattern(boolean binary, int keyVersion);
 
 	/**
-	 * The pattern decrypting the ciphertext {@code ?1}, a stored value without
-	 * its {@linkplain #unversionedPattern version}, or raising an error if
-	 * the ciphertext is not authentic.
+	 * An optional encryption pattern for bulk writes. The argument after the
+	 * key material is a column identifying the outer row. Use it to correlate
+	 * a scalar subquery when equal values require separate encryption.
 	 */
-	String decryptPattern(boolean binary);
+	default @Nullable String bulkEncryptPattern(boolean binary, int keyVersion) {
+		return null;
+	}
 
 	/**
-	 * The pattern evaluating to the version of the stored value {@code ?1},
-	 * its first byte, as an integer.
+	 * The pattern decrypting the entire stored value {@code ?1}, returning null
+	 * for null input and raising an error for an unknown format or key version
+	 * or an invalid authentication tag.
 	 */
-	@Nonnull
-	String versionPattern();
-
-	/**
-	 * The pattern evaluating to the ciphertext of the stored value {@code ?1},
-	 * all but its first byte.
-	 */
-	@Nonnull
-	String unversionedPattern();
-
-	/**
-	 * A pattern raising an error, used for a stored value {@code ?1} with an
-	 * unknown version. It must depend on the value, so that it is evaluated only
-	 * when it is needed, and must not change the type of a {@code case}
-	 * expression yielding a decrypted value.
-	 */
-	@Nonnull
-	String failurePattern(boolean binary);
+	String decryptPattern(boolean binary, int keyVersion);
 
 	/** The key material bound to the parameters {@code ?2}, {@code ?3}, and so on, in order. */
 	default List<KeyMaterial> getKeyMaterial() {

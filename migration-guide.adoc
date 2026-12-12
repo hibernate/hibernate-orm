@@ -507,3 +507,12 @@ Drop the previous constraints if you do not need them.
 == Changes in Dependencies
 
 This section describes changes to dependencies used by Hibernate ORM.
+
+== Conflicting identifier generator annotations
+
+An identifier field or getter annotated with a generator annotation (an annotation
+meta-annotated with `@IdGeneratorType`, including `@GenericGenerator`) must not also
+specify a nonempty `@GeneratedValue.generator` name.
+Previously, this name was silently ignored; Hibernate now rejects the mapping.
+Remove the `generator` name and retain a bare `@GeneratedValue`, or remove
+`@GeneratedValue` entirely when using a directly applied generator annotation.

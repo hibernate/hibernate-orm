@@ -5366,6 +5366,54 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		doRenderOrderBy( true, sortSpecifications );
 	}
 
+	/**
+	 * Sort by each column just once, since some databases reject an order by
+	 * clause which repeats a column, and since sorting again by a column never
+	 * changes the order.
+	 */
+	private List<SortSpecification> distinctSortSpecifications(List<SortSpecification> sortSpecifications) {
+		if ( sortSpecifications.size() == 1 && getSqlTuple( sortSpecifications.get( 0 ).getSortExpression() ) == null ) {
+			return sortSpecifications;
+		}
+		final List<SortSpecification> distinct = new ArrayList<>( sortSpecifications.size() );
+		for ( var sortSpecification : sortSpecifications ) {
+			final var sqlTuple = getSqlTuple( sortSpecification.getSortExpression() );
+			if ( sqlTuple == null ) {
+				addUnlessSorted( distinct, sortSpecification );
+			}
+			else {
+				for ( var expression : sqlTuple.getExpressions() ) {
+					addUnlessSorted( distinct, sortSpecification.withSortExpression( expression ) );
+				}
+			}
+		}
+		return distinct;
+	}
+
+	private static void addUnlessSorted(List<SortSpecification> sortSpecifications, SortSpecification added) {
+		for ( var sortSpecification : sortSpecifications ) {
+			if ( sortSpecification.isIgnoreCase() == added.isIgnoreCase()
+					&& isSameSortExpression( sortSpecification.getSortExpression(), added.getSortExpression() ) ) {
+				return;
+			}
+		}
+		sortSpecifications.add( added );
+	}
+
+	private static boolean isSameSortExpression(Expression first, Expression second) {
+		if ( first == second ) {
+			return true;
+		}
+		final var lhs = first instanceof PathInterpretation<?> path ? path.getSqlExpression() : first;
+		final var rhs = second instanceof PathInterpretation<?> path ? path.getSqlExpression() : second;
+		if ( lhs instanceof SqlSelectionExpression left && rhs instanceof SqlSelectionExpression right
+				&& left.getSelection().getValuesArrayPosition() == right.getSelection().getValuesArrayPosition() ) {
+			return true;
+		}
+		final var column = lhs.getColumnReference();
+		return column != null && column.equals( rhs.getColumnReference() );
+	}
+
 	@Internal
 	private void doRenderOrderBy(boolean addWhitespace, List<SortSpecification> sortSpecifications) {
 		if ( sortSpecifications != null && !sortSpecifications.isEmpty() ) {
@@ -5377,7 +5425,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			clauseStack.push( Clause.ORDER );
 			try {
 				String separator = NO_SEPARATOR;
-				for ( var sortSpecification : sortSpecifications ) {
+				for ( var sortSpecification : distinctSortSpecifications( sortSpecifications ) ) {
 					appendSql( separator );
 					visitSortSpecification( sortSpecification );
 					separator = COMMA_SEPARATOR;

@@ -1,9 +1,13 @@
 package org.hibernate.orm.test.mapping.encrypted;
 
+import java.nio.file.Path;
 import java.util.Base64;
 
 import jakarta.annotation.Nonnull;
 
+import org.hibernate.boot.MetadataSources;
+import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
+import org.hibernate.cfg.AvailableSettings;
 import org.hibernate.dialect.MariaDBDialect;
 import org.hibernate.dialect.MySQLDialect;
 import org.hibernate.dialect.OracleDialect;
@@ -21,6 +25,7 @@ import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -63,6 +68,29 @@ class EncryptedKeyProviderTest {
 					EncryptedAttributeTest.Secret.class ).setParameter( "text", TEXT ).getSingleResult();
 			assertThat( secret.data ).isEqualTo( DATA );
 		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void readWithKeyStore(SessionFactoryScope scope, @TempDir Path directory) throws Exception {
+		final var password = "test-store-password".toCharArray();
+		final var file = EncryptionTestSupport.keyStore( directory, password );
+		scope.inTransaction( session -> session.persist( new EncryptedAttributeTest.Secret( 1, TEXT, DATA ) ) );
+		try ( var registry = new StandardServiceRegistryBuilder()
+				.applySetting( AvailableSettings.ENCRYPTION_KEY_STORE, file.toString() )
+				.applySetting( AvailableSettings.ENCRYPTION_KEY_STORE_PASSWORD, password )
+				.applySetting( AvailableSettings.ENCRYPTION_KEY_ALIAS, "hibernate" )
+				.build();
+				var factory = new MetadataSources( registry ).addAnnotatedClass( EncryptedAttributeTest.Secret.class )
+						.buildMetadata().buildSessionFactory() ) {
+			factory.inTransaction( session -> {
+				final var secret = session.find( EncryptedAttributeTest.Secret.class, 1 );
+				assertThat( secret.text ).isEqualTo( TEXT );
+				assertThat( secret.data ).isEqualTo( DATA );
+			} );
+			assertThat( password ).isEqualTo( "test-store-password".toCharArray() );
+			assertThat( factory.getProperties() ).containsEntry( AvailableSettings.ENCRYPTION_KEY_STORE_PASSWORD, "****" );
+		}
 	}
 
 	@Test

@@ -1,5 +1,6 @@
 package org.hibernate.orm.test.mapping.encrypted;
 
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -184,6 +185,7 @@ public class EncryptedAttributeTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
 	void bulkMutations(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			session.persist( new Secret( 1, "before", BYTES ) );
@@ -199,6 +201,12 @@ public class EncryptedAttributeTest {
 					.setParameter( "text", TEXT ).executeUpdate() ).isEqualTo( 1 );
 		} );
 		scope.inTransaction( session -> {
+			// A scalar subquery must not cache one ciphertext for both source rows.
+			final var ciphertexts = session.createNativeQuery(
+					"select secret_text from encrypted_secret where id in (1,2,11,12,30)",
+					byte[].class
+			).getResultList();
+			assertThat( ciphertexts.stream().map( ByteBuffer::wrap ) ).hasSize( 5 ).doesNotHaveDuplicates();
 			assertThat( session.find( Secret.class, 11 ).text ).isEqualTo( TEXT );
 			assertThat( session.find( Secret.class, 11 ).data ).isEqualTo( BYTES );
 			assertThat( session.find( Secret.class, 30 ).text ).isEqualTo( TEXT );

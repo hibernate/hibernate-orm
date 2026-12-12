@@ -69,16 +69,36 @@ class EncryptedAuthenticationTest {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	@SkipForDialect(
+			dialectClass = PostgreSQLDialect.class,
+			matchSubTypes = true,
+			reason = "pgcrypto uses the OpenPGP format"
+	)
+	@SkipForDialect(
+			dialectClass = OracleDialect.class,
+			matchSubTypes = true,
+			reason = "OracleEncryptedAttributeTest covers the RAW size limit"
+	)
+	void authenticatesLongCiphertext(SessionFactoryScope scope) throws Exception {
+		// At maximum size the HMAC inner pad and the versioned ciphertext
+		// together exceed SQL Server's limit of 8000 bytes for varbinary(n).
+		final var data = new byte[7911];
+		scope.inTransaction( session -> session.persist( new EncryptedAttributeTest.Secret( 1, TEXT, data ) ) );
+		scope.inTransaction( session -> assertThat( session.find( EncryptedAttributeTest.Secret.class, 1 ).data )
+				.isEqualTo( data ) );
+		EncryptionTestSupport.verifyMac( stored( scope, "secret_text" ) );
+		EncryptionTestSupport.verifyMac( stored( scope, "secret_data" ) );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
 	void modifiedCiphertextIsRejected(SessionFactoryScope scope) {
 		scope.inTransaction( session -> session.persist( new EncryptedAttributeTest.Secret( 1, TEXT, DATA ) ) );
 		for ( String column : List.of( "secret_text", "secret_data" ) ) {
 			final byte[] original = stored( scope, column );
 			// The first byte is the version of the key
 			assertThat( original[0] ).isEqualTo( (byte) 1 );
-			// Changing the version makes it unknown. In CBC, changing the first
-			// block changes the same bits of the first block of the value, and
-			// only garbles the random prefix. Changing the last block garbles
-			// the padding.
+			// Cover the version, ciphertext, and final byte of the authentication tag.
 			for ( int position : new int[] { 0, 1, original.length - 1 } ) {
 				final byte[] modified = original.clone();
 				modified[position] ^= 1;

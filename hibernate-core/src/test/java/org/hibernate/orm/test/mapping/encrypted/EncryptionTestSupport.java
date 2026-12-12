@@ -50,16 +50,20 @@ final class EncryptionTestSupport {
 	/// and Oracle with the JDK, verifies the version of the key and the MAC,
 	/// and returns the value.
 	static byte[] decryptAuthenticated(byte[] stored) throws Exception {
-		assertThat( stored[0] ).isEqualTo( (byte) 1 );
-		final byte[] key = Base64.getDecoder().decode( EncryptedAttributeTest.KEY );
+		verifyMac( stored );
+		final var key = Base64.getDecoder().decode( EncryptedAttributeTest.KEY );
 		final var cipher = Cipher.getInstance( "AES/CBC/PKCS5Padding" );
 		cipher.init( Cipher.DECRYPT_MODE, new SecretKeySpec( key, "AES" ), new IvParameterSpec( new byte[16] ) );
-		final byte[] plaintext = cipher.doFinal( stored, 1, stored.length - 1 );
-		final byte[] value = Arrays.copyOfRange( plaintext, 16, plaintext.length - 32 );
-		final byte[] tag = Arrays.copyOfRange( plaintext, plaintext.length - 32, plaintext.length );
-		final byte[] macKey = hmacSha256( key, "org.hibernate.encryption.mac".getBytes( US_ASCII ) );
-		assertThat( tag ).isEqualTo( hmacSha256( macKey, value ) );
-		return value;
+		final var plaintext = cipher.doFinal( stored, 1, stored.length - 33 );
+		return Arrays.copyOfRange( plaintext, 16, plaintext.length );
+	}
+
+	static void verifyMac(byte[] stored) throws Exception {
+		assertThat( stored[0] ).isEqualTo( (byte) 1 );
+		final var key = Base64.getDecoder().decode( EncryptedAttributeTest.KEY );
+		final var macKey = hmacSha256( key, "org.hibernate.encryption.mac".getBytes( US_ASCII ) );
+		final var tag = Arrays.copyOfRange( stored, stored.length - 32, stored.length );
+		assertThat( tag ).isEqualTo( hmacSha256( macKey, Arrays.copyOf( stored, stored.length - 32 ) ) );
 	}
 
 	private static byte[] hmacSha256(byte[] key, byte[] message) throws Exception {

@@ -36,6 +36,12 @@ public interface ColumnValueTransformer {
 	/// The expression writing the given value to the column.
 	Expression write(Expression value);
 
+	/// Write a value in a bulk statement when a column identifying the
+	/// source row is available for correlation.
+	default Expression write(Expression value, ColumnReference rowIdentifier) {
+		return write( value );
+	}
+
 	/// The [index][Index] of the values of the column, if any.
 	default @Nullable Index getIndex() {
 		return null;

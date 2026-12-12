@@ -16,7 +16,7 @@ import static java.lang.annotation.RetentionPolicy.RUNTIME;
  * functions implementing AES-256 with:
  * <ul>
  * <li>on MySQL, MariaDB, Oracle, or SQL Server, a random IV, and
- *     authentication by HMAC-SHA256, or
+ *     an HMAC-SHA256 tag authenticating the key version and ciphertext, or
  * <li>on PostgreSQL, OpenPGP symmetric encryption ({@code pgcrypto}).
  * </ul>
  * <p>

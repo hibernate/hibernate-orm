@@ -2040,17 +2040,25 @@ Here, `secret` holds the encrypted ciphertext, and `secret_indexed` holds an ind
 |===
 |Database |Requirements and behavior
 |PostgreSQL |Install the `pgcrypto` extension in a schema on the connection's search path. Uses `pgp_sym_encrypt` and `pgp_sym_decrypt` with AES-256.
-|MySQL |Uses built-in AES functions. Every connection must use `block_encryption_mode='aes-256-cbc'`.
-|MariaDB 11.2 or newer |Uses built-in AES functions with an explicit `aes-256-cbc` argument.
+|MySQL |Uses built-in AES functions and `JSON_TABLE`. Every connection must use `block_encryption_mode='aes-256-cbc'`.
+|MariaDB 11.2 or newer |Uses `JSON_TABLE` and built-in AES functions with an explicit `aes-256-cbc` argument.
 |Oracle |Uses the RAW functions of `DBMS_CRYPTO` with AES-256-CBC and PKCS padding. Requires `EXECUTE` permission on `SYS.DBMS_CRYPTO`; no custom database objects are needed.
-|SQL Server 2017 or newer |Uses `EncryptByPassPhrase` and `DecryptByPassPhrase`. A random 16-byte prefix ensures separate encryption for each row in bulk statements. Ciphertext is limited to 8000 bytes, including the version of the key, this prefix, the MAC, and encryption overhead.
+|SQL Server 2017 or newer |Uses `EncryptByPassPhrase`, `DecryptByPassPhrase`, and `STRING_SPLIT`. A random 16-byte prefix ensures separate encryption for each row in bulk statements. Ciphertext is limited to 8000 bytes, including the version of the key, this prefix, the MAC, and encryption overhead.
 |===
 
 Encryption is randomized.
-On every database, the stored value is a single byte holding the version of the key, currently always 1, followed by the ciphertext.
-For MySQL, MariaDB, and Oracle, which provide only unauthenticated AES-CBC, Hibernate stores the AES-256-CBC encryption, with a zero IV and PKCS#7 padding, of a fresh random 16-byte block, followed by the value, followed by the HMAC-SHA256 of the value.
-The first ciphertext block acts as an unpredictable IV for the remaining ciphertext and decryption discards this random prefix.
-`EncryptByPassPhrase` on SQL Server is also unauthenticated, so Hibernate encrypts the same sequence of random block, value, and HMAC, where the bytes of a string are its UTF-16LE encoding.
+The first byte of every stored value is the version of the key, currently always 1.
+On PostgreSQL, the remaining bytes are an OpenPGP message.
+
+On MySQL, MariaDB, Oracle, and SQL Server, the stored value consists of the version byte, the ciphertext, and a 32-byte authentication tag.
+The tag is the HMAC-SHA256 of the version byte followed by the ciphertext.
+Hibernate's SQL checks the tag before passing the ciphertext to the decryption function.
+
+On MySQL, MariaDB, and Oracle, the ciphertext is the AES-256-CBC encryption, with a zero IV and PKCS#7 padding, of a fresh random 16-byte block followed by the value.
+The first ciphertext block acts as an unpredictable IV for the remaining ciphertext and decryption discards the random prefix.
+On SQL Server, `EncryptByPassPhrase` encrypts the random block followed by the value.
+Strings are encoded as UTF-8, except on SQL Server where they are encoded as UTF-16LE.
+
 The HMAC key is the HMAC-SHA256 of the ASCII string `org.hibernate.encryption.mac`, keyed by the configured key, so that other applications can read and write the same format.
 
 Reading a ciphertext which was modified in the database, or which was encrypted with a different key, fails with an error on every supported database.

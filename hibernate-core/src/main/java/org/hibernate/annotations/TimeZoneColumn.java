@@ -4,6 +4,8 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
+import jakarta.persistence.Column;
+
 import org.hibernate.Incubating;
 
 import static java.lang.annotation.ElementType.FIELD;
@@ -11,10 +13,17 @@ import static java.lang.annotation.ElementType.METHOD;
 
 /**
  * Specifies the mapped column for storing the time zone information,
- * for use in conjunction with {@link TimeZoneStorageType#COLUMN} or
+ * for use in conjunction with {@link TimeZoneRepresentation.Type#COLUMN},
+ * {@link TimeZoneStorageType#COLUMN} or
  * {@link TimeZoneStorageType#AUTO}. The column is simply ignored if
  * {@code AUTO} is used and the database supports native time zone
  * storage.
+ * <p>
+ * Without this annotation, the generated companion column inherits the
+ * insertability and updatability of the temporal {@link Column}.
+ * With temporal preservation enabled, an explicit {@code TimeZoneColumn}
+ * must declare the same insertability and updatability as the temporal column.
+ * Mismatched flags are rejected when the session factory is built.
  *
  * @author Christian Beikov
  * @author Steve Ebersole

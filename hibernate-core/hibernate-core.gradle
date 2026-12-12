@@ -1,4 +1,7 @@
 import org.apache.tools.ant.filters.ReplaceTokens
+import org.hibernate.orm.FileCommandLineArgumentProvider
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 
 plugins {
     id "local.publishing-java-module"
@@ -326,6 +329,44 @@ tasks.register('generateEnversStaticMetamodel', JavaCompile) {
     destinationDirectory = layout.projectDirectory.dir("src/main/java").asFile
 }
 
+def temporalProcessClasspath = layout.buildDirectory.file( 'tmp/temporal-preservation/runtime-classpath.txt' )
+def writeTemporalPreservationRuntimeClasspath = tasks.register( 'writeTemporalPreservationRuntimeClasspath' ) {
+    inputs.files( sourceSets.test.runtimeClasspath )
+    inputs.property( 'localPathList', provider { sourceSets.test.runtimeClasspath.asPath } )
+    outputs.file( temporalProcessClasspath )
+    outputs.doNotCacheIf( 'Contains local absolute classpath entries' ) { true }
+    dependsOn( sourceSets.test.runtimeClasspath )
+    doLast {
+        def destination = temporalProcessClasspath.get().asFile
+        destination.parentFile.mkdirs()
+        def temporary = Files.createTempFile( destination.parentFile.toPath(), 'classpath-', '.tmp' )
+        try {
+            Files.writeString( temporary, sourceSets.test.runtimeClasspath.asPath )
+            Files.move( temporary, destination.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING )
+        }
+        finally {
+            Files.deleteIfExists( temporary )
+        }
+    }
+}
+
+tasks.named( 'test', Test ) {
+    dependsOn( writeTemporalPreservationRuntimeClasspath )
+    def temporalReports = layout.buildDirectory.dir( 'reports/temporal-preservation/test' )
+    systemProperties.remove( 'hibernate.test.temporal.process.classpath_file' )
+    systemProperties.remove( 'hibernate.test.temporal.process.report_directory' )
+    jvmArgumentProviders.add( new FileCommandLineArgumentProvider(
+            'hibernate.test.temporal.process.classpath_file', temporalProcessClasspath.get(), project
+    ) )
+    jvmArgumentProviders.add( new FileCommandLineArgumentProvider(
+            'hibernate.test.temporal.process.report_directory', temporalReports.get(), project
+    ) )
+    doFirst {
+        project.delete( temporalReports.get().asFile )
+        temporalReports.get().asFile.mkdirs()
+    }
+}
+
 tasks.withType( Test.class ).configureEach { test ->
     test.systemProperty 'file.encoding', 'utf-8'
     // Allow creating a function in HSQLDB for this Java method
@@ -339,6 +380,36 @@ tasks.withType( Test.class ).configureEach { test ->
 
     //Avoid Log4J2 classloader leaks:
     test.jvmArgs( ['-Dlog4j2.disableJmx=true'] )
+
+    // The "temporal preservation" profile: -PtemporalPreservation runs every test of this module with
+    // hibernate.type.temporal_preservation enabled.  Tests using a mapping or value which that setting
+    // rejects are reported as aborted rather than failed; see TemporalPreservationProfileExtension.
+    if ( project.hasProperty( 'temporalPreservation' ) ) {
+        test.systemProperties['hibernate.type.temporal_preservation'] = 'true'
+        test.systemProperties['junit.jupiter.extensions.autodetection.enabled'] = 'true'
+    }
+
+    if ( Boolean.getBoolean( 'hibernate.test.db2.require_non_utc' ) ) {
+        test.systemProperty 'hibernate.test.db2.require_non_utc', 'true'
+        test.doFirst {
+            if ( project.db != 'db2' ) {
+                throw new GradleException( 'The non-UTC Db2 verification requires -Pdb=db2' )
+            }
+        }
+        def requiredClasses = [
+                'org.hibernate.orm.test.type.temporal.preservation.DB2CurrentInstantTests',
+                'org.hibernate.orm.test.type.temporal.preservation.DB2TemporalPreservationJdbcTests'
+        ] as Set
+        def executedClasses = [] as Set
+        test.afterSuite { descriptor, result ->
+            if ( requiredClasses.contains( descriptor.className ) && result.successfulTestCount > 0 && result.skippedTestCount == 0 ) {
+                executedClasses.add( descriptor.className )
+            }
+            if ( descriptor.parent == null && !executedClasses.containsAll( requiredClasses ) ) {
+                throw new GradleException( 'Non-UTC Db2 verification did not execute both required regression classes' )
+            }
+        }
+    }
 
     // see GradleParallelTestingResolver for how the test worker id is resolved in JDBC configs
     def forks = org.hibernate.orm.env.TestParallelism.resolveThreadCount(

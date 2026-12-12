@@ -419,6 +419,32 @@ db2_11_5() {
     db2_post_setup
 }
 
+# Db2's current instant must also be verified with a non-UTC instance.
+# Login shells do not inherit the container's TZ, so configure both the system
+# timezone and the instance environment before restarting the instance.
+db2_non_utc() {
+    compose_down "db2" || return 1
+    db2_osx_setup || return 1
+    compose_up "latest/db2-non-utc/docker-compose.yaml" || return 1
+    $PRIVILEGED_CLI $CONTAINER_CLI exec -t db2 bash -ec "test -f /usr/share/zoneinfo/Asia/Kathmandu; ln -sf /usr/share/zoneinfo/Asia/Kathmandu /etc/localtime; echo 'export TZ=Asia/Kathmandu' >> /database/config/orm_test/.profile; echo 'export TZ=Asia/Kathmandu' >> /database/config/orm_test/sqllib/userprofile" || return 1
+    $CONTAINER_CLI exec -t db2 su --login --shell /bin/bash --command "set -e; . /database/config/orm_test/sqllib/db2profile; export TZ=Asia/Kathmandu; /database/config/orm_test/sqllib/adm/db2set DB2ENVLIST=TZ; /database/config/orm_test/sqllib/adm/db2stop force; /database/config/orm_test/sqllib/adm/db2start" orm_test || return 1
+    local database_offset
+    database_offset=$($CONTAINER_CLI exec db2 su --login --shell /bin/bash --command "set -e; . /database/config/orm_test/sqllib/db2profile; db2 connect to orm_test >/dev/null; db2 -x 'values int(current timezone)'" orm_test) || return 1
+    database_offset=$(printf '%s' "$database_offset" | tr -d '[:space:]')
+    if [[ ! "$database_offset" =~ ^[+-]?[0-9]+$ ]] || ! awk -v offset="$database_offset" 'BEGIN { exit !(offset + 0 != 0) }'; then
+        echo "ERROR: non-UTC Db2 required, reported offset: $database_offset" >&2
+        return 1
+    fi
+    echo "Db2 current timezone: $database_offset"
+    $CONTAINER_CLI exec -t db2 su --login --shell /bin/bash --command "set -e; . /database/config/orm_test/sqllib/db2profile; db2 connect to orm_test; db2 'create user temporary tablespace usr_tbsp managed by automatic storage'" orm_test || return 1
+    db2_create_rls_tenant_user hibernate_rls_tenant_one || return 1
+    db2_create_rls_tenant_user hibernate_rls_tenant_two || return 1
+    local tenant
+    for tenant in $(seq 1 "$DB_COUNT"); do
+        $CONTAINER_CLI exec -t db2 su --login --shell /bin/bash --command "set -e; . /database/config/orm_test/sqllib/db2profile; db2 connect to orm_test; db2 'create tenant ORM_${tenant}'" orm_test || return 1
+    done
+}
+
 db2_12_1() {
     compose_down "db2"
     db2_osx_setup
@@ -1235,6 +1261,7 @@ if [ -z ${1} ]; then
     echo -e "\tcubrid_11_4"
     echo -e "\tcubrid_10_2"
     echo -e "\tdb2"
+    echo -e "\tdb2_non_utc"
     echo -e "\tdb2_12_1"
     echo -e "\tdb2_11_5"
     echo -e "\tdb2_spatial"

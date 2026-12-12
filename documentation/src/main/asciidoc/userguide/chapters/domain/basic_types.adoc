@@ -822,36 +822,82 @@ The Java type exchanged with the JDBC driver at this boundary can differ from th
 For example, Hibernate can map a `LocalDate` attribute to a SQL `DATE` column either by passing the `LocalDate` directly to the driver,
 or by converting it to a `java.sql.Date` for JDBC access and converting the retrieved value back to `LocalDate`.
 
-The <<settings-hibernate.type.java_time_use_direct_jdbc,`hibernate.type.java_time_use_direct_jdbc`>> setting controls
-whether Hibernate prefers to exchange `java.time` values directly with the driver using `PreparedStatement.setObject()`
-and `ResultSet.getObject(..., Class)`.
-It defaults to `false`, so Hibernate converts `java.time` values to legacy JDBC representations by default.
-This setting controls the Java representation at the JDBC boundary, independently of the SQL column type and time-zone storage strategy.
+By default, Hibernate converts `java.time` values to and from `java.sql.Date`, `java.sql.Time` and `java.sql.Timestamp`.
+These conversions go through the default time zone of the JVM and through the calendar of `java.util.GregorianCalendar`,
+and for some values the database ends up storing something other than what the application wrote.
+A `LocalDateTime` which falls in the hour skipped when clocks are set forward is one example,
+and a date before 15 October 1582 is another.
+For time-zone configuration when using these JDBC types, see <<basic-datetime-time-zone>>.
 
-JDBC 4.2, included in Java 8, requires support for `LocalDate`, `LocalTime`, `LocalDateTime`, `OffsetTime`, and `OffsetDateTime`.
-Despite this requirement, some JDBC drivers still do not support all of these types at the JDBC boundary.
-Running on Java 8 or later therefore does not by itself guarantee that a driver can bind and extract these values directly.
+The <<settings-hibernate.type.java_time_use_direct_jdbc,`hibernate.type.java_time_use_direct_jdbc`>> setting makes Hibernate prefer
+to exchange `java.time` values directly with the driver, using `PreparedStatement.setObject()` and `ResultSet.getObject(..., Class)`.
+JDBC 4.2 requires drivers to support `LocalDate`, `LocalTime`, `LocalDateTime`, `OffsetTime`, and `OffsetDateTime` this way, but not every driver does.
 Hibernate uses the configured dialect's knowledge of driver support to select direct access for each Java time type.
-When direct access is requested but the dialect reports a type as unsupported, Hibernate uses the corresponding legacy JDBC representation
-and logs the known limitation.
+Where the dialect reports a type as unsupported, Hibernate uses the corresponding `java.sql` type and logs the known limitation.
 
-To enable direct JDBC access globally for supported Java time types, set:
+To enable direct JDBC access for every supported `java.time` type, set:
 
 [source,properties]
 ----
 hibernate.type.java_time_use_direct_jdbc=true
 ----
 
-The entity attributes may still use `java.time` types; Hibernate performs the conversions needed for JDBC access.
-For time-zone configuration when using legacy JDBC temporal types, see <<basic-datetime-time-zone>>.
+An individual attribute can be mapped the same way by naming one of the JDBC type codes for `java.time` types, for example `@JdbcTypeCode(SqlTypes.LOCAL_DATE_TIME)`.
+
+Direct access removes the conversions, but Hibernate makes no promise about the result.
+For a guarantee, use temporal preservation.
+
+[[basic-temporal-preservation-overview]]
+===== Temporal preservation
+
+_Temporal preservation_ is a strict mode for `java.time` values, in which Hibernate either preserves a value or rejects it.
+It is disabled by default, and enabled with the
+<<settings-hibernate.type.temporal_preservation,`hibernate.type.temporal_preservation`>> setting:
+
+[source,properties]
+----
+hibernate.type.temporal_preservation=true
+----
+
+A value is _preserved_ when the value stored in the database is correct according to the database itself,
+so that SQL written by hand, a report, or another application sees the same date, time or instant that the Java value holds.
+
+With temporal preservation enabled:
+
+* Hibernate exchanges `java.time` values directly with the JDBC driver wherever the dialect reports that the driver supports it.
+* A mapping which has not been verified to preserve its values is rejected when the `SessionFactory` is built.
+  That includes every `java.time` mapping on a database for which temporal preservation is not supported.
+* A value outside the range which its mapping preserves is rejected when it is bound, rendered as a SQL literal, or read.
+
+The supported databases, and what is supported on each, are listed under <<basic-temporal-preservation-support>>.
+
+An `OffsetTime`, `OffsetDateTime` or `ZonedDateTime` has an offset or a zone, which few databases keep in a single column.
+Where a single column would lose it, Hibernate stores it in a second column.
+Three annotations change that for an attribute, a class, a package or a module:
+
+[source,java]
+----
+@TimeZoneRepresentation(COLUMN)           // store the offset or zone in a second column
+OffsetDateTime recordedAt;
+
+@TemporalPreservationPolicy(NORMALIZED)   // require only the instant, which a single column keeps
+ZonedDateTime occurredAt;
+
+@TimeZoneAdjustment("Europe/Paris")       // declare the zone, so that it need not be stored
+ZonedDateTime opensAt;
+----
+
+These are described under <<basic-temporal-preservation-policy>>.
+
+Enabling temporal preservation does not migrate existing data.
+See <<basic-temporal-preservation-enabling>> before enabling it for an existing schema,
+and <<basic-temporal-preservation>> for the complete description.
 
 [NOTE]
 ====
-JDBC 4.2 does not require direct support for `Instant` or `ZonedDateTime`.
-The `hibernate.type.java_time_use_direct_jdbc` setting does not enable direct `Instant` access.
-That requires `hibernate.type.preferred_instant_jdbc_type=INSTANT` and dialect support for the driver's `Instant` handling.
-For a `ZonedDateTime` attribute, Hibernate may exchange an `OffsetDateTime` at the JDBC boundary when the driver supports that type
-but does not support `ZonedDateTime` directly.
+JDBC 4.2 does not require direct support for `Instant`.
+An `Instant` is stored through the JDBC type selected by `hibernate.type.preferred_instant_jdbc_type`,
+and temporal preservation does not change that selection; it checks the selected combination like any other.
 ====
 
 [[basic-datetime-time-zone]]
@@ -1010,7 +1056,8 @@ include::{example-dir-basic-mapping}/basic/InstantMappingTests.java[tags=basic-i
 ----
 ====
 
-See <<basic-temporal>> for basics of temporal mapping
+See <<basic-temporal>> for basics of temporal mapping.
+With temporal preservation enabled, see <<basic-temporal-preservation-support>>.
 
 
 // ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -1029,7 +1076,8 @@ include::{example-dir-basic-mapping}/basic/LocalDateMappingTests.java[tags=basic
 ----
 ====
 
-See <<basic-temporal>> for basics of temporal mapping
+See <<basic-temporal>> for basics of temporal mapping.
+With temporal preservation enabled, see <<basic-temporal-preservation-support>>.
 
 
 // ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -1048,7 +1096,8 @@ include::{example-dir-basic-mapping}/basic/LocalTimeMappingTests.java[tags=basic
 ----
 ====
 
-See <<basic-temporal>> for basics of temporal mapping
+See <<basic-temporal>> for basics of temporal mapping.
+With temporal preservation enabled, see <<basic-temporal-preservation-support>>.
 
 
 // ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -1067,7 +1116,8 @@ include::{example-dir-basic-mapping}/basic/LocalDateTimeMappingTests.java[tags=b
 ----
 ====
 
-See <<basic-temporal>> for basics of temporal mapping
+See <<basic-temporal>> for basics of temporal mapping.
+With temporal preservation enabled, see <<basic-temporal-preservation-support>>.
 
 
 // ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -1089,6 +1139,7 @@ include::{example-dir-basic-mapping}/basic/OffsetTimeMappingTests.java[tags=basi
 ====
 
 See <<basic-temporal>> for temporal mapping and <<basic-datetime-time-zone>> for time-zone handling.
+With temporal preservation enabled, see <<basic-temporal-preservation-offset-time>>.
 
 
 // ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -1111,6 +1162,7 @@ include::{example-dir-basic-mapping}/basic/OffsetDateTimeMappingTests.java[tags=
 
 
 See <<basic-temporal>> for temporal mapping and <<basic-datetime-time-zone>> for time-zone handling.
+With temporal preservation enabled, see <<basic-temporal-preservation-policy>>.
 
 
 // ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -1133,6 +1185,7 @@ include::{example-dir-basic-mapping}/basic/ZonedDateTimeMappingTests.java[tags=b
 ====
 
 See <<basic-temporal>> for temporal mapping and <<basic-datetime-time-zone>> for time-zone handling.
+With temporal preservation enabled, see <<basic-temporal-preservation-policy>>.
 
 
 // ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

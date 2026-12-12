@@ -15,6 +15,7 @@ import org.hibernate.mapping.BasicValue;
 import org.hibernate.metamodel.mapping.JdbcMapping;
 import org.hibernate.type.BasicType;
 import org.hibernate.type.descriptor.converter.internal.AttributeConverterMutabilityPlan;
+import org.hibernate.type.descriptor.converter.internal.TimeZoneAdjustmentConverter;
 import org.hibernate.type.descriptor.converter.spi.BasicValueConverter;
 import org.hibernate.type.descriptor.converter.spi.JpaAttributeConverter;
 import org.hibernate.type.descriptor.java.BasicJavaType;
@@ -94,27 +95,23 @@ public class NamedConverterResolution<J> implements BasicValue.Resolution<J> {
 		final var typeConfiguration = context.getBootstrapContext().getTypeConfiguration();
 
 		//noinspection unchecked
-		final var explicitJtd =
-				explicitJtdAccess != null
-						? (JavaType<T>) explicitJtdAccess.apply( typeConfiguration )
-						: null;
+		final var explicitJtd = explicitJtdAccess != null
+				? (JavaType<T>) explicitJtdAccess.apply( typeConfiguration )
+				: null;
 
-		final var domainJtd =
-				explicitJtd != null
-						? explicitJtd
-						: converter.getDomainJavaType();
+		final var domainJtd = explicitJtd != null
+				? explicitJtd
+				: converter.getDomainJavaType();
 
-		final var explicitJdbcType =
-				explicitStdAccess != null
-						? explicitStdAccess.apply( typeConfiguration )
-						: null;
+		final var explicitJdbcType = explicitStdAccess != null
+				? explicitStdAccess.apply( typeConfiguration )
+				: null;
 
 		final var relationalJtd = converter.getRelationalJavaType();
 
-		final var jdbcType =
-				explicitJdbcType != null
-						? explicitJdbcType
-						: relationalJtd.getRecommendedJdbcType( sqlTypeIndicators );
+		final var jdbcType = explicitJdbcType != null
+				? explicitJdbcType
+				: relationalJtd.getRecommendedJdbcType( sqlTypeIndicators );
 
 		final var mutabilityPlan = determineMutabilityPlan(
 				explicitMutabilityPlanAccess,
@@ -124,10 +121,9 @@ public class NamedConverterResolution<J> implements BasicValue.Resolution<J> {
 		);
 
 		//noinspection unchecked
-		final var primitiveClass =
-				resolvedJavaType instanceof Class<?> clazz && clazz.isPrimitive()
-						? (Class<T>) resolvedJavaType
-						: null;
+		final var primitiveClass = resolvedJavaType instanceof Class<?> clazz && clazz.isPrimitive()
+				? (Class<T>) resolvedJavaType
+				: null;
 
 		return new NamedConverterResolution<>(
 				domainJtd,
@@ -145,11 +141,16 @@ public class NamedConverterResolution<J> implements BasicValue.Resolution<J> {
 			JpaAttributeConverter<T, ?> converter,
 			JavaType<T> domainJtd) {
 		//noinspection unchecked
-		final var explicitMutabilityPlan =
-				explicitMutabilityPlanAccess != null
-						? (MutabilityPlan<T>) explicitMutabilityPlanAccess.apply( typeConfiguration )
-						: null;
-		if ( explicitMutabilityPlan != null ) {
+		final var explicitMutabilityPlan = explicitMutabilityPlanAccess != null
+				? (MutabilityPlan<T>) explicitMutabilityPlanAccess.apply( typeConfiguration )
+				: null;
+		if ( TimeZoneAdjustmentConverter.class.isAssignableFrom( converter.getConverterJavaType().getJavaTypeClass() ) ) {
+			@SuppressWarnings("unchecked")
+			final var adjustment = (TimeZoneAdjustmentConverter<T>) converter.getConverterBean().getBeanInstance();
+			return explicitMutabilityPlan == null ? adjustment.getMutabilityPlan()
+					: adjustment.getMutabilityPlan( explicitMutabilityPlan );
+		}
+		else if ( explicitMutabilityPlan != null ) {
 			return explicitMutabilityPlan;
 		}
 		else if ( converter.getConverterJavaType().getJavaTypeClass().isAnnotationPresent( Immutable.class ) ) {

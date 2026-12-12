@@ -70,6 +70,30 @@ public class EncryptedBulkInsertTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void updateWithSecondaryTable(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			for ( int i = 0; i < 2; i++ ) {
+				final var secret = new BulkSecret();
+				secret.text = "before";
+				secret.extra = "before";
+				secret.data = BYTES;
+				session.persist( secret );
+			}
+		} );
+		scope.inTransaction( session -> assertThat( session.createMutationQuery(
+				"update BulkSecret set text = :text, extra = :text"
+		).setParameter( "text", TEXT ).executeUpdate() ).isEqualTo( 2 ) );
+		assertBulkSecrets( scope );
+		scope.inSession( session -> {
+			final var ciphertext = session.createNativeQuery( "select extra from encrypted_bulk_extra", byte[].class )
+					.getResultList();
+			assertThat( ciphertext ).hasSize( 2 );
+			assertThat( ciphertext.get( 0 ) ).isNotEqualTo( ciphertext.get( 1 ) );
+		} );
+	}
+
+	@Test
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsIdentityColumns.class)
 	@SkipForDialect(dialectClass = OracleDialect.class, reason = "Oracle does not support INSERT SELECT with RETURNING")
 	void insertSelectWithIdentityAndSecondaryTable(SessionFactoryScope scope) {

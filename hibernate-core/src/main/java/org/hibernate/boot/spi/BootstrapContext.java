@@ -3,6 +3,7 @@ package org.hibernate.boot.spi;
 
 import java.util.Collection;
 import java.util.Map;
+import java.util.Set;
 
 import org.hibernate.Incubating;
 import org.hibernate.Internal;
@@ -15,7 +16,6 @@ import org.hibernate.boot.model.relational.AuxiliaryDatabaseObject;
 import org.hibernate.boot.registry.StandardServiceRegistry;
 import org.hibernate.boot.registry.classloading.spi.ClassLoaderService;
 import org.hibernate.boot.scan.spi.Scanner;
-import org.hibernate.encryption.spi.EncryptionKeyProvider;
 import org.hibernate.engine.config.spi.ConfigurationService;
 import org.hibernate.jpa.spi.MutableJpaCompliance;
 import org.hibernate.metamodel.spi.ManagedTypeRepresentationResolver;
@@ -24,7 +24,7 @@ import org.hibernate.query.sqm.function.SqmFunctionDescriptor;
 import org.hibernate.query.sqm.function.SqmFunctionRegistry;
 import org.hibernate.resource.beans.spi.BeanInstanceProducer;
 import org.hibernate.resource.beans.spi.ManagedBeanRegistry;
-import org.hibernate.sql.ast.internal.encryption.EncryptionKey;
+import org.hibernate.sql.ast.internal.encryption.EncryptionKeys;
 import org.hibernate.type.BasicType;
 import org.hibernate.type.descriptor.java.JavaType;
 import org.hibernate.type.descriptor.jdbc.JdbcType;
@@ -99,27 +99,13 @@ public interface BootstrapContext {
 	ConfigurationService getConfigurationService();
 
 	/**
-	 * The key used when binding encrypted attributes, resolved lazily so that
-	 * mappings without encrypted attributes do not require a key.
+	 * Key material requested by encrypted attributes. The tenant mappings
+	 * and final multitenancy options are known when the factory is built.
 	 *
 	 * @since 8.1
 	 */
 	@Internal
-	default EncryptionKey getEncryptionKey() {
-		return EncryptionKey.of( getServiceRegistry().requireService( EncryptionKeyProvider.class ) );
-	}
-
-	/**
-	 * Whether an encrypted attribute was bound, in which case the database is
-	 * {@linkplain org.hibernate.dialect.encryption.spi.EncryptionSupport#checkConnection
-	 * checked} when the {@code SessionFactory} is created.
-	 *
-	 * @since 8.1
-	 */
-	@Internal
-	default boolean isEncryptionUsed() {
-		return false;
-	}
+	Set<EncryptionKeys.Request> getEncryptionKeyRequests();
 
 	/**
 	 * Whether the bootstrap was initiated from JPA bootstrapping.

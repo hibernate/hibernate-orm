@@ -26,6 +26,7 @@ import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_KEY_ALIAS;
 import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_KEY_PROVIDER;
 import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_KEY_STORE;
 import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_KEY_STORE_PASSWORD;
+import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_TENANT_KEY_ALIAS;
 
 class EncryptedKeyStoreTest {
 	private static final String PASSWORD = "test-store-password";
@@ -52,7 +53,63 @@ class EncryptedKeyStoreTest {
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
 	void keyStoreSettings() {
-		assertThat( key( settings() ) ).isEqualTo( Base64.getDecoder().decode( EncryptedAttributeTest.KEY ) );
+		try ( var registry = settings().build() ) {
+			final var provider = registry.requireService( EncryptionKeyProvider.class );
+			assertThat( provider.getKey() ).isEqualTo( Base64.getDecoder().decode( EncryptedAttributeTest.KEY ) );
+			assertThat( provider.forTenant( "globex" ).getKey() ).isEqualTo( provider.getKey() );
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void tenantAliases() {
+		try ( var registry = settings().applySetting( ENCRYPTION_KEY_ALIAS, "hibernate-{tenant}" ).build() ) {
+			final var provider = registry.requireService( EncryptionKeyProvider.class );
+			assertThat( provider.forTenant( "acme" ).getKey() ).isEqualTo( Base64.getDecoder().decode( EncryptedAttributeTest.KEY ) );
+			assertThat( provider.forTenant( "globex" ).getKey() ).isEqualTo( new byte[32] );
+			assertThatThrownBy( provider::getKey ).isInstanceOf( MappingException.class ).hasMessageContaining( "{tenant}" );
+			assertThatThrownBy( () -> provider.forTenant( "missing" ).getKey() )
+					.isInstanceOf( MappingException.class ).hasMessageContaining( "hibernate-missing" );
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void sharedAndTenantAliases() {
+		try ( var registry = settings().applySetting( ENCRYPTION_TENANT_KEY_ALIAS, "hibernate-{tenant}" ).build() ) {
+			final var provider = registry.requireService( EncryptionKeyProvider.class );
+			assertThat( provider.getKey() ).isEqualTo( Base64.getDecoder().decode( EncryptedAttributeTest.KEY ) );
+			assertThat( provider.forTenant( "globex" ).getKey() ).isEqualTo( new byte[32] );
+			assertThatThrownBy( () -> provider.forTenant( "missing" ).getKey() )
+					.isInstanceOf( MappingException.class ).hasMessageContaining( "hibernate-missing" );
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void tenantOnlyProvider() {
+		final var protection = new KeyStore.PasswordProtection( PASSWORD.toCharArray() );
+		final var builder = KeyStore.Builder.newInstance( file.toFile(), protection );
+		final var provider = EncryptionKeyProvider.fromKeyStore( builder, null, "hibernate-{tenant}" );
+		assertThat( provider.forTenant( "globex" ).getKey() ).isEqualTo( new byte[32] );
+		assertThatThrownBy( provider::getKey ).isInstanceOf( MappingException.class ).hasMessageContaining( ENCRYPTION_KEY_ALIAS );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void fixedTenantAlias() {
+		final var protection = new KeyStore.PasswordProtection( PASSWORD.toCharArray() );
+		final var builder = KeyStore.Builder.newInstance( file.toFile(), protection );
+		final var provider = EncryptionKeyProvider.fromKeyStore( builder, "hibernate", "hibernate-globex" );
+		assertThat( provider.getKey() ).isEqualTo( Base64.getDecoder().decode( EncryptedAttributeTest.KEY ) );
+		assertThat( provider.forTenant( "acme" ).getKey() ).isEqualTo( new byte[32] );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void blankTenantAlias() {
+		assertThatThrownBy( () -> key( settings().applySetting( ENCRYPTION_TENANT_KEY_ALIAS, " " ) ) )
+				.hasStackTraceContaining( ENCRYPTION_TENANT_KEY_ALIAS );
 	}
 
 	@Test

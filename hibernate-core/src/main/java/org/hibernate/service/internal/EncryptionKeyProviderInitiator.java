@@ -17,6 +17,7 @@ import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_KEY_ALIAS;
 import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_KEY_PROVIDER;
 import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_KEY_STORE;
 import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_KEY_STORE_PASSWORD;
+import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_TENANT_KEY_ALIAS;
 
 /// Initiates the [EncryptionKeyProvider] specified by
 /// [hibernate.encryption.key_provider][org.hibernate.cfg.EncryptionSettings#ENCRYPTION_KEY_PROVIDER],
@@ -42,6 +43,7 @@ public final class EncryptionKeyProviderInitiator implements StandardServiceInit
 		}
 		if ( configurationValues.containsKey( ENCRYPTION_KEY_STORE )
 				|| configurationValues.containsKey( ENCRYPTION_KEY_ALIAS )
+				|| configurationValues.containsKey( ENCRYPTION_TENANT_KEY_ALIAS )
 				|| configurationValues.containsKey( ENCRYPTION_KEY_STORE_PASSWORD ) ) {
 			if ( configurationValues.containsKey( ENCRYPTION_KEY ) ) {
 				throw new MappingException( "@Encrypted cannot combine '" + ENCRYPTION_KEY

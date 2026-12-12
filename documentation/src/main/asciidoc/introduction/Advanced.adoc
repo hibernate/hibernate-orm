@@ -730,7 +730,7 @@ String secret;
 
 We must supply a randomly generated 256-bit master key in one of three ways.
 
-- from a Java `KeyStore` using `hibernate.encryption.key_store`, `hibernate.encryption.key_alias`, and `hibernate.encryption.key_store_password`,
+- from a Java `KeyStore` by specifying its path, password, and one or both key aliases,
 - as a Base64-encoded string specified via the setting `hibernate.encryption.key`, or
 - by installing a custom link:{doc-javadoc-url}org/hibernate/encryption/spi/EncryptionKeyProvider.html[`EncryptionKeyProvider`].
 
@@ -745,11 +745,25 @@ Only derived key material is sent to the database.
 | Configuration property name           | Purpose
 
 | link:{doc-javadoc-url}org/hibernate/cfg/EncryptionSettings.html#ENCRYPTION_KEY_STORE[`hibernate.encryption.key_store`]  | Specifies the path to the Java key store containing the master key
-| link:{doc-javadoc-url}org/hibernate/cfg/EncryptionSettings.html#ENCRYPTION_KEY_ALIAS[`hibernate.encryption.key_alias`]  | Specifies the alias of the master key in the key store
+| link:{doc-javadoc-url}org/hibernate/cfg/EncryptionSettings.html#ENCRYPTION_KEY_ALIAS[`hibernate.encryption.key_alias`]  | Specifies the key store alias for shared data and the default alias for tenant data
+| link:{doc-javadoc-url}org/hibernate/cfg/EncryptionSettings.html#ENCRYPTION_TENANT_KEY_ALIAS[`hibernate.encryption.tenant_key_alias`]  | Specifies the alias for tenant data, optionally using `{tenant}` for the tenant identifier
 | link:{doc-javadoc-url}org/hibernate/cfg/EncryptionSettings.html#ENCRYPTION_KEY_STORE_PASSWORD[`hibernate.encryption.key_store_password`]  | Supplies the password used to open the key store and recover the master key
 | link:{doc-javadoc-url}org/hibernate/cfg/EncryptionSettings.html#ENCRYPTION_KEY[`hibernate.encryption.key`]  | Supplies the Base64 encoding of a randomly generated 32-byte master key
 | link:{doc-javadoc-url}org/hibernate/cfg/EncryptionSettings.html#ENCRYPTION_KEY_PROVIDER[`hibernate.encryption.key_provider`]  | Specifies a custom `EncryptionKeyProvider` which takes precedence over the other settings
 |===
+
+In a multitenant application, Hibernate automatically derives separate keys for each tenant, even when all tenants share a single master key.
+With discriminator-based multi-tenancy, this applies only to entities with a `@TenantId`.
+We can give each tenant its own master key by overriding `EncryptionKeyProvider.forTenant()` or by specifying a separate key store alias for tenant data.
+
+[source,properties]
+----
+hibernate.encryption.key_alias=hibernate
+hibernate.encryption.tenant_key_alias=hibernate-{tenant}
+----
+
+Here, the tenant `acme` uses the key named `hibernate-acme` for its own data and the key named `hibernate` for shared data.
+If all encrypted attributes are tenant-specific, we can omit `hibernate.encryption.key_alias` and specify just `hibernate.encryption.tenant_key_alias`.
 
 By default, the context is the table name followed by a period and the column name.
 Hibernate detects ciphertext copied between columns with different contexts.

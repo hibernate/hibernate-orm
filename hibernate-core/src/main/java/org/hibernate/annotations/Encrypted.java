@@ -39,6 +39,9 @@ import static java.lang.annotation.RetentionPolicy.RUNTIME;
  * <p>
  * Hibernate derives separate keys for encryption, authentication, and
  * blind indexing for each {@linkplain #context encryption context}.
+ * With a separate database or schema per tenant, Hibernate derives
+ * distinct keys for each tenant. With discriminator-based multitenancy,
+ * it does so for entities with a {@link TenantId} attribute.
  * Hibernate passes only derived key material to the database.
  * <p>
  * The database column mapped by the persistent attribute contains
@@ -58,7 +61,7 @@ import static java.lang.annotation.RetentionPolicy.RUNTIME;
  * <p>
  * Reading a modified ciphertext, or a ciphertext encrypted with a
  * different key or context, fails with an error. Copying ciphertext
- * between rows or columns sharing a context is not detected.
+ * between rows or columns sharing a key and context is not detected.
  * <p>
  * Some databases limit the length of an encrypted column.
  * <ul>

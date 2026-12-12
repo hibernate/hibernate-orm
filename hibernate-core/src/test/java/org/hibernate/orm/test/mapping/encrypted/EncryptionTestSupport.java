@@ -31,6 +31,8 @@ final class EncryptionTestSupport {
 		final var protection = new KeyStore.PasswordProtection( password );
 		final var key = new SecretKeySpec( Base64.getDecoder().decode( EncryptedAttributeTest.KEY ), "HmacSHA256" );
 		store.setEntry( "hibernate", new KeyStore.SecretKeyEntry( key ), protection );
+		store.setEntry( "hibernate-acme", new KeyStore.SecretKeyEntry( key ), protection );
+		store.setEntry( "hibernate-globex", new KeyStore.SecretKeyEntry( new SecretKeySpec( new byte[32], "AES" ) ), protection );
 		store.setEntry( "short", new KeyStore.SecretKeyEntry( new SecretKeySpec( new byte[16], "AES" ) ), protection );
 		try ( var output = Files.newOutputStream( path ) ) {
 			store.store( output, password );
@@ -91,7 +93,7 @@ final class EncryptionTestSupport {
 		assertThat( tag ).isEqualTo( hmacSha256( macKey, Arrays.copyOf( stored, stored.length - 32 ) ) );
 	}
 
-	private static byte[] hmacSha256(byte[] key, byte[] message) throws Exception {
+	static byte[] hmacSha256(byte[] key, byte[] message) throws Exception {
 		final var mac = Mac.getInstance( "HmacSHA256" );
 		mac.init( new SecretKeySpec( key, "HmacSHA256" ) );
 		return mac.doFinal( message );

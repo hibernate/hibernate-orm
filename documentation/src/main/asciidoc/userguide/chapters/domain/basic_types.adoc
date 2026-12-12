@@ -2005,7 +2005,8 @@ String secret;
 ----
 
 Every application reading the same encrypted data must use the same randomly generated 32-byte master key.
-Hibernate requests the key once, during bootstrap, and only when the mapping has an encrypted attribute.
+Hibernate requests the master key for shared data once when building the `SessionFactory`, and only if a shared attribute is encrypted.
+It requests the master key for tenant-specific data when a session first needs it.
 Hibernate derives separate keys for encryption, authentication, and blind indexes.
 It binds only derived key material to JDBC parameters and excludes it from bind-value logging.
 
@@ -2121,8 +2122,7 @@ Changing the context requires re-encrypting existing values and recomputing any 
 Audit and history tables use the context of the original attribute.
 
 Reading a modified ciphertext or a value encrypted under a different master key or context fails.
-Copying ciphertext between rows in the same column is undetectable.
-Columns sharing a context and master key also accept each other's ciphertext, and their blind indexes reveal which values are equal.
+Rows and columns sharing the same keys and context accept each other's ciphertext, and their blind indexes reveal which values are equal.
 
 For interoperability, Hibernate derives each key by computing the HMAC-SHA256 of a UTF-8 string using the master key.
 The following table gives the inputs for the context `customer.email`.
@@ -2137,6 +2137,56 @@ The following table gives the inputs for the context `customer.email`.
 
 MySQL, MariaDB, and Oracle receive the 32 bytes of the derived encryption key directly.
 PostgreSQL and SQL Server receive the Base64 encoding of these bytes as a passphrase.
+
+[[mapping-column-encrypted-tenants]]
+===== Tenant-specific encryption
+
+Hibernate automatically derives separate keys for each tenant, even when all tenants share a single master key.
+With a database or schema per tenant, this applies to all encrypted attributes.
+With discriminator-based multitenancy, it applies to entities with a `@TenantId`.
+
+For example, for the tenant `acme`, Hibernate first computes HMAC-SHA256 of the UTF-8 bytes of `org.hibernate.encryption.tenant:acme` using the master key.
+The result replaces the master key in the table above.
+Thus, even when two tenants store the same value in the same column, their blind indexes differ and neither can decrypt the other's ciphertext.
+
+By default, the key store provider uses `hibernate.encryption.key_alias` for both shared and tenant-specific data.
+To give each tenant its own master key while retaining a common key for shared data, specify `hibernate.encryption.tenant_key_alias` with the placeholder `{tenant}`.
+
+[source,properties]
+----
+hibernate.encryption.key_store=/etc/myapp/keys.p12
+hibernate.encryption.key_alias=hibernate
+hibernate.encryption.tenant_key_alias=hibernate-{tenant}
+----
+
+The provider reads the key for shared data from the entry `hibernate`.
+For tenant-specific data, it replaces `{tenant}` with the result of `tenantIdentifier.toString()`, selecting `hibernate-acme` for tenant `acme`.
+If the tenant's entry is missing, the operation fails without falling back to the shared key.
+
+If all encrypted attributes are tenant-specific, you may omit `hibernate.encryption.key_alias` and specify only `hibernate.encryption.tenant_key_alias`.
+You may also use `{tenant}` directly in `hibernate.encryption.key_alias` and omit the tenant alias.
+If any shared attribute is encrypted, building the `SessionFactory` requires a `hibernate.encryption.key_alias` without `{tenant}`.
+
+With a `KeyStore.Builder`, pass both aliases or use `null` for the shared alias when all encrypted attributes are tenant-specific.
+
+[source,java]
+----
+var provider = EncryptionKeyProvider.fromKeyStore(builder, "hibernate", "hibernate-{tenant}");
+var tenantOnlyProvider = EncryptionKeyProvider.fromKeyStore(builder, null, "hibernate-{tenant}");
+----
+
+Alternatively, a custom provider may override `EncryptionKeyProvider.forTenant(Object tenantIdentifier)` to return a provider for the given tenant.
+Hibernate calls this method when the session first needs a tenant key, and includes the tenant identifier in key derivation even if the provider selects a different master key for each tenant.
+
+Shared entities use the provider's `getKey()` directly.
+A root session may query shared data and unencrypted attributes, but cannot use a tenant-specific key.
+
+For an entity with a tenant discriminator and encrypted attributes, a bulk insert must supply the session's tenant identifier as a literal or parameter for the `@TenantId` attribute.
+Use ordinary entity inserts when the tenant discriminator is part of the primary key.
+Hibernate rejects bulk reassignment of the tenant and `on conflict do update` for these entities.
+
+Use stable, distinct string representations of tenant identifiers.
+Moving shared data to a tenant, changing a tenant identifier, or changing the corresponding master key requires re-encrypting the affected values and recomputing their blind indexes.
 
 [[mapping-column-encrypted-blind-index]]
 ===== Blind indexes

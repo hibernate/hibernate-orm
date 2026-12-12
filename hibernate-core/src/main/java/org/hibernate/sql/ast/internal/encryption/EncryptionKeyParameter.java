@@ -13,22 +13,21 @@ import org.hibernate.sql.exec.spi.SessionJdbcParameter;
 
 /// Key material bound to a JDBC parameter, as either text or bytes.
 public class EncryptionKeyParameter extends SessionJdbcParameter {
-	private final @Nullable String text;
-	private final @Nullable byte[] bytes;
+	private final EncryptionKeys.Request request;
 
-	EncryptionKeyParameter(@Nonnull JdbcMapping mapping, @Nullable String text, @Nullable byte[] bytes) {
+	EncryptionKeyParameter(@Nonnull JdbcMapping mapping, EncryptionKeys.Request request) {
 		super( new SqlTypedMappingImpl( mapping ) );
-		this.text = text;
-		this.bytes = bytes;
+		this.request = request;
 	}
 
 	@Override
-	protected @Nullable Object getSessionValue(@Nonnull SharedSessionContractImplementor session) {
-		return text != null ? text : bytes;
+	protected Object getSessionValue(@Nonnull SharedSessionContractImplementor session) {
+		final var shared = session.getFactory().getEncryptionKeys().get( request );
+		return shared != null ? shared
+				: session.getLoadQueryInfluencers().getEncryptionKeys().resolve( request, session );
 	}
 
-	/// The key is the same in every session, and must never be part of the
-	/// key of a cached query result.
+	/// The query cache already distinguishes tenants. Never include secret key material.
 	@Override
 	protected @Nullable Object getCacheKeyValue(@Nonnull SharedSessionContractImplementor session) {
 		return null;
@@ -40,11 +39,12 @@ public class EncryptionKeyParameter extends SessionJdbcParameter {
 			int position,
 			@Nonnull SharedSessionContractImplementor session) throws SQLException {
 		// Deliberately bypass BasicBinder, which logs values at TRACE level.
-		if ( text != null ) {
+		final var key = getSessionValue( session );
+		if ( key instanceof String text ) {
 			statement.setString( position, text );
 		}
 		else {
-			statement.setBytes( position, bytes );
+			statement.setBytes( position, (byte[]) key );
 		}
 	}
 }

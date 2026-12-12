@@ -109,9 +109,14 @@ String nationalId;
 ----
 
 The application supplies a random 32-byte master key from a Java `KeyStore`, via an `EncryptionKeyProvider`, or as a Base64-encoded value of `hibernate.encryption.key`.
-To use a key store file, set `hibernate.encryption.key_store`, `hibernate.encryption.key_alias`, and `hibernate.encryption.key_store_password`.
+To use a key store file, set `hibernate.encryption.key_store`, `hibernate.encryption.key_store_password`, and one or both key aliases.
 Hibernate derives separate keys for encryption, authentication, and blind indexes for each _encryption context_.
 Only derived key material is passed to the database via JDBC parameters.
+
+Hibernate automatically derives separate keys for each tenant in database or schema multitenancy, and for entities with a `@TenantId` in discriminator-based multitenancy.
+To give each tenant a separate master key, set `hibernate.encryption.tenant_key_alias=hibernate-{tenant}` or override `EncryptionKeyProvider.forTenant()`.
+The default alias, `hibernate.encryption.key_alias`, is required for shared encrypted data.
+If all encrypted attributes are tenant-specific, `hibernate.encryption.tenant_key_alias` alone suffices.
 
 The context defaults to `table.column`.
 When renaming a table or column, specify the original context explicitly, for example `@Encrypted(context = "customer.email")`, to preserve existing ciphertext and blind indexes.

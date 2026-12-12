@@ -225,6 +225,9 @@ public class MutationQueryImpl<T>
 
 	private int doExecute() {
 		try {
+			if ( sqm instanceof SqmInsertStatement<?> || sqm instanceof SqmUpdateStatement<?> ) {
+				TenantEncryptionValidation.validate( sqm, domainParameterXref, this );
+			}
 			return resolveNonSelectQueryPlan().executeUpdate( this );
 		}
 		finally {

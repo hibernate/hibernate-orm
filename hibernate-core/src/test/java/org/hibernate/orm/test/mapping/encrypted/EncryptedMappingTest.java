@@ -1,6 +1,7 @@
 package org.hibernate.orm.test.mapping.encrypted;
 
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.ElementCollection;
@@ -16,7 +17,6 @@ import org.hibernate.annotations.NaturalId;
 import org.hibernate.boot.MetadataSources;
 import org.hibernate.boot.model.naming.Identifier;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
-import org.hibernate.boot.spi.MetadataBuilderImplementor;
 import org.hibernate.cfg.AvailableSettings;
 import org.hibernate.cfg.DialectSpecificSettings;
 import org.hibernate.dialect.H2Dialect;
@@ -67,22 +67,22 @@ class EncryptedMappingTest {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
-	void keyScopedToBootstrap() {
-		try ( var registry = builder().build() ) {
-			final var first = (MetadataBuilderImplementor) new MetadataSources( registry ).getMetadataBuilder();
-			final var second = (MetadataBuilderImplementor) new MetadataSources( registry ).getMetadataBuilder();
-			final var firstContext = first.getBootstrapContext();
-			final var secondContext = second.getBootstrapContext();
-			try {
-				final var key = firstContext.getEncryptionKey();
-				assertThat( firstContext.getEncryptionKey() ).isSameAs( key );
-				assertThat( secondContext.getEncryptionKey() ).isNotSameAs( key );
-				assertThat( firstContext.getConfigurationService().getSettings() )
-						.containsEntry( AvailableSettings.ENCRYPTION_KEY, EncryptedAttributeTest.KEY );
-			}
-			finally {
-				firstContext.release();
-				secondContext.release();
+	void keyScopedToSessionFactory() {
+		final var requests = new AtomicInteger();
+		final EncryptionKeyProvider provider = () -> {
+			requests.incrementAndGet();
+			return new byte[32];
+		};
+		try ( var registry = builder().applySetting( AvailableSettings.ENCRYPTION_KEY_PROVIDER, provider )
+				.disableAutoClose().build() ) {
+			for ( int i = 0; i < 2; i++ ) {
+				final var metadata = new MetadataSources( registry )
+						.addAnnotatedClass( EncryptedAttributeTest.Secret.class ).buildMetadata();
+				assertThat( requests ).hasValue( i );
+				try ( var factory = metadata.buildSessionFactory() ) {
+					assertThat( factory.isOpen() ).isTrue();
+					assertThat( requests ).hasValue( i + 1 );
+				}
 			}
 		}
 	}
@@ -101,7 +101,9 @@ class EncryptedMappingTest {
 					.build() ) {
 				final var metadata = new MetadataSources( registry )
 						.addAnnotatedClass( EncryptedAttributeTest.Secret.class ).buildMetadata();
-				assertThat( metadata.getEntityBinding( EncryptedAttributeTest.Secret.class.getName() ) ).isNotNull();
+				try ( var factory = metadata.buildSessionFactory() ) {
+					assertThat( factory.isOpen() ).isTrue();
+				}
 			}
 		}
 	}
@@ -112,7 +114,7 @@ class EncryptedMappingTest {
 		final EncryptionKeyProvider provider = () -> new byte[16];
 		try ( var registry = builder().applySetting( AvailableSettings.ENCRYPTION_KEY_PROVIDER, provider ).build() ) {
 			assertThatThrownBy( () -> new MetadataSources( registry )
-					.addAnnotatedClass( EncryptedAttributeTest.Secret.class ).buildMetadata() )
+					.addAnnotatedClass( EncryptedAttributeTest.Secret.class ).buildMetadata().buildSessionFactory() )
 					.isInstanceOf( MappingException.class )
 					.hasStackTraceContaining( "supplied a 16-byte key" );
 		}
@@ -122,8 +124,10 @@ class EncryptedMappingTest {
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
 	void unusedKeyIsNotValidated() {
 		try ( var registry = builder().applySetting( AvailableSettings.ENCRYPTION_KEY, "invalid" ).build() ) {
-			final var metadata = new MetadataSources( registry ).addAnnotatedClass( Unencrypted.class ).buildMetadata();
-			assertThat( metadata.getEntityBinding( Unencrypted.class.getName() ) ).isNotNull();
+			try ( var factory = new MetadataSources( registry ).addAnnotatedClass( Unencrypted.class )
+					.buildMetadata().buildSessionFactory() ) {
+				assertThat( factory.isOpen() ).isTrue();
+			}
 		}
 	}
 
@@ -135,12 +139,13 @@ class EncryptedMappingTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
 	void missingKey() {
 		try ( var registry = builder().applySetting( AvailableSettings.ENCRYPTION_KEY, "" ).build() ) {
 			assertThatThrownBy( () -> new MetadataSources( registry )
-					.addAnnotatedClass( EncryptedAttributeTest.Secret.class ).buildMetadata() )
+					.addAnnotatedClass( EncryptedAttributeTest.Secret.class ).buildMetadata().buildSessionFactory() )
 					.isInstanceOf( MappingException.class )
-					.hasRootCauseMessage( "@Encrypted requires 'hibernate.encryption.key' to contain a Base64-encoded random 32-byte key" );
+					.hasMessage( "@Encrypted requires 'hibernate.encryption.key' to contain a Base64-encoded random 32-byte key" );
 		}
 	}
 

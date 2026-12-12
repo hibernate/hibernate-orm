@@ -2,6 +2,7 @@ package org.hibernate.sql.ast.internal.encryption;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
@@ -35,7 +36,8 @@ public final class EncryptionTransformer implements ColumnValueTransformer {
 	/// @param indexColumn the name of the column holding the blind index, if any
 	public EncryptionTransformer(
 			@Nonnull EncryptionSupport support,
-			@Nonnull EncryptionKey key,
+			Set<EncryptionKeys.Request> requests,
+			@Nonnull String entityName,
 			boolean binary,
 			@Nonnull TypeConfiguration types,
 			@Nonnull String context,
@@ -52,9 +54,8 @@ public final class EncryptionTransformer implements ColumnValueTransformer {
 		final JdbcMapping binaryType = registry.resolve( StandardBasicTypes.BINARY );
 		final List<KeyValue> keyMaterial = new ArrayList<>();
 		for ( var material : support.getKeyMaterial() ) {
-			keyMaterial.add( material == KeyMaterial.BASE64_KEY
-					? new KeyValue( textType, key.text( context ), null )
-					: new KeyValue( binaryType, null, key.bytes( material, context ) ) );
+			final var type = material == KeyMaterial.BASE64_KEY ? textType : binaryType;
+			keyMaterial.add( keyValue( type, requests, entityName, context, material ) );
 		}
 		this.keyMaterial = List.copyOf( keyMaterial );
 		if ( indexColumn == null ) {
@@ -67,7 +68,7 @@ public final class EncryptionTransformer implements ColumnValueTransformer {
 			}
 			final List<KeyValue> indexKeyMaterial = new ArrayList<>();
 			for ( var material : support.getIndexKeyMaterial() ) {
-				indexKeyMaterial.add( new KeyValue( binaryType, null, key.bytes( material, context ) ) );
+				indexKeyMaterial.add( keyValue( binaryType, requests, entityName, context, material ) );
 			}
 			this.index = new BlindIndex( indexColumn, binaryType,
 					new PatternRenderer( indexPattern ), List.copyOf( indexKeyMaterial ) );
@@ -95,11 +96,23 @@ public final class EncryptionTransformer implements ColumnValueTransformer {
 		return index;
 	}
 
+	private static KeyValue keyValue(
+			JdbcMapping type,
+			Set<EncryptionKeys.Request> requests,
+			String entityName,
+			String context,
+			KeyMaterial material
+	) {
+		final var request = new EncryptionKeys.Request( entityName, context, material );
+		requests.add( request );
+		return new KeyValue( type, request );
+	}
+
 	/// The value of key material, bound to a new parameter for each occurrence
 	/// in a statement
-	record KeyValue(JdbcMapping type, @Nullable String text, @Nullable byte[] bytes) {
+	record KeyValue(JdbcMapping type, EncryptionKeys.Request request) {
 		EncryptionKeyParameter parameter() {
-			return new EncryptionKeyParameter( type, text, bytes );
+			return new EncryptionKeyParameter( type, request );
 		}
 	}
 

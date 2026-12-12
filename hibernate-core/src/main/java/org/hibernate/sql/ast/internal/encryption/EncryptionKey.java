@@ -13,9 +13,10 @@ import org.hibernate.encryption.spi.EncryptionKeyProvider;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 
-/// The master key supplied by the [EncryptionKeyProvider] once at boot.
+/// The master key supplied by the [EncryptionKeyProvider] or a key derived for one tenant.
 /// Only the [key material][KeyMaterial] derived from it is bound to JDBC parameters.
 public final class EncryptionKey {
+	private static final String TENANT_KEY_INFO = "org.hibernate.encryption.tenant:";
 	private static final String ENCRYPTION_KEY_INFO = "org.hibernate.encryption.enc:";
 	private static final String MAC_KEY_INFO = "org.hibernate.encryption.mac:";
 	private static final String INDEX_KEY_INFO = "org.hibernate.encryption.index:";
@@ -38,20 +39,19 @@ public final class EncryptionKey {
 		return new EncryptionKey( key );
 	}
 
-	/// The Base64 text of the derived encryption key
-	String text(String context) {
-		return Base64.getEncoder().encodeToString( derive( ENCRYPTION_KEY_INFO, context ) );
+	EncryptionKey forTenant(String tenantIdentifier) {
+		return new EncryptionKey( derive( TENANT_KEY_INFO, tenantIdentifier ) );
 	}
 
-	/// The given binary key material
-	byte[] bytes(KeyMaterial material, String context) {
+	/// The key material to bind as binary data or Base64 text.
+	Object material(KeyMaterial material, String context) {
 		final var key = switch ( material ) {
-			case KEY -> derive( ENCRYPTION_KEY_INFO, context );
+			case KEY, BASE64_KEY -> derive( ENCRYPTION_KEY_INFO, context );
 			case MAC_KEY, MAC_INNER_KEY, MAC_OUTER_KEY -> derive( MAC_KEY_INFO, context );
 			case INDEX_KEY, INDEX_INNER_KEY, INDEX_OUTER_KEY -> derive( INDEX_KEY_INFO, context );
-			case BASE64_KEY -> throw new IllegalArgumentException( "The Base64 key is text" );
 		};
 		return switch ( material ) {
+			case BASE64_KEY -> Base64.getEncoder().encodeToString( key );
 			case MAC_INNER_KEY, INDEX_INNER_KEY -> pad( key, (byte) 0x36 );
 			case MAC_OUTER_KEY, INDEX_OUTER_KEY -> pad( key, (byte) 0x5c );
 			default -> key;

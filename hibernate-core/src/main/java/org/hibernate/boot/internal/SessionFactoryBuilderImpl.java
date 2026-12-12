@@ -71,7 +71,11 @@ public class SessionFactoryBuilderImpl implements SessionFactoryBuilderImplement
 		addSessionFactoryObservers( new SessionFactoryObserverForBytecodeEnhancer( bytecodeProvider ) );
 		addSessionFactoryObservers( new SessionFactoryObserverForNamedQueryValidation( metadata ) );
 		if ( !context.getEncryptionKeyRequests().isEmpty() ) {
-			addSessionFactoryObservers( new SessionFactoryObserverForEncryption() );
+			final var support = metadata.getDatabase().getDialect().getEncryptionSupport();
+			final var check = support == null ? null : support.getConnectionCheck();
+			if ( check != null ) {
+				addSessionFactoryObservers( new SessionFactoryObserverForEncryption( check ) );
+			}
 		}
 		addSessionFactoryObservers( new SessionFactoryObserverForSchemaExport( metadata ) );
 		addSessionFactoryObservers( new SessionFactoryObserverForRegistration() );

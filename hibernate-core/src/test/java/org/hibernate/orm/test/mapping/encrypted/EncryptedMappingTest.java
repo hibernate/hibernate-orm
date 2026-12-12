@@ -1,5 +1,7 @@
 package org.hibernate.orm.test.mapping.encrypted;
 
+import java.sql.Connection;
+import java.sql.SQLException;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -27,8 +29,10 @@ import org.hibernate.dialect.PostgreSQLDialect;
 import org.hibernate.dialect.SpannerPostgreSQLDialect;
 import org.hibernate.encryption.spi.EncryptionKeyProvider;
 import org.hibernate.mapping.BasicValue;
-import org.hibernate.type.SqlTypes;
+import org.hibernate.testing.jdbc.ConnectionProviderDelegate;
 import org.hibernate.testing.orm.junit.Jira;
+import org.hibernate.testing.orm.junit.RequiresDialect;
+import org.hibernate.type.SqlTypes;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -154,11 +158,52 @@ class EncryptedMappingTest {
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
 	void unsupportedDialect() {
-		for ( var dialect : new Class<?>[] { H2Dialect.class, SpannerPostgreSQLDialect.class } ) {
-			try ( var registry = builder().applySetting( AvailableSettings.DIALECT, dialect.getName() ).build() ) {
-				assertThatThrownBy( () -> new MetadataSources( registry )
-						.addAnnotatedClass( EncryptedAttributeTest.Secret.class ).buildMetadata() )
-						.isInstanceOf( MappingException.class ).hasStackTraceContaining( "is not supported" );
+		try ( var registry = builder()
+				.applySetting( AvailableSettings.DIALECT, SpannerPostgreSQLDialect.class.getName() ).build() ) {
+			assertThatThrownBy( () -> new MetadataSources( registry )
+					.addAnnotatedClass( EncryptedAttributeTest.Secret.class ).buildMetadata() )
+					.isInstanceOf( MappingException.class ).hasStackTraceContaining( "is not supported" );
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void h2AliasesOnlyForEncryptedAttributes() {
+		try ( var registry = builder().applySetting( AvailableSettings.DIALECT, H2Dialect.class.getName() ).build() ) {
+			final var plain = new MetadataSources( registry ).addAnnotatedClass( Unencrypted.class ).buildMetadata();
+			assertThat( plain.getDatabase().getAuxiliaryDatabaseObjects() ).isEmpty();
+			final var encrypted = new MetadataSources( registry )
+					.addAnnotatedClass( EncryptedAttributeTest.Secret.class ).buildMetadata();
+			assertThat( encrypted.getDatabase().getAuxiliaryDatabaseObjects() )
+					.extracting( object -> object.getExportIdentifier() )
+					.containsExactlyInAnyOrder( "hibernate_encrypt", "hibernate_decrypt", "hibernate_hmac" );
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	@RequiresDialect(H2Dialect.class)
+	void h2NeedsNoConnectionForEncryptionChecks() {
+		final var connections = new AtomicInteger();
+		final var provider = new ConnectionProviderDelegate() {
+			@Override
+			public Connection getConnection() throws SQLException {
+				connections.incrementAndGet();
+				return super.getConnection();
+			}
+		};
+		try ( var registry = new StandardServiceRegistryBuilder()
+				.applySetting( AvailableSettings.CONNECTION_PROVIDER, provider )
+				.applySetting( AvailableSettings.ALLOW_METADATA_ON_BOOT, true )
+				.applySetting( AvailableSettings.ENCRYPTION_KEY, EncryptedAttributeTest.KEY )
+				.applySetting( AvailableSettings.HBM2DDL_AUTO, "none" )
+				.build() ) {
+			final var metadata = new MetadataSources( registry )
+					.addAnnotatedClass( EncryptedAttributeTest.Secret.class ).buildMetadata();
+			final int before = connections.get();
+			try ( var factory = metadata.buildSessionFactory() ) {
+				assertThat( factory.isOpen() ).isTrue();
+				assertThat( connections ).hasValue( before );
 			}
 		}
 	}

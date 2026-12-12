@@ -31,17 +31,16 @@ public final class EncryptionTransformer implements ColumnValueTransformer {
 	private final @Nullable BlindIndex index;
 
 	/// @param binary whether the plaintext is binary, rather than character, data
-	/// @param table the unquoted name of the table holding the ciphertext
-	/// @param column the unquoted name of the column holding the ciphertext
+	/// @param context the encryption context of the attribute
 	/// @param indexColumn the name of the column holding the blind index, if any
 	public EncryptionTransformer(
 			@Nonnull EncryptionSupport support,
 			@Nonnull EncryptionKey key,
 			boolean binary,
 			@Nonnull TypeConfiguration types,
-			@Nonnull String table,
-			@Nonnull String column,
-			@Nullable String indexColumn) {
+			@Nonnull String context,
+			@Nullable String indexColumn
+	) {
 		this.encrypt = new PatternRenderer( support.encryptPattern( binary, KEY_VERSION ) );
 		final var bulkPattern = support.bulkEncryptPattern( binary, KEY_VERSION );
 		this.bulkEncrypt = bulkPattern == null ? null : new PatternRenderer( bulkPattern );
@@ -54,8 +53,8 @@ public final class EncryptionTransformer implements ColumnValueTransformer {
 		final List<KeyValue> keyMaterial = new ArrayList<>();
 		for ( var material : support.getKeyMaterial() ) {
 			keyMaterial.add( material == KeyMaterial.BASE64_KEY
-					? new KeyValue( textType, key.text(), null )
-					: new KeyValue( binaryType, null, key.bytes( material ) ) );
+					? new KeyValue( textType, key.text( context ), null )
+					: new KeyValue( binaryType, null, key.bytes( material, context ) ) );
 		}
 		this.keyMaterial = List.copyOf( keyMaterial );
 		if ( indexColumn == null ) {
@@ -68,7 +67,7 @@ public final class EncryptionTransformer implements ColumnValueTransformer {
 			}
 			final List<KeyValue> indexKeyMaterial = new ArrayList<>();
 			for ( var material : support.getIndexKeyMaterial() ) {
-				indexKeyMaterial.add( new KeyValue( binaryType, null, key.indexBytes( material, table, column ) ) );
+				indexKeyMaterial.add( new KeyValue( binaryType, null, key.bytes( material, context ) ) );
 			}
 			this.index = new BlindIndex( indexColumn, binaryType,
 					new PatternRenderer( indexPattern ), List.copyOf( indexKeyMaterial ) );
@@ -104,7 +103,7 @@ public final class EncryptionTransformer implements ColumnValueTransformer {
 		}
 	}
 
-	/// An HMAC-SHA256 of the value, keyed by a key derived for the column
+	/// An HMAC-SHA256 of the value, keyed by a key derived for the encryption context
 	private record BlindIndex(String columnName, JdbcMapping jdbcMapping, PatternRenderer pattern, List<KeyValue> keyMaterial)
 			implements Index {
 		@Override

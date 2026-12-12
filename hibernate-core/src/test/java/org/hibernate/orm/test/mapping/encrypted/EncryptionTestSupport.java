@@ -12,7 +12,6 @@ import org.hibernate.dialect.OracleDialect;
 import org.hibernate.dialect.PostgreSQLDialect;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
 
-import static java.nio.charset.StandardCharsets.US_ASCII;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
@@ -46,30 +45,30 @@ final class EncryptionTestSupport {
 		}
 	}
 
-	static byte[] encryptionKey() throws Exception {
+	static byte[] encryptionKey(String context) throws Exception {
 		final var masterKey = Base64.getDecoder().decode( EncryptedAttributeTest.KEY );
-		return hmacSha256( masterKey, "org.hibernate.encryption.enc".getBytes( US_ASCII ) );
+		return hmacSha256( masterKey, ("org.hibernate.encryption.enc:" + context).getBytes( UTF_8 ) );
 	}
 
 	/// Independently decrypts the authenticated CBC format of MySQL, MariaDB,
 	/// and Oracle with the JDK, verifies the version of the key and the MAC,
 	/// and returns the value.
-	static byte[] decryptAuthenticated(byte[] stored) throws Exception {
-		verifyMac( stored );
+	static byte[] decryptAuthenticated(String context, byte[] stored) throws Exception {
+		verifyMac( context, stored );
 		final var cipher = Cipher.getInstance( "AES/CBC/PKCS5Padding" );
 		cipher.init(
 				Cipher.DECRYPT_MODE,
-				new SecretKeySpec( encryptionKey(), "AES" ),
+				new SecretKeySpec( encryptionKey( context ), "AES" ),
 				new IvParameterSpec( new byte[16] )
 		);
 		final var plaintext = cipher.doFinal( stored, 1, stored.length - 33 );
 		return Arrays.copyOfRange( plaintext, 16, plaintext.length );
 	}
 
-	static void verifyMac(byte[] stored) throws Exception {
+	static void verifyMac(String context, byte[] stored) throws Exception {
 		assertThat( stored[0] ).isEqualTo( (byte) 1 );
 		final var key = Base64.getDecoder().decode( EncryptedAttributeTest.KEY );
-		final var macKey = hmacSha256( key, "org.hibernate.encryption.mac".getBytes( US_ASCII ) );
+		final var macKey = hmacSha256( key, ("org.hibernate.encryption.mac:" + context).getBytes( UTF_8 ) );
 		final var tag = Arrays.copyOfRange( stored, stored.length - 32, stored.length );
 		assertThat( tag ).isEqualTo( hmacSha256( macKey, Arrays.copyOf( stored, stored.length - 32 ) ) );
 	}
@@ -80,13 +79,10 @@ final class EncryptionTestSupport {
 		return mac.doFinal( message );
 	}
 
-	/// The blind index of the given value of the given column, computed independently of Hibernate
-	static byte[] blindIndex(String table, String column, byte[] value) throws Exception {
-		final var mac = Mac.getInstance( "HmacSHA256" );
-		mac.init( new SecretKeySpec( Base64.getDecoder().decode( EncryptedAttributeTest.KEY ), "HmacSHA256" ) );
-		final byte[] indexKey = mac.doFinal(
-				( "org.hibernate.encryption.index:" + table + ":" + column ).getBytes( UTF_8 ) );
-		mac.init( new SecretKeySpec( indexKey, "HmacSHA256" ) );
-		return mac.doFinal( value );
+	/// The blind index of the given value in the given context, computed independently of Hibernate
+	static byte[] blindIndex(String context, byte[] value) throws Exception {
+		final var masterKey = Base64.getDecoder().decode( EncryptedAttributeTest.KEY );
+		final var indexKey = hmacSha256( masterKey, ("org.hibernate.encryption.index:" + context).getBytes( UTF_8 ) );
+		return hmacSha256( indexKey, value );
 	}
 }

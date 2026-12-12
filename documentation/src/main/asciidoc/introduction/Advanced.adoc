@@ -736,8 +736,17 @@ We must supply a randomly-generated 256-bit master key, either:
 This key should be stored in a Java KeyStore or external secret manager.
 It should never be kept in Java code or in `persistence.xml`.
 It may be shared with other programs which read and write the same data.
-Hibernate derives separate keys for encryption, authentication, and blind indexes.
+Hibernate derives separate keys for encryption, authentication, and blind indexes for each _encryption context_.
 Only derived key material is sent to the database.
+
+By default, the context is the table name followed by a period and the column name.
+Hibernate detects ciphertext copied between columns with different contexts.
+If we rename the column `email` of the table `customer` to `email_address`, we can keep reading existing data by specifying the original context.
+
+[source,java]
+@Encrypted(context = "customer.email")
+@Column(name = "email_address")
+String email;
 
 [WARNING]
 The entity field holds plaintext, and the text is not encrypted until it reaches the database.
@@ -750,7 +759,7 @@ An encrypted column cannot be efficiently indexed, and so, optionally, a _blind 
 @Column(name = "secret_text")
 String secret;
 
-The blind index is an additional column holding a HMAC-SHA256 hash of the value with a key derived for the column holding the ciphertext.
+The blind index is an additional column holding an HMAC-SHA256 hash of the value with a key derived for the same encryption context.
 It is used automatically in queries for equality and inequality comparisons involving the encrypted field.
 
 [CAUTION]

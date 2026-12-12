@@ -62,9 +62,10 @@ class OracleEncryptedAttributeTest {
 			} ) );
 			// Independently verify the algorithm, all 32 key bytes, UTF-8 conversion,
 			// padding, the random prefix, and the MAC with the JDK's implementation.
-			assertThat( EncryptionTestSupport.decryptAuthenticated( ciphertext[0] ) )
+			assertThat( EncryptionTestSupport.decryptAuthenticated( "encrypted_secret.secret_text", ciphertext[0] ) )
 					.isEqualTo( text.getBytes( StandardCharsets.UTF_8 ) );
-			assertThat( EncryptionTestSupport.decryptAuthenticated( ciphertext[1] ) ).isEqualTo( data );
+			assertThat( EncryptionTestSupport.decryptAuthenticated( "Secret.données", ciphertext[1] ) )
+					.isEqualTo( data );
 		}
 	}
 

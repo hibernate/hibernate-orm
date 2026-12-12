@@ -30,6 +30,8 @@ import static org.hibernate.cfg.QuerySettings.FAIL_ON_PAGINATION_OVER_COLLECTION
 class FetchProfilePaginationFailureTest {
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21372")
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21419")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsOffsetInSubquery.class)
 	void testPaginationFallbackFailure(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			session.enableFetchProfile( "eager" );

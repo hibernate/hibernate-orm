@@ -2602,7 +2602,7 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 				|| !( queryPart instanceof QueryGroup queryGroup )
 				|| !queryGroup.isRoot()
 				|| !containsCollectionFetches
-				|| !hasPluralFetchOnSomeRoot( queryGroup.getFirstQuerySpec().getFromClause() ) ) {
+				|| !firstOperandFetchesCollection( sqmQueryGroup, queryGroup.getFirstQuerySpec().getFromClause() ) ) {
 			return queryPart;
 		}
 		// A limit is only pushed down to such a set operation to be applied in a
@@ -2644,6 +2644,19 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 			);
 		}
 		return queryGroup;
+	}
+
+	/// Whether a root of the first operand of the given set operation fetches a
+	/// collection. The root of an operand with a limit of its own is a derived
+	/// table over its entity, to which the fetched collections are joined.
+	private static boolean firstOperandFetchesCollection(
+			@Nonnull SqmQueryGroup<?> sqmQueryGroup,
+			@Nonnull FromClause fromClause) {
+		final var firstOperand = sqmQueryGroup.getFirstQuerySpec();
+		return sqmQueryGroup.getQueryParts().size() > 1
+			&& ( firstOperand.getFetchExpression() != null || firstOperand.getOffsetExpression() != null )
+				? hasPluralFetch( fromClause )
+				: hasPluralFetchOnSomeRoot( fromClause );
 	}
 
 	/// Whether an operand of the given set operation has an [implicit join of a
@@ -2756,7 +2769,8 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 	 * over its roots, if the query turns out to fetch a collection.
 	 */
 	private boolean isPaginatedInDerivedTable(@Nonnull SqmQueryPart<?> sqmQueryPart, boolean root) {
-		if ( queryOptions.isLimitInMemoryEnabled() == TRUE
+		// The limit of an operand of a set operation is never applied in memory
+		if ( root && queryOptions.isLimitInMemoryEnabled() == TRUE
 				|| !CollectionFetchPaginationHelper.isEligibleForDerivedTable( sqmQueryPart, getDialect() ) ) {
 			return false;
 		}

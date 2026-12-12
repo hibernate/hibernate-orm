@@ -1,0 +1,78 @@
+package org.hibernate.sql.ast.internal.encryption;
+
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+
+import jakarta.annotation.Nullable;
+
+import org.hibernate.dialect.encryption.spi.EncryptionSupport.KeyMaterial;
+import org.hibernate.encryption.spi.EncryptionKeyProvider;
+import org.hibernate.engine.spi.SessionFactoryImplementor;
+
+/// Shared key material derived once per session factory. Requests for
+/// tenant-specific keys are resolved by the session executing the statement.
+public final class EncryptionKeys {
+	public record Request(String entityName, String context, KeyMaterial material) {}
+
+	public static final EncryptionKeys NONE = new EncryptionKeys( Map.of(), Set.of(), Set.of() );
+
+	private final Map<Request, Object> shared;
+	private final Set<String> tenantEntities;
+	private final Set<String> tenantSuperclasses;
+
+	private EncryptionKeys(
+			Map<Request, Object> shared,
+			Set<String> tenantEntities,
+			Set<String> tenantSuperclasses
+	) {
+		this.shared = shared;
+		this.tenantEntities = tenantEntities;
+		this.tenantSuperclasses = tenantSuperclasses;
+	}
+
+	public static EncryptionKeys create(SessionFactoryImplementor factory, Set<Request> requests) {
+		if ( requests.isEmpty() ) {
+			return NONE;
+		}
+		final var provider = factory.getServiceRegistry().requireService( EncryptionKeyProvider.class );
+		final var options = factory.getSessionFactoryOptions();
+		final boolean allTenantSpecific = options.isMultiTenancyEnabled() || options.getTenantSchemaMapper() != null;
+		final var shared = new HashMap<Request, Object>();
+		final var tenantEntities = new HashSet<String>();
+		final var tenantSuperclasses = new HashSet<String>();
+		EncryptionKey key = null;
+		for ( var request : requests ) {
+			final var entity = factory.getMappingMetamodel().getEntityDescriptor( request.entityName() );
+			if ( entity.getTenantIdMapping() != null ) {
+				// Bulk mutations of a subclass also affect inherited encrypted attributes.
+				if ( tenantEntities.add( request.entityName() ) ) {
+					tenantEntities.addAll( entity.getSubclassEntityNames() );
+					// Updates are polymorphic, but inserts only target the named entity.
+					for ( var type = entity.getSuperMappingType(); type != null; type = type.getSuperMappingType() ) {
+						if ( type.getTenantIdMapping() != null ) {
+							tenantSuperclasses.add( type.getEntityName() );
+						}
+					}
+				}
+			}
+			else if ( !allTenantSpecific ) {
+				if ( key == null ) {
+					key = EncryptionKey.of( provider, null );
+				}
+				shared.put( request, key.material( request.material(), request.context() ) );
+			}
+		}
+		return new EncryptionKeys( shared, Set.copyOf( tenantEntities ), Set.copyOf( tenantSuperclasses ) );
+	}
+
+	/// Can this mutation affect tenant-specific encrypted attributes?
+	public boolean requiresTenantValidation(String entityName, boolean polymorphic) {
+		return tenantEntities.contains( entityName ) || polymorphic && tenantSuperclasses.contains( entityName );
+	}
+
+	@Nullable Object get(Request request) {
+		return shared.get( request );
+	}
+}

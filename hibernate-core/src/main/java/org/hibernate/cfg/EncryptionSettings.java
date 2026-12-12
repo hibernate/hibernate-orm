@@ -31,7 +31,8 @@ public interface EncryptionSettings {
 	 * {@link #ENCRYPTION_KEY_STORE_PASSWORD}. The JDK detects the file format.
 	 * A builder supplies its own protection parameters.
 	 * <p>
-	 * Specify {@link #ENCRYPTION_KEY_ALIAS} together with this setting.
+	 * Specify at least one of {@link #ENCRYPTION_KEY_ALIAS} and
+	 * {@link #ENCRYPTION_TENANT_KEY_ALIAS}.
 	 */
 	String ENCRYPTION_KEY_STORE = "hibernate.encryption.key_store";
 
@@ -45,8 +46,19 @@ public interface EncryptionSettings {
 	/**
 	 * The alias of a {@link java.security.KeyStore.SecretKeyEntry} holding
 	 * an extractable 32-byte master key in the {@link #ENCRYPTION_KEY_STORE}.
+	 * Required for shared encrypted data. Otherwise, this setting may be
+	 * omitted when {@link #ENCRYPTION_TENANT_KEY_ALIAS} is specified.
+	 * May contain {@code {tenant}} if all encrypted attributes are tenant-specific.
 	 */
 	String ENCRYPTION_KEY_ALIAS = "hibernate.encryption.key_alias";
+
+	/**
+	 * The alias of the master key for tenant-specific data in the
+	 * {@link #ENCRYPTION_KEY_STORE}. The optional placeholder {@code {tenant}}
+	 * is replaced by the tenant identifier. Defaults to {@link #ENCRYPTION_KEY_ALIAS}.
+	 * This alias alone suffices when all encrypted attributes are tenant-specific.
+	 */
+	String ENCRYPTION_TENANT_KEY_ALIAS = "hibernate.encryption.tenant_key_alias";
 
 	/**
 	 * An {@link org.hibernate.encryption.spi.EncryptionKeyProvider}

@@ -30,6 +30,7 @@ import org.hibernate.loader.ast.spi.CascadingFetchProfile;
 import org.hibernate.metamodel.model.domain.EntityDomainType;
 import org.hibernate.persister.collection.CollectionPersister;
 import org.hibernate.persister.entity.EntityPersister;
+import org.hibernate.sql.ast.internal.encryption.TenantEncryptionKeys;
 
 import jakarta.annotation.Nullable;
 
@@ -85,6 +86,16 @@ public class LoadQueryInfluencers implements Serializable {
 	private Object temporalIdentifier;
 	private boolean allChangesetsSession;
 	private transient boolean historyTables;
+	private transient TenantEncryptionKeys encryptionKeys;
+
+	/// Key material used by session-bound parameters, never serialized with the session.
+	@Internal
+	public TenantEncryptionKeys getEncryptionKeys() {
+		if ( encryptionKeys == null ) {
+			encryptionKeys = new TenantEncryptionKeys();
+		}
+		return encryptionKeys;
+	}
 
 	public LoadQueryInfluencers(@Nonnull SessionFactoryImplementor sessionFactory) {
 		this.sessionFactory = sessionFactory;

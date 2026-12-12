@@ -4,6 +4,7 @@ import java.nio.file.Path;
 import java.util.Base64;
 
 import jakarta.annotation.Nonnull;
+import jakarta.annotation.Nullable;
 
 import org.hibernate.boot.MetadataSources;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
@@ -44,7 +45,8 @@ class EncryptedKeyProviderTest {
 
 	public static class KeyProvider implements EncryptionKeyProvider {
 		@Override
-		public @Nonnull byte[] getKey() {
+		public @Nonnull byte[] getKey(@Nullable String tenantIdentifier) {
+			assertThat( tenantIdentifier ).isNull();
 			return Base64.getDecoder().decode( EncryptedAttributeTest.KEY );
 		}
 	}

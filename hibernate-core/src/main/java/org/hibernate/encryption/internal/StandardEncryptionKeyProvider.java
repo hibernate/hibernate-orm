@@ -20,7 +20,7 @@ public final class StandardEncryptionKeyProvider implements EncryptionKeyProvide
 	}
 
 	@Override
-	public @Nonnull byte[] getKey() {
+	public @Nonnull byte[] getKey(@Nullable String tenantIdentifier) {
 		if ( key instanceof String text && text.length() == 44 ) {
 			try {
 				final byte[] bytes = Base64.getDecoder().decode( text );

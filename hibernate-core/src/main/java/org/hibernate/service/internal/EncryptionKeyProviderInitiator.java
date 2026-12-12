@@ -20,6 +20,7 @@ import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_KEY_ALIAS;
 import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_KEY_PROVIDER;
 import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_KEY_STORE;
 import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_KEY_STORE_PASSWORD;
+import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_TENANT_KEY_ALIAS;
 import static org.hibernate.internal.util.config.ConfigurationHelper.getString;
 
 /// Initiates the [EncryptionKeyProvider] specified by
@@ -46,6 +47,7 @@ public final class EncryptionKeyProviderInitiator implements StandardServiceInit
 		}
 		if ( configurationValues.containsKey( ENCRYPTION_KEY_STORE )
 				|| configurationValues.containsKey( ENCRYPTION_KEY_ALIAS )
+				|| configurationValues.containsKey( ENCRYPTION_TENANT_KEY_ALIAS )
 				|| configurationValues.containsKey( ENCRYPTION_KEY_STORE_PASSWORD ) ) {
 			if ( configurationValues.containsKey( ENCRYPTION_KEY ) ) {
 				throw new MappingException( "@Encrypted cannot combine '" + ENCRYPTION_KEY
@@ -58,10 +60,12 @@ public final class EncryptionKeyProviderInitiator implements StandardServiceInit
 
 	private static KeyStoreEncryptionKeyProvider keyStoreProvider(Map<String, Object> settings) {
 		final var alias = getString( ENCRYPTION_KEY_ALIAS, settings );
-		if ( alias == null || alias.isBlank() ) {
-			throw new MappingException( "@Encrypted requires '" + ENCRYPTION_KEY_ALIAS + "' with a key store" );
+		final var tenantAlias = getString( ENCRYPTION_TENANT_KEY_ALIAS, ENCRYPTION_KEY_ALIAS, settings );
+		if ( tenantAlias == null ) {
+			throw new MappingException( "@Encrypted requires '" + ENCRYPTION_KEY_ALIAS
+					+ "' or '" + ENCRYPTION_TENANT_KEY_ALIAS + "' with a key store" );
 		}
-		return new KeyStoreEncryptionKeyProvider( keyStoreBuilder( settings ), alias );
+		return new KeyStoreEncryptionKeyProvider( keyStoreBuilder( settings ), alias, tenantAlias );
 	}
 
 	private static KeyStore.Builder keyStoreBuilder(Map<String, Object> settings) {

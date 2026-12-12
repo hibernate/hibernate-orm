@@ -122,6 +122,7 @@ import org.hibernate.temporal.spi.ChangesetCoordinator;
 import org.hibernate.service.spi.ServiceRegistryImplementor;
 import org.hibernate.service.spi.SessionFactoryServiceRegistry;
 import org.hibernate.service.spi.SessionFactoryServiceRegistryFactory;
+import org.hibernate.sql.ast.internal.encryption.EncryptionKeys;
 import org.hibernate.sql.spi.ParameterMarkerStrategy;
 import org.hibernate.sql.results.jdbc.spi.JdbcValuesMappingProducerProvider;
 import org.hibernate.stat.spi.StatisticsImplementor;
@@ -218,6 +219,7 @@ public class SessionFactoryImpl implements SessionFactoryImplementor {
 	private final transient Map<String, FilterDefinition> filters;
 	private final transient Collection<FilterDefinition> autoEnabledFilters = new ArrayList<>();
 	private final transient JavaType<Object> tenantIdentifierJavaType;
+	private final transient EncryptionKeys encryptionKeys;
 
 	private final transient EventListenerGroups eventListenerGroups;
 	private final transient PersistenceUnitLifecycleCallbacks persistenceUnitLifecycleCallbacks;
@@ -342,6 +344,7 @@ public class SessionFactoryImpl implements SessionFactoryImplementor {
 					graphPlanningOptions
 			) );
 			runtimeMetamodelsImpl.setJpaMetamodel( mappingMetamodelImpl.getJpaMetamodel() );
+			encryptionKeys = EncryptionKeys.create( this, bootstrapContext.getEncryptionKeyRequests() );
 
 			// this needs to happen after the mapping metamodel is
 			// completely built, since we need to use the persisters
@@ -1490,6 +1493,11 @@ public class SessionFactoryImpl implements SessionFactoryImplementor {
 	@Override
 	public JavaType<Object> getTenantIdentifierJavaType() {
 		return tenantIdentifierJavaType;
+	}
+
+	@Override
+	public EncryptionKeys getEncryptionKeys() {
+		return encryptionKeys;
 	}
 
 	boolean connectionProviderHandlesConnectionReadOnly() {

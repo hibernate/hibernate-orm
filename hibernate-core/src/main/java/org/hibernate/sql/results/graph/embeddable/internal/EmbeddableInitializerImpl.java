@@ -6,6 +6,7 @@ import java.util.Arrays;
 import java.util.function.BiConsumer;
 
 import org.hibernate.bytecode.enhance.spi.LazyPropertyInitializer;
+import org.hibernate.engine.FetchTiming;
 import org.hibernate.engine.internal.FilteredAssociationState;
 import org.hibernate.sql.results.graph.entity.internal.FilteredAssociationHydration;
 import org.hibernate.engine.internal.FilteredAssociationMapping;
@@ -165,9 +166,11 @@ public class EmbeddableInitializerImpl
 							eagerSubInitializers[subclassId] = new Initializer[numberOfFetchables];
 						}
 						eagerSubInitializers[subclassId][stateArrayPosition] = subInitializer;
-						hasLazySubInitializers = hasLazySubInitializers || subInitializer.hasLazySubInitializers();
-
 						assert fetch != null;
+						hasLazySubInitializers = hasLazySubInitializers
+								|| fetch.getTiming() == FetchTiming.DELAYED
+								|| subInitializer.hasLazySubInitializers();
+
 						final var fetchParent = fetch.asFetchParent();
 						if ( fetchParent != null && fetchParent.containsCollectionFetches()
 								|| subInitializer.isCollectionInitializer() ) {

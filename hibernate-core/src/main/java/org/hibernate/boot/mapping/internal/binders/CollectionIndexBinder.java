@@ -606,6 +606,8 @@ class CollectionIndexBinder {
 			for ( Column column : manyToOne.getColumns() ) {
 				index.addColumn( column.clone(), false, false );
 			}
+			// The copied columns already have the source association's property order.
+			index.setSorted( manyToOne.isSorted() );
 			index.setMappingRole( mappingRole );
 			return index;
 		}

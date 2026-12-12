@@ -725,7 +725,7 @@ The link:{doc-javadoc-url}org/hibernate/annotations/Encrypted.html[`@Encrypted`]
 @Column(name = "secret_text")
 String secret;
 
-- On MySQL 8.0.14 or newer, MariaDB, Oracle, or SQL Server, the encrypted form uses a random IV and an HMAC-SHA256 tag authenticating the format version, key version, and ciphertext.
+- On CockroachDB, MySQL 8.0.14 or newer, MariaDB, Oracle, or SQL Server, the encrypted form uses a random IV and an HMAC-SHA256 tag authenticating the format version, key version, and ciphertext.
 - On PostgreSQL, OpenPGP symmetric encryption is used, so `pgcrypto` must be installed.
 
 We must supply a randomly generated 256-bit master key in one of three ways.

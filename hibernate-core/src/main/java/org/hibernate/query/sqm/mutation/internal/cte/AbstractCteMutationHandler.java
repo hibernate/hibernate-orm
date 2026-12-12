@@ -43,7 +43,6 @@ import org.hibernate.sql.ast.spi.query.from.NamedTableReference;
 import org.hibernate.sql.ast.spi.query.from.TableReference;
 import org.hibernate.sql.ast.spi.query.from.UnionTableReference;
 import org.hibernate.sql.ast.spi.query.predicate.InSubQueryPredicate;
-import org.hibernate.sql.ast.spi.query.predicate.Junction;
 import org.hibernate.sql.ast.spi.query.predicate.Predicate;
 import org.hibernate.sql.ast.spi.query.select.QuerySpec;
 import org.hibernate.sql.ast.spi.query.select.SelectClause;
@@ -266,7 +265,6 @@ public abstract class AbstractCteMutationHandler extends AbstractMutationHandler
 			CteStatement idSelectCte,
 			ModelPart fkModelPart,
 			SessionFactoryImplementor factory) {
-		final Junction predicate = new Junction( Junction.Nature.CONJUNCTION );
 		final QuerySpec subQuery = createIdSubQuery(
 				idSelectCte,
 				fkModelPart,
@@ -279,14 +277,7 @@ public abstract class AbstractCteMutationHandler extends AbstractMutationHandler
 		else {
 			lhs = new SqlTuple( lhsExpressions, null );
 		}
-		predicate.add(
-				new InSubQueryPredicate(
-						lhs,
-						subQuery,
-						false
-				)
-		);
-		return predicate;
+		return new InSubQueryPredicate( lhs, subQuery, false );
 	}
 
 	protected QuerySpec createIdSubQuery(

@@ -944,6 +944,11 @@ public class TableBasedInsertHandler extends AbstractMutationHandler implements 
 		public @Nonnull Expression write(@Nonnull Expression value) {
 			return transformer.write( value );
 		}
+
+		@Override
+		public @Nonnull Expression write(@Nonnull Expression value, ColumnReference rowIdentifier) {
+			return transformer.write( value, rowIdentifier );
+		}
 	}
 
 	@Override

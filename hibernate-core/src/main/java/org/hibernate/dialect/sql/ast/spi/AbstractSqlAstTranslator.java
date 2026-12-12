@@ -2068,7 +2068,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			for ( var row : statement.getValuesList() ) {
 				final List<Expression> expressions = new ArrayList<>();
 				for ( int i = 0; i < columns.size(); i++ ) {
-					expressions.add( transformWrite( columns.get( i ), row.getExpressions().get( i ) ) );
+					expressions.add( transformWrite( columns.get( i ), row.getExpressions().get( i ), null ) );
 				}
 				for ( int i = 0; i < columns.size(); i++ ) {
 					final var index = index( columns.get( i ) );
@@ -2085,6 +2085,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			// the source values. A randomized transformation, such as encryption,
 			// must not affect duplicate removal.
 			final List<String> aliases = new ArrayList<>();
+			final var rowIdentifier = getInsertSourceRowIdentifier();
 			appendSql( "select " );
 			for ( int i = 0; i < columns.size(); i++ ) {
 				if ( i > 0 ) {
@@ -2093,8 +2094,8 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 				final String alias = "c" + i;
 				aliases.add( alias );
 				final var column = columns.get( i );
-				transformWrite( column, new ColumnReference( "src_", alias, false, null, column.getJdbcMapping() ) )
-						.accept( this );
+				final var value = new ColumnReference( "src_", alias, false, null, column.getJdbcMapping() );
+				transformWrite( column, value, rowIdentifier ).accept( this );
 			}
 			for ( int i = 0; i < columns.size(); i++ ) {
 				final var column = columns.get( i );
@@ -2106,9 +2107,29 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 				}
 			}
 			appendSql( " from " );
-			renderQueryPartTableReferenceWithSelectListAliases( new QueryPartTableReference(
-					new SelectStatement( statement.getSourceSelectStatement() ), "src_", aliases, false, sessionFactory ) );
+			renderTransformedInsertTable( new QueryPartTableReference(
+					new SelectStatement( statement.getSourceSelectStatement() ),
+					"src_",
+					aliases,
+					false,
+					sessionFactory
+			) );
 		}
+	}
+
+	protected void renderTransformedInsertTable(QueryPartTableReference source) {
+		renderQueryPartTableReferenceWithSelectListAliases( source );
+	}
+
+	/// A column of the table rendered by [#renderTransformedInsertTable] which
+	/// distinguishes rows even when the inserted values are identical.
+	protected @Nullable ColumnReference getInsertSourceRowIdentifier() {
+		return null;
+	}
+
+	/// A column identifying the row being updated for a correlated transformation.
+	protected @Nullable ColumnReference getUpdateTargetRowIdentifier() {
+		return null;
 	}
 
 	private static boolean hasValueTransformer(List<ColumnReference> columns) {
@@ -2120,9 +2141,21 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		return false;
 	}
 
-	private static Expression transformWrite(ColumnReference column, Expression value) {
+	private Expression transformWrite(ColumnReference column, Expression value) {
+		return column.getValueTransformer() == null ? value
+				: transformWrite( column, value, getUpdateTargetRowIdentifier() );
+	}
+
+	private static Expression transformWrite(
+			ColumnReference column,
+			Expression value,
+			@Nullable ColumnReference rowIdentifier
+	) {
 		final var transformer = column.getValueTransformer();
-		return transformer == null ? value : transformer.write( value );
+		if ( transformer == null ) {
+			return value;
+		}
+		return rowIdentifier == null ? transformer.write( value ) : transformer.write( value, rowIdentifier );
 	}
 
 	/// The [index][ColumnValueTransformer.Index] of the given column, if any

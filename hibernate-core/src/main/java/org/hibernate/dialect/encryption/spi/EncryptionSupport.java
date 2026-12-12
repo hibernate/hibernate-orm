@@ -18,7 +18,7 @@ import static org.hibernate.type.SqlTypes.LONG32VARBINARY;
  * A pattern may refer to each of them more than once.
  * <p>
  * The stored value is the version of the key, a single byte, followed by the
- * ciphertext produced using the key with that version.
+ * ciphertext produced using the key with that version and any authentication tag.
  */
 @Incubating(since = "8.1")
 @SPI({ SPI.Role.USE, SPI.Role.IMPLEMENT, SPI.Role.SUPPLY })
@@ -80,9 +80,17 @@ public interface EncryptionSupport {
 	String encryptPattern(boolean binary, int version);
 
 	/**
-	 * The pattern decrypting the ciphertext {@code ?1}, a stored value without
-	 * its {@linkplain #unversionedPattern version}, or raising an error if
-	 * the ciphertext is not authentic.
+	 * An optional encryption pattern for bulk writes. The argument after the
+	 * key material is a column identifying the outer row. Use it to correlate
+	 * a scalar subquery when equal values require separate encryption.
+	 */
+	default @Nullable String bulkEncryptPattern(boolean binary, int version) {
+		return null;
+	}
+
+	/**
+	 * The pattern decrypting the entire stored value {@code ?1}, including
+	 * its version byte, or raising an error if it is not authentic.
 	 */
 	String decryptPattern(boolean binary);
 
@@ -92,13 +100,6 @@ public interface EncryptionSupport {
 	 */
 	@Nonnull
 	String versionPattern();
-
-	/**
-	 * The pattern evaluating to the ciphertext of the stored value {@code ?1},
-	 * all but its first byte.
-	 */
-	@Nonnull
-	String unversionedPattern();
 
 	/**
 	 * A pattern raising an error, used for a stored value {@code ?1} with an

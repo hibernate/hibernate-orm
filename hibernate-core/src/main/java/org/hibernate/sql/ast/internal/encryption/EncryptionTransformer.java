@@ -2,9 +2,6 @@ package org.hibernate.sql.ast.internal.encryption;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.function.IntFunction;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
@@ -26,9 +23,9 @@ import org.hibernate.type.spi.TypeConfiguration;
 /// a value with any other version is rejected.
 public final class EncryptionTransformer implements ColumnValueTransformer {
 	private static final int KEY_VERSION = 1;
-	private static final Pattern PARAMETER = Pattern.compile( "\\?(\\d+)" );
 
 	private final PatternRenderer encrypt;
+	private final @Nullable PatternRenderer bulkEncrypt;
 	private final PatternRenderer decrypt;
 	private final List<KeyValue> keyMaterial;
 	private final @Nullable BlindIndex index;
@@ -46,11 +43,10 @@ public final class EncryptionTransformer implements ColumnValueTransformer {
 			@Nonnull String column,
 			@Nullable String indexColumn) {
 		this.encrypt = new PatternRenderer( support.encryptPattern( binary, KEY_VERSION ) );
-		// case when ?1 is null then null when version(?1)=1 then decrypt(unversioned(?1)) else failure(?1) end
-		final String unversioned = support.unversionedPattern();
+		final var bulkPattern = support.bulkEncryptPattern( binary, KEY_VERSION );
+		this.bulkEncrypt = bulkPattern == null ? null : new PatternRenderer( bulkPattern );
 		this.decrypt = new PatternRenderer( "case when ?1 is null then null when " + support.versionPattern()
-				+ "=" + KEY_VERSION + " then "
-				+ substitute( support.decryptPattern( binary ), n -> n == 1 ? unversioned : "?" + n )
+				+ "=" + KEY_VERSION + " then " + support.decryptPattern( binary )
 				+ " else " + support.failurePattern( binary ) + " end" );
 		final var registry = types.getBasicTypeRegistry();
 		final JdbcMapping textType = registry.resolve( StandardBasicTypes.STRING );
@@ -79,20 +75,20 @@ public final class EncryptionTransformer implements ColumnValueTransformer {
 		}
 	}
 
-	/// The given pattern, with each parameter `?n` replaced by the given text
-	private static @Nonnull String substitute(@Nonnull String pattern, @Nonnull IntFunction<String> argument) {
-		return PARAMETER.matcher( pattern )
-				.replaceAll( match -> Matcher.quoteReplacement( argument.apply( Integer.parseInt( match.group( 1 ) ) ) ) );
-	}
-
 	@Override
 	public Expression read(ColumnReference column) {
-		return new EncryptedExpression( column, decrypt, keyMaterial, column.getExpressionType() );
+		return new EncryptedExpression( column, decrypt, keyMaterial, column.getExpressionType(), null );
 	}
 
 	@Override
 	public Expression write(Expression value) {
-		return new EncryptedExpression( value, encrypt, keyMaterial, value.getExpressionType() );
+		return new EncryptedExpression( value, encrypt, keyMaterial, value.getExpressionType(), null );
+	}
+
+	@Override
+	public Expression write(Expression value, ColumnReference rowIdentifier) {
+		return bulkEncrypt == null ? write( value )
+				: new EncryptedExpression( value, bulkEncrypt, keyMaterial, value.getExpressionType(), rowIdentifier );
 	}
 
 	@Override
@@ -123,7 +119,7 @@ public final class EncryptionTransformer implements ColumnValueTransformer {
 
 		@Override
 		public Expression of(Expression value) {
-			return new EncryptedExpression( value, pattern, keyMaterial, jdbcMapping );
+			return new EncryptedExpression( value, pattern, keyMaterial, jdbcMapping, null );
 		}
 	}
 }

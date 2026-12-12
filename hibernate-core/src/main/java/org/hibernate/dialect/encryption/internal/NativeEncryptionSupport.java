@@ -21,28 +21,21 @@ import static org.hibernate.type.SqlTypes.VARBINARY;
 
 /// The native encryption functions of the supported databases.
 ///
-/// PostgreSQL uses its own authenticated ciphertext format. MySQL, MariaDB,
-/// and Oracle provide only unauthenticated AES-CBC, so Hibernate authenticates
-/// the value using MAC-then-encrypt. The column holds the AES-256-CBC encryption,
-/// with a zero IV and PKCS#7 padding, of
+/// PostgreSQL uses its own authenticated ciphertext format. On the other
+/// databases the stored value is
 ///
 /// ```
-/// random 16 bytes || value || HMAC-SHA256(MAC_KEY, value)
+/// version || ciphertext || HMAC-SHA256(MAC_KEY, version || ciphertext)
 /// ```
 ///
-/// where `MAC_KEY` is [derived from the key][KeyMaterial#MAC_KEY]. The encryption
-/// of the random first block is in effect a random IV for the rest. A single SQL
-/// expression cannot refer to a random ciphertext twice, which encrypt-then-MAC
-/// would need. Decryption fails with the same error when either the padding or the
-/// MAC is invalid, including when the key is wrong, so that a reader cannot tell
-/// which check failed, as a padding oracle would require.
+/// The ciphertext encrypts a fresh random 16-byte block followed by the
+/// value. With AES-CBC and a zero IV, the first ciphertext block acts as
+/// an unpredictable IV for the rest. SQL Server's ENCRYPTBYPASSPHRASE has
+/// its own IV, but still needs a random prefix evaluated for each row.
 ///
-/// SQL Server's `ENCRYPTBYPASSPHRASE` uses a random IV, but is likewise
-/// unauthenticated, so its plaintext has the same form, with the bytes of a
-/// string being its UTF-16LE encoding.
-///
-/// The stored value is the version of the key, a single byte, followed by the
-/// ciphertext.
+/// The MAC must cover exactly the bytes stored. Expose the result of the
+/// randomized encryption as a column so we can use it twice. On read, make
+/// the ciphertext argument to decryption depend on successful verification.
 ///
 /// The [blind index][org.hibernate.annotations.Encrypted#indexColumn] of a
 /// value is the HMAC-SHA256 of its bytes, keyed by the [index key][KeyMaterial#INDEX_KEY]
@@ -59,17 +52,12 @@ public enum NativeEncryptionSupport implements EncryptionSupport {
 
 		@Override
 		public String decryptPattern(boolean binary) {
-			return (binary ? "pgp_sym_decrypt_bytea" : "pgp_sym_decrypt") + "(?1,cast(?2 as text))";
+			return (binary ? "pgp_sym_decrypt_bytea" : "pgp_sym_decrypt") + "(substr(?1,2),cast(?2 as text))";
 		}
 
 		@Override
 		public @Nonnull String versionPattern() {
 			return "get_byte(?1,0)";
-		}
-
-		@Override
-		public @Nonnull String unversionedPattern() {
-			return "substr(?1,2)";
 		}
 
 		@Override
@@ -108,7 +96,7 @@ public enum NativeEncryptionSupport implements EncryptionSupport {
 
 		@Override
 		public String decryptPattern(boolean binary) {
-			return aesDecryptPattern( binary, "", failurePattern( binary ) );
+			return aesDecryptPattern( binary, "", failurePattern( true ) );
 		}
 
 		@Override
@@ -125,11 +113,6 @@ public enum NativeEncryptionSupport implements EncryptionSupport {
 		@Override
 		public @Nonnull String versionPattern() {
 			return aesVersionPattern();
-		}
-
-		@Override
-		public @Nonnull String unversionedPattern() {
-			return aesUnversionedPattern();
 		}
 
 		@Override
@@ -150,7 +133,7 @@ public enum NativeEncryptionSupport implements EncryptionSupport {
 
 		@Override
 		public String decryptPattern(boolean binary) {
-			return aesDecryptPattern( binary, ",'aes-256-cbc'", failurePattern( binary ) );
+			return aesDecryptPattern( binary, ",'aes-256-cbc'", failurePattern( true ) );
 		}
 
 		@Override
@@ -172,11 +155,6 @@ public enum NativeEncryptionSupport implements EncryptionSupport {
 		}
 
 		@Override
-		public @Nonnull String unversionedPattern() {
-			return aesUnversionedPattern();
-		}
-
-		@Override
 		public String indexPattern(boolean binary) {
 			return aesIndexPattern( binary );
 		}
@@ -194,42 +172,45 @@ public enum NativeEncryptionSupport implements EncryptionSupport {
 
 		@Override
 		public @Nonnull String encryptPattern(boolean binary, int version) {
-			// PL/SQL package constants cannot be referenced from SQL.
-			// CONCAT does not propagate nulls in Oracle, so guard the input explicitly.
-			final String value = binary ? "?1" : "utl_i18n.string_to_raw(?1,'AL32UTF8')";
-			return "case when ?1 is null then null else utl_raw.concat(hextoraw('" + hex( version ) + "'),"
-					+ "dbms_crypto.encrypt(utl_raw.concat(dbms_crypto.randombytes(16)," + value + ","
-					+ oracleMac( value ) + ")," + ORACLE_CIPHER + ",?2," + ORACLE_IV + ")) end";
+			return oracleEncryptPattern( binary, version, "rownum=1" );
+		}
+
+		@Override
+		public @Nonnull String bulkEncryptPattern(boolean binary, int version) {
+			return oracleEncryptPattern( binary, version, "rownum<=length(?4)" );
+		}
+
+		private static String oracleEncryptPattern(boolean binary, int version, String restriction) {
+			// ROWNUM prevents view merging. A bound depending on the outer row
+			// also prevents scalar subquery caching for repeated plaintexts.
+			final var value = binary ? "?1" : "utl_i18n.string_to_raw(?1,'AL32UTF8')";
+			final var body = "utl_raw.concat(hextoraw('" + hex( version ) + "'),c_)";
+			return "case when ?1 is null then null else (select utl_raw.concat(" + body + ","
+					+ oracleMac( body ) + ") from (select dbms_crypto.encrypt(utl_raw.concat("
+					+ "dbms_crypto.randombytes(16)," + value + ")," + ORACLE_CIPHER + ",?2," + ORACLE_IV
+					+ ") c_ from dual where " + restriction + ")) end";
 		}
 
 		@Override
 		public String decryptPattern(boolean binary) {
-			// DBMS_CRYPTO reports invalid padding as an error itself.
-			final String decrypted = "dbms_crypto.decrypt(?1," + ORACLE_CIPHER + ",?2," + ORACLE_IV + ")";
-			final String value = "utl_raw.substr(" + decrypted + ",17,utl_raw.length(" + decrypted + ")-48)";
-			final String tag = "utl_raw.substr(" + decrypted + ",-32)";
-			return "case when ?1 is null then null when " + oracleMac( value ) + "=" + tag + " then "
-					+ (binary ? value : "utl_i18n.raw_to_char(" + value + ",'AL32UTF8')")
-					+ " else " + failurePattern( binary ) + " end";
+			final var mac = oracleMac( "utl_raw.substr(?1,1,utl_raw.length(?1)-32)" );
+			final var ciphertext = "case when " + mac + "=utl_raw.substr(?1,-32)"
+					+ " then utl_raw.substr(?1,2,utl_raw.length(?1)-33) else " + failurePattern( true ) + " end";
+			final var value = "utl_raw.substr(dbms_crypto.decrypt(" + ciphertext + ","
+					+ ORACLE_CIPHER + ",?2," + ORACLE_IV + "),17)";
+			return binary ? value : "utl_i18n.raw_to_char(" + value + ",'AL32UTF8')";
 		}
 
 		@Override
 		public @Nonnull String failurePattern(boolean binary) {
-			// An invalid MAC raises the same DBMS_CRYPTO error as invalid padding,
-			// since a ciphertext shorter than a block cannot be decrypted.
-			final String failure = "dbms_crypto.decrypt(utl_raw.substr(?1,1,15)," + ORACLE_CIPHER
-					+ ",hextoraw('" + "00".repeat( 32 ) + "')," + ORACLE_IV + ")";
+			// An invalid hex digit raises an error without decrypting anything.
+			final var failure = "hextoraw('X'||rawtohex(utl_raw.substr(?1,1,1)))";
 			return binary ? failure : "utl_i18n.raw_to_char(" + failure + ",'AL32UTF8')";
 		}
 
 		@Override
 		public @Nonnull String versionPattern() {
 			return "to_number(rawtohex(utl_raw.substr(?1,1,1)),'XX')";
-		}
-
-		@Override
-		public @Nonnull String unversionedPattern() {
-			return "utl_raw.substr(?1,2)";
 		}
 
 		@Override
@@ -249,21 +230,21 @@ public enum NativeEncryptionSupport implements EncryptionSupport {
 			// NEWID prevents SQL Server from evaluating encryption of a constant
 			// just once for a whole bulk statement. CRYPT_GEN_RANDOM supplies the
 			// prefix; the GUID is only an additional seed, not an encryption key.
-			final String value = sqlServerValue( binary );
-			return "0x" + hex( version ) + "+encryptbypassphrase(cast(?2 as nvarchar(44)),"
-					+ "crypt_gen_random(16,convert(varbinary(16),newid()))+" + value + "+"
-					+ sqlServerHmac( value, "?3", "?4" ) + ")";
+			// Hex contains no comma, so STRING_SPLIT exposes exactly one row.
+			final var body = "cast(0x" + hex( version ) + " as varbinary(max))+c_";
+			return "(select " + body + "+" + sqlServerMac( body )
+					+ " from string_split(convert(varchar(max),encryptbypassphrase(cast(?2 as nvarchar(44)),"
+					+ "crypt_gen_random(16,convert(varbinary(16),newid()))+" + sqlServerValue( binary )
+					+ "),2),',') hex_ cross apply (select convert(varbinary(max),hex_.value,2) c_) cipher_)";
 		}
 
 		@Override
 		public String decryptPattern(boolean binary) {
-			// DECRYPTBYPASSPHRASE returns null for invalid padding or a wrong key,
-			// which fails the comparison, but does not detect other modifications.
-			final String decrypted = "decryptbypassphrase(cast(?2 as nvarchar(44)),?1)";
-			final String value = "substring(" + decrypted + ",17,datalength(" + decrypted + ")-48)";
-			final String tag = "substring(" + decrypted + ",datalength(" + decrypted + ")-31,32)";
-			return "case when ?1 is null then null when " + sqlServerHmac( value, "?3", "?4" ) + "=" + tag + " then "
-					+ "convert(" + sqlServerType( binary ) + "," + value + ") else " + failurePattern( binary ) + " end";
+			final var mac = sqlServerMac( "substring(?1,1,datalength(?1)-32)" );
+			final var ciphertext = "case when " + mac + "=substring(?1,datalength(?1)-31,32)"
+					+ " then substring(?1,2,datalength(?1)-33) else " + failurePattern( true ) + " end";
+			return "convert(" + sqlServerType( binary ) + ",substring(decryptbypassphrase("
+					+ "cast(?2 as nvarchar(44))," + ciphertext + "),17,8000))";
 		}
 
 		@Override
@@ -276,11 +257,6 @@ public enum NativeEncryptionSupport implements EncryptionSupport {
 		@Override
 		public @Nonnull String versionPattern() {
 			return "cast(substring(?1,1,1) as int)";
-		}
-
-		@Override
-		public @Nonnull String unversionedPattern() {
-			return "substring(?1,2,datalength(?1))";
 		}
 
 		@Override
@@ -321,6 +297,11 @@ public enum NativeEncryptionSupport implements EncryptionSupport {
 		return "convert(varbinary(max)," + (binary ? "?1" : "cast(?1 as nvarchar(max))") + ")";
 	}
 
+	// Include the full ciphertext even when adding the key pad exceeds 8000 bytes.
+	private static String sqlServerMac(String body) {
+		return sqlServerHmac( body, "cast(?3 as varbinary(max))", "cast(?4 as varbinary(max))" );
+	}
+
 	/// HMAC-SHA256 computed from padded keys, since SQL Server has no HMAC function
 	private static String sqlServerHmac(String value, String innerKey, String outerKey) {
 		return "hashbytes('SHA2_256'," + outerKey + "+hashbytes('SHA2_256'," + innerKey + "+" + value + "))";
@@ -344,27 +325,26 @@ public enum NativeEncryptionSupport implements EncryptionSupport {
 	}
 
 	private static @Nonnull String aesEncryptPattern(boolean binary, int version, @Nonnull String modeArgument) {
-		final String value = aesValue( binary );
-		return "concat(unhex('" + hex( version ) + "'),aes_encrypt(concat(random_bytes(16)," + value + ","
-				+ aesMac( value ) + "),?2,unhex(repeat('00',16))" + modeArgument + "))";
+		// JSON_TABLE gives both references to the ciphertext the same input.
+		final var body = "concat(unhex('" + hex( version ) + "'),unhex(cipher_.c_))";
+		return "case when ?1 is null then null else (select concat(" + body + "," + aesMac( body )
+				+ ") from json_table(json_array(hex(aes_encrypt(concat(random_bytes(16),"
+				+ aesValue( binary ) + "),?2,unhex(repeat('00',16))" + modeArgument
+				+ "))),'$[*]' columns (c_ longtext path '$')) cipher_) end";
 	}
 
 	private static @Nonnull String aesVersionPattern() {
 		return "ascii(?1)";
 	}
 
-	private static @Nonnull String aesUnversionedPattern() {
-		return "substring(?1,2)";
-	}
-
 	/// @param failure an expression raising an error, which must depend on the value,
 	///                so that it is not evaluated before it is needed
 	private static String aesDecryptPattern(boolean binary, String modeArgument, String failure) {
-		// AES_DECRYPT returns null for invalid padding, which fails the comparison.
-		final String decrypted = "aes_decrypt(?1,?2,unhex(repeat('00',16))" + modeArgument + ")";
-		final String value = "substring(" + decrypted + ",17,length(" + decrypted + ")-48)";
-		return "case when ?1 is null then null when " + aesMac( value ) + "=right(" + decrypted + ",32) then "
-				+ (binary ? value : "convert(" + value + " using utf8mb4)")
-				+ " else " + failure + " end";
+		final var mac = aesMac( "left(?1,length(?1)-32)" );
+		final var ciphertext = "case when " + mac + "=right(?1,32)"
+				+ " then substring(?1,2,length(?1)-33) else " + failure + " end";
+		final var value = "substring(aes_decrypt(" + ciphertext
+				+ ",?2,unhex(repeat('00',16))" + modeArgument + "),17)";
+		return binary ? value : "convert(" + value + " using utf8mb4)";
 	}
 }

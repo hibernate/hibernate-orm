@@ -8,6 +8,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;
@@ -38,6 +39,7 @@ import org.hibernate.dialect.PostgreSQLDialect;
 import org.hibernate.dialect.SQLServerDialect;
 import org.hibernate.dialect.SpannerDialect;
 import org.hibernate.dialect.SpannerPostgreSQLDialect;
+import org.hibernate.dialect.SybaseASEDialect;
 import org.hibernate.graph.GraphSemantic;
 import org.hibernate.internal.scrollable.ListScrollableResults;
 import org.hibernate.query.SelectionQuery;
@@ -371,6 +373,42 @@ class CollectionFetchScrollValidationTest {
 		assertDistinctOwners( "select distinct o " + from, scope );
 	}
 
+	@ParameterizedTest
+	@ValueSource(strings = {
+			"from Child j join j.owner o join fetch o.children",
+			"from Owner o join Child j on j.owner = o join fetch o.children",
+			"from Child j, Owner o join fetch o.children where j.owner = o"
+	})
+	// MariaDB and Sybase permit ordering by a value outside the distinct select list.
+	@RequiresDialect(MariaDBDialect.class)
+	@RequiresDialect(SybaseASEDialect.class)
+	@Jira("https://hibernate.atlassian.net/browse/HHH-16588")
+	void distinctOrderedByAliasOfAnotherEntity(String from, SessionFactoryScope scope) {
+		var child = scope.fromTransaction( session -> session.find( Child.class, 4L ) );
+		assertDistinctOwners(
+				"select distinct o " + from + " order by case when j = :child then 0 else 1 end, o.id",
+				query -> query.setParameter( "child", child ),
+				scope
+		);
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {
+			", generate_series(1, 2) j",
+			" join generate_series(1, 2) j on 1 = 1"
+	})
+	@RequiresDialect(MariaDBDialect.class)
+	@RequiresDialect(SybaseASEDialect.class)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsGenerateSeries.class)
+	@Jira("https://hibernate.atlassian.net/browse/HHH-16588")
+	void distinctOrderedByFunctionAlias(String from, SessionFactoryScope scope) {
+		assertDistinctOwners(
+				"select distinct o from Owner o join fetch o.children" + from
+						+ " order by case when j = 1 then 0 else 1 end, o.id",
+				scope
+		);
+	}
+
 	@Test
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsWindowFunctions.class)
 	@Jira("https://hibernate.atlassian.net/browse/HHH-16588")
@@ -388,9 +426,17 @@ class CollectionFetchScrollValidationTest {
 	}
 
 	private static void assertDistinctOwners(String hql, SessionFactoryScope scope) {
+		assertDistinctOwners( hql, query -> {}, scope );
+	}
+
+	private static void assertDistinctOwners(
+			String hql,
+			Consumer<SelectionQuery<Owner>> parameters,
+			SessionFactoryScope scope) {
 		for ( boolean paginated : new boolean[] { false, true } ) {
 			scope.inTransaction( session -> {
 				var query = session.createSelectionQuery( hql, Owner.class );
+				parameters.accept( query );
 				if ( paginated ) {
 					query.setMaxResults( 3 );
 				}

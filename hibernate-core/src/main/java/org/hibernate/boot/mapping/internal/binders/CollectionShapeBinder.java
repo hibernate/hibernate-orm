@@ -158,6 +158,9 @@ class CollectionShapeBinder {
 				collection.getOwner().setSubselectLoadableCollections( true );
 				collection.getOwner().setSubselectLoadableAttributes( true );
 			}
+			case NESTED -> throw new AnnotationException( "Collection '" + collection.getRole()
+					+ "' is annotated '@Fetch(NESTED)' (nested fetching may only be requested by a fetch profile"
+					+ " or an entity graph)" );
 		}
 	}
 
@@ -170,6 +173,12 @@ class CollectionShapeBinder {
 			if ( profile == null ) {
 				throw new AnnotationException( "Collection '" + collection.getRole()
 						+ "' refers to an unknown fetch profile named '" + override.profile() + "'" );
+			}
+			if ( override.fetch() == FetchType.LAZY
+					&& override.mode() == org.hibernate.annotations.FetchMode.NESTED ) {
+				throw new AnnotationException( "Property '" + collection.getRole()
+						+ "' has a '@FetchProfileOverride' with 'fetch=LAZY' and 'mode=NESTED'"
+						+ " (nested fetching is eager by nature)" );
 			}
 			profile.addFetch( new FetchProfile.Fetch(
 					collection.getOwnerEntityName(),

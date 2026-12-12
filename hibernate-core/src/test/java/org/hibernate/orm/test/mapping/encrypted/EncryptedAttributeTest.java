@@ -236,9 +236,13 @@ public class EncryptedAttributeTest {
 			session.persist( new Secret( 2, null, null ) );
 		} );
 		// Only the id varies across the source rows. Both plaintexts are parameters.
+		// They must survive any casts in the derived table without truncation.
+		final var text = TEXT.repeat( 24 );
+		final var data = Arrays.copyOf( BYTES, 320 );
+		data[319] = 42;
 		scope.inTransaction( session -> assertThat( session.createMutationQuery(
 				"insert into Secret (id,text,data) select id+10,:text,:data from Secret"
-		).setParameter( "text", TEXT ).setParameter( "data", BYTES ).executeUpdate() ).isEqualTo( 2 ) );
+		).setParameter( "text", text ).setParameter( "data", data ).executeUpdate() ).isEqualTo( 2 ) );
 		scope.inTransaction( session -> {
 			final var rows = session.createNativeQuery(
 					"select secret_text, secret_data from encrypted_secret where id > 10",
@@ -249,8 +253,8 @@ public class EncryptedAttributeTest {
 			assertThat( (byte[]) rows.get( 0 )[1] ).isNotEqualTo( rows.get( 1 )[1] );
 			assertThat( session.createQuery( "from Secret where id > 10", Secret.class ).getResultList() )
 					.hasSize( 2 ).allSatisfy( secret -> {
-						assertThat( secret.text ).isEqualTo( TEXT );
-						assertThat( secret.data ).isEqualTo( BYTES );
+						assertThat( secret.text ).isEqualTo( text );
+						assertThat( secret.data ).isEqualTo( data );
 					} );
 		} );
 	}

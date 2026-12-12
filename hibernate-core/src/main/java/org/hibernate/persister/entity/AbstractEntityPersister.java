@@ -2861,6 +2861,23 @@ public abstract class AbstractEntityPersister
 		return index;
 	}
 
+	/**
+	 * Resolves a (possibly nested) attribute path to its top-level state-array index.
+	 * The property index map only registers top-level properties and their immediate
+	 * subproperties, so a deeply nested dirty path (e.g. "coords.inner.deep") is not found
+	 * by an exact lookup; in that case we fall back to its top-level attribute so the path
+	 * isn't silently dropped.
+	 */
+	@Nullable
+	private Integer resolveTopLevelPropertyIndex(@Nonnull String attributeName) {
+		final Integer index = getPropertyIndexOrNull( attributeName );
+		if ( index != null ) {
+			return index;
+		}
+		final int dotIndex = attributeName.indexOf( '.' );
+		return dotIndex > 0 ? getPropertyIndexOrNull( attributeName.substring( 0, dotIndex ) ) : null;
+	}
+
 	@Nonnull
 	@Override
 	public int[] resolveAttributeIndexes(@Nullable String[] attributeNames) {
@@ -2868,18 +2885,32 @@ public abstract class AbstractEntityPersister
 			return EMPTY_INT_ARRAY;
 		}
 
-		// Sort attribute names so that we can traverse mappings efficiently
-		Arrays.sort( attributeNames );
-
 		final List<Integer> fields = new ArrayList<>( attributeNames.length );
-		int index = 0;
-		for ( int i = 0; i < attributeMappings.size(); i++ ) {
-			final var attributeMapping = attributeMappings.get( i );
-			if ( isPrefix( attributeMapping, attributeNames[index] ) ) {
-				fields.add( attributeMapping.getStateArrayPosition() );
-				index = skipDuplicateAndNestedAttributeNames( attributeMapping, attributeNames, index + 1 );
-				if ( index >= attributeNames.length ) {
-					break;
+		// The efficient traversal below relies on `attributeMappings` being a single globally
+		// sorted run. That assumption does not hold with a supertype, nor with multiple tables
+		// (e.g. @SecondaryTable), where `attributeMappings` is a concatenation of independently
+		// sorted groups. In those cases we resolve each name directly instead.
+		if ( superMappingType == null && !hasMultipleTables() ) {
+			// Sort attribute names so that we can traverse mappings efficiently
+			Arrays.sort( attributeNames );
+
+			int index = 0;
+			for ( int i = 0; i < attributeMappings.size(); i++ ) {
+				final var attributeMapping = attributeMappings.get( i );
+				if ( isPrefix( attributeMapping, attributeNames[index] ) ) {
+					fields.add( attributeMapping.getStateArrayPosition() );
+					index = skipDuplicateAndNestedAttributeNames( attributeMapping, attributeNames, index + 1 );
+					if ( index >= attributeNames.length ) {
+						break;
+					}
+				}
+			}
+		}
+		else {
+			for ( String attributeName : attributeNames ) {
+				final Integer index = resolveTopLevelPropertyIndex( attributeName );
+				if ( index != null && !fields.contains( index ) ) {
+					fields.add( index );
 				}
 			}
 		}
@@ -2920,7 +2951,7 @@ public abstract class AbstractEntityPersister
 
 		if ( attributeNames != null && attributeNames.length != 0 ) {
 			final boolean[] propertyUpdateability = getPropertyUpdateability();
-			if ( superMappingType == null ) {
+			if ( superMappingType == null && !hasMultipleTables() ) {
 				/*
 						Sort attribute names so that we can traverse mappings efficiently
 						we cannot do this when there is a supertype because given:
@@ -2937,6 +2968,10 @@ public abstract class AbstractEntityPersister
 
 						`attributeMappings` contains { aSuper, bSuper, aChild, bChild	}
 						while the sorted `attributeNames` { aChild, aSuper, bChild, bSuper }
+
+						Similarly, when there are multiple tables (e.g., @SecondaryTable),
+						`attributeMappings` contains primary table fields followed by secondary table fields,
+						each group sorted independently, not a globally sorted sequence.
 				 */
 
 				Arrays.sort( attributeNames );
@@ -2957,7 +2992,7 @@ public abstract class AbstractEntityPersister
 			}
 			else {
 				for ( String attributeName : attributeNames ) {
-					final Integer index = getPropertyIndexOrNull( attributeName );
+					final Integer index = resolveTopLevelPropertyIndex( attributeName );
 					if ( index != null && propertyUpdateability[index] && !fields.contains( index ) ) {
 						fields.add( index );
 					}

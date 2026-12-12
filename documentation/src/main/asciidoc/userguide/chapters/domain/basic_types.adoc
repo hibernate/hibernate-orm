@@ -2004,15 +2004,55 @@ HQL and Criteria expressions, including predicates, operate on the decrypted val
 String secret;
 ----
 
-Set `hibernate.encryption.key` to a Base64-encoded random 32-byte master key obtained from a secret store.
-For example, generate a key once using `SecureRandom`, encode it using `Base64`, and retain it securely.
-The setting takes a cryptographic key, not a human-chosen password.
-Every application reading the same encrypted data must use the same key.
+Every application reading the same encrypted data must use the same randomly generated 32-byte master key.
+Hibernate requests the key once, during bootstrap, and only when the mapping has an encrypted attribute.
 Hibernate derives separate keys for encryption, authentication, and blind indexes.
 It binds only derived key material to JDBC parameters and excludes it from bind-value logging.
 
-Alternatively, an `EncryptionKeyProvider` may supply the key, for example, from a key management service.
+One way to supply the master key is to store it in a Java `KeyStore`.
+For example, the following JDK command generates a new master key in a PKCS12 file and prompts for a password.
+
+[source,shell]
+----
+keytool -genseckey -keyalg HmacSHA256 -keysize 256 -alias hibernate \
+    -storetype PKCS12 -keystore keys.p12
+----
+
+Generate the key once and retain the file and password for as long as the data must remain readable.
+Configure the file path and the alias of the secret key entry.
+
+[source,properties]
+----
+hibernate.encryption.key_store=/etc/myapp/keys.p12
+hibernate.encryption.key_alias=hibernate
+----
+
+Supply `hibernate.encryption.key_store_password` at bootstrap as a string or `char[]` obtained from a secret manager.
+Hibernate uses the same password to open the file and recover the secret key.
+The JDK detects the file format.
+The secret key must be extractable as 32 raw bytes.
+
+Alternatively, supply a `KeyStore.Builder` programmatically, for example, to obtain the password via a callback.
+Here, `registryBuilder` is a `StandardServiceRegistryBuilder` and `handler` is a JAAS `CallbackHandler`.
+
+[source,java]
+----
+var builder = KeyStore.Builder.newInstance(
+        new File("/etc/myapp/keys.p12"),
+        new KeyStore.CallbackHandlerProtection(handler)
+);
+registryBuilder.applySetting(
+        "hibernate.encryption.key_provider",
+        EncryptionKeyProvider.fromKeyStore(builder, "hibernate")
+);
+----
+
+An application that already has a random master key may instead supply its Base64 encoding in `hibernate.encryption.key`.
+Do not combine this setting with the key store settings.
+
+A custom `EncryptionKeyProvider` may also supply the key, for example, from a key management service.
 Specify the implementation using `hibernate.encryption.key_provider`, or register it with the service registry.
+An explicit provider takes precedence over both the key store settings and `hibernate.encryption.key`.
 
 [source,java]
 ----
@@ -2023,8 +2063,6 @@ public class VaultKeyProvider implements EncryptionKeyProvider {
     }
 }
 ----
-
-Hibernate requests the key once, during bootstrap, and only when the mapping has an encrypted attribute.
 
 Since indexes on encrypted columns are useless, the table may be augmented by a _blind index_ column:
 

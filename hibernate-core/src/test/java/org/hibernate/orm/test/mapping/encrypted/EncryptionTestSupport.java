@@ -1,5 +1,8 @@
 package org.hibernate.orm.test.mapping.encrypted;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.KeyStore;
 import java.sql.SQLException;
 import java.util.Arrays;
 import java.util.Base64;
@@ -18,6 +21,21 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 final class EncryptionTestSupport {
 	private EncryptionTestSupport() {
+	}
+
+	/// Store the same test key used by the other providers.
+	static Path keyStore(Path directory, char[] password) throws Exception {
+		final var path = directory.resolve( "keys.p12" );
+		final var store = KeyStore.getInstance( "PKCS12" );
+		store.load( null, password );
+		final var protection = new KeyStore.PasswordProtection( password );
+		final var key = new SecretKeySpec( Base64.getDecoder().decode( EncryptedAttributeTest.KEY ), "HmacSHA256" );
+		store.setEntry( "hibernate", new KeyStore.SecretKeyEntry( key ), protection );
+		store.setEntry( "short", new KeyStore.SecretKeyEntry( new SecretKeySpec( new byte[16], "AES" ) ), protection );
+		try ( var output = Files.newOutputStream( path ) ) {
+			store.store( output, password );
+		}
+		return path;
 	}
 
 	static void prepare(SessionFactoryScope scope) {

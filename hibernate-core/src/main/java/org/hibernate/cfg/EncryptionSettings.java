@@ -20,18 +20,39 @@ public interface EncryptionSettings {
 	 * a secret store and retain it for as long as the encrypted data
 	 * must remain readable.
 	 * <p>
-	 * Used by the default
-	 * {@link org.hibernate.encryption.spi.EncryptionKeyProvider},
-	 * and ignored if {@link #ENCRYPTION_KEY_PROVIDER} is specified.
+	 * An alternative to {@link #ENCRYPTION_KEY_STORE}.
+	 * Ignored if {@link #ENCRYPTION_KEY_PROVIDER} is specified.
 	 */
 	String ENCRYPTION_KEY = "hibernate.encryption.key";
+
+	/**
+	 * The path to a Java {@link java.security.KeyStore} file holding the
+	 * master key, for example, a PKCS12 file. The JDK detects the format.
+	 * Specify {@link #ENCRYPTION_KEY_ALIAS} and {@link #ENCRYPTION_KEY_STORE_PASSWORD}
+	 * together with this setting.
+	 *
+	 * @see org.hibernate.encryption.spi.EncryptionKeyProvider#fromKeyStore
+	 */
+	String ENCRYPTION_KEY_STORE = "hibernate.encryption.key_store";
+
+	/**
+	 * The password used to open the {@linkplain #ENCRYPTION_KEY_STORE key store}
+	 * and recover the secret key. Supply a string or a {@code char[]} at bootstrap.
+	 */
+	String ENCRYPTION_KEY_STORE_PASSWORD = "hibernate.encryption.key_store_password";
+
+	/**
+	 * The alias of a {@link java.security.KeyStore.SecretKeyEntry} holding
+	 * an extractable 32-byte master key in the {@link #ENCRYPTION_KEY_STORE}.
+	 */
+	String ENCRYPTION_KEY_ALIAS = "hibernate.encryption.key_alias";
 
 	/**
 	 * An {@link org.hibernate.encryption.spi.EncryptionKeyProvider}
 	 * supplying the master key, specified as an instance, a
 	 * {@link Class}, or the name of a class.
 	 * <p>
-	 * By default, the key is given by {@link #ENCRYPTION_KEY}.
+	 * Takes precedence over {@link #ENCRYPTION_KEY} and {@link #ENCRYPTION_KEY_STORE}.
 	 */
 	String ENCRYPTION_KEY_PROVIDER = "hibernate.encryption.key_provider";
 }

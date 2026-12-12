@@ -137,8 +137,14 @@ public final class Environment implements AvailableSettings {
 			try (var stream = getHibernatePropertiesStream()) {
 				try {
 					GLOBAL_PROPERTIES.load(stream);
-					CORE_LOGGER.propertiesLoaded( maskOut( GLOBAL_PROPERTIES,
-							PASS, JAKARTA_JDBC_PASSWORD, JPA_JDBC_PASSWORD, ENCRYPTION_KEY ) );
+					CORE_LOGGER.propertiesLoaded( maskOut(
+							GLOBAL_PROPERTIES,
+							PASS,
+							JAKARTA_JDBC_PASSWORD,
+							JPA_JDBC_PASSWORD,
+							ENCRYPTION_KEY,
+							ENCRYPTION_KEY_STORE_PASSWORD
+					) );
 				}
 				catch (Exception e) {
 					CORE_LOGGER.unableToLoadProperties();

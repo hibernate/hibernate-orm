@@ -1,9 +1,12 @@
 package org.hibernate.encryption.spi;
 
+import java.security.KeyStore;
+
 import jakarta.annotation.Nonnull;
 
 import org.hibernate.Incubating;
 import org.hibernate.SPI;
+import org.hibernate.encryption.internal.KeyStoreEncryptionKeyProvider;
 import org.hibernate.service.Service;
 
 import static org.hibernate.SPI.Role.IMPLEMENT;
@@ -13,8 +16,9 @@ import static org.hibernate.SPI.Role.IMPLEMENT;
 /// Hibernate derives keys for encryption, authentication, and blind indexes
 /// from this key.
 ///
-/// By default, the key is the Base64-encoded value of the setting
-/// [`hibernate.encryption.key`][org.hibernate.cfg.EncryptionSettings#ENCRYPTION_KEY].
+/// By default, the key is supplied via
+/// [`hibernate.encryption.key`][org.hibernate.cfg.EncryptionSettings#ENCRYPTION_KEY]
+/// or a [key store][org.hibernate.cfg.EncryptionSettings#ENCRYPTION_KEY_STORE].
 /// Another implementation may be specified using
 /// [`hibernate.encryption.key_provider`][org.hibernate.cfg.EncryptionSettings#ENCRYPTION_KEY_PROVIDER],
 /// or registered with the service registry.
@@ -33,4 +37,14 @@ public interface EncryptionKeyProvider extends Service {
 	/// encrypted attributes. Hibernate copies the array and does not modify it.
 	@Nonnull
 	byte[] getKey();
+
+	/// Obtain the master key from a [KeyStore.SecretKeyEntry] using the
+	/// protection parameter supplied by the builder for the given alias.
+	/// Hibernate requests the key store when it first needs the key.
+	///
+	/// @param builder the builder for the key store
+	/// @param alias the alias of an extractable 32-byte secret key
+	static @Nonnull EncryptionKeyProvider fromKeyStore(KeyStore.Builder builder, String alias) {
+		return new KeyStoreEncryptionKeyProvider( builder, alias );
+	}
 }

@@ -108,7 +108,8 @@ Hibernate encrypts the value when the attribute is written, including by HQL `up
 String nationalId;
 ----
 
-The application supplies a random 32-byte master key via a custom `EncryptionKeyProvider` or as a Base64-encoded value of `hibernate.encryption.key`.
+The application supplies a random 32-byte master key from a Java `KeyStore`, via an `EncryptionKeyProvider`, or as a Base64-encoded value of `hibernate.encryption.key`.
+To use a key store file, set `hibernate.encryption.key_store`, `hibernate.encryption.key_alias`, and `hibernate.encryption.key_store_password`.
 Hibernate derives separate keys for encryption, authentication, and blind indexes for each _encryption context_.
 Only derived key material is passed to the database via JDBC parameters.
 

@@ -12,13 +12,14 @@ import org.hibernate.dialect.encryption.spi.EncryptionSupport.KeyMaterial;
 import org.hibernate.encryption.spi.EncryptionKeyProvider;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.hibernate.dialect.encryption.spi.EncryptionSupport.FORMAT_VERSION;
 
 /// The master key supplied by the [EncryptionKeyProvider] or a key derived for one tenant.
 /// Only the [key material][KeyMaterial] derived from it is bound to JDBC parameters.
 public final class EncryptionKey {
 	private static final String TENANT_KEY_INFO = "org.hibernate.encryption.tenant:";
-	private static final String ENCRYPTION_KEY_INFO = "org.hibernate.encryption.enc:";
-	private static final String MAC_KEY_INFO = "org.hibernate.encryption.mac:";
+	private static final String ENCRYPTION_KEY_INFO = "org.hibernate.encryption.enc.v" + FORMAT_VERSION + ":";
+	private static final String MAC_KEY_INFO = "org.hibernate.encryption.mac.v" + FORMAT_VERSION + ":";
 	private static final String INDEX_KEY_INFO = "org.hibernate.encryption.index:";
 	private static final int HMAC_BLOCK_SIZE = 64;
 

@@ -25,7 +25,8 @@ import static org.hibernate.type.SqlTypes.VARBINARY;
 /// databases the stored value is
 ///
 /// ```
-/// version || ciphertext || HMAC-SHA256(MAC_KEY, version || ciphertext)
+/// header = formatVersion || keyVersion
+/// header || ciphertext || HMAC-SHA256(MAC_KEY, header || ciphertext)
 /// ```
 ///
 /// The ciphertext encrypts a fresh random 16-byte block followed by the
@@ -44,20 +45,20 @@ import static org.hibernate.type.SqlTypes.VARBINARY;
 public enum NativeEncryptionSupport implements EncryptionSupport {
 	POSTGRESQL {
 		@Override
-		public @Nonnull String encryptPattern(boolean binary, int version) {
-			return "decode('" + hex( version ) + "','hex')||" + ( binary
+		public @Nonnull String encryptPattern(boolean binary, int keyVersion) {
+			return "decode('" + headerHex( keyVersion ) + "','hex')||" + ( binary
 					? "pgp_sym_encrypt_bytea(?1,cast(?2 as text),'cipher-algo=aes256')"
 					: "pgp_sym_encrypt(cast(?1 as text),cast(?2 as text),'cipher-algo=aes256')" );
 		}
 
 		@Override
 		public String decryptPattern(boolean binary) {
-			return (binary ? "pgp_sym_decrypt_bytea" : "pgp_sym_decrypt") + "(substr(?1,2),cast(?2 as text))";
+			return (binary ? "pgp_sym_decrypt_bytea" : "pgp_sym_decrypt") + "(substr(?1,3),cast(?2 as text))";
 		}
 
 		@Override
-		public @Nonnull String versionPattern() {
-			return "get_byte(?1,0)";
+		public @Nonnull String headerMatchesPattern(int keyVersion) {
+			return "substr(?1,1,2)=decode('" + headerHex( keyVersion ) + "','hex')";
 		}
 
 		@Override
@@ -90,8 +91,8 @@ public enum NativeEncryptionSupport implements EncryptionSupport {
 		}
 
 		@Override
-		public @Nonnull String encryptPattern(boolean binary, int version) {
-			return aesEncryptPattern( binary, version, "" );
+		public @Nonnull String encryptPattern(boolean binary, int keyVersion) {
+			return aesEncryptPattern( binary, keyVersion, "" );
 		}
 
 		@Override
@@ -111,8 +112,8 @@ public enum NativeEncryptionSupport implements EncryptionSupport {
 		}
 
 		@Override
-		public @Nonnull String versionPattern() {
-			return aesVersionPattern();
+		public @Nonnull String headerMatchesPattern(int keyVersion) {
+			return aesHeaderMatchesPattern( keyVersion );
 		}
 
 		@Override
@@ -127,8 +128,8 @@ public enum NativeEncryptionSupport implements EncryptionSupport {
 	},
 	MARIADB {
 		@Override
-		public @Nonnull String encryptPattern(boolean binary, int version) {
-			return aesEncryptPattern( binary, version, ",'aes-256-cbc'" );
+		public @Nonnull String encryptPattern(boolean binary, int keyVersion) {
+			return aesEncryptPattern( binary, keyVersion, ",'aes-256-cbc'" );
 		}
 
 		@Override
@@ -150,8 +151,8 @@ public enum NativeEncryptionSupport implements EncryptionSupport {
 		}
 
 		@Override
-		public @Nonnull String versionPattern() {
-			return aesVersionPattern();
+		public @Nonnull String headerMatchesPattern(int keyVersion) {
+			return aesHeaderMatchesPattern( keyVersion );
 		}
 
 		@Override
@@ -171,20 +172,20 @@ public enum NativeEncryptionSupport implements EncryptionSupport {
 		}
 
 		@Override
-		public @Nonnull String encryptPattern(boolean binary, int version) {
-			return oracleEncryptPattern( binary, version, "rownum=1" );
+		public @Nonnull String encryptPattern(boolean binary, int keyVersion) {
+			return oracleEncryptPattern( binary, keyVersion, "rownum=1" );
 		}
 
 		@Override
-		public @Nonnull String bulkEncryptPattern(boolean binary, int version) {
-			return oracleEncryptPattern( binary, version, "rownum<=length(?4)" );
+		public @Nonnull String bulkEncryptPattern(boolean binary, int keyVersion) {
+			return oracleEncryptPattern( binary, keyVersion, "rownum<=length(?4)" );
 		}
 
-		private static String oracleEncryptPattern(boolean binary, int version, String restriction) {
+		private static String oracleEncryptPattern(boolean binary, int keyVersion, String restriction) {
 			// ROWNUM prevents view merging. A bound depending on the outer row
 			// also prevents scalar subquery caching for repeated plaintexts.
 			final var value = binary ? "?1" : "utl_i18n.string_to_raw(?1,'AL32UTF8')";
-			final var body = "utl_raw.concat(hextoraw('" + hex( version ) + "'),c_)";
+			final var body = "utl_raw.concat(hextoraw('" + headerHex( keyVersion ) + "'),c_)";
 			return "case when ?1 is null then null else (select utl_raw.concat(" + body + ","
 					+ oracleMac( body ) + ") from (select dbms_crypto.encrypt(utl_raw.concat("
 					+ "dbms_crypto.randombytes(16)," + value + ")," + ORACLE_CIPHER + ",?2," + ORACLE_IV
@@ -195,7 +196,7 @@ public enum NativeEncryptionSupport implements EncryptionSupport {
 		public String decryptPattern(boolean binary) {
 			final var mac = oracleMac( "utl_raw.substr(?1,1,utl_raw.length(?1)-32)" );
 			final var ciphertext = "case when " + mac + "=utl_raw.substr(?1,-32)"
-					+ " then utl_raw.substr(?1,2,utl_raw.length(?1)-33) else " + failurePattern( true ) + " end";
+					+ " then utl_raw.substr(?1,3,utl_raw.length(?1)-34) else " + failurePattern( true ) + " end";
 			final var value = "utl_raw.substr(dbms_crypto.decrypt(" + ciphertext + ","
 					+ ORACLE_CIPHER + ",?2," + ORACLE_IV + "),17)";
 			return binary ? value : "utl_i18n.raw_to_char(" + value + ",'AL32UTF8')";
@@ -209,8 +210,8 @@ public enum NativeEncryptionSupport implements EncryptionSupport {
 		}
 
 		@Override
-		public @Nonnull String versionPattern() {
-			return "to_number(rawtohex(utl_raw.substr(?1,1,1)),'XX')";
+		public @Nonnull String headerMatchesPattern(int keyVersion) {
+			return "utl_raw.substr(?1,1,2)=hextoraw('" + headerHex( keyVersion ) + "')";
 		}
 
 		@Override
@@ -226,12 +227,12 @@ public enum NativeEncryptionSupport implements EncryptionSupport {
 	},
 	SQL_SERVER {
 		@Override
-		public @Nonnull String encryptPattern(boolean binary, int version) {
+		public @Nonnull String encryptPattern(boolean binary, int keyVersion) {
 			// NEWID prevents SQL Server from evaluating encryption of a constant
 			// just once for a whole bulk statement. CRYPT_GEN_RANDOM supplies the
 			// prefix; the GUID is only an additional seed, not an encryption key.
 			// Hex contains no comma, so STRING_SPLIT exposes exactly one row.
-			final var body = "cast(0x" + hex( version ) + " as varbinary(max))+c_";
+			final var body = "cast(0x" + headerHex( keyVersion ) + " as varbinary(max))+c_";
 			return "(select " + body + "+" + sqlServerMac( body )
 					+ " from string_split(convert(varchar(max),encryptbypassphrase(cast(?2 as nvarchar(44)),"
 					+ "crypt_gen_random(16,convert(varbinary(16),newid()))+" + sqlServerValue( binary )
@@ -242,7 +243,7 @@ public enum NativeEncryptionSupport implements EncryptionSupport {
 		public String decryptPattern(boolean binary) {
 			final var mac = sqlServerMac( "substring(?1,1,datalength(?1)-32)" );
 			final var ciphertext = "case when " + mac + "=substring(?1,datalength(?1)-31,32)"
-					+ " then substring(?1,2,datalength(?1)-33) else " + failurePattern( true ) + " end";
+					+ " then substring(?1,3,datalength(?1)-34) else " + failurePattern( true ) + " end";
 			return "convert(" + sqlServerType( binary ) + ",substring(decryptbypassphrase("
 					+ "cast(?2 as nvarchar(44))," + ciphertext + "),17,8000))";
 		}
@@ -255,8 +256,8 @@ public enum NativeEncryptionSupport implements EncryptionSupport {
 		}
 
 		@Override
-		public @Nonnull String versionPattern() {
-			return "cast(substring(?1,1,1) as int)";
+		public @Nonnull String headerMatchesPattern(int keyVersion) {
+			return "substring(?1,1,2)=0x" + headerHex( keyVersion );
 		}
 
 		@Override
@@ -284,9 +285,10 @@ public enum NativeEncryptionSupport implements EncryptionSupport {
 		return "dbms_crypto.mac(" + value + ",3,?3)";
 	}
 
-	/// The given version of the key as two hexadecimal digits
-	private static @Nonnull String hex(int version) {
-		return HexFormat.of().toHexDigits( (byte) version );
+	/// The two header bytes as four hexadecimal digits
+	private static @Nonnull String headerHex(int keyVersion) {
+		final var hex = HexFormat.of();
+		return hex.toHexDigits( (byte) FORMAT_VERSION ) + hex.toHexDigits( (byte) keyVersion );
 	}
 
 	private static @Nonnull String sqlServerType(boolean binary) {
@@ -324,17 +326,17 @@ public enum NativeEncryptionSupport implements EncryptionSupport {
 		return hmac( aesValue( binary ), "?2", "?3" );
 	}
 
-	private static @Nonnull String aesEncryptPattern(boolean binary, int version, @Nonnull String modeArgument) {
+	private static @Nonnull String aesEncryptPattern(boolean binary, int keyVersion, @Nonnull String modeArgument) {
 		// JSON_TABLE gives both references to the ciphertext the same input.
-		final var body = "concat(unhex('" + hex( version ) + "'),unhex(cipher_.c_))";
+		final var body = "concat(unhex('" + headerHex( keyVersion ) + "'),unhex(cipher_.c_))";
 		return "case when ?1 is null then null else (select concat(" + body + "," + aesMac( body )
 				+ ") from json_table(json_array(hex(aes_encrypt(concat(random_bytes(16),"
 				+ aesValue( binary ) + "),?2,unhex(repeat('00',16))" + modeArgument
 				+ "))),'$[*]' columns (c_ longtext path '$')) cipher_) end";
 	}
 
-	private static @Nonnull String aesVersionPattern() {
-		return "ascii(?1)";
+	private static @Nonnull String aesHeaderMatchesPattern(int keyVersion) {
+		return "left(?1,2)=unhex('" + headerHex( keyVersion ) + "')";
 	}
 
 	/// @param failure an expression raising an error, which must depend on the value,
@@ -342,7 +344,7 @@ public enum NativeEncryptionSupport implements EncryptionSupport {
 	private static String aesDecryptPattern(boolean binary, String modeArgument, String failure) {
 		final var mac = aesMac( "left(?1,length(?1)-32)" );
 		final var ciphertext = "case when " + mac + "=right(?1,32)"
-				+ " then substring(?1,2,length(?1)-33) else " + failure + " end";
+				+ " then substring(?1,3,length(?1)-34) else " + failure + " end";
 		final var value = "substring(aes_decrypt(" + ciphertext
 				+ ",?2,unhex(repeat('00',16))" + modeArgument + "),17)";
 		return binary ? value : "convert(" + value + " using utf8mb4)";

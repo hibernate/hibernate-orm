@@ -102,18 +102,13 @@ class EncryptedAuthenticationTest {
 		scope.inTransaction( session -> session.persist( new EncryptedAttributeTest.Secret( 1, TEXT, DATA ) ) );
 		for ( String column : List.of( "secret_text", "secret_data" ) ) {
 			final byte[] original = stored( scope, column );
-			// The first byte is the version of the key
-			assertThat( original[0] ).isEqualTo( (byte) 1 );
-			// Cover the version, ciphertext, and final byte of the authentication tag.
-			for ( int position : new int[] { 0, 1, original.length - 1 } ) {
+			assertThat( original ).startsWith( 1, 1 );
+			// Cover the format version, key version, ciphertext, and last byte.
+			for ( int position : new int[] { 0, 1, 2, original.length - 1 } ) {
 				final byte[] modified = original.clone();
 				modified[position] ^= 1;
 				store( scope, column, modified );
-				// Not find(), which returns null for a GenericJDBCException in
-				// a transaction marked for rollback, as on PostgreSQL
-				assertThatThrownBy( () -> scope.inTransaction( session -> session.createSelectionQuery(
-						"from Secret", EncryptedAttributeTest.Secret.class ).getSingleResult() ) )
-						.isInstanceOf( PersistenceException.class );
+				assertReadFails( scope );
 			}
 			store( scope, column, original );
 			scope.inTransaction( session -> {
@@ -122,6 +117,35 @@ class EncryptedAuthenticationTest {
 				assertThat( secret.data ).isEqualTo( DATA );
 			} );
 		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	@SkipForDialect(
+			dialectClass = PostgreSQLDialect.class,
+			matchSubTypes = true,
+			reason = "The header is outside the OpenPGP message"
+	)
+	void unknownVersionWithValidMacIsRejected(SessionFactoryScope scope) throws Exception {
+		scope.inTransaction( session -> session.persist( new EncryptedAttributeTest.Secret( 1, TEXT, DATA ) ) );
+		final var original = stored( scope, "secret_text" );
+		for ( int position : new int[] { 0, 1 } ) {
+			final var modified = original.clone();
+			modified[position] = 2;
+			// Isolate the header check from MAC verification.
+			final var tag = EncryptionTestSupport.authenticationTag( "encrypted_secret.secret_text", modified );
+			System.arraycopy( tag, 0, modified, modified.length - tag.length, tag.length );
+			store( scope, "secret_text", modified );
+			assertReadFails( scope );
+		}
+	}
+
+	private static void assertReadFails(SessionFactoryScope scope) {
+		// On PostgreSQL find() can return null when the transaction is marked for rollback.
+		assertThatThrownBy( () -> scope.inTransaction( session -> session.createSelectionQuery(
+				"from Secret",
+				EncryptedAttributeTest.Secret.class
+		).getSingleResult() ) ).isInstanceOf( PersistenceException.class );
 	}
 
 	private static byte[] stored(SessionFactoryScope scope, String column) {

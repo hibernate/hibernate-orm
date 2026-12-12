@@ -2083,15 +2083,17 @@ Here, `secret` holds the encrypted ciphertext, and `secret_indexed` holds an ind
 |MySQL |Uses built-in AES functions and `JSON_TABLE`. Every connection must use `block_encryption_mode='aes-256-cbc'`.
 |MariaDB 11.2 or newer |Uses `JSON_TABLE` and built-in AES functions with an explicit `aes-256-cbc` argument.
 |Oracle |Uses the RAW functions of `DBMS_CRYPTO` with AES-256-CBC and PKCS padding. Requires `EXECUTE` permission on `SYS.DBMS_CRYPTO`; no custom database objects are needed.
-|SQL Server 2017 or newer |Uses `EncryptByPassPhrase`, `DecryptByPassPhrase`, and `STRING_SPLIT`. A random 16-byte prefix ensures separate encryption for each row in bulk statements. Ciphertext is limited to 8000 bytes, including the version of the key, this prefix, the MAC, and encryption overhead.
+|SQL Server 2017 or newer |Uses `EncryptByPassPhrase`, `DecryptByPassPhrase`, and `STRING_SPLIT`. A random 16-byte prefix ensures separate encryption for each row in bulk statements. Ciphertext is limited to 8000 bytes, including the two header bytes, this prefix, the MAC, and encryption overhead.
 |===
 
 Encryption is randomized.
-The first byte of every stored value is the version of the key, currently always 1.
+Every stored value begins with a two-byte header.
+The first byte identifies the ciphertext format, and the second identifies the key.
+Hibernate currently writes `01 01` in hexadecimal and rejects unknown format or key versions.
 On PostgreSQL, the remaining bytes are an OpenPGP message.
 
-On MySQL, MariaDB, Oracle, and SQL Server, the stored value consists of the version byte, the ciphertext, and a 32-byte authentication tag.
-The tag is the HMAC-SHA256 of the version byte followed by the ciphertext.
+On MySQL, MariaDB, Oracle, and SQL Server, the header is followed by the ciphertext and a 32-byte authentication tag.
+The tag is the HMAC-SHA256 of both header bytes followed by the ciphertext.
 Hibernate's SQL checks the tag before passing the ciphertext to the decryption function.
 
 On MySQL, MariaDB, and Oracle, the ciphertext is the AES-256-CBC encryption, with a zero IV and PKCS#7 padding, of a fresh random 16-byte block followed by the value.
@@ -2125,13 +2127,15 @@ Reading a modified ciphertext or a value encrypted under a different master key 
 Rows and columns sharing the same keys and context accept each other's ciphertext, and their blind indexes reveal which values are equal.
 
 For interoperability, Hibernate derives each key by computing the HMAC-SHA256 of a UTF-8 string using the master key.
+The inputs for encryption and authentication include the format version, so changing the format changes these keys even on PostgreSQL, where the header is outside the OpenPGP message.
+The blind index key is independent of the ciphertext format.
 The following table gives the inputs for the context `customer.email`.
 
 [cols="1,3",options="header"]
 |===
 |Purpose |Input to HMAC-SHA256
-|Encryption |`org.hibernate.encryption.enc:customer.email`
-|Authentication |`org.hibernate.encryption.mac:customer.email`
+|Encryption |`org.hibernate.encryption.enc.v1:customer.email`
+|Authentication |`org.hibernate.encryption.mac.v1:customer.email`
 |Blind index |`org.hibernate.encryption.index:customer.email`
 |===
 

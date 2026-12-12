@@ -109,18 +109,18 @@ class EncryptedKeyProviderTest {
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
 	@RequiresDialect(PostgreSQLDialect.class)
 	void postgresqlUsesDerivedKey(SessionFactoryScope scope) throws Exception {
-		assertDecryptedData( scope, "pgp_sym_decrypt_bytea(substr(secret_data,2),:key)" );
+		assertDecryptedData( scope, "pgp_sym_decrypt_bytea(substr(secret_data,3),:key)" );
 	}
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
 	@RequiresDialect(value = SQLServerDialect.class, majorVersion = 14)
 	void sqlServerUsesDerivedKey(SessionFactoryScope scope) throws Exception {
-		// Strip the version and MAC, then discard the random prefix after decryption.
+		// Strip the header and MAC, then discard the random prefix after decryption.
 		assertDecryptedData(
 				scope,
 				"substring(decryptbypassphrase(cast(:key as nvarchar(44)),"
-						+ "substring(secret_data,2,datalength(secret_data)-33)),17,8000)"
+						+ "substring(secret_data,3,datalength(secret_data)-34)),17,8000)"
 		);
 	}
 

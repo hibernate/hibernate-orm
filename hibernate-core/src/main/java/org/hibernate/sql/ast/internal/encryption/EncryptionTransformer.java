@@ -20,8 +20,7 @@ import org.hibernate.type.spi.TypeConfiguration;
 /// Encrypts the values of an [@Encrypted][org.hibernate.annotations.Encrypted]
 /// column using the native encryption functions of the database.
 ///
-/// The stored value begins with the version of the key, which is always 1, and
-/// a value with any other version is rejected.
+/// Reject stored values with an unknown format or key version.
 public final class EncryptionTransformer implements ColumnValueTransformer {
 	private static final int KEY_VERSION = 1;
 
@@ -46,8 +45,8 @@ public final class EncryptionTransformer implements ColumnValueTransformer {
 		this.encrypt = new PatternRenderer( support.encryptPattern( binary, KEY_VERSION ) );
 		final var bulkPattern = support.bulkEncryptPattern( binary, KEY_VERSION );
 		this.bulkEncrypt = bulkPattern == null ? null : new PatternRenderer( bulkPattern );
-		this.decrypt = new PatternRenderer( "case when ?1 is null then null when " + support.versionPattern()
-				+ "=" + KEY_VERSION + " then " + support.decryptPattern( binary )
+		this.decrypt = new PatternRenderer( "case when ?1 is null then null when "
+				+ support.headerMatchesPattern( KEY_VERSION ) + " then " + support.decryptPattern( binary )
 				+ " else " + support.failurePattern( binary ) + " end" );
 		final var registry = types.getBasicTypeRegistry();
 		final JdbcMapping textType = registry.resolve( StandardBasicTypes.STRING );

@@ -17,12 +17,15 @@ import static org.hibernate.type.SqlTypes.LONG32VARBINARY;
  * {@code ?3}, and so on are the {@linkplain #getKeyMaterial() key material}.
  * A pattern may refer to each of them more than once.
  * <p>
- * The stored value is the version of the key, a single byte, followed by the
- * ciphertext produced using the key with that version and any authentication tag.
+ * The stored value begins with two bytes, the format version followed by the
+ * key version. The ciphertext and any authentication tag follow this header.
  */
 @Incubating(since = "8.1")
 @SPI({ SPI.Role.USE, SPI.Role.IMPLEMENT, SPI.Role.SUPPLY })
 public interface EncryptionSupport {
+
+	/** The first byte of the stored value, also used to derive encryption and MAC keys. */
+	int FORMAT_VERSION = 1;
 
 	/**
 	 * Material derived from the configured master key and bound to a parameter of a pattern.
@@ -33,9 +36,9 @@ public interface EncryptionSupport {
 	enum KeyMaterial {
 		/** The derived encryption key {@link #KEY} as Base64 text. */
 		BASE64_KEY,
-		/** The 32-byte encryption key with label {@code org.hibernate.encryption.enc:}. */
+		/** The 32-byte encryption key with label {@code org.hibernate.encryption.enc.v1:}. */
 		KEY,
-		/** The 32-byte authentication key with label {@code org.hibernate.encryption.mac:}. */
+		/** The 32-byte authentication key with label {@code org.hibernate.encryption.mac.v1:}. */
 		MAC_KEY,
 		/** The {@link #MAC_KEY} padded to 64 bytes and XORed with {@code 0x36}, the inner pad of HMAC. */
 		MAC_INNER_KEY,
@@ -67,37 +70,37 @@ public interface EncryptionSupport {
 
 	/**
 	 * The pattern encrypting the value {@code ?1} using the key with the given
-	 * version, between 1 and 255, the stored value being the version, as a
-	 * single byte, followed by the ciphertext, or null for a null value.
+	 * version, between 1 and 255, and producing the complete stored value,
+	 * including the header, or null for a null value.
 	 */
 	@Nonnull
-	String encryptPattern(boolean binary, int version);
+	String encryptPattern(boolean binary, int keyVersion);
 
 	/**
 	 * An optional encryption pattern for bulk writes. The argument after the
 	 * key material is a column identifying the outer row. Use it to correlate
 	 * a scalar subquery when equal values require separate encryption.
 	 */
-	default @Nullable String bulkEncryptPattern(boolean binary, int version) {
+	default @Nullable String bulkEncryptPattern(boolean binary, int keyVersion) {
 		return null;
 	}
 
 	/**
 	 * The pattern decrypting the entire stored value {@code ?1}, including
-	 * its version byte, or raising an error if it is not authentic.
+	 * both version bytes, or raising an error if it is not authentic.
 	 */
 	String decryptPattern(boolean binary);
 
 	/**
-	 * The pattern evaluating to the version of the stored value {@code ?1},
-	 * its first byte, as an integer.
+	 * A predicate testing whether the stored value {@code ?1} begins with
+	 * the current {@link #FORMAT_VERSION} and the given key version.
 	 */
 	@Nonnull
-	String versionPattern();
+	String headerMatchesPattern(int keyVersion);
 
 	/**
 	 * A pattern raising an error, used for a stored value {@code ?1} with an
-	 * unknown version. It must depend on the value, so that it is evaluated only
+	 * unknown format or key version. It must depend on the value, so that it is evaluated only
 	 * when it is needed, and must not change the type of a {@code case}
 	 * expression yielding a decrypted value.
 	 */

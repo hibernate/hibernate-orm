@@ -224,6 +224,33 @@ public class EncryptedAttributeTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void insertSelectWithConstantPlaintext(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			session.persist( new Secret( 1, null, null ) );
+			session.persist( new Secret( 2, null, null ) );
+		} );
+		// Only the id varies across the source rows. Both plaintexts are parameters.
+		scope.inTransaction( session -> assertThat( session.createMutationQuery(
+				"insert into Secret (id,text,data) select id+10,:text,:data from Secret"
+		).setParameter( "text", TEXT ).setParameter( "data", BYTES ).executeUpdate() ).isEqualTo( 2 ) );
+		scope.inTransaction( session -> {
+			final var rows = session.createNativeQuery(
+					"select secret_text, secret_data from encrypted_secret where id > 10",
+					Object[].class
+			).getResultList();
+			assertThat( rows ).hasSize( 2 );
+			assertThat( (byte[]) rows.get( 0 )[0] ).isNotEqualTo( rows.get( 1 )[0] );
+			assertThat( (byte[]) rows.get( 0 )[1] ).isNotEqualTo( rows.get( 1 )[1] );
+			assertThat( session.createQuery( "from Secret where id > 10", Secret.class ).getResultList() )
+					.hasSize( 2 ).allSatisfy( secret -> {
+						assertThat( secret.text ).isEqualTo( TEXT );
+						assertThat( secret.data ).isEqualTo( BYTES );
+					} );
+		} );
+	}
+
+	@Test
 	void statelessWrites(SessionFactoryScope scope) {
 		scope.inStatelessTransaction( session -> session.insert( new Secret( 1, TEXT, BYTES ) ) );
 		scope.inStatelessTransaction( session -> {

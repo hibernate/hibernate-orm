@@ -1,7 +1,5 @@
 package org.hibernate.dialect.encryption.spi;
 
-import java.sql.Connection;
-import java.sql.SQLException;
 import java.util.List;
 
 import jakarta.annotation.Nonnull;
@@ -9,6 +7,7 @@ import jakarta.annotation.Nullable;
 
 import org.hibernate.Incubating;
 import org.hibernate.SPI;
+import org.hibernate.jdbc.Work;
 
 import static org.hibernate.type.SqlTypes.LONG32VARBINARY;
 
@@ -58,14 +57,15 @@ public interface EncryptionSupport {
 	}
 
 	/**
-	 * Checks that the database, as configured for the given connection,
-	 * supports encryption as required, throwing a
-	 * {@link org.hibernate.MappingException} if it does not. Called once,
-	 * when a {@code SessionFactory} with encrypted attributes is created,
-	 * unless access to the database during bootstrap is
+	 * An optional check of the database configuration, performed once when
+	 * building a {@code SessionFactory} with encrypted attributes, unless
+	 * access to the database during bootstrap is
 	 * {@linkplain org.hibernate.cfg.JdbcSettings#ALLOW_METADATA_ON_BOOT disallowed}.
+	 * The check should throw {@link org.hibernate.MappingException} if the
+	 * configuration is unsuitable. Return {@code null} if no check is needed.
 	 */
-	default void checkConnection(Connection connection) throws SQLException {
+	default @Nullable Work getConnectionCheck() {
+		return null;
 	}
 
 	/**
@@ -86,26 +86,11 @@ public interface EncryptionSupport {
 	}
 
 	/**
-	 * The pattern decrypting the entire stored value {@code ?1}, including
-	 * both version bytes, or raising an error if it is not authentic.
+	 * The pattern decrypting the entire stored value {@code ?1}, returning null
+	 * for null input and raising an error for an unknown format or key version
+	 * or an invalid authentication tag.
 	 */
-	String decryptPattern(boolean binary);
-
-	/**
-	 * A predicate testing whether the stored value {@code ?1} begins with
-	 * the current {@link #FORMAT_VERSION} and the given key version.
-	 */
-	@Nonnull
-	String headerMatchesPattern(int keyVersion);
-
-	/**
-	 * A pattern raising an error, used for a stored value {@code ?1} with an
-	 * unknown format or key version. It must depend on the value, so that it is evaluated only
-	 * when it is needed, and must not change the type of a {@code case}
-	 * expression yielding a decrypted value.
-	 */
-	@Nonnull
-	String failurePattern(boolean binary);
+	String decryptPattern(boolean binary, int keyVersion);
 
 	/** The key material bound to the parameters {@code ?2}, {@code ?3}, and so on, in order. */
 	default List<KeyMaterial> getKeyMaterial() {

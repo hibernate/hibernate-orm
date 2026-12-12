@@ -10,10 +10,10 @@ import org.hibernate.SessionFactory;
 import org.hibernate.SessionFactoryObserver;
 import org.hibernate.engine.config.spi.ConfigurationService;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
+import org.hibernate.jdbc.Work;
 
 import static org.hibernate.engine.jdbc.env.JdbcMetadataOnBoot.DISALLOW;
 import static org.hibernate.engine.jdbc.env.internal.JdbcEnvironmentInitiator.jdbcMetadataAccess;
-import static org.hibernate.internal.util.NullnessUtil.castNonNull;
 
 /// Checks, when a [SessionFactory] whose mapping has encrypted attributes is
 /// created, that the database supports encryption as required by the
@@ -22,18 +22,15 @@ import static org.hibernate.internal.util.NullnessUtil.castNonNull;
 /// disallowed. A failure to obtain a connection, or to query the database,
 /// is ignored.
 ///
-/// @see org.hibernate.dialect.encryption.spi.EncryptionSupport#checkConnection
-class SessionFactoryObserverForEncryption implements SessionFactoryObserver {
+/// @see org.hibernate.dialect.encryption.spi.EncryptionSupport#getConnectionCheck
+record SessionFactoryObserverForEncryption(Work check) implements SessionFactoryObserver {
 	@Override
 	public void sessionFactoryCreated(@Nonnull SessionFactory factory) {
 		final var sessionFactory = (SessionFactoryImplementor) factory;
 		final var settings =
 				sessionFactory.getServiceRegistry().requireService( ConfigurationService.class ).getSettings();
 		if ( jdbcMetadataAccess( settings ) != DISALLOW ) {
-			final var jdbcServices = sessionFactory.getJdbcServices();
-			// The binder rejects encrypted attributes when there is no support
-			final var support = castNonNull( jdbcServices.getDialect().getEncryptionSupport() );
-			final var access = jdbcServices.getBootstrapJdbcConnectionAccess();
+			final var access = sessionFactory.getJdbcServices().getBootstrapJdbcConnectionAccess();
 			final Connection connection;
 			try {
 				connection = access.obtainConnection();
@@ -43,7 +40,7 @@ class SessionFactoryObserverForEncryption implements SessionFactoryObserver {
 				return;
 			}
 			try {
-				support.checkConnection( connection );
+				check.execute( connection );
 			}
 			catch (SQLException e) {
 				// The database cannot be checked

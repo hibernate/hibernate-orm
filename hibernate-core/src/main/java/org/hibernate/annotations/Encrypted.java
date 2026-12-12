@@ -15,7 +15,7 @@ import static java.lang.annotation.RetentionPolicy.RUNTIME;
  * {@link String} or {@code byte[]} must be encrypted using database
  * functions implementing AES-256 with:
  * <ul>
- * <li>on CockroachDB, MySQL, MariaDB, Oracle, or SQL Server, a random IV, and
+ * <li>on CockroachDB, H2, MySQL, MariaDB, Oracle, or SQL Server, a random IV, and
  *     an HMAC-SHA256 tag authenticating the format version, key version,
  *     and ciphertext, or
  * <li>on PostgreSQL, OpenPGP symmetric encryption ({@code pgcrypto}).
@@ -56,6 +56,10 @@ import static java.lang.annotation.RetentionPolicy.RUNTIME;
  * <li>A PostgreSQL server must have {@code pgcrypto} installed.
  * <li>On CockroachDB, the license must permit use of {@code encrypt()}
  *     and {@code decrypt()}.
+ * <li>On H2, Hibernate schema generation registers three Java aliases
+ *     for encryption, decryption, and blind indexing when the mapping
+ *     contains an encrypted attribute. Creating aliases requires admin
+ *     rights. H2 must be able to load Hibernate Core.
  * <li>MySQL 8.0.14 or newer is required. JDBC connections must use
  *     {@code block_encryption_mode='aes-256-cbc'}.
  * <li>On Oracle, permission to execute {@code SYS.DBMS_CRYPTO} is

@@ -9,6 +9,7 @@ import jakarta.annotation.Nonnull;
 
 import org.hibernate.MappingException;
 import org.hibernate.dialect.encryption.spi.EncryptionSupport;
+import org.hibernate.jdbc.Work;
 
 import static org.hibernate.dialect.encryption.spi.EncryptionSupport.KeyMaterial.BASE64_KEY;
 import static org.hibernate.dialect.encryption.spi.EncryptionSupport.KeyMaterial.INDEX_INNER_KEY;
@@ -74,7 +75,11 @@ public enum NativeEncryptionSupport implements EncryptionSupport {
 	},
 	MYSQL {
 		@Override
-		public void checkConnection(Connection connection) throws SQLException {
+		public Work getConnectionCheck() {
+			return this::checkEncryptionMode;
+		}
+
+		private void checkEncryptionMode(Connection connection) throws SQLException {
 			// AES_ENCRYPT() has no argument specifying the mode, and in another mode
 			// silently ignores the IV. Only one connection can be checked.
 			try ( var statement = connection.createStatement();
@@ -338,6 +343,19 @@ public enum NativeEncryptionSupport implements EncryptionSupport {
 			return List.of( INDEX_INNER_KEY, INDEX_OUTER_KEY );
 		}
 	};
+
+	@Override
+	public String decryptPattern(boolean binary, int keyVersion) {
+		return "case when ?1 is null then null when " + headerMatchesPattern( keyVersion )
+				+ " then " + decryptPattern( binary ) + " else " + failurePattern( binary ) + " end";
+	}
+
+	abstract String decryptPattern(boolean binary);
+
+	abstract String headerMatchesPattern(int keyVersion);
+
+	/// The expression must depend on the column to avoid premature evaluation.
+	abstract String failurePattern(boolean binary);
 
 	// ENCRYPT_AES256 (8) + CHAIN_CBC (256) + PAD_PKCS5 (4096)
 	private static final String ORACLE_CIPHER = "4360";

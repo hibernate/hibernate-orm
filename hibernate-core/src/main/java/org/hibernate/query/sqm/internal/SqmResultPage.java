@@ -8,6 +8,7 @@ import org.hibernate.query.spi.Limit;
 import org.hibernate.query.sqm.tree.spi.expression.SqmExpression;
 import org.hibernate.query.sqm.tree.spi.expression.SqmLiteral;
 import org.hibernate.query.sqm.tree.spi.expression.SqmParameter;
+import org.hibernate.query.sqm.tree.spi.select.SqmQueryPart;
 import org.hibernate.query.sqm.tree.spi.select.SqmSelectStatement;
 
 /// Evaluates the requested page against assembled results. Query options replace
@@ -22,11 +23,29 @@ final class SqmResultPage {
 			DomainQueryExecutionContext context,
 			int resultCount
 	) {
-		final var limit = context.getQueryOptions().peekOriginalLimit();
-		if ( !limit.isEmpty() ) {
-			return limit;
-		}
 		final var part = statement.getQueryPart();
+		final var options = context.getQueryOptions().peekOriginalLimit();
+		final var outer = options.isEmpty() ? limit( part, parameters, context, resultCount ) : options;
+		final var nested = CollectionFetchPaginationHelper.nestedPage( part );
+		if ( nested == null ) {
+			return outer;
+		}
+		final var inner = limit( nested, parameters, context, resultCount );
+		final int skip = outer.getFirstRowJpa();
+		final long offset = (long) inner.getFirstRowJpa() + skip;
+		final var page = new Limit( (int) Math.min( offset, Integer.MAX_VALUE ), outer.getMaxRows() );
+		if ( inner.getMaxRows() != null ) {
+			page.setMaxRows( Math.min( outer.getMaxRowsJpa(), Math.max( 0, inner.getMaxRows() - skip ) ) );
+		}
+		return page;
+	}
+
+	private static Limit limit(
+			SqmQueryPart<?> part,
+			DomainParameterXref parameters,
+			DomainQueryExecutionContext context,
+			int resultCount
+	) {
 		final var offset = value( part.getOffsetExpression(), parameters, context );
 		final var fetch = value( part.getFetchExpression(), parameters, context );
 		final Integer maxRows = fetch == null ? null : switch ( part.getFetchClauseType() ) {

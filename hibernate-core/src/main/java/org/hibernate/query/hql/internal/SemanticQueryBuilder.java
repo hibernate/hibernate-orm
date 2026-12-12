@@ -1028,7 +1028,7 @@ public class SemanticQueryBuilder<R> extends HqlParserBaseVisitor<Object> implem
 			if ( orderByClauseContext == null
 					// the limit of the query options replaces the clauses of the
 					// query of a select statement, but not those of a nested query
-					&& ( isParenthesizedQueryPart( nestedQueryPart ) || !isQueryOfSelectStatement( ctx ) )
+					&& !isQueryOfSelectStatement( ctx )
 					&& combineLimitOffset( nestedQueryPart, limitOffsetContext ) ) {
 				return nestedQueryPart;
 			}
@@ -1127,10 +1127,6 @@ public class SemanticQueryBuilder<R> extends HqlParserBaseVisitor<Object> implem
 	private static boolean hasLimitOffset(HqlParser.LimitOffsetContext ctx) {
 		return ctx != null
 			&& ( ctx.limitClause() != null || ctx.offsetClause() != null || ctx.fetchClause() != null );
-	}
-
-	private static boolean isParenthesizedQueryPart(SqmQueryPart<?> queryPart) {
-		return queryPart instanceof SqmQueryGroup<?> group && group.getQueryParts().size() == 1;
 	}
 
 	/**

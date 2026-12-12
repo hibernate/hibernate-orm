@@ -58,7 +58,7 @@ public class CockroachDBAggregateSupport extends AggregateSupportImpl {
 					case JSON_ARRAY:
 						return template.replace(
 								placeholder,
-								aggregateParentReadExpression + "->'" + columnExpression + "'"
+								aggregateParentReadExpression + "->'" + StringHelper.unquote( columnExpression ) + "'"
 						);
 					case BINARY:
 					case VARBINARY:
@@ -66,7 +66,7 @@ public class CockroachDBAggregateSupport extends AggregateSupportImpl {
 						// We encode binary data as hex, so we have to decode here
 						return template.replace(
 								placeholder,
-								"decode(" + aggregateParentReadExpression + "->>'" + columnExpression + "','hex')"
+								"decode(" + aggregateParentReadExpression + "->>'" + StringHelper.unquote( columnExpression ) + "','hex')"
 						);
 					case ARRAY:
 						final BasicPluralType<?, ?> pluralType = (BasicPluralType<?, ?>) column.getJdbcMapping();
@@ -83,7 +83,7 @@ public class CockroachDBAggregateSupport extends AggregateSupportImpl {
 								// because casting a jsonb[] to text[] will not omit the quotes of the jsonb text values
 								return template.replace(
 										placeholder,
-										"cast(array(select jsonb_array_elements(" + aggregateParentReadExpression + "->'" + columnExpression + "')) as " + getCastTypeName( column, typeConfiguration ) + ')'
+										"cast(array(select jsonb_array_elements(" + aggregateParentReadExpression + "->'" + StringHelper.unquote( columnExpression ) + "')) as " + getCastTypeName( column, typeConfiguration ) + ')'
 								);
 							case BINARY:
 							case VARBINARY:
@@ -91,18 +91,18 @@ public class CockroachDBAggregateSupport extends AggregateSupportImpl {
 								// We encode binary data as hex, so we have to decode here
 								return template.replace(
 										placeholder,
-										"array(select decode(jsonb_array_elements_text(" + aggregateParentReadExpression + "->'" + columnExpression + "'),'hex'))"
+										"array(select decode(jsonb_array_elements_text(" + aggregateParentReadExpression + "->'" + StringHelper.unquote( columnExpression ) + "'),'hex'))"
 								);
 							default:
 								return template.replace(
 										placeholder,
-										"cast(array(select jsonb_array_elements_text(" + aggregateParentReadExpression + "->'" + columnExpression + "')) as " + getCastTypeName( column, typeConfiguration ) + ')'
+										"cast(array(select jsonb_array_elements_text(" + aggregateParentReadExpression + "->'" + StringHelper.unquote( columnExpression ) + "')) as " + getCastTypeName( column, typeConfiguration ) + ')'
 								);
 						}
 					default:
 						return template.replace(
 								placeholder,
-								"cast(" + aggregateParentReadExpression + "->>'" + columnExpression + "' as " + getCastTypeName( column, typeConfiguration ) + ')'
+								"cast(" + aggregateParentReadExpression + "->>'" + StringHelper.unquote( columnExpression ) + "' as " + getCastTypeName( column, typeConfiguration ) + ')'
 						);
 				}
 		}
@@ -219,11 +219,11 @@ public class CockroachDBAggregateSupport extends AggregateSupportImpl {
 			for ( Map.Entry<String, JsonWriteExpression> entry : subExpressions.entrySet() ) {
 				final String column = entry.getKey();
 				final JsonWriteExpression value = entry.getValue();
-				final String subPath = path + "->'" + column + "'";
+				final String subPath = path + "->'" + StringHelper.unquote( column ) + "'";
 				sb.append( separator );
 				if ( value instanceof AggregateJsonWriteExpression ) {
 					sb.append( '\'' );
-					sb.append( column );
+					sb.append( StringHelper.unquote( column ) );
 					sb.append( "',coalesce(" );
 					sb.append( subPath );
 					sb.append( ",'{}')" );
@@ -300,7 +300,7 @@ public class CockroachDBAggregateSupport extends AggregateSupportImpl {
 				SqlAstTranslator<?> translator,
 				AggregateColumnWriteExpression expression) {
 			sb.append( '\'' );
-			sb.append( selectableMapping.getSelectableName() );
+			sb.append( StringHelper.unquote( selectableMapping.getSelectableName() ) );
 			sb.append( "'," );
 			sb.append( customWriteExpressionStart );
 			// We use NO_UNTYPED here so that expressions which require type inference are casted explicitly,

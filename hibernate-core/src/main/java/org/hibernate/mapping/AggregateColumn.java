@@ -60,7 +60,8 @@ public final class AggregateColumn extends Column {
 	private static SelectablePath getSelectablePath(Component component) {
 		final var aggregateColumn = component.getAggregateColumn();
 		final var parent = component.getParentAggregateColumn();
-		final String simpleAggregateName = aggregateColumn.getQuotedName();
+		final String simpleAggregateName =
+				aggregateColumn.getQuotedName( component.getMetadata().getDatabase().getDialect() );
 		return parent == null
 				? new SelectablePath( simpleAggregateName )
 				: getSelectablePath( parent.getComponent() ).append( simpleAggregateName );

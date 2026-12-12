@@ -104,13 +104,13 @@ public class HANAAggregateSupport extends AggregateSupportImpl {
 						if ( SqlTypes.isNumericType( column.getJdbcMapping().getJdbcType().getDdlTypeCode() ) ) {
 							return template.replace(
 									placeholder,
-									"case json_value(" + jsonParentPartExpression + columnExpression + "') when 'true' then 1 when 'false' then 0 end"
+									"case json_value(" + jsonParentPartExpression + StringHelper.unquote( columnExpression ) + "') when 'true' then 1 when 'false' then 0 end"
 							);
 						}
 						else {
 							return template.replace(
 									placeholder,
-									"case json_value(" + jsonParentPartExpression + columnExpression + "') when 'true' then true when 'false' then false end"
+									"case json_value(" + jsonParentPartExpression + StringHelper.unquote( columnExpression ) + "') when 'true' then true when 'false' then false end"
 							);
 						}
 					case DATE:
@@ -126,7 +126,7 @@ public class HANAAggregateSupport extends AggregateSupportImpl {
 					case ZONED_DATE_TIME:
 						return template.replace(
 								placeholder,
-								"cast(json_value(" + jsonParentPartExpression + columnExpression + "') as " + getCastTypeName( column, typeConfiguration ) + ")"
+								"cast(json_value(" + jsonParentPartExpression + StringHelper.unquote( columnExpression ) + "') as " + getCastTypeName( column, typeConfiguration ) + ")"
 						);
 					case BINARY:
 					case VARBINARY:
@@ -135,26 +135,26 @@ public class HANAAggregateSupport extends AggregateSupportImpl {
 						// We encode binary data as hex, so we have to decode here
 						return template.replace(
 								placeholder,
-								"hextobin(json_value(" + jsonParentPartExpression + columnExpression + "' error on error))"
+								"hextobin(json_value(" + jsonParentPartExpression + StringHelper.unquote( columnExpression ) + "' error on error))"
 						);
 					case JSON:
 					case JSON_ARRAY:
 						return template.replace(
 								placeholder,
-								"json_query(" + jsonParentPartExpression + columnExpression + "' error on error)"
+								"json_query(" + jsonParentPartExpression + StringHelper.unquote( columnExpression ) + "' error on error)"
 						);
 					case UUID:
 						if ( SqlTypes.isBinaryType( column.getJdbcMapping().getJdbcType().getDdlTypeCode() ) ) {
 							return template.replace(
 									placeholder,
-									"hextobin(replace(json_value(" + jsonParentPartExpression + columnExpression + "'),'-',''))"
+									"hextobin(replace(json_value(" + jsonParentPartExpression + StringHelper.unquote( columnExpression ) + "'),'-',''))"
 							);
 						}
 						// Fall-through intended
 					default:
 						return template.replace(
 								placeholder,
-								"json_value(" + jsonParentPartExpression + columnExpression + "' returning " + jsonValueReturningType( getCastTypeName( column, typeConfiguration ), isCloud ) + " error on error)"
+								"json_value(" + jsonParentPartExpression + StringHelper.unquote( columnExpression ) + "' returning " + jsonValueReturningType( getCastTypeName( column, typeConfiguration ), isCloud ) + " error on error)"
 						);
 				}
 			case SQLXML:
@@ -185,7 +185,7 @@ public class HANAAggregateSupport extends AggregateSupportImpl {
 						// We encode binary data as hex, so we have to decode here
 						return template.replace(
 								placeholder,
-								caseExpression + "hextobin(xmlextractvalue(" + xmlParentPartExpression + columnExpression + "')) end"
+								caseExpression + "hextobin(xmlextractvalue(" + xmlParentPartExpression + StringHelper.unquote( columnExpression ) + "')) end"
 						);
 					case DATE:
 					case TIME:
@@ -201,12 +201,12 @@ public class HANAAggregateSupport extends AggregateSupportImpl {
 						// Cast from clob to varchar first
 						return template.replace(
 								placeholder,
-								caseExpression + "cast(cast(xmlextractvalue(" + xmlParentPartExpression + columnExpression + "') as varchar(36)) as " + xmlValueReturningType( column, getCastTypeName( column, typeConfiguration ), isCloud ) + ") end"
+								caseExpression + "cast(cast(xmlextractvalue(" + xmlParentPartExpression + StringHelper.unquote( columnExpression ) + "') as varchar(36)) as " + xmlValueReturningType( column, getCastTypeName( column, typeConfiguration ), isCloud ) + ") end"
 						);
 					case SQLXML:
 						return template.replace(
 								placeholder,
-								caseExpression + XML_EXTRACT_READ_INVOCATION_START + xmlParentPartExpression + columnExpression + XML_EXTRACT_READ_END
+								caseExpression + XML_EXTRACT_READ_INVOCATION_START + xmlParentPartExpression + StringHelper.unquote( columnExpression ) + XML_EXTRACT_READ_END
 						);
 					case XML_ARRAY:
 						if ( typeConfiguration.getCurrentBaseSqlTypeIndicators().isXmlFormatMapperLegacyFormatEnabled() ) {
@@ -215,21 +215,21 @@ public class HANAAggregateSupport extends AggregateSupportImpl {
 						else {
 							return template.replace(
 									placeholder,
-									caseExpression + "'<Collection>'||xmlextract(" + xmlParentPartExpression + columnExpression + "/*')||'</Collection>' end"
+									caseExpression + "'<Collection>'||xmlextract(" + xmlParentPartExpression + StringHelper.unquote( columnExpression ) + "/*')||'</Collection>' end"
 							);
 						}
 					case UUID:
 						if ( SqlTypes.isBinaryType( column.getJdbcMapping().getJdbcType().getDdlTypeCode() ) ) {
 							return template.replace(
 									placeholder,
-									caseExpression + "hextobin(replace(xmlextractvalue(" + xmlParentPartExpression + columnExpression + "'),'-','')) end"
+									caseExpression + "hextobin(replace(xmlextractvalue(" + xmlParentPartExpression + StringHelper.unquote( columnExpression ) + "'),'-','')) end"
 							);
 						}
 						// Fall-through intended
 					default:
 						return template.replace(
 								placeholder,
-								caseExpression + "cast(xmlextractvalue(" + xmlParentPartExpression + columnExpression + "') as " + xmlValueReturningType( column, getCastTypeName( column, typeConfiguration ), isCloud ) + ") end"
+								caseExpression + "cast(xmlextractvalue(" + xmlParentPartExpression + StringHelper.unquote( columnExpression ) + "') as " + xmlValueReturningType( column, getCastTypeName( column, typeConfiguration ), isCloud ) + ") end"
 						);
 				}
 		}
@@ -447,7 +447,7 @@ public class HANAAggregateSupport extends AggregateSupportImpl {
 						sb.append( separator );
 						value.append( sb, path, translator, expression );
 						sb.append( ' ' );
-						sb.appendDoubleQuoteEscapedString( column );
+						sb.appendDoubleQuoteEscapedString( StringHelper.unquote( column ) );
 						separator = ',';
 					}
 				}
@@ -472,10 +472,10 @@ public class HANAAggregateSupport extends AggregateSupportImpl {
 						sb.append( "||'" );
 						sb.append( separator );
 						sb.append( '"' );
-						sb.append( column );
+						sb.append( StringHelper.unquote( column ) );
 						sb.append( "\":'||" );
 						if ( value instanceof AggregateJsonWriteExpression ) {
-							final String subPath = "json_query(" + parentPartExpression + column + "' error on error)";
+							final String subPath = "json_query(" + parentPartExpression + StringHelper.unquote( column ) + "' error on error)";
 							value.append( sb, subPath, translator, expression );
 						}
 						else {
@@ -591,7 +591,7 @@ public class HANAAggregateSupport extends AggregateSupportImpl {
 				case BOOLEAN:
 					sb.append( "case json_value(" );
 					sb.append( parentPartExpression );
-					sb.append( selectableMapping.getSelectableName() );
+					sb.append( StringHelper.unquote( selectableMapping.getSelectableName() ) );
 					if ( SqlTypes.isNumericType( selectableMapping.getJdbcMapping().getJdbcType().getDdlTypeCode() ) ) {
 						sb.append( "') when 'true' then 1 when 'false' then 0 end" );
 					}
@@ -610,7 +610,7 @@ public class HANAAggregateSupport extends AggregateSupportImpl {
 				case NUMERIC:
 					sb.append( "json_value(" );
 					sb.append( parentPartExpression );
-					sb.append( selectableMapping.getSelectableName() );
+					sb.append( StringHelper.unquote( selectableMapping.getSelectableName() ) );
 					sb.append( "' returning " );
 					sb.append( jsonValueReturningType( selectableMapping, translator ) );
 					sb.append( " error on error)" );
@@ -619,13 +619,13 @@ public class HANAAggregateSupport extends AggregateSupportImpl {
 				case JSON_ARRAY:
 					sb.append( "json_query(" );
 					sb.append( parentPartExpression );
-					sb.append( selectableMapping.getSelectableName() );
+					sb.append( StringHelper.unquote( selectableMapping.getSelectableName() ) );
 					sb.append( "' error on error)" );
 					break;
 				default:
 					sb.append( "json_value(" );
 					sb.append( parentPartExpression );
-					sb.append( selectableMapping.getSelectableName() );
+					sb.append( StringHelper.unquote( selectableMapping.getSelectableName() ) );
 					sb.append( "' error on error)" );
 					break;
 			}
@@ -703,7 +703,7 @@ public class HANAAggregateSupport extends AggregateSupportImpl {
 		}
 
 		protected String getTagName() {
-			return selectableMapping.getSelectableName();
+			return StringHelper.unquote( selectableMapping.getSelectableName() );
 		}
 
 		@Override
@@ -729,7 +729,7 @@ public class HANAAggregateSupport extends AggregateSupportImpl {
 						sb.append( separator );
 						value.append( sb, path, translator, expression );
 						sb.append( ' ' );
-						sb.appendDoubleQuoteEscapedString( column );
+						sb.appendDoubleQuoteEscapedString( StringHelper.unquote( column ) );
 						separator = ',';
 					}
 				}
@@ -759,7 +759,7 @@ public class HANAAggregateSupport extends AggregateSupportImpl {
 						sb.append( path );
 						sb.append( " is null then null else " );
 						if ( value instanceof AggregateXmlWriteExpression ) {
-							final String subPath = "xmlextract(" + parentPartExpression + column + "')";
+							final String subPath = "xmlextract(" + parentPartExpression + StringHelper.unquote( column ) + "')";
 							value.append( sb, subPath, translator, expression );
 						}
 						else {
@@ -853,7 +853,7 @@ public class HANAAggregateSupport extends AggregateSupportImpl {
 			}
 			if ( isArray ) {
 				sb.append( "'<" );
-				sb.append( selectableMapping.getSelectableName() );
+				sb.append( StringHelper.unquote( selectableMapping.getSelectableName() ) );
 				sb.append( ">'||case when " );
 				sb.append( customWriteExpressionStart );
 				// We use NO_UNTYPED here so that expressions which require type inference are casted explicitly,
@@ -871,19 +871,19 @@ public class HANAAggregateSupport extends AggregateSupportImpl {
 			sb.append( customWriteExpressionEnd );
 			if ( isArray ) {
 				sb.append( ",'/*/node()') end||'</" );
-				sb.append( selectableMapping.getSelectableName() );
+				sb.append( StringHelper.unquote( selectableMapping.getSelectableName() ) );
 				sb.append( ">'" );
 			}
 			// Since xmlextractvalue throws an error if a xpath expression doesn't resolve to a node,
 			// insert special null nodes
 			if ( isAggregate() ) {
 				sb.append( ",'<" );
-				sb.append( selectableMapping.getSelectableName() );
+				sb.append( StringHelper.unquote( selectableMapping.getSelectableName() ) );
 				if ( selectableMapping.getJdbcMapping().getJdbcType() instanceof AggregateJdbcType ) {
 					sb.append( ">" );
 					appendNullTags( sb, selectableMapping );
 					sb.append( "</" );
-					sb.append( selectableMapping.getSelectableName() );
+					sb.append( StringHelper.unquote( selectableMapping.getSelectableName() ) );
 					sb.append( ">')" );
 				}
 				else {
@@ -900,15 +900,15 @@ public class HANAAggregateSupport extends AggregateSupportImpl {
 				final SelectableMapping selectable = embeddableMappingType.getJdbcValueSelectable( i );
 				sb.append( "<" );
 				if ( selectable.getJdbcMapping().getJdbcType() instanceof AggregateJdbcType ) {
-					sb.append( selectable.getSelectableName() );
+					sb.append( StringHelper.unquote( selectable.getSelectableName() ) );
 					sb.append( ">" );
 					appendNullTags( sb, selectable );
 					sb.append( "</" );
-					sb.append( selectable.getSelectableName() );
+					sb.append( StringHelper.unquote( selectable.getSelectableName() ) );
 					sb.append( ">" );
 				}
 				else {
-					sb.append( selectable.getSelectableName() );
+					sb.append( StringHelper.unquote( selectable.getSelectableName() ) );
 					sb.append( "/>" );
 				}
 			}
@@ -940,13 +940,13 @@ public class HANAAggregateSupport extends AggregateSupportImpl {
 				case XML_ARRAY:
 					sb.append( "xmlextract(" );
 					sb.append( parentPartExpression );
-					sb.append( selectableMapping.getSelectableName() );
+					sb.append( StringHelper.unquote( selectableMapping.getSelectableName() ) );
 					sb.append( "')" );
 					break;
 				default:
 					sb.append( "xmlextractvalue(" );
 					sb.append( parentPartExpression );
-					sb.append( selectableMapping.getSelectableName() );
+					sb.append( StringHelper.unquote( selectableMapping.getSelectableName() ) );
 					sb.append( "')" );
 					break;
 			}

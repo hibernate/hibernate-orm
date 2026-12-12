@@ -134,7 +134,7 @@ public class OracleAggregateSupport extends AggregateSupportImpl {
 								final String falseLiteral = jdbcLiteralFormatter.toJdbcLiteral( false, dialect, wrapperOptions );
 								return template.replace(
 										placeholder,
-										"decode(json_value(" + parentPartExpression + columnExpression + "'),'true'," + trueLiteral + ",'false'," + falseLiteral + ",null)"
+										"decode(json_value(" + parentPartExpression + StringHelper.unquote( columnExpression ) + "'),'true'," + trueLiteral + ",'false'," + falseLiteral + ",null)"
 								);
 							case TINYINT:
 							case SMALLINT:
@@ -148,7 +148,7 @@ public class OracleAggregateSupport extends AggregateSupportImpl {
 								// varchar2 would lose content for large strings
 								return template.replace(
 										placeholder,
-										"json_value(" + parentPartExpression + columnExpression + "' returning " + getTypeName( column, typeConfiguration ) + ')'
+										"json_value(" + parentPartExpression + StringHelper.unquote( columnExpression ) + "' returning " + getTypeName( column, typeConfiguration ) + ')'
 								);
 
 							case DATE:
@@ -156,32 +156,32 @@ public class OracleAggregateSupport extends AggregateSupportImpl {
 									// Oracle OSON extension is used, value is not stored as string
 									return template.replace(
 											placeholder,
-											"json_value(" + parentPartExpression + columnExpression + "' returning date)"
+											"json_value(" + parentPartExpression + StringHelper.unquote( columnExpression ) + "' returning date)"
 									);
 								}
 								else {
 									return template.replace(
 											placeholder,
-											"to_date(substr(json_value(" + parentPartExpression + columnExpression + "'),1,10),'YYYY-MM-DD')"
+											"to_date(substr(json_value(" + parentPartExpression + StringHelper.unquote( columnExpression ) + "'),1,10),'YYYY-MM-DD')"
 									);
 								}
 
 							case TIME:
 								return template.replace(
 										placeholder,
-										"to_timestamp(json_value(" + parentPartExpression + columnExpression + "'),'hh24:mi:ss')"
+										"to_timestamp(json_value(" + parentPartExpression + StringHelper.unquote( columnExpression ) + "'),'hh24:mi:ss')"
 								);
 							case TIMESTAMP:
 								if (supportsOson()) {
 									return template.replace(
 											placeholder,
-											"json_value(" + parentPartExpression + columnExpression + "' returning timestamp(9))"
+											"json_value(" + parentPartExpression + StringHelper.unquote( columnExpression ) + "' returning timestamp(9))"
 									);
 								}
 								else {
 									return template.replace(
 											placeholder,
-											"to_timestamp(json_value(" + parentPartExpression + columnExpression + "'),'YYYY-MM-DD\"T\"hh24:mi:ss.FF9')"
+											"to_timestamp(json_value(" + parentPartExpression + StringHelper.unquote( columnExpression ) + "'),'YYYY-MM-DD\"T\"hh24:mi:ss.FF9')"
 									);
 								}
 							case TIMESTAMP_WITH_TIMEZONE:
@@ -190,19 +190,19 @@ public class OracleAggregateSupport extends AggregateSupportImpl {
 									// Oracle OSON extension is used, value is not stored as string
 									return template.replace(
 											placeholder,
-											"json_value(" + parentPartExpression + columnExpression + "' returning timestamp(9) with time zone)"
+											"json_value(" + parentPartExpression + StringHelper.unquote( columnExpression ) + "' returning timestamp(9) with time zone)"
 									);
 								}
 								else {
 									return template.replace(
 											placeholder,
-											"to_timestamp_tz(json_value(" + parentPartExpression + columnExpression + "'),'YYYY-MM-DD\"T\"hh24:mi:ss.FF9TZH:TZM')"
+											"to_timestamp_tz(json_value(" + parentPartExpression + StringHelper.unquote( columnExpression ) + "'),'YYYY-MM-DD\"T\"hh24:mi:ss.FF9TZH:TZM')"
 									);
 								}
 							case UUID:
 								return template.replace(
 										placeholder,
-										"hextoraw(replace(json_value(" + parentPartExpression + columnExpression + "'),'-',''))"
+										"hextoraw(replace(json_value(" + parentPartExpression + StringHelper.unquote( columnExpression ) + "'),'-',''))"
 								);
 							case BINARY:
 							case VARBINARY:
@@ -214,7 +214,7 @@ public class OracleAggregateSupport extends AggregateSupportImpl {
 										: !column.getJdbcMapping().getJdbcType().isLobOrLong() ) {
 									return template.replace(
 											placeholder,
-											"hextoraw(json_value(" + parentPartExpression + columnExpression + "'))"
+											"hextoraw(json_value(" + parentPartExpression + StringHelper.unquote( columnExpression ) + "'))"
 									);
 								}
 								// Fall-through intended
@@ -225,7 +225,7 @@ public class OracleAggregateSupport extends AggregateSupportImpl {
 										// Oracle accepts large VARCHAR2 sizes in JSON_VALUE return clauses, even
 										// when general SQL VARCHAR2 casts are still capped lower, so decode the
 										// hex string through a wide scalar value and then materialize a BLOB.
-										"to_blob(hextoraw(json_value(" + parentPartExpression + columnExpression
+										"to_blob(hextoraw(json_value(" + parentPartExpression + StringHelper.unquote( columnExpression )
 												+ "' returning varchar2(" + JSON_VALUE_MAX_BINARY_HEX_LENGTH + "))))"
 								);
 							case ARRAY:
@@ -244,26 +244,26 @@ public class OracleAggregateSupport extends AggregateSupportImpl {
 									case UUID:
 										return template.replace(
 												placeholder,
-												jdbcType.getSqlTypeName() + "_from_json(json_query(" + parentPartExpression + columnExpression + "' returning " + jsonTypeName + "))"
+												jdbcType.getSqlTypeName() + "_from_json(json_query(" + parentPartExpression + StringHelper.unquote( columnExpression ) + "' returning " + jsonTypeName + "))"
 										);
 									default:
 										// getTypeName (not getCastTypeName) for the same reason
 										// as the CLOB/NCLOB case above
 										return template.replace(
 												placeholder,
-												"json_value(" + parentPartExpression + columnExpression + "' returning " + getTypeName( column, typeConfiguration ) + ')'
+												"json_value(" + parentPartExpression + StringHelper.unquote( columnExpression ) + "' returning " + getTypeName( column, typeConfiguration ) + ')'
 										);
 								}
 							case JSON:
 							case JSON_ARRAY:
 								return template.replace(
 										placeholder,
-										"json_query(" + parentPartExpression + columnExpression + "' returning " + jsonTypeName + ")"
+										"json_query(" + parentPartExpression + StringHelper.unquote( columnExpression ) + "' returning " + jsonTypeName + ")"
 								);
 							default:
 								return template.replace(
 										placeholder,
-										"cast(json_value(" + parentPartExpression + columnExpression + "') as " + getNarrowCastTypeName( column, typeConfiguration ) + ')'
+										"cast(json_value(" + parentPartExpression + StringHelper.unquote( columnExpression ) + "') as " + getNarrowCastTypeName( column, typeConfiguration ) + ')'
 								);
 
 						}
@@ -284,7 +284,7 @@ public class OracleAggregateSupport extends AggregateSupportImpl {
 						final String falseLiteral = jdbcLiteralFormatter.toJdbcLiteral( false, dialect, wrapperOptions );
 						return template.replace(
 								placeholder,
-								"decode(xmlcast(xmlquery(" + xmlExtractArguments( aggregateParentReadExpression, columnExpression + "/text()" ) + ") as varchar(5)),'true'," + trueLiteral + ",'false'," + falseLiteral + ",null)"
+								"decode(xmlcast(xmlquery(" + xmlExtractArguments( aggregateParentReadExpression, StringHelper.unquote( columnExpression ) + "/text()" ) + ") as varchar(5)),'true'," + trueLiteral + ",'false'," + falseLiteral + ",null)"
 						);
 					case FLOAT:
 					case REAL:
@@ -293,28 +293,28 @@ public class OracleAggregateSupport extends AggregateSupportImpl {
 						// Unfortunately, the parsing is nationalized, so we need to replace the standard decimal separator dot with the nationalized one first
 						return template.replace(
 								placeholder,
-								"cast(replace(xmlcast(xmlquery(" + xmlExtractArguments( aggregateParentReadExpression, columnExpression + "/text()" ) + ") as varchar2(255)),'.',substr(to_char(0.1),1,1)) as " + getNarrowCastTypeName( column, typeConfiguration ) + ")"
+								"cast(replace(xmlcast(xmlquery(" + xmlExtractArguments( aggregateParentReadExpression, StringHelper.unquote( columnExpression ) + "/text()" ) + ") as varchar2(255)),'.',substr(to_char(0.1),1,1)) as " + getNarrowCastTypeName( column, typeConfiguration ) + ")"
 						);
 					case DATE:
 						return template.replace(
 								placeholder,
-								"to_date(xmlcast(xmlquery(" + xmlExtractArguments( aggregateParentReadExpression, columnExpression + "/text()" ) + ") as varchar(35)),'YYYY-MM-DD')"
+								"to_date(xmlcast(xmlquery(" + xmlExtractArguments( aggregateParentReadExpression, StringHelper.unquote( columnExpression ) + "/text()" ) + ") as varchar(35)),'YYYY-MM-DD')"
 						);
 					case TIME:
 						return template.replace(
 								placeholder,
-								"to_timestamp(xmlcast(xmlquery(" + xmlExtractArguments( aggregateParentReadExpression, columnExpression + "/text()" ) + ") as varchar(35)),'hh24:mi:ss')"
+								"to_timestamp(xmlcast(xmlquery(" + xmlExtractArguments( aggregateParentReadExpression, StringHelper.unquote( columnExpression ) + "/text()" ) + ") as varchar(35)),'hh24:mi:ss')"
 						);
 					case TIMESTAMP:
 						return template.replace(
 								placeholder,
-								"to_timestamp(xmlcast(xmlquery(" + xmlExtractArguments( aggregateParentReadExpression, columnExpression + "/text()" ) + ") as varchar(35)),'YYYY-MM-DD\"T\"hh24:mi:ss.FF9')"
+								"to_timestamp(xmlcast(xmlquery(" + xmlExtractArguments( aggregateParentReadExpression, StringHelper.unquote( columnExpression ) + "/text()" ) + ") as varchar(35)),'YYYY-MM-DD\"T\"hh24:mi:ss.FF9')"
 						);
 					case TIMESTAMP_WITH_TIMEZONE:
 					case TIMESTAMP_UTC:
 						return template.replace(
 								placeholder,
-								"to_timestamp_tz(xmlcast(xmlquery(" + xmlExtractArguments( aggregateParentReadExpression, columnExpression + "/text()" ) + ") as varchar(35)),'YYYY-MM-DD\"T\"hh24:mi:ss.FF9TZH:TZM')"
+								"to_timestamp_tz(xmlcast(xmlquery(" + xmlExtractArguments( aggregateParentReadExpression, StringHelper.unquote( columnExpression ) + "/text()" ) + ") as varchar(35)),'YYYY-MM-DD\"T\"hh24:mi:ss.FF9TZH:TZM')"
 						);
 					case ARRAY:
 						throw new UnsupportedOperationException( "Transforming XML_ARRAY to native arrays is not supported on Oracle!" );
@@ -322,7 +322,7 @@ public class OracleAggregateSupport extends AggregateSupportImpl {
 						return template.replace(
 								placeholder,
 								nullPreservingXmlExtract( "xmlquery("
-										+ xmlExtractArguments( aggregateParentReadExpression, columnExpression + "/*" ) + ")" )
+										+ xmlExtractArguments( aggregateParentReadExpression, StringHelper.unquote( columnExpression ) + "/*" ) + ")" )
 						);
 					case XML_ARRAY:
 						if ( typeConfiguration.getCurrentBaseSqlTypeIndicators().isXmlFormatMapperLegacyFormatEnabled() ) {
@@ -331,21 +331,21 @@ public class OracleAggregateSupport extends AggregateSupportImpl {
 						else {
 							return template.replace(
 									placeholder,
-									"xmlelement(\"Collection\",xmlquery(" + xmlExtractArguments( aggregateParentReadExpression, columnExpression + "/*" ) + "))"
+									"xmlelement(\"Collection\",xmlquery(" + xmlExtractArguments( aggregateParentReadExpression, StringHelper.unquote( columnExpression ) + "/*" ) + "))"
 							);
 						}
 					case UUID:
 						if ( SqlTypes.isBinaryType( column.getJdbcMapping().getJdbcType().getDdlTypeCode() ) ) {
 							return template.replace(
 									placeholder,
-									"hextoraw(replace(xmlcast(xmlquery(" + xmlExtractArguments( aggregateParentReadExpression, columnExpression + "/text()" ) + ") as varchar(36)),'-',''))"
+									"hextoraw(replace(xmlcast(xmlquery(" + xmlExtractArguments( aggregateParentReadExpression, StringHelper.unquote( columnExpression ) + "/text()" ) + ") as varchar(36)),'-',''))"
 							);
 						}
 						// Fall-through intended
 					default:
 						return template.replace(
 								placeholder,
-								"xmlcast(xmlquery(" + xmlExtractArguments( aggregateParentReadExpression, columnExpression + "/text()" ) + ") as " + getNarrowCastTypeName( column, typeConfiguration ) + ")"
+								"xmlcast(xmlquery(" + xmlExtractArguments( aggregateParentReadExpression, StringHelper.unquote( columnExpression ) + "/text()" ) + ") as " + getNarrowCastTypeName( column, typeConfiguration ) + ")"
 						);
 				}
 			case STRUCT:
@@ -753,11 +753,11 @@ public class OracleAggregateSupport extends AggregateSupportImpl {
 			for ( Map.Entry<String, JsonWriteExpression> entry : subExpressions.entrySet() ) {
 				final String column = entry.getKey();
 				final JsonWriteExpression value = entry.getValue();
-				final String subPath = path + "->'" + column + "'";
+				final String subPath = path + "->'" + StringHelper.unquote( column ) + "'";
 				sb.append( separator );
 				if ( value instanceof AggregateJsonWriteExpression ) {
 					sb.append( '\'' );
-					sb.append( column );
+					sb.append( StringHelper.unquote( column ) );
 					if ( colonSyntax ) {
 						sb.append( "':" );
 					}
@@ -854,7 +854,7 @@ public class OracleAggregateSupport extends AggregateSupportImpl {
 				SqlAstTranslator<?> translator,
 				AggregateColumnWriteExpression expression) {
 			sb.append( '\'' );
-			sb.append( selectableMapping.getSelectableName() );
+			sb.append( StringHelper.unquote( selectableMapping.getSelectableName() ) );
 			if ( colonSyntax ) {
 				sb.append( "':" );
 			}
@@ -940,7 +940,7 @@ public class OracleAggregateSupport extends AggregateSupportImpl {
 		}
 
 		protected String getTagName() {
-			return selectableMapping.getSelectableName();
+			return StringHelper.unquote( selectableMapping.getSelectableName() );
 		}
 
 		@Override
@@ -958,7 +958,7 @@ public class OracleAggregateSupport extends AggregateSupportImpl {
 
 				final XmlWriteExpression value = entry.getValue();
 				if ( value instanceof AggregateXmlWriteExpression ) {
-					final String subPath = "xmlquery(" + xmlExtractArguments( path, entry.getKey() ) + ")";
+					final String subPath = "xmlquery(" + xmlExtractArguments( path, StringHelper.unquote( entry.getKey() ) ) + ")";
 					value.append( sb, subPath, translator, expression );
 				}
 				else {
@@ -1028,7 +1028,7 @@ public class OracleAggregateSupport extends AggregateSupportImpl {
 			final JdbcType jdbcType = selectableMapping.getJdbcMapping().getJdbcType();
 			final boolean isArray = jdbcType.getDefaultSqlTypeCode() == XML_ARRAY;
 			sb.append( "xmlelement(" );
-			sb.appendDoubleQuoteEscapedString( selectableMapping.getSelectableName() );
+			sb.appendDoubleQuoteEscapedString( StringHelper.unquote( selectableMapping.getSelectableName() ) );
 			sb.append( ',' );
 			if ( isArray ) {
 				// Remove the <Collection> tag to wrap the value into the selectable specific tag
@@ -1064,7 +1064,7 @@ public class OracleAggregateSupport extends AggregateSupportImpl {
 				SqlAstTranslator<?> translator,
 				AggregateColumnWriteExpression expression) {
 			sb.append( "xmlquery(" );
-			sb.append( xmlExtractArguments( path, selectableMapping.getSelectableName() ) );
+			sb.append( xmlExtractArguments( path, StringHelper.unquote( selectableMapping.getSelectableName() ) ) );
 			sb.append( ")" );
 		}
 	}

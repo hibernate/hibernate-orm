@@ -68,6 +68,7 @@ public class SQLServerAggregateSupport extends AggregateSupportImpl {
 			int aggregateColumnTypeCode,
 			SqlTypedMapping column,
 			TypeConfiguration typeConfiguration) {
+		final Dialect dialect = typeConfiguration.getCurrentBaseSqlTypeIndicators().getDialect();
 		switch ( aggregateColumnTypeCode ) {
 			case JSON:
 			case JSON_ARRAY:
@@ -87,7 +88,7 @@ public class SQLServerAggregateSupport extends AggregateSupportImpl {
 					case JSON_ARRAY:
 						return template.replace(
 								placeholder,
-								"json_query(" + parentJsonPartExpression + columnExpression + "')"
+								"json_query(" + parentJsonPartExpression + StringHelper.unquote( columnExpression, dialect ) + "')"
 						);
 					case BINARY:
 					case VARBINARY:
@@ -101,13 +102,13 @@ public class SQLServerAggregateSupport extends AggregateSupportImpl {
 							// Since data is HEX encoded, multiply the max length by 2 since we need 2 hex chars per byte
 							return template.replace(
 									placeholder,
-									"(select convert(" + getCastTypeName( column, typeConfiguration ) + ",v,2) from openjson(" + aggregateParentReadExpression + ") with (v varchar(max) '$." + columnExpression + "'))"
+									"(select convert(" + getCastTypeName( column, typeConfiguration ) + ",v,2) from openjson(" + aggregateParentReadExpression + ") with (v varchar(max) '$." + StringHelper.unquote( columnExpression, dialect ) + "'))"
 							);
 						}
 						else {
 							return template.replace(
 									placeholder,
-									"convert(" + getCastTypeName( column, typeConfiguration ) + ",json_value(" + parentJsonPartExpression + columnExpression + "'),2)"
+									"convert(" + getCastTypeName( column, typeConfiguration ) + ",json_value(" + parentJsonPartExpression + StringHelper.unquote( columnExpression, dialect ) + "'),2)"
 							);
 						}
 					case CHAR:
@@ -124,7 +125,7 @@ public class SQLServerAggregateSupport extends AggregateSupportImpl {
 								: column.getJdbcMapping().getJdbcType().isLobOrLong() ) {
 							return template.replace(
 									placeholder,
-									"(select * from openjson(" + aggregateParentReadExpression + ") with (v " + getCastTypeName( column, typeConfiguration ) + " '$." + columnExpression + "'))"
+									"(select * from openjson(" + aggregateParentReadExpression + ") with (v " + getCastTypeName( column, typeConfiguration ) + " '$." + StringHelper.unquote( columnExpression, dialect ) + "'))"
 							);
 						}
 						// Fall-through intended
@@ -147,12 +148,12 @@ public class SQLServerAggregateSupport extends AggregateSupportImpl {
 					case TIMESTAMP_WITH_TIMEZONE:
 						return template.replace(
 								placeholder,
-								"cast(json_value(" + parentJsonPartExpression + columnExpression + "') as " + getCastTypeName( column, typeConfiguration ) + ")"
+								"cast(json_value(" + parentJsonPartExpression + StringHelper.unquote( columnExpression, dialect ) + "') as " + getCastTypeName( column, typeConfiguration ) + ")"
 						);
 					default:
 						return template.replace(
 								placeholder,
-								"(select * from openjson(" + aggregateParentReadExpression + ") with (v " + getCastTypeName( column, typeConfiguration ) + " '$." + columnExpression + "'))"
+								"(select * from openjson(" + aggregateParentReadExpression + ") with (v " + getCastTypeName( column, typeConfiguration ) + " '$." + StringHelper.unquote( columnExpression, dialect ) + "'))"
 						);
 				}
 			case SQLXML:
@@ -174,12 +175,12 @@ public class SQLServerAggregateSupport extends AggregateSupportImpl {
 					case SQLXML:
 						return template.replace(
 								placeholder,
-								XML_QUERY_START + xmlColumn + XML_QUERY_SEPARATOR + parentXmlPartExpression + "/" + columnExpression + XML_QUERY_END
+								XML_QUERY_START + xmlColumn + XML_QUERY_SEPARATOR + parentXmlPartExpression + "/" + StringHelper.unquote( columnExpression, dialect ) + XML_QUERY_END
 						);
 					case XML_ARRAY:
 						return template.replace(
 								placeholder,
-								"cast('<Collection>'+cast(" + xmlColumn + XML_QUERY_SEPARATOR + parentXmlPartExpression + "/" + columnExpression + "/*') as nvarchar(max))+'</Collection>' as xml)"
+								"cast('<Collection>'+cast(" + xmlColumn + XML_QUERY_SEPARATOR + parentXmlPartExpression + "/" + StringHelper.unquote( columnExpression, dialect ) + "/*') as nvarchar(max))+'</Collection>' as xml)"
 						);
 					case BINARY:
 					case VARBINARY:
@@ -188,12 +189,12 @@ public class SQLServerAggregateSupport extends AggregateSupportImpl {
 						// We encode binary data as hex, so we have to decode here
 						return template.replace(
 								placeholder,
-								"convert(" + getCastTypeName( column, typeConfiguration ) + "," + xmlColumn + ".value('(" + parentXmlPartExpression + "/" + columnExpression + "/text())[1]','nvarchar(max)'),2)"
+								"convert(" + getCastTypeName( column, typeConfiguration ) + "," + xmlColumn + ".value('(" + parentXmlPartExpression + "/" + StringHelper.unquote( columnExpression, dialect ) + "/text())[1]','nvarchar(max)'),2)"
 						);
 					default:
 						return template.replace(
 								placeholder,
-								xmlColumn + ".value('(" + parentXmlPartExpression + "/" + columnExpression + "/text())[1]','" + getCastTypeName( column, typeConfiguration ) + "')"
+								xmlColumn + ".value('(" + parentXmlPartExpression + "/" + StringHelper.unquote( columnExpression, dialect ) + "/text())[1]','" + getCastTypeName( column, typeConfiguration ) + "')"
 						);
 				}
 		}
@@ -380,6 +381,7 @@ public class SQLServerAggregateSupport extends AggregateSupportImpl {
 				String path,
 				SqlAstTranslator<?> translator,
 				AggregateColumnWriteExpression expression) {
+			final Dialect dialect = translator.getSessionFactory().getJdbcServices().getDialect();
 			for ( int i = 0; i < subExpressions.size() - 1; i++ ) {
 				sb.append( "json_modify(" );
 			}
@@ -388,9 +390,9 @@ public class SQLServerAggregateSupport extends AggregateSupportImpl {
 			for ( Map.Entry<String, JsonWriteExpression> entry : subExpressions.entrySet() ) {
 				final String column = entry.getKey();
 				final JsonWriteExpression value = entry.getValue();
-				final String subPath = "json_query(" + path + ",'$." + column + "')";
+				final String subPath = "json_query(" + path + ",'$." + StringHelper.unquote( column, dialect ) + "')";
 				sb.append( ",'$." );
-				sb.append( column );
+				sb.append( StringHelper.unquote( column, dialect ) );
 				sb.append( "'," );
 				if ( value instanceof AggregateJsonWriteExpression ) {
 					value.append( sb, subPath, translator, expression );
@@ -548,6 +550,7 @@ public class SQLServerAggregateSupport extends AggregateSupportImpl {
 				String path,
 				SqlAstTranslator<?> translator,
 				AggregateColumnWriteExpression expression) {
+			final Dialect dialect = translator.getSessionFactory().getJdbcServices().getDialect();
 			sb.append( "(select" );
 			char separator = ' ';
 			for ( Map.Entry<String, XmlWriteExpression> entry : subExpressions.entrySet() ) {
@@ -556,7 +559,7 @@ public class SQLServerAggregateSupport extends AggregateSupportImpl {
 				final XmlWriteExpression value = entry.getValue();
 				if ( value instanceof AggregateXmlWriteExpression ) {
 					final String queryPrefix = path.substring( 0, path.length() - "')".length() );
-					final String subPath = queryPrefix + "/" + entry.getKey() + "')";
+					final String subPath = queryPrefix + "/" + StringHelper.unquote( entry.getKey(), dialect ) + "')";
 					value.append( sb, subPath, translator, expression );
 				}
 				else {
@@ -565,7 +568,7 @@ public class SQLServerAggregateSupport extends AggregateSupportImpl {
 				separator = ',';
 			}
 			sb.append( " for xml path(" );
-			sb.appendLiteral( getTagName() );
+			sb.appendLiteral( StringHelper.unquote( getTagName(), dialect ) );
 			sb.append( "),type)" );
 		}
 	}
@@ -643,7 +646,10 @@ public class SQLServerAggregateSupport extends AggregateSupportImpl {
 				sb.append( ").query('/Collection/*')" );
 			}
 			sb.append( ' ' );
-			sb.appendDoubleQuoteEscapedString( selectableMapping.getSelectableName() );
+			sb.appendDoubleQuoteEscapedString( StringHelper.unquote(
+					selectableMapping.getSelectableName(),
+					translator.getSessionFactory().getJdbcServices().getDialect()
+			) );
 		}
 	}
 
@@ -664,7 +670,10 @@ public class SQLServerAggregateSupport extends AggregateSupportImpl {
 			assert path.endsWith( "')" );
 			sb.append( path, 0, path.length() - 2 );
 			sb.append( '/' );
-			sb.append( selectableMapping.getSelectableName() );
+			sb.append( StringHelper.unquote(
+					selectableMapping.getSelectableName(),
+					translator.getSessionFactory().getJdbcServices().getDialect()
+			) );
 			sb.append( "')" );
 		}
 	}

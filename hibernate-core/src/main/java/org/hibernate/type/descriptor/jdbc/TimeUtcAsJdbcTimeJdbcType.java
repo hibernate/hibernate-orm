@@ -18,7 +18,6 @@ import org.hibernate.type.descriptor.ValueBinder;
 import org.hibernate.type.descriptor.ValueExtractor;
 import org.hibernate.type.descriptor.WrapperOptions;
 import org.hibernate.type.descriptor.java.JavaType;
-import org.hibernate.type.descriptor.jdbc.internal.JdbcLiteralFormatterTemporal;
 import org.hibernate.type.spi.TypeConfiguration;
 
 import jakarta.persistence.TemporalType;
@@ -70,7 +69,15 @@ public class TimeUtcAsJdbcTimeJdbcType implements JdbcType {
 
 	@Override
 	public <T> JdbcLiteralFormatter<T> getJdbcLiteralFormatter(JavaType<T> javaType) {
-		return new JdbcLiteralFormatterTemporal<>( javaType, TemporalType.TIME );
+		return (appender, value, dialect, options) ->
+				dialect.getLiteralSupport().appendDateTimeLiteral(
+						appender,
+						javaType.unwrap( value, OffsetTime.class, options )
+								.withOffsetSameInstant( ZoneOffset.UTC )
+								.toLocalTime(),
+						TemporalType.TIME,
+						TimeZone.getTimeZone( ZoneOffset.UTC )
+				);
 	}
 
 	@Override

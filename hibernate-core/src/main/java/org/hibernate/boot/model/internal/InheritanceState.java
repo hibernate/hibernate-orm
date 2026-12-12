@@ -208,6 +208,16 @@ public class InheritanceState {
 						break;
 					}
 				}
+				if ( !hasIdClassOrEmbeddedId ) {
+					// The identifier may be inherited from a superclass, for example a subclass
+					// in a JOINED hierarchy whose @EmbeddedId is declared on the root entity.
+					// (The @IdClass case above already walks up via getClassWithIdClass().)
+					final var superState =
+							getSuperclassInheritanceState( classDetails, inheritanceStatePerClass );
+					if ( superState != null ) {
+						hasIdClassOrEmbeddedId = superState.hasIdClassOrEmbeddedId();
+					}
+				}
 			}
 		}
 		return hasIdClassOrEmbeddedId;

@@ -885,9 +885,12 @@ public class BindingStateImpl implements BindingState {
 
 	@Override
 	public void runStateManagementFinalizers() {
-		final var bindings = List.copyOf( stateManagementFinalizers );
-		stateManagementFinalizers.clear();
-		bindings.forEach( StateManagementBindingPhase.Finalizer::finalizeStateManagement );
+		// A finalizer may register a finalizer, to be run after those already registered
+		while ( !stateManagementFinalizers.isEmpty() ) {
+			final var bindings = List.copyOf( stateManagementFinalizers );
+			stateManagementFinalizers.clear();
+			bindings.forEach( StateManagementBindingPhase.Finalizer::finalizeStateManagement );
+		}
 	}
 
 	private String resolveSchemaName(Identifier explicit) {

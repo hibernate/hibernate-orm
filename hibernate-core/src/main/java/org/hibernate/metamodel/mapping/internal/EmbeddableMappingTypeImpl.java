@@ -1,5 +1,6 @@
 package org.hibernate.metamodel.mapping.internal;
 
+import org.hibernate.metamodel.internal.ManagedTypeRepresentationResolvers;
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 
@@ -170,9 +171,8 @@ public class EmbeddableMappingTypeImpl extends AbstractEmbeddableMapping impleme
 			Function<EmbeddableMappingType, EmbeddableValuedModelPart> embeddedPartBuilder,
 			RuntimeModelCreationContext creationContext) {
 		super( 5 );
-		this.representationStrategy = creationContext
-				.getBootstrapContext()
-				.getRepresentationStrategySelector()
+		this.representationStrategy = ManagedTypeRepresentationResolvers
+				.resolverFor( bootDescriptor.getRepresentationResolver(), creationContext.getBootstrapContext() )
 				.resolveStrategy( bootDescriptor, () -> this, creationContext );
 
 		this.embeddableJtd = representationStrategy.getMappedJavaType();

@@ -1,5 +1,7 @@
 package org.hibernate.mapping;
 
+import org.hibernate.metamodel.spi.ManagedTypeRepresentationResolver;
+import org.hibernate.Incubating;
 import java.lang.reflect.Constructor;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -142,6 +144,7 @@ public class Component extends SimpleValue implements AttributeContainer, MetaAt
 		this.discriminatorValues = original.discriminatorValues;
 		this.subclassToSuperclass = original.subclassToSuperclass;
 		this.customInstantiator = original.customInstantiator;
+		this.representationResolver = original.representationResolver;
 		this.type = original.type;
 	}
 
@@ -959,5 +962,23 @@ public class Component extends SimpleValue implements AttributeContainer, MetaAt
 
 	public boolean isRecord() {
 		return getComponentClass() != null && getComponentClass().isRecord();
+	}
+
+	private Class<? extends ManagedTypeRepresentationResolver> representationResolver;
+
+	/**
+	 * The {@link ManagedTypeRepresentationResolver} declared for this type, or {@code null} for the
+	 * bootstrap default.
+	 *
+	 * @see org.hibernate.annotations.ManagedTypeRepresentationResolver
+	 */
+	@Incubating(since = "8.1")
+	public Class<? extends ManagedTypeRepresentationResolver> getRepresentationResolver() {
+		return representationResolver;
+	}
+
+	@Incubating(since = "8.1")
+	public void setRepresentationResolver(Class<? extends ManagedTypeRepresentationResolver> representationResolver) {
+		this.representationResolver = representationResolver;
 	}
 }

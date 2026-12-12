@@ -1452,6 +1452,8 @@ public class EntityBinder {
 
 		persistentClass.setAbstract( annotatedClass.isAbstract() );
 		persistentClass.setClassName( annotatedClass.getClassName() );
+		persistentClass.setRepresentationResolver(
+				RepresentationResolverBinder.resolve( annotatedClass, annotatedClass.getClassName(), null, context ) );
 		persistentClass.setJpaEntityName( name );
 		persistentClass.setEntityName( annotatedClass.getName() );
 		persistentClass.setCached( isCached );

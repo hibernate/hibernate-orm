@@ -1,5 +1,6 @@
 package org.hibernate.boot.model.source.internal.hbm;
 
+import org.hibernate.boot.model.internal.RepresentationResolverBinder;
 import org.hibernate.AssertionFailure;
 import org.hibernate.annotations.OnDeleteAction;
 import org.hibernate.annotations.SourceType;
@@ -326,6 +327,11 @@ public class ModelBinder {
 		entityDescriptor.setEntityName( entityName );
 		entityDescriptor.setJpaEntityName( entityNamingSource.getJpaEntityName() );
 		entityDescriptor.setClassName( entityNamingSource.getClassName() );
+		entityDescriptor.setRepresentationResolver( RepresentationResolverBinder.resolve(
+				entityNamingSource.getClassName(),
+				sourceDocument.getEffectiveDefaults().getDefaultPackageName(),
+				sourceDocument
+		) );
 		final String jpaEntityName = entityDescriptor.getJpaEntityName();
 		final String className = entityDescriptor.getClassName();
 		if ( jpaEntityName != null && className != null ) {
@@ -2349,6 +2355,12 @@ public class ModelBinder {
 					propertyName
 			);
 		}
+		// after the class is known, whether explicit, from a CompositeUserType, inferred, or none
+		componentBinding.setRepresentationResolver( RepresentationResolverBinder.resolve(
+				componentBinding.isDynamic() ? null : componentBinding.getComponentClassName(),
+				sourceDocument.getEffectiveDefaults().getDefaultPackageName(),
+				sourceDocument
+		) );
 
 		// todo : anything else to pass along?
 		bindAllCompositeAttributes( sourceDocument, embeddableSource, componentBinding );

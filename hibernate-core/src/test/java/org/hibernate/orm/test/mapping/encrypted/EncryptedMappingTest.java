@@ -19,7 +19,9 @@ import org.hibernate.boot.model.naming.Identifier;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.hibernate.cfg.AvailableSettings;
 import org.hibernate.cfg.DialectSpecificSettings;
+import org.hibernate.dialect.DatabaseVersion;
 import org.hibernate.dialect.H2Dialect;
+import org.hibernate.dialect.MySQLDialect;
 import org.hibernate.dialect.OracleDialect;
 import org.hibernate.dialect.PostgreSQLDialect;
 import org.hibernate.dialect.SpannerPostgreSQLDialect;
@@ -158,6 +160,17 @@ class EncryptedMappingTest {
 						.addAnnotatedClass( EncryptedAttributeTest.Secret.class ).buildMetadata() )
 						.isInstanceOf( MappingException.class ).hasStackTraceContaining( "is not supported" );
 			}
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void mysqlBeforeLateral() {
+		final var dialect = new MySQLDialect( DatabaseVersion.make( 8, 0, 13 ) );
+		try ( var registry = builder().applySetting( AvailableSettings.DIALECT, dialect ).build() ) {
+			assertThatThrownBy( () -> new MetadataSources( registry )
+					.addAnnotatedClass( EncryptedAttributeTest.Secret.class ).buildMetadata() )
+					.isInstanceOf( MappingException.class ).hasStackTraceContaining( "is not supported" );
 		}
 	}
 

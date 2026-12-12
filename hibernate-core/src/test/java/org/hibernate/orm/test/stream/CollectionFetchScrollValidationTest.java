@@ -205,6 +205,36 @@ class CollectionFetchScrollValidationTest {
 	}
 
 	@ParameterizedTest
+	@ValueSource(strings = {
+			"select o, o.code from Owner o order by 2 desc, 1",
+			"select o, o.code from Owner o join fetch o.children order by 2 desc, 1",
+			"select o.code, o from Owner o join fetch o.children order by 1 desc, 2 desc",
+			"select o from Owner o join fetch o.children order by o desc, o.id",
+			"select o from Owner o join fetch o.children c order by o.id desc, c.owner, c.owner.id",
+			"select o from Owner o join fetch o.children c order by 1 desc, c.owner",
+			"select o from Owner o join fetch o.orderedChildren order by 1 desc",
+			"select o from Owner o join fetch o.orderedChildren c order by o.id desc, c.id desc, c.id"
+	})
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21425")
+	void columnOrderedMoreThanOnce(String hql, SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			var query = session.createSelectionQuery( hql, Object.class );
+			var expected = query.getResultList();
+			assertThat( expected ).extracting( CollectionFetchScrollValidationTest::owner )
+					.extracting( owner -> owner.id ).containsExactly( 2L, 1L );
+			try ( var stream = query.getResultStream() ) {
+				assertThat( stream.toList() ).usingRecursiveComparison().isEqualTo( expected );
+			}
+		} );
+	}
+
+	private static Owner owner(Object result) {
+		return result instanceof Object[] row
+				? (Owner) Arrays.stream( row ).filter( Owner.class::isInstance ).findFirst().orElseThrow()
+				: (Owner) result;
+	}
+
+	@ParameterizedTest
 	@ValueSource(booleans = { true, false })
 	@RequiresDialectFeature(feature = SupportsRand.class)
 	@Jira("https://hibernate.atlassian.net/browse/HHH-16588")

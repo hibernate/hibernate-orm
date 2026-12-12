@@ -568,7 +568,8 @@ public class ComponentBinder {
 			new org.hibernate.binder.internal.TenantIdBinder().bind(
 					ownerBinding,
 					property,
-					state.getMetadataBuildingContext()
+					state.getMetadataBuildingContext(),
+					state
 			);
 		}
 	}

@@ -2,17 +2,14 @@ package org.hibernate.boot.mapping.internal.materialize;
 
 import org.hibernate.AssertionFailure;
 import org.hibernate.MappingException;
+import org.hibernate.binder.internal.TenantIdBinder;
 import org.hibernate.boot.mapping.internal.model.BasicValueIntent;
 import org.hibernate.boot.mapping.internal.view.TenantIdBindingView;
 import org.hibernate.boot.mapping.internal.context.BindingContext;
 import org.hibernate.boot.mapping.internal.context.BindingOptions;
 import org.hibernate.boot.mapping.internal.context.BindingState;
 import org.hibernate.boot.mapping.internal.context.TenantIdPropertyHandoff;
-import org.hibernate.boot.spi.InFlightMetadataCollector;
 import org.hibernate.boot.spi.MetadataBuildingContext;
-import org.hibernate.dialect.rowsecurity.spi.RowLevelSecurity;
-import org.hibernate.dialect.rowsecurity.internal.RowLevelSecurityDdlMaterializer;
-import org.hibernate.dialect.rowsecurity.spi.TenantIdentifierSource;
 import org.hibernate.engine.spi.FilterDefinition;
 import org.hibernate.mapping.Column;
 import org.hibernate.mapping.Formula;
@@ -24,9 +21,7 @@ import org.hibernate.type.descriptor.java.JavaType;
 
 import static java.util.Collections.emptyMap;
 import static java.util.Collections.singletonMap;
-import static org.hibernate.cfg.MultiTenancySettings.MULTI_TENANT_CREDENTIALS_MAPPER;
 import static org.hibernate.cfg.MultiTenancySettings.MULTI_TENANT_RLS_ENABLED;
-import static org.hibernate.context.spi.MultiTenancy.getTenantCredentialsMapper;
 import static org.hibernate.internal.util.config.ConfigurationHelper.getBoolean;
 
 /// Materializes the legacy mapping contribution for a `@TenantId` attribute.
@@ -109,11 +104,11 @@ public class TenantIdMappingMaterializer {
 
 		if ( isRowLevelSecurityEnabled( bindingState.getMetadataBuildingContext() ) ) {
 			bindingState.addPostAttributeValueResolution( () ->
-					addRowLevelSecurity(
-							bindingState.getDatabase().getDialect().getRowLevelSecurity(),
-							bindingState.getMetadataBuildingContext().getMetadataCollector(),
+					TenantIdBinder.addRowLevelSecurity(
+							typeBinding,
+							property,
 							bindingState.getMetadataBuildingContext(),
-							property
+							bindingState
 					)
 			);
 		}
@@ -157,37 +152,6 @@ public class TenantIdMappingMaterializer {
 				buildingContext.getConfigurationService().getSettings(),
 				true
 		);
-	}
-
-	private static void addRowLevelSecurity(
-			RowLevelSecurity rowLevelSecurity,
-			InFlightMetadataCollector collector,
-			MetadataBuildingContext buildingContext,
-			Property property) {
-		if ( rowLevelSecurity.supportsRowLevelSecurity() ) {
-			final var container = property.getValue().getColumnContainer();
-			if ( property.getSelectables().get( 0 ) instanceof Column column
-					&& container instanceof org.hibernate.mapping.PhysicalTable table
-					&& table.isPhysicalTable() ) {
-				RowLevelSecurityDdlMaterializer.materialize(
-						rowLevelSecurity,
-						hasTenantCredentialsMapper( buildingContext )
-								&& rowLevelSecurity.supportsTenantIdentifierSource( TenantIdentifierSource.DATABASE_USER )
-									? TenantIdentifierSource.DATABASE_USER
-									: TenantIdentifierSource.SESSION,
-						table,
-						column,
-						collector,
-						buildingContext.getBootstrapContext().getConfigurationService().getSettings()
-				);
-			}
-		}
-	}
-
-	private static boolean hasTenantCredentialsMapper(MetadataBuildingContext buildingContext) {
-		final var settings = buildingContext.getConfigurationService().getSettings();
-		return settings.get( MULTI_TENANT_CREDENTIALS_MAPPER ) != null
-				|| getTenantCredentialsMapper( settings, buildingContext.getStandardServiceRegistry() ) != null;
 	}
 
 	private static String columnNameOrFormula(Property property, org.hibernate.dialect.Dialect dialect) {

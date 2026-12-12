@@ -18,18 +18,13 @@ import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.Encrypted;
 import org.hibernate.annotations.OptimisticLocking;
 import org.hibernate.cfg.AvailableSettings;
-import org.hibernate.dialect.MariaDBDialect;
-import org.hibernate.dialect.MySQLDialect;
-import org.hibernate.dialect.PostgreSQLDialect;
 import org.hibernate.dialect.OracleDialect;
-import org.hibernate.dialect.SQLServerDialect;
 import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.Logger;
 import org.hibernate.testing.orm.junit.MessageKeyInspection;
 import org.hibernate.testing.orm.junit.MessageKeyWatcher;
-import org.hibernate.testing.orm.junit.RequiresDialect;
 import org.hibernate.testing.orm.junit.RequiresDialectFeature;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.SessionFactory;
@@ -45,11 +40,6 @@ import static org.hibernate.annotations.OptimisticLockType.DIRTY;
 
 @Jira("https://hibernate.atlassian.net/browse/HHH-21358")
 @RequiresDialectFeature(feature = DialectFeatureChecks.SupportsEncryption.class)
-@RequiresDialect(OracleDialect.class)
-@RequiresDialect(PostgreSQLDialect.class)
-@RequiresDialect(value = MySQLDialect.class, matchSubTypes = false)
-@RequiresDialect(value = MariaDBDialect.class, majorVersion = 11, minorVersion = 2)
-@RequiresDialect(value = SQLServerDialect.class, majorVersion = 14)
 @ServiceRegistry(settings = {
 		@Setting(name = AvailableSettings.ENCRYPTION_KEY, value = EncryptedAttributeTest.KEY),
 		@Setting(name = AvailableSettings.STATEMENT_BATCH_SIZE, value = "5")
@@ -282,6 +272,7 @@ public class EncryptedAttributeTest {
 	}
 
 	@Test
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsIdentityColumns.class)
 	void identityAndSecondaryTable(SessionFactoryScope scope) {
 		final var secret = new GeneratedSecret();
 		secret.text = TEXT;

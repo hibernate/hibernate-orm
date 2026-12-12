@@ -9,9 +9,6 @@ import jakarta.annotation.Nullable;
 import org.hibernate.boot.MetadataSources;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.hibernate.cfg.AvailableSettings;
-import org.hibernate.dialect.MariaDBDialect;
-import org.hibernate.dialect.MySQLDialect;
-import org.hibernate.dialect.OracleDialect;
 import org.hibernate.dialect.PostgreSQLDialect;
 import org.hibernate.dialect.SQLServerDialect;
 import org.hibernate.encryption.spi.EncryptionKeyProvider;
@@ -23,6 +20,7 @@ import org.hibernate.testing.orm.junit.RequiresDialectFeature;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
+import org.hibernate.testing.orm.junit.SkipForDialect;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -97,9 +95,16 @@ class EncryptedKeyProviderTest {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
-	@RequiresDialect(OracleDialect.class)
-	@RequiresDialect(value = MySQLDialect.class, matchSubTypes = false)
-	@RequiresDialect(value = MariaDBDialect.class, majorVersion = 11, minorVersion = 2)
+	@SkipForDialect(
+			dialectClass = PostgreSQLDialect.class,
+			matchSubTypes = true,
+			reason = "pgcrypto uses the OpenPGP format"
+	)
+	@SkipForDialect(
+			dialectClass = SQLServerDialect.class,
+			matchSubTypes = true,
+			reason = "ENCRYPTBYPASSPHRASE uses its own format"
+	)
 	void encryptedWithDerivedKey(SessionFactoryScope scope) throws Exception {
 		scope.inTransaction( session -> session.persist( new EncryptedAttributeTest.Secret( 1, TEXT, DATA ) ) );
 		final byte[] ciphertext = scope.fromSession( session -> session.createNativeQuery(

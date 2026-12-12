@@ -12,17 +12,11 @@ import org.hibernate.annotations.Audited;
 import org.hibernate.annotations.Encrypted;
 import org.hibernate.cfg.AvailableSettings;
 import org.hibernate.cfg.StateManagementSettings;
-import org.hibernate.dialect.MariaDBDialect;
-import org.hibernate.dialect.MySQLDialect;
-import org.hibernate.dialect.OracleDialect;
-import org.hibernate.dialect.PostgreSQLDialect;
-import org.hibernate.dialect.SQLServerDialect;
 import org.hibernate.temporal.spi.ChangesetIdentifierSupplier;
 import org.hibernate.testing.orm.junit.AuditedTest;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.Jira;
-import org.hibernate.testing.orm.junit.RequiresDialect;
 import org.hibernate.testing.orm.junit.RequiresDialectFeature;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.SessionFactory;
@@ -38,11 +32,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 /// An audit row is a copy of the ciphertext held by the current row, and
 /// reading an audited entity at a changeset decrypts it.
 @RequiresDialectFeature(feature = DialectFeatureChecks.SupportsEncryption.class)
-@RequiresDialect(OracleDialect.class)
-@RequiresDialect(PostgreSQLDialect.class)
-@RequiresDialect(value = MySQLDialect.class, matchSubTypes = false)
-@RequiresDialect(value = MariaDBDialect.class, majorVersion = 11, minorVersion = 2)
-@RequiresDialect(value = SQLServerDialect.class, majorVersion = 14)
 @AuditedTest
 @ServiceRegistry(settings = {
 		@Setting(name = AvailableSettings.ENCRYPTION_KEY, value = EncryptedAttributeTest.KEY),

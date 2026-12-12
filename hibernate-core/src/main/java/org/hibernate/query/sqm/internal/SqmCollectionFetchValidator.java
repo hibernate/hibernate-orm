@@ -18,11 +18,8 @@ import org.hibernate.query.sqm.tree.spi.domain.SqmIndexedCollectionAccessPath;
 import org.hibernate.query.sqm.tree.spi.domain.SqmPath;
 import org.hibernate.query.sqm.tree.spi.domain.SqmPathWrapper;
 import org.hibernate.query.sqm.tree.spi.domain.SqmTreatedPath;
-import org.hibernate.query.sqm.tree.spi.expression.SqmAggregateFunction;
 import org.hibernate.query.sqm.tree.spi.expression.SqmAliasedNodeRef;
 import org.hibernate.query.sqm.tree.spi.expression.SqmExpression;
-import org.hibernate.query.sqm.tree.spi.expression.SqmFunction;
-import org.hibernate.query.sqm.tree.spi.expression.SqmOver;
 import org.hibernate.query.sqm.tree.spi.from.SqmAttributeJoin;
 import org.hibernate.query.sqm.tree.spi.from.SqmDerivedJoin;
 import org.hibernate.query.sqm.tree.spi.from.SqmFrom;
@@ -31,9 +28,9 @@ import org.hibernate.query.sqm.tree.spi.from.SqmJoin;
 import org.hibernate.query.sqm.tree.spi.from.SqmRoot;
 import org.hibernate.query.sqm.tree.spi.select.SqmDynamicInstantiation;
 import org.hibernate.query.sqm.tree.spi.select.SqmJpaCompoundSelection;
+import org.hibernate.query.sqm.tree.spi.select.SqmQueryPart;
 import org.hibernate.query.sqm.tree.spi.select.SqmQuerySpec;
 import org.hibernate.query.sqm.tree.spi.select.SqmSelectableNode;
-import org.hibernate.query.sqm.tree.spi.select.SqmSubQuery;
 
 /// Validates collection fetch references and rejects ordinary joins which depend on fetch joins.
 public final class SqmCollectionFetchValidator {
@@ -70,30 +67,14 @@ public final class SqmCollectionFetchValidator {
 				.visitGroupByClause( querySpec.getGroupByClauseExpressions() );
 		new RestrictionVisitor( querySpec, "the having clause" )
 				.visitHavingClause( querySpec.getHavingClausePredicate() );
-		new RestrictionVisitor( querySpec, SqmCollectionFetchValidator::validateSelection )
+		new RestrictionVisitor( querySpec, path -> validateReference( path, "select" ) )
 				.visitSelectClause( querySpec.getSelectClause() );
-		var aggregates = new BaseSemanticQueryWalker() {
-			@Override
-			public Object visitFunction(SqmFunction<?> function) {
-				if ( function instanceof SqmAggregateFunction<?> ) {
-					return function.accept( new RestrictionVisitor( querySpec, "an aggregate function" ) );
-				}
-				return super.visitFunction( function );
-			}
+		validateOrderBy( querySpec );
+	}
 
-			@Override
-			public Object visitOver(SqmOver<?> over) {
-				// A window function does not collapse the rows of the collection.
-				return over;
-			}
-
-			@Override
-			public Object visitSubQueryExpression(SqmSubQuery<?> subQuery) {
-				// Aggregation in a separate query does not collapse the fetched rows.
-				return subQuery;
-			}
-		};
-		aggregates.visitOrderByClause( querySpec.getOrderByClause() );
+	public static void validateOrderBy(SqmQueryPart<?> queryPart) {
+		new RestrictionVisitor( queryPart.getFirstQuerySpec(), path -> validateReference( path, "order by" ) )
+				.visitOrderByClause( queryPart.getOrderByClause() );
 	}
 
 	private static boolean validateJoins(SqmFrom<?, ?> from, SqmQuerySpec<?> querySpec) {
@@ -152,23 +133,19 @@ public final class SqmCollectionFetchValidator {
 		return containsFetches;
 	}
 
-	public static void validatePath(@Nullable SqmPath<?> path, String usage) {
-		var fetch = findCollectionFetch( path );
+	private static void validatePath(@Nullable SqmPath<?> path, String usage) {
+		var fetch = findFetch( path, true );
 		if ( fetch != null ) {
 			throw incompleteCollection( fetch, usage );
 		}
 	}
 
-	public static @Nullable SqmAttributeJoin<?, ?> findCollectionFetch(@Nullable SqmPath<?> path) {
-		return findFetch( path, true );
-	}
-
-	private static void validateSelection(SqmPath<?> path) {
-		var fetch = findCollectionFetch( path );
+	private static void validateReference(SqmPath<?> path, String clause) {
+		var fetch = findFetch( path, true );
 		if ( fetch != null ) {
 			throw new SemanticException(
-					"The select clause must not reference fetched collection '" + fetch.asLoggableText()
-							+ "'. Use a separate ordinary join to select collection elements",
+					"The " + clause + " clause must not reference fetched collection '" + fetch.asLoggableText()
+							+ "'. Use a separate ordinary join to " + clause + " collection elements",
 					(String) null
 			);
 		}

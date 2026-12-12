@@ -328,6 +328,9 @@ A query may have more than one fetch join, but be aware that:
 HQL rejects restrictions on the elements of a fetched collection, since they could initialize the collection with incomplete contents.
 This includes references to fetched elements in `where`, `group by`, or `having`, aggregation over fetched elements, and inner joins which depend on a fetched collection.
 Fetching only a subtype of the elements using `treat()` is also rejected.
+Neither the `select` clause nor the `order by` clause may refer to a fetched collection element.
+To specify the order of the elements of a fetched collection, use `@OrderBy` in the mapping.
+
 Use a separate join to restrict the query while fetching the complete collection:
 
 [source, hql]

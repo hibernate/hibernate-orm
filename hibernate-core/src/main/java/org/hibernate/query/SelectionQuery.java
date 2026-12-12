@@ -199,7 +199,6 @@ public interface SelectionQuery<R> extends TypedQuery<R>, Query<R> {
 	 *     the entity.
 	 * <li>Every operand of a set operation such as {@code union all}
 	 *     selects a single entity of the same type.
-	 * <li>No {@code order by} item refers to a fetched collection.
 	 * <li>Every root type is an entity type; that is, the query does
 	 *     not involve implicit polymorphism.
 	 * <li>The query is executed without a {@link ResultListTransformer}.
@@ -589,8 +588,6 @@ public interface SelectionQuery<R> extends TypedQuery<R>, Query<R> {
 	 * <ol>
 	 * <li>The root from which the collection is fetched is an entity.
 	 *     Other roots may be subqueries, CTEs, or set-returning functions.
-	 * <li>The {@code order by} criteria do not refer to an element of a
-	 *     fetched collection, nor to anything joined via such an element.
 	 * <li>If the query uses {@code union}, {@code intersect}, or
 	 *     {@code except}, then every operand selects exactly one entity,
 	 *     one of its roots, the same entity in every operand, without an
@@ -624,8 +621,8 @@ public interface SelectionQuery<R> extends TypedQuery<R>, Query<R> {
 	 * derived table even when the query has no limit, so that its results
 	 * can be told apart from the rows which a fetched collection adds. If
 	 * the database cannot number the rows of a query, or does not support
-	 * a set operation in a subquery, or if the third rule above is not
-	 * satisfied, the query is rejected.
+	 * a set operation in a subquery, or if the operands violate the rules
+	 * above for set operations, the query is rejected.
 	 * <p>
 	 * For a query with implicit polymorphism, the offset and limit apply
 	 * to the concatenated results of the SQL queries executed for each

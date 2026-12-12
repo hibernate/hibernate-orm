@@ -10,7 +10,8 @@ import jakarta.persistence.Version;
 import org.hibernate.AnnotationException;
 import org.hibernate.annotations.OptimisticLock;
 import org.hibernate.annotations.Temporal;
-import org.hibernate.boot.MetadataSources;
+import org.hibernate.orm.test.boot.MetadataBuildingTestHelper;
+import org.hibernate.testing.orm.junit.SessionFactoryUtil;
 import org.hibernate.mapping.Column;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
@@ -29,8 +30,7 @@ import static org.hibernate.cfg.StateManagementSettings.TEMPORAL_TABLE_STRATEGY;
 class TemporalVersionExclusionTest {
 	@Test
 	void requiresTemporalExclusionOnTheSameAttribute(ServiceRegistryScope scope) {
-		var sources = new MetadataSources( scope.getRegistry() ).addAnnotatedClass( VersionedHistory.class );
-		assertThatThrownBy( sources::buildMetadata )
+		assertThatThrownBy( () -> MetadataBuildingTestHelper.buildMetadata( scope.getRegistry(), VersionedHistory.class ) )
 				.isInstanceOf( AnnotationException.class )
 				.hasMessageContaining( "VersionedHistory.counter" )
 				.hasMessageContaining( "@ExcludedFromVersioning" )
@@ -40,8 +40,7 @@ class TemporalVersionExclusionTest {
 
 	@Test
 	void requiresTemporalExclusionOfAnOptimisticLockExclusion(ServiceRegistryScope scope) {
-		var sources = new MetadataSources( scope.getRegistry() ).addAnnotatedClass( OptimisticLockExclusion.class );
-		assertThatThrownBy( sources::buildMetadata )
+		assertThatThrownBy( () -> MetadataBuildingTestHelper.buildMetadata( scope.getRegistry(), OptimisticLockExclusion.class ) )
 				.isInstanceOf( AnnotationException.class )
 				.hasMessageContaining( "OptimisticLockExclusion.counter" )
 				.hasMessageContaining( "@OptimisticLock(excluded=true)" )
@@ -67,17 +66,13 @@ class TemporalVersionExclusionTest {
 
 	@Test
 	void allowsVersionExclusionOnUnversionedHistoryAndNonTemporalEntities(ServiceRegistryScope scope) {
-		new MetadataSources( scope.getRegistry() )
-				.addAnnotatedClass( UnversionedHistory.class )
-				.addAnnotatedClass( NonTemporal.class )
-				.buildMetadata().buildSessionFactory().close();
+		SessionFactoryUtil.buildSessionFactory( MetadataBuildingTestHelper.buildMetadata( scope.getRegistry(), UnversionedHistory.class, NonTemporal.class ) ).close();
 	}
 
 	@Test
 	@ServiceRegistry(settings = @Setting(name = TEMPORAL_TABLE_STRATEGY, value = "SINGLE_TABLE"))
 	void allowsVersionExclusionWithSingleTable(ServiceRegistryScope scope) {
-		new MetadataSources( scope.getRegistry() ).addAnnotatedClass( VersionedHistory.class )
-				.buildMetadata().buildSessionFactory().close();
+		SessionFactoryUtil.buildSessionFactory( MetadataBuildingTestHelper.buildMetadata( scope.getRegistry(), VersionedHistory.class ) ).close();
 	}
 
 	@MappedSuperclass

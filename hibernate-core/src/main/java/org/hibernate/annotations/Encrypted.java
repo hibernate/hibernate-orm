@@ -20,6 +20,8 @@ import static java.lang.annotation.RetentionPolicy.RUNTIME;
  * <li>on PostgreSQL, OpenPGP symmetric encryption ({@code pgcrypto}).
  * </ul>
  * <p>
+ * Encryption protects confidentiality and detects tampering.
+ * <p>
  * A randomly generated 256-bit key must be supplied by the application
  * program via:
  * <ul>
@@ -30,6 +32,10 @@ import static java.lang.annotation.RetentionPolicy.RUNTIME;
  *     {@linkplain org.hibernate.encryption.spi.EncryptionKeyProvider
  *     encryption key provider service}.
  * </ul>
+ * The key should be stored in a {@link java.security.KeyStore} or
+ * external secret manager, and should never be kept in Java code
+ * nor in {@code peristence.xml}.
+ * <p>
  * The HMAC key is the HMAC-SHA256 hash of the ASCII string
  * {@code org.hibernate.encryption.mac}, keyed by the configured
  * secret key.

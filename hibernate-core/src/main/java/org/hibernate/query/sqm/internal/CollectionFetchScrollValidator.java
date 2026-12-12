@@ -123,20 +123,13 @@ final class CollectionFetchScrollValidator {
 			while ( sorts.hasNext() ) {
 				final var sort = sorts.next();
 				final var expression = unwrap( sort.getSortExpression(), part );
-				if ( sort.isCollectionOrder() ) {
+				// Ordering by the position of an entity expands to all its
+				// selections, including the columns of the fetched collection.
+				if ( sort.isCollectionOrder()
+						|| sort.getSortExpression() instanceof SqlSelectionExpression
+							&& referencesAnyAlias( expression, fetchedAliases ) ) {
 					collectionOrder.add( sort );
 					sorts.remove();
-				}
-				else if ( referencesAnyAlias( expression, fetchedAliases ) ) {
-					if ( sort.getSortExpression() instanceof SqlSelectionExpression ) {
-						// Ordering by the position of an entity expands to all its
-						// selections, including the columns of the fetched collection.
-						collectionOrder.add( sort );
-						sorts.remove();
-					}
-					else {
-						return false;
-					}
 				}
 				else if ( !identifiers.isEmpty() && containsRandomFunction( expression ) ) {
 					return false;

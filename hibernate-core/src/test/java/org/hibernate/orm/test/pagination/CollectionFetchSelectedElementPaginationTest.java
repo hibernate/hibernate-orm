@@ -14,6 +14,7 @@ import jakarta.persistence.OneToMany;
 import org.hibernate.Hibernate;
 import org.hibernate.QueryException;
 import org.hibernate.ScrollMode;
+import org.hibernate.jpa.HibernateHints;
 import org.hibernate.query.SelectionQuery;
 
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
@@ -436,16 +437,36 @@ class CollectionFetchSelectedElementPaginationTest {
 		} );
 	}
 
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21419")
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21442")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsOrderByInSubquery.class)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsOffsetInSubquery.class)
+	void nestedLimitWithInMemoryHint(SessionFactoryScope scope) {
+		// The hint applies only to the outer limit.
+		assertOwners(
+				scope,
+				"(select o from Owner o join fetch o.items order by o.id desc limit 1) limit 3",
+				query -> query.setHint( HibernateHints.HINT_LIMIT_IN_MEMORY, true ),
+				2
+		);
+		assertOwners(
+				scope,
+				"(select o from Owner o join o.tags t join fetch o.items order by t.id offset 1) limit 3",
+				query -> query.setHint( HibernateHints.HINT_LIMIT_IN_MEMORY, true ),
+				1, 2
+		);
+	}
+
 	@ParameterizedTest
 	@ValueSource(strings = {
-			"(select o from Owner o join fetch o.items i order by i.id desc limit 1) limit 3",
-			"(select o from Owner o join o.tags t join fetch o.items i order by i.id offset 1) limit 3",
 			"((select o from Owner o left join fetch o.items where o.id < 3"
 					+ " union select o from Owner o left join fetch o.items where o.id = 3) order by 1 limit 1) limit 3",
 			"((select o from Owner o left join fetch o.items where o.id < 3"
 					+ " union all select o from Owner o left join fetch o.items where o.id = 3) order by 1 limit 1) limit 3"
 	})
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21419")
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21442")
 	void rejectsNestedPaginationInMemory(String hql, SessionFactoryScope scope) {
 		scope.inSession( session -> assertThatThrownBy( () ->
 				session.createSelectionQuery( hql, Owner.class ).getResultList() )

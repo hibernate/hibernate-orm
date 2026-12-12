@@ -17,7 +17,10 @@ import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -28,7 +31,7 @@ import static org.junit.jupiter.api.Assertions.fail;
 @DomainModel(xmlMappings = "org/hibernate/orm/test/hqlfetchscroll/ParentChild.orm.xml")
 @SessionFactory
 public class HQLScrollFetchTest {
-	private static final String QUERY = "select p from Parent p join fetch p.children c";
+	private static final String QUERY = "select p from Parent p join fetch p.children";
 
 	@Test
 	public void testNoScroll(SessionFactoryScope scope) {
@@ -44,12 +47,12 @@ public class HQLScrollFetchTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21442")
 	public void testScroll(SessionFactoryScope scope) {
 		scope.inTransaction(
 				session -> {
-					try (ScrollableResults results = session.createQuery( QUERY + " order by p.name asc, p.id, c.name asc", Parent.class )
-							.scroll()) {
-						List list = new ArrayList();
+					try ( var results = session.createQuery( QUERY + " order by p.name, p.id", Parent.class ).scroll() ) {
+						var list = new ArrayList<Parent>();
 						while ( results.next() ) {
 							list.add( results.get() );
 						}
@@ -239,78 +242,28 @@ public class HQLScrollFetchTest {
 		);
 	}
 
-	@Test
-	@JiraKey(value = "HHH-1283")
-	public void testScrollOrderParentAscChildrenAsc(SessionFactoryScope scope) {
-		scope.inTransaction(
-				session -> {
-					try (ScrollableResults results = session.createQuery( QUERY + " order by p.name asc, p.id, c.name asc", Parent.class )
-							.scroll()) {
-						List list = new ArrayList();
-						while ( results.next() ) {
-							list.add( results.get() );
-						}
-						assertResultFromAllUsers( list );
-					}
-				}
-		);
-	}
-
-	@Test
-	@JiraKey(value = "HHH-1283")
-	public void testScrollOrderParentAscChildrenDesc(SessionFactoryScope scope) {
-		scope.inTransaction(
-				session -> {
-					try (ScrollableResults results = session.createQuery( QUERY + " order by p.name asc, p.id, c.name desc", Parent.class )
-							.scroll()) {
-						List list = new ArrayList();
-						while ( results.next() ) {
-							list.add( results.get() );
-						}
-						assertResultFromAllUsers( list );
-					}
-				}
-		);
-	}
-
-	@Test
-	@Jira("https://hibernate.atlassian.net/browse/HHH-16588")
-	public void testScrollOrderChildrenDesc(SessionFactoryScope scope) {
+	@ParameterizedTest
+	@ValueSource(strings = { "p.name, p.id, c.name", "p.name, p.id, c.name desc", "c.name desc" })
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21442")
+	void testScrollOrderByJoinedChild(String ordering, SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
-			try ( var rows = session.createQuery( QUERY + " order by c.name desc", Parent.class ).scroll() ) {
-				var results = new ArrayList<Parent>();
+			var query = session.createQuery( QUERY + " join p.children c order by " + ordering, Parent.class );
+			var parents = new ArrayList<Parent>();
+			try ( var rows = query.scroll() ) {
 				while ( rows.next() ) {
-					results.add( rows.get() );
+					var parent = rows.get();
+					assertResultFromOneUser( parent );
+					parents.add( parent );
 				}
-				assertResultFromAllUsers( results );
 			}
+			// Each row of the ordinary join contributes a result.
+			assertThat( parents ).extracting( Parent::getName ).containsExactlyElementsOf(
+					ordering.equals( "c.name desc" )
+							? List.of( "parent2", "parent1", "parent1", "parent2", "parent2", "parent1" )
+							: List.of( "parent1", "parent1", "parent1", "parent2", "parent2", "parent2" )
+			);
+			assertThat( parents ).containsExactlyElementsOf( query.list() );
 		} );
-	}
-
-	@Test
-	public void testListOrderChildrenDesc(SessionFactoryScope scope) {
-		scope.inTransaction(
-				session -> {
-					Parent p0 = new Parent( "parent0" );
-					session.persist( p0 );
-				}
-		);
-
-		scope.inSession(
-				session -> {
-					List results = session.createQuery( QUERY + " order by c.name desc", Parent.class ).list();
-//					try {
-						assertResultFromAllUsers( results );
-//						fail( errMsg );
-//					}
-//					catch (AssertionError ex) {
-//						if ( errMsg.equalsIgnoreCase( ex.getMessage() ) ) {
-//							throw ex;
-//						}
-//						// Other AssertionErrors expected
-//					}
-				}
-		);
 	}
 
 	private void assertResultFromOneUser(Parent parent) {

@@ -31,14 +31,13 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.assertj.core.api.Assertions.catchThrowable;
 
 @DomainModel(annotatedClasses = {
 		CollectionFetchRestrictionTest.Book.class,
 		CollectionFetchRestrictionTest.Author.class,
 		CollectionFetchRestrictionTest.SpecialAuthor.class
 })
-@SessionFactory(useCollectingStatementObserver = true)
+@SessionFactory
 class CollectionFetchRestrictionTest {
 	@BeforeEach
 	void prepareData(SessionFactoryScope scope) {
@@ -81,7 +80,6 @@ class CollectionFetchRestrictionTest {
 			"from Book b join fetch b.authors a where exists (select 1 from a.books)",
 			"from Book b join fetch b.authors a join fetch a.books",
 			"select b, count(*) from Book b join fetch b.authors a group by b, a",
-			"select b from Book b join fetch b.authors a group by b order by count(a)",
 			"select b, a.name as name, count(*) from Book b join fetch b.authors a group by b, name",
 			"select b, a.name, count(*) from Book b join fetch b.authors a group by b, 2",
 			"select new list(b, a.name) from Book b join fetch b.authors a group by 1, 2",
@@ -90,6 +88,7 @@ class CollectionFetchRestrictionTest {
 			"from Book b left join fetch b.authors union all from Book b left join fetch b.authors a where a.id = 1"
 	})
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21413")
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21442")
 	void rejectsIncompleteFetch(String hql, SessionFactoryScope scope) {
 		scope.inSession( session -> assertThatThrownBy( () -> session.createQuery( hql ) )
 				.isInstanceOf( IllegalArgumentException.class )
@@ -103,8 +102,9 @@ class CollectionFetchRestrictionTest {
 	@Jira("https://hibernate.atlassian.net/browse/HHH-16596")
 	@ValueSource(strings = {
 			"from Book b join fetch b.authors a where b.id = 1",
-			"from Book b left join fetch b.authors a order by a.name",
-			"from Book b join fetch b.authors a order by a.mentor.name",
+			"from Book b join fetch b.authors a order by b.id",
+			"select b from Book b join fetch b.authors a order by 1",
+			"select b from Book b join b.authors other left join fetch b.authors a order by other.name",
 			"from Book b left join fetch b.authors a left join fetch a.books",
 			"from Book b left join fetch b.authors a left join fetch a.mentor",
 			"select b from Book b join b.authors restricted left join fetch b.authors a where restricted.id = 1",
@@ -112,6 +112,7 @@ class CollectionFetchRestrictionTest {
 			"from Book b left join fetch b.authors a where exists (select 1 from Author a where a.id = 1)"
 	})
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21413")
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21442")
 	void allowsCompleteFetch(String hql, SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			var books = session.createSelectionQuery( hql, Book.class ).getResultList();
@@ -172,20 +173,51 @@ class CollectionFetchRestrictionTest {
 	}
 
 	@ParameterizedTest
-	@Jira("https://hibernate.atlassian.net/browse/HHH-16596")
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21442")
 	@ValueSource(strings = {
-			"select b from Book b join fetch b.authors a order by element(a.favorites).id"
+			"from Book b join fetch b.labels l order by key(l)",
+			"from Book b join fetch b.labels l order by value(l)",
+			"from Book b join fetch b.authors a order by a",
+			"from Book b join fetch b.authors a where b.id = 1 order by a.name",
+			"select b from Book b join b.authors other join fetch b.authors a order by other.id, a.name",
+			"from Book b left join fetch b.authors a order by a.name",
+			"from Book b join fetch b.authors a order by b.id, lower(a.name)",
+			"from Book b join fetch b.authors a order by a.mentor.name",
+			"from Book b join fetch b.authors a left join fetch a.mentor m order by m.name",
+			"from Book b join fetch b.authors a order by element(a.favorites).id",
+			"from Book b join fetch b.authors a order by (select count(*) from Book other where other.id = a.id)",
+			"from Book b join fetch b.authors a order by fk(a.mentor)",
+			"from Book b join fetch b.authors a order by type(a)",
+			"from Book b join fetch b.authors a order by row_number() over(order by a.id)",
+			"select b from Book b join fetch b.authors a group by b order by count(a)",
+			"select distinct b from Book b join fetch b.authors a order by b.id, a.id limit 1",
+			"from Book b join fetch b.authors union all (from Book b join fetch b.authors a order by a.id)"
 	})
-	@Jira("https://hibernate.atlassian.net/browse/HHH-21413")
-	void rejectsImplicitInnerJoin(String hql, SessionFactoryScope scope) {
+	void rejectsOrderingByFetchedElement(String hql, SessionFactoryScope scope) {
+		scope.inSession( session -> assertThatThrownBy( () -> session.createQuery( hql ) )
+				.isInstanceOf( IllegalArgumentException.class )
+				.hasCauseInstanceOf( SemanticException.class )
+				.hasMessageContaining( "order by clause" )
+				.hasMessageContaining( "fetched collection" )
+				.hasMessageContaining( "separate ordinary join" ) );
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = { false, true })
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21442")
+	void rejectsCriteriaOrderingByFetchedElement(boolean union, SessionFactoryScope scope) {
 		scope.inSession( session -> {
-			var observer = scope.getCollectingStatementObserver();
-			observer.clear();
-			var failure = catchThrowable( () -> session.createQuery( hql ).getResultList() );
-			assertThat( failure ).as( "SQL: %s", observer.getSqlQueries() )
+			var builder = session.getCriteriaBuilder();
+			var query = builder.createQuery( Book.class );
+			var book = query.from( Book.class );
+			var author = (Join<Book, Author>) book.<Author>fetch( "authors" );
+			query.select( book );
+			var ordered = union ? builder.unionAll( query, query ) : query;
+			ordered.orderBy( builder.asc( author.get( "name" ) ) );
+			assertThatThrownBy( () -> session.createQuery( ordered ) )
 					.isInstanceOf( IllegalArgumentException.class )
-					.hasMessageContaining( "incomplete collection" )
-					.hasMessageContaining( "implicit inner join" );
+					.hasMessageContaining( "order by clause" )
+					.hasMessageContaining( "fetched collection" );
 		} );
 	}
 

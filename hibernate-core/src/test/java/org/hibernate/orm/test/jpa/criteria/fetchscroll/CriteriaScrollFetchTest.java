@@ -17,9 +17,7 @@ import org.junit.jupiter.api.Test;
 
 import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.CriteriaQuery;
-import jakarta.persistence.criteria.Fetch;
 import jakarta.persistence.criteria.JoinType;
-import jakarta.persistence.criteria.Path;
 import jakarta.persistence.criteria.Root;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -59,6 +57,7 @@ public class CriteriaScrollFetchTest {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-17497")
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21442")
 	public final void testScrollWithFetch(SessionFactoryScope scope) {
 		scope.inSession(
 				s -> {
@@ -66,8 +65,8 @@ public class CriteriaScrollFetchTest {
 					CriteriaQuery<Parent> cq = cb.createQuery(Parent.class);
 					Root<Parent> from = cq.distinct( true ).from( Parent.class );
 					CriteriaQuery<Parent> select = cq.select(from);
-					Fetch<Parent, Child> c = from.fetch( "children", JoinType.LEFT );
-					cq.orderBy( cb.asc(from.get("id")), cb.asc(((Path<?>) c).get("id")) );
+					from.fetch( "children", JoinType.LEFT );
+					cq.orderBy( cb.asc( from.get( "id" ) ) );
 					ScrollableResults<Parent> sr = s.createQuery( select ).scroll();
 					assertResultFromAllParents(makeList(sr));
 				}

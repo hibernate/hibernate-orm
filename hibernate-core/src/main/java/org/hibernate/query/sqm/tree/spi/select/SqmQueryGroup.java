@@ -316,6 +316,10 @@ public class SqmQueryGroup<T> extends SqmQueryPart<T> implements JpaQueryGroup<T
 	}
 
 	private void validateQueryGroupFetchStructure(@Nonnull List<? extends SqmTypedNode<?>> typedNodes) {
+		// Criteria may specify an ordering on the group itself.
+		if ( !isOrderByInherited() && getOrderByClause() != null && getFirstQuerySpec().containsCollectionFetches() ) {
+			SqmCollectionFetchValidator.validateOrderBy( this );
+		}
 		final int firstSelectionSize = typedNodes.size();
 		for ( int i = 0; i < queryParts.size(); i++ ) {
 			final SqmQueryPart<T> queryPart = queryParts.get( i );

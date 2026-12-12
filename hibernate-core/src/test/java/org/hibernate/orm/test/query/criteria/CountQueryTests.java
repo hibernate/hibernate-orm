@@ -741,8 +741,8 @@ public class CountQueryTests {
 			"select p from ParentEntity p left join fetch p.parentsByChild",
 			"select p from ParentEntity p join fetch p.children "
 					+ "where exists (select c.id from ChildEntity c where c.parent = p group by c.id)",
-			"select p from ParentEntity p join fetch p.children c order by c.id",
-			"select p from ParentEntity p left join fetch p.children c order by p.id, c.id",
+			"select p from ParentEntity p join fetch p.children join p.children c order by c.id",
+			"select p from ParentEntity p left join fetch p.children left join p.children c order by p.id, c.id",
 			"select p from ParentEntity p join fetch p.children join p.children c where c.id > 0",
 			"select p, p.description from ParentEntity p join fetch p.children join p.children c where c.id > 0",
 			"select new list(p, p.description) from ParentEntity p left join fetch p.children left join p.children c where c.id > 0 or p.id > 0",
@@ -756,6 +756,7 @@ public class CountQueryTests {
 	@Jira( "https://hibernate.atlassian.net/browse/HHH-21389" )
 	@Jira("https://hibernate.atlassian.net/browse/HHH-16596")
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21413")
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21442")
 	void collectionFetchCounts(String hql, SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			assertResultCount( session, hql );
@@ -844,15 +845,16 @@ public class CountQueryTests {
 			"select p from ParentEntity p join fetch p.children order by p.id fetch first 1 row only",
 			"select p from ParentEntity p left join fetch p.children order by p.id offset 1 rows fetch next 1 row only",
 			"select p from ParentEntity p join fetch p.children order by p.id offset 2 rows",
-			// the order by clause refers to the fetched collection
-			"select p from ParentEntity p left join fetch p.children c order by p.id, c.id offset 1 rows fetch next 10 rows only",
-			"select p from ParentEntity p left join fetch p.children c order by c.id, p.id fetch first 2 rows only",
+			// the order by clause refers to a separate join of the collection
+			"select p from ParentEntity p left join fetch p.children left join p.children c order by p.id, c.id offset 1 rows fetch next 10 rows only",
+			"select p from ParentEntity p left join fetch p.children left join p.children c order by c.id, p.id fetch first 2 rows only",
 			// the where clause refers to a separate join of the collection
 			"select p from ParentEntity p left join fetch p.children left join p.children c where c.id <> 2"
 	} )
 	@RequiresDialectFeature( feature = DialectFeatureChecks.SupportsOffsetInSubquery.class )
 	@Jira( "https://hibernate.atlassian.net/browse/HHH-21389" )
 	@Jira("https://hibernate.atlassian.net/browse/HHH-16596")
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21442")
 	void limitedCollectionFetchCounts(String hql, SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			assertResultCount( session, hql );

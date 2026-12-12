@@ -115,7 +115,6 @@ import org.hibernate.query.sqm.function.SelfRenderingFunctionSqlAstExpression;
 import org.hibernate.query.sqm.function.SelfRenderingSqmFunction;
 import org.hibernate.query.sqm.function.SqmFunctionRegistry;
 import org.hibernate.query.sqm.internal.CollectionFetchPaginationHelper;
-import org.hibernate.query.sqm.internal.SqmCollectionFetchValidator;
 import org.hibernate.query.sqm.produce.function.internal.PatternRenderer;
 import org.hibernate.query.sqm.spi.BaseSemanticQueryWalker;
 import org.hibernate.query.sqm.spi.SqmCreationHelper;
@@ -4582,35 +4581,7 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 				}
 			}
 		}
-		final var result = supplier.get();
-		validateImplicitCollectionJoins( sqmPath, fromClauseIndex );
-		return result;
-	}
-
-	private void validateImplicitCollectionJoins(SqmPath<?> path, FromClauseIndex fromClauseIndex) {
-		if ( !containsCollectionFetches ) {
-			return;
-		}
-		final var fetch = SqmCollectionFetchValidator.findCollectionFetch( path );
-		if ( fetch == null
-				|| fromClauseIndex.findTableGroupOnCurrentFromClause( fetch.getNavigablePath() ) == null ) {
-			// A join in a subquery does not discard rows of an outer collection fetch.
-			return;
-		}
-		for ( var current = path; current != null && !( current instanceof SqmFrom<?, ?> ); current = current.getLhs() ) {
-			final var tableGroup = fromClauseIndex.findTableGroup( current.getNavigablePath() );
-			final var lhs = current.getLhs();
-			if ( tableGroup != null && tableGroup.isInitialized() && !tableGroup.isVirtual() && lhs != null ) {
-				final var parent = getActualTableGroup(
-						fromClauseIndex.findTableGroup( lhs.getNavigablePath() ),
-						current
-				);
-				final var join = parent == null ? null : parent.findTableGroupJoin( tableGroup );
-				if ( join != null && join.getJoinType() == SqlAstJoinType.INNER ) {
-					SqmCollectionFetchValidator.validatePath( current, "an implicit inner join" );
-				}
-			}
-		}
+		return supplier.get();
 	}
 
 	private TableGroup prepareReusablePath(

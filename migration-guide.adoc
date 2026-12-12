@@ -206,7 +206,18 @@ from Book book
     left join fetch book.authors
 ----
 
-Ordering by fetched elements remains supported, as do nested left fetch joins and session filters for intentionally filtering collection contents.
+The `order by` clause may no longer refer to a fetched collection element either.
+To order the elements of the collection, use `@OrderBy` on the collection.
+To order books by the name of the first author in alphabetical order, use a subquery.
+
+[source,hql]
+----
+from Book book
+    left join fetch book.authors
+order by (select min(author.name) from book.authors author), book.id
+----
+
+Nested left fetch joins and session filters for intentionally filtering collection contents remain supported.
 
 [[stateless-auto-enabled-filters]]
 === Automatically enabled filters in stateless sessions

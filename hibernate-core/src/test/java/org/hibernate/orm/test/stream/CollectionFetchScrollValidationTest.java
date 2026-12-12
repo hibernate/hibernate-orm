@@ -21,10 +21,10 @@ import jakarta.persistence.OneToMany;
 import jakarta.persistence.OrderBy;
 import jakarta.persistence.SecondaryTable;
 import jakarta.persistence.Tuple;
-import jakarta.persistence.criteria.Join;
 
 import org.hibernate.Hibernate;
 import org.hibernate.ScrollMode;
+import org.hibernate.SharedSessionContract;
 import org.hibernate.annotations.ColumnTransformer;
 import org.hibernate.annotations.Formula;
 import org.hibernate.annotations.NaturalId;
@@ -62,7 +62,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import static jakarta.persistence.FetchType.LAZY;
@@ -83,7 +82,13 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 		provider = CollectionFetchScrollValidationTest.TranslatorProvider.class
 ))
 class CollectionFetchScrollValidationTest {
-	private static final String FETCH = "from Owner o join fetch o.children c";
+	private static final String FETCH = "from Owner o join fetch o.children";
+
+	// A distinct tuple requires materialization even when transformed to a single entity.
+	private static SelectionQuery<Owner> materializedQuery(SharedSessionContract session, String suffix) {
+		return session.createQuery( "select distinct o, o.name " + FETCH + suffix, Object[].class )
+				.setTupleTransformer( (tuple, aliases) -> (Owner) tuple[0] );
+	}
 
 	@BeforeEach
 	void setUp(SessionFactoryScope scope) {
@@ -159,24 +164,6 @@ class CollectionFetchScrollValidationTest {
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = {
-			" order by c.id", " order by c.id, o.id", " order by o.name, c.id",
-			" order by o.name, o.id, c.id", " order by o.id desc, c.id desc", " order by o, c.id",
-			" order by o.code, c.id", " order by fk(c.owner), c.id",
-			" where o.id = 1 order by c.id", " where o.code = 'owner-1' order by c.id"
-	})
-	@Jira("https://hibernate.atlassian.net/browse/HHH-16588")
-	void unsupportedOrderingMaterializesList(String suffix, SessionFactoryScope scope) {
-		scope.inTransaction( session -> {
-			var query = session.createSelectionQuery( FETCH + suffix, Owner.class );
-			assertMaterialized( query, scope );
-			try ( var stream = query.getResultStream() ) {
-				assertThat( stream.toList() ).allSatisfy( CollectionFetchScrollValidationTest::assertChildren );
-			}
-		} );
-	}
-
-	@ParameterizedTest
 	@ValueSource(strings = { "order by c.id", "order by o.id, c.id", "order by 1, c.id", "order by 1 desc, c.id" })
 	@Jira("https://hibernate.atlassian.net/browse/HHH-16588")
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21413")
@@ -210,12 +197,13 @@ class CollectionFetchScrollValidationTest {
 			"select o, o.code from Owner o join fetch o.children order by 2 desc, 1",
 			"select o.code, o from Owner o join fetch o.children order by 1 desc, 2 desc",
 			"select o from Owner o join fetch o.children order by o desc, o.id",
-			"select o from Owner o join fetch o.children c order by o.id desc, c.owner, c.owner.id",
-			"select o from Owner o join fetch o.children c order by 1 desc, c.owner",
+			"select o from Owner o join fetch o.children order by o.id desc, o.id",
+			"select o from Owner o join fetch o.children order by 1 desc, o.id",
 			"select o from Owner o join fetch o.orderedChildren order by 1 desc",
-			"select o from Owner o join fetch o.orderedChildren c order by o.id desc, c.id desc, c.id"
+			"select o from Owner o join fetch o.orderedChildren order by o.id desc, o.name desc, o.name"
 	})
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21425")
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21442")
 	void columnOrderedMoreThanOnce(String hql, SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			var query = session.createSelectionQuery( hql, Object.class );
@@ -449,12 +437,6 @@ class CollectionFetchScrollValidationTest {
 		);
 	}
 
-	@Test
-	@Jira("https://hibernate.atlassian.net/browse/HHH-16588")
-	void distinctOrderedByFetchedElement(SessionFactoryScope scope) {
-		assertDistinctOwners( "select distinct o " + FETCH + " order by o.id, c.id", scope );
-	}
-
 	private static void assertDistinctOwners(String hql, SessionFactoryScope scope) {
 		assertDistinctOwners( hql, query -> {}, scope );
 	}
@@ -481,18 +463,6 @@ class CollectionFetchScrollValidationTest {
 				}
 			} );
 		}
-	}
-
-	@Test
-	@Jira("https://hibernate.atlassian.net/browse/HHH-16588")
-	void collectionOrderWithOrdinaryJoin(SessionFactoryScope scope) {
-		scope.inTransaction( session -> {
-			var query = session.createSelectionQuery(
-					"select o from Owner o join o.children j join fetch o.children c order by o.id, c.id",
-					Owner.class
-			);
-			assertMaterialized( query, scope );
-		} );
 	}
 
 	@Test
@@ -585,33 +555,19 @@ class CollectionFetchScrollValidationTest {
 		} );
 	}
 
-	@ParameterizedTest
-	@ValueSource(ints = { 1, Integer.MAX_VALUE })
-	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsWindowFunctions.class)
-	@Jira("https://hibernate.atlassian.net/browse/HHH-16588")
-	void windowOrderingByFetchedElementMaterializes(int limit, SessionFactoryScope scope) {
-		scope.inTransaction( session -> {
-			for ( var ordering : List.of( "row_number() over(order by c.id)", "o.id, row_number() over(order by c.id)" ) ) {
-				assertMaterialized(
-						session.createSelectionQuery( FETCH + " order by " + ordering, Owner.class ).setMaxResults( limit ),
-						scope
-				);
-			}
-		} );
-	}
-
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-16588")
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21442")
 	void deliveryIsIncrementalOnlyForSupportedQueries(SessionFactoryScope scope) {
 		for ( boolean supported : new boolean[] { true, false } ) {
 			scope.inTransaction( session -> {
 				var second = session.getReference( Owner.class, 2L );
 				var sql = scope.getCollectingStatementObserver();
 				sql.clear();
-				try ( var stream = session.createSelectionQuery(
-						FETCH + (supported ? " order by o.id" : " order by c.id"),
-						Owner.class
-				).getResultStream() ) {
+				final var query = supported
+						? session.createSelectionQuery( FETCH + " order by o.id", Owner.class )
+						: materializedQuery( session, " order by o.id" );
+				try ( var stream = query.getResultStream() ) {
 					assertThat( Hibernate.isInitialized( second ) ).isEqualTo( !supported );
 					var first = stream.iterator().next();
 					assertThat( first.id ).isEqualTo( 1L );
@@ -626,17 +582,14 @@ class CollectionFetchScrollValidationTest {
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-16588")
 	@Jira("https://hibernate.atlassian.net/browse/HHH-20178")
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21442")
 	void criteriaAndEntityGraphs(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			var builder = session.getCriteriaBuilder();
 			var criteria = builder.createQuery( Owner.class );
 			var owner = criteria.from( Owner.class );
-			var children = (Join<?, ?>) owner.fetch( "children" );
-			criteria.select( owner ).orderBy( builder.asc( children.get( "id" ) ) );
-			assertMaterialized( session.createQuery( criteria ), scope );
-			criteria.orderBy( builder.asc( owner.get( "id" ) ), builder.asc( children.get( "id" ) ) );
-			assertMaterialized( session.createQuery( criteria ), scope );
-			criteria.orderBy( builder.asc( owner.get( "id" ) ) );
+			owner.fetch( "children" );
+			criteria.select( owner ).orderBy( builder.asc( owner.get( "id" ) ) );
 			try ( var rows = session.createQuery( criteria ).scroll() ) {
 				assertThat( rows ).isNotInstanceOf( ListScrollableResults.class );
 				while ( rows.next() ) {
@@ -837,19 +790,11 @@ class CollectionFetchScrollValidationTest {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-16588")
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21442")
 	void compositeIdentifier(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			var hql = "from CompositeOwner o join fetch o.children c";
-			assertMaterialized( session.createSelectionQuery( hql + " order by o.id.first, c.id", CompositeOwner.class ), scope );
-			assertMaterialized( session.createSelectionQuery(
-					hql + " where o.id.first = 1 order by o.id.second, c.id",
-					CompositeOwner.class
-			), scope );
-			assertMaterialized(
-					session.createSelectionQuery( hql + " order by o.id.second, o.id.first, c.id", CompositeOwner.class ),
-					scope
-			);
-			for ( var ordering : List.of( "o.id.first", "o.id" ) ) {
+			for ( var ordering : List.of( "o.id.first", "o.id", "o.id.second, o.id.first" ) ) {
 				try ( var rows = session.createSelectionQuery( hql + " order by " + ordering, CompositeOwner.class ).scroll() ) {
 					assertThat( rows ).isNotInstanceOf( ListScrollableResults.class );
 					while ( rows.next() ) {
@@ -860,27 +805,13 @@ class CollectionFetchScrollValidationTest {
 		} );
 	}
 
-	@Test
-	@Jira("https://hibernate.atlassian.net/browse/HHH-16588")
-	void parametersDoNotEstablishGrouping(SessionFactoryScope scope) {
-		scope.inTransaction( session -> {
-			var query = session.createSelectionQuery( FETCH + " where o.id = :id or o.id = :id order by c.id", Owner.class );
-			for ( long id : new long[] { 1, 2, 1 } ) {
-				assertMaterialized( query.setParameter( "id", id ), scope );
-			}
-			var list = session.createSelectionQuery( FETCH + " where o.id in (:ids) order by c.id", Owner.class );
-			for ( var ids : List.of( List.of( 1L ), List.of( 1L, 2L ), List.of( 2L ) ) ) {
-				assertMaterialized( list.setParameterList( "ids", ids ), scope );
-			}
-		} );
-	}
-
 	@ParameterizedTest
-	@CsvSource({ "true, c.id", "false, c.id", "true, 'o.id, c.id'", "false, 'o.id, c.id'" })
+	@ValueSource(booleans = { true, false })
 	@Jira("https://hibernate.atlassian.net/browse/HHH-16588")
-	void paginationAndPlanReuse(boolean listFirst, String ordering, SessionFactoryScope scope) {
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21442")
+	void paginationAndPlanReuse(boolean listFirst, SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
-			var query = session.createSelectionQuery( FETCH + " order by " + ordering, Owner.class );
+			var query = materializedQuery( session, " order by o.id" );
 			if ( listFirst ) {
 				query.getResultList();
 			}
@@ -957,10 +888,11 @@ class CollectionFetchScrollValidationTest {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-16588")
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21442")
 	void fallbackInterpretationsAreReused(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			var factory = (CountingTranslatorFactory) session.getFactory().getQueryEngine().getSqmTranslatorFactory();
-			var query = session.createSelectionQuery( FETCH + " where o.id > :lowerBound order by c.id", Owner.class );
+			var query = materializedQuery( session, " where o.id > :lowerBound order by o.id" );
 			for ( int i = 0; i < 4; i++ ) {
 				query.setParameter( "lowerBound", i % 2 );
 				var before = factory.translations.get();
@@ -1051,9 +983,10 @@ class CollectionFetchScrollValidationTest {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-16588")
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21442")
 	void materializedScrollingNavigation(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
-			var rows = session.createSelectionQuery( FETCH + " order by c.id", Owner.class ).scroll( ScrollMode.SCROLL_INSENSITIVE );
+			var rows = materializedQuery( session, " order by o.id" ).scroll( ScrollMode.SCROLL_INSENSITIVE );
 			assertThat( rows ).isInstanceOf( ListScrollableResults.class );
 			assertThat( rows.getPosition() ).isZero();
 			assertThat( rows.get() ).isNull();
@@ -1085,9 +1018,10 @@ class CollectionFetchScrollValidationTest {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-16588")
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21442")
 	void statelessFallback(SessionFactoryScope scope) {
 		scope.inStatelessTransaction( session -> {
-			try ( var stream = session.createSelectionQuery( FETCH + " order by c.id", Owner.class ).getResultStream() ) {
+			try ( var stream = materializedQuery( session, " order by o.id" ).getResultStream() ) {
 				assertThat( stream.toList() ).hasSize( 2 ).allSatisfy( CollectionFetchScrollValidationTest::assertChildren );
 			}
 		} );

@@ -2510,7 +2510,6 @@ public class ToOneAttributeMapping
 					elementTableGroup.addTableGroupJoin( indexJoin );
 				}
 				indexJoin.setJoinType( SqlAstJoinType.INNER );
-				indexJoin.getJoinedGroup().getPrimaryTableReference();
 				return true;
 			}
 		}

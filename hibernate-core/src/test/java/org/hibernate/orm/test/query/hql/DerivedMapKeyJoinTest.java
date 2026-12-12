@@ -14,6 +14,7 @@ import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -27,9 +28,11 @@ import static org.assertj.core.api.Assertions.tuple;
 @DomainModel(annotatedClasses = {
 		DerivedMapKeyJoinTest.Warehouse.class,
 		DerivedMapKeyJoinTest.StockItem.class,
-		DerivedMapKeyJoinTest.Product.class
+		DerivedMapKeyJoinTest.Product.class,
+		DerivedMapKeyJoinTest.RequiredWarehouse.class,
+		DerivedMapKeyJoinTest.RequiredStock.class
 })
-@SessionFactory
+@SessionFactory(useCollectingStatementInspector = true)
 @JiraKey("HHH-21381")
 class DerivedMapKeyJoinTest {
 	@BeforeEach
@@ -57,12 +60,36 @@ class DerivedMapKeyJoinTest {
 			var emptyWarehouse = new Warehouse();
 			emptyWarehouse.id = 5;
 			session.persist( emptyWarehouse );
+
+			var requiredWarehouse = new RequiredWarehouse();
+			requiredWarehouse.id = 6;
+			var requiredStock = new RequiredStock();
+			requiredStock.id = 7;
+			requiredStock.warehouse = requiredWarehouse;
+			requiredStock.product = product;
+			requiredWarehouse.items.put( product, requiredStock );
+			session.persist( requiredWarehouse );
+			session.persist( requiredStock );
 		} );
 	}
 
 	@AfterEach
 	void tearDown(SessionFactoryScope scope) {
 		scope.dropData();
+	}
+
+	@Test
+	void elementIdProjectionDoesNotInitializeRequiredMapKeyJoin(SessionFactoryScope scope) {
+		var inspector = scope.getCollectingStatementInspector();
+		inspector.clear();
+		scope.inTransaction( session -> {
+			assertThat( session.createQuery(
+					"select s.id from RequiredWarehouse w join w.items s join s.product p",
+					Integer.class
+			).getResultList() ).containsExactly( 7 );
+			inspector.assertExecutedCount( 1 );
+			inspector.assertNumberOfJoins( 0, 1 );
+		} );
 	}
 
 	@ParameterizedTest
@@ -238,5 +265,27 @@ class DerivedMapKeyJoinTest {
 		@Id
 		Integer id;
 		String name;
+	}
+
+	@Entity(name = "RequiredWarehouse")
+	static class RequiredWarehouse {
+		@Id
+		Integer id;
+
+		@OneToMany(mappedBy = "warehouse")
+		@MapKey(name = "product")
+		Map<Product, RequiredStock> items = new HashMap<>();
+	}
+
+	@Entity(name = "RequiredStock")
+	static class RequiredStock {
+		@Id
+		Integer id;
+
+		@ManyToOne(optional = false)
+		RequiredWarehouse warehouse;
+
+		@ManyToOne(optional = false)
+		Product product;
 	}
 }

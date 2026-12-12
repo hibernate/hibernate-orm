@@ -5,6 +5,7 @@ import org.hibernate.jdbc.Expectation;
 import org.hibernate.sql.ast.spi.Statement;
 import org.hibernate.sql.ast.spi.model.ColumnValueBinding;
 import org.hibernate.sql.ast.spi.model.OptionalTableUpdate;
+import org.hibernate.sql.ast.spi.query.expression.Expression;
 import org.hibernate.sql.ast.spi.translation.Clause;
 import org.hibernate.sql.exec.spi.JdbcOperation;
 
@@ -20,6 +21,18 @@ public abstract class PostgreSQLFamilySqlAstTranslator<T extends JdbcOperation> 
 	@SPI(IMPLEMENT)
 	protected PostgreSQLFamilySqlAstTranslator(SqlAstTranslationRequest<? extends Statement, T> request) {
 		super( request );
+	}
+
+	@Override
+	protected void renderSelectExpression(Expression expression) {
+		// The driver may leave the type of a timestamp parameter unspecified.
+		if ( isInsertSelectParameter( expression )
+				&& expression.getExpressionType().getSingleJdbcMapping().getJdbcType().isTemporal() ) {
+			renderCasted( expression );
+		}
+		else {
+			super.renderSelectExpression( expression );
+		}
 	}
 
 	@Override

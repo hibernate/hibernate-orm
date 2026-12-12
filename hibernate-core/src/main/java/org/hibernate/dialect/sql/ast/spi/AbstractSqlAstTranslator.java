@@ -40,6 +40,7 @@ import org.hibernate.metamodel.mapping.BasicValuedMapping;
 import org.hibernate.metamodel.mapping.CollectionPart;
 import org.hibernate.metamodel.mapping.ColumnValueTransformer;
 import org.hibernate.metamodel.mapping.ColumnValueTransformer.Index;
+import org.hibernate.metamodel.mapping.SelectableMapping;
 import org.hibernate.metamodel.mapping.EntityVersionMapping;
 import org.hibernate.metamodel.mapping.EmbeddableValuedModelPart;
 import org.hibernate.metamodel.mapping.JdbcMappingContainer;
@@ -7381,6 +7382,15 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		}
 	}
 
+	/// A parameter projected by a derived table in an insert-select cannot
+	/// always infer its SQL type from the target column.
+	protected final boolean isInsertSelectParameter(Expression expression) {
+		return isParameter( expression )
+				&& getStatement() instanceof InsertSelectStatement
+				&& getCurrentStatement() instanceof SelectStatement
+				&& getParameterRenderingMode() == SqlAstNodeRenderingMode.DEFAULT;
+	}
+
 	protected void renderSelectExpression(Expression expression) {
 		renderExpressionAsClauseItem( expression );
 	}
@@ -7441,9 +7451,12 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		final CastTarget castTarget;
 		if ( expression instanceof SqlTypedExpression sqlTypedExpression ) {
 			final var sqlTypedMapping = sqlTypedExpression.getSqlTypedMapping();
+			// A transformed column's length describes the stored value, not the input.
+			final boolean transformed = sqlTypedMapping instanceof SelectableMapping selectable
+					&& selectable.getValueTransformer() != null;
 			castTarget = new CastTarget(
 					sqlTypedMapping.getJdbcMapping(),
-					sqlTypedMapping.getLength(),
+					transformed ? null : sqlTypedMapping.getLength(),
 					sqlTypedMapping.getArrayLength(),
 					sqlTypedMapping.getTemporalPrecision() != null
 							? sqlTypedMapping.getTemporalPrecision()

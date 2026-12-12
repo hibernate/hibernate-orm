@@ -719,6 +719,13 @@ public class BindingCoordinator {
 									+ " (join fetching is eager by nature)"
 					);
 				}
+				if ( fetchOverride.fetch() == FetchType.LAZY && fetchOverride.mode() == FetchMode.NESTED ) {
+					throw new AnnotationException(
+							"Fetch profile '" + registration.getName()
+									+ "' has a '@FetchOverride' with 'fetch=LAZY' and 'mode=NESTED'"
+									+ " (nested fetching is eager by nature)"
+					);
+				}
 				final PersistentClass entityBinding = resolveFetchProfileEntityBinding( registration, fetchOverride );
 				entityBinding.getProperty( fetchOverride.association() );
 				profile.addFetch( new FetchProfile.Fetch(

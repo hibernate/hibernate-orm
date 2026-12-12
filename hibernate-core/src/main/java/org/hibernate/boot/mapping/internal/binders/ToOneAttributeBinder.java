@@ -887,6 +887,12 @@ class ToOneAttributeBinder {
 				throw new AnnotationException( "Property '" + ownerBinding.getEntityName() + "." + propertyName
 						+ "' refers to an unknown fetch profile named '" + override.profile() + "'" );
 			}
+			if ( override.fetch() == FetchType.LAZY
+					&& override.mode() == org.hibernate.annotations.FetchMode.NESTED ) {
+				throw new AnnotationException( "Property '" + ownerBinding.getEntityName() + "." + propertyName
+						+ "' has a '@FetchProfileOverride' with 'fetch=LAZY' and 'mode=NESTED'"
+						+ " (nested fetching is eager by nature)" );
+			}
 			profile.addFetch( new FetchProfile.Fetch(
 					ownerBinding.getEntityName(),
 					propertyName,

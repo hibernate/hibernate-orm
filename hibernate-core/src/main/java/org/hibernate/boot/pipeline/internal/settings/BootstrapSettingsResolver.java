@@ -4,6 +4,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.function.Supplier;
+import javax.sql.DataSource;
 
 import org.hibernate.cfg.Environment;
 import org.hibernate.jpa.HibernatePersistenceConfiguration;
@@ -16,6 +17,7 @@ import static org.hibernate.cfg.CacheSettings.JAKARTA_SHARED_CACHE_MODE;
 import static org.hibernate.cfg.CacheSettings.JPA_SHARED_CACHE_MODE;
 import static org.hibernate.cfg.JdbcSettings.DATASOURCE;
 import static org.hibernate.cfg.JdbcSettings.DRIVER;
+import static org.hibernate.cfg.JdbcSettings.JAKARTA_DATASOURCE;
 import static org.hibernate.cfg.JdbcSettings.JAKARTA_JDBC_DRIVER;
 import static org.hibernate.cfg.JdbcSettings.JAKARTA_JDBC_PASSWORD;
 import static org.hibernate.cfg.JdbcSettings.JAKARTA_JDBC_URL;
@@ -304,6 +306,11 @@ public class BootstrapSettingsResolver {
 			applyDataSource( configurationValues, integrationSettingsCopy, remove( integrationSettingsCopy, DATASOURCE ), null );
 			return;
 		}
+		final var suppliedDataSource = remove( integrationSettingsCopy, JAKARTA_DATASOURCE );
+		if ( suppliedDataSource != null ) {
+			applyDataSource( configurationValues, integrationSettingsCopy, suppliedDataSource, null );
+			return;
+		}
 		if ( hasValue( integrationSettingsCopy, JAKARTA_JTA_DATASOURCE ) ) {
 			applyDataSource( configurationValues, integrationSettingsCopy, remove( integrationSettingsCopy, JAKARTA_JTA_DATASOURCE ), true );
 			return;
@@ -369,6 +376,14 @@ public class BootstrapSettingsResolver {
 			applyDataSource( configurationValues, integrationSettingsCopy, persistenceUnitDescriptor.getNonJtaDataSource(), false );
 			return;
 		}
+		final var configuredDataSource = coalesce(
+				() -> configurationValues.get( DATASOURCE ),
+				() -> configurationValues.get( JAKARTA_DATASOURCE )
+		);
+		if ( configuredDataSource != null ) {
+			applyDataSource( configurationValues, integrationSettingsCopy, configuredDataSource, null );
+			return;
+		}
 		if ( hasValue( configurationValues, JAKARTA_JDBC_URL ) ) {
 			applyJdbcSettings( configurationValues, integrationSettingsCopy, configurationValues.get( JAKARTA_JDBC_URL ), stringValue( configurationValues.get( JAKARTA_JDBC_DRIVER ) ) );
 			return;
@@ -390,7 +405,11 @@ public class BootstrapSettingsResolver {
 		if ( dataSource == null ) {
 			return;
 		}
-		if ( Boolean.TRUE.equals( jta ) ) {
+		// when JTA was not explicitly specified for the datasource, use the resolved transaction type
+		final boolean isJta = jta == null
+				? configurationValues.get( JAKARTA_TRANSACTION_TYPE ) == PersistenceUnitTransactionType.JTA
+				: jta;
+		if ( isJta ) {
 			configurationValues.put( JAKARTA_JTA_DATASOURCE, dataSource );
 			configurationValues.put( JPA_JTA_DATASOURCE, dataSource );
 			removeKeys( configurationValues, JAKARTA_NON_JTA_DATASOURCE, JPA_NON_JTA_DATASOURCE );
@@ -401,6 +420,12 @@ public class BootstrapSettingsResolver {
 			removeKeys( configurationValues, JAKARTA_JTA_DATASOURCE, JPA_JTA_DATASOURCE );
 		}
 		configurationValues.put( DATASOURCE, dataSource );
+		if ( dataSource instanceof DataSource ) {
+			configurationValues.put( JAKARTA_DATASOURCE, dataSource );
+		}
+		else {
+			configurationValues.remove( JAKARTA_DATASOURCE );
+		}
 		removeKeys(
 				configurationValues,
 				DRIVER,
@@ -413,6 +438,7 @@ public class BootstrapSettingsResolver {
 		removeKeys(
 				integrationSettingsCopy,
 				DATASOURCE,
+				JAKARTA_DATASOURCE,
 				JAKARTA_JTA_DATASOURCE,
 				JPA_JTA_DATASOURCE,
 				JAKARTA_NON_JTA_DATASOURCE,
@@ -445,6 +471,7 @@ public class BootstrapSettingsResolver {
 		removeKeys(
 				configurationValues,
 				DATASOURCE,
+				JAKARTA_DATASOURCE,
 				JAKARTA_JTA_DATASOURCE,
 				JPA_JTA_DATASOURCE,
 				JAKARTA_NON_JTA_DATASOURCE,
@@ -465,6 +492,7 @@ public class BootstrapSettingsResolver {
 				JAKARTA_JDBC_PASSWORD,
 				JPA_JDBC_PASSWORD,
 				DATASOURCE,
+				JAKARTA_DATASOURCE,
 				JAKARTA_JTA_DATASOURCE,
 				JPA_JTA_DATASOURCE,
 				JAKARTA_NON_JTA_DATASOURCE,

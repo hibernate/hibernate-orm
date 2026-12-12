@@ -15,23 +15,26 @@ import org.hibernate.encryption.spi.EncryptionKeyProvider;
 import static java.nio.charset.StandardCharsets.US_ASCII;
 import static java.nio.charset.StandardCharsets.UTF_8;
 
-/// The encryption key, supplied by the [EncryptionKeyProvider] once at boot, along
-/// with the [key material][KeyMaterial] derived from it.
+/// The master key supplied by the [EncryptionKeyProvider] once at boot.
+/// Only the [key material][KeyMaterial] derived from it is bound to JDBC parameters.
 public final class EncryptionKey {
+	private static final String ENCRYPTION_KEY_INFO = "org.hibernate.encryption.enc";
 	private static final String MAC_KEY_INFO = "org.hibernate.encryption.mac";
 	private static final String INDEX_KEY_INFO = "org.hibernate.encryption.index:";
 	private static final int HMAC_BLOCK_SIZE = 64;
 
-	private final String text;
-	private final byte[] bytes;
+	private final byte[] masterKey;
+	private final byte[] encryptionKey;
+	private final String base64Key;
 	private final byte[] macKey;
 	private final byte[] macInnerKey;
 	private final byte[] macOuterKey;
 
-	private EncryptionKey(String text, byte[] bytes) {
-		this.text = text;
-		this.bytes = bytes;
-		this.macKey = hmacSha256( bytes, MAC_KEY_INFO.getBytes( US_ASCII ) );
+	private EncryptionKey(byte[] masterKey) {
+		this.masterKey = masterKey;
+		this.encryptionKey = hmacSha256( masterKey, ENCRYPTION_KEY_INFO.getBytes( US_ASCII ) );
+		this.base64Key = Base64.getEncoder().encodeToString( encryptionKey );
+		this.macKey = hmacSha256( masterKey, MAC_KEY_INFO.getBytes( US_ASCII ) );
 		this.macInnerKey = pad( macKey, (byte) 0x36 );
 		this.macOuterKey = pad( macKey, (byte) 0x5c );
 	}
@@ -44,19 +47,18 @@ public final class EncryptionKey {
 			throw new MappingException( "@Encrypted requires a 32-byte key, but " + provider.getClass().getName()
 					+ " supplied " + ( key == null ? "no key" : "a " + key.length + "-byte key" ) );
 		}
-		final byte[] bytes = key.clone();
-		return new EncryptionKey( Base64.getEncoder().encodeToString( bytes ), bytes );
+		return new EncryptionKey( key.clone() );
 	}
 
-	/// The Base64 text of the key
+	/// The Base64 text of the derived encryption key
 	String text() {
-		return text;
+		return base64Key;
 	}
 
 	/// The given binary key material
 	byte[] bytes(KeyMaterial material) {
 		return switch ( material ) {
-			case KEY -> bytes;
+			case KEY -> encryptionKey;
 			case MAC_KEY -> macKey;
 			case MAC_INNER_KEY -> macInnerKey;
 			case MAC_OUTER_KEY -> macOuterKey;
@@ -71,7 +73,7 @@ public final class EncryptionKey {
 	/// changes only the case of a name.
 	byte[] indexBytes(KeyMaterial material, String table, String column) {
 		final String info = INDEX_KEY_INFO + table.toLowerCase( Locale.ROOT ) + ':' + column.toLowerCase( Locale.ROOT );
-		final byte[] indexKey = hmacSha256( bytes, info.getBytes( UTF_8 ) );
+		final byte[] indexKey = hmacSha256( masterKey, info.getBytes( UTF_8 ) );
 		return switch ( material ) {
 			case INDEX_KEY -> indexKey;
 			case INDEX_INNER_KEY -> pad( indexKey, (byte) 0x36 );

@@ -25,16 +25,19 @@ import static org.hibernate.type.SqlTypes.LONG32VARBINARY;
 public interface EncryptionSupport {
 
 	/**
-	 * Material derived from the configured key, each bound to a parameter of a pattern.
+	 * Material derived from the configured master key and bound to a parameter of a pattern.
 	 */
 	enum KeyMaterial {
-		/** The configured key, as Base64 text. */
+		/** The derived encryption key {@link #KEY} as Base64 text. */
 		BASE64_KEY,
-		/** The 32 bytes of the configured key. */
+		/**
+		 * The 32-byte encryption key derived by applying HMAC-SHA256 with the
+		 * master key to the ASCII bytes of {@code org.hibernate.encryption.enc}.
+		 */
 		KEY,
 		/**
 		 * A 32-byte HMAC-SHA256 key: the HMAC-SHA256 of the ASCII bytes of
-		 * {@code org.hibernate.encryption.mac}, keyed by the configured key.
+		 * {@code org.hibernate.encryption.mac}, keyed by the master key.
 		 */
 		MAC_KEY,
 		/** The {@link #MAC_KEY} padded to 64 bytes and XORed with {@code 0x36}, the inner pad of HMAC. */
@@ -44,7 +47,7 @@ public interface EncryptionSupport {
 		/**
 		 * A 32-byte HMAC-SHA256 key for the blind index of a column: the HMAC-SHA256
 		 * of the UTF-8 bytes of {@code org.hibernate.encryption.index:}<em>table</em>{@code :}<em>column</em>,
-		 * keyed by the configured key, where <em>table</em> and <em>column</em> are the
+		 * keyed by the master key, where <em>table</em> and <em>column</em> are the
 		 * unquoted names of the table and of the column holding the ciphertext, in
 		 * lowercase.
 		 */

@@ -2004,11 +2004,12 @@ HQL and Criteria expressions, including predicates, operate on the decrypted val
 String secret;
 ----
 
-Set `hibernate.encryption.key` to a Base64-encoded random 32-byte key obtained from a secret store.
+Set `hibernate.encryption.key` to a Base64-encoded random 32-byte master key obtained from a secret store.
 For example, generate a key once using `SecureRandom`, encode it using `Base64`, and retain it securely.
 The setting takes a cryptographic key, not a human-chosen password.
 Every application reading the same encrypted data must use the same key.
-Hibernate passes the key as a JDBC parameter and excludes it from its bind-value logging.
+Hibernate derives separate keys for encryption, authentication, and blind indexes.
+It binds only derived key material to JDBC parameters and excludes it from bind-value logging.
 
 Alternatively, an `EncryptionKeyProvider` may supply the key, for example, from a key management service.
 Specify the implementation using `hibernate.encryption.key_provider`, or register it with the service registry.
@@ -2059,7 +2060,10 @@ The first ciphertext block acts as an unpredictable IV for the remaining ciphert
 On SQL Server, `EncryptByPassPhrase` encrypts the random block followed by the value.
 Strings are encoded as UTF-8, except on SQL Server where they are encoded as UTF-16LE.
 
-The HMAC key is the HMAC-SHA256 of the ASCII string `org.hibernate.encryption.mac`, keyed by the configured key, so that other applications can read and write the same format.
+To derive the encryption key, Hibernate computes the HMAC-SHA256 of the ASCII string `org.hibernate.encryption.enc` using the master key.
+MySQL, MariaDB, and Oracle receive the resulting 32 bytes directly.
+PostgreSQL and SQL Server receive the Base64 encoding of these bytes as a passphrase.
+The authentication key for the 32-byte tag is derived in the same way using the ASCII string `org.hibernate.encryption.mac`.
 
 Reading a ciphertext which was modified in the database, or which was encrypted with a different key, fails with an error on every supported database.
 
@@ -2085,7 +2089,7 @@ Other comparisons, including `like`, ordering, and comparisons of grouped values
 Comparison is exact: two strings are equal only if their bytes are equal, whatever the collation of the database.
 
 The HMAC is computed from the UTF-8 bytes of a string, or on SQL Server, from the UTF-16LE bytes of an `NVARCHAR`.
-The key is the HMAC-SHA256 of the UTF-8 string `org.hibernate.encryption.index:__table__:__column__`, keyed by the configured key, where _table_ and _column_ are the unquoted names of the table and of the column holding the ciphertext, as mapped, in lowercase.
+The key is the HMAC-SHA256 of the UTF-8 string `org.hibernate.encryption.index:__table__:__column__`, keyed by the master key, where _table_ and _column_ are the unquoted names of the table and of the column holding the ciphertext, as mapped, in lowercase.
 Renaming either, other than by changing only its case, changes the key, and so requires the blind index to be computed again, for example by executing `update Entity set attribute = attribute`, which also computes the blind index of existing data when a blind index is added to an attribute.
 
 [IMPORTANT]
@@ -2098,7 +2102,7 @@ Native SQL which writes the column does not maintain its blind index.
 [IMPORTANT]
 ====
 This feature encrypts database column storage. Entity state, caches, query parameters, and application logs may still contain plaintext.
-Use an encrypted JDBC connection: the database receives both the plaintext and the key.
+Use an encrypted JDBC connection since the database receives both the plaintext and derived key material.
 Native SQL bypasses the transformations.
 Adding `@Encrypted` to an existing column or changing the configured key requires an explicit data migration; Hibernate does not rotate keys or convert existing plaintext automatically.
 ====

@@ -41,6 +41,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import static java.util.Comparator.comparing;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -143,6 +144,14 @@ public class UnionCollectionFetchPaginationTest {
 			"(select a from Author a left join fetch a.books where a.id <= 2"
 					+ " union all select a from Author a left join fetch a.books where a.id >= 2)"
 					+ " order by 1";
+
+	// author 2, the last of authors 1 and 2
+	private static final String LIMITED_OPERAND =
+			"(select a from Author a join fetch a.books where a.id <= 2 order by a.id desc limit 1)";
+
+	// authors 3 and 4
+	private static final String UNLIMITED_OPERAND =
+			"select a from Author a join fetch a.books where a.id >= 3";
 
 	private static final String OVERLAPPING_UNION_ALL_WITHOUT_FETCH =
 			"(select a from Author a where a.id <= 2"
@@ -849,6 +858,33 @@ public class UnionCollectionFetchPaginationTest {
 				.hasMessageContaining( "requires an 'order by' clause when used in a subquery" ) );
 	}
 
+	@ParameterizedTest
+	@ValueSource(strings = {
+			LIMITED_OPERAND + " union all " + UNLIMITED_OPERAND,
+			UNLIMITED_OPERAND + " union all " + LIMITED_OPERAND,
+			LIMITED_OPERAND + " union " + UNLIMITED_OPERAND,
+			UNLIMITED_OPERAND + " union " + LIMITED_OPERAND
+	})
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21426")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsOffsetInSubquery.class)
+	void limitInOperandWhichFetches(String hql, SessionFactoryScope scope) {
+		assertSortedAuthors( scope, hql, query -> query, 2, 3, 4 );
+		assertSortedAuthors( scope, hql, query -> query.setMaxResults( 5 ), 2, 3, 4 );
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {
+			LIMITED_OPERAND + " union all " + LIMITED_OPERAND,
+			LIMITED_OPERAND + " union all select a from Author a join fetch a.books where a.id = 2",
+			"select a from Author a join fetch a.books where a.id = 2 union all " + LIMITED_OPERAND
+	})
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21426")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsOffsetInSubquery.class)
+	void limitInOperandOfOverlappingUnionAll(String hql, SessionFactoryScope scope) {
+		assertSortedAuthors( scope, hql, query -> query, 2, 2 );
+		assertSortedAuthors( scope, hql, query -> query.setMaxResults( 1 ), 2 );
+	}
+
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-20178")
 	void unionAllSelectingOwnerWithItsState(SessionFactoryScope scope) {
@@ -992,6 +1028,31 @@ public class UnionCollectionFetchPaginationTest {
 				}
 			} );
 		}
+	}
+
+	// The results of a set operation with no ordering of its own, sorted by identifier
+	private static void assertSortedAuthors(
+			SessionFactoryScope scope,
+			String hql,
+			UnaryOperator<SelectionQuery<Author>> pagination,
+			Integer... expectedIds
+	) {
+		for ( boolean inMemory : new boolean[] { false, true } ) {
+			scope.inTransaction( session ->
+					assertAuthors(
+							sorted( pagination.apply( query( session, hql, Author.class, inMemory ) ).getResultList() ),
+							expectedIds
+					) );
+			scope.inTransaction( session -> {
+				try ( var authors = pagination.apply( query( session, hql, Author.class, inMemory ) ).getResultStream() ) {
+					assertAuthors( sorted( authors.toList() ), expectedIds );
+				}
+			} );
+		}
+	}
+
+	private static List<Author> sorted(List<Author> authors) {
+		return authors.stream().sorted( comparing( author -> author.id ) ).toList();
 	}
 
 	private static <R> SelectionQuery<R> query(

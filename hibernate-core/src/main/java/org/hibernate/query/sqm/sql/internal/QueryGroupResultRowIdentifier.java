@@ -1,6 +1,10 @@
 package org.hibernate.query.sqm.sql.internal;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import jakarta.annotation.Nonnull;
+import jakarta.annotation.Nullable;
 import org.hibernate.QueryException;
 import org.hibernate.metamodel.mapping.EntityMappingType;
 import org.hibernate.query.sqm.SetOperator;
@@ -9,6 +13,8 @@ import org.hibernate.query.sqm.tree.spi.select.SqmQueryPart;
 import org.hibernate.query.sqm.tree.spi.select.SqmQuerySpec;
 import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
 import org.hibernate.sql.ast.spi.query.expression.QueryLiteral;
+import org.hibernate.sql.ast.spi.query.from.QueryPartTableGroup;
+import org.hibernate.sql.ast.spi.query.from.TableGroup;
 import org.hibernate.sql.ast.spi.query.select.QueryGroup;
 import org.hibernate.sql.ast.spi.query.select.QueryPart;
 import org.hibernate.sql.ast.spi.query.select.QuerySpec;
@@ -89,32 +95,88 @@ public final class QueryGroupResultRowIdentifier {
 	private void identifyRows(@Nonnull SqmQuerySpec<?> sqmQuerySpec, @Nonnull QuerySpec querySpec, int position) {
 		final var sqmRoot = sqmQuerySpec.getResultRoot();
 		for ( var root : querySpec.getFromClause().getRoots() ) {
-			if ( sqmRoot != null
-					&& sqmRoot.getNavigablePath().equals( root.getNavigablePath() )
-					&& root.getModelPart() instanceof EntityMappingType entity ) {
-				addResultRowIdentifierSelection(
-						querySpec,
-						new QueryLiteral<>( position, positionType ),
-						positionType
-				);
-				entity.getIdentifierMapping().forEachSelectable( (index, selectable) ->
-						identifyResultRowBySelection(
-								querySpec,
-								new ColumnReference(
-										root.resolveTableReference(
-												root.getNavigablePath(),
-												selectable.getContainingTableExpression()
-										),
-										selectable
-								)
-						)
-				);
-				return;
+			if ( sqmRoot != null && sqmRoot.getNavigablePath().equals( root.getNavigablePath() ) ) {
+				final var identifierColumns = identifierColumns( root );
+				if ( identifierColumns != null ) {
+					addResultRowIdentifierSelection(
+							querySpec,
+							new QueryLiteral<>( position, positionType ),
+							positionType
+					);
+					for ( var identifierColumn : identifierColumns ) {
+						identifyResultRowBySelection( querySpec, identifierColumn );
+					}
+					return;
+				}
 			}
 		}
 		throw new QueryException(
 				"Query fetches a collection, but the rows of the set operation cannot be identified,"
 						+ " since an operand has no entity root"
 		);
+	}
+
+	/// The columns of the given root which hold the identifier of its entity.
+	/// The root of an operand with a limit of its own is a derived table over
+	/// its entity, to which the fetched collections are joined, and which
+	/// exposes the identifier of the entity.
+	private static @Nullable List<ColumnReference> identifierColumns(@Nonnull TableGroup root) {
+		if ( root.getModelPart() instanceof EntityMappingType entity ) {
+			return identifierColumns( root, entity );
+		}
+		else if ( root instanceof QueryPartTableGroup derivedTable
+				&& derivedTable.getPrimaryTableReference().getQueryPart() instanceof QuerySpec inner ) {
+			for ( var innerRoot : inner.getFromClause().getRoots() ) {
+				if ( innerRoot.getNavigablePath().equals( root.getNavigablePath() )
+						&& innerRoot.getModelPart() instanceof EntityMappingType entity ) {
+					return exposedColumns( derivedTable, inner, identifierColumns( innerRoot, entity ) );
+				}
+			}
+		}
+		return null;
+	}
+
+	private static @Nonnull List<ColumnReference> identifierColumns(
+			@Nonnull TableGroup root,
+			@Nonnull EntityMappingType entity) {
+		final List<ColumnReference> columns = new ArrayList<>();
+		entity.getIdentifierMapping().forEachSelectable( (index, selectable) ->
+				columns.add( new ColumnReference(
+						root.resolveTableReference(
+								root.getNavigablePath(),
+								selectable.getContainingTableExpression()
+						),
+						selectable
+				) ) );
+		return columns;
+	}
+
+	/// The columns of the given derived table which expose the given columns
+	/// of its query, or `null` if it does not select them all.
+	private static @Nullable List<ColumnReference> exposedColumns(
+			@Nonnull QueryPartTableGroup derivedTable,
+			@Nonnull QuerySpec inner,
+			@Nonnull List<ColumnReference> columns) {
+		final var tableReference = derivedTable.getPrimaryTableReference();
+		final var selections = inner.getSelectClause().getSqlSelections();
+		final var columnNames = tableReference.getColumnNames();
+		final List<ColumnReference> exposed = new ArrayList<>( columns.size() );
+		for ( var column : columns ) {
+			int index = 0;
+			while ( index < selections.size() && !column.equals( selections.get( index ).getExpression() ) ) {
+				index++;
+			}
+			if ( index == selections.size() || index >= columnNames.size() ) {
+				return null;
+			}
+			exposed.add( new ColumnReference(
+					tableReference.getIdentificationVariable(),
+					columnNames.get( index ),
+					false,
+					null,
+					column.getJdbcMapping()
+			) );
+		}
+		return exposed;
 	}
 }

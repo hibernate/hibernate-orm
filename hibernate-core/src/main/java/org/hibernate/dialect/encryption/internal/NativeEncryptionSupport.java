@@ -137,7 +137,9 @@ public enum NativeEncryptionSupport implements EncryptionSupport {
 		@Override
 		public @Nonnull String encryptPattern(boolean binary, int keyVersion) {
 			// JSON_TABLE gives both references to the ciphertext the same input.
-			final var body = "concat(unhex('" + headerHex( keyVersion ) + "'),unhex(cipher_.c_))";
+			// With UNHEX directly on the LONGTEXT column, MariaDB 13.0 truncates
+			// the result to 136 bytes in an insert-select from the target table.
+			final var body = "concat(unhex('" + headerHex( keyVersion ) + "'),unhex(substr(cipher_.c_,1)))";
 			return "case when ?1 is null then null else (select concat(" + body + "," + aesMac( body )
 					+ ") from json_table(json_array(hex(aes_encrypt(concat(random_bytes(16),"
 					+ aesValue( binary ) + "),?2,unhex(repeat('00',16)),'aes-256-cbc'"

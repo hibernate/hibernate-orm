@@ -6,11 +6,7 @@ import java.util.List;
 
 import org.hibernate.query.sqm.sql.internal.CollectionFetchPaginationQueryTransformer;
 import org.hibernate.query.sqm.sql.internal.EntityValuedPathInterpretation;
-import org.hibernate.query.sqm.tree.spi.SqmJoinType;
-import org.hibernate.query.sqm.tree.spi.from.SqmAttributeJoin;
-import org.hibernate.query.sqm.tree.spi.from.SqmFrom;
 import org.hibernate.query.sqm.tree.spi.select.SqmQueryGroup;
-import org.hibernate.query.sqm.tree.spi.select.SqmQueryPart;
 import org.hibernate.query.sqm.tree.spi.select.SqmQuerySpec;
 import org.hibernate.query.sqm.tree.spi.select.SqmSelectStatement;
 import org.hibernate.sql.ast.spi.AbstractSqlAstWalker;
@@ -91,7 +87,7 @@ final class CollectionFetchScrollValidator {
 				identifiers.add( identifier );
 			}
 		}
-		return orderRows( part, query, identifiers );
+		return orderRows( part, identifiers );
 	}
 
 	private static boolean collectIdentifiers(DomainResult<?> result, BitSet positions) {
@@ -118,11 +114,7 @@ final class CollectionFetchScrollValidator {
 	 * Keep the order of the query, breaking ties by the complete result key
 	 * before applying the ordering specified by a collection mapping.
 	 */
-	private static boolean orderRows(
-			QueryPart part,
-			SqmQueryPart<?> query,
-			List<SqlSelection> identifiers
-	) {
+	private static boolean orderRows(QueryPart part, List<SqlSelection> identifiers) {
 		final var collectionOrder = new ArrayList<SortSpecification>();
 		if ( part.hasSortSpecifications() ) {
 			final var fetchedAliases = fetchedCollectionAliases( part.getFirstQuerySpec() );
@@ -142,7 +134,7 @@ final class CollectionFetchScrollValidator {
 						collectionOrder.add( sort );
 						sorts.remove();
 					}
-					else if ( !identifiers.isEmpty() || !allowsCollectionOrdering( query ) ) {
+					else {
 						return false;
 					}
 				}
@@ -197,28 +189,6 @@ final class CollectionFetchScrollValidator {
 					.get( selection.getSelection().getValuesArrayPosition() ).getExpression();
 		}
 		return expression;
-	}
-
-	private static boolean allowsCollectionOrdering(SqmQueryPart<?> query) {
-		final var spec = query.getFirstQuerySpec();
-		final var root = spec.getSelectedRoot();
-		return root != null && spec.getFromClause().getNumberOfRoots() == 1 && onlySingularJoinsOrFetches( root );
-	}
-
-	private static boolean onlySingularJoinsOrFetches(SqmFrom<?, ?> from) {
-		for ( var join : from.getSqmJoins() ) {
-			if ( !( join instanceof SqmAttributeJoin<?, ?> attribute ) ) {
-				return false;
-			}
-			if ( !attribute.isFetched() && ( attribute.getAttribute().isCollection()
-					|| join.getSqmJoinType() != SqmJoinType.INNER && join.getSqmJoinType() != SqmJoinType.LEFT ) ) {
-				return false;
-			}
-			if ( !onlySingularJoinsOrFetches( join ) ) {
-				return false;
-			}
-		}
-		return from.getSqmTreats().stream().allMatch( CollectionFetchScrollValidator::onlySingularJoinsOrFetches );
 	}
 
 	static boolean hasCollectionFetches(DomainResult<?> result) {

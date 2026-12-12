@@ -193,43 +193,21 @@ public interface SelectionQuery<R> extends TypedQuery<R>, Query<R> {
 	 * A query which fetches a collection can be processed incrementally
 	 * only when all of the following rules are satisfied:
 	 * <ol>
-	 * <li>The query is executed without a {@link ResultListTransformer}.
-	 * <li>A {@code distinct} query selects a single entity and orders
-	 *     only by that entity or scalar expressions involving its singular
-	 *     attributes, with the exception described below.
+	 * <li>The query is not {@code distinct}, or, alternatively, if it
+	 *     is {@code distinct}, it selects a single entity and orders
+	 *     only by scalar expressions involving singular attributes of
+	 *     the entity.
 	 * <li>Every operand of a set operation such as {@code union all}
 	 *     selects a single entity of the same type.
-	 * <li>No {@code order by} item refers to an element of a fetched
-	 *     collection, except as described below.
+	 * <li>No {@code order by} item refers to a fetched collection.
+	 * <li>Every root type is an entity type; that is, the query does
+	 *     not involve implicit polymorphism.
+	 * <li>The query is executed without a {@link ResultListTransformer}.
 	 * </ol>
-	 * An ordering expression may refer to a fetched collection element
-	 * if the query selects just its single root, every join is a fetch join
-	 * or an inner or left join to a singular attribute, and the complete
-	 * identifier of the root precedes the expression in the {@code order by}
-	 * list. Thus, given {@code from Parent p join fetch p.children c},
-	 * both {@code order by p.name} and {@code order by p.name, p.id, c.name}
-	 * allow incremental processing, but {@code order by p.name, c.name}
-	 * requires materialization.
-	 * <p>
-	 * An ordinary join to the same collection is independent of the fetch
-	 * join. For example, the following query may be processed incrementally:
-	 * <pre>
-	 * select p, c.name
-	 * from Parent p join p.children c join fetch p.children
-	 * order by c.name
-	 * </pre>
-	 * There are no further restrictions on the select list, constructor
-	 * expressions, or the use of a {@link TupleTransformer}.
 	 * <p>
 	 * If these requirements are not met, the complete result list is
 	 * materialized into memory before the stream is returned, which is
 	 * equivalent to calling {@code getResultList().stream()}.
-	 * <p>
-	 * The result list is also materialized for a query with implicit
-	 * polymorphism, where a type named in the {@code from} clause is
-	 * not itself an entity, but is extended or implemented by more than
-	 * one entity, so that a separate SQL query is executed for each of
-	 * those entities.
 	 *
 	 * @return The results as a {@link Stream}
 	 *

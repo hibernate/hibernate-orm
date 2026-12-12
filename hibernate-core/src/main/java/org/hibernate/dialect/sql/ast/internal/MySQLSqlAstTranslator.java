@@ -100,9 +100,13 @@ public class MySQLSqlAstTranslator<T extends JdbcOperation> extends SqlAstTransl
 
 	@Override
 	protected InsertConflictRenderingSupport getInsertConflictRenderingSupport() {
-		return getDialect().getMySQLVersion().isBefore( 8, 0, 19 )
-				? StandardInsertConflictRenderingSupport.ON_DUPLICATE_KEY_VALUES_FUNCTION
-				: StandardInsertConflictRenderingSupport.ON_DUPLICATE_KEY_ROW_ALIAS;
+		return supportsInsertRowAlias()
+				? StandardInsertConflictRenderingSupport.ON_DUPLICATE_KEY_ROW_ALIAS
+				: StandardInsertConflictRenderingSupport.ON_DUPLICATE_KEY_VALUES_FUNCTION;
+	}
+
+	private boolean supportsInsertRowAlias() {
+		return getDialect().getMySQLVersion().isSameOrAfter( 8, 0, 19 );
 	}
 
 	@Override
@@ -313,19 +317,23 @@ public class MySQLSqlAstTranslator<T extends JdbcOperation> extends SqlAstTransl
 	*/
 	@Override
 	protected void renderNewRowAlias() {
-		appendSql( " as " );
-		renderAlias();
+		if ( supportsInsertRowAlias() ) {
+			appendSql( " as tr" );
+		}
 	}
 
 	@Override
 	protected void renderUpdateValue(ColumnValueBinding columnValueBinding) {
-		renderAlias();
-		appendSql( "." );
-		appendSql( columnValueBinding.getColumnReference().getColumnExpression() );
-	}
-
-	private void renderAlias() {
-		appendSql( "tr" );
+		final var column = columnValueBinding.getColumnReference().getColumnExpression();
+		if ( supportsInsertRowAlias() ) {
+			appendSql( "tr." );
+			appendSql( column );
+		}
+		else {
+			appendSql( "values(" );
+			appendSql( column );
+			appendSql( ")" );
+		}
 	}
 
 	@Override

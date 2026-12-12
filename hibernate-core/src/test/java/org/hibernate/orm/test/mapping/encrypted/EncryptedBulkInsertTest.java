@@ -9,6 +9,7 @@ import jakarta.persistence.Table;
 
 import org.hibernate.annotations.Encrypted;
 import org.hibernate.cfg.AvailableSettings;
+import org.hibernate.dialect.CockroachDialect;
 import org.hibernate.dialect.MariaDBDialect;
 import org.hibernate.dialect.MySQLDialect;
 import org.hibernate.dialect.PostgreSQLDialect;
@@ -32,6 +33,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 @Jira("https://hibernate.atlassian.net/browse/HHH-21358")
 @RequiresDialectFeature(feature = DialectFeatureChecks.SupportsEncryption.class)
+@RequiresDialect(CockroachDialect.class)
 @RequiresDialect(OracleDialect.class)
 @RequiresDialect(PostgreSQLDialect.class)
 @RequiresDialect(value = MySQLDialect.class, matchSubTypes = false)
@@ -77,6 +79,30 @@ public class EncryptedBulkInsertTest {
 				"insert into BulkSecret (text,data,extra) values (:text,:data,:text),(:text,:data,:text)" )
 				.setParameter( "text", TEXT ).setParameter( "data", BYTES ).executeUpdate() ).isEqualTo( 2 ) );
 		assertBulkSecrets( scope );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void updateWithSecondaryTable(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			for ( int i = 0; i < 2; i++ ) {
+				final var secret = new BulkSecret();
+				secret.text = "before";
+				secret.extra = "before";
+				secret.data = BYTES;
+				session.persist( secret );
+			}
+		} );
+		scope.inTransaction( session -> assertThat( session.createMutationQuery(
+				"update BulkSecret set text = :text, extra = :text"
+		).setParameter( "text", TEXT ).executeUpdate() ).isEqualTo( 2 ) );
+		assertBulkSecrets( scope );
+		scope.inSession( session -> {
+			final var ciphertext = session.createNativeQuery( "select extra from encrypted_bulk_extra", byte[].class )
+					.getResultList();
+			assertThat( ciphertext ).hasSize( 2 );
+			assertThat( ciphertext.get( 0 ) ).isNotEqualTo( ciphertext.get( 1 ) );
+		} );
 	}
 
 	@Test

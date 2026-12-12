@@ -70,8 +70,8 @@ final class EncryptionTestSupport {
 		return hmacSha256( masterKey, ("org.hibernate.encryption.enc.v1:" + context).getBytes( UTF_8 ) );
 	}
 
-	/// Independently decrypts the authenticated CBC format of MySQL, MariaDB,
-	/// and Oracle with the JDK, verifies both versions and the MAC,
+	/// Independently decrypts the authenticated CBC format of CockroachDB,
+	/// MySQL, MariaDB, and Oracle with the JDK, verifies both versions and the MAC,
 	/// and returns the value.
 	static byte[] decryptAuthenticated(String context, byte[] stored) throws Exception {
 		verifyMac( context, stored );

@@ -11,6 +11,7 @@ import org.hibernate.annotations.Encrypted;
 import org.hibernate.annotations.Temporal;
 import org.hibernate.cfg.AvailableSettings;
 import org.hibernate.cfg.StateManagementSettings;
+import org.hibernate.dialect.CockroachDialect;
 import org.hibernate.dialect.MariaDBDialect;
 import org.hibernate.dialect.MySQLDialect;
 import org.hibernate.dialect.OracleDialect;
@@ -38,6 +39,7 @@ import static org.hibernate.testing.orm.junit.DialectContext.awaitTimestampTick;
 /// current row, both when it is opened and when it is refreshed by a change
 /// to an excluded attribute, and reading at an instant decrypts it.
 @RequiresDialectFeature(feature = DialectFeatureChecks.SupportsEncryption.class)
+@RequiresDialect(CockroachDialect.class)
 @RequiresDialect(OracleDialect.class)
 @RequiresDialect(PostgreSQLDialect.class)
 @RequiresDialect(value = MySQLDialect.class, matchSubTypes = false)

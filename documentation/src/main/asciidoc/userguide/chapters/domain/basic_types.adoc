@@ -2080,6 +2080,7 @@ Here, `secret` holds the encrypted ciphertext, and `secret_indexed` holds an ind
 |===
 |Database |Requirements and behavior
 |PostgreSQL |Install the `pgcrypto` extension in a schema on the connection's search path. Uses `pgp_sym_encrypt` and `pgp_sym_decrypt` with AES-256.
+|CockroachDB |Uses the built-in functions `encrypt`, `decrypt`, `gen_random_bytes`, and `hmac`. On CCL distributions, `encrypt` and `decrypt` require an Enterprise license.
 |MySQL 8.0.14 or newer |Uses built-in AES functions with a `LATERAL` derived table to encrypt each row separately. Every connection must use `block_encryption_mode='aes-256-cbc'`.
 |MariaDB 11.2 or newer |Uses `JSON_TABLE` and built-in AES functions with an explicit `aes-256-cbc` argument.
 |Oracle |Uses the RAW functions of `DBMS_CRYPTO` with AES-256-CBC and PKCS padding. Requires `EXECUTE` permission on `SYS.DBMS_CRYPTO`; no custom database objects are needed.
@@ -2092,11 +2093,11 @@ The first byte identifies the ciphertext format, and the second identifies the k
 Hibernate currently writes `01 01` in hexadecimal and rejects unknown format or key versions.
 On PostgreSQL, the remaining bytes are an OpenPGP message.
 
-On MySQL, MariaDB, Oracle, and SQL Server, the header is followed by the ciphertext and a 32-byte authentication tag.
+On CockroachDB, MySQL, MariaDB, Oracle, and SQL Server, the header is followed by the ciphertext and a 32-byte authentication tag.
 The tag is the HMAC-SHA256 of both header bytes followed by the ciphertext.
 Hibernate's SQL checks the tag before passing the ciphertext to the decryption function.
 
-On MySQL, MariaDB, and Oracle, the ciphertext is the AES-256-CBC encryption, with a zero IV and PKCS#7 padding, of a fresh random 16-byte block followed by the value.
+On CockroachDB, MySQL, MariaDB, and Oracle, the ciphertext is the AES-256-CBC encryption, with a zero IV and PKCS#7 padding, of a fresh random 16-byte block followed by the value.
 The first ciphertext block acts as an unpredictable IV for the remaining ciphertext and decryption discards the random prefix.
 On SQL Server, `EncryptByPassPhrase` encrypts the random block followed by the value.
 Strings are encoded as UTF-8, except on SQL Server where they are encoded as UTF-16LE.
@@ -2139,7 +2140,7 @@ The following table gives the inputs for the context `customer.email`.
 |Blind index |`org.hibernate.encryption.index:customer.email`
 |===
 
-MySQL, MariaDB, and Oracle receive the 32 bytes of the derived encryption key directly.
+CockroachDB, MySQL, MariaDB, and Oracle receive the 32 bytes of the derived encryption key directly.
 PostgreSQL and SQL Server receive the Base64 encoding of these bytes as a passphrase.
 
 [[mapping-column-encrypted-tenants]]

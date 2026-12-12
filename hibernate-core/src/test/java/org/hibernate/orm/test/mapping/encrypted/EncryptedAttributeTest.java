@@ -18,6 +18,7 @@ import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.Encrypted;
 import org.hibernate.annotations.OptimisticLocking;
 import org.hibernate.cfg.AvailableSettings;
+import org.hibernate.dialect.CockroachDialect;
 import org.hibernate.dialect.MariaDBDialect;
 import org.hibernate.dialect.MySQLDialect;
 import org.hibernate.dialect.PostgreSQLDialect;
@@ -45,6 +46,7 @@ import static org.hibernate.annotations.OptimisticLockType.DIRTY;
 
 @Jira("https://hibernate.atlassian.net/browse/HHH-21358")
 @RequiresDialectFeature(feature = DialectFeatureChecks.SupportsEncryption.class)
+@RequiresDialect(CockroachDialect.class)
 @RequiresDialect(OracleDialect.class)
 @RequiresDialect(PostgreSQLDialect.class)
 @RequiresDialect(value = MySQLDialect.class, matchSubTypes = false)
@@ -205,21 +207,24 @@ public class EncryptedAttributeTest {
 		scope.inTransaction( session -> {
 			assertThat( session.createMutationQuery( "insert into Secret (id,text,data) select id+10,text,data from Secret" )
 					.executeUpdate() ).isEqualTo( 2 );
+			assertThat( session.createMutationQuery(
+					"insert into Secret (id,text) select id+20,:text from Secret where id<=2"
+			).setParameter( "text", TEXT ).executeUpdate() ).isEqualTo( 2 );
 			assertThat( session.createMutationQuery( "insert into Secret (id,text) values (30,:text)" )
 					.setParameter( "text", TEXT ).executeUpdate() ).isEqualTo( 1 );
 		} );
 		scope.inTransaction( session -> {
 			// A scalar subquery must not cache one ciphertext for both source rows.
 			final var ciphertexts = session.createNativeQuery(
-					"select secret_text from encrypted_secret where id in (1,2,11,12,30)",
+					"select secret_text from encrypted_secret",
 					byte[].class
 			).getResultList();
-			assertThat( ciphertexts.stream().map( ByteBuffer::wrap ) ).hasSize( 5 ).doesNotHaveDuplicates();
+			assertThat( ciphertexts.stream().map( ByteBuffer::wrap ) ).hasSize( 7 ).doesNotHaveDuplicates();
 			assertThat( session.find( Secret.class, 11 ).text ).isEqualTo( TEXT );
 			assertThat( session.find( Secret.class, 11 ).data ).isEqualTo( BYTES );
 			assertThat( session.find( Secret.class, 30 ).text ).isEqualTo( TEXT );
 			assertThat( session.createQuery( "select text from Secret", String.class ).getResultList() )
-					.hasSize( 5 ).containsOnly( TEXT );
+					.hasSize( 7 ).containsOnly( TEXT );
 		} );
 	}
 
@@ -313,7 +318,7 @@ public class EncryptedAttributeTest {
 	public static class GeneratedSecret {
 		@Id
 		@GeneratedValue(strategy = IDENTITY)
-		Integer id;
+		Long id;
 		@Encrypted
 		String text;
 		@Encrypted

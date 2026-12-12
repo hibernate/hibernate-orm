@@ -16,6 +16,7 @@ import org.hibernate.annotations.Check;
 import org.hibernate.annotations.Collate;
 import org.hibernate.annotations.CompositeType;
 import org.hibernate.annotations.NaturalId;
+import org.hibernate.annotations.OptimisticLock;
 import org.hibernate.boot.mapping.internal.materialize.AttributeOptionsMappingMaterializer;
 import org.hibernate.boot.mapping.internal.materialize.BasicValueMappingMaterializer;
 import org.hibernate.boot.mapping.internal.materialize.CollationMappingMaterializer;
@@ -51,9 +52,11 @@ import org.hibernate.mapping.ColumnContainer;
 import org.hibernate.mapping.Value;
 import org.hibernate.models.spi.MemberDetails;
 import org.hibernate.models.spi.TypeDetails;
+import org.hibernate.persister.state.internal.HistoryStateManagement;
 import org.hibernate.boot.mapping.spi.MappingRole;
 
 import jakarta.annotation.Nullable;
+import jakarta.persistence.ExcludedFromVersioning;
 
 import static org.hibernate.boot.mapping.internal.binders.GenericComponentHelper.handleGenericComponentProperty;
 import static org.hibernate.boot.model.internal.TimeZoneStorageHelper.useColumnForTimeZoneStorage;
@@ -243,6 +246,11 @@ public class AttributeBinder {
 		applyNaturalId( binding );
 		applyCollation( binding );
 		StateManagementBindingPhase.registerProperty( attributeBinding.member(), binding, bindingState );
+		// The version property and temporal strategy are both known once state-management
+		// property bindings run; registered after the exclusions so `@Temporal.Excluded` is applied.
+		bindingState.addStateManagementPropertyBinding(
+				() -> validateTemporalVersionExclusion( attributeBinding.member(), binding, ownerBinding )
+		);
 		applyLazyGroup( binding );
 		if ( appliedMapping != null ) {
 			bindingState.getBootBindingModel().addAppliedAttributeMapping( appliedMapping );
@@ -251,6 +259,33 @@ public class AttributeBinder {
 
 	public Property getBinding() {
 		return binding;
+	}
+
+	private static void validateTemporalVersionExclusion(
+			MemberDetails member,
+			Property property,
+			PersistentClass entity) {
+		if ( !property.isTemporalExcluded() ) {
+			final String exclusion = versionExclusion( member );
+			if ( exclusion != null && entity != null && entity.isVersioned()
+					&& entity.getRootClass().getStateManagementType() == HistoryStateManagement.class ) {
+				throw new AnnotationException( "Property '" + entity.getEntityName() + "." + property.getName()
+						+ "' is annotated '" + exclusion + "' and must also be annotated '@Temporal.Excluded'"
+						+ " for a versioned entity using HISTORY_TABLE" );
+			}
+		}
+	}
+
+	/// The annotation which excludes the property from optimistic locking,
+	/// or `null` if it is not excluded.
+	private static String versionExclusion(MemberDetails member) {
+		final var optimisticLock = member.getDirectAnnotationUsage( OptimisticLock.class );
+		if ( optimisticLock != null ) {
+			return optimisticLock.excluded() ? "@OptimisticLock(excluded=true)" : null;
+		}
+		else {
+			return member.hasDirectAnnotationUsage( ExcludedFromVersioning.class ) ? "@ExcludedFromVersioning" : null;
+		}
 	}
 
 	private static MappingRole determineMappingRole(

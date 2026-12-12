@@ -16,7 +16,8 @@ import static java.lang.annotation.RetentionPolicy.RUNTIME;
  * functions implementing AES-256 with:
  * <ul>
  * <li>on MySQL, MariaDB, Oracle, or SQL Server, a random IV, and
- *     an HMAC-SHA256 tag authenticating the key version and ciphertext, or
+ *     an HMAC-SHA256 tag authenticating the format version, key version,
+ *     and ciphertext, or
  * <li>on PostgreSQL, OpenPGP symmetric encryption ({@code pgcrypto}).
  * </ul>
  * <p>
@@ -68,7 +69,7 @@ import static java.lang.annotation.RetentionPolicy.RUNTIME;
  * <li>On Oracle, ciphertext is stored as {@code RAW(2000)}, or
  *     {@code RAW(32767)} when {@code MAX_STRING_SIZE=EXTENDED},
  *     allowing a maximum UTF-8 plaintext length of 1935 or 32703
- *     bytes respectively, after accounting for the key version,
+ *     bytes respectively, after accounting for both version bytes,
  *     random prefix, MAC, and padding.
  * <li>On SQL Server, ciphertext is stored as {@code varbinary(8000)},
  *     allowing a maximum plaintext length of 7911 bytes, where a

@@ -14,7 +14,6 @@ import org.hibernate.annotations.NotFoundAction;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.Jira;
-import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.RequiresDialectFeature;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
@@ -42,7 +41,6 @@ import static org.assertj.core.api.Assertions.tuple;
 		DerivedMapKeyJoinTest.CompositeStock.class
 })
 @SessionFactory(useCollectingStatementInspector = true)
-@JiraKey("HHH-21381")
 class DerivedMapKeyJoinTest {
 	@BeforeEach
 	void setUp(SessionFactoryScope scope) {
@@ -101,6 +99,7 @@ class DerivedMapKeyJoinTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21381")
 	void elementIdProjectionDoesNotInitializeRequiredMapKeyJoin(SessionFactoryScope scope) {
 		var inspector = scope.getCollectingStatementInspector();
 		inspector.clear();
@@ -167,6 +166,7 @@ class DerivedMapKeyJoinTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21381")
 	void innerJoinToRequiredMapKeyExcludesMissingTarget(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			// @NotFound allows a non-null foreign key to reference a missing product.
@@ -259,6 +259,7 @@ class DerivedMapKeyJoinTest {
 			"right, manyToManyItems",
 			"right, oneToManyItems"
 	})
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21381")
 	void innerJoinToDerivedMapKeyExcludesNullKeysAfterOuterMapJoin(
 			String outerJoinType,
 			String collectionAttribute,
@@ -276,6 +277,7 @@ class DerivedMapKeyJoinTest {
 
 	@ParameterizedTest
 	@ValueSource(strings = { "manyToManyItems", "oneToManyItems" })
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21381")
 	void leftJoinToDerivedMapKeyPreservesNullKeysAndEmptyOwners(
 			String collectionAttribute,
 			SessionFactoryScope scope
@@ -296,6 +298,7 @@ class DerivedMapKeyJoinTest {
 
 	@ParameterizedTest
 	@ValueSource(strings = { "manyToManyItems", "oneToManyItems" })
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21381")
 	void innerJoinToDerivedMapKeyExcludesUnmatchedOwnersAfterInterveningRightJoin(
 			String collectionAttribute,
 			SessionFactoryScope scope
@@ -324,6 +327,7 @@ class DerivedMapKeyJoinTest {
 
 	@ParameterizedTest
 	@ValueSource(strings = { "manyToManyItems", "oneToManyItems" })
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21381")
 	void innerJoinToDerivedMapKeyFiltersRowsWithoutSelectingTheKey(
 			String collectionAttribute,
 			SessionFactoryScope scope
@@ -340,6 +344,7 @@ class DerivedMapKeyJoinTest {
 
 	@ParameterizedTest
 	@ValueSource(strings = { "manyToManyItems", "oneToManyItems" })
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21381")
 	void innerJoinToDerivedMapKeyFiltersRowsAfterNestedCollectionJoin(
 			String collectionAttribute,
 			SessionFactoryScope scope
@@ -356,6 +361,7 @@ class DerivedMapKeyJoinTest {
 
 	@ParameterizedTest
 	@ValueSource(strings = { "manyToManyItems", "oneToManyItems" })
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21381")
 	void rightJoinAfterInnerJoinToDerivedMapKeyStillPreservesUnmatchedOwners(
 			String collectionAttribute,
 			SessionFactoryScope scope
@@ -376,6 +382,7 @@ class DerivedMapKeyJoinTest {
 
 	@ParameterizedTest
 	@ValueSource(strings = { "manyToManyItems", "oneToManyItems" })
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21381")
 	void rightAttributeJoinAfterInnerJoinToDerivedMapKeyStillPreservesUnmatchedProducts(
 			String collectionAttribute,
 			SessionFactoryScope scope

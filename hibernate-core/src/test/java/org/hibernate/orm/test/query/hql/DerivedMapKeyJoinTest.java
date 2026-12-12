@@ -2,6 +2,7 @@ package org.hibernate.orm.test.query.hql;
 
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
+import jakarta.persistence.IdClass;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.JoinTable;
 import jakarta.persistence.ManyToMany;
@@ -10,8 +11,11 @@ import jakarta.persistence.MapKey;
 import jakarta.persistence.OneToMany;
 import org.hibernate.annotations.NotFound;
 import org.hibernate.annotations.NotFoundAction;
+import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.JiraKey;
+import org.hibernate.testing.orm.junit.RequiresDialectFeature;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.junit.jupiter.api.AfterEach;
@@ -21,6 +25,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.io.Serializable;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -33,7 +38,8 @@ import static org.assertj.core.api.Assertions.tuple;
 		DerivedMapKeyJoinTest.Product.class,
 		DerivedMapKeyJoinTest.RequiredWarehouse.class,
 		DerivedMapKeyJoinTest.RequiredStock.class,
-		DerivedMapKeyJoinTest.NotFoundStock.class
+		DerivedMapKeyJoinTest.NotFoundStock.class,
+		DerivedMapKeyJoinTest.CompositeStock.class
 })
 @SessionFactory(useCollectingStatementInspector = true)
 @JiraKey("HHH-21381")
@@ -55,7 +61,12 @@ class DerivedMapKeyJoinTest {
 			warehouse.oneToManyItems.put( product, stock );
 			warehouse.manyToManyItems.put( null, itemWithNullKey );
 			warehouse.oneToManyItems.put( null, itemWithNullKey );
+			var compositeStock = new CompositeStock();
+			compositeStock.product = product;
+			compositeStock.alternateProduct = product;
+			warehouse.compositeItems.put( product, compositeStock );
 			session.persist( product );
+			session.persist( compositeStock );
 			session.persist( stock );
 			session.persist( itemWithNullKey );
 			session.persist( warehouse );
@@ -71,6 +82,7 @@ class DerivedMapKeyJoinTest {
 			requiredStock.warehouse = requiredWarehouse;
 			requiredStock.product = product;
 			requiredWarehouse.items.put( product, requiredStock );
+			requiredWarehouse.joinTableItems.put( product, requiredStock );
 			session.persist( requiredWarehouse );
 			session.persist( requiredStock );
 
@@ -103,6 +115,58 @@ class DerivedMapKeyJoinTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21381")
+	void repeatedMapKeyJoinReusesProductJoin(SessionFactoryScope scope) {
+		var inspector = scope.getCollectingStatementInspector();
+		inspector.clear();
+		scope.inTransaction( session -> {
+			assertThat( session.createQuery(
+					"select s.id, p.name, q.name from RequiredWarehouse w"
+					+ " join w.joinTableItems s join s.product p join s.product q",
+					Object[].class
+			).getResultList() )
+					.extracting( row -> row[0], row -> row[1], row -> row[2] )
+					.containsExactly( tuple( 7, "Keyboard", "Keyboard" ) );
+			inspector.assertExecutedCount( 1 );
+			// Collection table, stock table, and a single product table join.
+			inspector.assertNumberOfJoins( 0, 3 );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21381")
+	void leftJoinWithMapKeyPredicatePreservesEmptyOwners(SessionFactoryScope scope) {
+		scope.inTransaction( session ->
+				assertThat( session.createQuery(
+						"select w.id, s.id from Warehouse w"
+						+ " left join w.manyToManyItems s on s.product.id = 1",
+						Object[].class
+				).getResultList() )
+						.extracting( row -> row[0], row -> row[1] )
+						.containsExactlyInAnyOrder( tuple( 4, 3 ), tuple( 5, null ) ) );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21381")
+	void mapKeyJoinWithCompositeIdPredicateAvoidsElementJoin(SessionFactoryScope scope) {
+		var inspector = scope.getCollectingStatementInspector();
+		inspector.clear();
+		scope.inTransaction( session -> {
+			assertThat( session.createQuery(
+					"select w.id, p.name from Warehouse w"
+					+ " left join w.compositeItems s on s.alternateProduct.id = 1"
+					+ " join s.product p",
+					Object[].class
+			).getResultList() )
+					.extracting( row -> row[0], row -> row[1] )
+					.containsExactly( tuple( 4, "Keyboard" ) );
+			inspector.assertExecutedCount( 1 );
+			// The collection table supplies both identifier associations without joining CompositeStock.
+			inspector.assertNumberOfJoins( 0, 2 );
+		} );
+	}
+
+	@Test
 	void innerJoinToRequiredMapKeyExcludesMissingTarget(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			// @NotFound allows a non-null foreign key to reference a missing product.
@@ -117,6 +181,72 @@ class DerivedMapKeyJoinTest {
 			).getResultList() ).containsExactly( 8 );
 			assertThat( session.createQuery(
 					"select s.id from RequiredWarehouse w join w.notFoundItems s join s.product p",
+					Integer.class
+			).getResultList() ).isEmpty();
+		} );
+	}
+
+	@ParameterizedTest
+	@CsvSource({
+			"manyToManyItems, 4",
+			"oneToManyItems, 3"
+	})
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21381")
+	void mapKeyJoinIsReusedWhenAnotherRootHasARightJoin(
+			String collectionAttribute,
+			int expectedJoins,
+			SessionFactoryScope scope
+	) {
+		var inspector = scope.getCollectingStatementInspector();
+		inspector.clear();
+		scope.inTransaction( session -> {
+			assertThat( session.createQuery(
+					"select s.id, p.name, key(s).name"
+					+ " from Product unused right join Product preserved on unused.id = preserved.id,"
+					+ " Warehouse w left join w." + collectionAttribute + " s join s.product p",
+					Object[].class
+			).getResultList() )
+					.extracting( row -> row[0], row -> row[1], row -> row[2] )
+					.containsExactly( tuple( 3, "Keyboard", "Keyboard" ) );
+			inspector.assertExecutedCount( 1 );
+			inspector.assertNumberOfJoins( 0, expectedJoins );
+		} );
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "manyToManyItems", "oneToManyItems" })
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsFullJoin.class)
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21381")
+	void innerMapKeyJoinFiltersUnmatchedRowsAfterFullJoin(
+			String collectionAttribute,
+			SessionFactoryScope scope
+	) {
+		scope.inTransaction( session ->
+				assertThat( session.createQuery(
+						"select w.id, s.id, p.id, q.id from Warehouse w left join w." + collectionAttribute
+						+ " s full join s.alternateProduct q join s.product p",
+						Object[].class
+				).getResultList() )
+						.extracting( row -> row[0], row -> row[1], row -> row[2], row -> row[3] )
+						.containsExactly( tuple( 4, 3, 1, null ) ) );
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "manyToManyItems", "oneToManyItems" })
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21381")
+	void innerMapKeyJoinFiltersUnmatchedRowsAfterNestedRightJoin(
+			String collectionAttribute,
+			SessionFactoryScope scope
+	) {
+		scope.inTransaction( session -> {
+			assertThat( session.createQuery(
+					"select q.id from Warehouse w left join w." + collectionAttribute
+					+ " s on s.id <> 99 right join s.alternateProduct q",
+					Integer.class
+			).getResultList() ).containsExactly( 1 );
+			assertThat( session.createQuery(
+					"select q.id from Warehouse w left join w." + collectionAttribute
+					+ " s on s.id <> 99 right join s.alternateProduct q join s.product p",
 					Integer.class
 			).getResultList() ).isEmpty();
 		} );
@@ -275,6 +405,25 @@ class DerivedMapKeyJoinTest {
 		@JoinColumn(name = "derived_warehouse_id")
 		@MapKey(name = "product")
 		Map<Product, StockItem> oneToManyItems = new HashMap<>();
+
+		@ManyToMany
+		@MapKey(name = "product")
+		Map<Product, CompositeStock> compositeItems = new HashMap<>();
+	}
+
+	@Entity(name = "CompositeStock")
+	@IdClass(CompositeStockId.class)
+	static class CompositeStock {
+		@Id
+		@ManyToOne(optional = false)
+		Product product;
+
+		@Id
+		@ManyToOne(optional = false)
+		Product alternateProduct;
+	}
+
+	record CompositeStockId(Integer product, Integer alternateProduct) implements Serializable {
 	}
 
 	@Entity(name = "StockItem")
@@ -305,6 +454,10 @@ class DerivedMapKeyJoinTest {
 		@OneToMany(mappedBy = "warehouse")
 		@MapKey(name = "product")
 		Map<Product, RequiredStock> items = new HashMap<>();
+
+		@ManyToMany
+		@MapKey(name = "product")
+		Map<Product, RequiredStock> joinTableItems = new HashMap<>();
 
 		@OneToMany(mappedBy = "warehouse")
 		@MapKey(name = "product")

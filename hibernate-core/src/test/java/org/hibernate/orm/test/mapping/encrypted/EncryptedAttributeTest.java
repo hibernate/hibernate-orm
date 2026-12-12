@@ -19,6 +19,7 @@ import org.hibernate.annotations.Encrypted;
 import org.hibernate.annotations.OptimisticLocking;
 import org.hibernate.cfg.AvailableSettings;
 import org.hibernate.dialect.CockroachDialect;
+import org.hibernate.dialect.H2Dialect;
 import org.hibernate.dialect.MariaDBDialect;
 import org.hibernate.dialect.MySQLDialect;
 import org.hibernate.dialect.PostgreSQLDialect;
@@ -47,6 +48,7 @@ import static org.hibernate.annotations.OptimisticLockType.DIRTY;
 @Jira("https://hibernate.atlassian.net/browse/HHH-21358")
 @RequiresDialectFeature(feature = DialectFeatureChecks.SupportsEncryption.class)
 @RequiresDialect(CockroachDialect.class)
+@RequiresDialect(H2Dialect.class)
 @RequiresDialect(OracleDialect.class)
 @RequiresDialect(PostgreSQLDialect.class)
 @RequiresDialect(value = MySQLDialect.class, matchSubTypes = false)
@@ -244,13 +246,14 @@ public class EncryptedAttributeTest {
 				"insert into Secret (id,text,data) select id+10,:text,:data from Secret"
 		).setParameter( "text", text ).setParameter( "data", data ).executeUpdate() ).isEqualTo( 2 ) );
 		scope.inTransaction( session -> {
-			final var rows = session.createNativeQuery(
-					"select secret_text, secret_data from encrypted_secret where id > 10",
-					Object[].class
-			).getResultList();
-			assertThat( rows ).hasSize( 2 );
-			assertThat( (byte[]) rows.get( 0 )[0] ).isNotEqualTo( rows.get( 1 )[0] );
-			assertThat( (byte[]) rows.get( 0 )[1] ).isNotEqualTo( rows.get( 1 )[1] );
+			for ( var column : List.of( "secret_text", "secret_data" ) ) {
+				final var ciphertexts = session.createNativeQuery(
+						"select " + column + " from encrypted_secret where id > 10",
+						byte[].class
+				).getResultList();
+				assertThat( ciphertexts ).hasSize( 2 );
+				assertThat( ciphertexts.get( 0 ) ).isNotEqualTo( ciphertexts.get( 1 ) );
+			}
 			assertThat( session.createQuery( "from Secret where id > 10", Secret.class ).getResultList() )
 					.hasSize( 2 ).allSatisfy( secret -> {
 						assertThat( secret.text ).isEqualTo( text );

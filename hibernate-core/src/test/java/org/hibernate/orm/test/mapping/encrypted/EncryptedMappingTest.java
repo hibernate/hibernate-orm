@@ -154,12 +154,25 @@ class EncryptedMappingTest {
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
 	void unsupportedDialect() {
-		for ( var dialect : new Class<?>[] { H2Dialect.class, SpannerPostgreSQLDialect.class } ) {
-			try ( var registry = builder().applySetting( AvailableSettings.DIALECT, dialect.getName() ).build() ) {
-				assertThatThrownBy( () -> new MetadataSources( registry )
-						.addAnnotatedClass( EncryptedAttributeTest.Secret.class ).buildMetadata() )
-						.isInstanceOf( MappingException.class ).hasStackTraceContaining( "is not supported" );
-			}
+		try ( var registry = builder()
+				.applySetting( AvailableSettings.DIALECT, SpannerPostgreSQLDialect.class.getName() ).build() ) {
+			assertThatThrownBy( () -> new MetadataSources( registry )
+					.addAnnotatedClass( EncryptedAttributeTest.Secret.class ).buildMetadata() )
+					.isInstanceOf( MappingException.class ).hasStackTraceContaining( "is not supported" );
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void h2AliasesOnlyForEncryptedAttributes() {
+		try ( var registry = builder().applySetting( AvailableSettings.DIALECT, H2Dialect.class.getName() ).build() ) {
+			final var plain = new MetadataSources( registry ).addAnnotatedClass( Unencrypted.class ).buildMetadata();
+			assertThat( plain.getDatabase().getAuxiliaryDatabaseObjects() ).isEmpty();
+			final var encrypted = new MetadataSources( registry )
+					.addAnnotatedClass( EncryptedAttributeTest.Secret.class ).buildMetadata();
+			assertThat( encrypted.getDatabase().getAuxiliaryDatabaseObjects() )
+					.extracting( object -> object.getExportIdentifier() )
+					.containsExactlyInAnyOrder( "hibernate_encrypt", "hibernate_decrypt", "hibernate_hmac" );
 		}
 	}
 

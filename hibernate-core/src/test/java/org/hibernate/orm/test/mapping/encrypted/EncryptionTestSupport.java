@@ -71,7 +71,7 @@ final class EncryptionTestSupport {
 	}
 
 	/// Independently decrypts the authenticated CBC format of CockroachDB,
-	/// MySQL, MariaDB, and Oracle with the JDK, verifies both versions and the MAC,
+	/// H2, MySQL, MariaDB, and Oracle with the JDK, verifies both versions and the MAC,
 	/// and returns the value.
 	static byte[] decryptAuthenticated(String context, byte[] stored) throws Exception {
 		verifyMac( context, stored );

@@ -45,9 +45,7 @@ public final class EncryptionTransformer implements ColumnValueTransformer {
 		this.encrypt = new PatternRenderer( support.encryptPattern( binary, KEY_VERSION ) );
 		final var bulkPattern = support.bulkEncryptPattern( binary, KEY_VERSION );
 		this.bulkEncrypt = bulkPattern == null ? null : new PatternRenderer( bulkPattern );
-		this.decrypt = new PatternRenderer( "case when ?1 is null then null when "
-				+ support.headerMatchesPattern( KEY_VERSION ) + " then " + support.decryptPattern( binary )
-				+ " else " + support.failurePattern( binary ) + " end" );
+		this.decrypt = new PatternRenderer( support.decryptPattern( binary, KEY_VERSION ) );
 		final var registry = types.getBasicTypeRegistry();
 		final JdbcMapping textType = registry.resolve( StandardBasicTypes.STRING );
 		final JdbcMapping binaryType = registry.resolve( StandardBasicTypes.BINARY );

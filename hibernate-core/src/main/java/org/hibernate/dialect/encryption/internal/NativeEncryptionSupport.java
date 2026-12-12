@@ -339,6 +339,19 @@ public enum NativeEncryptionSupport implements EncryptionSupport {
 		}
 	};
 
+	@Override
+	public String decryptPattern(boolean binary, int keyVersion) {
+		return "case when ?1 is null then null when " + headerMatchesPattern( keyVersion )
+				+ " then " + decryptPattern( binary ) + " else " + failurePattern( binary ) + " end";
+	}
+
+	abstract String decryptPattern(boolean binary);
+
+	abstract String headerMatchesPattern(int keyVersion);
+
+	/// The expression must depend on the column to avoid premature evaluation.
+	abstract String failurePattern(boolean binary);
+
 	// ENCRYPT_AES256 (8) + CHAIN_CBC (256) + PAD_PKCS5 (4096)
 	private static final String ORACLE_CIPHER = "4360";
 	private static final String ORACLE_IV = "hextoraw('00000000000000000000000000000000')";

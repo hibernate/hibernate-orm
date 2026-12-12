@@ -718,15 +718,18 @@ We do not, therefore, require the use of `CacheMode.IGNORE`, but we strongly enc
 [[encrypted]]
 === Encrypted columns
 
-The link:{doc-javadoc-url}org/hibernate/annotations/Encrypted.html[`@Encrypted`] annotation specifies that a field should be persisted as ciphertext and encrypted by the database-native AES-256 algorithm.
+The link:{doc-javadoc-url}org/hibernate/annotations/Encrypted.html[`@Encrypted`] annotation specifies that a field should be persisted as ciphertext and encrypted using AES-256 by the database.
 
 [source,java]
 @Encrypted
 @Column(name = "secret_text")
 String secret;
 
-- On CockroachDB, MySQL 8.0.14 or newer, MariaDB, Oracle, or SQL Server, the encrypted form uses a random IV and an HMAC-SHA256 tag authenticating the format version, key version, and ciphertext.
+- On CockroachDB, H2, MySQL 8.0.14 or newer, MariaDB, Oracle, or SQL Server, the encrypted form uses a random IV and an HMAC-SHA256 tag authenticating the format version, key version, and ciphertext.
 - On PostgreSQL, OpenPGP symmetric encryption is used, so `pgcrypto` must be installed.
+
+On embedded H2, Hibernate schema generation registers Java aliases for encryption, decryption, and blind indexing only when the mapping contains an `@Encrypted` attribute.
+Creating these aliases requires H2 administrator privileges.
 
 We must supply a randomly generated 256-bit master key in one of three ways.
 

@@ -9,6 +9,7 @@ import org.hibernate.boot.MetadataSources;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.hibernate.cfg.AvailableSettings;
 import org.hibernate.dialect.CockroachDialect;
+import org.hibernate.dialect.H2Dialect;
 import org.hibernate.dialect.MariaDBDialect;
 import org.hibernate.dialect.MySQLDialect;
 import org.hibernate.dialect.OracleDialect;
@@ -97,6 +98,7 @@ class EncryptedKeyProviderTest {
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
 	@RequiresDialect(CockroachDialect.class)
+	@RequiresDialect(H2Dialect.class)
 	@RequiresDialect(OracleDialect.class)
 	@RequiresDialect(value = MySQLDialect.class, matchSubTypes = false)
 	@RequiresDialect(value = MariaDBDialect.class, majorVersion = 11, minorVersion = 2)

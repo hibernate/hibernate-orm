@@ -1994,7 +1994,7 @@ include::{domain-basic-types-extrasdir}/basic/mapping-column-formula-persistence
 ==== Encrypted columns
 
 Annotate a basic `String` or `byte[]` attribute with `@Encrypted` to store its value as binary ciphertext.
-Hibernate calls database native encryption functions when writing the column and decryption functions when reading it.
+Hibernate calls SQL encryption functions when writing the column and decryption functions when reading it.
 HQL and Criteria expressions, including predicates, operate on the decrypted value.
 
 [source,java]
@@ -2081,11 +2081,25 @@ Here, `secret` holds the encrypted ciphertext, and `secret_indexed` holds an ind
 |Database |Requirements and behavior
 |PostgreSQL |Install the `pgcrypto` extension in a schema on the connection's search path. Uses `pgp_sym_encrypt` and `pgp_sym_decrypt` with AES-256.
 |CockroachDB |Uses the built-in functions `encrypt`, `decrypt`, `gen_random_bytes`, and `hmac`. On CCL distributions, `encrypt` and `decrypt` require an Enterprise license.
+|Embedded H2 |Uses the JDK's cryptographic functions via three Java aliases. Hibernate creates the aliases during schema generation only if an attribute is annotated `@Encrypted`.
 |MySQL 8.0.14 or newer |Uses built-in AES functions with a `LATERAL` derived table to encrypt each row separately. Every connection must use `block_encryption_mode='aes-256-cbc'`.
 |MariaDB 11.2 or newer |Uses `JSON_TABLE` and built-in AES functions with an explicit `aes-256-cbc` argument.
 |Oracle |Uses the RAW functions of `DBMS_CRYPTO` with AES-256-CBC and PKCS padding. Requires `EXECUTE` permission on `SYS.DBMS_CRYPTO`; no custom database objects are needed.
 |SQL Server 2017 or newer |Uses `EncryptByPassPhrase` and `DecryptByPassPhrase`. A random 16-byte prefix ensures separate encryption for each row in bulk statements. Ciphertext is limited to 8000 bytes, including the two header bytes, this prefix, the MAC, and encryption overhead.
 |===
+
+Creating H2 aliases requires administrator privileges.
+If you manage the schema yourself, include the following statements in the migration for each H2 schema that uses encrypted attributes.
+
+[source,sql]
+----
+create alias if not exists hibernate_encrypt for 'org.hibernate.dialect.encryption.internal.H2EncryptionSupport.encrypt';
+create alias if not exists hibernate_decrypt for 'org.hibernate.dialect.encryption.internal.H2EncryptionSupport.decrypt';
+create alias if not exists hibernate_hmac for 'org.hibernate.dialect.encryption.internal.H2EncryptionSupport.hmac';
+----
+
+The H2 engine must be able to load `hibernate-core`.
+With embedded H2, it normally shares the application's class loader.
 
 Encryption is randomized.
 Every stored value begins with a two-byte header.
@@ -2093,12 +2107,13 @@ The first byte identifies the ciphertext format, and the second identifies the k
 Hibernate currently writes `01 01` in hexadecimal and rejects unknown format or key versions.
 On PostgreSQL, the remaining bytes are an OpenPGP message.
 
-On CockroachDB, MySQL, MariaDB, Oracle, and SQL Server, the header is followed by the ciphertext and a 32-byte authentication tag.
+On CockroachDB, H2, MySQL, MariaDB, Oracle, and SQL Server, the header is followed by the ciphertext and a 32-byte authentication tag.
 The tag is the HMAC-SHA256 of both header bytes followed by the ciphertext.
-Hibernate's SQL checks the tag before passing the ciphertext to the decryption function.
+The database verifies the tag before decrypting the ciphertext.
 
 On CockroachDB, MySQL, MariaDB, and Oracle, the ciphertext is the AES-256-CBC encryption, with a zero IV and PKCS#7 padding, of a fresh random 16-byte block followed by the value.
 The first ciphertext block acts as an unpredictable IV for the remaining ciphertext and decryption discards the random prefix.
+H2 produces the same format by generating the IV directly and prepending it to the AES-256-CBC ciphertext.
 On SQL Server, `EncryptByPassPhrase` encrypts the random block followed by the value.
 Strings are encoded as UTF-8, except on SQL Server where they are encoded as UTF-16LE.
 
@@ -2140,7 +2155,7 @@ The following table gives the inputs for the context `customer.email`.
 |Blind index |`org.hibernate.encryption.index:customer.email`
 |===
 
-CockroachDB, MySQL, MariaDB, and Oracle receive the 32 bytes of the derived encryption key directly.
+CockroachDB, H2, MySQL, MariaDB, and Oracle receive the 32 bytes of the derived encryption key directly.
 PostgreSQL and SQL Server receive the Base64 encoding of these bytes as a passphrase.
 
 [[mapping-column-encrypted-tenants]]

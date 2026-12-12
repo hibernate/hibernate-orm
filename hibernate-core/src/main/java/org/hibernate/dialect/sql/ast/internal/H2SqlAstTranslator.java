@@ -15,6 +15,7 @@ import org.hibernate.dialect.sql.ast.spi.StandardReturningRenderingSupport;
 import org.hibernate.dialect.sql.ast.spi.StandardInsertConflictRenderingSupport;
 import org.hibernate.dialect.sql.ast.spi.StandardQueryMutationRenderingSupport;
 import org.hibernate.dialect.sql.ast.spi.UpdateRenderingPlan;
+import org.hibernate.metamodel.model.domain.ReturnableType;
 import org.hibernate.query.sqm.ComparisonOperator;
 import org.hibernate.sql.ast.spi.translation.Clause;
 import org.hibernate.sql.ast.spi.translation.SqlAstNodeRenderingMode;
@@ -24,14 +25,17 @@ import org.hibernate.sql.ast.spi.query.select.SqlSelection;
 import org.hibernate.sql.ast.spi.Statement;
 import org.hibernate.dialect.sql.ast.spi.SqlAstTranslationRequest;
 import org.hibernate.sql.ast.spi.query.cte.CteTableGroup;
+import org.hibernate.sql.ast.spi.query.expression.CastTarget;
 import org.hibernate.sql.ast.spi.query.expression.Expression;
 import org.hibernate.sql.ast.spi.query.expression.Literal;
 import org.hibernate.sql.ast.spi.query.expression.SqlTuple;
 import org.hibernate.sql.ast.spi.query.expression.Summarization;
 import org.hibernate.sql.ast.spi.query.from.NamedTableReference;
 import org.hibernate.sql.ast.spi.query.from.TableGroup;
+import org.hibernate.sql.ast.spi.query.insert.InsertSelectStatement;
 import org.hibernate.sql.ast.spi.query.predicate.LikePredicate;
 import org.hibernate.sql.ast.spi.query.select.SelectClause;
+import org.hibernate.sql.ast.spi.query.select.SelectStatement;
 import org.hibernate.sql.ast.spi.query.select.SortSpecification;
 import org.hibernate.sql.ast.spi.query.select.QuerySpec;
 import org.hibernate.sql.exec.spi.JdbcOperation;
@@ -139,6 +143,21 @@ public class H2SqlAstTranslator<T extends JdbcOperation> extends SqlAstTranslato
 	@Override
 	protected String getArrayContainsFunction() {
 		return "array_contains";
+	}
+
+	@Override
+	protected void renderSelectExpression(Expression expression) {
+		if ( isParameter( expression ) && getStatement() instanceof InsertSelectStatement
+				&& getCurrentStatement() instanceof SelectStatement
+				&& getParameterRenderingMode() == SqlAstNodeRenderingMode.DEFAULT ) {
+			// H2 cannot infer the type of a parameter projected by a derived table
+			// in an insert-select. A column length would truncate the plaintext.
+			final var type = expression.getExpressionType().getSingleJdbcMapping();
+			castFunction().render( this, List.of( expression, new CastTarget( type ) ), (ReturnableType<?>) type, this );
+		}
+		else {
+			super.renderSelectExpression( expression );
+		}
 	}
 
 	@Override

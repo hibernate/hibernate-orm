@@ -12,6 +12,7 @@ import org.hibernate.annotations.Temporal;
 import org.hibernate.cfg.AvailableSettings;
 import org.hibernate.cfg.StateManagementSettings;
 import org.hibernate.dialect.CockroachDialect;
+import org.hibernate.dialect.H2Dialect;
 import org.hibernate.dialect.MariaDBDialect;
 import org.hibernate.dialect.MySQLDialect;
 import org.hibernate.dialect.OracleDialect;
@@ -40,6 +41,7 @@ import static org.hibernate.testing.orm.junit.DialectContext.awaitTimestampTick;
 /// to an excluded attribute, and reading at an instant decrypts it.
 @RequiresDialectFeature(feature = DialectFeatureChecks.SupportsEncryption.class)
 @RequiresDialect(CockroachDialect.class)
+@RequiresDialect(H2Dialect.class)
 @RequiresDialect(OracleDialect.class)
 @RequiresDialect(PostgreSQLDialect.class)
 @RequiresDialect(value = MySQLDialect.class, matchSubTypes = false)

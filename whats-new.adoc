@@ -108,7 +108,12 @@ Hibernate encrypts the value when the attribute is written, including by HQL `up
 String nationalId;
 ----
 
-The key is a Base64-encoded random 32-byte key specified using `hibernate.encryption.key`, or is supplied by a custom `EncryptionKeyProvider`, and is always passed to the database as a JDBC parameter.
+The application supplies a random 32-byte master key via a custom `EncryptionKeyProvider` or as a Base64-encoded value of `hibernate.encryption.key`.
+Hibernate derives separate keys for encryption, authentication, and blind indexes for each _encryption context_.
+Only derived key material is passed to the database via JDBC parameters.
+
+The context defaults to `table.column`.
+When renaming a table or column, specify the original context explicitly, for example `@Encrypted(context = "customer.email")`, to preserve existing ciphertext and blind indexes.
 
 An attribute annotated `@Encrypted(indexColumn = "...")` also has a blind index, an HMAC of its value, which equality predicates, natural ids, and unique constraints use instead of decrypting every row.
 

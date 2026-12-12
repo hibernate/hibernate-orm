@@ -113,7 +113,7 @@ public class EncryptedAttributeTest {
 		} );
 		scope.inTransaction( session -> assertThat( session.find( Secret.class, 1 ).text ).isEqualTo( "changed" ) );
 		assertThat( bindLog.wasTriggered() ).isTrue();
-		final var encryptionKey = EncryptionTestSupport.encryptionKey();
+		final var encryptionKey = EncryptionTestSupport.encryptionKey( "encrypted_secret.secret_text" );
 		final var base64Key = Base64.getEncoder().encodeToString( encryptionKey );
 		assertThat( bindLog.getTriggeredMessages() ).allSatisfy( message -> assertThat( message )
 				.doesNotContain(
@@ -327,7 +327,7 @@ public class EncryptedAttributeTest {
 		@Encrypted
 		@Column(name = "secret_text")
 		String text;
-		@Encrypted
+		@Encrypted(context = "Secret.données")
 		@Column(name = "secret_data")
 		byte[] data;
 

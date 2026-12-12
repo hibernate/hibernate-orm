@@ -74,7 +74,7 @@ class EncryptedKeyProviderTest {
 		scope.inTransaction( session -> session.persist( new EncryptedAttributeTest.Secret( 1, TEXT, DATA ) ) );
 		final byte[] ciphertext = scope.fromSession( session -> session.createNativeQuery(
 				"select secret_text from encrypted_secret where id = 1", byte[].class ).getSingleResult() );
-		assertThat( EncryptionTestSupport.decryptAuthenticated( ciphertext ) ).isEqualTo( TEXT.getBytes( UTF_8 ) );
+		assertThat( EncryptionTestSupport.decryptAuthenticated( "encrypted_secret.secret_text", ciphertext ) ).isEqualTo( TEXT.getBytes( UTF_8 ) );
 	}
 
 	@Test
@@ -97,7 +97,8 @@ class EncryptedKeyProviderTest {
 	}
 
 	private static void assertDecryptedData(SessionFactoryScope scope, String expression) throws Exception {
-		final var passphrase = Base64.getEncoder().encodeToString( EncryptionTestSupport.encryptionKey() );
+		final var key = EncryptionTestSupport.encryptionKey( "Secret.données" );
+		final var passphrase = Base64.getEncoder().encodeToString( key );
 		scope.inTransaction( session -> session.persist( new EncryptedAttributeTest.Secret( 1, TEXT, DATA ) ) );
 		final var data = scope.fromSession( session -> session.createNativeQuery(
 				"select " + expression + " from encrypted_secret where id = 1",

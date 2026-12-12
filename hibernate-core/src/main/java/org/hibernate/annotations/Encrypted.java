@@ -36,10 +36,9 @@ import static java.lang.annotation.RetentionPolicy.RUNTIME;
  * external secret manager, and should never be kept in Java code
  * nor in {@code peristence.xml}.
  * <p>
- * Hibernate derives separate keys for encryption and authentication
- * by applying HMAC-SHA256 with the master key to the ASCII strings
- * {@code org.hibernate.encryption.enc} and {@code org.hibernate.encryption.mac},
- * respectively. Hibernate passes only derived key material to the database.
+ * Hibernate derives separate keys for encryption, authentication, and
+ * blind indexing for each {@linkplain #context encryption context}.
+ * Hibernate passes only derived key material to the database.
  * <p>
  * The database column mapped by the persistent attribute contains
  * binary ciphertext, but the attribute itself holds decrypted
@@ -57,9 +56,8 @@ import static java.lang.annotation.RetentionPolicy.RUNTIME;
  * </ul>
  * <p>
  * Reading a modified ciphertext, or a ciphertext encrypted with a
- * different key, fails with an error. But ciphertext is not bound
- * to its row or column, so copying a ciphertext from one encrypted
- * column or row to another is not detected.
+ * different key or context, fails with an error. Copying ciphertext
+ * between rows or columns sharing a context is not detected.
  * <p>
  * Some databases limit the length of an encrypted column.
  * <ul>
@@ -88,9 +86,25 @@ import static java.lang.annotation.RetentionPolicy.RUNTIME;
 @Retention(RUNTIME)
 public @interface Encrypted {
 	/**
+	 * A stable name used to derive keys for this attribute. By default,
+	 * the context is the physical table name and column name separated
+	 * by a period, for example, {@code customer.email}. Unquoted names
+	 * are lowercased. A period or backslash within a name is escaped
+	 * with a backslash. The catalog and schema are omitted.
+	 * <p>
+	 * An explicit context is used verbatim. When renaming a table or
+	 * column, specify the previous context to keep existing ciphertext
+	 * and blind indexes readable.
+	 * <p>
+	 * Attributes sharing a context and master key accept each other's
+	 * ciphertext and reveal equal values via their blind indexes.
+	 */
+	String context() default "";
+
+	/**
 	 * A column holding the <em>blind index</em> of the attribute, an
-	 * HMAC-SHA256 hash of the value with a key derived for the column
-	 * holding the ciphertext. The blind index is used in {@code =},
+	 * HMAC-SHA256 hash of the value with a key derived for the
+	 * {@link #context}. The blind index is used in {@code =},
 	 * {@code <>}, {@code in}, and {@code is distinct from} comparisons
 	 * without the need to decrypt the ciphertext.
 	 * <p>

@@ -44,7 +44,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @RequiresDialect(value = MariaDBDialect.class, majorVersion = 11, minorVersion = 2)
 @RequiresDialect(value = SQLServerDialect.class, majorVersion = 14)
 @ServiceRegistry(settings = @Setting(name = AvailableSettings.ENCRYPTION_KEY, value = EncryptedAttributeTest.KEY))
-@DomainModel(annotatedClasses = EncryptedBlindIndexTest.Account.class)
+@DomainModel(annotatedClasses = { EncryptedBlindIndexTest.Account.class, EncryptedBlindIndexTest.Customer.class })
 @SessionFactory(useCollectingStatementInspector = true)
 class EncryptedBlindIndexTest {
 	private static final byte[] TOKEN = { 0, 1, -1, 0, 42 };
@@ -56,7 +56,7 @@ class EncryptedBlindIndexTest {
 
 	@AfterEach
 	void clean(SessionFactoryScope scope) {
-		scope.inTransaction( session -> session.createMutationQuery( "delete from Account" ).executeUpdate() );
+		scope.dropData();
 	}
 
 	private static void persistAccounts(SessionFactoryScope scope) {
@@ -76,8 +76,40 @@ class EncryptedBlindIndexTest {
 		assertThat( stored( scope, "account_number_hmac", 1 ) )
 				.isEqualTo( blindIndex( scope, "account_number", "N1" ) );
 		assertThat( stored( scope, "token_lookup", 1 ) )
-				.isEqualTo( EncryptionTestSupport.blindIndex( "encrypted_account", "token", TOKEN ) );
+				.isEqualTo( EncryptionTestSupport.blindIndex( "encrypted_account.token", TOKEN ) );
 		assertThat( stored( scope, "token_lookup", 2 ) ).isNull();
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void preserveContextAcrossRename(SessionFactoryScope scope) {
+		persistAccounts( scope );
+		// Move the stored bytes unchanged to a new table with different column names.
+		scope.inTransaction( session -> session.createNativeMutationQuery(
+				"insert into encrypted_customer (id, address, address_hmac) "
+						+ "select id, email, email_hmac from encrypted_account"
+		).executeUpdate() );
+		scope.inSession( session -> {
+			final var customer = session.createSelectionQuery(
+					"from Customer where address = :address",
+					Customer.class
+			).setParameter( "address", "alice@example.org" ).getSingleResult();
+			assertThat( customer.id ).isEqualTo( 1 );
+			assertThat( customer.address ).isEqualTo( "alice@example.org" );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void rejectCiphertextFromAnotherColumn(SessionFactoryScope scope) {
+		persistAccounts( scope );
+		scope.inTransaction( session -> session.createNativeMutationQuery(
+				"update encrypted_account set note = email where id = 1"
+		).executeUpdate() );
+		assertThatThrownBy( () -> scope.inTransaction( session -> session.createSelectionQuery(
+				"select note from Account where id = 1",
+				String.class
+		).getSingleResult() ) ).isInstanceOf( PersistenceException.class );
 	}
 
 	@Test
@@ -163,7 +195,7 @@ class EncryptedBlindIndexTest {
 		assertThat( stored( scope, "email_hmac", 2 ) )
 				.isEqualTo( blindIndex( scope, "email", "robert@example.org" ) );
 		assertThat( stored( scope, "token_lookup", 2 ) )
-				.isEqualTo( EncryptionTestSupport.blindIndex( "encrypted_account", "token", TOKEN ) );
+				.isEqualTo( EncryptionTestSupport.blindIndex( "encrypted_account.token", TOKEN ) );
 
 		scope.inSession( session -> {
 			assertThat( ids( session.createSelectionQuery( "select id from Account where email = :email", Integer.class )
@@ -192,7 +224,7 @@ class EncryptedBlindIndexTest {
 		assertThat( stored( scope, "email_hmac", 4 ) )
 				.isEqualTo( blindIndex( scope, "email", "dave@example.org" ) );
 		assertThat( stored( scope, "token_lookup", 4 ) )
-				.isEqualTo( EncryptionTestSupport.blindIndex( "encrypted_account", "token", TOKEN ) );
+				.isEqualTo( EncryptionTestSupport.blindIndex( "encrypted_account.token", TOKEN ) );
 		assertThat( stored( scope, "email_hmac", 13 ) )
 				.isEqualTo( blindIndex( scope, "email", "carol@example.org.au" ) );
 		assertThat( stored( scope, "account_number_hmac", 13 ) )
@@ -224,13 +256,22 @@ class EncryptedBlindIndexTest {
 		final byte[] bytes = dialect instanceof SQLServerDialect
 				? value.getBytes( UTF_16LE )
 				: value.getBytes( UTF_8 );
-		return EncryptionTestSupport.blindIndex( "encrypted_account", column, bytes );
+		return EncryptionTestSupport.blindIndex( "encrypted_account." + column, bytes );
 	}
 
 	private static byte[] stored(SessionFactoryScope scope, String column, int id) {
 		return scope.fromSession( session -> session.createNativeQuery(
 				"select " + column + " from encrypted_account where id = " + id, byte[].class )
 				.getSingleResultOrNull() );
+	}
+
+	@Entity(name = "Customer")
+	@Table(name = "encrypted_customer")
+	static class Customer {
+		@Id
+		int id;
+		@Encrypted(context = "encrypted_account.email", indexColumn = "address_hmac")
+		String address;
 	}
 
 	@Entity(name = "Account")

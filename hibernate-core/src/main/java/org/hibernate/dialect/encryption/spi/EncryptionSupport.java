@@ -26,31 +26,22 @@ public interface EncryptionSupport {
 
 	/**
 	 * Material derived from the configured master key and bound to a parameter of a pattern.
+	 * Each key is the HMAC-SHA256 of the UTF-8 bytes of its label followed by the
+	 * {@linkplain org.hibernate.annotations.Encrypted#context encryption context},
+	 * keyed by the master key.
 	 */
 	enum KeyMaterial {
 		/** The derived encryption key {@link #KEY} as Base64 text. */
 		BASE64_KEY,
-		/**
-		 * The 32-byte encryption key derived by applying HMAC-SHA256 with the
-		 * master key to the ASCII bytes of {@code org.hibernate.encryption.enc}.
-		 */
+		/** The 32-byte encryption key with label {@code org.hibernate.encryption.enc:}. */
 		KEY,
-		/**
-		 * A 32-byte HMAC-SHA256 key: the HMAC-SHA256 of the ASCII bytes of
-		 * {@code org.hibernate.encryption.mac}, keyed by the master key.
-		 */
+		/** The 32-byte authentication key with label {@code org.hibernate.encryption.mac:}. */
 		MAC_KEY,
 		/** The {@link #MAC_KEY} padded to 64 bytes and XORed with {@code 0x36}, the inner pad of HMAC. */
 		MAC_INNER_KEY,
 		/** The {@link #MAC_KEY} padded to 64 bytes and XORed with {@code 0x5c}, the outer pad of HMAC. */
 		MAC_OUTER_KEY,
-		/**
-		 * A 32-byte HMAC-SHA256 key for the blind index of a column: the HMAC-SHA256
-		 * of the UTF-8 bytes of {@code org.hibernate.encryption.index:}<em>table</em>{@code :}<em>column</em>,
-		 * keyed by the master key, where <em>table</em> and <em>column</em> are the
-		 * unquoted names of the table and of the column holding the ciphertext, in
-		 * lowercase.
-		 */
+		/** The 32-byte blind index key with label {@code org.hibernate.encryption.index:}. */
 		INDEX_KEY,
 		/** The {@link #INDEX_KEY} padded to 64 bytes and XORed with {@code 0x36}, the inner pad of HMAC. */
 		INDEX_INNER_KEY,

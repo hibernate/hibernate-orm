@@ -2060,12 +2060,45 @@ The first ciphertext block acts as an unpredictable IV for the remaining ciphert
 On SQL Server, `EncryptByPassPhrase` encrypts the random block followed by the value.
 Strings are encoded as UTF-8, except on SQL Server where they are encoded as UTF-16LE.
 
-To derive the encryption key, Hibernate computes the HMAC-SHA256 of the ASCII string `org.hibernate.encryption.enc` using the master key.
-MySQL, MariaDB, and Oracle receive the resulting 32 bytes directly.
-PostgreSQL and SQL Server receive the Base64 encoding of these bytes as a passphrase.
-The authentication key for the 32-byte tag is derived in the same way using the ASCII string `org.hibernate.encryption.mac`.
+[[mapping-column-encrypted-context]]
+===== Encryption contexts
 
-Reading a ciphertext which was modified in the database, or which was encrypted with a different key, fails with an error on every supported database.
+Each encrypted attribute has an _encryption context_ which determines the keys used to encrypt, authenticate, and index its values.
+By default, Hibernate joins the physical table and column names with a period, omitting the catalog and schema.
+It lowercases unquoted names, preserves the case of quoted names, and omits the quotation marks.
+Within each name, Hibernate escapes a period or backslash by prefixing it with a backslash.
+
+For example, the default context of the column `email` of the table `customer` is `customer.email`.
+If we rename the column to `email_address`, we can preserve both the ciphertext and the blind index by specifying the old context explicitly.
+
+[source,java]
+----
+@Encrypted(context = "customer.email", indexColumn = "email_hmac")
+@Column(name = "email_address")
+String email;
+----
+
+Hibernate uses a nonempty `context` verbatim, including its case.
+Changing the context requires re-encrypting existing values and recomputing any blind index.
+Audit and history tables use the context of the original attribute.
+
+Reading a modified ciphertext or a value encrypted under a different master key or context fails.
+Copying ciphertext between rows in the same column is undetectable.
+Columns sharing a context and master key also accept each other's ciphertext, and their blind indexes reveal which values are equal.
+
+For interoperability, Hibernate derives each key by computing the HMAC-SHA256 of a UTF-8 string using the master key.
+The following table gives the inputs for the context `customer.email`.
+
+[cols="1,3",options="header"]
+|===
+|Purpose |Input to HMAC-SHA256
+|Encryption |`org.hibernate.encryption.enc:customer.email`
+|Authentication |`org.hibernate.encryption.mac:customer.email`
+|Blind index |`org.hibernate.encryption.index:customer.email`
+|===
+
+MySQL, MariaDB, and Oracle receive the 32 bytes of the derived encryption key directly.
+PostgreSQL and SQL Server receive the Base64 encoding of these bytes as a passphrase.
 
 [[mapping-column-encrypted-blind-index]]
 ===== Blind indexes
@@ -2079,7 +2112,7 @@ An attribute annotated `@Encrypted(indexColumn = "...")` may be compared for equ
 String email;
 ----
 
-The named column holds the _blind index_ of the attribute, the HMAC-SHA256 of the value, keyed by a key derived for the column holding the ciphertext.
+The named column holds the _blind index_ of the attribute, the HMAC-SHA256 of the value, keyed by the blind index key of its <<mapping-column-encrypted-context,encryption context>>.
 Hibernate writes the blind index wherever it writes the attribute, including in HQL `insert` and `update` statements, and audit and history tables hold a copy of it.
 
 A predicate comparing the attribute with a value using `=`, `<>`, `in`, or `is distinct from` compares the blind index with the HMAC of the value instead, and so may use a database index.
@@ -2089,8 +2122,7 @@ Other comparisons, including `like`, ordering, and comparisons of grouped values
 Comparison is exact: two strings are equal only if their bytes are equal, whatever the collation of the database.
 
 The HMAC is computed from the UTF-8 bytes of a string, or on SQL Server, from the UTF-16LE bytes of an `NVARCHAR`.
-The key is the HMAC-SHA256 of the UTF-8 string `org.hibernate.encryption.index:__table__:__column__`, keyed by the master key, where _table_ and _column_ are the unquoted names of the table and of the column holding the ciphertext, as mapped, in lowercase.
-Renaming either, other than by changing only its case, changes the key, and so requires the blind index to be computed again, for example by executing `update Entity set attribute = attribute`, which also computes the blind index of existing data when a blind index is added to an attribute.
+When adding a blind index to an existing encrypted attribute, execute `update Entity set attribute = attribute` to populate the index for existing rows.
 
 [IMPORTANT]
 ====

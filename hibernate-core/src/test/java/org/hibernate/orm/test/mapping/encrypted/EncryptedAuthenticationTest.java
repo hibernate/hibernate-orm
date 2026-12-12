@@ -61,9 +61,15 @@ class EncryptedAuthenticationTest {
 			reason = "ENCRYPTBYPASSPHRASE uses its own format")
 	void independentlyDecryptable(SessionFactoryScope scope) throws Exception {
 		scope.inTransaction( session -> session.persist( new EncryptedAttributeTest.Secret( 1, TEXT, DATA ) ) );
-		assertThat( EncryptionTestSupport.decryptAuthenticated( stored( scope, "secret_text" ) ) )
+		assertThat( EncryptionTestSupport.decryptAuthenticated(
+				"encrypted_secret.secret_text",
+				stored( scope, "secret_text" )
+		) )
 				.isEqualTo( TEXT.getBytes( UTF_8 ) );
-		assertThat( EncryptionTestSupport.decryptAuthenticated( stored( scope, "secret_data" ) ) )
+		assertThat( EncryptionTestSupport.decryptAuthenticated(
+				"Secret.données",
+				stored( scope, "secret_data" )
+		) )
 				.isEqualTo( DATA );
 	}
 
@@ -86,8 +92,8 @@ class EncryptedAuthenticationTest {
 		scope.inTransaction( session -> session.persist( new EncryptedAttributeTest.Secret( 1, TEXT, data ) ) );
 		scope.inTransaction( session -> assertThat( session.find( EncryptedAttributeTest.Secret.class, 1 ).data )
 				.isEqualTo( data ) );
-		EncryptionTestSupport.verifyMac( stored( scope, "secret_text" ) );
-		EncryptionTestSupport.verifyMac( stored( scope, "secret_data" ) );
+		EncryptionTestSupport.verifyMac( "encrypted_secret.secret_text", stored( scope, "secret_text" ) );
+		EncryptionTestSupport.verifyMac( "Secret.données", stored( scope, "secret_data" ) );
 	}
 
 	@Test

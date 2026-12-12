@@ -39,7 +39,7 @@ import static org.hibernate.type.SqlTypes.VARBINARY;
 ///
 /// The [blind index][org.hibernate.annotations.Encrypted#indexColumn] of a
 /// value is the HMAC-SHA256 of its bytes, keyed by the [index key][KeyMaterial#INDEX_KEY]
-/// of the column. The bytes of a string are its UTF-8 encoding, except on SQL Server,
+/// of its encryption context. The bytes of a string are its UTF-8 encoding, except on SQL Server,
 /// whose `NVARCHAR` is UTF-16LE.
 public enum NativeEncryptionSupport implements EncryptionSupport {
 	POSTGRESQL {

@@ -82,8 +82,22 @@ public class EncryptedBinder implements AttributeBinder<Encrypted> {
 		final String indexColumn = indexed
 				? bindIndexColumn( role, indexColumnName, value, column, table, property, context ).getQuotedName( dialect )
 				: null;
-		column.setValueTransformer( new EncryptionTransformer( support, key, binary, types,
-				table.getName(), column.getName(), indexColumn ) );
+		final var encryptionContext = annotation.context().isEmpty()
+				? escape( table.getNameIdentifier().getCanonicalName() ) + '.' + escape( column.getCanonicalName() )
+				: annotation.context();
+		column.setValueTransformer( new EncryptionTransformer(
+				support,
+				key,
+				binary,
+				types,
+				encryptionContext,
+				indexColumn
+		) );
+	}
+
+	// Distinguish the column "b.c" of table "a" from the column "c" of table "a.b".
+	private static String escape(String name) {
+		return name.replace( "\\", "\\\\" ).replace( ".", "\\." );
 	}
 
 	/// Adds the column holding the blind index of an attribute, along with a

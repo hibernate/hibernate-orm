@@ -185,7 +185,7 @@ class AuditStatelessSessionTest {
 
 	@Test
 	@Order(2)
-	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsSubqueryInOnClause.class)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsAtChangesetJoin.class)
 	void testPointInTimeReads(SessionFactoryScope scope) {
 		final var sf = scope.getSessionFactory();
 
@@ -236,7 +236,7 @@ class AuditStatelessSessionTest {
 
 	@Test
 	@Order(4)
-	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsSubqueryInOnClause.class)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsAtChangesetJoin.class)
 	void testUpsertAsInsert(SessionFactoryScope scope) {
 		final var sf = scope.getSessionFactory();
 
@@ -262,7 +262,7 @@ class AuditStatelessSessionTest {
 
 	@Test
 	@Order(5)
-	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsSubqueryInOnClause.class)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsAtChangesetJoin.class)
 	void testAssociationNavigation(SessionFactoryScope scope) {
 		final var sf = scope.getSessionFactory();
 
@@ -283,7 +283,7 @@ class AuditStatelessSessionTest {
 
 	@Test
 	@Order(6)
-	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsSubqueryInOnClause.class)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsAtChangesetJoin.class)
 	void testDeletedEntityInvisible(SessionFactoryScope scope) {
 		final var sf = scope.getSessionFactory();
 
@@ -335,7 +335,7 @@ class AuditStatelessSessionTest {
 
 	@Test
 	@Order(9)
-	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsSubqueryInOnClause.class)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsAtChangesetJoin.class)
 	void testBatchOperations(SessionFactoryScope scope) {
 		final var sf = scope.getSessionFactory();
 
@@ -391,7 +391,7 @@ class AuditStatelessSessionTest {
 
 	@Test
 	@Order(10)
-	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsSubqueryInOnClause.class)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsAtChangesetJoin.class)
 	void testReadOnlyStatelessDoesNotCreateChangeset(SessionFactoryScope scope) {
 		final var sf = scope.getSessionFactory();
 

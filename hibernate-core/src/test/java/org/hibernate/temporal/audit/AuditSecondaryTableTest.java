@@ -45,7 +45,7 @@ class AuditSecondaryTableTest {
 	}
 
 	@Test
-	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsSubqueryInOnClause.class)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsAtChangesetJoin.class)
 	void testWriteAndPointInTimeRead(SessionFactoryScope scope) {
 		currentTxId = 0;
 
@@ -134,7 +134,7 @@ class AuditSecondaryTableTest {
 	}
 
 	@Test
-	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsSubqueryInOnClause.class)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsAtChangesetJoin.class)
 	void testAssociationOnSecondaryTable(SessionFactoryScope scope) {
 		currentTxId = 200;
 

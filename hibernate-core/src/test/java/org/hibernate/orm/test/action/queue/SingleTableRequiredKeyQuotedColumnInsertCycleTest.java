@@ -1,5 +1,6 @@
 package org.hibernate.orm.test.action.queue;
 
+import org.hibernate.community.dialect.CUBRIDDialect;
 import org.hibernate.dialect.MySQLDialect;
 import org.hibernate.dialect.SpannerDialect;
 import org.hibernate.dialect.SpannerPostgreSQLDialect;
@@ -29,6 +30,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @SkipForDialect(dialectClass = MySQLDialect.class, matchSubTypes = true, reason = "Column names are case-insensitive")
 @SkipForDialect(dialectClass = SpannerDialect.class, reason = "Column names are case-insensitive")
 @SkipForDialect(dialectClass = SpannerPostgreSQLDialect.class, reason = "Column names are case-insensitive")
+@SkipForDialect(dialectClass = CUBRIDDialect.class, reason = "Column names are case-insensitive")
 @DomainModel(annotatedClasses = {
 		SingleTableRequiredKeyQuotedColumnInsertCycleTest.File.class,
 		SingleTableRequiredKeyQuotedColumnInsertCycleTest.Job.class,

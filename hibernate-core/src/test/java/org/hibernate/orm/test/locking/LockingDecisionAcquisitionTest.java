@@ -20,7 +20,9 @@ import org.hibernate.query.sqm.sql.spi.SqmTranslationRequest;
 import org.hibernate.sql.exec.spi.JdbcParameterBindings;
 import org.hibernate.sql.exec.spi.JdbcSelect;
 
+import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.RequiresDialectFeature;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
@@ -65,6 +67,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 		@Setting(name = "hibernate.use_sql_comments", value = "false")
 })
 @Tag("db-locking")
+@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsSkipLocked.class)
 class LockingDecisionAcquisitionTest {
 	// The CTE is recursive so that it is rendered as a `with` clause everywhere:
 	// H2 inlines every non-recursive CTE, which would bypass the path under test.

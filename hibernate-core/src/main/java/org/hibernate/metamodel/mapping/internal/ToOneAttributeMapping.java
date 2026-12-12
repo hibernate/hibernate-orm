@@ -2380,6 +2380,10 @@ public class ToOneAttributeMapping
 									|| tryUpgradeMapKeyJoin( pluralTableGroup, creationState ) ) ) {
 						final var indexTableGroup = pluralTableGroup.getIndexTableGroup();
 						// If this is the map key property, we can reuse the index table group
+						if ( requestedJoinType == SqlAstJoinType.INNER && hasNotFoundAction() ) {
+							// A non-null foreign key does not guarantee a target row with @NotFound.
+							indexTableGroup.getPrimaryTableReference();
+						}
 						initializeIfNeeded( lhs, requestedJoinType, indexTableGroup );
 						return new TableGroupJoin(
 								navigablePath,

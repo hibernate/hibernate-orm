@@ -8,6 +8,8 @@ import jakarta.persistence.ManyToMany;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.MapKey;
 import jakarta.persistence.OneToMany;
+import org.hibernate.annotations.NotFound;
+import org.hibernate.annotations.NotFoundAction;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.SessionFactory;
@@ -30,7 +32,8 @@ import static org.assertj.core.api.Assertions.tuple;
 		DerivedMapKeyJoinTest.StockItem.class,
 		DerivedMapKeyJoinTest.Product.class,
 		DerivedMapKeyJoinTest.RequiredWarehouse.class,
-		DerivedMapKeyJoinTest.RequiredStock.class
+		DerivedMapKeyJoinTest.RequiredStock.class,
+		DerivedMapKeyJoinTest.NotFoundStock.class
 })
 @SessionFactory(useCollectingStatementInspector = true)
 @JiraKey("HHH-21381")
@@ -70,6 +73,13 @@ class DerivedMapKeyJoinTest {
 			requiredWarehouse.items.put( product, requiredStock );
 			session.persist( requiredWarehouse );
 			session.persist( requiredStock );
+
+			var notFoundStock = new NotFoundStock();
+			notFoundStock.id = 8;
+			notFoundStock.warehouse = requiredWarehouse;
+			notFoundStock.product = product;
+			requiredWarehouse.notFoundItems.put( product, notFoundStock );
+			session.persist( notFoundStock );
 		} );
 	}
 
@@ -89,6 +99,26 @@ class DerivedMapKeyJoinTest {
 			).getResultList() ).containsExactly( 7 );
 			inspector.assertExecutedCount( 1 );
 			inspector.assertNumberOfJoins( 0, 1 );
+		} );
+	}
+
+	@Test
+	void innerJoinToRequiredMapKeyExcludesMissingTarget(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			// @NotFound allows a non-null foreign key to reference a missing product.
+			session.createNativeMutationQuery(
+					"update NotFoundStock set not_found_product_id = 99 where id = 8"
+			).executeUpdate();
+		} );
+		scope.inTransaction( session -> {
+			assertThat( session.createQuery(
+					"select s.id from RequiredWarehouse w join w.notFoundItems s",
+					Integer.class
+			).getResultList() ).containsExactly( 8 );
+			assertThat( session.createQuery(
+					"select s.id from RequiredWarehouse w join w.notFoundItems s join s.product p",
+					Integer.class
+			).getResultList() ).isEmpty();
 		} );
 	}
 
@@ -275,6 +305,10 @@ class DerivedMapKeyJoinTest {
 		@OneToMany(mappedBy = "warehouse")
 		@MapKey(name = "product")
 		Map<Product, RequiredStock> items = new HashMap<>();
+
+		@OneToMany(mappedBy = "warehouse")
+		@MapKey(name = "product")
+		Map<Product, NotFoundStock> notFoundItems = new HashMap<>();
 	}
 
 	@Entity(name = "RequiredStock")
@@ -286,6 +320,20 @@ class DerivedMapKeyJoinTest {
 		RequiredWarehouse warehouse;
 
 		@ManyToOne(optional = false)
+		Product product;
+	}
+
+	@Entity(name = "NotFoundStock")
+	static class NotFoundStock {
+		@Id
+		Integer id;
+
+		@ManyToOne(optional = false)
+		RequiredWarehouse warehouse;
+
+		@ManyToOne(optional = false)
+		@NotFound(action = NotFoundAction.IGNORE)
+		@JoinColumn(name = "not_found_product_id")
 		Product product;
 	}
 }

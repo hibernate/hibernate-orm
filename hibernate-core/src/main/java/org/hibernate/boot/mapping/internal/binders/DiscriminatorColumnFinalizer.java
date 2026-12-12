@@ -36,8 +36,11 @@ final class DiscriminatorColumnFinalizer {
 		if ( !hasNotNullDiscriminatorValue( rootClass )
 				&& !rootClass.getDiscriminator().hasFormula()
 				&& !rootClass.isForceDiscriminator() ) {
-			final var column = rootClass.getDiscriminator().getColumns().get( 0 );
-			column.addCheckConstraint( new CheckConstraint( checkConstraint( rootClass, column, dialect, mappingContext ) ) );
+			final var values = discriminatorValues( rootClass );
+			if ( !values.isEmpty() ) {
+				final var column = rootClass.getDiscriminator().getColumns().get( 0 );
+				column.addCheckConstraint( new CheckConstraint( checkConstraint( column, values, dialect, mappingContext ) ) );
+			}
 		}
 	}
 
@@ -65,10 +68,10 @@ final class DiscriminatorColumnFinalizer {
 		return false;
 	}
 
-	private static String checkConstraint(RootClass rootClass, Column column, Dialect dialect, MappingContext mappingContext) {
+	private static String checkConstraint(Column column, List<String> values, Dialect dialect, MappingContext mappingContext) {
 		return dialect.getEnumSupport().getCheckCondition(
 				column.getQuotedName( dialect ),
-				discriminatorValues( rootClass ),
+				values,
 				column.getType( mappingContext ).getJdbcType()
 		);
 	}

@@ -16,8 +16,7 @@
         <attributes>
             <id name="name">
                 <column name="name" unique="false" nullable="false" insertable="true" updatable="false"/>
-                <generated-value generator="name-id-generator"/>
-                <generic-generator name="name-id-generator" class="uuid"/>
+                <generated-value strategy="UUID"/>
                 <java-type>org.hibernate.type.descriptor.java.StringJavaType</java-type>
                 <jdbc-type>org.hibernate.type.descriptor.jdbc.VarcharJdbcType</jdbc-type>
             </id>

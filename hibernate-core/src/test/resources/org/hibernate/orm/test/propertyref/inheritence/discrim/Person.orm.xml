@@ -64,9 +64,8 @@
         <optimistic-locking>VERSION</optimistic-locking>
         <attributes>
             <id name="accountId">
-                <column name="accountId" unique="false" nullable="false" insertable="true" updatable="false" length="32"/>
-                <generated-value generator="accountId-id-generator"/>
-                <generic-generator name="accountId-id-generator" class="uuid.hex"/>
+                <column name="accountId" unique="false" nullable="false" insertable="true" updatable="false" length="36"/>
+                <generated-value strategy="UUID"/>
                 <java-type>org.hibernate.type.descriptor.java.StringJavaType</java-type>
                 <jdbc-type>org.hibernate.type.descriptor.jdbc.VarcharJdbcType</jdbc-type>
             </id>

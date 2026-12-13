@@ -3,14 +3,11 @@ package org.hibernate.temporal.bitemporal;
 import org.hibernate.AnnotationException;
 import org.hibernate.annotations.Temporal;
 import org.hibernate.binder.TypeBinder;
-import org.hibernate.boot.spi.MetadataBuildingContext;
-import org.hibernate.boot.spi.SecondPass;
-import org.hibernate.mapping.Component;
-import org.hibernate.mapping.PersistentClass;
+import org.hibernate.binder.EntityBindingContext;
+import org.hibernate.binder.EmbeddableBindingContext;
 import org.hibernate.mapping.RootClass;
 import org.hibernate.mapping.SimpleValue;
 
-import static org.hibernate.boot.model.internal.TemporalHelper.bindTemporalColumns;
 import static org.hibernate.temporal.TemporalTableStrategy.SINGLE_TABLE;
 
 /// Binds a [bitemporal][Bitemporal] entity.
@@ -30,7 +27,8 @@ import static org.hibernate.temporal.TemporalTableStrategy.SINGLE_TABLE;
 ///   foreign key of the element table, is allowed.
 public class BitemporalBinder implements TypeBinder<Bitemporal> {
 	@Override
-	public void bind(Bitemporal bitemporal, MetadataBuildingContext context, PersistentClass persistentClass) {
+	public void bind(Bitemporal bitemporal, EntityBindingContext context) {
+		final var persistentClass = context.getPersistentClass();
 		final var rootClass = persistentClass.getRootClass();
 		if ( rootClass != persistentClass ) {
 			throw new AnnotationException( "'@Bitemporal' may only annotate a root entity class" );
@@ -39,15 +37,6 @@ public class BitemporalBinder implements TypeBinder<Bitemporal> {
 			throw new AnnotationException( "'@Bitemporal' requires the single table temporal strategy" );
 		}
 
-		// NOTE: internal dependency, there is no SPI for binding the system effectivity columns
-		bindTemporalColumns(
-				Bitemporal.class.getAnnotation( Temporal.class ),
-				rootClass,
-				rootClass.getRootTable(),
-				null,
-				null,
-				context
-		);
 		rootClass.setStateManagementType( BitemporalStateManagement.class );
 
 		final var businessFields = BusinessFields.of( rootClass.getMappedClass() );
@@ -56,9 +45,8 @@ public class BitemporalBinder implements TypeBinder<Bitemporal> {
 		final var businessVersion = businessValue( rootClass, businessFields.version() );
 		rootClass.getProperty( businessFields.effective() ).resetUpdateable( false );
 		rootClass.getProperty( businessFields.version() ).resetUpdateable( false );
-		final var metadataCollector = context.getMetadataCollector();
-		metadataCollector.addSecondPass( (SecondPass) persistentClasses -> {
-			for ( var collection : metadataCollector.getCollectionBindings() ) {
+		context.afterMappingBound( completed -> {
+			for ( var collection : completed.getHierarchyCollections() ) {
 				if ( collection.getOwner().getRootClass() == rootClass
 						&& !collection.isInverse()
 						&& !collection.isOneToMany() ) {
@@ -79,7 +67,7 @@ public class BitemporalBinder implements TypeBinder<Bitemporal> {
 	}
 
 	@Override
-	public void bind(Bitemporal bitemporal, MetadataBuildingContext context, Component embeddableClass) {
+	public void bind(Bitemporal bitemporal, EmbeddableBindingContext context) {
 		throw new AnnotationException( "'@Bitemporal' may not annotate an embeddable class" );
 	}
 

@@ -1,12 +1,14 @@
 package org.hibernate.binder;
 
 import java.lang.annotation.Annotation;
+import java.util.function.Consumer;
 
 import org.hibernate.AnnotationException;
 import org.hibernate.Incubating;
 import org.hibernate.boot.mapping.spi.CategorizedDomainModel;
 import org.hibernate.boot.mapping.spi.EntityTypeMetadata;
 import org.hibernate.mapping.PersistentClass;
+import org.hibernate.temporal.TemporalTableStrategy;
 
 /// Correlates a categorized entity type with the mutable boot mapping
 /// materialized for it.
@@ -29,6 +31,22 @@ public interface EntityBindingContext {
 
 	/// The mutable entity mapping produced from [#getEntityType()].
 	PersistentClass getPersistentClass();
+
+	/// The effective temporal strategy, with AUTO and unsupported NATIVE resolved.
+	/// Framework contexts provide this capability during the entity callback.
+	default TemporalTableStrategy getTemporalTableStrategy() {
+		throw new UnsupportedOperationException( "Temporal binding strategy is not available from this context" );
+	}
+
+	/// Registers work after collections, keys and temporal finalizers are complete,
+	/// before entity constraint finalization. Registration is allowed only during
+	/// the originating entity bind callback. Each registration runs once.
+	///
+	/// @throws NullPointerException if action is null
+	/// @throws IllegalStateException if the originating callback has returned
+	default void afterMappingBound(Consumer<EntityMappingFinalizationContext> action) {
+		throw new UnsupportedOperationException( "Late entity binding is not available from this context" );
+	}
 
 	/// Reports that the given custom annotation is not supported on this entity.
 	///

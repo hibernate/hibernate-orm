@@ -1,7 +1,8 @@
 package org.hibernate.orm.test.xml.collectionpk;
 
 import org.hibernate.boot.Metadata;
-import org.hibernate.boot.MetadataSources;
+import org.hibernate.boot.pipeline.internal.source.MappingSources;
+import org.hibernate.testing.orm.junit.MetadataBuildingHelper;
 import org.hibernate.boot.registry.StandardServiceRegistry;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.hibernate.orm.test.xml.index.JournalingSchemaToolingTarget;
@@ -49,9 +50,11 @@ public class CollectionPkTest {
 	}
 
 	private void verifyPkNameUsed(String mappingResource, String... expectedName) {
-		final Metadata metadata = new MetadataSources( ssr )
-				.addResource( mappingResource )
-				.buildMetadata();
+		final Metadata metadata = MetadataBuildingHelper.buildMetadata(
+				ssr,
+				new MappingSources()
+						.addMappingResource( mappingResource )
+		);
 
 		final JournalingSchemaToolingTarget target = new JournalingSchemaToolingTarget();
 		new SchemaCreatorImpl( ssr ).doCreation( metadata, false, target );

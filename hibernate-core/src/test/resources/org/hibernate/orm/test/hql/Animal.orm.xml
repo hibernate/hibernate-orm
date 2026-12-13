@@ -147,14 +147,9 @@
             access="FIELD" metadata-complete="true">
         <table name="`User`"/>
         <attributes>
-            <id name="id">
-                <generated-value generator="foreign-human"/>
-                <generic-generator name="foreign-human" class="foreign">
-                    <parameter name="property" value="human"/>
-                </generic-generator>
-            </id>
+            <id name="id"/>
             <basic name="userName"/>
-            <one-to-one name="human"
+            <one-to-one name="human" maps-id=""
                         target-entity="org.hibernate.orm.test.hql.Human"
                         fetch="LAZY"/>
             <element-collection name="permissions" target-class="java.lang.String" classification="LIST">

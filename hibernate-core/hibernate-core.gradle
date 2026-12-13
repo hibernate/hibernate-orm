@@ -303,7 +303,8 @@ def hbmXmlTestExclusionClassNames = providers.provider {
         def relativePath = testJavaRoot.toPath().relativize( javaFile.toPath() ).toString()
         if ( source.contains( '.hbm.xml' )
                 || source.contains( '<hibernate-mapping' )
-                || relativePath.contains( "${File.separator}hbm${File.separator}" ) ) {
+                || relativePath.contains( "${File.separator}hbm${File.separator}" )
+                && !source.contains( '.orm.xml' ) ) {
             hbmXmlTestClasses.add( classNameFqn )
         }
     }

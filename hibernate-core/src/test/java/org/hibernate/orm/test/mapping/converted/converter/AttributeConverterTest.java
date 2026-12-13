@@ -224,7 +224,7 @@ public class AttributeConverterTest {
 					ssr,
 					new MappingSources()
 							.addManagedClass( Tester.class )
-							.addMappingUrl( ConfigHelper.findAsResource( "org/hibernate/test/converter/orm.xml" ) )
+							.addMappingUrl( AttributeConverterTest.class.getClassLoader().getResource( "org/hibernate/test/converter/orm.xml" ) )
 			);
 			final var jdbcTypeRegistry = metadata.getTypeConfiguration()
 					.getJdbcTypeRegistry();
@@ -259,7 +259,7 @@ public class AttributeConverterTest {
 					ssr,
 					new MappingSources()
 							.addManagedClass( Tester.class )
-							.addMappingUrl( ConfigHelper.findAsResource( "org/hibernate/test/converter/package.xml" ) )
+							.addMappingUrl( AttributeConverterTest.class.getClassLoader().getResource( "org/hibernate/test/converter/package.xml" ) )
 			);
 			final var jdbcTypeRegistry = metadata.getTypeConfiguration()
 					.getJdbcTypeRegistry();

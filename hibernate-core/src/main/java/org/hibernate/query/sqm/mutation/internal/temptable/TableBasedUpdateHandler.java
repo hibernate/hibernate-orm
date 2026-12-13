@@ -386,7 +386,7 @@ public class TableBasedUpdateHandler
 						.getSqlAstTranslatorFactory();
 
 		final var keyExpression =
-				resolveMutatingTableKeyExpression( tableExpression,
+				resolveMutatingTableKeyExpression( dmlTableReference,
 						tableKeyColumnVisitationSupplier );
 		return new TableUpdater(
 				createTableUpdate(
@@ -556,12 +556,14 @@ public class TableBasedUpdateHandler
 				.translate( firstJdbcParameterBindings, executionContext.getQueryOptions() );
 	}
 
-	protected Expression resolveMutatingTableKeyExpression(String tableExpression, Supplier<Consumer<SelectableConsumer>> tableKeyColumnVisitationSupplier) {
+	protected Expression resolveMutatingTableKeyExpression(
+			NamedTableReference dmlTableReference,
+			Supplier<Consumer<SelectableConsumer>> tableKeyColumnVisitationSupplier) {
 		final var keyColumnCollector = new TableKeyExpressionCollector( getEntityDescriptor() );
 		tableKeyColumnVisitationSupplier.get().accept(
 				(columnIndex, selection) -> {
-					assert selection.getContainingTableExpression().equals( tableExpression );
-					keyColumnCollector.apply( new ColumnReference( (String) null, selection ) );
+					assert selection.getContainingTableExpression().equals( dmlTableReference.getTableExpression() );
+					keyColumnCollector.apply( new ColumnReference( dmlTableReference, selection ) );
 				}
 		);
 		return keyColumnCollector.buildKeyExpression();

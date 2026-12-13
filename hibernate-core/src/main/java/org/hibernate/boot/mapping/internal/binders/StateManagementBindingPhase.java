@@ -14,13 +14,16 @@ import org.hibernate.boot.mapping.internal.sources.CollectionSource;
 import org.hibernate.boot.spi.MetadataBuildingContext;
 import org.hibernate.mapping.Column;
 import org.hibernate.mapping.Collection;
+import org.hibernate.mapping.Component;
 import org.hibernate.mapping.IndexedCollection;
 import org.hibernate.mapping.Property;
 import org.hibernate.mapping.RootClass;
 import org.hibernate.models.spi.ClassDetails;
 import org.hibernate.models.spi.MemberDetails;
+import org.hibernate.persister.state.internal.AuditStateManagement;
 import org.hibernate.temporal.TemporalTableStrategy;
 
+import jakarta.annotation.Nullable;
 import jakarta.persistence.MappedSuperclass;
 
 import static org.hibernate.internal.util.StringHelper.isBlank;
@@ -92,6 +95,9 @@ public class StateManagementBindingPhase {
 	}
 
 	static void processPropertiesAndCollections(BindingState bindingState) {
+		// Registered last, so that the overrides are applied after every `@Audited.Excluded`
+		// and before the collections, whose auditing depends on the outcome
+		bindingState.addStateManagementPropertyBinding( () -> applyAuditOverrides( bindingState ) );
 		bindingState.runStateManagementPropertyAndCollectionBindings();
 		bindingState.runStateManagementFinalizers();
 	}
@@ -168,12 +174,12 @@ public class StateManagementBindingPhase {
 
 		final MemberDetails member = source.member();
 		final var context = bindingState.getMetadataBuildingContext();
-		final Audited audited = extract( Audited.class, member, context );
-		if ( audited != null && !member.hasDirectAnnotationUsage( Audited.Excluded.class ) ) {
+		final var auditOverride = auditOverride( collection, member, context );
+		if ( isAudited( collection, member, auditOverride, context ) ) {
 			AuditHelper.bindCollectionAuditTable(
 					collection,
 					referencedEntityName,
-					null,
+					auditOverride == null ? null : auditOverride.collectionTable(),
 					extract( Audited.CollectionTable.class, member, context ),
 					context,
 					bindingState
@@ -215,6 +221,13 @@ public class StateManagementBindingPhase {
 			if ( changelog != null ) {
 				AuditHelper.bindChangelog( changelog, rootClass, classDetails, context, bindingState );
 			}
+		}
+	}
+
+	private static void applyAuditOverrides(BindingState bindingState) {
+		final var context = bindingState.getMetadataBuildingContext();
+		for ( var entityBinding : bindingState.getEntityBindings() ) {
+			AuditHelper.applyAuditOverrides( entityBinding, context );
 		}
 	}
 
@@ -305,15 +318,21 @@ public class StateManagementBindingPhase {
 			CollectionSource source,
 			Collection collection,
 			BindingState bindingState) {
-		if ( collection.isInverse() && collection.isOneToMany()
-				&& collection instanceof IndexedCollection indexed
-				&& collection.getCollectionColumnContainer() instanceof org.hibernate.mapping.Table
-				&& extract( Audited.class, source.member(), bindingState.getMetadataBuildingContext() ) != null
-				&& !source.member().hasDirectAnnotationUsage( Audited.Excluded.class ) ) {
-			collection.getCollectionTable().addAuditedInverseCollection( indexed );
+		if ( !(collection.getCollectionColumnContainer() instanceof org.hibernate.mapping.Table) ) {
+			return;
 		}
 
-		if ( collection.isInverse() || !(collection.getCollectionColumnContainer() instanceof org.hibernate.mapping.Table) ) {
+		final MemberDetails member = source.member();
+		final var context = bindingState.getMetadataBuildingContext();
+		if ( collection.isInverse() ) {
+			// The foreign key is on the child entity's table, and auditing is handled by the
+			// owning side, except for the index of a mappedBy one-to-many, which the collection
+			// itself writes to the child table
+			if ( collection.isOneToMany()
+					&& collection instanceof IndexedCollection indexed
+					&& isAudited( collection, member, auditOverride( collection, member, context ), context ) ) {
+				collection.getCollectionTable().addAuditedInverseCollection( indexed );
+			}
 			return;
 		}
 		if ( source.nature() == CollectionSource.Nature.ONE_TO_MANY
@@ -322,18 +341,79 @@ public class StateManagementBindingPhase {
 			return;
 		}
 
-		final MemberDetails member = source.member();
-		final var context = bindingState.getMetadataBuildingContext();
-		final Audited audited = extract( Audited.class, member, context );
-		if ( audited != null && !member.hasDirectAnnotationUsage( Audited.Excluded.class ) ) {
+		final var auditOverride = auditOverride( collection, member, context );
+		if ( isAudited( collection, member, auditOverride, context ) ) {
 			AuditHelper.bindCollectionAuditTable(
 					collection,
 					null,
-					null,
+					auditOverride == null ? null : auditOverride.collectionTable(),
+					member.getDirectAnnotationUsage( Audited.CollectionTable.class ),
 					context,
 					bindingState
 			);
 		}
+	}
+
+	/// The path of the collection attribute relative to its owner entity. A path with
+	/// more than one segment names a collection declared by an embeddable.
+	private static String attributePath(Collection collection, MemberDetails member) {
+		final String rolePrefix = collection.getOwner().getEntityName() + ".";
+		final String role = collection.getRole();
+		return role != null && role.startsWith( rolePrefix )
+				? role.substring( rolePrefix.length() )
+				: member.resolveAttributeName();
+	}
+
+	private static @Nullable Audited.Override auditOverride(
+			Collection collection,
+			MemberDetails member,
+			MetadataBuildingContext context) {
+		final String path = attributePath( collection, member );
+		// Overrides name top-level attributes, never the members of an embeddable
+		return path.indexOf( '.' ) >= 0
+				? null
+				: AuditHelper.findAuditOverride( path, collection.getOwner(), context );
+	}
+
+	/// Whether the collection is audited. On an audited hierarchy, overrides were already
+	/// applied to the owner's properties; on an unaudited one, the given override decides.
+	private static boolean isAudited(
+			Collection collection,
+			MemberDetails member,
+			@Nullable Audited.Override auditOverride,
+			MetadataBuildingContext context) {
+		final var owner = collection.getOwner();
+		if ( owner.getRootClass().getStateManagementType() != AuditStateManagement.class ) {
+			// An override of a collection of an unaudited hierarchy takes precedence over its @Audited
+			if ( auditOverride != null ) {
+				return !auditOverride.excluded();
+			}
+			else if ( extract( Audited.class, member, context ) == null ) {
+				return false;
+			}
+		}
+		final String path = attributePath( collection, member );
+		final int lastSeparator = path.lastIndexOf( '.' );
+		if ( lastSeparator >= 0 ) {
+			return !member.hasDirectAnnotationUsage( Audited.Excluded.class )
+					&& isComponentAudited( owner.getPropertyClosure(), path.substring( 0, lastSeparator ) );
+		}
+		return !owner.getProperty( path ).isAuditedExcluded();
+	}
+
+	/// Whether no embedded attribute along the given path of components is excluded from auditing.
+	private static boolean isComponentAudited(Iterable<Property> properties, String componentPath) {
+		final int separator = componentPath.indexOf( '.' );
+		final String name = separator < 0 ? componentPath : componentPath.substring( 0, separator );
+		for ( var property : properties ) {
+			if ( property.getName().equals( name ) ) {
+				return property.getValue() instanceof Component component
+						&& !property.isAuditedExcluded()
+						&& ( separator < 0
+								|| isComponentAudited( component.getProperties(), componentPath.substring( separator + 1 ) ) );
+			}
+		}
+		return false;
 	}
 
 	public static <A extends Annotation> A extract(

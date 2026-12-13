@@ -22,6 +22,7 @@ import jakarta.persistence.Table;
 import org.hibernate.SharedSessionContract;
 import org.hibernate.annotations.Audited;
 import org.hibernate.audit.AuditLogFactory;
+import org.hibernate.boot.model.naming.internal.ColumnNameHelper;
 import org.hibernate.cfg.StateManagementSettings;
 import org.hibernate.temporal.spi.ChangesetIdentifierSupplier;
 import org.hibernate.testing.orm.junit.AfterClassTemplate;
@@ -115,8 +116,8 @@ class AuditCollectionOverrideTest {
 	void inverseCollectionIndexFollowsOverrides(DomainModelScope scope) {
 		final var auditTable = scope.getDomainModel()
 				.getEntityBinding( InverseChild.class.getName() ).getAuxiliaryTable();
-		assertThat( auditTable.getColumn( new org.hibernate.mapping.Column( "restored_position" ) ) ).isNotNull();
-		assertThat( auditTable.getColumn( new org.hibernate.mapping.Column( "revoked_position" ) ) ).isNull();
+		assertThat( auditTable.getColumn( ColumnNameHelper.physicalName( "restored_position", scope.getDomainModel().getDatabase() ) ) ).isNotNull();
+		assertThat( auditTable.getColumn( ColumnNameHelper.physicalName( "revoked_position", scope.getDomainModel().getDatabase() ) ) ).isNull();
 	}
 
 	@Test

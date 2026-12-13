@@ -1,6 +1,8 @@
 package org.hibernate.dialect.sql.ast.internal;
 
+import org.hibernate.dialect.sql.ast.spi.DerivedTableRenderingSupport;
 import org.hibernate.dialect.sql.ast.spi.PostgreSQLSqlAstTranslator;
+import org.hibernate.dialect.sql.ast.spi.StandardDerivedTableRenderingSupport;
 import org.hibernate.sql.ast.spi.translation.Clause;
 import org.hibernate.sql.ast.spi.Statement;
 import org.hibernate.dialect.sql.ast.spi.SqlAstTranslationRequest;
@@ -33,6 +35,11 @@ public class SpannerPostgreSQLSqlAstTranslator<T extends JdbcOperation> extends 
 	@Override
 	protected void renderMaterializationHint(CteMaterialization materialization) {
 		// NO-OP
+	}
+
+	@Override
+	protected DerivedTableRenderingSupport getDerivedTableRenderingSupport() {
+		return StandardDerivedTableRenderingSupport.VALUES_SELECT_UNION;
 	}
 
 	@Override

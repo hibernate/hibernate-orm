@@ -7,6 +7,7 @@ import org.hibernate.boot.models.JpaAnnotations;
 import org.hibernate.boot.models.annotations.spi.RepeatableContainer;
 import org.hibernate.models.spi.ModelsContext;
 
+import jakarta.persistence.ConstraintMode;
 import jakarta.persistence.PrimaryKeyJoinColumn;
 import jakarta.persistence.PrimaryKeyJoinColumns;
 
@@ -23,9 +24,9 @@ public class PrimaryKeyJoinColumnsJpaAnnotation
 	 * Used in creating dynamic annotation instances (e.g. from XML)
 	 */
 	public PrimaryKeyJoinColumnsJpaAnnotation(ModelsContext modelContext) {
-		this.foreignKey = modelContext.getAnnotationDescriptorRegistry()
-				.getDescriptor( jakarta.persistence.ForeignKey.class )
-				.createUsage( modelContext );
+		final var defaultForeignKey = JpaAnnotations.FOREIGN_KEY.createUsage( modelContext );
+		defaultForeignKey.value( ConstraintMode.PROVIDER_DEFAULT );
+		this.foreignKey = defaultForeignKey;
 	}
 
 	/**

@@ -25,6 +25,15 @@ public interface MatchingIdRestrictionProducer {
 	List<Expression> produceIdExpressionList(List<Object> idsAndFks, EntityMappingType entityDescriptor);
 
 	/**
+	 * Produces a list of expressions for the foreign key values in each row,
+	 * for which a restriction on a collection table can be produced.
+	 *
+	 * @param valueIndex The index of the first foreign key value in each row
+	 * @param valueModelPart The target of the foreign key
+	 */
+	List<Expression> produceFkExpressionList(List<Object> idsAndFks, int valueIndex, ModelPart valueModelPart);
+
+	/**
 	 * Produce the restriction predicate
 	 *
 	 * @param idExpressions The matching id value expressions.

@@ -11,7 +11,6 @@ import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.internal.util.MutableObject;
 import org.hibernate.metamodel.mapping.EntityMappingType;
 import org.hibernate.metamodel.mapping.MappingModelExpressible;
-import org.hibernate.metamodel.mapping.PluralAttributeMapping;
 import org.hibernate.metamodel.mapping.ValuedModelPart;
 import org.hibernate.metamodel.model.domain.EntityDomainType;
 import org.hibernate.query.spi.DomainQueryExecutionContext;
@@ -177,23 +176,23 @@ public class MatchingIdSelectionHelper {
 
 		if ( sqmMutationStatement instanceof SqmDeleteStatement<?> ) {
 			// For delete statements we also want to collect FK values to execute collection table cleanups
-			entityDescriptor.visitSubTypeAttributeMappings(
-					attribute -> {
-						if ( attribute instanceof PluralAttributeMapping pluralAttribute ) {
-							if ( pluralAttribute.getSeparateCollectionTable() != null ) {
-								// Ensure that the FK target columns are available
-								final ValuedModelPart targetPart = pluralAttribute.getKeyDescriptor().getTargetPart();
-								final boolean useFkTarget = !targetPart.isEntityIdentifierMapping();
-								if ( useFkTarget ) {
-									targetPart.forEachSelectable( 0, (selectionIndex, selectableMapping) ->
-											sqmQuerySpec.getSelectClause().addSelection(
-													SelectableMappingExpressionConverter.forSelectableMapping(
-															sqmMutationStatement.getTarget(),
-															selectableMapping
-													)
-											)
-									);
-								}
+			SqmMutationStrategyHelper.visitCollectionTables(
+					entityDescriptor,
+					pluralAttribute -> {
+						if ( pluralAttribute.getSeparateCollectionTable() != null
+							&& !pluralAttribute.getCollectionDescriptor().isCascadeDeleteEnabled() ) {
+							// Ensure that the FK target columns are available
+							final ValuedModelPart targetPart = pluralAttribute.getKeyDescriptor().getTargetPart();
+							final boolean useFkTarget = !targetPart.isEntityIdentifierMapping();
+							if ( useFkTarget ) {
+								targetPart.forEachSelectable( 0, (selectionIndex, selectableMapping) ->
+										sqmQuerySpec.getSelectClause().addSelection(
+												SelectableMappingExpressionConverter.forSelectableMapping(
+														sqmMutationStatement.getTarget(),
+														selectableMapping
+												)
+										)
+								);
 							}
 						}
 					}

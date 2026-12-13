@@ -46,7 +46,10 @@ public class InPredicateRestrictionProducer implements MatchingIdRestrictionProd
 		final EntityIdentifierMapping identifierMapping = entityDescriptor.getIdentifierMapping();
 		if ( identifierMapping instanceof BasicValuedModelPart basicValuedModelPart ) {
 			for ( int i = 0; i < idsAndFks.size(); i++ ) {
-				inListExpressions.add( new QueryLiteral<>( idsAndFks.get( i ), basicValuedModelPart ) );
+				// a row which also holds foreign key values is an array
+				final Object row = idsAndFks.get( i );
+				final Object id = row.getClass() == Object[].class ? ( (Object[]) row )[0] : row;
+				inListExpressions.add( new QueryLiteral<>( id, basicValuedModelPart ) );
 			}
 		}
 		else {
@@ -57,6 +60,28 @@ public class InPredicateRestrictionProducer implements MatchingIdRestrictionProd
 				inListExpressions.add( new SqlTuple( tupleElements, identifierMapping ) );
 				identifierMapping.forEachJdbcType( (index, jdbcMapping) -> {
 					tupleElements.add( new QueryLiteral<>( id[index], (BasicValuedMapping) jdbcMapping ) );
+				} );
+			}
+		}
+		return inListExpressions;
+	}
+
+	@Override
+	public List<Expression> produceFkExpressionList(List<Object> idsAndFks, int valueIndex, ModelPart valueModelPart) {
+		final List<Expression> inListExpressions = new ArrayList<>( idsAndFks.size() );
+		final int jdbcTypeCount = valueModelPart.getJdbcTypeCount();
+		for ( int i = 0; i < idsAndFks.size(); i++ ) {
+			final Object[] row = (Object[]) idsAndFks.get( i );
+			if ( jdbcTypeCount == 1 ) {
+				inListExpressions.add(
+						new QueryLiteral<>( row[valueIndex], (BasicValuedMapping) valueModelPart.getSingleJdbcMapping() )
+				);
+			}
+			else {
+				final List<Expression> tupleElements = new ArrayList<>( jdbcTypeCount );
+				inListExpressions.add( new SqlTuple( tupleElements, valueModelPart ) );
+				valueModelPart.forEachJdbcType( (index, jdbcMapping) -> {
+					tupleElements.add( new QueryLiteral<>( row[valueIndex + index], (BasicValuedMapping) jdbcMapping ) );
 				} );
 			}
 		}
@@ -97,7 +122,7 @@ public class InPredicateRestrictionProducer implements MatchingIdRestrictionProd
 
 		final Expression inFixture = columnReferences.size() == 1
 				? columnReferences.get( 0 )
-				: new SqlTuple( columnReferences, identifierMapping );
+				: new SqlTuple( columnReferences, valueModelPart == null ? identifierMapping : valueModelPart );
 		return new InListPredicate( inFixture, matchingIdValueExpressions );
 	}
 }

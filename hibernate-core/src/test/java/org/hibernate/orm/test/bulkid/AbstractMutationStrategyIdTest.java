@@ -1,6 +1,7 @@
 package org.hibernate.orm.test.bulkid;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.Id;
@@ -18,6 +19,10 @@ import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -54,8 +59,8 @@ public abstract class AbstractMutationStrategyIdTest {
 			}
 
 			// the first clinic has no row in the secondary table
-			session.persist( new Clinic( 1, "Clinic", null ) );
-			session.persist( new Clinic( 2, "Clinic", "Berlin" ) );
+			session.persist( new Clinic( 1, "Clinic", null, "111" ) );
+			session.persist( new Clinic( 2, "Clinic", "Berlin", "222", "333" ) );
 		} );
 	}
 
@@ -137,6 +142,21 @@ public abstract class AbstractMutationStrategyIdTest {
 					.executeUpdate();
 			assertThat( updateCount ).isEqualTo( entityCount() / 2 );
 		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21444")
+	public void testDeleteWithCollectionTable(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			int updateCount = session.createMutationQuery( "delete from Clinic where id = :id" )
+					.setParameter( "id", 2 )
+					.executeUpdate();
+			assertThat( updateCount ).isEqualTo( 1 );
+		} );
+		scope.inTransaction( session -> assertThat(
+				session.createSelectionQuery( "select p from Clinic c join c.phones p", String.class )
+						.getResultList()
+		).containsExactly( "111" ) );
 	}
 
 	@Test
@@ -240,13 +260,17 @@ public abstract class AbstractMutationStrategyIdTest {
 		@Column(table = "ClinicAddress")
 		private String city;
 
+		@ElementCollection
+		private Set<String> phones = new HashSet<>();
+
 		public Clinic() {
 		}
 
-		public Clinic(Integer id, String name, String city) {
+		public Clinic(Integer id, String name, String city, String... phones) {
 			this.id = id;
 			this.name = name;
 			this.city = city;
+			this.phones.addAll( Arrays.asList( phones ) );
 		}
 	}
 

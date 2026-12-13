@@ -81,7 +81,8 @@ public class InlineDeleteHandler extends AbstractInlineHandler implements Delete
 							//
 							// in all of these cases, we should clean up the matching rows in the
 							// collection table
-							final ModelPart fkTargetPart = pluralAttribute.getKeyDescriptor().getTargetPart();
+							final var keyDescriptor = pluralAttribute.getKeyDescriptor();
+							final ModelPart fkTargetPart = keyDescriptor.getTargetPart();
 							final int valueIndex;
 							if ( fkTargetPart.isEntityIdentifierMapping() ) {
 								valueIndex = 0;
@@ -101,7 +102,7 @@ public class InlineDeleteHandler extends AbstractInlineHandler implements Delete
 
 							tableDeleters.add( new TableDeleter(
 									new DeleteStatement( targetTableReference, null ),
-									() -> fkTargetPart::forEachSelectable,
+									() -> keyDescriptor::visitKeySelectables,
 									valueIndex,
 									fkTargetPart
 							) );
@@ -157,7 +158,8 @@ public class InlineDeleteHandler extends AbstractInlineHandler implements Delete
 			return 0;
 		}
 
-		final List<Expression> inListExpressions = getMatchingIdsPredicateProducer().produceIdExpressionList( idsAndFks, getEntityDescriptor() );
+		final var restrictionProducer = getMatchingIdsPredicateProducer();
+		final List<Expression> idExpressions = restrictionProducer.produceIdExpressionList( idsAndFks, getEntityDescriptor() );
 		final SharedSessionContractImplementor session = executionContext.getSession();
 		final SessionFactoryImplementor sessionFactory = session.getFactory();
 		final JdbcMutationExecutor jdbcMutationExecutor = sessionFactory.getJdbcServices().getJdbcMutationExecutor();
@@ -167,7 +169,13 @@ public class InlineDeleteHandler extends AbstractInlineHandler implements Delete
 			jdbcMutationExecutor.execute(
 					createMutation(
 							tableDeleter,
-							inListExpressions,
+							tableDeleter.valueIndex == 0
+									? idExpressions
+									: restrictionProducer.produceFkExpressionList(
+											idsAndFks,
+											tableDeleter.valueIndex,
+											tableDeleter.valueModelPart
+									),
 							executionContextAdapter
 					),
 					JdbcParameterBindings.NO_BINDINGS,

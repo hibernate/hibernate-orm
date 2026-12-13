@@ -719,6 +719,12 @@ public class CockroachDialect extends Dialect implements CurrentTemporalSupport,
 
 	@Override
 	@SPI({ USE, IMPLEMENT })
+	public String dropIndexCommand(String table, String name, String qualifiedName, boolean online) {
+		return "drop index " + table + "@" + name;
+	}
+
+	@Override
+	@SPI({ USE, IMPLEMENT })
 	public IndexNameQualification nameQualification() {
 		return IndexNameQualification.UNQUALIFIED;
 	}

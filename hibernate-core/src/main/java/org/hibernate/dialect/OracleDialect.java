@@ -2,6 +2,7 @@ package org.hibernate.dialect;
 
 import org.hibernate.dialect.encryption.spi.EncryptionSupport;
 import org.hibernate.dialect.encryption.internal.NativeEncryptionSupport;
+import org.hibernate.dialect.schema.spi.IndexDdlRequest;
 import org.hibernate.dialect.sql.ast.spi.ArithmeticSupport;
 import org.hibernate.dialect.temporaltype.spi.CurrentTimestampSelection;
 
@@ -1323,6 +1324,18 @@ public class OracleDialect extends Dialect implements CurrentTemporalSupport, Te
 			schemaDropSupport = new SchemaDropSupport( List.of(), ConstraintDropMode.IMPLICIT, " cascade constraints" );
 		}
 		return schemaDropSupport;
+	}
+
+	@Override
+	@SPI({ USE, IMPLEMENT })
+	public String createTail(IndexDdlRequest request) {
+		return request.online() ? " online" : "";
+	}
+
+	@Override
+	@SPI({ USE, IMPLEMENT })
+	public String dropIndexCommand(String table, String name, String qualifiedName, boolean online) {
+		return "drop index " + qualifiedName + ( online ? " online" : "" );
 	}
 
 	@Override

@@ -21,6 +21,7 @@ import org.hibernate.dialect.Dialect;
 
 
 import static java.util.Collections.emptyList;
+import static java.util.Collections.unmodifiableList;
 import static java.util.Collections.unmodifiableMap;
 
 /**
@@ -45,7 +46,6 @@ public abstract class Table extends ColumnContainer implements Contributable {
 		this.contributor = contributor;
 	}
 
-	@Override
 	public void addAuditedInverseCollection(IndexedCollection collection) {
 		if ( auditedInverseCollections == null ) {
 			auditedInverseCollections = new ArrayList<>();
@@ -54,9 +54,10 @@ public abstract class Table extends ColumnContainer implements Contributable {
 	}
 
 	public List<IndexedCollection> getAuditedInverseCollections() {
-		return auditedInverseCollections == null ? emptyList() : java.util.Collections.unmodifiableList( auditedInverseCollections );
+		return auditedInverseCollections == null ? emptyList() : unmodifiableList( auditedInverseCollections );
 	}
 
+	@Override
 	public String getContributor() {
 		return contributor;
 	}

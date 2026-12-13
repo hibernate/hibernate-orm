@@ -1,10 +1,5 @@
 package org.hibernate.binder.internal;
 
-import java.util.Map;
-
-import jakarta.annotation.Nonnull;
-import jakarta.annotation.Nullable;
-
 import org.hibernate.AssertionFailure;
 import org.hibernate.MappingException;
 import org.hibernate.annotations.TenantId;
@@ -18,7 +13,6 @@ import org.hibernate.mapping.Column;
 import org.hibernate.mapping.Formula;
 import org.hibernate.mapping.PersistentClass;
 import org.hibernate.mapping.Property;
-import org.hibernate.mapping.Table;
 
 import static java.util.Collections.emptyMap;
 import static org.hibernate.context.spi.MultiTenancy.getTenantCredentialsMapper;
@@ -89,7 +83,6 @@ public class TenantIdBinder {
 					collector.getDatabase().getDialect().getRowLevelSecurity(),
 					collector,
 					buildingContext,
-					persistentClass,
 					property
 			);
 		}
@@ -110,7 +103,6 @@ public class TenantIdBinder {
 			RowLevelSecurity rowLevelSecurity,
 			InFlightMetadataCollector collector,
 			MetadataBuildingContext buildingContext,
-			@Nonnull PersistentClass persistentClass,
 			Property property) {
 		if ( rowLevelSecurity.supportsRowLevelSecurity() ) {
 			final var container = property.getValue().getColumnContainer();
@@ -121,60 +113,15 @@ public class TenantIdBinder {
 						rowLevelSecurity,
 						hasTenantCredentialsMapper( buildingContext )
 								&& rowLevelSecurity.supportsTenantIdentifierSource( TenantIdentifierSource.DATABASE_USER )
-							? TenantIdentifierSource.DATABASE_USER
-							: TenantIdentifierSource.SESSION;
-				final var settings = buildingContext.getBootstrapContext().getConfigurationService().getSettings();
-				addRowLevelSecurity( rowLevelSecurity, tenantIdentifierSource, table, column, collector, settings );
-				// A history table or audit log table holds copies of the rows of the table,
-				// and is only given its columns in a second pass
-				collector.addSecondPass( (OptionalDeterminationSecondPass) ignored -> {
-					final var auxiliaryTable = auxiliaryTable( persistentClass, table );
-					if ( auxiliaryTable != null && auxiliaryTable != table ) {
-						final var auxiliaryColumn = auxiliaryTable.getColumn( column );
-						if ( auxiliaryColumn != null ) {
-							addRowLevelSecurity( rowLevelSecurity, tenantIdentifierSource,
-									auxiliaryTable, auxiliaryColumn, collector, settings );
-						}
-					}
-				} );
+									? TenantIdentifierSource.DATABASE_USER
+									: TenantIdentifierSource.SESSION,
+						table,
+						column,
+						collector,
+						buildingContext.getBootstrapContext().getConfigurationService().getSettings()
+				);
 			}
 		}
-	}
-
-	private static void addRowLevelSecurity(
-			@Nonnull RowLevelSecurity rowLevelSecurity,
-			@Nonnull TenantIdentifierSource tenantIdentifierSource,
-			@Nonnull Table table,
-			@Nonnull Column column,
-			@Nonnull InFlightMetadataCollector collector,
-			@Nonnull Map<String, Object> settings) {
-		if ( table.isPhysicalTable() && !table.isView() ) {
-			RowLevelSecurityDdlMaterializer.materialize(
-					rowLevelSecurity,
-					tenantIdentifierSource,
-					table,
-					column,
-					collector,
-					settings
-			);
-		}
-	}
-
-	/**
-	 * The history table or audit log table of the given table of the entity, if it has one.
-	 */
-	@Nullable
-	private static Table auxiliaryTable(@Nonnull PersistentClass persistentClass, @Nonnull Table table) {
-		if ( persistentClass.getTable() == table ) {
-			final var auxiliaryTable = persistentClass.getAuxiliaryTable();
-			return auxiliaryTable != null ? auxiliaryTable : persistentClass.getRootClass().getAuxiliaryTable();
-		}
-		for ( var join : persistentClass.getJoins() ) {
-			if ( join.getTable() == table ) {
-				return join.getAuxiliaryTable();
-			}
-		}
-		return null;
 	}
 
 	private static boolean hasTenantCredentialsMapper(MetadataBuildingContext buildingContext) {

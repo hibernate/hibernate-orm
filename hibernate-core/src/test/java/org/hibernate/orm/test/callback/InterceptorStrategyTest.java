@@ -1,7 +1,5 @@
 package org.hibernate.orm.test.callback;
 
-import org.hibernate.orm.test.interceptor.User;
-import org.hibernate.orm.test.interceptor.Log;
 import org.hibernate.boot.pipeline.internal.SessionFactoryPipeline;
 import org.hibernate.boot.internal.SessionFactoryOptionsCollector;
 

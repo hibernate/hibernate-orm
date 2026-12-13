@@ -662,7 +662,7 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 		}
 		// Explicit collection fetches retain their existing result and pagination semantics.
 		return !selectStatement.containsCollectionFetches()
-				&& canNumberQueryRows( creationContext.getSessionFactory() )
+				&& canNumberQueryRows( getLoadQueryInfluencers().getSessionFactory() )
 				&& !returnsEntities(
 						selectStatement,
 						request.resultType(),
@@ -2492,7 +2492,7 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 						unidentifiedRowsReason( rowIdentifiers, querySpec.computesAcrossRows() );
 				final boolean paginatedInDerivedTable =
 						canPushPaginationDown( sqmQueryPart, sqlQueryPart.getFirstQuerySpec() );
-				if ( numbersRowsInDerivedTable( selectStatement, creationContext.getSessionFactory() )
+				if ( numbersRowsInDerivedTable( selectStatement, getLoadQueryInfluencers().getSessionFactory() )
 						&& ( paginatedInDerivedTable || unidentifiedRows != null ) ) {
 					// The rows of the query are numbered in a derived table, with the fetched
 					// collections joined outside, so that the rows which they add to a row of
@@ -2545,7 +2545,7 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 							// row of that join, so that only the rows of one result of the
 							// query may contribute its elements
 							fetchesJoinedCollection && sqlQuerySpec.isRoot()
-									&& canNumberQueryRows( creationContext.getSessionFactory() )
+									&& canNumberQueryRows( getLoadQueryInfluencers().getSessionFactory() )
 					)
 			);
 		}
@@ -2680,7 +2680,7 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 	 * it, or {@code null} if they can.
 	 */
 	private @Nullable String unnumberedRowsReason(@Nonnull SqmQueryGroup<?> queryGroup) {
-		if ( !canNumberQueryRows( creationContext.getSessionFactory() ) ) {
+		if ( !canNumberQueryRows( getLoadQueryInfluencers().getSessionFactory() ) ) {
 			return "and the database cannot number the rows of a query";
 		}
 		else if ( !getDialect().getSetOperationSupport().supports( UNION_IN_SUBQUERY ) ) {
@@ -8971,7 +8971,7 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 		final var target = entity.createRootTableGroup( true, new NavigablePath( entity.getEntityName() ),
 				null, null, () -> restrictions, this );
 		final var id = buildColumnReferenceExpression( target, entity.getIdentifierMapping(),
-				getSqlExpressionResolver(), getCreationContext().getSessionFactory() );
+				getSqlExpressionResolver(), getLoadQueryInfluencers().getSessionFactory() );
 		restrictions.accept( new ComparisonPredicate( id, ComparisonOperator.EQUAL, identifier, getBooleanType() ) );
 		return selectKey( association.getForeignKeyDescriptor().getTargetPart(), target, restrictions.getPredicate() );
 	}

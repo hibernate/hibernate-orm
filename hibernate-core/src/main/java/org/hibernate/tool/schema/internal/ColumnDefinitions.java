@@ -19,7 +19,6 @@ import org.hibernate.type.descriptor.jdbc.JdbcType;
 import java.util.Locale;
 
 import static org.hibernate.internal.util.StringHelper.isNotBlank;
-import static java.util.Comparator.comparing;
 import static org.hibernate.internal.util.StringHelper.isNotEmpty;
 import static org.hibernate.type.SqlTypes.ENUM;
 import static org.hibernate.type.SqlTypes.isNumericOrDecimal;

@@ -222,7 +222,7 @@ public class JoinColumnProcessing {
 			return;
 		}
 
-		final var modelsContext = xmlDocumentContext.getModelBuildingContext();
+		final var modelsContext = xmlDocumentContext.getModelsContext();
 		// A <map-key-foreign-key/> without <map-key-join-column/> only supplements the mapping:
 		// keep the join columns already declared (in override mode, by annotations)
 		final MapKeyJoinColumn[] joinColumns = CollectionHelper.isEmpty( jaxbJoinColumns )

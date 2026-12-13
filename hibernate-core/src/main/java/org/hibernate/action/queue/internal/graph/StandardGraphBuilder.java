@@ -15,6 +15,7 @@ import org.hibernate.action.queue.internal.constraint.UniqueConstraint;
 import org.hibernate.action.queue.internal.constraint.UniqueSlot;
 import org.hibernate.action.queue.internal.constraint.UniqueSlotExtractor;
 import org.hibernate.action.queue.internal.decompose.entity.EntityInsertBindPlan;
+import org.hibernate.action.queue.internal.decompose.entity.EntityUpdateBindPlan;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.metamodel.mapping.SelectableMappings;
 import org.hibernate.persister.entity.EntityPersister;
@@ -1034,7 +1035,7 @@ public class StandardGraphBuilder implements GraphBuilder {
 			UniqueConstraint constraint,
 			SelectableMappings columnsToNull,
 			long edgeId) {
-		if ( isNullPatchableUniqueConstraint( constraint ) ) {
+		if ( isNullPatchableUniqueConstraint( constraint, keyNode ) ) {
 			return GraphEdge.nullPatchableUnique(
 					null,
 					keyNode,
@@ -1058,8 +1059,20 @@ public class StandardGraphBuilder implements GraphBuilder {
 		);
 	}
 
-	private boolean isNullPatchableUniqueConstraint(UniqueConstraint constraint) {
-		return constraint != null && constraint.nullable();
+	private boolean isNullPatchableUniqueConstraint(UniqueConstraint constraint, GroupNode keyNode) {
+		if ( constraint == null || !constraint.nullable() ) {
+			return false;
+		}
+		if ( !constraint.requiredKeyEntityNames().isEmpty() ) {
+			// A shared-table column can accept null for one discriminator but not for another.
+			for ( FlushOperation operation : keyNode.group().operations() ) {
+				if ( operation.getBindPlan() instanceof EntityUpdateBindPlan update
+						&& constraint.requiredKeyEntityNames().contains( update.getEntityPersister().getEntityName() ) ) {
+					return false;
+				}
+			}
+		}
+		return true;
 	}
 
 	private SelectableMappings getUniqueConstraintColumns(UniqueConstraint constraint) {

@@ -15,13 +15,15 @@ import static java.lang.annotation.RetentionPolicy.RUNTIME;
  * {@link String} or {@code byte[]} must be encrypted using database
  * functions implementing AES-256 with:
  * <ul>
- * <li>on CockroachDB, H2, MySQL, MariaDB, Oracle, or SQL Server, a random IV, and
- *     an HMAC-SHA256 tag authenticating the format version, key version,
- *     and ciphertext, or
+ * <li>on MySQL, MariaDB, Oracle, SQL Server, CockroachDB, or H2,
+ *     a random IV, and an HMAC-SHA256 tag authenticating the format
+ *     version, key version, and ciphertext, or
  * <li>on PostgreSQL, OpenPGP symmetric encryption ({@code pgcrypto}).
  * </ul>
  * <p>
- * Encryption protects confidentiality and detects tampering.
+ * Encryption protects confidentiality and detects tampering. Encryption
+ * is preserved when data is replicated in an {@linkplain Audited audit log}
+ * or {@linkplain Temporal.HistoryTable history table}.
  * <p>
  * A randomly generated 256-bit master key must be supplied by the application
  * program via:
@@ -34,9 +36,12 @@ import static java.lang.annotation.RetentionPolicy.RUNTIME;
  *     {@linkplain org.hibernate.encryption.spi.EncryptionKeyProvider
  *     encryption key provider service}.
  * </ul>
- * The key should be stored in a {@link java.security.KeyStore} or
- * external secret manager, and should never be kept in Java code
- * nor in {@code persistence.xml}.
+ * <p>
+ * In a {@linkplain org.hibernate.cfg.MultiTenancySettings multi-tenant}
+ * database, each tenant can have its own master key. The master key or
+ * keys should always be stored in a {@link java.security.KeyStore} or
+ * in an external secret manager; master keys should never be kept in
+ * Java code, nor in {@code persistence.xml}.
  * <p>
  * Hibernate derives separate keys for encryption, authentication, and
  * blind indexing for each {@linkplain #context encryption context}.

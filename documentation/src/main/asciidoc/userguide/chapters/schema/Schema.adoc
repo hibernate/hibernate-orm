@@ -45,6 +45,9 @@ and, for `create-drop`, factory shutdown.
 |Drop and recreate at startup, then drop at shutdown |Not a standard action |`create-drop`
 |Validate existing mapped objects |Not a standard action |`validate`
 |Apply supported schema alterations |Not a standard action |`update`
+|<<mapping-column-encrypted-key-rotation,Prepare the schema for online key rotation>> |Not a standard action |`begin-key-rotation`
+|<<mapping-column-encrypted-key-rotation,Re-encrypt existing encrypted columns>> |Not a standard action |`execute-key-rotation`
+|<<mapping-column-encrypted-key-rotation,Optionally remove temporary objects after key rotation>> |Not a standard action |`end-key-rotation`
 |===
 
 The two settings interpret `create` differently.
@@ -326,6 +329,9 @@ This differs from dropping and recreating the schema.
 Additional operations include `truncateTable()`, which does not repopulate the table,
 `resynchronizeGenerators()`, which aligns supported sequence and table generators with imported identifier values,
 and schema/catalog targeting through `forSchema()` and `forCatalog()`.
+For <<mapping-column-encrypted-key-rotation,online key rotation>>, call `beginKeyRotation()` before deploying both keys and `executeKeyRotation()` once every writer has both keys.
+After deploying the new key alone, `endKeyRotation()` optionally removes temporary schema objects.
+Each operation returns a `CompletionStage`. Wait for it to complete before proceeding.
 Population does not automatically resynchronize generators; request that separately when externally inserted identifiers require it.
 See link:{doc-javadoc-url}org/hibernate/relational/SchemaManager.html[the Hibernate SchemaManager API].
 

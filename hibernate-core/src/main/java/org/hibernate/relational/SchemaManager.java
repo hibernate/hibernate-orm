@@ -1,5 +1,8 @@
 package org.hibernate.relational;
 
+import java.util.concurrent.CompletionStage;
+
+import jakarta.annotation.Nonnull;
 import org.hibernate.Incubating;
 import org.hibernate.tool.schema.spi.GeneratorSynchronizer;
 
@@ -100,6 +103,110 @@ public interface SchemaManager extends jakarta.persistence.SchemaManager {
 	 */
 	@Incubating(since = "8.0")
 	void resynchronizeGenerators();
+
+
+	/**
+	 * Create the coordination table and temporary columns used during key rotation,
+	 * before rolling out the migration phase with both new and old keys active.
+	 * This operation may be repeated and does not need the encryption keys.
+	 * To prepare the schema without building a session factory, use the schema
+	 * action {@link org.hibernate.tool.schema.Action#BEGIN_KEY_ROTATION}.
+	 * <p>
+	 * For schema-based or database-based multitenancy, the coordination table and
+	 * temporary columns must be prepared independently by calling
+	 * {@link #beginKeyRotation(Object)}.
+	 *
+	 * @since 8.1
+	 */
+	@Incubating(since = "8.1")
+	CompletionStage<Void> beginKeyRotation();
+
+	/**
+	 * Create the coordination table and temporary columns belonging to the tenant
+	 * with the given id during key rotation, before rolling out the migration phase
+	 * with both new and old keys active. This operation may be repeated and does
+	 * not need the encryption keys.
+	 * <p>
+	 * This operation is only needed when schema-based or database-based multitenancy
+	 * is in use.
+	 *
+	 * @since 8.1
+	 */
+	@Incubating(since = "8.1")
+	CompletionStage<Void> beginKeyRotation(@Nonnull Object tenantIdentifier);
+
+	/**
+	 * Re-encrypt existing {@linkplain org.hibernate.annotations.Encrypted encrypted}
+	 * columns during key rotation, after rolling out the migration phase with both
+	 * new and old keys active. Recomputes blind indexes and coordinates the switch to
+	 * writing with the new key. Re-encrypts data in mapped audit and history tables.
+	 * <p>
+	 * With discriminator-based multitenancy, this operation re-encrypts data for all
+	 * tenants. When row-level security is enabled, the JDBC connection must have the
+	 * necessary permissions to re-encrypt data from all tenants. For schema-based or
+	 * database-based multitenancy, the data for each tenant must be re-encrypted
+	 * independently, by calling {@link #executeKeyRotation(Object)}.
+	 * <p>
+	 * This operation is called after every writing process is in the migration phase
+	 * with both keys available.
+	 *
+	 * @since 8.1
+	 */
+	@Incubating(since = "8.1")
+	CompletionStage<Void> executeKeyRotation();
+
+	/**
+	 * Re-encrypt existing {@linkplain org.hibernate.annotations.Encrypted encrypted}
+	 * columns belonging to the tenant with the given id during key rotation, after
+	 * rolling out the migration phase with both new and old keys active.
+	 * <p>
+	 * With discriminator-based multitenancy, complete the key rotation with
+	 * {@link #executeKeyRotation()} before retiring the old key.
+	 * <p>
+	 * This operation is called after every writing process is in the migration phase
+	 * with both keys available.
+	 *
+	 * @since 8.1
+	 */
+	@Incubating(since = "8.1")
+	CompletionStage<Void> executeKeyRotation(@Nonnull Object tenantIdentifier);
+
+	/**
+	 * Drop the coordination table and temporary columns used during key rotation,
+	 * after rolling out the post-migration phase with only the new key active. This
+	 * step is completely optional. If the coordination table and temporary columns
+	 * are never cleaned up, they can be reused during the next key rotation.
+	 * <p>
+	 * For schema-based or database-based multitenancy, the coordination table and
+	 * temporary columns must be dropped independently by calling
+	 * {@link #endKeyRotation(Object)}.
+	 * <p>
+	 * This operation is called after every writing process has completed its
+	 * migration phase and the old key has been completely retired.
+	 *
+	 * @since 8.1
+	 */
+	@Incubating(since = "8.1")
+	CompletionStage<Void> endKeyRotation();
+
+	/**
+	 * Drop the coordination table and temporary columns belonging to the tenant
+	 * with the given id during key rotation, after rolling out the post-migration
+	 * phase with only the new key active. This step is completely optional. If the
+	 * coordination table and temporary columns are never cleaned up, they can be
+	 * reused during the next key rotation.
+	 * <p>
+	 * This operation is only needed when schema-based or database-based multitenancy
+	 * is in use.
+	 * <p>
+	 * This operation is called after every writing process has completed its
+	 * migration phase and the old key has been completely retired.
+	 *
+	 * @since 8.1
+	 */
+	@Incubating(since = "8.1")
+	CompletionStage<Void> endKeyRotation(@Nonnull Object tenantIdentifier);
+
 
 	/**
 	 * Obtain an instance which targets the given schema.

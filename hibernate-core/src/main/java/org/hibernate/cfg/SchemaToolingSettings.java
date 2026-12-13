@@ -191,6 +191,22 @@ public interface SchemaToolingSettings {
 	String HBM2DDL_AUTO = "hibernate.hbm2ddl.auto";
 
 	/**
+	 * The tenant whose encrypted columns should be re-encrypted by
+	 * {@link org.hibernate.tool.schema.Action#EXECUTE_KEY_ROTATION}. Accepts the
+	 * tenant identifier or its string representation. If omitted, re-encrypt
+	 * shared data and all visible tenants identified by {@link org.hibernate.annotations.TenantId}.
+	 * For a separate database or schema per tenant, specify the tenant
+	 * for each of {@link org.hibernate.tool.schema.Action#BEGIN_KEY_ROTATION},
+	 * {@link org.hibernate.tool.schema.Action#EXECUTE_KEY_ROTATION}, and
+	 * {@link org.hibernate.tool.schema.Action#END_KEY_ROTATION}.
+	 * In a shared schema, omit this setting for preparation and cleanup.
+	 *
+	 * @since 8.1
+	 */
+	@Incubating(since = "8.1")
+	String HBM2DDL_KEY_UPGRADE_TENANT = "hibernate.hbm2ddl.key_upgrade_tenant";
+
+	/**
 	 * For cases where the {@value #JAKARTA_HBM2DDL_SCRIPTS_ACTION} value indicates that schema
 	 * commands should be written to a DDL script file, specifies if schema commands should be
 	 * appended to the end of the file rather than written at the beginning of the file.

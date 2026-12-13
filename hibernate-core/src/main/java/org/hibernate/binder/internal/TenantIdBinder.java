@@ -77,6 +77,7 @@ public class TenantIdBinder implements AttributeBinder<TenantId> {
 				);
 			}
 		}
+		persistentClass.setTenantIdProperty( property );
 		persistentClass.addFilter(
 				FILTER_NAME,
 				columnNameOrFormula( property )

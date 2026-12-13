@@ -9,6 +9,7 @@ import org.hibernate.jpa.boot.spi.PersistenceUnitDescriptor;
 
 import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_KEY;
 import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_KEY_STORE_PASSWORD;
+import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_NEXT_KEY;
 import static org.hibernate.jpa.internal.JpaLogger.JPA_LOGGER;
 
 
@@ -89,7 +90,8 @@ public final class LogHelper {
 				Enumeration<?> names = properties.propertyNames();
 				while ( names.hasMoreElements() ) {
 					String name = (String) names.nextElement();
-					final boolean secret = ENCRYPTION_KEY.equals( name ) || ENCRYPTION_KEY_STORE_PASSWORD.equals( name );
+					final boolean secret = ENCRYPTION_KEY.equals( name ) || ENCRYPTION_NEXT_KEY.equals( name )
+							|| ENCRYPTION_KEY_STORE_PASSWORD.equals( name );
 					builder.append( "\n\t\t" ).append( name ).append( ": " )
 							.append( secret ? "****" : properties.getProperty( name ) );
 				}

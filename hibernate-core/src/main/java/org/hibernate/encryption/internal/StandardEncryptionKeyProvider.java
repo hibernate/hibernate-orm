@@ -6,22 +6,29 @@ import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 
 import org.hibernate.MappingException;
-import org.hibernate.encryption.spi.EncryptionKeyProvider;
 
 import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_KEY;
 
 /// Supplies the Base64-encoded key given by
 /// [hibernate.encryption.key][org.hibernate.cfg.EncryptionSettings#ENCRYPTION_KEY].
-public final class StandardEncryptionKeyProvider implements EncryptionKeyProvider {
+public final class StandardEncryptionKeyProvider extends AbstractEncryptionKeyProvider {
 	private final @Nullable Object key;
+	private final @Nullable String next;
 
-	public StandardEncryptionKeyProvider(@Nullable Object key) {
+	public StandardEncryptionKeyProvider(@Nullable Object key, @Nullable String next, int version) {
+		super( version, next != null );
 		this.key = key;
+		this.next = next;
 	}
 
 	@Override
-	public @Nonnull byte[] getKey(@Nullable String tenantIdentifier) {
-		if ( key instanceof String text && text.length() == 44 ) {
+	public @Nonnull byte[] getKey(@Nullable String tenantIdentifier, int version) {
+		final var value = isNextVersion( version ) ? next : key;
+		return decode( value instanceof String text ? text : "" );
+	}
+
+	private static byte[] decode(String text) {
+		if ( text.length() == 44 ) {
 			try {
 				final byte[] bytes = Base64.getDecoder().decode( text );
 				if ( bytes.length == 32 ) {

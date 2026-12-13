@@ -20,7 +20,12 @@ import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_KEY_ALIAS;
 import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_KEY_PROVIDER;
 import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_KEY_STORE;
 import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_KEY_STORE_PASSWORD;
+import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_KEY_VERSION;
+import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_NEXT_KEY;
+import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_NEXT_KEY_ALIAS;
+import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_NEXT_TENANT_KEY_ALIAS;
 import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_TENANT_KEY_ALIAS;
+import static org.hibernate.internal.util.config.ConfigurationHelper.getInt;
 import static org.hibernate.internal.util.config.ConfigurationHelper.getString;
 
 /// Initiates the [EncryptionKeyProvider] specified by
@@ -45,27 +50,41 @@ public final class EncryptionKeyProviderInitiator implements StandardServiceInit
 			return registry.requireService( StrategySelector.class )
 					.resolveStrategy( EncryptionKeyProvider.class, provider );
 		}
-		if ( configurationValues.containsKey( ENCRYPTION_KEY_STORE )
+		final int version = getInt( ENCRYPTION_KEY_VERSION, configurationValues, 1 );
+		if ( configurationValues.containsKey( ENCRYPTION_NEXT_KEY_ALIAS )
+				|| configurationValues.containsKey( ENCRYPTION_NEXT_TENANT_KEY_ALIAS )
+				|| configurationValues.containsKey( ENCRYPTION_KEY_STORE )
 				|| configurationValues.containsKey( ENCRYPTION_KEY_ALIAS )
 				|| configurationValues.containsKey( ENCRYPTION_TENANT_KEY_ALIAS )
 				|| configurationValues.containsKey( ENCRYPTION_KEY_STORE_PASSWORD ) ) {
-			if ( configurationValues.containsKey( ENCRYPTION_KEY ) ) {
+			if ( configurationValues.containsKey( ENCRYPTION_KEY ) || configurationValues.containsKey( ENCRYPTION_NEXT_KEY ) ) {
 				throw new MappingException( "@Encrypted cannot combine '" + ENCRYPTION_KEY
 						+ "' with '" + ENCRYPTION_KEY_STORE + "'" );
 			}
-			return keyStoreProvider( configurationValues );
+			return keyStoreProvider( configurationValues, version );
 		}
-		return new StandardEncryptionKeyProvider( configurationValues.get( ENCRYPTION_KEY ) );
+		return new StandardEncryptionKeyProvider(
+				configurationValues.get( ENCRYPTION_KEY ),
+				getString( ENCRYPTION_NEXT_KEY, configurationValues ),
+				version
+		);
 	}
 
-	private static KeyStoreEncryptionKeyProvider keyStoreProvider(Map<String, Object> settings) {
+	private static KeyStoreEncryptionKeyProvider keyStoreProvider(Map<String, Object> settings, int version) {
 		final var alias = getString( ENCRYPTION_KEY_ALIAS, settings );
 		final var tenantAlias = getString( ENCRYPTION_TENANT_KEY_ALIAS, ENCRYPTION_KEY_ALIAS, settings );
 		if ( tenantAlias == null ) {
 			throw new MappingException( "@Encrypted requires '" + ENCRYPTION_KEY_ALIAS
 					+ "' or '" + ENCRYPTION_TENANT_KEY_ALIAS + "' with a key store" );
 		}
-		return new KeyStoreEncryptionKeyProvider( keyStoreBuilder( settings ), alias, tenantAlias );
+		return new KeyStoreEncryptionKeyProvider(
+				keyStoreBuilder( settings ),
+				alias,
+				tenantAlias,
+				getString( ENCRYPTION_NEXT_KEY_ALIAS, settings ),
+				getString( ENCRYPTION_NEXT_TENANT_KEY_ALIAS, ENCRYPTION_NEXT_KEY_ALIAS, settings ),
+				version
+		);
 	}
 
 	private static KeyStore.Builder keyStoreBuilder(Map<String, Object> settings) {

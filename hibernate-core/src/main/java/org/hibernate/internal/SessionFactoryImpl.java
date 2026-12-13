@@ -320,6 +320,7 @@ public class SessionFactoryImpl implements SessionFactoryImplementor {
 			bootMetamodel.orderColumns( false );
 			bootMetamodel.validate();
 
+			final var keyRequests = EncryptionKeys.initialize( this, bootstrapContext.getEncryptionTransformers() );
 			primeSecondLevelCacheRegions( bootMetamodel );
 
 			// create the empty runtime metamodels object
@@ -344,7 +345,7 @@ public class SessionFactoryImpl implements SessionFactoryImplementor {
 					graphPlanningOptions
 			) );
 			runtimeMetamodelsImpl.setJpaMetamodel( mappingMetamodelImpl.getJpaMetamodel() );
-			encryptionKeys = EncryptionKeys.create( this, bootstrapContext.getEncryptionKeyRequests() );
+			encryptionKeys = EncryptionKeys.create( this, keyRequests );
 
 			// this needs to happen after the mapping metamodel is
 			// completely built, since we need to use the persisters

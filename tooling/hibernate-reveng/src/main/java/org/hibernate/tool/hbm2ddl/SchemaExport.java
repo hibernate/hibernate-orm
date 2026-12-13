@@ -91,7 +91,20 @@ public class SchemaExport {
 		/**
 		 * Drop and then create
 		 */
-		BOTH;
+		BOTH,
+		/** Prepare the schema before deploying both keys. */
+		BEGIN_KEY_ROTATION,
+		/** Re-encrypt existing encrypted columns in the database. */
+		EXECUTE_KEY_ROTATION,
+		/** Optionally remove temporary objects after retiring the old key. */
+		END_KEY_ROTATION;
+
+		private boolean isKeyRotation() {
+			return switch ( this ) {
+				case CREATE, DROP, BOTH, NONE -> false;
+				default -> true;
+			};
+		}
 
 		public boolean doCreate() {
 			return this == BOTH || this == CREATE;
@@ -114,6 +127,11 @@ public class SchemaExport {
 		}
 
 		public static Action parseCommandLineOption(String actionText) {
+			for ( var action : values() ) {
+				if ( action.isKeyRotation() && action.name().equalsIgnoreCase( actionText.replace( '-', '_' ) ) ) {
+					return action;
+				}
+			}
 			if ( actionText.equalsIgnoreCase( "create" ) ) {
 				return CREATE;
 			}
@@ -138,6 +156,7 @@ public class SchemaExport {
 	String outputFile = null;
 
 	private String importFiles;
+	private String tenantIdentifier;
 
 	private final List<Exception> exceptions = new ArrayList<>();
 
@@ -231,11 +250,43 @@ public class SchemaExport {
 		execute( targetTypes, Action.CREATE, metadata );
 	}
 
+	/**
+	 * Select the tenant for a key rotation.
+	 */
+	public SchemaExport setTenantIdentifier(String tenantIdentifier) {
+		this.tenantIdentifier = tenantIdentifier;
+		return this;
+	}
+
+	/**
+	 * Create the coordination table and any temporary columns before deploying both keys.
+	 * No encryption keys or key versions are required.
+	 */
+	public void beginKeyRotation(EnumSet<TargetType> targetTypes, Metadata metadata) {
+		execute( targetTypes, Action.BEGIN_KEY_ROTATION, metadata );
+	}
+
+	/**
+	 * Re-encrypt existing values and wait for the last batch to complete.
+	 * Only the database target is supported.
+	 */
+	public void executeKeyRotation(EnumSet<TargetType> targetTypes, Metadata metadata) {
+		execute( targetTypes, Action.EXECUTE_KEY_ROTATION, metadata );
+	}
+
+	/** Optionally remove temporary schema objects after every writer has retired the old key. */
+	public void endKeyRotation(EnumSet<TargetType> targetTypes, Metadata metadata) {
+		execute( targetTypes, Action.END_KEY_ROTATION, metadata );
+	}
+
 	public void execute(EnumSet<TargetType> targetTypes, Action action, Metadata metadata) {
 		execute( targetTypes, action, metadata, ( (MetadataImplementor) metadata ).getMetadataBuildingOptions().getServiceRegistry() );
 	}
 
 	public void execute(EnumSet<TargetType> targetTypes, Action action, Metadata metadata, ServiceRegistry serviceRegistry) {
+		if ( action.isKeyRotation() ) {
+			checkDatabaseTarget( targetTypes );
+		}
 		if ( action == Action.NONE ) {
 			SCHEMA_LOGGER.skippingSchemaExportWithNoAction();
 			return;
@@ -271,6 +322,9 @@ public class SchemaExport {
 		config.put( AvailableSettings.HBM2DDL_DELIMITER, delimiter );
 		config.put( AvailableSettings.FORMAT_SQL, format );
 		config.put( AvailableSettings.HBM2DDL_IMPORT_FILES, importFiles );
+		if ( action.isKeyRotation() && tenantIdentifier != null ) {
+			config.put( AvailableSettings.HBM2DDL_KEY_UPGRADE_TENANT, tenantIdentifier );
+		}
 
 		final SchemaManagementTool tool = serviceRegistry.requireService( SchemaManagementTool.class );
 
@@ -295,6 +349,17 @@ public class SchemaExport {
 		};
 
 		try {
+			if ( action.isKeyRotation() ) {
+				checkDatabaseTarget( targetDescriptor.getTargetTypes() );
+				tool.getEncryptionKeyRotator( config ).doRotation(
+						org.hibernate.tool.schema.Action.valueOf( action.name() ),
+						metadata,
+						executionOptions,
+						ContributableMatcher.ALL,
+						targetDescriptor
+				);
+			}
+
 			if ( action.doDrop() ) {
 				tool.getSchemaDropper( config ).doDrop(
 						metadata,
@@ -371,12 +436,21 @@ public class SchemaExport {
 		);
 	}
 
+	private static void checkDatabaseTarget(EnumSet<TargetType> targets) {
+		if ( !targets.equals( EnumSet.of( TargetType.DATABASE ) ) ) {
+			throw new SchemaManagementException( "Key rotation requires the database target alone" );
+		}
+	}
+
 	public static void main(String[] args) {
+		final var commandLineArgs = CommandLineArgs.parseCommandLineArgs( args );
 		try {
-			final CommandLineArgs commandLineArgs = CommandLineArgs.parseCommandLineArgs( args );
 			execute( commandLineArgs );
 		}
 		catch (Exception e) {
+			if ( commandLineArgs.action.isKeyRotation() ) {
+				throw new SchemaManagementException( "Could not rotate encryption keys", e );
+			}
 			SCHEMA_LOGGER.unableToCreateSchema( e );
 		}
 	}
@@ -389,6 +463,7 @@ public class SchemaExport {
 			metadata.validate();
 
 			new SchemaExport()
+					.setTenantIdentifier( commandLineArgs.tenantIdentifier )
 					.setHaltOnError( commandLineArgs.halt )
 					.setOutputFile( commandLineArgs.outputFile )
 					.setDelimiter( commandLineArgs.delimiter )
@@ -435,6 +510,9 @@ public class SchemaExport {
 			metadataSources.addJar( new File( filename ) );
 		}
 
+		for ( var className : parsedArgs.annotatedClasses ) {
+			metadataSources.addAnnotatedClassName( className );
+		}
 
 		final MetadataBuilder metadataBuilder = metadataSources.getMetadataBuilder();
 		final StrategySelector strategySelector = serviceRegistry.requireService( StrategySelector.class );
@@ -509,6 +587,8 @@ public class SchemaExport {
 
 		List<String> hbmXmlFiles = new ArrayList<>();
 		List<String> jarFiles = new ArrayList<>();
+		List<String> annotatedClasses = new ArrayList<>();
+		String tenantIdentifier;
 
 		public static CommandLineArgs parseCommandLineArgs(String[] args) {
 			String targetText = null;
@@ -534,6 +614,12 @@ public class SchemaExport {
 					}
 					else if ( arg.equals( "--create" ) ) {
 						create = true;
+					}
+					else if ( arg.startsWith( "--tenant=" ) ) {
+						parsedArgs.tenantIdentifier = arg.substring( 9 );
+					}
+					else if ( arg.startsWith( "--class=" ) ) {
+						parsedArgs.annotatedClasses.add( arg.substring( 8 ) );
 					}
 					else if ( arg.startsWith( "--action=" ) ) {
 						actionText = arg.substring( 9 );
@@ -595,7 +681,10 @@ public class SchemaExport {
 				parsedArgs.action = Action.parseCommandLineOption( actionText );
 			}
 
-			if ( targetText == null ) {
+			if ( parsedArgs.action.isKeyRotation() && targetText == null && export && parsedArgs.outputFile == null ) {
+				parsedArgs.targetTypes = EnumSet.of( TargetType.DATABASE );
+			}
+			else if ( targetText == null ) {
 				parsedArgs.targetTypes = TargetTypeHelper.parseLegacyCommandLineOptions( script, export, parsedArgs.outputFile );
 			}
 			else {

@@ -24,7 +24,7 @@ import org.hibernate.query.sqm.function.SqmFunctionDescriptor;
 import org.hibernate.query.sqm.function.SqmFunctionRegistry;
 import org.hibernate.resource.beans.spi.BeanInstanceProducer;
 import org.hibernate.resource.beans.spi.ManagedBeanRegistry;
-import org.hibernate.sql.ast.internal.encryption.EncryptionKeys;
+import org.hibernate.sql.ast.internal.encryption.EncryptionTransformer;
 import org.hibernate.type.BasicType;
 import org.hibernate.type.descriptor.java.JavaType;
 import org.hibernate.type.descriptor.jdbc.JdbcType;
@@ -99,13 +99,13 @@ public interface BootstrapContext {
 	ConfigurationService getConfigurationService();
 
 	/**
-	 * Key material requested by encrypted attributes. The tenant mappings
-	 * and final multitenancy options are known when the factory is built.
+	 * Transformers whose SQL depends on the key versions available
+	 * when the session factory is built.
 	 *
 	 * @since 8.1
 	 */
 	@Internal
-	Set<EncryptionKeys.Request> getEncryptionKeyRequests();
+	Set<EncryptionTransformer> getEncryptionTransformers();
 
 	/**
 	 * Whether the bootstrap was initiated from JPA bootstrapping.

@@ -55,6 +55,24 @@ class EncryptedHistoryTest {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void executeKeyRotation(SessionFactoryScope scope) {
+		scope.inTransaction( session -> session.persist( new TemporalSecret( 1, "first", "a" ) ) );
+		awaitTimestampTick();
+		scope.inTransaction( session -> session.find( TemporalSecret.class, 1 ).text = "second" );
+		scope.getSessionFactory().getSchemaManager().beginKeyRotation().toCompletableFuture().join();
+		final var settings = EncryptedKeyRotationTest.rotation()
+				.applySetting( StateManagementSettings.TEMPORAL_TABLE_STRATEGY, "HISTORY_TABLE" );
+		try ( var factory = EncryptedKeyRotationTest.factory( settings, TemporalSecret.class ) ) {
+			factory.getSchemaManager().executeKeyRotation().toCompletableFuture().join();
+			for ( var query : new String[] { OPEN_REVISION, CLOSED_REVISION, CURRENT } ) {
+				assertThat( storedText( scope, query.formatted( "secret_text" ) )[1] ).isEqualTo( (byte) 2 );
+			}
+		}
+		scope.getSessionFactory().getSchemaManager().endKeyRotation().toCompletableFuture().join();
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
 	void revisionsHoldCiphertext(SessionFactoryScope scope) {
 		scope.inTransaction( session -> session.persist( new TemporalSecret( 1, "first", "a" ) ) );
 		awaitTimestampTick();

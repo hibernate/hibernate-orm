@@ -73,7 +73,8 @@ public class PrimaryTableKeyMappingMaterializer {
 			primaryKey.addColumn( identifierColumn );
 		}
 		if ( addPartitionKeyToPrimaryKey() ) {
-			for ( var property : primaryTableKey.entityBinding().getProperties() ) {
+			// a partition key column of a secondary table belongs to the primary key of that table
+			for ( var property : primaryTableKey.entityBinding().getUnjoinedProperties() ) {
 				if ( property.getValue().isPartitionKey() ) {
 					primaryKey.addColumns( property.getValue() );
 				}

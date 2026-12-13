@@ -14,7 +14,7 @@ import jakarta.persistence.OneToMany;
 import jakarta.persistence.SecondaryTable;
 
 import org.hibernate.annotations.Audited;
-import org.hibernate.mapping.Column;
+import org.hibernate.boot.model.naming.internal.ColumnNameHelper;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.DomainModelScope;
 import org.hibernate.testing.orm.junit.Jira;
@@ -102,8 +102,8 @@ class AuditCustomTableCollectionTest {
 	private static void assertOwnerAuditTable(DomainModelScope scope, String role) {
 		final var table = scope.getDomainModel().getCollectionBinding( role ).getAuxiliaryTable();
 		assertThat( table.getSchema() ).as( role ).isEqualTo( "audit" );
-		assertThat( table.getColumn( new Column( "REV_ID" ) ) ).as( role ).isNotNull();
-		assertThat( table.getColumn( new Column( "REV_KIND" ) ) ).as( role ).isNotNull();
+		assertThat( table.getColumn( ColumnNameHelper.physicalName( "REV_ID", scope.getDomainModel().getDatabase() ) ) ).as( role ).isNotNull();
+		assertThat( table.getColumn( ColumnNameHelper.physicalName( "REV_KIND", scope.getDomainModel().getDatabase() ) ) ).as( role ).isNotNull();
 	}
 
 	@Audited

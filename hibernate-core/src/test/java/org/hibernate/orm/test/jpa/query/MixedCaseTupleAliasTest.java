@@ -7,7 +7,8 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Tuple;
 
 import org.hibernate.Session;
-import org.hibernate.boot.MetadataSources;
+import org.hibernate.orm.test.boot.MetadataBuildingTestHelper;
+import org.hibernate.testing.orm.junit.SessionFactoryUtil;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.hibernate.cfg.AvailableSettings;
 import org.hibernate.query.sqm.AliasCollisionException;
@@ -71,8 +72,7 @@ class MixedCaseTupleAliasTest {
 		try ( var registry = new StandardServiceRegistryBuilder()
 				.applySetting( AvailableSettings.JPA_QUERY_COMPLIANCE, strict )
 				.applySetting( AvailableSettings.HBM2DDL_AUTO, "create-drop" ).build();
-				var factory = new MetadataSources( registry ).addAnnotatedClass( AliasEntry.class )
-						.buildMetadata().buildSessionFactory();
+				var factory = SessionFactoryUtil.buildSessionFactory( MetadataBuildingTestHelper.buildMetadata( registry, AliasEntry.class ) );
 				var session = factory.openSession() ) {
 			action.accept( session );
 		}

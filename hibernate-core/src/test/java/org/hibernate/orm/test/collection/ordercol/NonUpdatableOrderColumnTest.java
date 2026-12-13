@@ -7,7 +7,8 @@ import java.util.Map;
 import java.util.function.Consumer;
 
 import org.hibernate.SessionFactory;
-import org.hibernate.boot.MetadataSources;
+import org.hibernate.orm.test.boot.MetadataBuildingTestHelper;
+import org.hibernate.testing.orm.junit.SessionFactoryUtil;
 import org.hibernate.cfg.AvailableSettings;
 import org.hibernate.metamodel.UnsupportedMappingException;
 import org.hibernate.testing.orm.junit.JiraKey;
@@ -121,10 +122,8 @@ class NonUpdatableOrderColumnTest {
 	}
 
 	private static void assertRejected(ServiceRegistryScope scope, String role, Class<?>... entityClasses) {
-		final var metadata = new MetadataSources( scope.getRegistry() )
-				.addAnnotatedClasses( entityClasses )
-				.buildMetadata();
-		assertThatThrownBy( () -> metadata.buildSessionFactory().close() )
+		final var metadata = MetadataBuildingTestHelper.buildMetadata( scope.getRegistry(), entityClasses );
+		assertThatThrownBy( () -> SessionFactoryUtil.buildSessionFactory( metadata ).close() )
 				.isInstanceOf( UnsupportedMappingException.class )
 				.hasMessageContaining( role + "' is a one-to-many association with an order column which is not updatable" );
 	}
@@ -133,10 +132,7 @@ class NonUpdatableOrderColumnTest {
 			ServiceRegistryScope scope,
 			Consumer<SessionFactory> work,
 			Class<?>... entityClasses) {
-		try ( var factory = new MetadataSources( scope.getRegistry() )
-				.addAnnotatedClasses( entityClasses )
-				.buildMetadata()
-				.buildSessionFactory() ) {
+		try ( var factory = SessionFactoryUtil.buildSessionFactory( MetadataBuildingTestHelper.buildMetadata( scope.getRegistry(), entityClasses ) ) ) {
 			work.accept( factory );
 		}
 	}

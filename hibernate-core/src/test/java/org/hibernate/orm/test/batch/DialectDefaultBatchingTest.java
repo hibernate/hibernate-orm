@@ -3,7 +3,7 @@ package org.hibernate.orm.test.batch;
 import java.sql.PreparedStatement;
 import java.util.function.Consumer;
 
-import org.hibernate.boot.SessionFactoryBuilder;
+import org.hibernate.boot.internal.SessionFactoryOptionsCollector;
 import org.hibernate.cfg.BatchSettings;
 import org.hibernate.cfg.FlushSettings;
 import org.hibernate.cfg.JdbcSettings;
@@ -84,10 +84,10 @@ class DialectDefaultBatchingTest {
 		verifyMutations( scope, null, 3 );
 	}
 
-	public static class FactoryBatchSize implements Consumer<SessionFactoryBuilder> {
+	public static class FactoryBatchSize implements Consumer<SessionFactoryOptionsCollector> {
 		@Override
-		public void accept(SessionFactoryBuilder builder) {
-			builder.applyJdbcBatchSize( 3 );
+		public void accept(SessionFactoryOptionsCollector options) {
+			options.applyJdbcBatchSize( 3 );
 		}
 	}
 

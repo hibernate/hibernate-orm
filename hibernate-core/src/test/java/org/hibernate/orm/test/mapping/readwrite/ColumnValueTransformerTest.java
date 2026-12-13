@@ -17,14 +17,12 @@ import org.hibernate.annotations.Any;
 import org.hibernate.annotations.AnyDiscriminator;
 import org.hibernate.annotations.AnyDiscriminatorValue;
 import org.hibernate.annotations.AnyKeyJavaClass;
+import org.hibernate.binder.AttributeBinder;
+import org.hibernate.binder.AttributeBindingContext;
 import org.hibernate.annotations.AttributeBinderType;
 import org.hibernate.annotations.ColumnTransformer;
-import org.hibernate.binder.AttributeBinder;
-import org.hibernate.boot.spi.MetadataBuildingContext;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
-import org.hibernate.mapping.PersistentClass;
-import org.hibernate.mapping.Property;
 import org.hibernate.metamodel.mapping.JdbcMapping;
 import org.hibernate.metamodel.mapping.JdbcMappingContainer;
 import org.hibernate.metamodel.mapping.internal.SqlTypedMappingImpl;
@@ -272,8 +270,8 @@ public class ColumnValueTransformerTest {
 
 	public static class OffsetBinder implements AttributeBinder<Offset> {
 		@Override
-		public void bind(Offset annotation, MetadataBuildingContext context, PersistentClass entity, Property property) {
-			for ( var column : property.getValue().getColumns() ) {
+		public void bind(Offset annotation, AttributeBindingContext context) {
+			for ( var column : context.getProperty().getValue().getColumns() ) {
 				column.setValueTransformer( new OffsetTransformer() );
 			}
 		}

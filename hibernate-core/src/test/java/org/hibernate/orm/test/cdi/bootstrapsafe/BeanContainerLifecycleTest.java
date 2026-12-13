@@ -13,7 +13,8 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.inject.Produces;
 import jakarta.inject.Named;
 
-import org.hibernate.boot.MetadataSources;
+import org.hibernate.orm.test.boot.MetadataBuildingTestHelper;
+import org.hibernate.testing.orm.junit.SessionFactoryUtil;
 import org.hibernate.cfg.AvailableSettings;
 import org.hibernate.context.spi.CurrentTenantIdentifierResolver;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
@@ -87,7 +88,7 @@ class BeanContainerLifecycleTest {
 				.applySetting( AvailableSettings.JAKARTA_CDI_BEAN_MANAGER, cdi.getBeanManager() )
 				.applySetting( AvailableSettings.ALLOW_EXTENSIONS_IN_CDI, true )
 				.build();
-				var factory = new MetadataSources( services ).buildMetadata().buildSessionFactory() ) {
+				var factory = SessionFactoryUtil.buildSessionFactory( MetadataBuildingTestHelper.buildMetadata( services ) ) ) {
 			assertNull( factory.unwrap( SessionFactoryImplementor.class ).getCurrentTenantIdentifierResolver() );
 		}
 	}

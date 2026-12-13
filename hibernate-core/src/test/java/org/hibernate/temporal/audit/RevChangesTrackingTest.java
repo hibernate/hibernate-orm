@@ -26,6 +26,7 @@ import org.hibernate.testing.orm.junit.BeforeClassTemplate;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.DomainModelScope;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.junit.jupiter.api.MethodOrderer;
@@ -61,11 +62,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 class RevChangesTrackingTest {
-	private static final org.hibernate.relational.naming.spi.PhysicalName.Factory COLUMN_NAMES =
-			new org.hibernate.relational.naming.spi.PhysicalName.Factory(
-					(text, quoted) -> quoted ? text : text.toUpperCase( java.util.Locale.ROOT ) );
-
-
 	// --- Custom changeset entity with @Changelog.ModifiedEntities ---
 
 	@Changelog
@@ -169,13 +165,16 @@ class RevChangesTrackingTest {
 
 	@Test
 	@Order(1)
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20912")
 	void testRevChangesTableExists(DomainModelScope scope) {
+		final var columnNames = scope.getDomainModel().getDatabase().getJdbcEnvironment()
+				.getIdentifierHelper().getPhysicalNameFactory();
 		boolean found = false;
 		for ( var table : scope.getDomainModel().collectTableMappings() ) {
 			if ( "REVCHANGES".equalsIgnoreCase( table.getName() ) ) {
 				found = true;
-				assertNotNull( table.getColumn( new org.hibernate.mapping.Column( MappingTableHelper.columnName( "REV", COLUMN_NAMES ) ) ) );
-				assertNotNull( table.getColumn( new org.hibernate.mapping.Column( MappingTableHelper.columnName( "ENTITYNAME", COLUMN_NAMES ) ) ) );
+				assertNotNull( table.getColumn( new org.hibernate.mapping.Column( MappingTableHelper.columnName( "REV", columnNames ) ) ) );
+				assertNotNull( table.getColumn( new org.hibernate.mapping.Column( MappingTableHelper.columnName( "ENTITYNAME", columnNames ) ) ) );
 				break;
 			}
 		}

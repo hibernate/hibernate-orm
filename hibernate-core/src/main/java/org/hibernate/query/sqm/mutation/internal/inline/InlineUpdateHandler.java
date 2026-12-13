@@ -1,5 +1,6 @@
 package org.hibernate.query.sqm.mutation.internal.inline;
 
+import org.hibernate.LockOptions;
 import org.hibernate.dialect.sql.ast.spi.SqlAstTranslationRequest;
 
 import jakarta.annotation.Nullable;
@@ -7,6 +8,7 @@ import org.hibernate.engine.jdbc.spi.JdbcServices;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.internal.util.MutableObject;
 import org.hibernate.internal.util.collections.CollectionHelper;
+import org.hibernate.loader.ast.internal.LoaderSqlAstCreationState;
 import org.hibernate.metamodel.mapping.BasicEntityIdentifierMapping;
 import org.hibernate.metamodel.mapping.BasicValuedModelPart;
 import org.hibernate.metamodel.mapping.EntityIdentifierMapping;
@@ -30,7 +32,9 @@ import org.hibernate.query.sqm.tree.spi.expression.SqmParameter;
 import org.hibernate.query.sqm.tree.spi.update.SqmUpdateStatement;
 import org.hibernate.spi.NavigablePath;
 import org.hibernate.sql.ast.spi.query.from.SqlAstJoinType;
+import org.hibernate.sql.ast.spi.creation.SimpleFromClauseAccessImpl;
 import org.hibernate.sql.ast.spi.creation.SqlAliasBaseImpl;
+import org.hibernate.sql.ast.spi.creation.SqlAliasBaseManager;
 import org.hibernate.sql.ast.spi.query.select.SqlSelection;
 import org.hibernate.sql.ast.spi.query.MutationStatement;
 import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
@@ -50,13 +54,13 @@ import org.hibernate.sql.ast.spi.query.predicate.ComparisonPredicate;
 import org.hibernate.sql.ast.spi.query.predicate.NullnessPredicate;
 import org.hibernate.sql.ast.spi.query.predicate.Predicate;
 import org.hibernate.sql.ast.spi.query.select.QuerySpec;
-import org.hibernate.sql.ast.spi.query.select.SortSpecification;
 import org.hibernate.sql.ast.spi.query.update.Assignment;
 import org.hibernate.sql.ast.spi.query.update.UpdateStatement;
 import org.hibernate.sql.exec.spi.ExecutionContext;
 import org.hibernate.sql.exec.spi.JdbcOperationQueryMutation;
 import org.hibernate.sql.exec.spi.JdbcParameterBindings;
 import org.hibernate.sql.exec.spi.JdbcParametersList;
+import org.hibernate.sql.results.graph.internal.ImmutableFetchList;
 import org.hibernate.sql.results.internal.SqlSelectionImpl;
 
 import java.util.ArrayList;
@@ -325,7 +329,16 @@ public class InlineUpdateHandler extends AbstractInlineHandler implements Update
 					updatingTableGroup.getSourceAlias(),
 					new SqlAliasBaseImpl( updatingTableGroup.getGroupAlias() ),
 					() -> predicate -> {},
-					null
+					new LoaderSqlAstCreationState(
+							querySpec,
+							new SqlAliasBaseManager(),
+							new SimpleFromClauseAccessImpl(),
+							LockOptions.NONE,
+							(fetchParent, creationState) -> ImmutableFetchList.EMPTY,
+							true,
+							executionContext.getSession().getLoadQueryInfluencers(),
+							sessionFactory.getSqlTranslationEngine()
+					)
 			);
 			final List<String> columnNames;
 			final Predicate joinPredicate;
@@ -416,7 +429,7 @@ public class InlineUpdateHandler extends AbstractInlineHandler implements Update
 							new ColumnReference(
 									rootTableGroup.resolveTableReference( tableExpression ),
 									columnNames.get( 0 ),
-									entityDescriptor.getIdentifierMapping().getSingleJdbcMapping()
+									entityDescriptor.getIdentifierMapping().getJdbcMapping( 0 )
 							)
 					)
 			);
@@ -518,9 +531,7 @@ public class InlineUpdateHandler extends AbstractInlineHandler implements Update
 		querySpec.applyPredicate( originalQuerySpec.getWhereClauseRestrictions() );
 		querySpec.setGroupByClauseExpressions( originalQuerySpec.getGroupByClauseExpressions() );
 		querySpec.setHavingClauseRestrictions( originalQuerySpec.getHavingClauseRestrictions() );
-		for ( SortSpecification sortSpecification : originalQuerySpec.getSortSpecifications() ) {
-			querySpec.addSortSpecification( sortSpecification );
-		}
+		originalQuerySpec.visitSortSpecifications( querySpec::addSortSpecification );
 		querySpec.setOffsetClauseExpression( originalQuerySpec.getOffsetClauseExpression() );
 		querySpec.setFetchClauseExpression( originalQuerySpec.getFetchClauseExpression(),
 				originalQuerySpec.getFetchClauseType() );

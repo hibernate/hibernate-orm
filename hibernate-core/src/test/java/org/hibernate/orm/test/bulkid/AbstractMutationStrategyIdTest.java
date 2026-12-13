@@ -1,10 +1,12 @@
 package org.hibernate.orm.test.bulkid;
 
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.Id;
 import jakarta.persistence.Inheritance;
 import jakarta.persistence.InheritanceType;
+import jakarta.persistence.SecondaryTable;
 import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.CriteriaUpdate;
 import jakarta.persistence.criteria.Root;
@@ -25,7 +27,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 		annotatedClasses = {
 				AbstractMutationStrategyIdTest.Person.class,
 				AbstractMutationStrategyIdTest.Doctor.class,
-				AbstractMutationStrategyIdTest.Engineer.class
+				AbstractMutationStrategyIdTest.Engineer.class,
+				AbstractMutationStrategyIdTest.Clinic.class
 		}
 )
 @SessionFactory
@@ -48,6 +51,10 @@ public abstract class AbstractMutationStrategyIdTest {
 				engineer.setFellow( (i % 2) == 1 );
 				session.persist( engineer );
 			}
+
+			// the first clinic has no row in the secondary table
+			session.persist( new Clinic( 1, "Clinic", null ) );
+			session.persist( new Clinic( 2, "Clinic", "Berlin" ) );
 		} );
 	}
 
@@ -86,6 +93,25 @@ public abstract class AbstractMutationStrategyIdTest {
 			int updateCount = entityManager.createQuery( update ).executeUpdate();
 
 			assertThat( updateCount ).isEqualTo( entityCount() );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21443")
+	public void testUpdateSecondaryTable(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			int updateCount = session.createMutationQuery( "update Clinic set name = :name, city = :city" )
+					.setParameter( "name", "Hospital" )
+					.setParameter( "city", "Vienna" )
+					.executeUpdate();
+
+			assertThat( updateCount ).isEqualTo( 2 );
+		} );
+		scope.inTransaction( session -> {
+			assertThat( session.createSelectionQuery( "select name from Clinic order by id", String.class )
+					.getResultList() ).containsExactly( "Hospital", "Hospital" );
+			assertThat( session.createSelectionQuery( "select city from Clinic order by id", String.class )
+					.getResultList() ).containsExactly( "Vienna", "Vienna" );
 		} );
 	}
 
@@ -197,5 +223,27 @@ public abstract class AbstractMutationStrategyIdTest {
 		}
 	}
 	//end::batch-bulk-hql-temp-table-sub-classes-example[]
+
+	@Entity(name = "Clinic")
+	@SecondaryTable(name = "ClinicAddress")
+	public static class Clinic {
+
+		@Id
+		private Integer id;
+
+		private String name;
+
+		@Column(table = "ClinicAddress")
+		private String city;
+
+		public Clinic() {
+		}
+
+		public Clinic(Integer id, String name, String city) {
+			this.id = id;
+			this.name = name;
+			this.city = city;
+		}
+	}
 
 }

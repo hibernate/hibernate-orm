@@ -3,7 +3,8 @@ package org.hibernate.orm.test.jpa.metamodel;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
-import org.hibernate.boot.MetadataSources;
+import org.hibernate.orm.test.boot.MetadataBuildingTestHelper;
+import org.hibernate.testing.orm.junit.SessionFactoryUtil;
 import org.hibernate.boot.registry.BootstrapServiceRegistryBuilder;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.hibernate.boot.registry.classloading.internal.ClassLoaderServiceImpl;
@@ -50,10 +51,7 @@ public class StaticMetamodelPopulationDisabledTest {
 				.applySetting( MappingSettings.STATIC_METAMODEL_POPULATION, population )
 				.build();
 		try {
-			try ( var sessionFactory = new MetadataSources( serviceRegistry )
-					.addAnnotatedClass( StaticMetamodelDisabledEntity.class )
-					.buildMetadata()
-					.buildSessionFactory() ) {
+			try ( var sessionFactory = SessionFactoryUtil.buildSessionFactory( MetadataBuildingTestHelper.buildMetadata( serviceRegistry, StaticMetamodelDisabledEntity.class ) ) ) {
 				return classLoaderService;
 			}
 		}

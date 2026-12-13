@@ -5,7 +5,7 @@ import jakarta.persistence.Id;
 
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.Nationalized;
-import org.hibernate.boot.MetadataSources;
+import org.hibernate.orm.test.boot.MetadataBuildingTestHelper;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.hibernate.engine.jdbc.connections.internal.UserSuppliedConnectionProviderImpl;
 import org.hibernate.type.BasicType;
@@ -34,9 +34,7 @@ class SQLServerJsonMappingTest {
 				.applySetting( CONNECTION_PROVIDER, UserSuppliedConnectionProviderImpl.class )
 				.applySetting( USE_NATIONALIZED_CHARACTER_DATA, nationalized )
 				.build()) {
-			final var metadata = new MetadataSources( registry )
-					.addAnnotatedClass( JsonEntity.class )
-					.buildMetadata();
+			final var metadata = MetadataBuildingTestHelper.buildMetadata( registry, JsonEntity.class );
 			final var entity = metadata.getEntityBinding( JsonEntity.class.getName() );
 			for ( String attributeName : new String[] { "jsonData", "nationalizedJsonData" } ) {
 				final var type = (BasicType<?>) entity.getProperty( attributeName ).getType();

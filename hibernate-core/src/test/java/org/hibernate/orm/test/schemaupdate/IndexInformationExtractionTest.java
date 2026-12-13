@@ -8,7 +8,7 @@ import java.util.HashMap;
 import java.util.Collections;
 import java.util.Map;
 
-import org.hibernate.boot.MetadataSources;
+import org.hibernate.orm.test.boot.MetadataBuildingTestHelper;
 import org.hibernate.boot.model.naming.Identifier;
 import org.hibernate.boot.model.relational.QualifiedTableName;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
@@ -16,9 +16,9 @@ import org.hibernate.cfg.AvailableSettings;
 import org.hibernate.dialect.H2Dialect;
 import org.hibernate.engine.jdbc.env.spi.JdbcEnvironment;
 import org.hibernate.mapping.Column;
-import org.hibernate.mapping.Table;
 import org.hibernate.testing.orm.junit.BaseUnitTest;
 import org.hibernate.testing.orm.junit.JiraKey;
+import org.hibernate.testing.util.MappingTableHelper;
 import org.hibernate.tool.schema.extract.internal.ColumnInformationImpl;
 import org.hibernate.tool.schema.extract.internal.IndexInformationImpl;
 import org.hibernate.tool.schema.extract.internal.InformationExtractorJdbcDatabaseMetaDataImpl;
@@ -110,9 +110,11 @@ class IndexInformationExtractionTest {
 				.applySetting( AvailableSettings.DIALECT, H2Dialect.class )
 				.applySetting( AvailableSettings.ALLOW_METADATA_ON_BOOT, false )
 				.build() ) {
-			final var metadata = new MetadataSources( registry ).buildMetadata();
-			final var table = new Table( "test", "books" );
-			final var column = new Column( "title" );
+			final var metadata = MetadataBuildingTestHelper.buildMetadata( registry );
+			final var physicalNameFactory = metadata.getDatabase().getJdbcEnvironment().getIdentifierHelper()
+					.getPhysicalNameFactory();
+			final var table = MappingTableHelper.table( "test", "books", physicalNameFactory );
+			final var column = new Column( MappingTableHelper.columnName( "title", physicalNameFactory ) );
 			if ( unique ) {
 				table.getOrCreateUniqueKey( "expression" ).addColumn( column );
 			}
@@ -120,7 +122,8 @@ class IndexInformationExtractionTest {
 				table.getOrCreateIndex( "expression" ).addColumn( column );
 			}
 			final var tableInformation = mock( TableInformation.class );
-			when( tableInformation.getName() ).thenReturn( table.getQualifiedTableName() );
+			when( tableInformation.getName() ).thenReturn(
+					new QualifiedTableName( null, null, Identifier.toIdentifier( "books" ) ) );
 			when( tableInformation.getIndex( any() ) ).thenReturn( new IndexInformationImpl(
 					Identifier.toIdentifier( "expression" ), Collections.singletonList( null ) ) );
 			final var options = mock( ExecutionOptions.class );

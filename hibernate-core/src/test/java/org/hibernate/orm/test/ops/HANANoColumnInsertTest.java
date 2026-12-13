@@ -1,9 +1,7 @@
 package org.hibernate.orm.test.ops;
 
 import org.hibernate.MappingException;
-import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.hibernate.boot.spi.MetadataImplementor;
-import org.hibernate.cfg.AvailableSettings;
 import org.hibernate.dialect.HANADialect;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 
@@ -20,13 +18,6 @@ import static org.junit.jupiter.api.Assertions.fail;
  */
 @RequiresDialect( value = HANADialect.class )
 public class HANANoColumnInsertTest extends BaseSessionFactoryFunctionalTest {
-
-	@Override
-	protected void applySettings(StandardServiceRegistryBuilder builder) {
-		super.applySettings( builder );
-		builder.applySetting( AvailableSettings.TRANSFORM_HBM_XML, "true" );
-
-	}
 
 	@Override
 	protected String[] getOrmXmlFiles() {

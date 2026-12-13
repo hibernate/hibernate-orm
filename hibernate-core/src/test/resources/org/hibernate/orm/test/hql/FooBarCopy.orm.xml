@@ -17,10 +17,7 @@
         <attributes>
             <id name="key">
                 <column name="`foo_idcolumnname123`" length="36"/>
-                <generated-value generator="uuid-hex"/>
-                <generic-generator name="uuid-hex" class="uuid.hex">
-                    <parameter name="seperator" value=":"/>
-                </generic-generator>
+                <generated-value strategy="UUID"/>
             </id>
             <basic name="long">
                 <column name="long_" nullable="false"/>

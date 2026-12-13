@@ -5,9 +5,8 @@
         <table name="ProductLine"/>
         <attributes>
             <id name="id">
-                <column name="productId" unique="false" nullable="false" insertable="true" updatable="false" length="32"/>
-                <generated-value generator="id-id-generator"/>
-                <generic-generator name="id-id-generator" class="uuid.hex"/>
+                <column name="productId" unique="false" nullable="false" insertable="true" updatable="false" length="36"/>
+                <generated-value strategy="UUID"/>
                 <java-type>org.hibernate.type.descriptor.java.StringJavaType</java-type>
                 <jdbc-type>org.hibernate.type.descriptor.jdbc.VarcharJdbcType</jdbc-type>
             </id>
@@ -27,9 +26,8 @@
         <table name="Model"/>
         <attributes>
             <id name="id">
-                <column name="modelId" unique="false" nullable="false" insertable="true" updatable="false" length="32"/>
-                <generated-value generator="id-id-generator"/>
-                <generic-generator name="id-id-generator" class="uuid.hex"/>
+                <column name="modelId" unique="false" nullable="false" insertable="true" updatable="false" length="36"/>
+                <generated-value strategy="UUID"/>
                 <java-type>org.hibernate.type.descriptor.java.StringJavaType</java-type>
                 <jdbc-type>org.hibernate.type.descriptor.jdbc.VarcharJdbcType</jdbc-type>
             </id>

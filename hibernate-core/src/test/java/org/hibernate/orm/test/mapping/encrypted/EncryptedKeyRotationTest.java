@@ -1,5 +1,8 @@
 package org.hibernate.orm.test.mapping.encrypted;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.sql.SQLException;
 import java.util.Base64;
 import java.util.EnumSet;
@@ -27,6 +30,7 @@ import org.hibernate.boot.spi.SessionFactoryBuilderService;
 import org.hibernate.dialect.PostgreSQLDialect;
 import org.hibernate.encryption.spi.EncryptionKeyProvider;
 import org.hibernate.testing.orm.junit.RequiresDialect;
+import org.hibernate.tool.hbm2ddl.KeyRotation;
 import org.hibernate.tool.hbm2ddl.SchemaExport;
 import org.hibernate.tool.schema.Action;
 import org.hibernate.tool.schema.TargetType;
@@ -50,6 +54,7 @@ import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -160,6 +165,59 @@ class EncryptedKeyRotationTest {
 			assertThat( tool.rotations ).isOne();
 		}
 		assertThat( stored( scope.getSessionFactory(), "email", 1 )[1] ).isEqualTo( (byte) 2 );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void buildToolActions(SessionFactoryScope scope, @TempDir Path directory) throws IOException {
+		scope.inTransaction( session -> session.persist( new Customer( 1 ) ) );
+		final var properties = directory.resolve( "rotation.properties" );
+		final var classes = List.of( Customer.class.getName() );
+		final var loader = Thread.currentThread().getContextClassLoader();
+		// The explicit build task takes precedence over startup schema actions.
+		final var settings = JAKARTA_HBM2DDL_DATABASE_ACTION + ".orm=none\n";
+		Files.writeString( properties, settings );
+		KeyRotation.execute( Action.BEGIN_KEY_ROTATION, null, classes, properties.toFile(), null, List.of() );
+		assertThat( stored( scope.getSessionFactory(), "email_idx_old", 1 ) ).isNull();
+		Files.writeString( properties, settings + ENCRYPTION_KEY + "=" + KEY + "\n"
+				+ ENCRYPTION_NEXT_KEY + "=" + NEW_KEY + "\n" );
+		try ( var writer = factory( rotation(), Customer.class ) ) {
+			KeyRotation.execute( Action.EXECUTE_KEY_ROTATION, null, classes, properties.toFile(), null, List.of() );
+			assertThat( stored( writer, "email", 1 )[1] ).isEqualTo( (byte) 2 );
+			assertThat( stored( writer, "email_idx_old", 1 ) ).isNotNull();
+		}
+		Files.writeString( properties, settings );
+		// Resolve a named unit from the build's runtime classpath for cleanup.
+		final var metaInf = Files.createDirectories( directory.resolve( "META-INF" ) );
+		Files.writeString( metaInf.resolve( "persistence.xml" ), """
+				<persistence xmlns="https://jakarta.ee/xml/ns/persistence" version="3.2">
+					<persistence-unit name="key-rotation">
+						<class>%s</class>
+						<exclude-unlisted-classes>true</exclude-unlisted-classes>
+					</persistence-unit>
+				</persistence>
+				""".formatted( Customer.class.getName() ) );
+		KeyRotation.execute(
+				Action.END_KEY_ROTATION,
+				"key-rotation",
+				List.of(),
+				properties.toFile(),
+				null,
+				List.of( directory.toFile() )
+		);
+		assertThat( Thread.currentThread().getContextClassLoader() ).isSameAs( loader );
+		scope.inTransaction( session -> session.doWork( connection -> {
+			try ( var statement = connection.createStatement();
+					var rows = statement.executeQuery( "select * from encrypted_customer where 1=0" ) ) {
+				final var metadata = rows.getMetaData();
+				for ( int i = 1; i <= metadata.getColumnCount(); i++ ) {
+					assertThat( metadata.getColumnName( i ) ).isNotEqualToIgnoringCase( "email_idx_old" );
+				}
+			}
+		} ) );
+		try ( var retired = retiredFactory() ) {
+			check( retired, 1 );
+		}
 	}
 
 	@Test

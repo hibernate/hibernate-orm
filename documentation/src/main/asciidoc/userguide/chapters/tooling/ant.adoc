@@ -152,3 +152,43 @@ For application mappings, the library also exposes `org.hibernate.tool.hbm2ddl.S
 `SchemaUpdateTask`, and `SchemaValidatorTask`. Supply the appropriate configuration/mappings,
 classpath, and connection settings. See <<schema-generation>> for supported schema operations
 and their execution/script semantics.
+
+[[tooling-ant-keys]]
+===== Key rotation
+
+Define `KeyRotationTask` with the Hibernate Ant library and its dependencies on `tooling.path`.
+The nested `classpath` supplies the compiled application, its resources, and runtime dependencies.
+
+[source,xml]
+----
+<taskdef name="keyRotation" classname="org.hibernate.tool.hbm2ddl.KeyRotationTask"
+         classpathref="tooling.path"/>
+
+<target name="begin-key-rotation" depends="compile">
+    <keyRotation action="begin-key-rotation" persistenceUnit="customers"
+                propertiesFile="rotation.properties">
+        <classpath refid="application.path"/>
+    </keyRotation>
+</target>
+
+<target name="execute-key-rotation" depends="compile">
+    <keyRotation action="execute-key-rotation" persistenceUnit="customers"
+                propertiesFile="rotation.properties">
+        <classpath refid="application.path"/>
+    </keyRotation>
+</target>
+
+<target name="end-key-rotation" depends="compile">
+    <keyRotation action="end-key-rotation" persistenceUnit="customers"
+                propertiesFile="rotation.properties">
+        <classpath refid="application.path"/>
+    </keyRotation>
+</target>
+----
+
+Alternatively, replace `persistenceUnit` with `managedClasses="example.Customer"`.
+Separate multiple class names with commas. Use `tenant="acme"` to select a tenant.
+Run `ant begin-key-rotation` before deploying both keys.
+Once the rollout is complete, run `ant execute-key-rotation`.
+After deploying the new key alone, optionally run `ant end-key-rotation`.
+See <<tooling-key-rotation>> for the settings and deployment order.

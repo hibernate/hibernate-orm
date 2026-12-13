@@ -4,7 +4,7 @@
 :tooling-gradle-examples: {root-project-dir}/tooling/hibernate-gradle-plugin/src/functionalTest/resources/guide
 
 The https://plugins.gradle.org/plugin/org.hibernate.orm[`org.hibernate.orm` plugin]
-provides enhancement and reverse-engineering tasks. Apply the Java plugin as well:
+provides enhancement, key rotation, and reverse-engineering tasks. Apply the Java plugin as well:
 Hibernate's extension and Java task integration are installed when Java support is available.
 
 [[tooling-gradle-enhancement]]
@@ -145,3 +145,23 @@ add an explicit task dependency and account for its database access and output r
 
 Place custom strategies and their dependencies on the project compile classpath.
 See <<tooling-reveng>> for filtering, type overrides, and regeneration considerations.
+
+[[tooling-gradle-keys]]
+==== Key rotation
+
+The `beginKeyRotation`, `executeKeyRotation`, and `endKeyRotation` tasks use the runtime classpath of the configured Hibernate source set,
+which defaults to `main`. All three tasks are explicit database operations and are never up to date.
+
+[source,groovy]
+----
+tasks.withType(org.hibernate.orm.tooling.gradle.KeyRotationTask).configureEach {
+    persistenceUnit = 'customers'
+    propertiesFile = file('rotation.properties')
+}
+----
+
+Alternatively, replace `persistenceUnit` with `managedClasses = ['example.Customer']`.
+Run `./gradlew beginKeyRotation` before deploying both keys.
+Once the rollout is complete, run `./gradlew executeKeyRotation`.
+After deploying the new key alone, optionally run `./gradlew endKeyRotation`.
+Use `--tenant=acme` to select a tenant. See <<tooling-key-rotation>> for the settings and deployment order.

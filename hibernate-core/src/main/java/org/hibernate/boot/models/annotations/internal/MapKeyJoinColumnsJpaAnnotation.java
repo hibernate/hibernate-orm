@@ -7,6 +7,7 @@ import org.hibernate.boot.models.JpaAnnotations;
 import org.hibernate.boot.models.annotations.spi.RepeatableContainer;
 import org.hibernate.models.spi.ModelsContext;
 
+import jakarta.persistence.ConstraintMode;
 import jakarta.persistence.MapKeyJoinColumn;
 import jakarta.persistence.MapKeyJoinColumns;
 
@@ -22,7 +23,9 @@ public class MapKeyJoinColumnsJpaAnnotation implements MapKeyJoinColumns, Repeat
 	 * Used in creating dynamic annotation instances (e.g. from XML)
 	 */
 	public MapKeyJoinColumnsJpaAnnotation(ModelsContext modelContext) {
-		this.foreignKey = JpaAnnotations.FOREIGN_KEY.createUsage( modelContext );
+		final var defaultForeignKey = JpaAnnotations.FOREIGN_KEY.createUsage( modelContext );
+		defaultForeignKey.value( ConstraintMode.PROVIDER_DEFAULT );
+		this.foreignKey = defaultForeignKey;
 	}
 
 	/**

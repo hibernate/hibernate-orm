@@ -113,6 +113,10 @@ public class EntityUpdateBindPlan implements BindPlan, OperationResultChecker, E
 		this.generatedValuesCollector = generatedValuesCollector;
 	}
 
+	public EntityPersister getEntityPersister() {
+		return entityPersister;
+	}
+
 	@Override
 	public @Nullable Object getEntityId() {
 		return identifier;

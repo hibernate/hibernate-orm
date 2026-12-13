@@ -162,7 +162,8 @@ public class TableKeyBinder {
 						key
 				), bindingState.getMetadataBuildingContext()
 		);
-		if ( !join.isInverse() ) {
+		// Secondary-table ownership controls DML, not its foreign-key constraint.
+		if ( !join.isInverse() || secondaryTable != null ) {
 			bindingState.addTableForeignKeyBinding( new TableForeignKeyBinding(
 					entityBinder.getTypeBinding(),
 					key,

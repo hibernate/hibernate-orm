@@ -4,6 +4,8 @@ import java.lang.annotation.Annotation;
 import java.util.List;
 import java.util.Map;
 
+import jakarta.persistence.ConstraintMode;
+
 import org.hibernate.boot.jaxb.mapping.spi.JaxbJoinColumnImpl;
 import org.hibernate.boot.jaxb.mapping.spi.JaxbJoinTableImpl;
 import org.hibernate.boot.models.JpaAnnotations;
@@ -50,8 +52,12 @@ public class JoinTableJpaAnnotation implements JoinTable, CommonTableDetails {
 		this.schema = "";
 		this.joinColumns = new jakarta.persistence.JoinColumn[0];
 		this.inverseJoinColumns = new jakarta.persistence.JoinColumn[0];
-		this.foreignKey = JpaAnnotations.FOREIGN_KEY.createUsage( modelContext );
-		this.inverseForeignKey = JpaAnnotations.FOREIGN_KEY.createUsage( modelContext );
+		final var defaultForeignKey = JpaAnnotations.FOREIGN_KEY.createUsage( modelContext );
+		defaultForeignKey.value( ConstraintMode.PROVIDER_DEFAULT );
+		this.foreignKey = defaultForeignKey;
+		final var defaultInverseForeignKey = JpaAnnotations.FOREIGN_KEY.createUsage( modelContext );
+		defaultInverseForeignKey.value( ConstraintMode.PROVIDER_DEFAULT );
+		this.inverseForeignKey = defaultInverseForeignKey;
 		this.uniqueConstraints = new jakarta.persistence.UniqueConstraint[0];
 		this.indexes = new jakarta.persistence.Index[0];
 		this.check = new jakarta.persistence.CheckConstraint[0];

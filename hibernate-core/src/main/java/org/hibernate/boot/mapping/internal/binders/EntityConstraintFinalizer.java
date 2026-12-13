@@ -13,6 +13,9 @@ import org.hibernate.mapping.PersistentClass;
 import org.hibernate.mapping.Property;
 import org.hibernate.mapping.SingleTableSubclass;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import static org.hibernate.persister.entity.DiscriminatorHelper.getDiscriminatorSQLValue;
 
 /// Finalizes physical constraints for an entity after value and key binding.
@@ -84,16 +87,18 @@ final class EntityConstraintFinalizer {
 
 		check.append( getDiscriminatorSQLValue( subclass, dialect ) )
 				.append( " or (" );
+		final List<Column> columns = new ArrayList<>();
 		boolean first = true;
 		for ( var property : subclass.getSuperclass().getUnjoinedProperties() ) {
-			first = appendNullableColumnChecks( property, check, first, dialect );
+			first = appendNullableColumnChecks( property, check, first, dialect, columns );
 		}
 		for ( var property : subclass.getUnjoinedProperties() ) {
-			first = appendNullableColumnChecks( property, check, first, dialect );
+			first = appendNullableColumnChecks( property, check, first, dialect, columns );
 		}
 		check.append( ")" );
 		if ( !first && subclass.getTable() instanceof PhysicalTable table ) {
 			table.addCheck( new CheckConstraint( check.toString() ) );
+			subclass.setCheckedColumns( columns );
 		}
 	}
 
@@ -101,7 +106,8 @@ final class EntityConstraintFinalizer {
 			Property property,
 			StringBuilder check,
 			boolean first,
-			Dialect dialect) {
+			Dialect dialect,
+			List<Column> columns) {
 		if ( !property.isComposite() && !property.isOptional() ) {
 			for ( var selectable : property.getSelectables() ) {
 				if ( selectable instanceof Column column && column.isNullable() ) {
@@ -113,6 +119,7 @@ final class EntityConstraintFinalizer {
 					}
 					check.append( column.getQuotedName( dialect ) )
 							.append( " is not null" );
+					columns.add( column );
 				}
 			}
 		}

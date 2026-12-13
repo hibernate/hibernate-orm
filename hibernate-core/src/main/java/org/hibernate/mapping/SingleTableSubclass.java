@@ -27,11 +27,16 @@ public final class SingleTableSubclass extends Subclass {
 		return new JoinedList<>( getSuperclass().getUnjoinedProperties(), getUnjoinedProperties() );
 	}
 
-	/// The nullable columns that the check constraint added by [#createConstraints] requires for the rows of this
-	/// subclass; later changes to the optionality of its properties, as by Bean Validation, do not change it.
+	/// The nullable columns that the check constraint of this subclass requires for its rows; later changes
+	/// to the optionality of its properties, as by Bean Validation, do not change it.
 	@Internal
 	public List<Column> getCheckedColumns() {
 		return checkedColumns;
+	}
+
+	@Internal
+	public void setCheckedColumns(List<Column> checkedColumns) {
+		this.checkedColumns = List.copyOf( checkedColumns );
 	}
 
 	public Object accept(PersistentClassVisitor mv) {

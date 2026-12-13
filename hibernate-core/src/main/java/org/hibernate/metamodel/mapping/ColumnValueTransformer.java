@@ -1,5 +1,7 @@
 package org.hibernate.metamodel.mapping;
 
+import java.util.List;
+
 import jakarta.annotation.Nullable;
 
 import org.hibernate.Incubating;
@@ -47,6 +49,13 @@ public interface ColumnValueTransformer {
 		return null;
 	}
 
+	/// All index columns to maintain on writes, including temporary
+	/// columns used during a migration.
+	default List<Index> getWriteIndexes() {
+		final var index = getIndex();
+		return index == null ? List.of() : List.of( index );
+	}
+
 	/// A column of the same table which holds an index of each value written
 	/// to a transformed column, so that values may be compared for equality
 	/// without reading the transformed column.
@@ -68,5 +77,11 @@ public interface ColumnValueTransformer {
 
 		/// The expression computing the index of the given value
 		Expression of(Expression value);
+
+		/// An alternative representation to match in the same column
+		/// during a migration.
+		default @Nullable Index alternate() {
+			return null;
+		}
 	}
 }

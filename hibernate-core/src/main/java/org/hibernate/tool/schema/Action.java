@@ -124,7 +124,47 @@ public enum Action {
 	 *
 	 * @since 7.2
 	 */
-	SYNCHRONIZE;
+	SYNCHRONIZE,
+	/**
+	 * Create the coordination table and temporary columns used during key rotation, before
+	 * rolling out the migration phase with both new and old keys active. This action requires
+	 * a database target and the mapped classes, but no encryption keys or key versions.
+	 * Repeating this action preserves the current phase of any ongoing key rotation.
+	 *
+	 * @apiNote This action is not defined by JPA.
+	 *
+	 * @see org.hibernate.tool.schema.spi.EncryptionKeyRotator
+	 *
+	 * @since 8.1
+	 */
+	BEGIN_KEY_ROTATION,
+	/**
+	 * Re-encrypt existing {@linkplain org.hibernate.annotations.Encrypted encrypted} columns
+	 * during key rotation, after rolling out the migration phase with both new and old keys
+	 * active. Recomputes blind indexes and coordinates the switch to writing with the new key.
+	 * This action requires a database target.
+	 *
+	 * @apiNote This action is not defined by JPA.
+	 *
+	 * @see org.hibernate.tool.schema.spi.EncryptionKeyRotator
+	 *
+	 * @since 8.1
+	 */
+	EXECUTE_KEY_ROTATION,
+	/**
+	 * Drop the coordination table and temporary columns used during key rotation, after
+	 * rolling out the post-migration phase with only the new key active. This step is
+	 * completely optional. If the coordination table and temporary columns are never
+	 * cleaned up, they can be reused during the next key rotation. This action requires
+	 * a database target.
+	 *
+	 * @apiNote This action is not defined by JPA.
+	 *
+	 * @see org.hibernate.tool.schema.spi.EncryptionKeyRotator
+	 *
+	 * @since 8.1
+	 */
+	END_KEY_ROTATION;
 
 	/**
 	 * @see #NONE
@@ -162,6 +202,18 @@ public enum Action {
 	 * @see #SYNCHRONIZE
 	 */
 	public static final String ACTION_SYNCHRONIZE = "synchronize";
+	/**
+	 * @see #BEGIN_KEY_ROTATION
+	 */
+	public static final String ACTION_BEGIN_KEY_ROTATION = "begin-key-rotation";
+	/**
+	 * @see #EXECUTE_KEY_ROTATION
+	 */
+	public static final String ACTION_EXECUTE_KEY_ROTATION = "execute-key-rotation";
+	/**
+	 * @see #END_KEY_ROTATION
+	 */
+	public static final String ACTION_END_KEY_ROTATION = "end-key-rotation";
 
 	/**
 	 * @see #NONE
@@ -210,6 +262,9 @@ public enum Action {
 			case UPDATE -> ACTION_UPDATE;
 			case POPULATE -> ACTION_POPULATE;
 			case SYNCHRONIZE -> ACTION_SYNCHRONIZE;
+			case BEGIN_KEY_ROTATION -> ACTION_BEGIN_KEY_ROTATION;
+			case EXECUTE_KEY_ROTATION -> ACTION_EXECUTE_KEY_ROTATION;
+			case END_KEY_ROTATION -> ACTION_END_KEY_ROTATION;
 			default -> null;
 		};
 	}

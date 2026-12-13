@@ -778,12 +778,22 @@ Only derived key material is sent to the database.
 | Configuration property name           | Purpose
 
 | link:{doc-javadoc-url}org/hibernate/cfg/EncryptionSettings.html#ENCRYPTION_KEY_STORE[`hibernate.encryption.key_store`]  | Specifies a Java key store file path or a `KeyStore.Builder`
-| link:{doc-javadoc-url}org/hibernate/cfg/EncryptionSettings.html#ENCRYPTION_KEY_ALIAS[`hibernate.encryption.key_alias`]  | Specifies the key store alias for shared data and the default alias for tenant data
-| link:{doc-javadoc-url}org/hibernate/cfg/EncryptionSettings.html#ENCRYPTION_TENANT_KEY_ALIAS[`hibernate.encryption.tenant_key_alias`]  | Specifies the alias for tenant data, optionally using `{tenant}` for the tenant identifier
+| link:{doc-javadoc-url}org/hibernate/cfg/EncryptionSettings.html#ENCRYPTION_KEY_ALIAS[`hibernate.encryption.key_alias`]  | Specifies the fixed key store alias for shared data and the default alias for tenant data
+| link:{doc-javadoc-url}org/hibernate/cfg/EncryptionSettings.html#ENCRYPTION_TENANT_KEY_ALIAS[`hibernate.encryption.tenant_key_alias`]  | Specifies the alias pattern for tenant data, optionally using `{tenant}` for the tenant identifier
 | link:{doc-javadoc-url}org/hibernate/cfg/EncryptionSettings.html#ENCRYPTION_KEY_STORE_PASSWORD[`hibernate.encryption.key_store_password`]  | Supplies the password for a key store file. Ignored for a `KeyStore.Builder`
 | link:{doc-javadoc-url}org/hibernate/cfg/EncryptionSettings.html#ENCRYPTION_KEY[`hibernate.encryption.key`]  | Supplies the Base64 encoding of a randomly generated 32-byte master key
-| link:{doc-javadoc-url}org/hibernate/cfg/EncryptionSettings.html#ENCRYPTION_KEY_PROVIDER[`hibernate.encryption.key_provider`]  | Specifies a custom `EncryptionKeyProvider` which takes precedence over the other settings
+| link:{doc-javadoc-url}org/hibernate/cfg/EncryptionSettings.html#ENCRYPTION_KEY_PROVIDER[`hibernate.encryption.key_provider`]  | Specifies a custom `EncryptionKeyProvider` which takes precedence over the other key sources
+| link:{doc-javadoc-url}org/hibernate/cfg/EncryptionSettings.html#ENCRYPTION_KEY_VERSION[`hibernate.encryption.key_version`] | Specifies the current key version for the built-in providers, by default 1. A custom provider supplies its own versions
+| link:{doc-javadoc-url}org/hibernate/cfg/EncryptionSettings.html#ENCRYPTION_NEXT_KEY[`hibernate.encryption.next_key`] | Supplies the Base64 encoding of the next master key during rotation
+| link:{doc-javadoc-url}org/hibernate/cfg/EncryptionSettings.html#ENCRYPTION_NEXT_KEY_ALIAS[`hibernate.encryption.next_key_alias`] | Specifies the fixed alias of the next master key for shared data and the default for tenant data
+| link:{doc-javadoc-url}org/hibernate/cfg/EncryptionSettings.html#ENCRYPTION_NEXT_TENANT_KEY_ALIAS[`hibernate.encryption.next_tenant_key_alias`] | Specifies the next alias pattern for tenant data, optionally using `{tenant}` for the tenant identifier
 |===
+
+Before deploying both keys for online key rotation, prepare the schema by calling `SchemaManager.beginKeyRotation()` and waiting for completion, or by running the schema action `begin-key-rotation`.
+The standalone action requires no encryption keys.
+Once every reader and writer has both keys and transactions from the previous deployment have finished, call `executeKeyRotation()`.
+After the rotation completes and replicas catch up, deploy the new key alone with its new version.
+Once all instances using both keys have stopped and their transactions have finished, optionally call `endKeyRotation()` to remove the temporary schema objects.
 
 In a multitenant application, each tenant is automatically assigned distinct keys, even when all tenants share a single master key.
 With discriminator-based multi-tenancy, the tenant-specific keys are used only for entities with a `@TenantId`.

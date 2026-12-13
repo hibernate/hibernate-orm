@@ -91,6 +91,7 @@ public abstract sealed class PersistentClass
 	private final List<Join> joins = new ArrayList<>();
 	private final List<Join> subclassJoins = new ArrayList<>();
 	private final List<FilterConfiguration> filters = new ArrayList<>();
+	private Property tenantIdProperty;
 	protected final Set<String> synchronizedTables = new HashSet<>();
 	private String loaderName;
 	private Boolean isAbstract;
@@ -920,6 +921,16 @@ public abstract sealed class PersistentClass
 						this
 				)
 		);
+	}
+
+	public Property getTenantIdProperty() {
+		return tenantIdProperty == null && getSuperclass() != null
+				? getSuperclass().getTenantIdProperty()
+				: tenantIdProperty;
+	}
+
+	public void setTenantIdProperty(Property tenantIdProperty) {
+		this.tenantIdProperty = tenantIdProperty;
 	}
 
 	public java.util.List<FilterConfiguration> getFilters() {

@@ -34,7 +34,7 @@ import org.hibernate.query.sqm.function.SqmFunctionDescriptor;
 import org.hibernate.query.sqm.function.SqmFunctionRegistry;
 import org.hibernate.resource.beans.spi.BeanInstanceProducer;
 import org.hibernate.resource.beans.spi.ManagedBeanRegistry;
-import org.hibernate.sql.ast.internal.encryption.EncryptionKeys;
+import org.hibernate.sql.ast.internal.encryption.EncryptionTransformer;
 import org.hibernate.type.BasicType;
 import org.hibernate.type.descriptor.java.JavaType;
 import org.hibernate.type.descriptor.jdbc.JdbcType;
@@ -75,7 +75,7 @@ public class BootstrapContextImpl implements BootstrapContext {
 	private ArrayList<CacheRegionDefinition> cacheRegionDefinitions;
 	private final ManagedTypeRepresentationResolver representationStrategySelector;
 	private final ConfigurationService configurationService;
-	private final Set<EncryptionKeys.Request> encryptionKeyRequests = new HashSet<>();
+	private final Set<EncryptionTransformer> encryptionTransformers = new HashSet<>();
 
 	private final ModelsContext modelsContext;
 
@@ -136,8 +136,8 @@ public class BootstrapContextImpl implements BootstrapContext {
 	}
 
 	@Override
-	public Set<EncryptionKeys.Request> getEncryptionKeyRequests() {
-		return encryptionKeyRequests;
+	public Set<EncryptionTransformer> getEncryptionTransformers() {
+		return encryptionTransformers;
 	}
 
 	@Override

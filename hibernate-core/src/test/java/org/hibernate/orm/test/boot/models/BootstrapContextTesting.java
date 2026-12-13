@@ -23,7 +23,7 @@ import org.hibernate.query.sqm.function.SqmFunctionDescriptor;
 import org.hibernate.query.sqm.function.SqmFunctionRegistry;
 import org.hibernate.resource.beans.spi.BeanInstanceProducer;
 import org.hibernate.resource.beans.spi.ManagedBeanRegistry;
-import org.hibernate.sql.ast.internal.encryption.EncryptionKeys;
+import org.hibernate.sql.ast.internal.encryption.EncryptionTransformer;
 import org.hibernate.type.BasicType;
 import org.hibernate.type.descriptor.java.JavaType;
 import org.hibernate.type.descriptor.jdbc.JdbcType;
@@ -54,7 +54,7 @@ public class BootstrapContextTesting implements BootstrapContext {
 	private final MetadataBuildingOptions metadataBuildingOptions;
 
 	private final TypeConfiguration typeConfiguration;
-	private final Set<EncryptionKeys.Request> encryptionKeyRequests = new HashSet<>();
+	private final Set<EncryptionTransformer> encryptionTransformers = new HashSet<>();
 	private final SqmFunctionRegistry sqmFunctionRegistry;
 	private final MutableJpaCompliance jpaCompliance;
 
@@ -121,8 +121,8 @@ public class BootstrapContextTesting implements BootstrapContext {
 	}
 
 	@Override
-	public Set<EncryptionKeys.Request> getEncryptionKeyRequests() {
-		return encryptionKeyRequests;
+	public Set<EncryptionTransformer> getEncryptionTransformers() {
+		return encryptionTransformers;
 	}
 
 	@Override

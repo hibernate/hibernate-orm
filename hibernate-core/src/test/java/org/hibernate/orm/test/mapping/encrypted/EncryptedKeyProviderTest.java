@@ -43,8 +43,9 @@ class EncryptedKeyProviderTest {
 
 	public static class KeyProvider implements EncryptionKeyProvider {
 		@Override
-		public @Nonnull byte[] getKey(@Nullable String tenantIdentifier) {
+		public @Nonnull byte[] getKey(@Nullable String tenantIdentifier, int version) {
 			assertThat( tenantIdentifier ).isNull();
+			assertThat( version ).isOne();
 			return Base64.getDecoder().decode( EncryptedAttributeTest.KEY );
 		}
 	}

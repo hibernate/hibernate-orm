@@ -2012,8 +2012,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		}
 		// The index columns follow the target columns, in the same order as in renderTransformedInsertSource()
 		for ( ColumnReference targetColumn : targetColumns ) {
-			final var index = index( targetColumn );
-			if ( index != null ) {
+			for ( var index : writeIndexes( targetColumn ) ) {
 				appendSql( separator );
 				appendSql( index.getColumnName() );
 			}
@@ -2072,8 +2071,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 					expressions.add( transformWrite( columns.get( i ), row.getExpressions().get( i ), null ) );
 				}
 				for ( int i = 0; i < columns.size(); i++ ) {
-					final var index = index( columns.get( i ) );
-					if ( index != null ) {
+					for ( var index : writeIndexes( columns.get( i ) ) ) {
 						expressions.add( index.of( row.getExpressions().get( i ) ) );
 					}
 				}
@@ -2100,8 +2098,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			}
 			for ( int i = 0; i < columns.size(); i++ ) {
 				final var column = columns.get( i );
-				final var index = index( column );
-				if ( index != null ) {
+				for ( var index : writeIndexes( column ) ) {
 					appendSql( ',' );
 					index.of( new ColumnReference( "src_", aliases.get( i ), false, null, column.getJdbcMapping() ) )
 							.accept( this );
@@ -2165,6 +2162,11 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		return transformer == null ? null : transformer.getIndex();
 	}
 
+	private static List<Index> writeIndexes(ColumnReference column) {
+		final var transformer = column.getValueTransformer();
+		return transformer == null ? List.of() : transformer.getWriteIndexes();
+	}
+
 	/// A reference to the column holding the given index of the given column
 	private static ColumnReference indexColumn(ColumnReference column, Index index) {
 		return new ColumnReference( column.getQualifier(), index.getColumnName(), false, null, index.getJdbcMapping() );
@@ -2184,8 +2186,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			final List<Assignment> indexAssignments = new ArrayList<>();
 			for ( int j = 0; j < columns.size(); j++ ) {
 				final var column = columns.get( j );
-				final var index = index( column );
-				if ( index != null ) {
+				for ( var index : writeIndexes( column ) ) {
 					final Expression value;
 					if ( columns.size() == 1 ) {
 						value = assignment.getAssignedValue();
@@ -10638,6 +10639,9 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			final List<Expression> indexes = new ArrayList<>( inListPredicate.getListExpressions().size() );
 			for ( var expression : inListPredicate.getListExpressions() ) {
 				indexes.add( index.of( expression ) );
+				if ( index.alternate() != null ) {
+					indexes.add( index.alternate().of( expression ) );
+				}
 			}
 			renderInListPredicate( new InListPredicate( indexColumn( column, index ), indexes,
 					inListPredicate.isNegated(), inListPredicate.getExpressionType() ) );
@@ -11339,33 +11343,41 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 
 	@Override
 	public final void visitRelationalPredicate(ComparisonPredicate comparisonPredicate) {
-		final var indexed = indexedComparison( comparisonPredicate );
-		renderRelationalPredicate( indexed == null ? comparisonPredicate : indexed );
-	}
-
-	/// A comparison of the [index column][ColumnValueTransformer.Index] of a
-	/// column with the index of a value, equivalent to the given comparison of
-	/// the column with the value, if there is one
-	private @Nullable ComparisonPredicate indexedComparison(ComparisonPredicate comparison) {
-		switch ( comparison.getOperator() ) {
+		final var operator = comparisonPredicate.getOperator();
+		switch ( operator ) {
 			case EQUAL, NOT_EQUAL, DISTINCT_FROM, NOT_DISTINCT_FROM -> {
-				final var lhs = comparison.getLeftHandExpression();
-				final var rhs = comparison.getRightHandExpression();
+				final var lhs = comparisonPredicate.getLeftHandExpression();
+				final var rhs = comparisonPredicate.getRightHandExpression();
 				final var lhsColumn = indexedColumn( lhs );
 				if ( lhsColumn != null && isSingleValue( rhs ) ) {
-					final var index = castNonNull( index( lhsColumn ) );
-					return new ComparisonPredicate( indexColumn( lhsColumn, index ), comparison.getOperator(), index.of( rhs ) );
+					renderIndexedComparison( lhsColumn, operator, rhs );
+					return;
 				}
 				final var rhsColumn = indexedColumn( rhs );
 				if ( rhsColumn != null && isSingleValue( lhs ) ) {
-					final var index = castNonNull( index( rhsColumn ) );
-					return new ComparisonPredicate( index.of( lhs ), comparison.getOperator(), indexColumn( rhsColumn, index ) );
+					renderIndexedComparison( rhsColumn, operator, lhs );
+					return;
 				}
-				return null;
 			}
-			default -> {
-				return null;
-			}
+		}
+		renderRelationalPredicate( comparisonPredicate );
+	}
+
+	private void renderIndexedComparison(ColumnReference column, ComparisonOperator operator, Expression value) {
+		final var index = castNonNull( index( column ) );
+		final var reference = indexColumn( column, index );
+		final var comparison = new ComparisonPredicate( reference, operator, index.of( value ) );
+		final var alternate = index.alternate();
+		if ( alternate == null ) {
+			renderRelationalPredicate( comparison );
+		}
+		else {
+			appendSql( '(' );
+			renderRelationalPredicate( comparison );
+			appendSql( operator == ComparisonOperator.EQUAL || operator == ComparisonOperator.NOT_DISTINCT_FROM
+					? " or " : " and " );
+			renderRelationalPredicate( new ComparisonPredicate( reference, operator, alternate.of( value ) ) );
+			appendSql( ')' );
 		}
 	}
 

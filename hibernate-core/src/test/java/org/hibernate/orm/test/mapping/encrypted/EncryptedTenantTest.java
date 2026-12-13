@@ -3,12 +3,15 @@ package org.hibernate.orm.test.mapping.encrypted;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.List;
 import java.util.TimeZone;
 import java.util.function.Consumer;
 
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.PersistenceException;
+import jakarta.persistence.SecondaryTable;
 import jakarta.persistence.Table;
 
 import org.hibernate.MappingException;
@@ -19,6 +22,7 @@ import org.hibernate.boot.MetadataSources;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.hibernate.context.spi.CurrentTenantIdentifierResolver;
 import org.hibernate.encryption.spi.EncryptionKeyProvider;
+import org.hibernate.tool.schema.spi.SchemaManagementToolCoordinator;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.Jira;
@@ -27,7 +31,7 @@ import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.hibernate.testing.orm.junit.Setting;
-
+import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -46,6 +50,8 @@ import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_KEY_STORE_PASSWORD
 import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_TENANT_KEY_ALIAS;
 import static org.hibernate.cfg.MultiTenancySettings.MULTI_TENANT_IDENTIFIER_RESOLVER;
 import static org.hibernate.cfg.MultiTenancySettings.MULTI_TENANT_RLS_ENABLED;
+import static org.hibernate.cfg.SchemaToolingSettings.HBM2DDL_KEY_UPGRADE_TENANT;
+import static org.hibernate.cfg.SchemaToolingSettings.JAKARTA_HBM2DDL_DATABASE_ACTION;
 import static org.hibernate.orm.test.mapping.encrypted.EncryptionTestSupport.hmacSha256;
 
 @RequiresDialectFeature(feature = DialectFeatureChecks.SupportsEncryption.class)
@@ -55,7 +61,11 @@ import static org.hibernate.orm.test.mapping.encrypted.EncryptionTestSupport.hma
 				value = "org.hibernate.orm.test.mapping.encrypted.EncryptedTenantTest$Resolver"),
 		@Setting(name = MULTI_TENANT_RLS_ENABLED, value = "false")
 })
-@DomainModel(annotatedClasses = { EncryptedTenantTest.TenantSecret.class, EncryptedTenantTest.SharedSecret.class })
+@DomainModel(annotatedClasses = {
+		EncryptedTenantTest.TenantSecret.class,
+		EncryptedTenantTest.SharedSecret.class,
+		EncryptedTenantTest.SplitSecret.class
+})
 @SessionFactory
 @Jira("https://hibernate.atlassian.net/browse/HHH-21358")
 class EncryptedTenantTest {
@@ -95,6 +105,142 @@ class EncryptedTenantTest {
 	private static void persistSecrets(SessionFactoryScope scope) {
 		inTenant( scope, "acme", session -> session.persist( new TenantSecret( 1 ) ) );
 		inTenant( scope, "globex", session -> session.persist( new TenantSecret( 2 ) ) );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void rotateSecondaryTableKey(SessionFactoryScope scope) {
+		inTenant( scope, "acme", session -> session.persist( new SplitSecret( 1 ) ) );
+		inTenant( scope, "globex", session -> session.persist( new SplitSecret( 2 ) ) );
+		scope.getSessionFactory().getSchemaManager().beginKeyRotation().toCompletableFuture().join();
+		final var settings = EncryptedKeyRotationTest.rotation()
+				.applySetting( MULTI_TENANT_IDENTIFIER_RESOLVER, Resolver.class.getName() )
+				.applySetting( MULTI_TENANT_RLS_ENABLED, false );
+		try ( var factory = EncryptedKeyRotationTest.factory( settings, SplitSecret.class ) ) {
+			factory.getSchemaManager().executeKeyRotation( "acme" ).toCompletableFuture().join();
+			factory.inTransaction( session -> assertThat( session.find( SplitSecret.class, 1 ).token ).isEqualTo( TOKEN ) );
+			inTenant( scope, "globex", session -> assertThat( session.find( SplitSecret.class, 2 ).token ).isEqualTo( TOKEN ) );
+			inTenant( scope, "root", session -> {
+				final var tokens = session.createNativeQuery(
+						"select token from split_payload order by id", byte[].class ).getResultList();
+				assertThat( tokens.get( 0 )[1] ).isEqualTo( (byte) 2 );
+				assertThat( tokens.get( 1 )[1] ).isEqualTo( (byte) 1 );
+			} );
+			factory.getSchemaManager().executeKeyRotation().toCompletableFuture().join();
+		}
+		scope.getSessionFactory().getSchemaManager().endKeyRotation().toCompletableFuture().join();
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void configuredTenantRotation(SessionFactoryScope scope) {
+		persistSecrets( scope );
+		scope.getSessionFactory().getSchemaManager().beginKeyRotation().toCompletableFuture().join();
+		final var settings = EncryptedKeyRotationTest.rotation()
+				.applySetting( MULTI_TENANT_IDENTIFIER_RESOLVER, Resolver.class.getName() )
+				.applySetting( MULTI_TENANT_RLS_ENABLED, false )
+				.applySetting( JAKARTA_HBM2DDL_DATABASE_ACTION + ".orm", "execute-key-rotation" )
+				.applySetting( HBM2DDL_KEY_UPGRADE_TENANT, "globex" );
+		try ( var factory = EncryptedKeyRotationTest.factory( settings, TenantSecret.class ) ) {
+			inTenant( scope, "root", session -> {
+				final var tokens = session.createNativeQuery(
+						"select token from tenant_secret order by id", byte[].class ).getResultList();
+				assertThat( tokens.get( 0 )[1] ).isEqualTo( (byte) 1 );
+				assertThat( tokens.get( 1 )[1] ).isEqualTo( (byte) 2 );
+			} );
+			factory.getSchemaManager().executeKeyRotation().toCompletableFuture().join();
+		}
+		scope.getSessionFactory().getSchemaManager().endKeyRotation().toCompletableFuture().join();
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = { true, false })
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void executeKeyRotation(boolean targeted, SessionFactoryScope scope) {
+		persistSecrets( scope );
+		inTenant( scope, "acme", session -> {
+			session.persist( new SharedSecret() );
+			session.persist( new SplitSecret( 1 ) );
+		} );
+		// This tenant has encrypted data only in the secondary table.
+		inTenant( scope, "initech", session -> session.persist( new SplitSecret( 2 ) ) );
+		scope.getSessionFactory().getSchemaManager().beginKeyRotation().toCompletableFuture().join();
+		final var requests = new ArrayList<String>();
+		final var provider = new EncryptionKeyProvider() {
+			@Override
+			public Integer getNextVersion() {
+				return 7;
+			}
+
+			@Override
+			public byte @NonNull [] getKey(String tenant, int version) {
+				if ( version == 1 ) {
+					return Base64.getDecoder().decode( EncryptedAttributeTest.KEY );
+				}
+				assertThat( version ).isEqualTo( 7 );
+				requests.add( tenant );
+				final var key = Base64.getDecoder().decode( EncryptedKeyRotationTest.NEW_KEY );
+				if ( tenant != null ) {
+					key[0] = (byte) switch ( tenant ) {
+						case "acme" -> 3;
+						case "globex" -> 4;
+						case "initech" -> 5;
+						default -> throw new AssertionError( tenant );
+					};
+				}
+				return key;
+			}
+		};
+		final var settings = new StandardServiceRegistryBuilder()
+				.applySetting( ENCRYPTION_KEY_PROVIDER, provider )
+				.applySetting( MULTI_TENANT_IDENTIFIER_RESOLVER, Resolver.class.getName() )
+				.applySetting( MULTI_TENANT_RLS_ENABLED, false );
+		try ( var registry = settings.build();
+				var factory = new MetadataSources( registry )
+						.addAnnotatedClass( TenantSecret.class )
+						.addAnnotatedClass( SharedSecret.class )
+						.addAnnotatedClass( SplitSecret.class )
+						.buildMetadata().buildSessionFactory() ) {
+			requests.clear();
+			final var manager = factory.getSchemaManager();
+			if ( targeted ) {
+				manager.executeKeyRotation( "acme" ).toCompletableFuture().join();
+				assertThat( requests ).containsExactly( "acme" );
+			}
+			else {
+				manager.executeKeyRotation().toCompletableFuture().join();
+				assertThat( requests ).containsExactlyInAnyOrder( null, "acme", "globex", "initech" );
+			}
+			inTenant( scope, "root", session -> {
+				assertThat( versions( session, "SharedSecret" ) ).containsExactly( targeted ? 1 : 7 );
+				assertThat( versions( session, "tenant_secret" ) ).containsExactly( 7, targeted ? 1 : 7 );
+				assertThat( versions( session, "split_payload" ) ).containsExactly( 7, targeted ? 1 : 7 );
+			} );
+			factory.inTransaction( session -> {
+				assertThat( session.find( TenantSecret.class, 1 ).token ).isEqualTo( TOKEN );
+				assertThat( session.find( SplitSecret.class, 1 ).token ).isEqualTo( TOKEN );
+				assertThat( session.find( SharedSecret.class, 1 ).token ).isEqualTo( TOKEN );
+			} );
+			if ( targeted ) {
+				// The switch applies to new writes for every tenant in this schema.
+				try ( var session = factory.withOptions().tenantIdentifier( "globex" ).openSession() ) {
+					final var transaction = session.beginTransaction();
+					session.persist( new TenantSecret( 3 ) );
+					transaction.commit();
+				}
+				inTenant( scope, "root", session ->
+						assertThat( versions( session, "tenant_secret" ) ).containsExactly( 7, 1, 7 ) );
+				manager.executeKeyRotation().toCompletableFuture().join();
+				inTenant( scope, "root", session ->
+						assertThat( versions( session, "tenant_secret" ) ).containsExactly( 7, 7, 7 ) );
+			}
+		}
+		scope.getSessionFactory().getSchemaManager().endKeyRotation().toCompletableFuture().join();
+	}
+
+	private static List<Integer> versions(Session session, String table) {
+		return session.createNativeQuery( "select token from " + table + " order by id", byte[].class )
+				.getResultList().stream().map( token -> Byte.toUnsignedInt( token[1] ) ).toList();
 	}
 
 	@Test
@@ -191,8 +337,9 @@ class EncryptedTenantTest {
 		final String schema = scope.fromSession( session -> session.doReturningWork( connection ->
 				connection.getSchema() == null ? connection.getCatalog() : connection.getSchema() ) );
 		final var requests = new ArrayList<String>();
-		final EncryptionKeyProvider provider = tenantIdentifier -> {
+		final EncryptionKeyProvider provider = (tenantIdentifier, version) -> {
 			requests.add( tenantIdentifier );
+			assertThat( version ).isOne();
 			return Base64.getDecoder().decode( EncryptedAttributeTest.KEY );
 		};
 		try ( var registry = new StandardServiceRegistryBuilder()
@@ -243,6 +390,27 @@ class EncryptedTenantTest {
 			factory.inTransaction( session -> session.persist( new TenantSecret( 1 ) ) );
 			factory.inTransaction( session -> assertThat( session.find( TenantSecret.class, 1 ).token ).isEqualTo( TOKEN ) );
 		}
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = { true, false })
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void standaloneTenantRotation(boolean targeted, SessionFactoryScope scope) {
+		inTenant( scope, "UTC", session -> session.persist( new TenantSecret( 1 ) ) );
+		inTenant( scope, "Europe/Paris", session -> session.persist( new TenantSecret( 2 ) ) );
+		final var builder = EncryptedKeyRotationTest.rotation()
+				.applySetting( MULTI_TENANT_RLS_ENABLED, false )
+				.applySetting( JAKARTA_HBM2DDL_DATABASE_ACTION, "execute-key-rotation" );
+		if ( targeted ) {
+			builder.applySetting( HBM2DDL_KEY_UPGRADE_TENANT, "UTC" );
+		}
+		try ( var registry = builder.build() ) {
+			// Both discovered values and the string setting must use the mapped TimeZone type.
+			final var metadata = new MetadataSources( registry ).addAnnotatedClass( ZoneSecret.class ).buildMetadata();
+			SchemaManagementToolCoordinator.process( metadata, registry, builder.getSettings(), action -> {} );
+		}
+		inTenant( scope, "root", session ->
+				assertThat( versions( session, "tenant_secret" ) ).containsExactly( 2, targeted ? 1 : 2 ) );
 	}
 
 	@Test
@@ -303,6 +471,23 @@ class EncryptedTenantTest {
 				assertThatThrownBy( () -> session.find( TenantSecret.class, 1 ) )
 						.hasStackTraceContaining( "hibernate-unknown" );
 			}
+		}
+	}
+
+	@Entity(name = "SplitSecret")
+	@SecondaryTable(name = "split_payload")
+	static class SplitSecret {
+		@Id int id;
+		@TenantId String tenant;
+		@Column(table = "split_payload", name = "tenant") String unrelated = "globex";
+		@Encrypted @Column(table = "split_payload") byte[] token;
+
+		SplitSecret() {
+		}
+
+		SplitSecret(int id) {
+			this.id = id;
+			token = TOKEN;
 		}
 	}
 

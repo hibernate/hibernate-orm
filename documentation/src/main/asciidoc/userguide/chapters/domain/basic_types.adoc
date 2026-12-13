@@ -2058,11 +2058,14 @@ An explicit provider takes precedence over both the key store settings and `hibe
 ----
 public class VaultKeyProvider implements EncryptionKeyProvider {
     @Override
-    public byte[] getKey(String tenantIdentifier) {
-        return vault.readKey("hibernate"); // 32 random bytes
+    public byte[] getKey(String tenantIdentifier, int version) {
+        return vault.readKey("hibernate-" + version);
     }
 }
 ----
+
+The provider returns a 32-byte master key.
+By default, `getCurrentVersion()` returns 1 and `getNextVersion()` returns `null`, so a provider supplying a single key may be a lambda expression.
 
 Since indexes on encrypted columns are useless, the table may be augmented by a _blind index_ column:
 
@@ -2103,7 +2106,7 @@ With embedded H2, it normally shares the application's class loader.
 Encryption is randomized.
 Every stored value begins with a two-byte header.
 The first byte identifies the ciphertext format, and the second identifies the key.
-Hibernate currently writes `01 01` in hexadecimal and rejects unknown format or key versions.
+The default header is `01 01` in hexadecimal. Hibernate rejects unknown format or key versions.
 On PostgreSQL, the remaining bytes are an OpenPGP message.
 
 On CockroachDB, H2, MySQL, MariaDB, Oracle, and SQL Server, the header is followed by the ciphertext and a 32-byte authentication tag.
@@ -2184,12 +2187,13 @@ Hibernate obtains this string by calling `toString(tenantIdentifier)` on the ten
 If the tenant's entry is missing, the operation fails without falling back to the shared key.
 
 If all encrypted attributes are tenant-specific, you may omit `hibernate.encryption.key_alias` and specify only `hibernate.encryption.tenant_key_alias`.
-You may also use `{tenant}` directly in `hibernate.encryption.key_alias` and omit the tenant alias.
-If any shared attribute is encrypted, building the `SessionFactory` requires a `hibernate.encryption.key_alias` without `{tenant}`.
+If any shared attribute is encrypted, you must specify `hibernate.encryption.key_alias`.
+Both `hibernate.encryption.key_alias` and `hibernate.encryption.next_key_alias` require fixed aliases.
+Only `hibernate.encryption.tenant_key_alias` and `hibernate.encryption.next_tenant_key_alias` accept the `{tenant}` placeholder.
 
-For shared data, Hibernate calls `EncryptionKeyProvider.getKey(null)` when building the `SessionFactory`.
-For tenant-specific data, Hibernate calls `getKey(tenantIdentifier)` when a stateful or stateless session first needs the key.
-The argument is the string returned by `session.getTenantIdentifier()`.
+For shared data, Hibernate calls `EncryptionKeyProvider.getKey(null, version)` when building the `SessionFactory`.
+For tenant-specific data, Hibernate calls `getKey(tenantIdentifier, version)` when a stateful or stateless session first needs the key.
+The first argument is the string returned by `session.getTenantIdentifier()`.
 Hibernate uses the same string for key derivation even if the provider selects a different master key for each tenant.
 
 A root session may query shared data and unencrypted attributes, but cannot use a tenant-specific key.
@@ -2200,7 +2204,203 @@ Hibernate rejects `on conflict do update` for these entities.
 A bulk update may not reassign the tenant, even when it targets a superclass of the entity declaring the encrypted attribute.
 
 Use stable, distinct string representations of tenant identifiers.
-Moving shared data to a tenant, changing a tenant identifier, or changing the corresponding master key requires re-encrypting the affected values and recomputing their blind indexes.
+Moving shared data to a tenant or changing a tenant identifier requires re-encrypting the affected values and recomputing their blind indexes.
+
+[[mapping-column-encrypted-key-rotation]]
+===== Rotating encryption keys
+
+Suppose we want to replace the key named `old` in a Java key store with the key named `new` while the application continues to read and write data.
+
+. Run the schema action `begin-key-rotation` or call `SchemaManager.beginKeyRotation()` and wait for it to complete.
+This creates the coordination table and any temporary columns needed for unique blind indexes.
+The standalone schema action needs the mappings and a database connection. It needs no encryption keys, key versions, or key provider.
+. Deploy the following settings on every reader and writer, and let transactions from the previous deployment finish.
++
+[source,properties]
+----
+hibernate.encryption.key_alias=old
+hibernate.encryption.next_key_alias=new
+----
+. Call `executeKeyRotation()`. Hibernate coordinates the switch with running writers, re-encrypts the data and rebuilds the blind indexes. Keep both keys available until the rotation has completed and replicas have caught up.
+. Deploy the new key alone.
++
+[source,properties]
+----
+hibernate.encryption.key_alias=new
+hibernate.encryption.key_version=2
+----
+
+The rotation is now complete.
+`SchemaManager.executeKeyRotation()` returns a `CompletionStage`. The corresponding schema management action is `execute-key-rotation`.
+Use the same mappings and default schema throughout the rotation.
+
+For the built-in providers, `hibernate.encryption.key_version` defaults to 1. The next version is one greater, wrapping from 255 to 1.
+For Base64 keys, specify `hibernate.encryption.key` and `hibernate.encryption.next_key`.
+For a different key store entry per tenant, specify `hibernate.encryption.tenant_key_alias` and `hibernate.encryption.next_tenant_key_alias`, for example `old-{tenant}` and `new-{tenant}`.
+If all encrypted attributes are tenant-specific, these two settings suffice to select the current and next keys.
+
+====== Rotating keys with a custom provider
+
+A custom `EncryptionKeyProvider` supplies both version numbers. Hibernate ignores `hibernate.encryption.key_version`.
+For example, to rotate from version 7 to version 22, the provider might implement the following methods.
+
+[source,java]
+----
+@Override
+public int getCurrentVersion() {
+    return 7;
+}
+
+@Override
+public Integer getNextVersion() {
+    return 22;
+}
+
+@Override
+public byte[] getKey(String tenantIdentifier, int version) {
+    String name = tenantIdentifier == null ? "shared" : "tenant-" + tenantIdentifier;
+    return vault.readKey(name + "-" + version);
+}
+----
+
+Hibernate discovers the versions at bootstrap without needing a tenant identifier.
+The two versions must be distinct integers from 1 to 255. They apply to all tenants, even when each tenant has its own master keys.
+Keep both version numbers fixed for the lifetime of the provider. All writers and the schema management tool must agree on them.
+After the rotation and replication have completed, deploy a provider returning 22 from `getCurrentVersion()` and `null` from `getNextVersion()`.
+
+====== Rotating again
+
+Hibernate retains the coordination table and any temporary columns for the next rotation.
+A `SessionFactory` started with just the new key ignores them.
+Restarting with the original pair of keys preserves the completed phase, so writers continue to use the new key.
+
+Once every instance has retired the old key and its transactions have finished, we can rotate again.
+Run `begin-key-rotation` again to create any missing objects. Existing objects are reused.
+For example, to replace `new` with `newer`, deploy the following settings.
+
+[source,properties]
+----
+hibernate.encryption.key_alias=new
+hibernate.encryption.key_version=2
+hibernate.encryption.next_key_alias=newer
+----
+
+When reusing the coordination table, Hibernate starts a new rotation only if the previous rotation completed and its target version is now the current version.
+Once all writers have both keys, call `executeKeyRotation()` again. After the rotation, deploy `newer` alone with version 3.
+
+====== Optional cleanup
+
+The temporary columns take up space and may still contain hashes computed with the old key. These hashes can reveal which values were equal before the rotation.
+The next rotation refreshes these hashes before building the temporary unique indexes.
+To remove the columns and the coordination table, first wait until all instances using both keys have shut down and their transactions have finished.
+Their SQL still references the temporary columns, and Hibernate cannot tell when the last such instance has stopped.
+Then call `SchemaManager.endKeyRotation()` or run the schema action `end-key-rotation` before starting another rotation.
+
+[[mapping-column-encrypted-unique-rotation]]
+====== Coordinating writers
+
+Configuring two keys does not trigger schema changes.
+Before deploying both keys, run `begin-key-rotation` with permission to create the coordination table `hibernate_key_upgrade` in the default schema and to add temporary columns.
+Preparation neither switches keys nor rewrites data. Repeating it preserves the current phase.
+To request preparation at startup, set `jakarta.persistence.schema-generation.database.action=begin-key-rotation`.
+Building a `SessionFactory` still requires the keys it uses to access encrypted data.
+
+The first encrypted write with both keys configured, or `execute-key-rotation` if it runs first, records the current and next version numbers in the coordination table.
+Subsequent writers must agree on both versions.
+Give writers permission to read, lock, and update the phase row.
+
+While both keys are deployed, the first encrypted write in a transaction locks the row holding the current phase until the transaction ends.
+Hibernate requests a shared lock. On databases that only offer an exclusive lock this may serialize encrypted writers.
+Reads accept both versions, and equality predicates on a <<mapping-column-encrypted-blind-index,blind index>> match either hash.
+Ordinary writes with just one key need no coordination.
+
+Two different keys produce different hashes for the same value.
+A unique constraint on a blind index cannot detect duplicates across key versions.
+For each blind index participating in a unique key, preparation adds a nullable temporary column such as `email_idx_old`.
+Reserve the suffix `_old` for these columns. Hibernate shortens generated names that exceed the database identifier limit.
+Other blind indexes need no extra column.
+
+[cols="1,3"]
+|===
+| Phase | What happens during `executeKeyRotation()`
+| `PREPARED` | Writers use the current key and store its hash in both columns. Hibernate fills in missing or stale copies and builds temporary unique indexes. To switch keys, Hibernate updates the phase row, waiting for transactions using the current key to finish.
+| `SWITCHED` | Writers encrypt new values and compute the permanent hash with the next key. They still store the old hash in the temporary column. Its unique index prevents duplicates while Hibernate re-encrypts existing rows in batches.
+| `UPGRADED` | The permanent indexes enforce uniqueness again. Hibernate removes the temporary indexes.
+| `COMPLETE` | Writers keep using the next key. Hibernate retains the coordination table and temporary columns for reuse.
+|===
+
+Hibernate requests online index DDL where supported. Schema changes can still block writers.
+Other writers, including native SQL, must observe the same transaction protocol or suspend writes during the rotation.
+For an offline rotation, stop all writers and run `SchemaExport --action=execute-key-rotation` with both keys, without starting a `SessionFactory` or preparing the schema.
+
+====== Recovering an interrupted rotation
+
+Repeat the interrupted action with the same mappings. For `execute-key-rotation`, also use the same keys and versions.
+Preparation and cleanup inspect the database before adding or removing each object.
+On restart, `executeKeyRotation()` reads the last committed phase, repairs incomplete index builds and skips already re-encrypted ciphertext.
+An interrupted switch leaves either the old or the new phase in effect for all writers.
+A second coordinator waits for the first to release its database lock.
+A crashed process releases its locks when the database closes its connections.
+Fix persistent errors such as a missing key or a violated constraint before retrying.
+
+====== Running the rotation
+
+Call `executeKeyRotation()` to re-encrypt shared data and all tenants identified by `@TenantId`.
+Hibernate selects the distinct tenant identifiers from the mapped tables containing encrypted data.
+
+[source,java]
+----
+var rotation = sessionFactory.getSchemaManager().executeKeyRotation();
+// The application may keep using the SessionFactory.
+rotation.toCompletableFuture().join();
+----
+
+Keep the `SessionFactory` open until the returned stage completes.
+If the process stops, a replacement process must invoke the same action.
+For automatic recovery at startup, configure `hibernate.hbm2ddl.auto=execute-key-rotation` on the process responsible for the rotation until it succeeds.
+
+With database row-level security, the rotation can only process rows visible to its connection.
+To rotate keys for all tenants at once, use a connection that can see all their rows.
+Alternatively, call `executeKeyRotation(tenantId)` to re-encrypt data for just one tenant, leaving shared data untouched.
+In a shared schema, even a targeted rotation switches new writes for all tenants to the next version.
+Rows belonging to other tenants keep their original version until updated. A targeted rotation leaves temporary indexes in place.
+To complete online rotation run `executeKeyRotation()` with visibility of all rows before retiring the old key.
+
+If each tenant has its own schema or database, each has its own coordination table.
+In this case, `executeKeyRotation(tenantId)` switches new writes only for the specified tenant.
+Before deploying both keys, call `beginKeyRotation(tenantId)` for each tenant or run `begin-key-rotation` with `hibernate.hbm2ddl.key_upgrade_tenant` set to the tenant identifier.
+Call `executeKeyRotation(tenantId)` for each tenant before retiring the old version from the provider. For optional cleanup, call `endKeyRotation(tenantId)` for each tenant.
+
+For `execute-key-rotation`, the schema management tool reads the mappings from the boot metadata and obtains the keys directly from the configured `EncryptionKeyProvider`.
+A custom provider must supply the same key versions in the same order as the application writers.
+The tool uses an isolated JDBC connection and commits each batch independently.
+Allow a second connection for the coordinator lock. PostgreSQL uses a session advisory lock on the first connection.
+The rotation processes the mapped tables, including Hibernate audit logs and history tables.
+Each table must have a mapped primary key and, for discriminator multitenancy, an unambiguous way to identify the tenant.
+Database-managed temporal history requires a database-specific migration.
+Each update recomputes the blind index and re-encrypts the value in the same statement.
+Null values and ciphertext already using the next key are left untouched.
+If a rotation fails, correct the problem and run it again with the same keys.
+
+The same operation is available as the schema management action `execute-key-rotation`.
+For example, set `hibernate.hbm2ddl.auto=execute-key-rotation` to re-encrypt shared data and all visible discriminator tenants during factory startup.
+To rotate keys for a single tenant instead, also set `hibernate.hbm2ddl.key_upgrade_tenant` to the tenant identifier.
+Startup waits for the rotation to complete.
+Use this action only after every writer has both keys and remove the setting when the rotation is complete.
+
+Alternatively, run `SchemaExport` with `--action=execute-key-rotation` and the database connection and key settings in a protected properties file.
+Supply each mapped class using `--class`.
+To rotate keys for a single tenant, specify the tenant identifier using `--tenant`, for example `--tenant=acme`.
+This operation requires a database connection and cannot be exported to a DDL script.
+For an offline rotation, if you supply a connection explicitly via `jakarta.persistence.schema-generation-connection`, dedicate it to the rotation and enable auto-commit before starting.
+
+[source,shell]
+----
+java org.hibernate.tool.hbm2ddl.SchemaExport --action=execute-key-rotation --properties=hibernate.properties --class=org.example.Customer
+----
+
+Include every mapping and tenant that uses the old key before retiring it.
+Restoring an older backup may still require the old key.
 
 [[mapping-column-encrypted-blind-index]]
 ===== Blind indexes
@@ -2238,7 +2438,7 @@ Native SQL which writes the column does not maintain its blind index.
 This feature encrypts database column storage. Entity state, caches, query parameters, and application logs may still contain plaintext.
 Use an encrypted JDBC connection since the database receives both the plaintext and derived key material.
 Native SQL bypasses the transformations.
-Adding `@Encrypted` to an existing column or changing the configured key requires an explicit data migration; Hibernate does not rotate keys or convert existing plaintext automatically.
+Adding `@Encrypted` to an existing column requires migrating existing plaintext. To change keys, see <<mapping-column-encrypted-key-rotation>>.
 ====
 
 [[mapping-column-read-and-write]]

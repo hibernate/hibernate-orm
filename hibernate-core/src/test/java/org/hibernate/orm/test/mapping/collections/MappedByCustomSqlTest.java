@@ -20,7 +20,8 @@ import org.hibernate.annotations.SQLDelete;
 import org.hibernate.annotations.SQLDeleteAll;
 import org.hibernate.annotations.SQLInsert;
 import org.hibernate.annotations.SQLUpdate;
-import org.hibernate.boot.MetadataSources;
+import org.hibernate.boot.pipeline.internal.source.MappingSources;
+import org.hibernate.orm.test.boot.MetadataBuildingTestHelper;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.ServiceRegistryScope;
@@ -89,9 +90,10 @@ class MappedByCustomSqlTest {
 
 	@Test
 	void xmlManyToManyDeleteAll(ServiceRegistryScope scope) {
-		assertThatThrownBy( () -> new MetadataSources( scope.getRegistry() )
-				.addResource( "org/hibernate/orm/test/mapping/collections/mapped-by-custom-sql.xml" )
-				.buildMetadata() )
+		assertThatThrownBy( () -> MetadataBuildingTestHelper.buildMetadata(
+				scope.getRegistry(),
+				new MappingSources().addMappingResource( "org/hibernate/orm/test/mapping/collections/mapped-by-custom-sql.xml" )
+		) )
 				.isInstanceOf( AnnotationException.class )
 				.hasMessageContaining( "XmlGroup.parents' is 'mappedBy' another entity and may not specify '@SQLDeleteAll'" );
 	}
@@ -144,9 +146,7 @@ class MappedByCustomSqlTest {
 
 	private static void assertRejected(
 			ServiceRegistryScope scope, String role, String annotation, Class<?>... entityClasses) {
-		assertThatThrownBy( () -> new MetadataSources( scope.getRegistry() )
-				.addAnnotatedClasses( entityClasses )
-				.buildMetadata() )
+		assertThatThrownBy( () -> MetadataBuildingTestHelper.buildMetadata( scope.getRegistry(), entityClasses ) )
 				.isInstanceOf( AnnotationException.class )
 				.hasMessageContaining( role + "' is 'mappedBy' another entity and may not specify '" + annotation + "'" );
 	}

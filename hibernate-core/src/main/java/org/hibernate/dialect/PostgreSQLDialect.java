@@ -2,6 +2,7 @@ package org.hibernate.dialect;
 
 import org.hibernate.dialect.encryption.internal.NativeEncryptionSupport;
 import org.hibernate.dialect.encryption.spi.EncryptionSupport;
+import org.hibernate.dialect.schema.spi.IndexDdlRequest;
 import org.hibernate.dialect.sql.ast.spi.ArithmeticSupport;
 import org.hibernate.dialect.temporaltype.spi.TemporalValueSemantics;
 
@@ -1172,6 +1173,37 @@ public class PostgreSQLDialect extends Dialect implements CurrentTemporalSupport
 	@SPI({ IMPLEMENT, SUPPLY })
 	public RefCursorSupportFactory getRefCursorSupportFactory() {
 		return REF_CURSOR_SUPPORT_FACTORY;
+	}
+
+	@Override
+	@SPI({ USE, IMPLEMENT })
+	public String createCommand(IndexDdlRequest request) {
+		return super.createCommand( request ) + ( request.online() ? " concurrently" : "" );
+	}
+
+	@Override
+	@SPI({ USE, IMPLEMENT })
+	public String createTail(IndexDdlRequest request) {
+		return request.nullsNotDistinct() ? " nulls not distinct" : "";
+	}
+
+	@Override
+	@SPI({ USE, IMPLEMENT })
+	public String onlineIndexQuery() {
+		// Concurrent DDL is only supported on individual partitions.
+		return "select relkind <> 'p' from pg_class where oid=to_regclass(?)";
+	}
+
+	@Override
+	@SPI({ USE, IMPLEMENT })
+	public String indexValidityQuery() {
+		return "select indisvalid from pg_index where indexrelid=to_regclass(?)";
+	}
+
+	@Override
+	@SPI({ USE, IMPLEMENT })
+	public String dropIndexCommand(String table, String name, String qualifiedName, boolean online) {
+		return ( online ? "drop index concurrently " : "drop index " ) + qualifiedName;
 	}
 
 	@Override

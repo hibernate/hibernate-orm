@@ -1104,6 +1104,12 @@ public class MySQLDialect extends Dialect implements CurrentTemporalSupport, Tem
 
 	@Override
 	@SPI({ USE, IMPLEMENT })
+	public String dropIndexCommand(String table, String name, String qualifiedName, boolean online) {
+		return "drop index " + name + " on " + table;
+	}
+
+	@Override
+	@SPI({ USE, IMPLEMENT })
 	public IndexNameQualification nameQualification() {
 		return IndexNameQualification.UNQUALIFIED;
 	}

@@ -3,7 +3,7 @@ import java.math.BigDecimal;
 
 /**
  * @author Gavin King
-* @author Steve Ebersole
+ * @author Steve Ebersole
  */
 public class Employee extends Person {
 	private String title;

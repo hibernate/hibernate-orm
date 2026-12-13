@@ -2,7 +2,7 @@ package org.hibernate.orm.test.mapping.inheritance.discriminator.joined;
 
 /**
  * @author Chris Cranford
-* @author Steve Ebersole
+ * @author Steve Ebersole
  */
 public class ChildEntity extends ParentEntity {
 	private String name;

@@ -2,7 +2,7 @@ package org.hibernate.orm.test.ondelete.toone.hbm;
 
 /**
  * @author Vlad Mihalcea
-* @author Steve Ebersole
+ * @author Steve Ebersole
  */
 public class Child {
 

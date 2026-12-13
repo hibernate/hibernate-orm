@@ -17,7 +17,6 @@ import org.hibernate.dialect.Dialect;
 import org.hibernate.dialect.aggregate.internal.AggregateCastTypeSizingSupport;
 import org.hibernate.engine.jdbc.Size;
 import org.hibernate.loader.internal.AliasConstantsHelper;
-import org.hibernate.internal.util.QuotingHelper;
 import org.hibernate.metamodel.mapping.ColumnValueTransformer;
 
 import org.hibernate.relational.naming.spi.PhysicalName;

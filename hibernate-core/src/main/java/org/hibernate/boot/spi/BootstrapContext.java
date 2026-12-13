@@ -2,9 +2,6 @@ package org.hibernate.boot.spi;
 
 import org.hibernate.Incubating;
 import org.hibernate.Internal;
-import org.hibernate.Remove;
-import org.hibernate.boot.CacheRegionDefinition;
-import org.hibernate.boot.Metadata;
 import org.hibernate.boot.archive.spi.ArchiveDescriptorFactory;
 import org.hibernate.boot.registry.StandardServiceRegistry;
 import org.hibernate.boot.registry.classloading.spi.ClassLoaderService;
@@ -17,9 +14,6 @@ import org.hibernate.models.spi.ModelsContext;
 import org.hibernate.resource.beans.spi.BeanInstanceProducer;
 import org.hibernate.resource.beans.spi.ManagedBeanRegistry;
 import org.hibernate.sql.ast.internal.encryption.EncryptionKey;
-import org.hibernate.type.BasicType;
-import org.hibernate.type.descriptor.java.JavaType;
-import org.hibernate.type.descriptor.jdbc.JdbcType;
 import org.hibernate.type.spi.TypeConfiguration;
 
 /**

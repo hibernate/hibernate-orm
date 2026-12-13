@@ -18,6 +18,7 @@ import org.hibernate.mapping.Component;
 import org.hibernate.mapping.IndexedCollection;
 import org.hibernate.mapping.Property;
 import org.hibernate.mapping.RootClass;
+import org.hibernate.mapping.UnionSubclass;
 import org.hibernate.models.spi.ClassDetails;
 import org.hibernate.models.spi.MemberDetails;
 import org.hibernate.persister.state.internal.AuditStateManagement;
@@ -201,6 +202,13 @@ public class StateManagementBindingPhase {
 				);
 				new PrimaryTableKeyMappingMaterializer( bindingState.getMetadataBuildingContext() )
 						.finalizeRootPrimaryKey( rootClass );
+			if ( bindingState.getMetadataBuildingContext().getTemporalTableStrategy() == TemporalTableStrategy.HISTORY_TABLE
+					&& rootClass.getSubclasses().stream().anyMatch( UnionSubclass.class::isInstance ) ) {
+				bindingState.addStateManagementFinalizer( () -> TemporalHelper.bindSubclassHistoryTables(
+						rootClass,
+						bindingState.getMetadataBuildingContext()
+				) );
+			}
 			}
 		}
 

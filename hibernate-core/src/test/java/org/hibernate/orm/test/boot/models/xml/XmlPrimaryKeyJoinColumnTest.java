@@ -5,9 +5,11 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 
 import org.hibernate.boot.Metadata;
-import org.hibernate.boot.MetadataSources;
+import org.hibernate.boot.pipeline.internal.source.MappingSources;
+import org.hibernate.boot.pipeline.internal.source.XmlMappingSource;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.hibernate.dialect.H2Dialect;
+import org.hibernate.orm.test.boot.MetadataBuildingTestHelper;
 import org.hibernate.mapping.Column;
 import org.hibernate.mapping.ForeignKey;
 import org.hibernate.mapping.Join;
@@ -193,9 +195,12 @@ public class XmlPrimaryKeyJoinColumnTest {
 				.applySetting( "hibernate.boot.allow_jdbc_metadata_access", false )
 				.applySetting( "hibernate.validate_xml", true )
 				.build() ) {
-			return new MetadataSources( registry )
-					.addInputStream( new ByteArrayInputStream( xml.getBytes( StandardCharsets.UTF_8 ) ) )
-					.buildMetadata();
+			return MetadataBuildingTestHelper.buildMetadata(
+					registry,
+					new MappingSources().addXmlMappingSource(
+							XmlMappingSource.fromInputStream( new ByteArrayInputStream( xml.getBytes( StandardCharsets.UTF_8 ) ) )
+					)
+			);
 		}
 	}
 

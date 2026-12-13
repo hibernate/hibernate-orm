@@ -14,7 +14,8 @@ import org.hibernate.annotations.Fetch;
 import org.hibernate.annotations.FetchMode;
 import org.hibernate.annotations.FetchProfile;
 import org.hibernate.annotations.FetchProfileOverride;
-import org.hibernate.boot.MetadataSources;
+import org.hibernate.orm.test.boot.MetadataBuildingTestHelper;
+import org.hibernate.testing.orm.junit.SessionFactoryUtil;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.ServiceRegistryScope;
 import org.junit.jupiter.api.Test;
@@ -29,7 +30,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class NestedFetchProfileValidationTest {
 
 	private static void buildMetadata(ServiceRegistryScope scope, Class<?>... classes) {
-		new MetadataSources( scope.getRegistry() ).addAnnotatedClasses( classes ).buildMetadata();
+		MetadataBuildingTestHelper.buildMetadata( scope.getRegistry(), classes );
 	}
 
 	@Test
@@ -66,10 +67,8 @@ class NestedFetchProfileValidationTest {
 
 	@Test
 	void fetchOverrideOfToOne(ServiceRegistryScope scope) {
-		final var metadata = new MetadataSources( scope.getRegistry() )
-				.addAnnotatedClasses( ToOneFetchOverride.class, Child.class )
-				.buildMetadata();
-		assertThatThrownBy( () -> metadata.buildSessionFactory().close() )
+		final var metadata = MetadataBuildingTestHelper.buildMetadata( scope.getRegistry(), ToOneFetchOverride.class, Child.class );
+		assertThatThrownBy( () -> SessionFactoryUtil.buildSessionFactory( metadata ).close() )
 				.isInstanceOf( HibernateException.class )
 				.hasMessageContaining( "to-one-override" )
 				.hasMessageContaining( "not a collection" );

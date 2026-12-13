@@ -3,6 +3,8 @@ package org.hibernate.orm.test.tenantid;
 import org.hibernate.annotations.Filter;
 import org.hibernate.annotations.FilterDef;
 import org.hibernate.annotations.TenantId;
+import org.hibernate.boot.internal.SessionFactoryOptionsCollector;
+import org.hibernate.boot.pipeline.internal.SessionFactoryPipeline;
 import org.hibernate.boot.spi.MetadataImplementor;
 import org.hibernate.cfg.SchemaToolingSettings;
 import org.hibernate.context.spi.CurrentTenantIdentifierResolver;
@@ -37,18 +39,19 @@ class TenantIdQueryOnlyFilterTest implements SessionFactoryProducer {
 
 	@Override
 	public SessionFactoryImplementor produceSessionFactory(MetadataImplementor model) {
-		return (SessionFactoryImplementor) model.getSessionFactoryBuilder()
-				.applyCurrentTenantIdentifierResolver( new CurrentTenantIdentifierResolver<String>() {
-					@Override
-					public String resolveCurrentTenantIdentifier() {
-						return currentTenant;
-					}
+		final var optionsCollector = new SessionFactoryOptionsCollector();
+		optionsCollector.applyCurrentTenantIdentifierResolver( new CurrentTenantIdentifierResolver<String>() {
+			@Override
+			public String resolveCurrentTenantIdentifier() {
+				return currentTenant;
+			}
 
-					@Override
-					public boolean validateExistingCurrentSessions() {
-						return false;
-					}
-				} ).build();
+			@Override
+			public boolean validateExistingCurrentSessions() {
+				return false;
+			}
+		} );
+		return SessionFactoryPipeline.build( model, optionsCollector );
 	}
 
 	@BeforeAll

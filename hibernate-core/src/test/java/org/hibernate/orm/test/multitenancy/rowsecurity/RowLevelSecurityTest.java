@@ -401,9 +401,7 @@ class RowLevelSecurityTest {
 				.applySetting( TEMPORAL_TABLE_STRATEGY, "HISTORY_TABLE" )
 				.build();
 		try {
-			final var metadata = new MetadataSources( registry )
-					.addAnnotatedClass( TemporalDocument.class )
-					.buildMetadata();
+			final var metadata = MetadataBuildingTestHelper.buildMetadata( registry, TemporalDocument.class );
 			final var context =
 					SqlStringGenerationContextImpl.forTests( metadata.getDatabase().getJdbcEnvironment() );
 			assertThat( auxiliaryCreateCommands( metadata, context, false ) ).containsExactly(
@@ -423,9 +421,7 @@ class RowLevelSecurityTest {
 				.applySetting( TEMPORAL_TABLE_STRATEGY, "SINGLE_TABLE" )
 				.build();
 		try {
-			final var metadata = new MetadataSources( registry )
-					.addAnnotatedClass( TemporalDocument.class )
-					.buildMetadata();
+			final var metadata = MetadataBuildingTestHelper.buildMetadata( registry, TemporalDocument.class );
 			final var context =
 					SqlStringGenerationContextImpl.forTests( metadata.getDatabase().getJdbcEnvironment() );
 			// the revisions are rows of the table which holds the current data
@@ -445,9 +441,7 @@ class RowLevelSecurityTest {
 				.applySetting( DIALECT, PostgreSQLDialect.class )
 				.build();
 		try {
-			final var metadata = new MetadataSources( registry )
-					.addAnnotatedClass( AuditedDocument.class )
-					.buildMetadata();
+			final var metadata = MetadataBuildingTestHelper.buildMetadata( registry, AuditedDocument.class );
 			final var context =
 					SqlStringGenerationContextImpl.forTests( metadata.getDatabase().getJdbcEnvironment() );
 			// the audit log table of the secondary table does not copy the tenant id

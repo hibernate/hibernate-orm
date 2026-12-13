@@ -17,7 +17,7 @@ import jakarta.persistence.Version;
 import org.hibernate.MappingException;
 import org.hibernate.annotations.Audited;
 import org.hibernate.annotations.Temporal;
-import org.hibernate.boot.MetadataSources;
+import org.hibernate.orm.test.boot.MetadataBuildingTestHelper;
 import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.ServiceRegistryScope;
@@ -96,15 +96,13 @@ class AuditOverrideValidationTest {
 
 	@Test
 	void unknownNameOnUnauditedEntityIsIgnored(ServiceRegistryScope scope) {
-		final var metadata = new MetadataSources( scope.getRegistry() )
-				.addAnnotatedClass( Unaudited.class ).buildMetadata();
+		final var metadata = MetadataBuildingTestHelper.buildMetadata( scope.getRegistry(), Unaudited.class );
 		assertThat( metadata.getEntityBinding( Unaudited.class.getName() ).getAuxiliaryTable() ).isNull();
 	}
 
 	@Test
 	void unknownNameOnUnauditedTemporalEntityIsIgnored(ServiceRegistryScope scope) {
-		final var metadata = new MetadataSources( scope.getRegistry() )
-				.addAnnotatedClass( UnauditedTemporal.class ).buildMetadata();
+		final var metadata = MetadataBuildingTestHelper.buildMetadata( scope.getRegistry(), UnauditedTemporal.class );
 		assertThat( metadata.getEntityBinding( UnauditedTemporal.class.getName() ).getAuxiliaryTable() ).isNotNull();
 	}
 
@@ -120,8 +118,10 @@ class AuditOverrideValidationTest {
 			String property,
 			Class<?>... entityClasses
 	) {
-		final var sources = new MetadataSources( scope.getRegistry() ).addAnnotatedClasses( entityClasses );
-		final var exception = assertThrows( MappingException.class, sources::buildMetadata );
+		final var exception = assertThrows(
+				MappingException.class,
+				() -> MetadataBuildingTestHelper.buildMetadata( scope.getRegistry(), entityClasses )
+		);
 		assertThat( exception ).hasMessageContaining( kind )
 				.hasMessageContaining( declaringClass.getName() )
 				.hasMessageContaining( "'" + property + "'" );

@@ -15,7 +15,8 @@ import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 
 import org.hibernate.annotations.Temporal;
-import org.hibernate.boot.MetadataSources;
+import org.hibernate.orm.test.boot.MetadataBuildingTestHelper;
+import org.hibernate.testing.orm.junit.SessionFactoryUtil;
 import org.hibernate.metamodel.UnsupportedMappingException;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
@@ -68,10 +69,8 @@ class TemporalOneToManyVersionedElementTest {
 
 	private static void assertRejected(
 			ServiceRegistryScope scope, String role, Class<?> elementClass, Class<?> ownerClass) {
-		final var metadata = new MetadataSources( scope.getRegistry() )
-				.addAnnotatedClasses( ownerClass, elementClass )
-				.buildMetadata();
-		assertThatThrownBy( () -> metadata.buildSessionFactory().close() )
+		final var metadata = MetadataBuildingTestHelper.buildMetadata( scope.getRegistry(), ownerClass, elementClass );
+		assertThatThrownBy( () -> SessionFactoryUtil.buildSessionFactory( metadata ).close() )
 				.isInstanceOf( UnsupportedMappingException.class )
 				.hasMessageContaining( role + "' is a one-to-many association which writes the row of versioned entity '"
 						+ elementClass.getName() + "'" )
@@ -80,9 +79,7 @@ class TemporalOneToManyVersionedElementTest {
 	}
 
 	private static void assertAllowed(ServiceRegistryScope scope, Class<?>... entityClasses) {
-		new MetadataSources( scope.getRegistry() )
-				.addAnnotatedClasses( entityClasses )
-				.buildMetadata().buildSessionFactory().close();
+		SessionFactoryUtil.buildSessionFactory( MetadataBuildingTestHelper.buildMetadata( scope.getRegistry(), entityClasses ) ).close();
 	}
 
 	@Entity(name = "VeOwner")

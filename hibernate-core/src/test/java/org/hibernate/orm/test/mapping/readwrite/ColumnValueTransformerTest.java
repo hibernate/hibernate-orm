@@ -11,13 +11,11 @@ import jakarta.persistence.SecondaryTable;
 import jakarta.persistence.Table;
 
 import org.hibernate.binder.AttributeBinder;
+import org.hibernate.binder.AttributeBindingContext;
 import org.hibernate.annotations.AttributeBinderType;
-import org.hibernate.boot.spi.MetadataBuildingContext;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.mapping.BasicValue;
-import org.hibernate.mapping.PersistentClass;
-import org.hibernate.mapping.Property;
 import org.hibernate.metamodel.mapping.ColumnValueTransformer;
 import org.hibernate.metamodel.mapping.JdbcMapping;
 import org.hibernate.metamodel.mapping.JdbcMappingContainer;
@@ -181,8 +179,8 @@ public class ColumnValueTransformerTest {
 
 	public static class OffsetBinder implements AttributeBinder<Offset> {
 		@Override
-		public void bind(Offset annotation, MetadataBuildingContext context, PersistentClass entity, Property property) {
-			( (org.hibernate.mapping.Column) ( (BasicValue) property.getValue() ).getColumn() )
+		public void bind(Offset annotation, AttributeBindingContext context) {
+			( (org.hibernate.mapping.Column) ( (BasicValue) context.getProperty().getValue() ).getColumn() )
 					.setValueTransformer( new OffsetTransformer() );
 		}
 	}

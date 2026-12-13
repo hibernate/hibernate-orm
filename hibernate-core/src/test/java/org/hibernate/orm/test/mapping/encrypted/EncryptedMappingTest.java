@@ -13,10 +13,11 @@ import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.Encrypted;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.NaturalId;
-import org.hibernate.boot.MetadataSources;
-import org.hibernate.boot.model.naming.Identifier;
+import org.hibernate.boot.internal.BootstrapContextImpl;
+import org.hibernate.orm.test.boot.MetadataBuildingTestHelper;
+import org.hibernate.testing.orm.junit.SessionFactoryUtil;
+import org.hibernate.boot.model.naming.internal.ColumnNameHelper;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
-import org.hibernate.boot.spi.MetadataBuilderImplementor;
 import org.hibernate.cfg.AvailableSettings;
 import org.hibernate.cfg.DialectSpecificSettings;
 import org.hibernate.dialect.H2Dialect;
@@ -25,6 +26,7 @@ import org.hibernate.dialect.PostgreSQLDialect;
 import org.hibernate.dialect.SpannerPostgreSQLDialect;
 import org.hibernate.encryption.spi.EncryptionKeyProvider;
 import org.hibernate.mapping.BasicValue;
+import org.hibernate.mapping.PhysicalTable;
 import org.hibernate.type.SqlTypes;
 import org.hibernate.testing.orm.junit.Jira;
 import org.junit.jupiter.api.Test;
@@ -39,8 +41,7 @@ class EncryptedMappingTest {
 			try ( var registry = builder()
 					.applySetting( AvailableSettings.DIALECT, OracleDialect.class.getName() )
 					.applySetting( DialectSpecificSettings.ORACLE_EXTENDED_STRING_SIZE, extended ).build() ) {
-				final var metadata = new MetadataSources( registry )
-						.addAnnotatedClass( EncryptedAttributeTest.Secret.class ).buildMetadata();
+				final var metadata = MetadataBuildingTestHelper.buildMetadata( registry, EncryptedAttributeTest.Secret.class );
 				final var entity = metadata.getEntityBinding( EncryptedAttributeTest.Secret.class.getName() );
 				for ( String name : new String[] { "text", "data" } ) {
 					final var column = entity.getProperty( name ).getValue().getColumns().get( 0 );
@@ -54,8 +55,7 @@ class EncryptedMappingTest {
 	@Test
 	void binaryStorage() {
 		try ( var registry = builder().build() ) {
-			final var metadata = new MetadataSources( registry )
-					.addAnnotatedClass( EncryptedAttributeTest.Secret.class ).buildMetadata();
+			final var metadata = MetadataBuildingTestHelper.buildMetadata( registry, EncryptedAttributeTest.Secret.class );
 			final var entity = metadata.getEntityBinding( EncryptedAttributeTest.Secret.class.getName() );
 			for ( String name : new String[] { "text", "data" } ) {
 				final var value = (BasicValue) entity.getProperty( name ).getValue();
@@ -69,10 +69,8 @@ class EncryptedMappingTest {
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
 	void keyScopedToBootstrap() {
 		try ( var registry = builder().build() ) {
-			final var first = (MetadataBuilderImplementor) new MetadataSources( registry ).getMetadataBuilder();
-			final var second = (MetadataBuilderImplementor) new MetadataSources( registry ).getMetadataBuilder();
-			final var firstContext = first.getBootstrapContext();
-			final var secondContext = second.getBootstrapContext();
+			final var firstContext = new BootstrapContextImpl( registry );
+			final var secondContext = new BootstrapContextImpl( registry );
 			try {
 				final var key = firstContext.getEncryptionKey();
 				assertThat( firstContext.getEncryptionKey() ).isSameAs( key );
@@ -99,8 +97,7 @@ class EncryptedMappingTest {
 					.applySetting( AvailableSettings.ENCRYPTION_KEY, "" )
 					.applySetting( AvailableSettings.ENCRYPTION_KEY_PROVIDER, provider )
 					.build() ) {
-				final var metadata = new MetadataSources( registry )
-						.addAnnotatedClass( EncryptedAttributeTest.Secret.class ).buildMetadata();
+				final var metadata = MetadataBuildingTestHelper.buildMetadata( registry, EncryptedAttributeTest.Secret.class );
 				assertThat( metadata.getEntityBinding( EncryptedAttributeTest.Secret.class.getName() ) ).isNotNull();
 			}
 		}
@@ -111,8 +108,7 @@ class EncryptedMappingTest {
 	void keyProviderSuppliesWrongSize() {
 		final EncryptionKeyProvider provider = () -> new byte[16];
 		try ( var registry = builder().applySetting( AvailableSettings.ENCRYPTION_KEY_PROVIDER, provider ).build() ) {
-			assertThatThrownBy( () -> new MetadataSources( registry )
-					.addAnnotatedClass( EncryptedAttributeTest.Secret.class ).buildMetadata() )
+			assertThatThrownBy( () -> MetadataBuildingTestHelper.buildMetadata( registry, EncryptedAttributeTest.Secret.class ) )
 					.isInstanceOf( MappingException.class )
 					.hasStackTraceContaining( "supplied a 16-byte key" );
 		}
@@ -122,7 +118,7 @@ class EncryptedMappingTest {
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
 	void unusedKeyIsNotValidated() {
 		try ( var registry = builder().applySetting( AvailableSettings.ENCRYPTION_KEY, "invalid" ).build() ) {
-			final var metadata = new MetadataSources( registry ).addAnnotatedClass( Unencrypted.class ).buildMetadata();
+			final var metadata = MetadataBuildingTestHelper.buildMetadata( registry, Unencrypted.class );
 			assertThat( metadata.getEntityBinding( Unencrypted.class.getName() ) ).isNotNull();
 		}
 	}
@@ -137,8 +133,7 @@ class EncryptedMappingTest {
 	@Test
 	void missingKey() {
 		try ( var registry = builder().applySetting( AvailableSettings.ENCRYPTION_KEY, "" ).build() ) {
-			assertThatThrownBy( () -> new MetadataSources( registry )
-					.addAnnotatedClass( EncryptedAttributeTest.Secret.class ).buildMetadata() )
+			assertThatThrownBy( () -> MetadataBuildingTestHelper.buildMetadata( registry, EncryptedAttributeTest.Secret.class ) )
 					.isInstanceOf( MappingException.class )
 					.hasRootCauseMessage( "@Encrypted requires 'hibernate.encryption.key' to contain a Base64-encoded random 32-byte key" );
 		}
@@ -149,8 +144,7 @@ class EncryptedMappingTest {
 	void unsupportedDialect() {
 		for ( var dialect : new Class<?>[] { H2Dialect.class, SpannerPostgreSQLDialect.class } ) {
 			try ( var registry = builder().applySetting( AvailableSettings.DIALECT, dialect.getName() ).build() ) {
-				assertThatThrownBy( () -> new MetadataSources( registry )
-						.addAnnotatedClass( EncryptedAttributeTest.Secret.class ).buildMetadata() )
+				assertThatThrownBy( () -> MetadataBuildingTestHelper.buildMetadata( registry, EncryptedAttributeTest.Secret.class ) )
 						.isInstanceOf( MappingException.class ).hasStackTraceContaining( "is not supported" );
 			}
 		}
@@ -159,7 +153,7 @@ class EncryptedMappingTest {
 	@Test
 	void unsupportedType() {
 		try ( var registry = builder().build() ) {
-			assertThatThrownBy( () -> new MetadataSources( registry ).addAnnotatedClass( Invalid.class ).buildMetadata() )
+			assertThatThrownBy( () -> MetadataBuildingTestHelper.buildMetadata( registry, Invalid.class ) )
 					.isInstanceOf( MappingException.class ).hasStackTraceContaining( "requires String or byte[]" );
 		}
 	}
@@ -167,9 +161,7 @@ class EncryptedMappingTest {
 	@Test
 	void maskedKey() {
 		try ( var registry = builder().build();
-				var factory = new MetadataSources( registry )
-						.addAnnotatedClass( EncryptedAttributeTest.Secret.class ).buildMetadata()
-						.buildSessionFactory() ) {
+				var factory = SessionFactoryUtil.buildSessionFactory( MetadataBuildingTestHelper.buildMetadata( registry, EncryptedAttributeTest.Secret.class ) ) ) {
 			assertThat( factory.getProperties() ).containsKey( AvailableSettings.ENCRYPTION_KEY );
 			assertThat( factory.getProperties().get( AvailableSettings.ENCRYPTION_KEY ) )
 					.isNotEqualTo( EncryptedAttributeTest.KEY );
@@ -179,7 +171,7 @@ class EncryptedMappingTest {
 	@Test
 	void elementCollection() {
 		try ( var registry = builder().build() ) {
-			assertThatThrownBy( () -> new MetadataSources( registry ).addAnnotatedClass( Owner.class ).buildMetadata() )
+			assertThatThrownBy( () -> MetadataBuildingTestHelper.buildMetadata( registry, Owner.class ) )
 					.isInstanceOf( MappingException.class )
 					.hasStackTraceContaining( "cannot belong to an element collection" );
 		}
@@ -188,8 +180,7 @@ class EncryptedMappingTest {
 	@Test
 	void aggregateEmbeddable() {
 		try ( var registry = builder().build() ) {
-			assertThatThrownBy( () -> new MetadataSources( registry )
-					.addAnnotatedClass( AggregateOwner.class ).buildMetadata() )
+			assertThatThrownBy( () -> MetadataBuildingTestHelper.buildMetadata( registry, AggregateOwner.class ) )
 					.isInstanceOf( MappingException.class )
 					.hasStackTraceContaining( "cannot belong to an aggregate embeddable" );
 		}
@@ -221,25 +212,24 @@ class EncryptedMappingTest {
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
 	void blindIndexStorage() {
 		try ( var registry = builder().build() ) {
-			final var metadata = new MetadataSources( registry )
-					.addAnnotatedClass( EncryptedBlindIndexTest.Account.class ).buildMetadata();
+			final var metadata = MetadataBuildingTestHelper.buildMetadata( registry, EncryptedBlindIndexTest.Account.class );
 			final var table = metadata.getEntityBinding( EncryptedBlindIndexTest.Account.class.getName() ).getTable();
-			final var email = table.getColumn( Identifier.toIdentifier( "email" ) );
-			final var emailIndex = table.getColumn( Identifier.toIdentifier( "email_hmac" ) );
+			final var email = table.getColumn( ColumnNameHelper.physicalName( "email", metadata.getDatabase() ) );
+			final var emailIndex = table.getColumn( ColumnNameHelper.physicalName( "email_hmac", metadata.getDatabase() ) );
 			assertThat( emailIndex.getSqlTypeCode() ).isEqualTo( SqlTypes.VARBINARY );
 			assertThat( emailIndex.getSqlType() ).isEqualTo( "bytea" );
 			// the unique constraint applies to the blind index
 			assertThat( email.isUnique() ).isFalse();
 			assertThat( emailIndex.isUnique() ).isTrue();
-			final var number = table.getColumn( Identifier.toIdentifier( "account_number" ) );
-			final var numberIndex = table.getColumn( Identifier.toIdentifier( "account_number_hmac" ) );
+			final var number = table.getColumn( ColumnNameHelper.physicalName( "account_number", metadata.getDatabase() ) );
+			final var numberIndex = table.getColumn( ColumnNameHelper.physicalName( "account_number_hmac", metadata.getDatabase() ) );
 			assertThat( table.getUniqueKeys().values() )
 					.anySatisfy( key -> assertThat( key.getColumns() ).containsExactly( numberIndex ) )
 					.noneSatisfy( key -> assertThat( key.getColumns() ).contains( number ) );
-			final var tokenIndex = table.getColumn( Identifier.toIdentifier( "token_lookup" ) );
-			assertThat( table.getIndexes().values() )
+			final var tokenIndex = table.getColumn( ColumnNameHelper.physicalName( "token_lookup", metadata.getDatabase() ) );
+			assertThat( ( (PhysicalTable) table ).getIndexes().values() )
 					.anySatisfy( index -> assertThat( index.getSelectables() ).containsExactly( tokenIndex ) );
-			assertThat( table.getColumn( Identifier.toIdentifier( "note_hmac" ) ) ).isNull();
+			assertThat( table.getColumn( ColumnNameHelper.physicalName( "note_hmac", metadata.getDatabase() ) ) ).isNull();
 		}
 	}
 
@@ -248,7 +238,7 @@ class EncryptedMappingTest {
 	void requiresIndexColumn() {
 		for ( var entity : new Class<?>[] { UniqueSecret.class, NaturalIdSecret.class } ) {
 			try ( var registry = builder().build() ) {
-				assertThatThrownBy( () -> new MetadataSources( registry ).addAnnotatedClass( entity ).buildMetadata() )
+				assertThatThrownBy( () -> MetadataBuildingTestHelper.buildMetadata( registry, entity ) )
 						.isInstanceOf( MappingException.class ).hasStackTraceContaining( "must have an index column" );
 			}
 		}
@@ -275,7 +265,7 @@ class EncryptedMappingTest {
 	@Test
 	void rejectsPlaintextDefault() {
 		try ( var registry = builder().build() ) {
-			assertThatThrownBy( () -> new MetadataSources( registry ).addAnnotatedClass( Defaulted.class ).buildMetadata() )
+			assertThatThrownBy( () -> MetadataBuildingTestHelper.buildMetadata( registry, Defaulted.class ) )
 					.isInstanceOf( MappingException.class ).hasStackTraceContaining( "database defaults or generated values" );
 		}
 	}

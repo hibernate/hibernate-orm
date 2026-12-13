@@ -11,7 +11,8 @@ import jakarta.persistence.ManyToMany;
 import jakarta.persistence.OneToMany;
 
 import org.hibernate.AnnotationException;
-import org.hibernate.boot.MetadataSources;
+import org.hibernate.orm.test.boot.MetadataBuildingTestHelper;
+import org.hibernate.testing.orm.junit.SessionFactoryUtil;
 import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.ServiceRegistryScope;
@@ -55,10 +56,7 @@ class BitemporalValidationTest {
 	/// bootstrap succeeds; this test does not open a session or read a collection.
 	@Test
 	void oneToManyWithJoinColumn(ServiceRegistryScope scope) {
-		new MetadataSources( scope.getRegistry() )
-				.addAnnotatedClasses( JoinColumnOwner.class, Tag.class )
-				.buildMetadata()
-				.buildSessionFactory()
+		SessionFactoryUtil.buildSessionFactory( MetadataBuildingTestHelper.buildMetadata( scope.getRegistry(), JoinColumnOwner.class, Tag.class ) )
 				.close();
 	}
 
@@ -79,18 +77,14 @@ class BitemporalValidationTest {
 	}
 
 	private static void assertRejected(ServiceRegistryScope scope, String role, Class<?>... entityClasses) {
-		assertThatThrownBy( () -> new MetadataSources( scope.getRegistry() )
-				.addAnnotatedClasses( entityClasses )
-				.buildMetadata() )
+		assertThatThrownBy( () -> MetadataBuildingTestHelper.buildMetadata( scope.getRegistry(), entityClasses ) )
 				.isInstanceOf( AnnotationException.class )
 				.hasMessageContaining( role )
 				.hasMessageContaining( "is stored in its own table" );
 	}
 
 	private static void assertRejected(ServiceRegistryScope scope, Class<?> entityClass, String message) {
-		assertThatThrownBy( () -> new MetadataSources( scope.getRegistry() )
-				.addAnnotatedClasses( entityClass )
-				.buildMetadata() )
+		assertThatThrownBy( () -> MetadataBuildingTestHelper.buildMetadata( scope.getRegistry(), entityClass ) )
 				.isInstanceOf( AnnotationException.class )
 				.rootCause()
 				.isInstanceOf( AnnotationException.class )

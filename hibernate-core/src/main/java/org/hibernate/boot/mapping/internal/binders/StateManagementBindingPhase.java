@@ -277,7 +277,8 @@ public class StateManagementBindingPhase {
 			CollectionSource source,
 			Collection collection,
 			BindingState bindingState) {
-		if ( collection.isInverse() || !(collection.getCollectionColumnContainer() instanceof org.hibernate.mapping.Table) ) {
+		if ( collection.isInverse() || collection.isOneToMany()
+				|| !(collection.getCollectionColumnContainer() instanceof org.hibernate.mapping.Table) ) {
 			return;
 		}
 

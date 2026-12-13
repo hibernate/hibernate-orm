@@ -1412,7 +1412,7 @@ public class PluralAttributeMappingImpl
 		}
 		// A basic collection (or an uninitialized element join) has no inner
 		// join on which to put the predicate. Joining a single row preserves multiplicity.
-		final var factory = state.getCreationContext().getSessionFactory();
+		final var factory = state.getLoadQueryInfluencers().getSessionFactory();
 		final var path = group.getNavigablePath().append( "restriction" );
 		final var alias = state.getSqlAliasBaseGenerator().createSqlAliasBase( "r" ).generateNewAlias();
 		final var query = new QuerySpec( false );

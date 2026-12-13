@@ -696,7 +696,7 @@ public abstract class AbstractCollectionPersister
 							.getJdbcLiteralFormatter().toJdbcLiteral(
 									discriminatorValueDetails.getValue(),
 									creationContext.getDialect(),
-									creationContext.getSessionFactory().getWrapperOptions()
+									creationContext.getWrapperOptions()
 							) );
 				}
 			}

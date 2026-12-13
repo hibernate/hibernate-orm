@@ -428,7 +428,7 @@ public class TemporaryTable implements TemporaryTableDescriptor, Exportable, Con
 							false,
 							// A transformed column stores values of its own SQL type
 							selectable.getValueTransformer() == null
-									? selectable.getType().getJdbcType().getDdlTypeCode()
+									? selectable.getType( metadata ).getJdbcType().getDdlTypeCode()
 									: selectable.getSqlTypeCode( metadata ),
 							selectable.getValueTransformer()
 					)

@@ -296,14 +296,6 @@ public class AuditStateManagement implements StateManagement, StateManagementLeg
 		return map;
 	}
 
-	private record AuditTableNameResolver(
-			Map<String, AuditMappingImpl.TableAuditInfo> tableAuditInfoMap) implements Function<String, String> {
-		@Override
-		public String apply(String originalName) {
-			return tableAuditInfoMap.get( originalName ).auditTableName();
-		}
-	}
-
 	private static void addAuditSubquery(
 			@Nonnull Map<String, AuditMappingImpl.TableAuditInfo> map,
 			@Nonnull PersistentClass bootClass,

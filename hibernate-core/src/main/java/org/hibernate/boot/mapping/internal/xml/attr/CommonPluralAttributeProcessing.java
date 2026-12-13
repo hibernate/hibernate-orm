@@ -21,7 +21,6 @@ import org.hibernate.boot.models.annotations.internal.OrderColumnJpaAnnotation;
 import org.hibernate.boot.models.annotations.internal.SortComparatorAnnotation;
 import org.hibernate.boot.mapping.internal.xml.XmlAnnotationHelper;
 import org.hibernate.boot.mapping.internal.xml.XmlDocumentContext;
-import org.hibernate.boot.mapping.internal.xml.db.ForeignKeyProcessing;
 import org.hibernate.boot.mapping.internal.xml.db.JoinColumnProcessing;
 import org.hibernate.models.spi.ClassDetails;
 import org.hibernate.models.spi.ClassDetailsRegistry;

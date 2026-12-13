@@ -225,6 +225,42 @@ public class TemporalHelper {
 		}
 	}
 
+	public static void bindSubclassHistoryTables(RootClass rootClass, MetadataBuildingContext context) {
+		for ( var subclass : rootClass.getSubclasses() ) {
+			bindSubclassHistoryTable( rootClass, subclass, context );
+		}
+	}
+
+	private static void bindSubclassHistoryTable(
+			RootClass rootClass,
+			Subclass subclass,
+			MetadataBuildingContext context) {
+		final var modelsContext = context.getBootstrapContext().getModelsContext();
+		final var classDetails =
+				subclass.getClassName() == null
+						? null
+						: modelsContext.getClassDetailsRegistry()
+								.getClassDetails( subclass.getClassName() );
+		final var historyTable =
+				createHistoryTable(
+						subclass.getTable(),
+						classDetails == null
+								? null
+								: classDetails.getDirectAnnotationUsage( Temporal.HistoryTable.class ),
+						context
+				);
+		final var startingColumn = rootClass.getAuxiliaryColumn( ROW_START ).clone();
+		final var endingColumn = rootClass.getAuxiliaryColumn( ROW_END ).clone();
+		historyTable.addColumn( startingColumn );
+		historyTable.addColumn( endingColumn );
+		subclass.setAuxiliaryTable( historyTable );
+		addExtraDeclarationsAndOptions( historyTable, startingColumn, endingColumn, false, null, null, context );
+		addTemporalCheckConstraint( historyTable, startingColumn, endingColumn, context );
+		addAuxiliaryObjects( historyTable, startingColumn, endingColumn, false, null, null, context );
+		createEntityHistoryPrimaryKey( subclass, historyTable, startingColumn,
+				context.getMetadataCollector().getDatabase().getDialect() );
+	}
+
 	private static Table createHistoryTable(
 			Table table,
 			Temporal.HistoryTable temporalHistoryTable,
@@ -286,30 +322,7 @@ public class TemporalHelper {
 		final var historyTable = target.getAuxiliaryTable();
 		final var startingColumn = target.getAuxiliaryColumn( ROW_START );
 		if ( target instanceof RootClass rootClass ) {
-			final var primaryKey = new PrimaryKey( historyTable );
-			addColumnsByName( primaryKey, historyTable,
-					rootClass.getKey().getColumns() );
-			if ( dialect.addPartitionKeyToPrimaryKey() ) {
-				for ( var property : rootClass.getProperties() ) {
-					if ( property.getValue().isPartitionKey() ) {
-						addColumnsByName( primaryKey, historyTable,
-								property.getValue().getColumns() );
-					}
-				}
-			}
-			if ( primaryKey.getColumnSpan() > 0 ) {
-				if ( rootClass.isVersioned() ) {
-					final var versionProperty = rootClass.getVersion();
-					if ( versionProperty != null ) {
-						addColumnsByName( primaryKey, historyTable,
-								versionProperty.getValue().getColumns() );
-					}
-				}
-				else {
-					primaryKey.addColumn( startingColumn );
-				}
-				historyTable.setPrimaryKey( primaryKey );
-			}
+			createEntityHistoryPrimaryKey( rootClass, historyTable, startingColumn, dialect );
 		}
 		else if ( target instanceof Collection collection ) {
 			final var table = collection.getCollectionTable();
@@ -503,10 +516,11 @@ public class TemporalHelper {
 						basicValue,
 						BasicValueSource.stateManagement( changesetIdJavaType )
 				);
-				resolutionInput.setConfiguredJdbcTypeCode( temporalColumnType );
-				if ( preserving != null ) {
-					resolutionInput.setExplicitJdbcType( preserving );
-				}
+				resolutionInput.setExplicitJdbcType(
+						preserving != null
+								? preserving
+								: context.getTypeConfiguration().getJdbcTypeRegistry().getDescriptor( temporalColumnType )
+				);
 				BasicValueResolutionBuilder.applyResolution(
 						resolutionInput,
 						context.getServiceComponents(),

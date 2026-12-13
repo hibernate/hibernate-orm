@@ -20,6 +20,8 @@ import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.RequiresDialectFeature;
+import org.hibernate.testing.orm.junit.DomainModelScope;
+import org.hibernate.mapping.BasicValue;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
@@ -50,6 +52,27 @@ import static org.hibernate.cfg.StateManagementSettings.TEMPORAL_TABLE_STRATEGY;
 @JiraKey("HHH-21277")
 @SkipForDialect(dialectClass = MariaDBDialect.class, majorVersion = 10, minorVersion = 11, versionMatchMode = VersionMatchMode.OLDER, reason = "See https://jira.mariadb.org/browse/MDEV-39230")
 class TablePerClassHistoryTest {
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21277")
+	@ServiceRegistry(settings = {
+		@Setting(name = CHANGESET_ID_SUPPLIER, value = InstantChangesets.NAME),
+		@Setting(name = TEMPORAL_TABLE_STRATEGY, value = "HISTORY_TABLE")
+	})
+	void periodColumnsUseDialectStorageType(DomainModelScope scope) {
+		var metadata = scope.getDomainModel();
+		var expected = metadata.getDatabase().getDialect().getTemporalTableSupport().getTemporalColumnType();
+		for ( var entity : metadata.getEntityBindings() ) {
+			if ( entity.getAuxiliaryTable() != null ) {
+				var rootColumn = entity.getRootClass().getAuxiliaryColumn( "rowStart" );
+				var column = entity.getAuxiliaryTable().getColumn( rootColumn );
+				var value = (BasicValue) column.getValue();
+				assertThat( value.getResolution().getJdbcType().getDefaultSqlTypeCode() )
+						.as( "period storage for %s", entity.getEntityName() )
+						.isEqualTo( expected );
+			}
+		}
+	}
+
 	@Test
 	@SessionFactory
 	@ServiceRegistry(settings = {

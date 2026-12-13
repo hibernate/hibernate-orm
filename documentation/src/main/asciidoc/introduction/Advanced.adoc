@@ -797,6 +797,21 @@ hibernate.encryption.tenant_key_alias=hibernate-{tenant}
 
 Here, the tenant `acme` uses the key named `hibernate-acme` to read and write its own data and the key named `hibernate` to read and write shared data.
 
+[TIP]
+====
+If we need to periodically rotate the encryption key, we can use _envelope encryption_, where the master key is itself encrypted using a second key, called a _key encryption key_ (KEK).
+We can then rotate the KEK without re-encrypting any data in the database.
+For example, a Java `KeyStore` in the default PKCS12 format already encrypts each secret key using a key derived from a password.
+To rotate the KEK, we simply re-encrypt the key store entries using a new password, and supply the new password to Hibernate.
+Alternatively, a custom `EncryptionKeyProvider` may delegate encryption and decryption of the master key to an external key management service.
+====
+
+[NOTE]
+====
+A stronger form of key rotation implies periodic re-encryption of the live data with a new master key.
+The encryption format used by Hibernate includes a byte reserved for future use in key rotation, so that incremental key rotation can be added in a future release without any need for data migration.
+====
+
 ==== Contextual keys and schema evolution
 
 Tamper detection prevents copying of encrypted values between tables or between columns of the same table.
@@ -830,7 +845,6 @@ It is used automatically in queries for equality and inequality comparisons invo
 A blind index reveals statistical correlations between values: which rows hold equal values, and how often each value occurs.
 It is relatively safe for attributes whose values are mostly distinct, such as identifiers or email addresses.
 It is unsafe for strings representing encoded values of enumerated types, for example, country codes or statuses.
-
 
 [[custom-sql]]
 === Using custom-written SQL

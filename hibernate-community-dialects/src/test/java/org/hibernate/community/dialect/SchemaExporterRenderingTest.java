@@ -3,7 +3,9 @@ package org.hibernate.community.dialect;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 
-import org.hibernate.boot.MetadataSources;
+import org.hibernate.boot.pipeline.internal.source.MappingSources;
+import org.hibernate.testing.orm.junit.MetadataBuildingHelper;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.hibernate.cfg.AvailableSettings;
 import org.hibernate.boot.model.naming.Identifier;
@@ -13,7 +15,7 @@ import org.hibernate.boot.model.relational.QualifiedTableName;
 import org.hibernate.boot.model.relational.SqlStringGenerationContext;
 import org.hibernate.dialect.Dialect;
 import org.hibernate.mapping.Column;
-import org.hibernate.mapping.Table;
+import org.hibernate.mapping.PhysicalTable;
 import org.hibernate.mapping.UserDefinedObjectType;
 import org.hibernate.tool.schema.spi.StandardUserDefinedTypeExporter;
 
@@ -107,10 +109,11 @@ class SchemaExporterRenderingTest {
 				.applySetting( AvailableSettings.DIALECT, dialect )
 				.applySetting( AvailableSettings.ALLOW_METADATA_ON_BOOT, false )
 				.build() ) {
-			final var metadata = new MetadataSources( registry )
-					.addAnnotatedClass( CommentedEntity.class )
-					.buildMetadata();
-			final var table = metadata.getEntityBinding( CommentedEntity.class.getName() ).getTable();
+			final var metadata = MetadataBuildingHelper.buildMetadata(
+					registry,
+					new MappingSources().addManagedClass( CommentedEntity.class )
+			);
+			final var table = (PhysicalTable) metadata.getEntityBinding( CommentedEntity.class.getName() ).getTable();
 			assertThat( dialect.getTableExporter().getSqlCreateStrings(
 					table, metadata, new TestContext( dialect )
 			) ).containsExactly( "create table CommentedEntity (id bigint not null /* Column comment */, primary key (id)) /* Table comment */" );
@@ -118,6 +121,7 @@ class SchemaExporterRenderingTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
 	void omitsBlankTableColumnAndTypeComments() {
 		for ( Dialect dialect : java.util.List.of(
 				new SQLiteDialect(), new H2LegacyDialect(), new MySQLLegacyDialect(), new HANALegacyDialect() ) ) {
@@ -125,10 +129,11 @@ class SchemaExporterRenderingTest {
 					.applySetting( AvailableSettings.DIALECT, dialect )
 					.applySetting( AvailableSettings.ALLOW_METADATA_ON_BOOT, false )
 					.build() ) {
-				final var metadata = new MetadataSources( registry )
-						.addAnnotatedClass( CommentedEntity.class )
-						.buildMetadata();
-				final var table = metadata.getEntityBinding( CommentedEntity.class.getName() ).getTable();
+				final var metadata = MetadataBuildingHelper.buildMetadata(
+						registry,
+						new MappingSources().addManagedClass( CommentedEntity.class )
+				);
+				final var table = (PhysicalTable) metadata.getEntityBinding( CommentedEntity.class.getName() ).getTable();
 				final var type = new UserDefinedObjectType(
 						"orm", metadata.getDatabase().getDefaultNamespace(), Identifier.toIdentifier( "commented_type" ) );
 				table.setComment( null );

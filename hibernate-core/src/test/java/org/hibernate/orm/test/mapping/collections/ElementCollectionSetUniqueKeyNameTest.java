@@ -12,7 +12,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.Table;
 
-import org.hibernate.boot.MetadataSources;
+import org.hibernate.orm.test.boot.MetadataBuildingTestHelper;
 import org.hibernate.boot.registry.StandardServiceRegistry;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.hibernate.mapping.Collection;
@@ -49,9 +49,7 @@ public class ElementCollectionSetUniqueKeyNameTest {
 
 	@Test
 	void uniqueKeysOfSetsWithSameColumnNamesHaveDistinctNames() {
-		final var metadata = new MetadataSources( ssr )
-				.addAnnotatedClass( Owner.class )
-				.buildMetadata();
+		final var metadata = MetadataBuildingTestHelper.buildMetadata( ssr, Owner.class );
 
 		final Map<String, String> uniqueKeyNames = new HashMap<>();
 		for ( Collection collection : metadata.getCollectionBindings() ) {

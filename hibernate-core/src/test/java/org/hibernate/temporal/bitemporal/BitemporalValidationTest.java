@@ -11,7 +11,9 @@ import jakarta.persistence.ManyToMany;
 import jakarta.persistence.OneToMany;
 
 import org.hibernate.AnnotationException;
-import org.hibernate.boot.MetadataSources;
+import org.hibernate.mapping.Column;
+import org.hibernate.orm.test.boot.MetadataBuildingTestHelper;
+import org.hibernate.testing.orm.junit.SessionFactoryUtil;
 import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.ServiceRegistryScope;
@@ -19,6 +21,7 @@ import org.hibernate.testing.orm.junit.Setting;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hibernate.cfg.StateManagementSettings.TEMPORAL_TABLE_STRATEGY;
 
 /// Invalid mappings of a [bitemporal][Bitemporal] entity are rejected at
@@ -55,10 +58,7 @@ class BitemporalValidationTest {
 	/// bootstrap succeeds; this test does not open a session or read a collection.
 	@Test
 	void oneToManyWithJoinColumn(ServiceRegistryScope scope) {
-		new MetadataSources( scope.getRegistry() )
-				.addAnnotatedClasses( JoinColumnOwner.class, Tag.class )
-				.buildMetadata()
-				.buildSessionFactory()
+		SessionFactoryUtil.buildSessionFactory( MetadataBuildingTestHelper.buildMetadata( scope.getRegistry(), JoinColumnOwner.class, Tag.class ) )
 				.close();
 	}
 
@@ -78,21 +78,39 @@ class BitemporalValidationTest {
 				"has more than one field annotated '@Bitemporal.Effective'" );
 	}
 
+	@Test
+	void completedMappingsRetainSystemColumnsAndBusinessPrimaryKey(ServiceRegistryScope scope) {
+		for ( int bootstrap = 0; bootstrap < 2; bootstrap++ ) {
+			var metadata = MetadataBuildingTestHelper.buildMetadata( scope.getRegistry(), JoinColumnOwner.class, Tag.class );
+			var root = metadata.getEntityBinding( JoinColumnOwner.class.getName() ).getRootClass();
+			assertThat( root.getStateManagementType() ).isEqualTo( BitemporalStateManagement.class );
+			assertThat( root.getTable().getColumns() ).extracting( Column::getName )
+					.containsOnlyOnce( "effective", "superseded", "businessVersion" );
+			assertThat( root.getTable().getPrimaryKey().getColumns() ).extracting( Column::getName )
+					.containsExactlyInAnyOrder( "id", "effective", "businessVersion" );
+		}
+	}
+
+	@Test
+	void subclassCollectionsAreValidated(ServiceRegistryScope scope) {
+		assertRejected( scope, "ChildOwner.notes", JoinColumnOwner.class, ChildOwner.class, Tag.class );
+	}
+
+	@Entity(name = "ChildOwner")
+	static class ChildOwner extends JoinColumnOwner {
+		@ElementCollection
+		Set<String> notes;
+	}
+
 	private static void assertRejected(ServiceRegistryScope scope, String role, Class<?>... entityClasses) {
-		assertThatThrownBy( () -> new MetadataSources( scope.getRegistry() )
-				.addAnnotatedClasses( entityClasses )
-				.buildMetadata() )
+		assertThatThrownBy( () -> MetadataBuildingTestHelper.buildMetadata( scope.getRegistry(), entityClasses ) )
 				.isInstanceOf( AnnotationException.class )
 				.hasMessageContaining( role )
 				.hasMessageContaining( "is stored in its own table" );
 	}
 
 	private static void assertRejected(ServiceRegistryScope scope, Class<?> entityClass, String message) {
-		assertThatThrownBy( () -> new MetadataSources( scope.getRegistry() )
-				.addAnnotatedClasses( entityClass )
-				.buildMetadata() )
-				.isInstanceOf( AnnotationException.class )
-				.rootCause()
+		assertThatThrownBy( () -> MetadataBuildingTestHelper.buildMetadata( scope.getRegistry(), entityClass ) )
 				.isInstanceOf( AnnotationException.class )
 				.hasMessageContaining( entityClass.getName() )
 				.hasMessageContaining( message );

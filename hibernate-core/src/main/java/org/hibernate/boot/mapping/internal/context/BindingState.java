@@ -22,6 +22,7 @@ import org.hibernate.boot.mapping.internal.relational.TableReference;
 import org.hibernate.boot.mapping.internal.model.BootBindingModel;
 import org.hibernate.boot.mapping.internal.model.EntityIdentifierBinding;
 import org.hibernate.boot.mapping.internal.binders.AggregateComponentBinding;
+import org.hibernate.boot.mapping.internal.binders.EntityMappingFinalization;
 import org.hibernate.boot.mapping.internal.binders.AssociationTargetBinding;
 import org.hibernate.boot.mapping.internal.binders.AssociationIdentifierBinding;
 import org.hibernate.boot.mapping.internal.binders.AssociationTableBinding;
@@ -87,6 +88,10 @@ import jakarta.persistence.AttributeConverter;
 /// @since 9.0
 /// @author Steve Ebersole
 public interface BindingState {
+	void addEntityMappingFinalizer(EntityMappingFinalization.Registration registration);
+
+	void runEntityMappingFinalizers();
+
 	void addBasicValueResolutionDetails(BasicValueResolutionDetails details);
 
 	BasicValueResolutionDetails getBasicValueResolutionDetails(BasicValue value);

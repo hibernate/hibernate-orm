@@ -71,8 +71,12 @@ final class CollectionMutationPlanSupport {
 		}
 		else {
 			final var element = attribute.getElementDescriptor();
-			rowKey = element instanceof ManyToManyCollectionPart manyToMany
-					? manyToMany.getForeignKeyDescriptor().getKeyPart() : element;
+			if ( element instanceof ManyToManyCollectionPart manyToMany ) {
+				manyToMany.getForeignKeyDescriptor().getKeyPart()
+						.forEachSelectable( (index, mapping) -> builder.addKeyRestrictionLeniently( mapping ) );
+				return;
+			}
+			rowKey = element;
 		}
 		rowKey.forEachSelectable( (index, mapping) -> builder.addKeyRestriction( mapping ) );
 	}

@@ -443,7 +443,7 @@ class EntityInsertMutationPlanner {
 			boolean[] insertable,
 			Object object,
 			SharedSessionContractImplementor session,
-			boolean forceIdentifierBinding,
+			boolean forceEntityIdentifierBinding,
 			boolean useGeneratedValuesDelegate) {
 		final Map<String, TableInsertBuilder> operationBuilders = CollectionHelper.linkedMapOfSize( entityPersister.getTableDescriptors().length );
 		entityPersister.forEachMutableTableDescriptor( (tableDescriptor) -> {

@@ -7465,7 +7465,7 @@ public abstract class AbstractEntityPersister
 			for ( var property : persistentClass.getPropertyClosure() ) {
 				final var value = property.getValue();
 				if ( value.isPartitionKey() ) {
-					final var primaryKey = value.getTable().getPrimaryKey();
+					final var primaryKey = value.getColumnContainer() instanceof Table table ? table.getPrimaryKey() : null;
 					if ( primaryKey != null && primaryKey.getColumns().containsAll( value.getColumns() ) ) {
 						if ( attributes.isEmpty() ) {
 							attributes = new HashSet<>();

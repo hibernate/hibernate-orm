@@ -1,6 +1,6 @@
 package org.hibernate.temporal.audit.auditoverrides;
 
-import org.hibernate.mapping.Column;
+import org.hibernate.boot.model.naming.internal.ColumnNameHelper;
 import org.hibernate.mapping.Table;
 import org.hibernate.testing.orm.junit.DomainModelScope;
 
@@ -15,7 +15,8 @@ final class AuditOverrideAssertions {
 				.filter( candidate -> candidate.getName().equalsIgnoreCase( name ) )
 				.findFirst().orElseThrow( () -> new AssertionError( "Missing table " + name ) );
 		for ( var column : columns ) {
-			assertThat( table.getColumn( new Column( column ) ) ).as( name + "." + column ).isNotNull();
+			assertThat( table.getColumn( ColumnNameHelper.physicalName( column, scope.getDomainModel().getDatabase() ) ) )
+					.as( name + "." + column ).isNotNull();
 		}
 		return table;
 	}
@@ -25,7 +26,8 @@ final class AuditOverrideAssertions {
 				.noneMatch( table -> table.getName().equalsIgnoreCase( name ) );
 	}
 
-	static void assertNoColumn(Table table, String name) {
-		assertThat( table.getColumn( new Column( name ) ) ).as( table.getName() + "." + name ).isNull();
+	static void assertNoColumn(DomainModelScope scope, Table table, String name) {
+		assertThat( table.getColumn( ColumnNameHelper.physicalName( name, scope.getDomainModel().getDatabase() ) ) )
+				.as( table.getName() + "." + name ).isNull();
 	}
 }

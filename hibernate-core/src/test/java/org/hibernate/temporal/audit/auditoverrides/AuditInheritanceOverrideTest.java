@@ -133,19 +133,19 @@ class AuditInheritanceOverrideTest {
 		for ( var name : new String[] { "override_single_AUD", "override_joined_AUD", "override_union_AUD",
 				"override_union_sub_AUD" } ) {
 			final var table = assertTable( scope, name, "hidden" );
-			assertNoColumn( table, "restored" );
-			assertNoColumn( table, "declaredExcluded" );
+			assertNoColumn( scope, table, "restored" );
+			assertNoColumn( scope, table, "declaredExcluded" );
 		}
 		assertTable( scope, "override_joined_sub_AUD", "detail" );
 
 		for ( var name : new String[] { "secondary_single_details_AUD", "secondary_joined_details_AUD" } ) {
-			assertNoColumn( assertTable( scope, name, "hidden" ), "restored" );
+			assertNoColumn( scope, assertTable( scope, name, "hidden" ), "restored" );
 		}
-		assertNoColumn( assertTable( scope, "secondary_single_own_AUD", "ownRestored" ), "ownHidden" );
-		assertNoColumn( assertTable( scope, "secondary_joined_own_AUD", "ownRestored" ), "ownHidden" );
+		assertNoColumn( scope, assertTable( scope, "secondary_single_own_AUD", "ownRestored" ), "ownHidden" );
+		assertNoColumn( scope, assertTable( scope, "secondary_joined_own_AUD", "ownRestored" ), "ownHidden" );
 
-		assertNoColumn( assertTable( scope, "msc_intermediate_AUD", "secret" ), "visible" );
-		assertNoColumn( assertTable( scope, "msc_nearest_AUD", "visible" ), "secret" );
+		assertNoColumn( scope, assertTable( scope, "msc_intermediate_AUD", "secret" ), "visible" );
+		assertNoColumn( scope, assertTable( scope, "msc_nearest_AUD", "visible" ), "secret" );
 		assertThat( scope.getDomainModel().getEntityBinding( IntermediateEntity.class.getName() )
 				.getProperty( "secret" ).isOptimisticLocked() ).isFalse();
 	}

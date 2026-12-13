@@ -2390,16 +2390,31 @@ To rotate keys for a single tenant instead, also set `hibernate.hbm2ddl.key_upgr
 Startup waits for the rotation to complete.
 Use this action only after every writer has both keys and remove the setting when the rotation is complete.
 
-Alternatively, run `SchemaExport` with `--action=execute-key-rotation` and the database connection and key settings in a protected properties file.
-Supply each mapped class using `--class`.
-To rotate keys for a single tenant, specify the tenant identifier using `--tenant`, for example `--tenant=acme`.
-This operation requires a database connection and cannot be exported to a DDL script.
-For an offline rotation, if you supply a connection explicitly via `jakarta.persistence.schema-generation-connection`, dedicate it to the rotation and enable auto-commit before starting.
+Alternatively, run <<schema-export-command-line,`SchemaExport` from the command line>>.
+For example, if the `customers` persistence unit specifies the connection settings and both keys, run:
 
 [source,shell]
 ----
-java org.hibernate.tool.hbm2ddl.SchemaExport --action=execute-key-rotation --properties=hibernate.properties --class=org.example.Customer
+java -cp 'app.jar:lib/*' org.hibernate.tool.hbm2ddl.SchemaExport \
+    --unit=customers --action=execute-key-rotation
 ----
+
+Use `--action=begin-key-rotation` before deploying both keys.
+For optional cleanup after retiring the old key, use `--action=end-key-rotation`.
+Only `execute-key-rotation` needs the keys.
+Supply `--properties=hibernate.properties` to override settings in `persistence.xml`, for example, to keep key settings in a protected file.
+
+Without a persistence unit, supply the settings in a properties file and repeat `--class` for each mapped class:
+
+[source,shell]
+----
+java -cp 'app.jar:lib/*' org.hibernate.tool.hbm2ddl.SchemaExport \
+    --properties=hibernate.properties --class=org.example.Customer --action=execute-key-rotation
+----
+
+To rotate keys for a single tenant, specify the tenant identifier using `--tenant`, for example `--tenant=acme`.
+This operation requires a database connection and cannot be exported to a DDL script.
+For an offline rotation, if you supply a connection explicitly via `jakarta.persistence.schema-generation-connection`, dedicate it to the rotation and enable auto-commit before starting.
 
 Include every mapping and tenant that uses the old key before retiring it.
 Restoring an older backup may still require the old key.

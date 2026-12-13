@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<persistence xmlns="https://jakarta.ee/xml/ns/persistence" version="3.2">
+    <persistence-unit name="customers">
+        <class>org.hibernate.tool.hbm2ddl.SchemaExportExecutionTest$Customer</class>
+        <exclude-unlisted-classes>true</exclude-unlisted-classes>
+        <properties>
+            <property name="hibernate.connection.url" value="jdbc:h2:mem:customers"/>
+            <property name="hibernate.connection.username" value="sa"/>
+            <property name="hibernate.default_catalog" value=""/>
+            <property name="jakarta.persistence.schema-generation.database.action" value="none"/>
+        </properties>
+    </persistence-unit>
+</persistence>

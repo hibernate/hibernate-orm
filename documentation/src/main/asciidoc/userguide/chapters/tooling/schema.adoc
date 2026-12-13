@@ -16,6 +16,7 @@ Generating DDL from a discovered database is distinct from exporting DDL from ap
 
 The <<tooling-ant-keys,Ant task>>, <<tooling-gradle-keys,Gradle tasks>>, and <<tooling-maven-keys,Maven goals>> run
 <<mapping-column-encrypted-key-rotation,key rotation>> directly against the database, without starting a `SessionFactory`.
+You can also run the same actions with <<schema-export-command-line,`SchemaExport`>> and `--unit` from the command line.
 Each command waits for the operation to complete. Run the commands separately, at different points in the deployment.
 
 . Before deploying both keys, run `begin-key-rotation` to create the coordination table and any temporary columns.

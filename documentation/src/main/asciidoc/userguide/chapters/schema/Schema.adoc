@@ -173,6 +173,28 @@ Hibernate normally obtains that information through a JDBC connection to the dat
 Selecting a dialect alone does not supply the existing schema metadata.
 Review the script and plan any necessary data transformations separately; see <<schema-generation-actions>> for the scope of `update`.
 
+[[schema-export-command-line]]
+=== Running SchemaExport from the command line
+
+Use `--unit` to select a persistence unit by name from `META-INF/persistence.xml` on the classpath.
+For example, to write the creation script for the `customers` persistence unit to `schema.sql`, run:
+
+[source,shell]
+----
+java -cp 'app.jar:lib/*' org.hibernate.tool.hbm2ddl.SchemaExport \
+    --unit=customers --action=create --target=script --output=schema.sql
+----
+
+Here, `app.jar` contains the mapped classes and `META-INF/persistence.xml`.
+The `lib` directory contains `hibernate-reveng`, `hibernate-core`, their runtime dependencies, and the JDBC driver.
+On Windows, use `"app.jar;lib/*"` as the classpath.
+The command uses the mappings and settings of the persistence unit without building a `SessionFactory`.
+It runs the requested action independently of any schema actions configured for application startup.
+
+Use `--properties=hibernate.properties` to override settings from the persistence unit.
+When using `--unit`, specify all mappings in the persistence unit.
+Do not also pass `--class`, `--config`, mapping files, or mapping jars as arguments.
+
 [[schema-generation-script-files]]
 === DDL sources and initial data
 

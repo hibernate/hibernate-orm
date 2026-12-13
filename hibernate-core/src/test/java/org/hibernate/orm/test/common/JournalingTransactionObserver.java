@@ -3,7 +3,7 @@ package org.hibernate.orm.test.common;
 import org.hibernate.resource.transaction.spi.TransactionObserver;
 
 /**
-* @author Steve Ebersole
+ * @author Steve Ebersole
 */
 public class JournalingTransactionObserver implements TransactionObserver {
 	private int begins = 0;

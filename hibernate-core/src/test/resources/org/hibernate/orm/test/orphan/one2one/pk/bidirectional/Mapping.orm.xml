@@ -25,12 +25,8 @@
         <attributes>
             <id name="id">
                 <column name="id"/>
-                <generated-value generator="foreign-employee"/>
-                <generic-generator name="foreign-employee" class="foreign">
-                    <parameter name="property" value="employee"/>
-                </generic-generator>
             </id>
-            <one-to-one name="employee"
+            <one-to-one name="employee" maps-id=""
                         target-entity="org.hibernate.orm.test.orphan.one2one.pk.bidirectional.Employee"/>
         </attributes>
     </entity>

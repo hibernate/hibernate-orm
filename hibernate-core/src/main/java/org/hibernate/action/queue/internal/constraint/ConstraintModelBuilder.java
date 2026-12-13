@@ -245,7 +245,8 @@ public final class ConstraintModelBuilder {
 				columns,
 				determineConstraintDeferrability( naturalIdMapping ),
 				areColumnsNullable( columns ),
-				propertyNames
+				propertyNames,
+				requiredKeyEntityNames( columns )
 		));
 	}
 
@@ -393,7 +394,8 @@ public final class ConstraintModelBuilder {
 				runtimeMapping.columns(),
 				determineConstraintDeferrability( constraint ),
 				areColumnsNullable( runtimeMapping.columns() ),
-				runtimeMapping.propertyNames()
+				runtimeMapping.propertyNames(),
+				requiredKeyEntityNames( runtimeMapping.columns() )
 		) );
 	}
 
@@ -911,7 +913,8 @@ public final class ConstraintModelBuilder {
 					fk.getKeyPart(),
 					determineConstraintDeferrability( fk ),
 					areColumnsNullable( fk.getKeyPart() ),
-					new String[] { toOne.getAttributeName() }  // Property name for value extraction
+					new String[] { toOne.getAttributeName() },
+					requiredKeyEntityNames( fk.getKeyPart() )
 			));
 		}
 

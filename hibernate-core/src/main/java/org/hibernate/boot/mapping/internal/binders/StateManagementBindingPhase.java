@@ -169,10 +169,10 @@ public class StateManagementBindingPhase {
 		final var context = bindingState.getMetadataBuildingContext();
 		final Audited audited = extract( Audited.class, member, context );
 		if ( audited != null && !member.hasDirectAnnotationUsage( Audited.Excluded.class ) ) {
-			AuditHelper.bindOneToManyAuditTable(
-					extract( Audited.Table.class, member, context ),
+			AuditHelper.bindCollectionAuditTable(
 					collection,
 					referencedEntityName,
+					null,
 					extract( Audited.CollectionTable.class, member, context ),
 					context,
 					bindingState
@@ -317,16 +317,17 @@ public class StateManagementBindingPhase {
 		final var context = bindingState.getMetadataBuildingContext();
 		final Audited audited = extract( Audited.class, member, context );
 		if ( audited != null && !member.hasDirectAnnotationUsage( Audited.Excluded.class ) ) {
-			AuditHelper.bindAuditTable(
-					extract( Audited.Table.class, member, context ),
+			AuditHelper.bindCollectionAuditTable(
 					collection,
+					null,
+					null,
 					context,
 					bindingState
 			);
 		}
 	}
 
-	private static <A extends Annotation> A extract(
+	public static <A extends Annotation> A extract(
 			Class<A> annotationClass,
 			ClassDetails classDetails,
 			MetadataBuildingContext context) {

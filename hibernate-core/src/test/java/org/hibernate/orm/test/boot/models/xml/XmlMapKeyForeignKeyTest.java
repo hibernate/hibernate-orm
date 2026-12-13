@@ -7,13 +7,16 @@ import java.util.List;
 import java.util.Map;
 
 import org.hibernate.boot.Metadata;
-import org.hibernate.boot.MetadataSources;
+import org.hibernate.boot.pipeline.internal.source.MappingSources;
+import org.hibernate.boot.pipeline.internal.source.XmlMappingSource;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.hibernate.dialect.H2Dialect;
+import org.hibernate.orm.test.boot.MetadataBuildingTestHelper;
 import org.hibernate.mapping.Collection;
 import org.hibernate.mapping.ForeignKey;
 
 import org.hibernate.testing.orm.junit.JiraKey;
+import org.hibernate.testing.orm.junit.Jira;
 import org.junit.jupiter.api.Test;
 
 import jakarta.persistence.CollectionTable;
@@ -88,6 +91,18 @@ public class XmlMapKeyForeignKeyTest {
 		assertThat( foreignKeyNames( prices ) ).contains( "fk_prices_category" );
 	}
 
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21254")
+	void mapKeyContainerCanDisableForeignKey() {
+		var prices = bindMap( """
+				<map-key-join-column name="category_fk"/>
+				<map-key-foreign-key name="fk_disabled" constraint-mode="NO_CONSTRAINT"/>
+				""" );
+		assertThat( prices.getCollectionTable().getForeignKeyCollection() ).noneSatisfy( key ->
+				assertThat( key.getColumns() ).extracting( org.hibernate.mapping.Column::getName )
+						.contains( "category_fk" ) );
+	}
+
 	private static Collection bindMap(String mapKeyElements) {
 		final String xml = """
 				<entity-mappings xmlns="https://www.hibernate.org/xsd/orm/mapping" version="7.0">
@@ -121,13 +136,12 @@ public class XmlMapKeyForeignKeyTest {
 				.applySetting( "hibernate.boot.allow_jdbc_metadata_access", false )
 				.applySetting( "hibernate.validate_xml", true )
 				.build() ) {
-			final MetadataSources sources = new MetadataSources( registry );
-			for ( final Class<?> annotatedClass : annotatedClasses ) {
-				sources.addAnnotatedClass( annotatedClass );
-			}
-			return sources
-					.addInputStream( new ByteArrayInputStream( xml.getBytes( StandardCharsets.UTF_8 ) ) )
-					.buildMetadata();
+			final var sources = new MappingSources()
+					.addManagedClasses( annotatedClasses )
+					.addXmlMappingSource(
+							XmlMappingSource.fromInputStream( new ByteArrayInputStream( xml.getBytes( StandardCharsets.UTF_8 ) ) )
+					);
+			return MetadataBuildingTestHelper.buildMetadata( registry, sources );
 		}
 	}
 

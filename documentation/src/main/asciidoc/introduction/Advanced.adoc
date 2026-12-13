@@ -718,23 +718,56 @@ We do not, therefore, require the use of `CacheMode.IGNORE`, but we strongly enc
 [[encrypted]]
 === Encrypted columns
 
-The link:{doc-javadoc-url}org/hibernate/annotations/Encrypted.html[`@Encrypted`] annotation specifies that a field should be persisted as ciphertext and encrypted by the database-native AES-256 algorithm.
+The link:{doc-javadoc-url}org/hibernate/annotations/Encrypted.html[`@Encrypted`] annotation specifies that a field is persisted as ciphertext and encrypted by the database-native AES-256 algorithm.
 
 [source,java]
 @Encrypted
 @Column(name = "secret_text")
 String secret;
 
-- On CockroachDB, MySQL 8.0.14 or newer, MariaDB, Oracle, or SQL Server, the encrypted form uses a random IV and an HMAC-SHA256 tag authenticating the format version, key version, and ciphertext.
+Encryption protects confidentiality and detects tampering.
+Encryption is preserved when data is replicated in an <<audit-logs,audit log>> or <<temporal-data,history table>>.
+
+- On MySQL, MariaDB, Oracle, SQL Server, or Cockroach, the encrypted form uses a random IV and an HMAC-SHA256 tag authenticating the format version, key version, and ciphertext.
 - On PostgreSQL, OpenPGP symmetric encryption is used, so `pgcrypto` must be installed.
 
-We must supply a randomly generated 256-bit master key in one of three ways.
+[WARNING]
+====
+The entity field holds plaintext, and the text is not encrypted until it reaches the database.
+Therefore, the JDBC driver should be configured to communicate with the database via TLS.
+====
 
-- from a Java `KeyStore` by specifying one or both key aliases and either a file path and password or a `KeyStore.Builder`,
-- as a Base64-encoded string specified via the setting `hibernate.encryption.key`, or
+==== Master keys
+
+We must supply a randomly generated 256-bit master key in one of three ways:
+
+- as a Base64-encoded string specified via the setting `hibernate.encryption.key`,
+- from a Java `KeyStore` by specifying key aliases and either a file path and password or a `KeyStore.Builder`, or
 - by installing a custom link:{doc-javadoc-url}org/hibernate/encryption/spi/EncryptionKeyProvider.html[`EncryptionKeyProvider`].
 
-Keep the master key and any key store password out of Java source code and `persistence.xml`.
+In a <<multitenancy,multi-tenant>> database, each tenant can have its own master key.
+
+[source,java]
+----
+import java.security.KeyStore;
+import org.hibernate.jpa.HibernatePersistenceConfiguration;
+import static org.hibernate.cfg.EncryptionSettings.*;
+...
+var keyStoreBuilder =
+        KeyStore.Builder.newInstance(new File("/etc/myapp/keys.p12"),
+                                     new KeyStore.CallbackHandlerProtection(handler));
+var entityManagerFactory =
+        new HibernatePersistenceConfiguration("myApp")
+                .jdbcUrl(jdbcUrl)
+                .jdbcCredentials(username, password)
+                .managedClass(Customer.class)
+                .property(ENCRYPTION_KEY_STORE, builder)
+                .property(ENCRYPTION_KEY_ALIAS, "hibernate")
+                .property(ENCRYPTION_TENANT_KEY_ALIAS, "hibernate-{tenant}")
+                .createEntityManagerFactory();
+----
+
+Neither the master key nor the key store password should be stored in Java source code or `persistence.xml`.
 All programs which read and write the same encrypted data must use the same master key.
 Hibernate derives separate keys for encryption, authentication, and blind indexes for each _encryption context_.
 Only derived key material is sent to the database.
@@ -752,9 +785,9 @@ Only derived key material is sent to the database.
 | link:{doc-javadoc-url}org/hibernate/cfg/EncryptionSettings.html#ENCRYPTION_KEY_PROVIDER[`hibernate.encryption.key_provider`]  | Specifies a custom `EncryptionKeyProvider` which takes precedence over the other settings
 |===
 
-In a multitenant application, Hibernate automatically derives separate keys for each tenant, even when all tenants share a single master key.
-With discriminator-based multi-tenancy, this applies only to entities with a `@TenantId`.
-We can give each tenant its own master key by using the tenant identifier passed to `EncryptionKeyProvider.getKey()` or by specifying a separate key store alias for tenant data.
+In a multitenant application, each tenant is automatically assigned distinct keys, even when all tenants share a single master key.
+With discriminator-based multi-tenancy, the tenant-specific keys are used only for entities with a `@TenantId`.
+We can give each tenant its own master key by specifying a separate key store alias for tenant data or by supplying a custom implementation of `EncryptionKeyProvider`.
 
 [source,properties]
 ----
@@ -762,21 +795,26 @@ hibernate.encryption.key_alias=hibernate
 hibernate.encryption.tenant_key_alias=hibernate-{tenant}
 ----
 
-Here, the tenant `acme` uses the key named `hibernate-acme` for its own data and the key named `hibernate` for shared data.
-If all encrypted attributes are tenant-specific, we can omit `hibernate.encryption.key_alias` and specify just `hibernate.encryption.tenant_key_alias`.
+Here, the tenant `acme` uses the key named `hibernate-acme` to read and write its own data and the key named `hibernate` to read and write shared data.
 
-By default, the context is the table name followed by a period and the column name.
-Hibernate detects ciphertext copied between columns with different contexts.
-If we rename the column `email` of the table `customer` to `email_address`, we can keep reading existing data by specifying the original context.
+==== Contextual keys and schema evolution
+
+Tamper detection prevents copying of encrypted values between tables or between columns of the same table.
+By default, encrypted values incorporate a context key based on the table and column name.
+
+[source,java]
+@Encrypted // assigned key 'customer.email' by default
+String email;
+
+The `context` member of the `@Encrypted` annotation sets an explicit context key, allowing for schema evolution.
+For example, if we rename the column `email` of the table `customer` to `email_address`, we can continue reading existing data by specifying the original defaulted context key.
 
 [source,java]
 @Encrypted(context = "customer.email")
-@Column(name = "email_address")
+@Column(name = "email_address") // new column name
 String email;
 
-[WARNING]
-The entity field holds plaintext, and the text is not encrypted until it reaches the database.
-Therefore, the JDBC driver should be configured to communicate with the database via TLS.
+==== Blind indexes
 
 An encrypted column cannot be efficiently indexed, and so, optionally, a _blind index_ may be added to the field.
 

@@ -71,6 +71,7 @@ public abstract class AbstractMutationStrategyCompositeIdTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21447")
 	public void testUpdate(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			int updateCount = session.createMutationQuery( "update Person set name = :name where employed = :employed" )
@@ -79,6 +80,32 @@ public abstract class AbstractMutationStrategyCompositeIdTest {
 					.executeUpdate();
 
 			assertThat( updateCount ).isEqualTo( entityCount() );
+		} );
+		scope.inTransaction( session -> {
+			assertThat( session.createSelectionQuery( "select count(*) from Person where name = :name", Long.class )
+					.setParameter( "name", "John Doe" )
+					.getSingleResult() ).isEqualTo( entityCount() );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21447")
+	public void testUpdateSubclass(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			int updateCount = session.createMutationQuery(
+							"update Engineer set name = :name, fellow = true where id = :id" )
+					.setParameter( "name", "John Doe" )
+					.setParameter( "id", entityCount() + 1 )
+					.executeUpdate();
+
+			assertThat( updateCount ).isEqualTo( 1 );
+		} );
+		scope.inTransaction( session -> {
+			assertThat( session.createSelectionQuery( "select count(*) from Person where name = :name", Long.class )
+					.setParameter( "name", "John Doe" )
+					.getSingleResult() ).isEqualTo( 1 );
+			assertThat( session.createSelectionQuery( "select count(*) from Engineer where fellow = true", Long.class )
+					.getSingleResult() ).isEqualTo( entityCount() / 2 + 1 );
 		} );
 	}
 

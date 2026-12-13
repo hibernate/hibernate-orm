@@ -1,0 +1,54 @@
+= Independent 9.0 integration ledger
+:toc: left
+
+== Metadata
+Date: 2026-12-12
+Status: Rebase replay complete; tip ports and verification in progress
+Branch: codex/rebase-90-independent
+Authorization: Steve requested option (1): finish the independent rebase, maintain a complete inventory of dropped main changes, and port them as separate commits.
+Original tip: 9587bbe69c29f177e3f4647af5f078f9f4a73461
+Target: 683835d00c5bcc898bd812d598014e7b7ca157c7
+Replayed tip: d6cc12439dc
+
+== Verification
+Original tip passed :hibernate-core:compileTestJava using Temurin 25 and project defaults (H2). Log: /tmp/rebase-90-independent-baseline-compile.log.
+All 48 original commits replayed with rerere disabled. Intermediate commits are not claimed to compile independently.
+Post-replay compilation found a malformed combination in TenantIdBinder. Its original 9.0 version was restored pending the separate row-level-security port. Spotless also removed unused imports. Log: /tmp/rebase90-post-replay-compile.log.
+
+== Inventory method
+inventory.json records every file changed on both main and the original branch relative to their common base: 331 files, with source commit hashes and blob identities. At replay completion, 150 files exactly preserve main, 28 paths are removed, and 153 files need semantic review of their adaptations. Moved XML processing files are tracked by old path and require disposition against the new path; absence of the old path is not itself evidence that behavior was lost.
+The overlap inventory is a candidate set, not a claim that all its entries are dropped changes. Additional new main files affected by removed APIs are tracked by compilation and source-reference inspection.
+
+== Port queue
+[cols="1,3,2",options="header"]
+|===
+|Original key |Behavior |Status
+|HHH-20497 |Compile compatibility for imported main code and test bootstrap APIs |In progress
+|HHH-21280 |Partition keys in secondary-table primary keys |Pending
+|HHH-21336 |Checked columns used to protect required to-one insert-cycle keys |Pending
+|HHH-20641 |Audit overrides |Pending
+|HHH-20853 |Collection audit naming and audit column preservation |Pending
+|HHH-21228 |Audit inverse collection indexes |Pending
+|HHH-21358 |Encryption binding, observer registration, blind index constraints |Pending
+|HHH-21366 |Row security on history and audit tables |Pending
+|HHH-20293 |Skip discriminator checks without concrete values |Pending
+|HHH-20844 |Derived entity map key property ordering |Pending
+|HHH-16527 |Inverse mappedBy diagnostics |Pending
+|HHH-9558 |Nested fetch validation |Pending
+|HHH-21235 |Reject custom SQL on mappedBy collections |Pending
+|HHH-21290 |Temporal version exclusions |Pending
+|HHH-21277 |Subclass temporal history tables |Pending
+|HHH-21252 |XML primary-key foreign keys and empty join-column containers |Pending
+|HHH-21254 |XML map-key foreign keys |Pending
+|HHH-21323 |Jakarta Persistence dataSource setting |Pending
+|HHH-21361 |Bitemporal test binder compatibility |Pending; API decision required
+|HHH-21198 |Quoted time-zone column naming |Audit existing 9.0 implementation
+|HHH-21416 |Duplicate persistent attributes |Audit 9.0 rejection instead of deprecated warning
+|HHH-20589 |Preserve converted orm.xml tests and supporting fixtures |Replay preserved conflicts; compile and runtime adaptation pending
+|===
+
+== Intentional removals
+HBM transformation, HBM map-order-by support, cfg.xml support, and Envers-only changes do not revive their removed subsystems. Their source commits remain in inventory.json. Test coverage converted to orm.xml is retained where applicable; directory-based HBM exclusions require review.
+
+== Remaining work
+Finish compile compatibility, inspect all adapted-file candidates, create one reviewable commit per dropped issue where practical, run focused regression coverage, then broaden verification across modules and required databases. No push or replacement of wip/9.0 is authorized by this ledger.

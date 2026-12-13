@@ -16,6 +16,7 @@ import org.hibernate.query.spi.QueryOptions;
 import org.hibernate.sql.exec.internal.lock.LockingHelper;
 import org.hibernate.sql.exec.internal.lock.DirectLockingCompletion;
 import org.hibernate.sql.exec.spi.ExecutionContext;
+import org.hibernate.sql.exec.spi.JdbcActionExecution;
 import org.hibernate.sql.exec.spi.JdbcParameterBindings;
 import org.hibernate.sql.exec.spi.JdbcLockingApplication;
 import org.hibernate.sql.exec.spi.JdbcSelectExecutor;
@@ -147,10 +148,15 @@ public class JdbcSelectExecutorStandardImpl implements JdbcSelectExecutor {
 			}
 		}
 		final var logicalConnection = session.getJdbcCoordinator().getLogicalConnection();
-
-		final var connection = logicalConnection.getPhysicalConnection();
-		final var statementAccess = new StatementAccessImpl( connection, logicalConnection, factory );
 		final var actionExecution = jdbcSelect.createActionExecution();
+		// Only actions need the connection before the statement executes. Without them,
+		// let the statement acquire it, so a query cache hit acquires none.
+		final var connection = actionExecution == JdbcActionExecution.NONE
+				? null
+				: logicalConnection.getPhysicalConnection();
+		final var statementAccess = actionExecution == JdbcActionExecution.NONE
+				? null
+				: new StatementAccessImpl( connection, logicalConnection, factory );
 		LoadedValuesCollector loadedValuesCollector = null;
 		DeferredResultSetAccess deferredResultSetAccess = null;
 		try {

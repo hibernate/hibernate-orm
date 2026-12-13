@@ -4,7 +4,6 @@ import java.util.ArrayList;
 import java.util.List;
 
 import org.hibernate.metamodel.mapping.BasicValuedMapping;
-import org.hibernate.metamodel.mapping.BasicValuedModelPart;
 import org.hibernate.metamodel.mapping.EntityIdentifierMapping;
 import org.hibernate.metamodel.mapping.EntityMappingType;
 import org.hibernate.sql.ast.spi.query.expression.Expression;
@@ -37,13 +36,14 @@ public class InPredicateRestrictionProducer implements MatchingIdRestrictionProd
 	public List<Expression> produceIdExpressionList(List<Object> ids, EntityMappingType entityDescriptor) {
 		final List<Expression> inListExpressions = new ArrayList<>( ids.size() );
 		final EntityIdentifierMapping identifierMapping = entityDescriptor.getIdentifierMapping();
-		if ( identifierMapping instanceof BasicValuedModelPart basicValuedModelPart ) {
+		final int jdbcTypeCount = identifierMapping.getJdbcTypeCount();
+		if ( jdbcTypeCount == 1 ) {
+			final var jdbcMapping = (BasicValuedMapping) identifierMapping.getSingleJdbcMapping();
 			for ( var id : ids ) {
-				inListExpressions.add( new QueryLiteral<>( id, basicValuedModelPart ) );
+				inListExpressions.add( new QueryLiteral<>( id, jdbcMapping ) );
 			}
 		}
 		else {
-			final int jdbcTypeCount = identifierMapping.getJdbcTypeCount();
 			for ( int i = 0; i < ids.size(); i++ ) {
 				final Object[] id = (Object[]) ids.get( i );
 				final List<Expression> tupleElements = new ArrayList<>( jdbcTypeCount );

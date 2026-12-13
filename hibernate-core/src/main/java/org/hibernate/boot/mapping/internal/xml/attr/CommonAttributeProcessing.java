@@ -174,7 +174,7 @@ public class CommonAttributeProcessing {
 			String mapsId,
 			MutableMemberDetails memberDetails,
 			XmlDocumentContext xmlDocumentContext) {
-		if ( StringHelper.isNotEmpty( mapsId ) ) {
+		if ( mapsId != null ) {
 			final MapsIdJpaAnnotation mapsIdUsage = (MapsIdJpaAnnotation) memberDetails.applyAnnotationUsage(
 					JpaAnnotations.MAPS_ID,
 					xmlDocumentContext.getModelsContext()

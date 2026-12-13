@@ -32,6 +32,7 @@
                 <jdbc-type>org.hibernate.type.descriptor.jdbc.VarcharJdbcType</jdbc-type>
             </basic>
             <basic name="personId" fetch="EAGER" optional="false" optimistic-lock="true">
+                <column unique="true" nullable="false"/>
                 <generated>NEVER</generated>
                 <java-type>org.hibernate.type.descriptor.java.StringJavaType</java-type>
                 <jdbc-type>org.hibernate.type.descriptor.jdbc.VarcharJdbcType</jdbc-type>

@@ -27,15 +27,11 @@
         <attributes>
             <id name="id">
                 <column name="id" unique="false" nullable="false" insertable="true" updatable="false"/>
-                <generated-value generator="id-id-generator"/>
-                <generic-generator name="id-id-generator" class="foreign">
-                    <parameter name="property" value="person"/>
-                </generic-generator>
                 <unsaved-value>0</unsaved-value>
                 <java-type>org.hibernate.type.descriptor.java.IntegerJavaType</java-type>
                 <jdbc-type>org.hibernate.type.descriptor.jdbc.IntegerJdbcType</jdbc-type>
             </id>
-            <one-to-one name="person" target-entity="PersonByFK" fetch="LAZY" fetch-mode="SELECT" optional="false" orphan-removal="false">
+            <one-to-one name="person" maps-id="" target-entity="PersonByFK" fetch="LAZY" fetch-mode="SELECT" optional="false" orphan-removal="false">
                 <foreign-key/>
                 <cascade/>
             </one-to-one>

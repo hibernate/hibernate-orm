@@ -1,9 +1,19 @@
 package org.hibernate.orm.test.jpa.model;
 
 import java.sql.Connection;
+import java.util.HashMap;
+
+import jakarta.persistence.FetchType;
 
 import org.hibernate.Session;
 import org.hibernate.boot.internal.SessionFactoryOptionsCollector;
+import org.hibernate.boot.pipeline.internal.MappingResolutionPipeline;
+import org.hibernate.boot.pipeline.internal.ResolvedMappingImplementor;
+import org.hibernate.boot.pipeline.internal.settings.SettingsResolver;
+import org.hibernate.boot.pipeline.internal.source.MappingSources;
+import org.hibernate.boot.registry.StandardServiceRegistry;
+import org.hibernate.boot.spi.MetadataImplementor;
+import org.hibernate.engine.config.spi.ConfigurationService;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.hibernate.cfg.Environment;
 
@@ -25,6 +35,26 @@ public abstract class AbstractJPATest extends BaseSessionFactoryFunctionalTest {
 				"org/hibernate/orm/test/jpa/model/Item.orm.xml",
 				"org/hibernate/orm/test/jpa/model/MyEntity.orm.xml"
 		};
+	}
+
+	@Override
+	public MetadataImplementor produceModel(StandardServiceRegistry serviceRegistry) {
+		final var sources = new MappingSources();
+		applyMetadataSources( sources );
+		final var configuration = new HashMap<>( serviceRegistry.requireService( ConfigurationService.class ).getSettings() );
+		final var bootstrap = SettingsResolver.resolveBootstrapSettings( configuration, true );
+		final var metadata = new ResolvedMappingImplementor( MappingResolutionPipeline.resolve(
+				bootstrap,
+				SettingsResolver.resolveMappingSettings( bootstrap, FetchType.EAGER ),
+				sources,
+				metadataCustomizations(),
+				functionCustomizations(),
+				serviceRegistry
+		) );
+		if ( overrideCacheStrategy() && getCacheConcurrencyStrategy() != null ) {
+			applyCacheSettings( metadata );
+		}
+		return metadata;
 	}
 
 	// mimic specific exception aspects of the JPA environment ~~~~~~~~~~~~~~~~

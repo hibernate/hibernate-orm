@@ -16,22 +16,24 @@ import org.hibernate.query.sqm.internal.DomainParameterXref;
 import org.hibernate.query.sqm.mutation.internal.DeleteHandler;
 import org.hibernate.query.sqm.mutation.internal.MultiTableSqmMutationConverter;
 import org.hibernate.query.sqm.mutation.internal.SqmMutationStrategyHelper;
-import org.hibernate.query.sqm.sql.internal.SqlAstQueryPartProcessingStateImpl;
 import org.hibernate.query.sqm.tree.spi.delete.SqmDeleteStatement;
 import org.hibernate.query.sqm.tree.spi.expression.SqmParameter;
 import org.hibernate.sql.ast.spi.query.MutationStatement;
+import org.hibernate.sql.ast.spi.query.cte.CteColumn;
 import org.hibernate.sql.ast.spi.query.cte.CteContainer;
 import org.hibernate.sql.ast.spi.query.cte.CteStatement;
 import org.hibernate.sql.ast.spi.query.cte.CteTable;
 import org.hibernate.sql.ast.spi.query.delete.DeleteStatement;
 import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
 import org.hibernate.sql.ast.spi.query.expression.JdbcParameter;
+import org.hibernate.sql.ast.spi.query.expression.SqlTuple;
 import org.hibernate.sql.ast.spi.query.from.NamedTableReference;
 import org.hibernate.sql.ast.spi.query.from.TableGroup;
 import org.hibernate.sql.ast.spi.query.from.TableReference;
-import org.hibernate.sql.ast.spi.query.select.SelectStatement;
+import org.hibernate.sql.ast.spi.query.predicate.InSubQueryPredicate;
 import org.hibernate.sql.exec.spi.JdbcParameterBindings;
-import org.hibernate.sql.results.graph.basic.BasicResult;
+
+import static org.hibernate.query.sqm.mutation.internal.SqmMutationStrategyHelper.createCollectionKeySubQuery;
 
 /**
  * Bulk mutation delete handler that uses CTE and VALUES lists.
@@ -60,42 +62,13 @@ public class CteDeleteHandler extends AbstractCteMutationHandler implements Dele
 			Map<SqmParameter<?>, List<JdbcParameter>> parameterResolutions,
 			SessionFactoryImplementor factory) {
 		final TableGroup mutatingTableGroup = sqmConverter.getMutatingTableGroup();
-		final SelectStatement idSelectStatement = (SelectStatement) idSelectCte.getCteDefinition();
-		sqmConverter.getProcessingStateStack().push(
-				new SqlAstQueryPartProcessingStateImpl(
-						idSelectStatement.getQuerySpec(),
-						sqmConverter.getCurrentProcessingState(),
-						sqmConverter.getSqlAstCreationState(),
-						sqmConverter.getCurrentClauseStack()::getCurrent,
-						false
-				)
-		);
+		final var entityDescriptor = (EntityMappingType) mutatingTableGroup.getModelPart();
 		SqmMutationStrategyHelper.visitCollectionTables(
-				(EntityMappingType) mutatingTableGroup.getModelPart(),
+				entityDescriptor,
 				pluralAttribute -> {
 					// Skip deleting rows in collection tables if cascade delete is enabled
 					if ( pluralAttribute.getSeparateCollectionTable() != null
 						&& !pluralAttribute.getCollectionDescriptor().isCascadeDeleteEnabled() ) {
-						// Ensure that the FK target columns are available
-						final boolean useFkTarget = !pluralAttribute.getKeyDescriptor()
-								.getTargetPart().isEntityIdentifierMapping();
-						if ( useFkTarget ) {
-							pluralAttribute.getKeyDescriptor().getTargetPart().applySqlSelections(
-									mutatingTableGroup.getNavigablePath(),
-									mutatingTableGroup,
-									sqmConverter,
-									(selection, jdbcMapping) -> {
-										idSelectStatement.getDomainResultDescriptors().add(
-												new BasicResult<>(
-														selection.getValuesArrayPosition(),
-														null,
-														jdbcMapping
-												)
-										);
-									}
-							);
-						}
-
 						// this collection has a separate collection table, meaning it is one of:
 						//		1) element-collection
 						//		2) many-to-many
@@ -104,41 +77,50 @@ public class CteDeleteHandler extends AbstractCteMutationHandler implements Dele
 						// in all of these cases, we should clean up the matching rows in the
 						// collection table
 						final String tableExpression = pluralAttribute.getSeparateCollectionTable();
-						final CteTable dmlResultCte = new CteTable(
-								getCteTableName( pluralAttribute ),
-								idSelectCte.getCteTable().getCteColumns()
-
-						);
 						final NamedTableReference dmlTableReference = new NamedTableReference(
 								tableExpression,
 								DeleteStatement.DEFAULT_ALIAS,
 								true
-							);
-							final List<ColumnReference> columnReferences = new ArrayList<>( idSelectCte.getCteTable().getCteColumns().size() );
-							pluralAttribute.getKeyDescriptor().visitKeySelectables(
-									(index, selectable) -> columnReferences.add(
-											new ColumnReference(
-													dmlTableReference,
-													selectable
-										)
-								)
+						);
+						final var keyDescriptor = pluralAttribute.getKeyDescriptor();
+						final int keyColumnCount = keyDescriptor.getJdbcTypeCount();
+						final List<CteColumn> cteColumns = new ArrayList<>( keyColumnCount );
+						final List<ColumnReference> columnReferences = new ArrayList<>( keyColumnCount );
+						keyDescriptor.visitKeySelectables(
+								(index, selectable) -> {
+									cteColumns.add(
+											new CteColumn(
+													selectable.getSelectionExpression(),
+													selectable.getJdbcMapping()
+											)
+									);
+									columnReferences.add( new ColumnReference( dmlTableReference, selectable ) );
+								}
 						);
 						final MutationStatement dmlStatement = new DeleteStatement(
 								dmlTableReference,
-								createIdSubQueryPredicate(
-										columnReferences,
-										idSelectCte,
-										useFkTarget ? pluralAttribute.getKeyDescriptor().getTargetPart() : null,
-										factory
+								new InSubQueryPredicate(
+										columnReferences.size() == 1
+												? columnReferences.get( 0 )
+												: new SqlTuple( columnReferences, null ),
+										createCollectionKeySubQuery(
+												pluralAttribute,
+												entityDescriptor,
+												createIdSubQuery( idSelectCte, null, factory )
+										),
+										false
 								),
 								columnReferences
 						);
-						statement.addCteStatement( new CteStatement( dmlResultCte, dmlStatement ) );
+						statement.addCteStatement(
+								new CteStatement(
+										new CteTable( getCteTableName( pluralAttribute ), cteColumns ),
+										dmlStatement
+								)
+						);
 					}
 				}
 		);
-
-		sqmConverter.getProcessingStateStack().pop();
 
 		applyDmlOperations( statement, idSelectCte, factory, mutatingTableGroup );
 	}

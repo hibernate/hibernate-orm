@@ -1,12 +1,19 @@
 package org.hibernate.orm.test.bulkid;
 
+import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
+import jakarta.persistence.Embeddable;
+import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Inheritance;
 import jakarta.persistence.InheritanceType;
+import jakarta.persistence.JoinColumn;
 import jakarta.persistence.PrimaryKeyJoinColumn;
 import jakarta.persistence.SecondaryTable;
+import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.SessionFactory;
@@ -16,7 +23,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.io.Serializable;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -29,7 +39,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 				AbstractMutationStrategyCompositeIdTest.Person.class,
 				AbstractMutationStrategyCompositeIdTest.Doctor.class,
 				AbstractMutationStrategyCompositeIdTest.Engineer.class,
-				AbstractMutationStrategyCompositeIdTest.Clinic.class
+				AbstractMutationStrategyCompositeIdTest.Clinic.class,
+				AbstractMutationStrategyCompositeIdTest.Depot.class
 		}
 )
 @SessionFactory
@@ -58,6 +69,10 @@ public abstract class AbstractMutationStrategyCompositeIdTest {
 			// the first clinic has no row in the secondary table
 			session.persist( new Clinic( 1, "Red Hat USA", "Clinic", null ) );
 			session.persist( new Clinic( 2, "Red Hat USA", "Clinic", "Berlin" ) );
+
+			// the branch of each depot is the id of the other one
+			session.persist( new Depot( 1, "x", 2, "Paris", "a" ) );
+			session.persist( new Depot( 2, "x", 1, "Rome", "b" ) );
 		} );
 	}
 
@@ -150,6 +165,36 @@ public abstract class AbstractMutationStrategyCompositeIdTest {
 			assertThat( updateCount ).isEqualTo( entityCount() / 2 );
 
 		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21444")
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21448")
+	public void testDeleteFromDepot(SessionFactoryScope scope) {
+		scope.inTransaction( session -> assertThat(
+				session.createMutationQuery( "delete from Depot where id = 1" ).executeUpdate()
+		).isEqualTo( 1 ) );
+		assertDepotElements( scope );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21448")
+	public void testDeleteFromDepotByCity(SessionFactoryScope scope) {
+		// the city is in the secondary table
+		scope.inTransaction( session -> assertThat(
+				session.createMutationQuery( "delete from Depot where city = 'Paris'" ).executeUpdate()
+		).isEqualTo( 1 ) );
+		assertDepotElements( scope );
+	}
+
+	private static void assertDepotElements(SessionFactoryScope scope) {
+		assertThat( elements( scope, "select t from Depot d join d.tags t" ) ).containsExactly( "b" );
+		assertThat( elements( scope, "select a from Depot d join d.aliases a" ) ).containsExactly( "b" );
+		assertThat( elements( scope, "select l from Depot d join d.labels l" ) ).containsExactly( "b" );
+	}
+
+	private static List<String> elements(SessionFactoryScope scope, String hql) {
+		return scope.fromTransaction( session -> session.createSelectionQuery( hql, String.class ).getResultList() );
 	}
 
 	@Test
@@ -322,6 +367,87 @@ public abstract class AbstractMutationStrategyCompositeIdTest {
 		@Override
 		public int hashCode() {
 			return Objects.hash( id, companyName );
+		}
+	}
+
+	@Entity(name = "Depot")
+	@Table(name = "Depot", uniqueConstraints = @UniqueConstraint(columnNames = {"branch", "region"}))
+	@SecondaryTable(name = "DepotAddress")
+	public static class Depot implements Serializable {
+
+		@Id
+		private Integer id;
+
+		@Id
+		private String company;
+
+		@Embedded
+		private Location location;
+
+		@Column(unique = true, nullable = false)
+		private Integer code;
+
+		@Column(table = "DepotAddress")
+		private String city;
+
+		@ElementCollection
+		private Set<String> tags = new HashSet<>();
+
+		@ElementCollection
+		@CollectionTable(
+				joinColumns = {
+						@JoinColumn(name = "depot_branch", referencedColumnName = "branch"),
+						@JoinColumn(name = "depot_region", referencedColumnName = "region")
+				}
+		)
+		private Set<String> aliases = new HashSet<>();
+
+		@ElementCollection
+		@CollectionTable(joinColumns = @JoinColumn(name = "depot_code", referencedColumnName = "code"))
+		private Set<String> labels = new HashSet<>();
+
+		public Depot() {
+		}
+
+		public Depot(Integer id, String company, Integer branch, String city, String element) {
+			this.id = id;
+			this.company = company;
+			location = new Location( branch, company );
+			code = branch;
+			this.city = city;
+			tags.add( element );
+			aliases.add( element );
+			labels.add( element );
+		}
+
+		@Override
+		public boolean equals(Object o) {
+			return o instanceof Depot depot
+				&& Objects.equals( id, depot.id )
+				&& Objects.equals( company, depot.company );
+		}
+
+		@Override
+		public int hashCode() {
+			return Objects.hash( id, company );
+		}
+	}
+
+	@Embeddable
+	public static class Location implements Serializable {
+
+		@Column(nullable = false)
+		private Integer branch;
+
+		@Column(nullable = false)
+		private String region;
+
+		public Location() {
+		}
+
+		public Location(Integer branch, String region) {
+			this.branch = branch;
+			this.region = region;
 		}
 	}
 }

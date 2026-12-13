@@ -242,7 +242,7 @@ public class InlineUpdateHandler extends AbstractInlineHandler implements Update
 	protected record TableUpdater(
 			UpdateStatement updateStatement,
 			@Nullable InsertSelectStatement nullableInsert,
-			Supplier<Consumer<SelectableConsumer>> tableKeyColumnVisitationSupplier
+			Expression keyExpression
 	) {}
 
 	// For Hibernate Reactive
@@ -445,7 +445,7 @@ public class InlineUpdateHandler extends AbstractInlineHandler implements Update
 		else {
 			insertSqlAst = null;
 		}
-		return new TableUpdater( sqlAst, insertSqlAst, tableKeyColumnVisitationSupplier );
+		return new TableUpdater( sqlAst, insertSqlAst, keyExpression );
 	}
 
 	// For Hibernate Reactive
@@ -467,12 +467,8 @@ public class InlineUpdateHandler extends AbstractInlineHandler implements Update
 				Predicate.combinePredicates(
 						tableUpdater.updateStatement.getRestriction(),
 						getMatchingIdsPredicateProducer().produceRestriction(
+								tableUpdater.keyExpression,
 								inListExpressions,
-								getEntityDescriptor(),
-								0,
-								null,
-								tableUpdater.updateStatement.getTargetTable(),
-								tableUpdater.tableKeyColumnVisitationSupplier,
 								executionContext
 						)
 				),

@@ -8,7 +8,6 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
 import java.util.function.BiConsumer;
-import java.util.function.Consumer;
 import java.util.function.Function;
 
 import org.hibernate.boot.Metadata;
@@ -24,14 +23,10 @@ import org.hibernate.dialect.temptable.spi.TemporaryTableKind;
 import org.hibernate.engine.jdbc.Size;
 import org.hibernate.generator.Generator;
 import org.hibernate.generator.OnExecutionGenerator;
-import org.hibernate.mapping.Collection;
 import org.hibernate.mapping.Column;
-import org.hibernate.mapping.Component;
 import org.hibernate.mapping.Contributable;
-import org.hibernate.mapping.KeyValue;
 import org.hibernate.mapping.PersistentClass;
 import org.hibernate.mapping.Property;
-import org.hibernate.mapping.Selectable;
 import org.hibernate.mapping.SingleTableSubclass;
 import org.hibernate.mapping.Table;
 import org.hibernate.mapping.Value;
@@ -186,41 +181,9 @@ public class TemporaryTable implements TemporaryTableDescriptor, Exportable, Con
 								)
 						);
 					}
-
-					visitPluralAttributes( persistentClass.getPropertyClosure(), collection -> {
-						if ( collection.getCollectionTable() != null && collection.getReferencedPropertyName() != null ) {
-							final KeyValue collectionKey = collection.getKey();
-							for ( Selectable selectable : collectionKey.getSelectables() ) {
-								if ( selectable instanceof Column column ) {
-									columns.add(
-											new TemporaryTableColumn(
-													temporaryTable,
-													column.getText( dialect ),
-													column.getType(),
-													column.getSqlType( metadata ),
-													column.getColumnSize( dialect, metadata ),
-													column.isNullable()
-											)
-									);
-								}
-							}
-						}
-					} );
 					return columns;
 				}
 		);
-	}
-
-	private static void visitPluralAttributes(List<Property> properties, Consumer<Collection> consumer) {
-		for ( Property property : properties ) {
-			final Value value = property.getValue();
-			if ( value instanceof Collection collection ) {
-				consumer.accept( collection );
-			}
-			else if ( value instanceof Component component ) {
-				visitPluralAttributes( component.getProperties(), consumer );
-			}
-		}
 	}
 
 	public static TemporaryTable createEntityTable(

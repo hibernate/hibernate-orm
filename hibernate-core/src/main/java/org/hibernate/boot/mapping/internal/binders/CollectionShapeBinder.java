@@ -1,5 +1,6 @@
 package org.hibernate.boot.mapping.internal.binders;
 
+import java.lang.annotation.Annotation;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -329,6 +330,7 @@ class CollectionShapeBinder {
 	}
 
 	private static void applyCustomSql(CollectionSource source, Collection collection, BindingState bindingState) {
+		detectMappedByCustomSql( source, collection );
 		final var sqlInsert = getOverridableAnnotation(
 				source.member(),
 				SQLInsert.class,
@@ -371,6 +373,34 @@ class CollectionShapeBinder {
 					sqlDeleteAll.callable(),
 					sqlDeleteAll.verify()
 			) );
+		}
+	}
+
+	private static void detectMappedByCustomSql(CollectionSource source, Collection collection) {
+		final var oneToMany = source.oneToMany();
+		final var manyToMany = source.manyToMany();
+		final boolean unownedOneToMany = oneToMany != null && !oneToMany.mappedBy().isEmpty();
+		final boolean unownedManyToMany = manyToMany != null && !manyToMany.mappedBy().isEmpty();
+		if ( unownedOneToMany || unownedManyToMany ) {
+			detectMappedByCustomSql( source, collection, SQLInsert.class );
+			detectMappedByCustomSql( source, collection, SQLDelete.class );
+			detectMappedByCustomSql( source, collection, SQLDeleteAll.class );
+			// an unowned one-to-many association with an order column
+			// or map key column writes that column using an update
+			if ( !unownedOneToMany || !collection.isIndexed() || source.mapKey() != null ) {
+				detectMappedByCustomSql( source, collection, SQLUpdate.class );
+			}
+		}
+	}
+
+	private static void detectMappedByCustomSql(
+			CollectionSource source,
+			Collection collection,
+			Class<? extends Annotation> annotationType) {
+		if ( source.member().hasDirectAnnotationUsage( annotationType ) ) {
+			throw new AnnotationException( "Association '" + collection.getRole()
+					+ "' is 'mappedBy' another entity and may not specify '@"
+					+ annotationType.getSimpleName() + "'" );
 		}
 	}
 

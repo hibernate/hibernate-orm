@@ -80,8 +80,8 @@ public class EncryptedBinder implements AttributeBinder<Encrypted> {
 					Size.length( dialect.getTypeSizingProfile().maxVarbinaryLength() ), null ) );
 		}
 		final var table = value.getTable();
-		final String indexColumn = indexed
-				? bindIndexColumn( role, indexColumnName, value, column, table, property, context ).getQuotedName( dialect )
+		final var indexColumn = indexed
+				? bindIndexColumn( role, indexColumnName, value, column, table, property, context )
 				: null;
 		final var encryptionContext = annotation.context().isEmpty()
 				? escape( table.getNameIdentifier().getCanonicalName() ) + '.' + escape( column.getCanonicalName() )
@@ -89,15 +89,9 @@ public class EncryptedBinder implements AttributeBinder<Encrypted> {
 		if ( support instanceof ExportableProducer producer ) {
 			producer.registerExportables( database );
 		}
-		column.setValueTransformer( new EncryptionTransformer(
-				support,
-				context.getBootstrapContext().getEncryptionKeyRequests(),
-				entity.getEntityName(),
-				binary,
-				types,
-				encryptionContext,
-				indexColumn
-		) );
+		final var transformer = new EncryptionTransformer( entity.getEntityName(), binary, encryptionContext, indexColumn );
+		context.getBootstrapContext().getEncryptionTransformers().add( transformer );
+		column.setValueTransformer( transformer );
 	}
 
 	// Distinguish the column "b.c" of table "a" from the column "c" of table "a.b".

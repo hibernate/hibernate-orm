@@ -32,7 +32,9 @@ final class EncryptionTestSupport {
 		final var protection = new KeyStore.PasswordProtection( password );
 		final var key = new SecretKeySpec( Base64.getDecoder().decode( EncryptedAttributeTest.KEY ), "HmacSHA256" );
 		store.setEntry( "hibernate", new KeyStore.SecretKeyEntry( key ), protection );
+		store.setEntry( "hibernate:keys,old", new KeyStore.SecretKeyEntry( key ), protection );
 		store.setEntry( "hibernate-acme", new KeyStore.SecretKeyEntry( key ), protection );
+		store.setEntry( "next-globex", new KeyStore.SecretKeyEntry( key ), protection );
 		store.setEntry( "hibernate-UTC", new KeyStore.SecretKeyEntry( key ), protection );
 		store.setEntry( "hibernate-globex", new KeyStore.SecretKeyEntry( new SecretKeySpec( new byte[32], "AES" ) ), protection );
 		store.setEntry( "short", new KeyStore.SecretKeyEntry( new SecretKeySpec( new byte[16], "AES" ) ), protection );

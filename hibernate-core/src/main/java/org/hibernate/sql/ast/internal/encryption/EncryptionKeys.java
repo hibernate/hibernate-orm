@@ -8,13 +8,18 @@ import java.util.Set;
 import jakarta.annotation.Nullable;
 
 import org.hibernate.dialect.encryption.spi.EncryptionSupport.KeyMaterial;
+import org.hibernate.encryption.internal.KeyVersions;
 import org.hibernate.encryption.spi.EncryptionKeyProvider;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 
 /// Shared key material derived once per session factory. Requests for
 /// tenant-specific keys are resolved by the session executing the statement.
 public final class EncryptionKeys {
-	public record Request(String entityName, String context, KeyMaterial material) {}
+	public record Request(String entityName, String context, KeyMaterial material, boolean secondary) {
+		Request alternate() {
+			return new Request( entityName, context, material, true );
+		}
+	}
 
 	public static final EncryptionKeys NONE = new EncryptionKeys( Map.of(), Set.of(), Set.of() );
 
@@ -32,6 +37,19 @@ public final class EncryptionKeys {
 		this.tenantSuperclasses = tenantSuperclasses;
 	}
 
+	public static Set<Request> initialize(SessionFactoryImplementor factory, Set<EncryptionTransformer> transformers) {
+		if ( transformers.isEmpty() ) {
+			return Set.of();
+		}
+		final var versions = new KeyVersions( factory.getServiceRegistry().requireService( EncryptionKeyProvider.class ) );
+		final var dialect = factory.getJdbcServices().getDialect();
+		final var requests = new HashSet<Request>();
+		for ( var transformer : transformers ) {
+			requests.addAll( transformer.initialize( dialect, factory.getTypeConfiguration(), versions ) );
+		}
+		return requests;
+	}
+
 	public static EncryptionKeys create(SessionFactoryImplementor factory, Set<Request> requests) {
 		if ( requests.isEmpty() ) {
 			return NONE;
@@ -42,7 +60,7 @@ public final class EncryptionKeys {
 		final var shared = new HashMap<Request, Object>();
 		final var tenantEntities = new HashSet<String>();
 		final var tenantSuperclasses = new HashSet<String>();
-		EncryptionKey key = null;
+		DerivedKeys key = null;
 		for ( var request : requests ) {
 			final var entity = factory.getMappingMetamodel().getEntityDescriptor( request.entityName() );
 			if ( entity.getTenantIdMapping() != null ) {
@@ -59,12 +77,16 @@ public final class EncryptionKeys {
 			}
 			else if ( !allTenantSpecific ) {
 				if ( key == null ) {
-					key = EncryptionKey.of( provider, null );
+					key = new DerivedKeys( provider, null );
 				}
-				shared.put( request, key.material( request.material(), request.context() ) );
+				shared.put( request, key.material( request ) );
 			}
 		}
-		return new EncryptionKeys( shared, Set.copyOf( tenantEntities ), Set.copyOf( tenantSuperclasses ) );
+		return new EncryptionKeys(
+				shared,
+				Set.copyOf( tenantEntities ),
+				Set.copyOf( tenantSuperclasses )
+		);
 	}
 
 	/// Can this mutation affect tenant-specific encrypted attributes?

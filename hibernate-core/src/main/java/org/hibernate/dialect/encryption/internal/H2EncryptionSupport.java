@@ -1,5 +1,6 @@
 package org.hibernate.dialect.encryption.internal;
 
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Set;
 
@@ -40,18 +41,29 @@ public enum H2EncryptionSupport implements EncryptionSupport, ExportableProducer
 		return List.of( KEY, MAC_KEY );
 	}
 
+	private static String version(int keyVersion) {
+		return keyVersion == 0 ? "?version" : Integer.toString( keyVersion );
+	}
+
+	@Override
+	public String headerMatchesPattern(int keyVersion) {
+		final var header = keyVersion == 0 ? "?header"
+				: "X'" + HexFormat.of().toHexDigits( (byte) FORMAT_VERSION ) + HexFormat.of().toHexDigits( (byte) keyVersion ) + "'";
+		return "substring(?1,1,2)=" + header;
+	}
+
 	private static String bytes(boolean binary) {
 		return binary ? "?1" : "stringtoutf8(?1)";
 	}
 
 	@Override
 	public @Nonnull String encryptPattern(boolean binary, int keyVersion) {
-		return "hibernate_encrypt(" + bytes( binary ) + ",?2,?3," + keyVersion + ")";
+		return "hibernate_encrypt(" + bytes( binary ) + ",?2,?3," + version( keyVersion ) + ")";
 	}
 
 	@Override
 	public String decryptPattern(boolean binary, int keyVersion) {
-		final var value = "hibernate_decrypt(?1,?2,?3," + keyVersion + ")";
+		final var value = "hibernate_decrypt(?1,?2,?3," + version( keyVersion ) + ")";
 		return binary ? value : "utf8tostring(" + value + ")";
 	}
 

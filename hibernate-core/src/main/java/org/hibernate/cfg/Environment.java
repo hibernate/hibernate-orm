@@ -143,6 +143,7 @@ public final class Environment implements AvailableSettings {
 							JAKARTA_JDBC_PASSWORD,
 							JPA_JDBC_PASSWORD,
 							ENCRYPTION_KEY,
+							ENCRYPTION_NEXT_KEY,
 							ENCRYPTION_KEY_STORE_PASSWORD
 					) );
 				}

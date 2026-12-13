@@ -115,7 +115,7 @@ Hibernate derives separate keys for encryption, authentication, and blind indexe
 Only derived key material is passed to the database via JDBC parameters.
 
 Hibernate automatically derives separate keys for each tenant in database or schema multitenancy, and for entities with a `@TenantId` in discriminator-based multitenancy.
-To give each tenant a separate master key, set `hibernate.encryption.tenant_key_alias=hibernate-{tenant}` or use the tenant identifier passed to `EncryptionKeyProvider.getKey()` to select the key.
+To give each tenant a separate master key, set `hibernate.encryption.tenant_key_alias=hibernate-{tenant}` or use the tenant identifier passed to `EncryptionKeyProvider.getKey(tenantIdentifier, version)` to select the key.
 The default alias, `hibernate.encryption.key_alias`, is required for shared encrypted data.
 If all encrypted attributes are tenant-specific, `hibernate.encryption.tenant_key_alias` alone suffices.
 
@@ -125,4 +125,15 @@ When renaming a table or column, specify the original context explicitly, for ex
 An attribute annotated `@Encrypted(indexColumn = "...")` also has a blind index, an HMAC of its value, which equality predicates, natural ids, and unique constraints use instead of decrypting every row.
 
 This is currently supported on PostgreSQL with `pgcrypto`, CockroachDB, embedded H2, MySQL 8.0.14+, MariaDB 11.2+, Oracle, and SQL Server 2017+.
+For a rolling link:{userGuideBase}#mapping-column-encrypted-key-rotation[key rotation], first run `begin-key-rotation` or call `SchemaManager.beginKeyRotation()`.
+The standalone schema action requires no encryption keys or key versions.
+Once preparation completes, deploy the current and next keys.
+A custom `EncryptionKeyProvider` reports the versions via `getCurrentVersion()` and `getNextVersion()`, which default to 1 and `null`.
+Once every writer has both keys, `SchemaManager.executeKeyRotation()` coordinates the switch in the database, re-encrypts existing data and recomputes blind indexes in the background.
+For unique blind indexes, link:{userGuideBase}#mapping-column-encrypted-unique-rotation[temporary columns and indexes] preserve uniqueness during the switch.
+Repeat the same operation to resume an interrupted rotation.
+After the rotation, deploy the new key alone with its new version.
+Hibernate reuses the coordination table and temporary columns on the next rotation.
+Optionally, call `endKeyRotation()` to remove them once all writers using both keys have stopped.
+
 See the link:{userGuideBase}#mapping-column-encrypted[user guide] for database setup, limitations, and security considerations.

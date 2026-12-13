@@ -7,26 +7,33 @@ import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 
 import org.hibernate.MappingException;
-import org.hibernate.encryption.spi.EncryptionKeyProvider;
 
 import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_KEY_ALIAS;
+import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_NEXT_KEY_ALIAS;
+import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_NEXT_TENANT_KEY_ALIAS;
 import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_TENANT_KEY_ALIAS;
 
 /// Supplies master keys from [KeyStore.SecretKeyEntry] instances using
 /// the protection parameter supplied by the builder for each alias.
 /// The key store is opened when Hibernate first needs a key.
-public final class KeyStoreEncryptionKeyProvider implements EncryptionKeyProvider {
+public final class KeyStoreEncryptionKeyProvider extends AbstractEncryptionKeyProvider {
 	private static final String TENANT = "{tenant}";
 
 	private final KeyStore.Builder builder;
 	private final @Nullable String alias;
 	private final String tenantAlias;
+	private final @Nullable String nextAlias;
+	private final @Nullable String nextTenantAlias;
 
 	public KeyStoreEncryptionKeyProvider(
 			KeyStore.Builder builder,
 			@Nullable String alias,
-			String tenantAlias
+			String tenantAlias,
+			@Nullable String nextAlias,
+			@Nullable String nextTenantAlias,
+			int version
 	) {
+		super( version, nextAlias != null || nextTenantAlias != null );
 		this.builder = builder;
 		if ( alias != null && alias.isBlank() ) {
 			throw new MappingException( "@Encrypted requires a nonempty '" + ENCRYPTION_KEY_ALIAS + "'" );
@@ -34,22 +41,37 @@ public final class KeyStoreEncryptionKeyProvider implements EncryptionKeyProvide
 		if ( tenantAlias == null || tenantAlias.isBlank() ) {
 			throw new MappingException( "@Encrypted requires a nonempty '" + ENCRYPTION_TENANT_KEY_ALIAS + "'" );
 		}
+		checkFixedAlias( alias, ENCRYPTION_KEY_ALIAS, ENCRYPTION_TENANT_KEY_ALIAS );
+		checkFixedAlias( nextAlias, ENCRYPTION_NEXT_KEY_ALIAS, ENCRYPTION_NEXT_TENANT_KEY_ALIAS );
 		this.alias = alias;
 		this.tenantAlias = tenantAlias;
+		this.nextAlias = nextAlias;
+		this.nextTenantAlias = nextTenantAlias;
+	}
+
+	private static void checkFixedAlias(@Nullable String alias, String setting, String tenantSetting) {
+		if ( alias != null && alias.contains( TENANT ) ) {
+			throw new MappingException( "'" + setting + "' may not contain " + TENANT
+					+ ". Use '" + tenantSetting + "' instead" );
+		}
 	}
 
 	@Override
-	public @Nonnull byte[] getKey(@Nullable String tenantIdentifier) {
+	public @Nonnull byte[] getKey(@Nullable String tenantIdentifier, int version) {
+		final boolean next = isNextVersion( version );
 		if ( tenantIdentifier != null ) {
-			return readKey( tenantAlias.replace( TENANT, tenantIdentifier ) );
+			final var name = next ? nextTenantAlias : tenantAlias;
+			if ( name == null ) {
+				throw new MappingException( "Missing key store alias for tenant data" );
+			}
+			return readKey( name.replace( TENANT, tenantIdentifier ) );
 		}
-		if ( alias == null ) {
-			throw new MappingException( "@Encrypted requires '" + ENCRYPTION_KEY_ALIAS + "' for shared data" );
+		final var name = next ? nextAlias : alias;
+		if ( name == null ) {
+			throw new MappingException( "@Encrypted requires '" + ( next ? ENCRYPTION_NEXT_KEY_ALIAS : ENCRYPTION_KEY_ALIAS )
+					+ "' for shared data" );
 		}
-		if ( alias.contains( TENANT ) ) {
-			throw new MappingException( "A key store alias containing {tenant} cannot supply a key for shared data" );
-		}
-		return readKey( alias );
+		return readKey( name );
 	}
 
 	private byte[] readKey(String alias) {

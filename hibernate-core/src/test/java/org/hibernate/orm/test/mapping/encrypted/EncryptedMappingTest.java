@@ -75,8 +75,9 @@ class EncryptedMappingTest {
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
 	void keyScopedToSessionFactory() {
 		final var requests = new AtomicInteger();
-		final EncryptionKeyProvider provider = tenantIdentifier -> {
+		final EncryptionKeyProvider provider = (tenantIdentifier, version) -> {
 			requests.incrementAndGet();
+			assertThat( version ).isOne();
 			return new byte[32];
 		};
 		try ( var registry = builder().applySetting( AvailableSettings.ENCRYPTION_KEY_PROVIDER, provider )
@@ -117,7 +118,7 @@ class EncryptedMappingTest {
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
 	void keyProviderSuppliesWrongSize() {
-		final EncryptionKeyProvider provider = tenantIdentifier -> new byte[16];
+		final EncryptionKeyProvider provider = (tenantIdentifier, version) -> new byte[16];
 		try ( var registry = builder().applySetting( AvailableSettings.ENCRYPTION_KEY_PROVIDER, provider ).build() ) {
 			assertThatThrownBy( () -> new MetadataSources( registry )
 					.addAnnotatedClass( EncryptedAttributeTest.Secret.class ).buildMetadata().buildSessionFactory() )

@@ -45,6 +45,9 @@ and, for `create-drop`, factory shutdown.
 |Drop and recreate at startup, then drop at shutdown |Not a standard action |`create-drop`
 |Validate existing mapped objects |Not a standard action |`validate`
 |Apply supported schema alterations |Not a standard action |`update`
+|<<mapping-column-encrypted-key-rotation,Prepare the schema for online key rotation>> |Not a standard action |`begin-key-rotation`
+|<<mapping-column-encrypted-key-rotation,Re-encrypt existing encrypted columns>> |Not a standard action |`execute-key-rotation`
+|<<mapping-column-encrypted-key-rotation,Optionally remove temporary objects after key rotation>> |Not a standard action |`end-key-rotation`
 |===
 
 The two settings interpret `create` differently.
@@ -169,6 +172,28 @@ Unlike creation DDL, an update script requires information about the existing sc
 Hibernate normally obtains that information through a JDBC connection to the database being compared.
 Selecting a dialect alone does not supply the existing schema metadata.
 Review the script and plan any necessary data transformations separately; see <<schema-generation-actions>> for the scope of `update`.
+
+[[schema-export-command-line]]
+=== Running SchemaExport from the command line
+
+Use `--unit` to select a persistence unit by name from `META-INF/persistence.xml` on the classpath.
+For example, to write the creation script for the `customers` persistence unit to `schema.sql`, run:
+
+[source,shell]
+----
+java -cp 'app.jar:lib/*' org.hibernate.tool.hbm2ddl.SchemaExport \
+    --unit=customers --action=create --target=script --output=schema.sql
+----
+
+Here, `app.jar` contains the mapped classes and `META-INF/persistence.xml`.
+The `lib` directory contains `hibernate-reveng`, `hibernate-core`, their runtime dependencies, and the JDBC driver.
+On Windows, use `"app.jar;lib/*"` as the classpath.
+The command uses the mappings and settings of the persistence unit without building a `SessionFactory`.
+It runs the requested action independently of any schema actions configured for application startup.
+
+Use `--properties=hibernate.properties` to override settings from the persistence unit.
+When using `--unit`, specify all mappings in the persistence unit.
+Do not also pass `--class`, `--config`, mapping files, or mapping jars as arguments.
 
 [[schema-generation-script-files]]
 === DDL sources and initial data
@@ -326,6 +351,9 @@ This differs from dropping and recreating the schema.
 Additional operations include `truncateTable()`, which does not repopulate the table,
 `resynchronizeGenerators()`, which aligns supported sequence and table generators with imported identifier values,
 and schema/catalog targeting through `forSchema()` and `forCatalog()`.
+For <<mapping-column-encrypted-key-rotation,online key rotation>>, call `beginKeyRotation()` before deploying both keys and `executeKeyRotation()` once every writer has both keys.
+After deploying the new key alone, `endKeyRotation()` optionally removes temporary schema objects.
+Each operation returns a `CompletionStage`. Wait for it to complete before proceeding.
 Population does not automatically resynchronize generators; request that separately when externally inserted identifiers require it.
 See link:{doc-javadoc-url}org/hibernate/relational/SchemaManager.html[the Hibernate SchemaManager API].
 

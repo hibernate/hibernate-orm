@@ -275,6 +275,22 @@ public class SchemaManagementToolCoordinator {
 				);
 				break;
 			}
+			case BEGIN_KEY_ROTATION:
+			case EXECUTE_KEY_ROTATION:
+			case END_KEY_ROTATION: {
+				tool.getEncryptionKeyRotator( configurationValues ).doRotation(
+						action,
+						metadata,
+						executionOptions,
+						contributableInclusionFilter,
+						buildDatabaseTargetDescriptor(
+								configurationValues,
+								MigrateSettingSelector.INSTANCE,
+								serviceRegistry
+						)
+				);
+				break;
+			}
 			case SYNCHRONIZE: {
 				tool.getSequenceSynchronizer( configurationValues ).doSynchronize(
 						metadata,
@@ -450,6 +466,11 @@ public class SchemaManagementToolCoordinator {
 						migrateDescriptor
 				);
 				break;
+			}
+			case BEGIN_KEY_ROTATION:
+			case EXECUTE_KEY_ROTATION:
+			case END_KEY_ROTATION: {
+				throw new SchemaManagementException( "Key rotation requires a database target" );
 			}
 			case VALIDATE: {
 				throw new SchemaManagementException( "VALIDATE is not valid SchemaManagementTool action for script output" );

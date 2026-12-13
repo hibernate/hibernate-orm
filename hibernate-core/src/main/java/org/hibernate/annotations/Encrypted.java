@@ -132,7 +132,9 @@ public @interface Encrypted {
 	 * {@linkplain jakarta.persistence.Column#unique unique} or as a
 	 * {@linkplain NaturalId natural id}, in which case the unique
 	 * constraint applies to the blind index and not to the column
-	 * holding the ciphertext.
+	 * holding the ciphertext. During online key rotation a unique
+	 * blind index needs a temporary column and unique index. See
+	 * {@link org.hibernate.relational.SchemaManager#beginKeyRotation()}.
 	 * <p>
 	 * A blind index reveals statistical correlations between values:
 	 * which rows hold equal values, and how often each value occurs.

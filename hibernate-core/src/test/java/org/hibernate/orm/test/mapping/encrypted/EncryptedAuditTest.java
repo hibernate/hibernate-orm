@@ -66,6 +66,25 @@ class EncryptedAuditTest {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void executeKeyRotation(SessionFactoryScope scope) {
+		scope.inTransaction( session -> session.persist( new AuditedSecret( 1, "first", FIRST_DATA ) ) );
+		scope.inTransaction( session -> session.find( AuditedSecret.class, 1 ).text = "second" );
+		scope.getSessionFactory().getSchemaManager().beginKeyRotation().toCompletableFuture().join();
+		final var settings = EncryptedKeyRotationTest.rotation()
+				.applySetting( StateManagementSettings.CHANGESET_ID_SUPPLIER, Changesets.class.getName() );
+		try ( var factory = EncryptedKeyRotationTest.factory( settings, AuditedSecret.class ) ) {
+			factory.getSchemaManager().executeKeyRotation().toCompletableFuture().join();
+			factory.inTransaction( session -> {
+				final var revisions = session.createNativeQuery(
+						"select secret_text from encrypted_audited_secret_log", byte[].class ).getResultList();
+				assertThat( revisions ).hasSize( 2 ).allSatisfy( bytes -> assertThat( bytes[1] ).isEqualTo( (byte) 2 ) );
+			} );
+		}
+		scope.getSessionFactory().getSchemaManager().endKeyRotation().toCompletableFuture().join();
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
 	void auditRowsHoldCiphertext(SessionFactoryScope scope) {
 		scope.inTransaction( session -> session.persist( new AuditedSecret( 1, "first", FIRST_DATA ) ) );
 		scope.inTransaction( session -> {

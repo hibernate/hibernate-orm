@@ -913,8 +913,10 @@ public class TableBasedInsertHandler extends AbstractMutationHandler implements 
 					selectClause.addSqlSelection( new SqlSelectionImpl( stagedValue ) );
 					// Compute the index of a transformed value from the staged value.
 					final var transformer = columnReference.getValueTransformer();
-					final var index = transformer == null ? null : transformer.getIndex();
-					if ( index != null ) {
+					if ( transformer == null ) {
+						continue;
+					}
+					for ( var index : transformer.getWriteIndexes() ) {
 						insertStatement.addTargetColumnReference( new ColumnReference(
 								columnReference.getQualifier(),
 								index.getColumnName(),

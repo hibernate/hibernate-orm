@@ -2,20 +2,20 @@ package org.hibernate.tool.hbm2ddl;
 
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import java.util.function.Function;
 
 import org.hibernate.boot.Metadata;
 import org.hibernate.boot.MetadataBuilder;
 import org.hibernate.boot.MetadataSources;
 import org.hibernate.boot.model.naming.ImplicitNamingStrategy;
 import org.hibernate.boot.model.naming.PhysicalNamingStrategy;
-import org.hibernate.boot.registry.BootstrapServiceRegistry;
-import org.hibernate.boot.registry.BootstrapServiceRegistryBuilder;
 import org.hibernate.boot.registry.StandardServiceRegistry;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.hibernate.boot.registry.classloading.spi.ClassLoaderService;
@@ -23,6 +23,8 @@ import org.hibernate.boot.registry.selector.spi.StrategySelector;
 import org.hibernate.boot.spi.MetadataImplementor;
 import org.hibernate.cfg.AvailableSettings;
 import org.hibernate.engine.config.spi.ConfigurationService;
+import org.hibernate.jpa.HibernatePersistenceProvider;
+import org.hibernate.jpa.boot.spi.EntityManagerFactoryBuilder;
 import org.hibernate.service.ServiceRegistry;
 import org.hibernate.tool.schema.SourceType;
 import org.hibernate.tool.schema.TargetType;
@@ -45,8 +47,10 @@ import static org.hibernate.internal.log.DeprecationLogger.DEPRECATION_LOGGER;
 import static org.hibernate.tool.schema.internal.SchemaManagementLogging.SCHEMA_LOGGER;
 
 /**
- * Command-line tool for exporting (create and/or drop) a database schema.  The export can
- * be sent directly to the database, written to script or both.
+ * Command-line tool for exporting a database schema and rotating encryption keys.
+ * Use {@code --unit=name} to obtain mappings and settings from a persistence unit
+ * in {@code META-INF/persistence.xml}. Settings in {@code --properties=file}
+ * override those of the persistence unit.
  *
  * @author Daniel Bradby
  * @author Gavin King
@@ -91,7 +95,20 @@ public class SchemaExport {
 		/**
 		 * Drop and then create
 		 */
-		BOTH;
+		BOTH,
+		/** Prepare the schema before deploying both keys. */
+		BEGIN_KEY_ROTATION,
+		/** Re-encrypt existing encrypted columns in the database. */
+		EXECUTE_KEY_ROTATION,
+		/** Optionally remove temporary objects after retiring the old key. */
+		END_KEY_ROTATION;
+
+		private boolean isKeyRotation() {
+			return switch ( this ) {
+				case CREATE, DROP, BOTH, NONE -> false;
+				default -> true;
+			};
+		}
 
 		public boolean doCreate() {
 			return this == BOTH || this == CREATE;
@@ -114,6 +131,11 @@ public class SchemaExport {
 		}
 
 		public static Action parseCommandLineOption(String actionText) {
+			for ( var action : values() ) {
+				if ( action.isKeyRotation() && action.name().equalsIgnoreCase( actionText.replace( '-', '_' ) ) ) {
+					return action;
+				}
+			}
 			if ( actionText.equalsIgnoreCase( "create" ) ) {
 				return CREATE;
 			}
@@ -138,6 +160,7 @@ public class SchemaExport {
 	String outputFile = null;
 
 	private String importFiles;
+	private String tenantIdentifier;
 
 	private final List<Exception> exceptions = new ArrayList<>();
 
@@ -231,11 +254,43 @@ public class SchemaExport {
 		execute( targetTypes, Action.CREATE, metadata );
 	}
 
+	/**
+	 * Select the tenant for a key rotation.
+	 */
+	public SchemaExport setTenantIdentifier(String tenantIdentifier) {
+		this.tenantIdentifier = tenantIdentifier;
+		return this;
+	}
+
+	/**
+	 * Create the coordination table and any temporary columns before deploying both keys.
+	 * No encryption keys or key versions are required.
+	 */
+	public void beginKeyRotation(EnumSet<TargetType> targetTypes, Metadata metadata) {
+		execute( targetTypes, Action.BEGIN_KEY_ROTATION, metadata );
+	}
+
+	/**
+	 * Re-encrypt existing values and wait for the last batch to complete.
+	 * Only the database target is supported.
+	 */
+	public void executeKeyRotation(EnumSet<TargetType> targetTypes, Metadata metadata) {
+		execute( targetTypes, Action.EXECUTE_KEY_ROTATION, metadata );
+	}
+
+	/** Optionally remove temporary schema objects after every writer has retired the old key. */
+	public void endKeyRotation(EnumSet<TargetType> targetTypes, Metadata metadata) {
+		execute( targetTypes, Action.END_KEY_ROTATION, metadata );
+	}
+
 	public void execute(EnumSet<TargetType> targetTypes, Action action, Metadata metadata) {
 		execute( targetTypes, action, metadata, ( (MetadataImplementor) metadata ).getMetadataBuildingOptions().getServiceRegistry() );
 	}
 
 	public void execute(EnumSet<TargetType> targetTypes, Action action, Metadata metadata, ServiceRegistry serviceRegistry) {
+		if ( action.isKeyRotation() ) {
+			checkDatabaseTarget( targetTypes );
+		}
 		if ( action == Action.NONE ) {
 			SCHEMA_LOGGER.skippingSchemaExportWithNoAction();
 			return;
@@ -271,6 +326,9 @@ public class SchemaExport {
 		config.put( AvailableSettings.HBM2DDL_DELIMITER, delimiter );
 		config.put( AvailableSettings.FORMAT_SQL, format );
 		config.put( AvailableSettings.HBM2DDL_IMPORT_FILES, importFiles );
+		if ( action.isKeyRotation() && tenantIdentifier != null ) {
+			config.put( AvailableSettings.HBM2DDL_KEY_UPGRADE_TENANT, tenantIdentifier );
+		}
 
 		final SchemaManagementTool tool = serviceRegistry.requireService( SchemaManagementTool.class );
 
@@ -295,6 +353,17 @@ public class SchemaExport {
 		};
 
 		try {
+			if ( action.isKeyRotation() ) {
+				checkDatabaseTarget( targetDescriptor.getTargetTypes() );
+				tool.getEncryptionKeyRotator( config ).doRotation(
+						org.hibernate.tool.schema.Action.valueOf( action.name() ),
+						metadata,
+						executionOptions,
+						ContributableMatcher.ALL,
+						targetDescriptor
+				);
+			}
+
 			if ( action.doDrop() ) {
 				tool.getSchemaDropper( config ).doDrop(
 						metadata,
@@ -371,55 +440,99 @@ public class SchemaExport {
 		);
 	}
 
+	private static void checkDatabaseTarget(EnumSet<TargetType> targets) {
+		if ( !targets.equals( EnumSet.of( TargetType.DATABASE ) ) ) {
+			throw new SchemaManagementException( "Key rotation requires the database target alone" );
+		}
+	}
+
 	public static void main(String[] args) {
+		final var commandLineArgs = CommandLineArgs.parseCommandLineArgs( args );
 		try {
-			final CommandLineArgs commandLineArgs = CommandLineArgs.parseCommandLineArgs( args );
 			execute( commandLineArgs );
 		}
 		catch (Exception e) {
+			if ( commandLineArgs.action.isKeyRotation() ) {
+				throw new SchemaManagementException( "Could not rotate encryption keys", e );
+			}
+			if ( commandLineArgs.persistenceUnit != null ) {
+				throw new SchemaManagementException( "Could not export schema for persistence unit '"
+						+ commandLineArgs.persistenceUnit + "'", e );
+			}
 			SCHEMA_LOGGER.unableToCreateSchema( e );
 		}
 	}
 
-	private static void execute(CommandLineArgs commandLineArgs) throws Exception {
-		StandardServiceRegistry serviceRegistry = buildStandardServiceRegistry( commandLineArgs );
-		try {
-			final MetadataImplementor metadata = buildMetadata( commandLineArgs, serviceRegistry );
+	private static void execute(CommandLineArgs commandLineArgs) throws IOException {
+		withMetadata( commandLineArgs, metadata -> {
 			metadata.orderColumns( false );
 			metadata.validate();
 
 			new SchemaExport()
+					.setTenantIdentifier( commandLineArgs.tenantIdentifier )
 					.setHaltOnError( commandLineArgs.halt )
 					.setOutputFile( commandLineArgs.outputFile )
 					.setDelimiter( commandLineArgs.delimiter )
 					.setFormat( commandLineArgs.format )
 					.setManageNamespaces( commandLineArgs.manageNamespaces )
 					.setImportFiles( commandLineArgs.importFile )
-					.execute( commandLineArgs.targetTypes, commandLineArgs.action, metadata, serviceRegistry );
+					.execute( commandLineArgs.targetTypes, commandLineArgs.action, metadata );
+			return null;
+		} );
+	}
+
+	private static <T> T withMetadata(
+			CommandLineArgs args,
+			Function<MetadataImplementor, T> work
+	) throws IOException {
+		final var properties = new Properties();
+		if ( args.propertiesFile != null ) {
+			try ( var input = new FileInputStream( args.propertiesFile ) ) {
+				properties.load( input );
+			}
 		}
-		finally {
-			StandardServiceRegistryBuilder.destroy( serviceRegistry );
+
+		if ( args.persistenceUnit != null ) {
+			if ( args.implicitNamingStrategyImplName != null ) {
+				properties.setProperty( AvailableSettings.IMPLICIT_NAMING_STRATEGY, args.implicitNamingStrategyImplName );
+			}
+			if ( args.physicalNamingStrategyImplName != null ) {
+				properties.setProperty( AvailableSettings.PHYSICAL_NAMING_STRATEGY, args.physicalNamingStrategyImplName );
+			}
+			try ( var unit = new PersistenceUnitBootstrap( args.persistenceUnit, properties ) ) {
+				return work.apply( unit.metadata() );
+			}
+		}
+
+		final var builder = new StandardServiceRegistryBuilder();
+		if ( args.cfgXmlFile != null ) {
+			builder.configure( args.cfgXmlFile );
+		}
+		try ( var registry = builder.applySettings( properties ).build() ) {
+			return work.apply( buildMetadata( args, registry ) );
 		}
 	}
 
-	private static StandardServiceRegistry buildStandardServiceRegistry(CommandLineArgs commandLineArgs)
-			throws Exception {
-		final BootstrapServiceRegistry bsr = new BootstrapServiceRegistryBuilder().build();
-		final StandardServiceRegistryBuilder ssrBuilder = new StandardServiceRegistryBuilder( bsr );
+	// Obtain the persistence unit's mappings without building a factory or
+	// triggering any schema actions configured for application startup.
+	static final class PersistenceUnitBootstrap extends HibernatePersistenceProvider implements AutoCloseable {
+		private final EntityManagerFactoryBuilder builder;
 
-		if ( commandLineArgs.cfgXmlFile != null ) {
-			ssrBuilder.configure( commandLineArgs.cfgXmlFile );
-		}
-
-		Properties properties = new Properties();
-		if ( commandLineArgs.propertiesFile != null ) {
-			try ( final FileInputStream fis = new FileInputStream( commandLineArgs.propertiesFile ) ) {
-				properties.load( fis );
+		PersistenceUnitBootstrap(String name, Properties properties) {
+			builder = getEntityManagerFactoryBuilderOrNull( name, properties );
+			if ( builder == null ) {
+				throw new SchemaManagementException( "Unknown Hibernate persistence unit: " + name );
 			}
 		}
-		ssrBuilder.applySettings( properties );
 
-		return ssrBuilder.build();
+		MetadataImplementor metadata() {
+			return builder.metadata();
+		}
+
+		@Override
+		public void close() {
+			builder.cancel();
+		}
 	}
 
 	private static MetadataImplementor buildMetadata(
@@ -435,6 +548,9 @@ public class SchemaExport {
 			metadataSources.addJar( new File( filename ) );
 		}
 
+		for ( var className : parsedArgs.annotatedClasses ) {
+			metadataSources.addAnnotatedClassName( className );
+		}
 
 		final MetadataBuilder metadataBuilder = metadataSources.getMetadataBuilder();
 		final StrategySelector strategySelector = serviceRegistry.requireService( StrategySelector.class );
@@ -469,14 +585,7 @@ public class SchemaExport {
 	 * @throws Exception Problems building the Metadata
 	 */
 	public static MetadataImplementor buildMetadataFromMainArgs(String[] args) throws Exception {
-		final CommandLineArgs commandLineArgs = CommandLineArgs.parseCommandLineArgs( args );
-		StandardServiceRegistry serviceRegistry = buildStandardServiceRegistry( commandLineArgs );
-		try {
-			return buildMetadata( commandLineArgs, serviceRegistry );
-		}
-		finally {
-			StandardServiceRegistryBuilder.destroy( serviceRegistry );
-		}
+		return withMetadata( CommandLineArgs.parseCommandLineArgs( args ), Function.identity() );
 	}
 
 	/**
@@ -509,6 +618,9 @@ public class SchemaExport {
 
 		List<String> hbmXmlFiles = new ArrayList<>();
 		List<String> jarFiles = new ArrayList<>();
+		List<String> annotatedClasses = new ArrayList<>();
+		String tenantIdentifier;
+		String persistenceUnit;
 
 		public static CommandLineArgs parseCommandLineArgs(String[] args) {
 			String targetText = null;
@@ -534,6 +646,22 @@ public class SchemaExport {
 					}
 					else if ( arg.equals( "--create" ) ) {
 						create = true;
+					}
+					else if ( arg.startsWith( "--tenant=" ) ) {
+						parsedArgs.tenantIdentifier = arg.substring( 9 );
+					}
+					else if ( arg.equals( "--unit" ) || arg.startsWith( "--unit=" ) ) {
+						if ( parsedArgs.persistenceUnit != null ) {
+							throw new IllegalArgumentException( "Specify --unit only once" );
+						}
+						final var name = arg.equals( "--unit" ) ? "" : arg.substring( "--unit=".length() );
+						if ( name.isBlank() ) {
+							throw new IllegalArgumentException( "Specify a persistence unit name with --unit=<name>" );
+						}
+						parsedArgs.persistenceUnit = name;
+					}
+					else if ( arg.startsWith( "--class=" ) ) {
+						parsedArgs.annotatedClasses.add( arg.substring( 8 ) );
 					}
 					else if ( arg.startsWith( "--action=" ) ) {
 						actionText = arg.substring( 9 );
@@ -585,6 +713,12 @@ public class SchemaExport {
 				}
 			}
 
+			if ( parsedArgs.persistenceUnit != null
+					&& ( parsedArgs.cfgXmlFile != null || !parsedArgs.annotatedClasses.isEmpty()
+							|| !parsedArgs.hbmXmlFiles.isEmpty() || !parsedArgs.jarFiles.isEmpty() ) ) {
+				throw new IllegalArgumentException( "Cannot combine --unit with --config, --class, mapping files or jars" );
+			}
+
 			if ( actionText == null ) {
 				parsedArgs.action = Action.interpret( drop, create );
 			}
@@ -595,7 +729,10 @@ public class SchemaExport {
 				parsedArgs.action = Action.parseCommandLineOption( actionText );
 			}
 
-			if ( targetText == null ) {
+			if ( parsedArgs.action.isKeyRotation() && targetText == null && export && parsedArgs.outputFile == null ) {
+				parsedArgs.targetTypes = EnumSet.of( TargetType.DATABASE );
+			}
+			else if ( targetText == null ) {
 				parsedArgs.targetTypes = TargetTypeHelper.parseLegacyCommandLineOptions( script, export, parsedArgs.outputFile );
 			}
 			else {

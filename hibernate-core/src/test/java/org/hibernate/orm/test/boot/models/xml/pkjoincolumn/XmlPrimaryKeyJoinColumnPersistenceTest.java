@@ -16,6 +16,7 @@ import org.hibernate.models.spi.ModelsContext;
 
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.JiraKey;
+import org.hibernate.testing.orm.junit.ServiceRegistryScope;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.junit.jupiter.api.AfterEach;
@@ -141,14 +142,11 @@ public class XmlPrimaryKeyJoinColumnPersistenceTest {
 	/// The binder does not read the foreign key of a `@PrimaryKeyJoinColumns` placed on a one-to-one,
 	/// so this only checks that the XML is transformed into the corresponding annotation.
 	@Test
-	void oneToOnePrimaryKeyForeignKeyIsMappedToPrimaryKeyJoinColumnsForeignKey(SessionFactoryScope scope) {
+	void oneToOnePrimaryKeyForeignKeyIsMappedToPrimaryKeyJoinColumnsForeignKey(ServiceRegistryScope registryScope) {
 		final ManagedResources managedResources = new AdditionalManagedResourcesImpl.Builder()
 				.addXmlMappings( XML_MAPPING )
 				.build();
-		final ModelsContext modelsContext = createBuildingContext(
-				managedResources,
-				scope.getMetadataImplementor().getMetadataBuildingOptions().getServiceRegistry()
-		);
+		final ModelsContext modelsContext = createBuildingContext( managedResources, registryScope.getRegistry() );
 
 		final PrimaryKeyJoinColumns primaryKeyJoinColumns = modelsContext.getClassDetailsRegistry()
 				.getClassDetails( Passport.class.getName() )

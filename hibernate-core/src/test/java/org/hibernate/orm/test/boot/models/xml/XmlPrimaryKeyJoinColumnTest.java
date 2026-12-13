@@ -5,9 +5,11 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 
 import org.hibernate.boot.Metadata;
-import org.hibernate.boot.MetadataSources;
+import org.hibernate.boot.pipeline.internal.source.MappingSources;
+import org.hibernate.boot.pipeline.internal.source.XmlMappingSource;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.hibernate.dialect.H2Dialect;
+import org.hibernate.orm.test.boot.MetadataBuildingTestHelper;
 import org.hibernate.mapping.Column;
 import org.hibernate.mapping.ForeignKey;
 import org.hibernate.mapping.Join;
@@ -18,6 +20,7 @@ import org.hibernate.mapping.Selectable;
 import org.hibernate.mapping.Table;
 
 import org.hibernate.testing.orm.junit.JiraKey;
+import org.hibernate.testing.orm.junit.Jira;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -120,6 +123,26 @@ public class XmlPrimaryKeyJoinColumnTest {
 				.containsExactlyInAnyOrder( "id", "person_id" );
 	}
 
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21252")
+	void joinedSubclassContainerCanDisableForeignKey() {
+		var dog = bindJoinedSubclass( """
+				<primary-key-join-column name="dog_pk"/>
+				<primary-key-foreign-key name="fk_disabled" constraint-mode="NO_CONSTRAINT"/>
+				""" );
+		assertThat( foreignKeyNames( dog.getTable() ) ).isEmpty();
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21252")
+	void secondaryTableCanDisableForeignKeyRegardlessOfOwnership() {
+		var join = bindSecondaryTable( """
+				<primary-key-join-column name="detail_owner_id"/>
+				<foreign-key name="fk_disabled" constraint-mode="NO_CONSTRAINT"/>
+				""" );
+		assertThat( foreignKeyNames( join.getTable() ) ).isEmpty();
+	}
+
 	private static PersistentClass bindOneToOne(String primaryKeyJoinElements) {
 		final String xml = """
 				<entity-mappings xmlns="https://www.hibernate.org/xsd/orm/mapping" version="7.0">
@@ -193,9 +216,12 @@ public class XmlPrimaryKeyJoinColumnTest {
 				.applySetting( "hibernate.boot.allow_jdbc_metadata_access", false )
 				.applySetting( "hibernate.validate_xml", true )
 				.build() ) {
-			return new MetadataSources( registry )
-					.addInputStream( new ByteArrayInputStream( xml.getBytes( StandardCharsets.UTF_8 ) ) )
-					.buildMetadata();
+			return MetadataBuildingTestHelper.buildMetadata(
+					registry,
+					new MappingSources().addXmlMappingSource(
+							XmlMappingSource.fromInputStream( new ByteArrayInputStream( xml.getBytes( StandardCharsets.UTF_8 ) ) )
+					)
+			);
 		}
 	}
 

@@ -1,5 +1,6 @@
 package org.hibernate.boot.models.annotations.internal;
 
+import jakarta.persistence.ConstraintMode;
 import jakarta.persistence.CheckConstraint;
 import jakarta.persistence.PrimaryKeyJoinColumn;
 import org.hibernate.boot.jaxb.mapping.spi.JaxbPrimaryKeyJoinColumnImpl;
@@ -37,7 +38,9 @@ public class PrimaryKeyJoinColumnJpaAnnotation implements PrimaryKeyJoinColumn, 
 		this.comment = "";
 		this.columnDefinition = "";
 		this.options = "";
-		this.foreignKey = JpaAnnotations.FOREIGN_KEY.createUsage( modelContext );
+		final var defaultForeignKey = JpaAnnotations.FOREIGN_KEY.createUsage( modelContext );
+		defaultForeignKey.value( ConstraintMode.PROVIDER_DEFAULT );
+		this.foreignKey = defaultForeignKey;
 		this.check = new CheckConstraint[0];
 	}
 

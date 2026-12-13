@@ -14,6 +14,7 @@ import org.hibernate.boot.mapping.internal.sources.CollectionSource;
 import org.hibernate.boot.spi.MetadataBuildingContext;
 import org.hibernate.mapping.Column;
 import org.hibernate.mapping.Collection;
+import org.hibernate.mapping.IndexedCollection;
 import org.hibernate.mapping.Property;
 import org.hibernate.mapping.RootClass;
 import org.hibernate.models.spi.ClassDetails;
@@ -304,6 +305,14 @@ public class StateManagementBindingPhase {
 			CollectionSource source,
 			Collection collection,
 			BindingState bindingState) {
+		if ( collection.isInverse() && collection.isOneToMany()
+				&& collection instanceof IndexedCollection indexed
+				&& collection.getCollectionColumnContainer() instanceof org.hibernate.mapping.Table
+				&& extract( Audited.class, source.member(), bindingState.getMetadataBuildingContext() ) != null
+				&& !source.member().hasDirectAnnotationUsage( Audited.Excluded.class ) ) {
+			collection.getCollectionTable().addAuditedInverseCollection( indexed );
+		}
+
 		if ( collection.isInverse() || !(collection.getCollectionColumnContainer() instanceof org.hibernate.mapping.Table) ) {
 			return;
 		}

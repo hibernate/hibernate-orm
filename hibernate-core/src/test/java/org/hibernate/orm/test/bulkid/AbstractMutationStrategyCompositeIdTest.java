@@ -5,6 +5,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Inheritance;
 import jakarta.persistence.InheritanceType;
+import jakarta.persistence.PrimaryKeyJoinColumn;
 import jakarta.persistence.SecondaryTable;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.Jira;
@@ -254,7 +255,13 @@ public abstract class AbstractMutationStrategyCompositeIdTest {
 	//end::batch-bulk-hql-temp-table-sub-classes-example[]
 
 	@Entity(name = "Clinic")
-	@SecondaryTable(name = "ClinicAddress")
+	@SecondaryTable(
+			name = "ClinicAddress",
+			pkJoinColumns = {
+					@PrimaryKeyJoinColumn(name = "clinic_id", referencedColumnName = "id"),
+					@PrimaryKeyJoinColumn(name = "clinic_company", referencedColumnName = "companyName")
+			}
+	)
 	public static class Clinic implements Serializable {
 
 		@Id

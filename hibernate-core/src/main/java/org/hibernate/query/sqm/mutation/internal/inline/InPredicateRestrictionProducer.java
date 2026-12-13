@@ -19,7 +19,6 @@ import org.hibernate.sql.ast.spi.query.from.TableReference;
 import org.hibernate.sql.ast.spi.query.predicate.InListPredicate;
 import org.hibernate.sql.exec.spi.ExecutionContext;
 
-import static org.hibernate.internal.util.NullnessUtil.castNonNull;
 
 /**
  * MatchingIdRestrictionProducer producing a restriction based on an in-values-list predicate.  E.g.:
@@ -80,42 +79,25 @@ public class InPredicateRestrictionProducer implements MatchingIdRestrictionProd
 		final int idColumnCount = identifierMapping.getJdbcTypeCount();
 		assert idColumnCount > 0;
 
-		final InListPredicate predicate;
-
-		if ( idColumnCount == 1 ) {
-			final BasicValuedModelPart basicIdMapping = castNonNull( identifierMapping.asBasicValuedModelPart() );
-			final String idColumn = basicIdMapping.getSelectionExpression();
-			final Expression inFixture = new ColumnReference(
-					mutatingTableReference,
-					idColumn,
-					// id columns cannot be formulas and cannot have custom read and write expressions
-					false,
-					null,
-					basicIdMapping.getJdbcMapping()
+		final List<ColumnReference> columnReferences = new ArrayList<>( idColumnCount );
+		final SelectableConsumer selectableConsumer = (columnIndex, selection) -> {
+			columnReferences.add(
+					new ColumnReference(
+							mutatingTableReference,
+							selection
+					)
 			);
-			predicate = new InListPredicate( inFixture, matchingIdValueExpressions );
+		};
+		if ( columnsToMatchVisitationSupplier == null ) {
+			identifierMapping.forEachSelectable( selectableConsumer );
 		}
 		else {
-			final List<ColumnReference> columnReferences = new ArrayList<>( idColumnCount );
-			final SelectableConsumer selectableConsumer = (columnIndex, selection) -> {
-				columnReferences.add(
-						new ColumnReference(
-								mutatingTableReference,
-								selection
-						)
-				);
-			};
-			if ( columnsToMatchVisitationSupplier == null ) {
-				identifierMapping.forEachSelectable( selectableConsumer );
-			}
-			else {
-				columnsToMatchVisitationSupplier.get().accept( selectableConsumer );
-			}
-
-			final Expression inFixture = new SqlTuple( columnReferences, identifierMapping );
-			predicate = new InListPredicate( inFixture, matchingIdValueExpressions );
+			columnsToMatchVisitationSupplier.get().accept( selectableConsumer );
 		}
 
-		return predicate;
+		final Expression inFixture = columnReferences.size() == 1
+				? columnReferences.get( 0 )
+				: new SqlTuple( columnReferences, identifierMapping );
+		return new InListPredicate( inFixture, matchingIdValueExpressions );
 	}
 }

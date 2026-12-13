@@ -10,7 +10,6 @@ import org.hibernate.internal.util.MutableObject;
 import org.hibernate.internal.util.collections.CollectionHelper;
 import org.hibernate.loader.ast.internal.LoaderSqlAstCreationState;
 import org.hibernate.metamodel.mapping.BasicEntityIdentifierMapping;
-import org.hibernate.metamodel.mapping.BasicValuedModelPart;
 import org.hibernate.metamodel.mapping.EntityIdentifierMapping;
 import org.hibernate.metamodel.mapping.MappingModelExpressible;
 import org.hibernate.metamodel.mapping.SelectableConsumer;
@@ -73,7 +72,6 @@ import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
-import static org.hibernate.internal.util.NullnessUtil.castNonNull;
 
 /**
  * @author Steve Ebersole
@@ -279,26 +277,13 @@ public class InlineUpdateHandler extends AbstractInlineHandler implements Update
 		final EntityIdentifierMapping identifierMapping = entityDescriptor.getIdentifierMapping();
 		final int idColumnCount = identifierMapping.getJdbcTypeCount();
 		assert idColumnCount > 0;
-		final Expression keyExpression;
-		if ( idColumnCount == 1 ) {
-			final BasicValuedModelPart basicIdMapping = castNonNull( identifierMapping.asBasicValuedModelPart() );
-			final String idColumn = basicIdMapping.getSelectionExpression();
-			keyExpression = new ColumnReference(
-					updatingTableReference,
-					idColumn,
-					// id columns cannot be formulas and cannot have custom read and write expressions
-					false,
-					null,
-					basicIdMapping.getJdbcMapping()
-			);
-		}
-		else {
-			final List<ColumnReference> columnReferences = new ArrayList<>( idColumnCount );
-			tableKeyColumnVisitationSupplier.get().accept( (columnIndex, selection) -> columnReferences.add(
-					new ColumnReference( updatingTableReference, selection )
-			) );
-			keyExpression = new SqlTuple( columnReferences, identifierMapping );
-		}
+		final List<ColumnReference> columnReferences = new ArrayList<>( idColumnCount );
+		tableKeyColumnVisitationSupplier.get().accept( (columnIndex, selection) -> columnReferences.add(
+				new ColumnReference( updatingTableReference, selection )
+		) );
+		final Expression keyExpression = idColumnCount == 1
+				? columnReferences.get( 0 )
+				: new SqlTuple( columnReferences, identifierMapping );
 
 
 		// ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

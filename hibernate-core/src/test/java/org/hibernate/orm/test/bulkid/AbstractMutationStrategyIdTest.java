@@ -6,6 +6,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.Id;
 import jakarta.persistence.Inheritance;
 import jakarta.persistence.InheritanceType;
+import jakarta.persistence.PrimaryKeyJoinColumn;
 import jakarta.persistence.SecondaryTable;
 import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.CriteriaUpdate;
@@ -116,6 +117,7 @@ public abstract class AbstractMutationStrategyIdTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21443")
 	public void testDeleteFromPerson(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			int updateCount = session.createMutationQuery(
@@ -127,6 +129,7 @@ public abstract class AbstractMutationStrategyIdTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21443")
 	public void testDeleteFromEngineer(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			int updateCount = session.createMutationQuery( "delete from Engineer where fellow = :fellow" )
@@ -210,6 +213,7 @@ public abstract class AbstractMutationStrategyIdTest {
 	}
 
 	@Entity(name = "Engineer")
+	@PrimaryKeyJoinColumn(name = "person_id")
 	public static class Engineer extends Person {
 
 		private boolean fellow;
@@ -225,7 +229,7 @@ public abstract class AbstractMutationStrategyIdTest {
 	//end::batch-bulk-hql-temp-table-sub-classes-example[]
 
 	@Entity(name = "Clinic")
-	@SecondaryTable(name = "ClinicAddress")
+	@SecondaryTable(name = "ClinicAddress", pkJoinColumns = @PrimaryKeyJoinColumn(name = "clinic_id"))
 	public static class Clinic {
 
 		@Id

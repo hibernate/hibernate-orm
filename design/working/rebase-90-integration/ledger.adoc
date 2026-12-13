@@ -23,28 +23,31 @@ The overlap inventory is a candidate set, not a claim that all its entries are d
 [cols="1,3,2",options="header"]
 |===
 |Original key |Behavior |Status
-|HHH-20497 |Compile compatibility for imported main code and test bootstrap APIs |In progress
-|HHH-21280 |Partition keys in secondary-table primary keys |Pending
-|HHH-21336 |Checked columns used to protect required to-one insert-cycle keys |Pending
-|HHH-20641 |Audit overrides |Pending
-|HHH-20853 |Collection audit naming and audit column preservation |Pending
-|HHH-21228 |Audit inverse collection indexes |Pending
+|HHH-20497 |Compile compatibility for imported main code and test bootstrap APIs |Compatibility repairs and inventory committed; full compilation not yet established
+|HHH-21280 |Partition keys in secondary-table primary keys |Applied; verification pending (db96c2ef14d)
+|HHH-21336 |Checked columns used to protect required to-one insert-cycle keys |Applied; verification pending (421bc27d212)
+|HHH-20641 |Audit overrides |Applied; verification pending (1bcaa999563)
+|HHH-20853 |Collection audit naming and audit column preservation |Applied; verification pending (b53f85de0cd)
+|HHH-21228 |Audit inverse collection indexes |Applied; verification pending (290d5d3dded)
 |HHH-21358 |Encryption binding, observer registration, blind index constraints |Pending
-|HHH-21366 |Row security on history and audit tables |Pending
-|HHH-20293 |Skip discriminator checks without concrete values |Pending
-|HHH-20844 |Derived entity map key property ordering |Pending
-|HHH-16527 |Inverse mappedBy diagnostics |Pending
-|HHH-9558 |Nested fetch validation |Pending
-|HHH-21235 |Reject custom SQL on mappedBy collections |Pending
-|HHH-21290 |Temporal version exclusions |Pending
-|HHH-21277 |Subclass temporal history tables |Pending
-|HHH-21252 |XML primary-key foreign keys and empty join-column containers |Pending
-|HHH-21254 |XML map-key foreign keys |Pending
-|HHH-21323 |Jakarta Persistence dataSource setting |Pending
+|HHH-21366 |Row security on history and audit tables |Applied; verification pending (56ee09a37c7)
+|HHH-20293 |Skip discriminator checks without concrete values |Applied; verification pending (513e6046f81)
+|HHH-20844 |Derived entity map key property ordering |Applied; verification pending (53fc12788c1)
+|HHH-16527 |Inverse mappedBy diagnostics |Applied; verification pending (7a7b9c9e791)
+|HHH-9558 |Nested fetch validation |Applied; verification pending (b10ff801659)
+|HHH-21235 |Reject custom SQL on mappedBy collections |Applied; verification pending (32a60851a06)
+|HHH-21290 |Temporal version exclusions |Applied; verification pending (4bf4c172ac9)
+|HHH-21277 |Subclass temporal history tables |Applied; verification pending (22e0f087a9f)
+|HHH-21252 |XML primary-key foreign keys and empty join-column containers |XML synthesis retained at relocated source paths; behavior verification/diagnosis pending
+|HHH-21254 |XML map-key foreign keys |XML synthesis retained at relocated source paths; behavior verification/diagnosis pending
+|HHH-21323 |Jakarta Persistence dataSource setting |Applied; verification pending (4dc5269e7bc)
 |HHH-21361 |Bitemporal test binder compatibility |Pending; API decision required
-|HHH-21198 |Quoted time-zone column naming |Audit existing 9.0 implementation
-|HHH-21416 |Duplicate persistent attributes |Audit 9.0 rejection instead of deprecated warning
-|HHH-20589 |Preserve converted orm.xml tests and supporting fixtures |Replay preserved conflicts; compile and runtime adaptation pending
+|HHH-21198 |Quoted time-zone column naming |Already covered: typed naming appends _tz with sourceName.isQuoted()
+|HHH-21416 |Duplicate persistent attributes |Applied; verification pending (8a25f413d43)
+|HHH-20589 |Preserve converted orm.xml tests and supporting fixtures |Applied; verification pending (abd75588e8c, af5107d3c7a, 3dded3e28a3)
+|HHH-21305 |Generated embeddable mutation restrictions |Applied: 89671774459; main source dc8c1dd00924
+|HHH-21269 |Set collection-table unique-key naming |Already covered by CollectionKeyMappingMaterializer and typed key naming
+|HHH-20414 |Removed legacy UUID generators in converted fixtures |Adapted three property-ref XML models to standard UUID generation; 1d21e914be2
 |===
 
 == Intentional removals
@@ -52,3 +55,21 @@ HBM transformation, HBM map-order-by support, cfg.xml support, and Envers-only c
 
 == Remaining work
 Finish compile compatibility, inspect all adapted-file candidates, create one reviewable commit per dropped issue where practical, run focused regression coverage, then broaden verification across modules and required databases. No push or replacement of wip/9.0 is authorized by this ledger.
+
+== Current evidence and limits
+The inventory now includes the 331 overlapping files plus 33 newly imported files that reference removed/changed contracts. Each candidate has a disposition, original main commits and issue keys, applicable tip commits, and verification status. The scan examines 2,740 main-changed paths in total. It is an inventory of integration candidates rather than a claim that every main commit needed a port.
+Normalized source-line additions and removed-line checks were used to find displaced behavior. This caught HHH-21305 in addition to the original queue. Cases requiring semantic interpretation were inspected in their source and destination implementations; source fingerprints do not replace runtime tests.
+Core :spotlessJavaApply and :formatChecks passed in /tmp/rebase90-port-batch-check.log. The subsequent compile stopped on the old EncryptedBinder import of ImplicitIndexNameSource. An additional source-format pass for converted tests passed in /tmp/rebase90-converted-tests-format.log. No post-rebase tests have run. Do not claim that later compilation phases, all modules or any database have passed.
+The independent branch also preserves converted XML tests in the original HBM-removal conflict, restores 31 model/support classes, adapts ten additional converted test entry points, fixes converted-test discovery under hbm packages, and adapts three property-ref UUID fixtures without restoring removed legacy generator support. Main XML converter documentation is retained without unsupported HBM instructions.
+
+== Pending design gate
+The encryption and bitemporal binder gaps are documented in ../rebase-binding-extensions/proposal.adoc. Direction acceptance has been requested but not received. No working specification or implementation approval is recorded. Under Steve's supplied AGENTS.md instructions, wait for explicit direction acceptance before developing the working specification, then obtain specification approval before substantial binding-contract implementation.
+
+== Required continuation
+* Resolve the pending binding direction and specification before implementing the gated binder changes.
+* Complete main and test compilation, including the converted tests retained beyond Claude's set; diagnose all remaining compiler errors rather than treating the first reported error as exhaustive.
+* Run the focused port and restored-test set plus TablePerClassHistoryTest and MixedTypeEmbeddableGeneratorsTest2; inspect all failures in detail.
+* Diagnose XML FK naming and temporal one-to-many behavior with actual current-tree tests. Source synthesis was retained but behavior is not yet established.
+* Complete the natural-id/blind-index constraint integration and bitemporal suite as part of their approved binding work.
+* Broaden verification to changed modules and relevant databases after focused gates pass. Retain successful evidence and rerun only when changes/failures require it.
+* Update inventory dispositions and source-to-port commit mapping with actual verification results. Do not replace or push wip/9.0 without a subsequent instruction.

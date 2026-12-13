@@ -1,0 +1,54 @@
+= Binding extensions required by the 9.0 integration
+:toc: left
+
+== Metadata
+Date: 2026-12-12
+Issues: HHH-21358, HHH-21361
+Status: Design proposal
+Direction acceptance: Not yet accepted
+Specification approval: Not yet requested
+
+== Goals
+Preserve main's observable encryption and bitemporal behavior through the 9.0 pipeline without restoring MetadataBuildingContext or anonymous second-pass access to public binder contracts. Keep the original narrow source-model and mutable-destination context design.
+
+== Constraints and evidence
+The original 9.0 AttributeBindingContext exposes the categorized model, attribute application, containing entity and property. main's new EncryptedBinder also uses the dialect, JDBC/DDL type configuration, encryption key provider, relational name registration and naming strategies. Simply changing its method signature does not preserve its implementation.
+The original 9.0 EntityBindingContext exposes the categorized model, entity metadata and persistent class. main's BitemporalBinder needs the temporal table strategy, hidden temporal-column binding, and deferred work after collections and keys exist. It additionally replaces ordinary temporal state management and augments the table primary key with the business version.
+Encryption is a built-in mapping feature. BitemporalBinder is an external test implementation exercising the state-management extension contract. An internal special case for the Bitemporal test annotation would defeat that coverage.
+
+== Recommended direction
+
+=== Built-in encryption
+Treat encryption as an internal standard mapping operation, comparable to tenant-id and collation handling. Run it after the property/value shape is available and before BasicValue resolution. Keep dialect, key-provider, type-system and naming dependencies internal rather than exposing them wholesale through AttributeBindingContext.
+Remove the AttributeBinderType implementation link from the new Encrypted annotation and invoke the internal binder from the standard mapping pipeline. Preserve validation and exception causality from main explicitly, rather than inheriting a different exception shape merely because invocation moved. Register the encryption session-factory observer before schema export as main requires.
+This introduces no new public binding API. The annotation's implementation metadata changes, which is a deliberate adaptation of a feature newly introduced by main since the original 9.0 tip. Its documented mapping behavior must remain unchanged. Unique and natural-id constraints must target blind-index columns, not ciphertext.
+
+=== External bitemporal binding
+Extend the entity binder's scoped services with the minimum temporal integration operations and a named late lifecycle hook. The specification should define these operations in terms of binding capabilities rather than exposing the whole metadata collector or BindingState.
+The late hook must run after collection shapes, primary keys and required temporal tables are available, and before physical constraint finalization and runtime construction. It must support validation of collection ownership and safe primary-key augmentation. The specification must define inheritance scope, execution cardinality, ordering, and exception behavior.
+Temporal metadata discovery must recognize the Temporal meta-annotation on Bitemporal. Built-in temporal setup must not overwrite the state-management implementation selected by the external binder. The specification must choose the ordering of temporal setup and custom binding so that columns are bound once and state management is preserved.
+The test binder remains in the test suite and uses the supported external binding capabilities. No production reference to its annotation or implementation is introduced.
+
+== Alternatives and tradeoffs
+
+=== Restore the broad legacy context
+This makes the new main binders easy to copy but reintroduces the metadata-collector, type-system and second-pass coupling deliberately removed by the 9.0 design. Not recommended.
+
+=== Expose broad services to every attribute and entity binder
+This would keep encryption on AttributeBinderType and allow more extension implementations, but it substantially widens the public contract and leaves phase correctness to extensions. It should be chosen only if Steve wants that broader SPI, not just to fix this rebase.
+
+=== Make both features internal special cases
+This is appropriate for built-in encryption but would prevent BitemporalBinder from testing the external state-management extension contract. Not recommended for bitemporal support.
+
+=== Defer the bitemporal fixture
+Excluding its source or tests can produce a green compile while losing main coverage. This is not a completed port and is not proposed as the solution.
+
+== Verification direction
+Preserve main's encryption validation, blind-index, natural-id, key-provider, runtime query/DML and lifecycle tests, including negative annotation placement and missing-key cases. Run H2 metadata coverage and the relevant supported-database encryption tests.
+Run the bitemporal test suite with positive and negative mapping coverage, including strategy rejection, inheritance placement, collection ownership, primary keys, business-field mutability and runtime history behavior. Add lifecycle regression coverage only where existing tests do not exercise the contract.
+Exact API signatures, edge cases, acceptance criteria and database scope belong in the working specification after direction acceptance. This proposal is not implementation approval.
+
+== Open questions
+* Does Steve accept internal standard binding for built-in encryption, with explicit preservation of main diagnostics?
+* Does Steve accept scoped temporal capabilities and a named late entity-binding hook for external state-management binders, rather than restoring the broad legacy context?
+* If a general late hook is preferred, should it be restricted to entity mappings or shared with embeddable/attribute binding? The recommended first scope is entity binding, which is the demonstrated requirement.

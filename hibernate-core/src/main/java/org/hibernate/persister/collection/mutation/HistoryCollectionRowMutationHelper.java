@@ -11,6 +11,7 @@ import org.hibernate.engine.jdbc.mutation.JdbcValueBindings;
 import org.hibernate.engine.jdbc.mutation.ParameterUsage;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.metamodel.mapping.PluralAttributeMapping;
+import org.hibernate.metamodel.mapping.internal.ManyToManyCollectionPart;
 import org.hibernate.metamodel.mapping.SelectableMapping;
 import org.hibernate.metamodel.mapping.TemporalMapping;
 import org.hibernate.persister.entity.mutation.TemporalMutationHelper;
@@ -185,7 +186,9 @@ final class HistoryCollectionRowMutationHelper {
 						jdbcValueBindings,
 						null,
 						(valueIndex, bindings, unused, jdbcValue, jdbcValueMapping) -> {
-							if ( !jdbcValueMapping.isNullable() && !jdbcValueMapping.isFormula() ) {
+							if ( !jdbcValueMapping.isFormula()
+									&& ( attributeMapping.getElementDescriptor() instanceof ManyToManyCollectionPart
+											|| !jdbcValueMapping.isNullable() ) ) {
 								bindings.bindValue(
 										jdbcValue,
 										historyTableName,

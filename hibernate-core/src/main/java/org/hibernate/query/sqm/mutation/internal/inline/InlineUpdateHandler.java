@@ -9,7 +9,6 @@ import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.internal.util.MutableObject;
 import org.hibernate.internal.util.collections.CollectionHelper;
 import org.hibernate.loader.ast.internal.LoaderSqlAstCreationState;
-import org.hibernate.metamodel.mapping.BasicEntityIdentifierMapping;
 import org.hibernate.metamodel.mapping.EntityIdentifierMapping;
 import org.hibernate.metamodel.mapping.MappingModelExpressible;
 import org.hibernate.metamodel.mapping.SelectableConsumer;
@@ -380,7 +379,7 @@ public class InlineUpdateHandler extends AbstractInlineHandler implements Update
 						ComparisonOperator.EQUAL,
 						new ColumnReference(
 								rootTableGroup.getPrimaryTableReference(),
-								( (BasicEntityIdentifierMapping) entityDescriptor.getIdentifierMapping() ).getSelectionExpression(),
+								identifierMapping.getSelectable( 0 ).getSelectionExpression(),
 								false,
 								null,
 								columnReference.getJdbcMapping()

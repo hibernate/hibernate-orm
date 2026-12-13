@@ -5,11 +5,13 @@ import jakarta.persistence.Column;
 import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Embeddable;
 import jakarta.persistence.Embedded;
+import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Inheritance;
 import jakarta.persistence.InheritanceType;
 import jakarta.persistence.JoinColumn;
+import jakarta.persistence.OneToOne;
 import jakarta.persistence.PrimaryKeyJoinColumn;
 import jakarta.persistence.SecondaryTable;
 import jakarta.persistence.Table;
@@ -40,7 +42,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 				AbstractMutationStrategyCompositeIdTest.Doctor.class,
 				AbstractMutationStrategyCompositeIdTest.Engineer.class,
 				AbstractMutationStrategyCompositeIdTest.Clinic.class,
-				AbstractMutationStrategyCompositeIdTest.Depot.class
+				AbstractMutationStrategyCompositeIdTest.Depot.class,
+				AbstractMutationStrategyCompositeIdTest.Pharmacy.class,
+				AbstractMutationStrategyCompositeIdTest.Supplier.class,
+				AbstractMutationStrategyCompositeIdTest.Warehouse.class
 		}
 )
 @SessionFactory
@@ -73,6 +78,18 @@ public abstract class AbstractMutationStrategyCompositeIdTest {
 			// the branch of each depot is the id of the other one
 			session.persist( new Depot( 1, "x", 2, "Paris", "a" ) );
 			session.persist( new Depot( 2, "x", 1, "Rome", "b" ) );
+
+			// the first pharmacy has no row in the secondary table
+			session.persist( new Pharmacy( 1, "Pharmacy", null, "111" ) );
+			session.persist( new Pharmacy( 2, "Pharmacy", "Berlin", "222", "333" ) );
+
+			// the first warehouse has no row in the secondary table
+			var supplier1 = new Supplier( 1 );
+			var supplier2 = new Supplier( 2 );
+			session.persist( supplier1 );
+			session.persist( supplier2 );
+			session.persist( new Warehouse( supplier1, "Warehouse", null ) );
+			session.persist( new Warehouse( supplier2, "Warehouse", "Berlin" ) );
 		} );
 	}
 
@@ -141,6 +158,77 @@ public abstract class AbstractMutationStrategyCompositeIdTest {
 			assertThat( session.createSelectionQuery( "select city from Clinic order by id", String.class )
 					.getResultList() ).containsExactly( "Vienna", "Vienna" );
 		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21446")
+	public void testUpdateSingleColumnEmbeddedId(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			var updateCount = session.createMutationQuery( "update Pharmacy set name = :name, city = :city" )
+					.setParameter( "name", "Drugstore" )
+					.setParameter( "city", "Vienna" )
+					.executeUpdate();
+
+			assertThat( updateCount ).isEqualTo( 2 );
+		} );
+		scope.inTransaction( session -> {
+			assertThat( session.createSelectionQuery( "select name from Pharmacy order by id.licence", String.class )
+					.getResultList() ).containsExactly( "Drugstore", "Drugstore" );
+			assertThat( session.createSelectionQuery( "select city from Pharmacy order by id.licence", String.class )
+					.getResultList() ).containsExactly( "Vienna", "Vienna" );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21446")
+	public void testDeleteSingleColumnEmbeddedId(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			var updateCount = session.createMutationQuery( "delete from Pharmacy where id.licence = :licence" )
+					.setParameter( "licence", 2 )
+					.executeUpdate();
+
+			assertThat( updateCount ).isEqualTo( 1 );
+		} );
+		scope.inTransaction( session -> {
+			assertThat( session.createSelectionQuery( "select id.licence from Pharmacy", Integer.class )
+					.getResultList() ).containsExactly( 1 );
+			assertThat( session.createSelectionQuery( "select p from Pharmacy ph join ph.phones p", String.class )
+					.getResultList() ).containsExactly( "111" );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21446")
+	public void testUpdateSingleAssociationId(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			var updateCount = session.createMutationQuery( "update Warehouse set name = :name, city = :city" )
+					.setParameter( "name", "Depot" )
+					.setParameter( "city", "Vienna" )
+					.executeUpdate();
+
+			assertThat( updateCount ).isEqualTo( 2 );
+		} );
+		scope.inTransaction( session -> {
+			assertThat( session.createSelectionQuery( "select name from Warehouse order by supplier.id", String.class )
+					.getResultList() ).containsExactly( "Depot", "Depot" );
+			assertThat( session.createSelectionQuery( "select city from Warehouse order by supplier.id", String.class )
+					.getResultList() ).containsExactly( "Vienna", "Vienna" );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21446")
+	public void testDeleteSingleAssociationId(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			var updateCount = session.createMutationQuery( "delete from Warehouse where supplier.id = :id" )
+					.setParameter( "id", 2 )
+					.executeUpdate();
+
+			assertThat( updateCount ).isEqualTo( 1 );
+		} );
+		scope.inTransaction( session -> assertThat(
+				session.createSelectionQuery( "select supplier.id from Warehouse", Integer.class ).getResultList()
+		).containsExactly( 1 ) );
 	}
 
 	@Test
@@ -448,6 +536,104 @@ public abstract class AbstractMutationStrategyCompositeIdTest {
 		public Location(Integer branch, String region) {
 			this.branch = branch;
 			this.region = region;
+		}
+	}
+
+	@Embeddable
+	public static class PharmacyId implements Serializable {
+
+		private Integer licence;
+
+		public PharmacyId() {
+		}
+
+		public PharmacyId(Integer licence) {
+			this.licence = licence;
+		}
+
+		@Override
+		public boolean equals(Object o) {
+			return o instanceof PharmacyId pharmacyId
+				&& Objects.equals( licence, pharmacyId.licence );
+		}
+
+		@Override
+		public int hashCode() {
+			return Objects.hash( licence );
+		}
+	}
+
+	@Entity(name = "Pharmacy")
+	@SecondaryTable(name = "PharmacyAddress", pkJoinColumns = @PrimaryKeyJoinColumn(name = "pharmacy_licence"))
+	public static class Pharmacy {
+
+		@EmbeddedId
+		private PharmacyId id;
+
+		private String name;
+
+		@Column(table = "PharmacyAddress")
+		private String city;
+
+		@ElementCollection
+		private Set<String> phones = new HashSet<>();
+
+		public Pharmacy() {
+		}
+
+		public Pharmacy(Integer licence, String name, String city, String... phones) {
+			this.id = new PharmacyId( licence );
+			this.name = name;
+			this.city = city;
+			this.phones.addAll( List.of( phones ) );
+		}
+	}
+
+	@Entity(name = "Supplier")
+	public static class Supplier {
+
+		@Id
+		private Integer id;
+
+		public Supplier() {
+		}
+
+		public Supplier(Integer id) {
+			this.id = id;
+		}
+	}
+
+	@Entity(name = "Warehouse")
+	@SecondaryTable(name = "WarehouseAddress", pkJoinColumns = @PrimaryKeyJoinColumn(name = "warehouse_supplier"))
+	public static class Warehouse implements Serializable {
+
+		@Id
+		@OneToOne
+		private Supplier supplier;
+
+		private String name;
+
+		@Column(table = "WarehouseAddress")
+		private String city;
+
+		public Warehouse() {
+		}
+
+		public Warehouse(Supplier supplier, String name, String city) {
+			this.supplier = supplier;
+			this.name = name;
+			this.city = city;
+		}
+
+		@Override
+		public boolean equals(Object o) {
+			return o instanceof Warehouse warehouse
+				&& Objects.equals( supplier.id, warehouse.supplier.id );
+		}
+
+		@Override
+		public int hashCode() {
+			return Objects.hash( supplier.id );
 		}
 	}
 }

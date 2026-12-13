@@ -5,7 +5,7 @@ import java.util.Calendar;
 
 /**
  * @author Gavin King
-  * @author Steve Ebersole
+* @author Steve Ebersole
  */
 
 public class Document extends Item {

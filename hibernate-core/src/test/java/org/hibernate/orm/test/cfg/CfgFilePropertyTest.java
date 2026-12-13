@@ -2,7 +2,6 @@ package org.hibernate.orm.test.cfg;
 
 import jakarta.persistence.EntityManagerFactory;
 import jakarta.persistence.PersistenceException;
-import org.hibernate.cfg.AvailableSettings;
 import org.hibernate.testing.orm.junit.BaseUnitTest;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.util.ServiceRegistryUtil;
@@ -32,7 +31,7 @@ public class CfgFilePropertyTest {
 
 		Thread thread = new Thread( () -> {
 			final Properties props = new Properties();
-			props.setProperty( AvailableSettings.CFG_XML_FILE,
+			props.setProperty( "hibernate.cfg_xml_file",
 					"/org/hibernate/orm/test/boot/cfgXml/hibernate.cfg.xml" );
 			ServiceRegistryUtil.applySettings( props );
 			try (EntityManagerFactory emF = createEntityManagerFactory( "ExcludeUnlistedClassesTest1", props )) {

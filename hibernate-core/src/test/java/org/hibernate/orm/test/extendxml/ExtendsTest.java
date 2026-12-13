@@ -2,16 +2,18 @@ package org.hibernate.orm.test.extendxml;
 
 import org.hibernate.HibernateException;
 import org.hibernate.boot.Metadata;
-import org.hibernate.boot.MetadataSources;
+import org.hibernate.boot.pipeline.internal.source.MappingSources;
+import org.hibernate.testing.orm.junit.MetadataBuildingHelper;
 import org.hibernate.boot.registry.internal.StandardServiceRegistryImpl;
 
 import org.hibernate.testing.ServiceRegistryBuilder;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.hibernate.testing.orm.junit.Jira;
 
 import static org.junit.jupiter.api.Assertions.fail;
-import static org.junit.jupiter.api.AssertionsKt.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 /**
  * @author Gavin King
@@ -34,10 +36,13 @@ public class ExtendsTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20589")
 	public void testAllInOne() {
-		Metadata metadata = new MetadataSources( serviceRegistry )
-				.addResource( getBaseForMappings() + "extendxml/allinone.orm.xml" )
-				.buildMetadata();
+		Metadata metadata = MetadataBuildingHelper.buildMetadata(
+				serviceRegistry,
+				new MappingSources()
+						.addMappingResource( getBaseForMappings() + "extendxml/allinone.orm.xml" )
+		);
 
 		assertNotNull( metadata.getEntityBinding( "org.hibernate.orm.test.extendxml.Customer" ) );
 		assertNotNull( metadata.getEntityBinding( "org.hibernate.orm.test.extendxml.Person" ) );
@@ -45,12 +50,15 @@ public class ExtendsTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20589")
 	public void testOutOfOrder() {
-		Metadata metadata = new MetadataSources( serviceRegistry )
-				.addResource( getBaseForMappings() + "extendxml/Customer.orm.xml" )
-				.addResource( getBaseForMappings() + "extendxml/Person.orm.xml" )
-				.addResource( getBaseForMappings() + "extendxml/Employee.orm.xml" )
-				.buildMetadata();
+		Metadata metadata = MetadataBuildingHelper.buildMetadata(
+				serviceRegistry,
+				new MappingSources()
+						.addMappingResource( getBaseForMappings() + "extendxml/Customer.orm.xml" )
+				.addMappingResource( getBaseForMappings() + "extendxml/Person.orm.xml" )
+				.addMappingResource( getBaseForMappings() + "extendxml/Employee.orm.xml" )
+		);
 
 		assertNotNull( metadata.getEntityBinding( "org.hibernate.orm.test.extendxml.Customer" ) );
 		assertNotNull( metadata.getEntityBinding( "org.hibernate.orm.test.extendxml.Person" ) );
@@ -58,12 +66,15 @@ public class ExtendsTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20589")
 	public void testNwaitingForSuper() {
-		Metadata metadata = new MetadataSources( serviceRegistry )
-				.addResource( getBaseForMappings() + "extendxml/Customer.orm.xml" )
-				.addResource( getBaseForMappings() + "extendxml/Employee.orm.xml" )
-				.addResource( getBaseForMappings() + "extendxml/Person.orm.xml" )
-				.buildMetadata();
+		Metadata metadata = MetadataBuildingHelper.buildMetadata(
+				serviceRegistry,
+				new MappingSources()
+						.addMappingResource( getBaseForMappings() + "extendxml/Customer.orm.xml" )
+				.addMappingResource( getBaseForMappings() + "extendxml/Employee.orm.xml" )
+				.addMappingResource( getBaseForMappings() + "extendxml/Person.orm.xml" )
+		);
 
 		assertNotNull( metadata.getEntityBinding( "org.hibernate.orm.test.extendxml.Customer" ) );
 		assertNotNull( metadata.getEntityBinding( "org.hibernate.orm.test.extendxml.Person" ) );
@@ -71,12 +82,15 @@ public class ExtendsTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20589")
 	public void testMissingSuper() {
 		try {
-			Metadata metadata = new MetadataSources( serviceRegistry )
-					.addResource( getBaseForMappings() + "extendxml/Customer.orm.xml" )
-					.addResource( getBaseForMappings() + "extendxml/Employee.orm.xml" )
-					.buildMetadata();
+			Metadata metadata = MetadataBuildingHelper.buildMetadata(
+				serviceRegistry,
+				new MappingSources()
+						.addMappingResource( getBaseForMappings() + "extendxml/Customer.orm.xml" )
+					.addMappingResource( getBaseForMappings() + "extendxml/Employee.orm.xml" )
+		);
 			fail( "Should not be able to build sessionFactory without a Person" );
 		}
 		catch ( HibernateException e ) {
@@ -84,10 +98,13 @@ public class ExtendsTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20589")
 	public void testAllSeparateInOne() {
-		Metadata metadata = new MetadataSources( serviceRegistry )
-				.addResource( getBaseForMappings() + "extendxml/allseparateinone.orm.xml" )
-				.buildMetadata();
+		Metadata metadata = MetadataBuildingHelper.buildMetadata(
+				serviceRegistry,
+				new MappingSources()
+						.addMappingResource( getBaseForMappings() + "extendxml/allseparateinone.orm.xml" )
+		);
 
 		assertNotNull( metadata.getEntityBinding( "org.hibernate.orm.test.extendxml.Customer" ) );
 		assertNotNull( metadata.getEntityBinding( "org.hibernate.orm.test.extendxml.Person" ) );
@@ -95,30 +112,39 @@ public class ExtendsTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20589")
 	public void testJoinedSubclassAndEntityNamesOnly() {
-		Metadata metadata = new MetadataSources( serviceRegistry )
-				.addResource( getBaseForMappings() + "extendxml/entitynames.orm.xml" )
-				.buildMetadata();
+		Metadata metadata = MetadataBuildingHelper.buildMetadata(
+				serviceRegistry,
+				new MappingSources()
+						.addMappingResource( getBaseForMappings() + "extendxml/entitynames.orm.xml" )
+		);
 
 		assertNotNull( metadata.getEntityBinding( "EntityHasName" ) );
 		assertNotNull( metadata.getEntityBinding( "EntityCompany" ) );
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20589")
 	public void testEntityNamesWithPackage() {
-		Metadata metadata = new MetadataSources( serviceRegistry )
-				.addResource( getBaseForMappings() + "extendxml/packageentitynames.orm.xml" )
-				.buildMetadata();
+		Metadata metadata = MetadataBuildingHelper.buildMetadata(
+				serviceRegistry,
+				new MappingSources()
+						.addMappingResource( getBaseForMappings() + "extendxml/packageentitynames.orm.xml" )
+		);
 
 		assertNotNull( metadata.getEntityBinding( "EntityHasName" ) );
 		assertNotNull( metadata.getEntityBinding( "EntityCompany" ) );
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20589")
 	public void testUnionSubclass() {
-		Metadata metadata = new MetadataSources( serviceRegistry )
-				.addResource( getBaseForMappings() + "extendxml/unionsubclass.orm.xml" )
-				.buildMetadata();
+		Metadata metadata = MetadataBuildingHelper.buildMetadata(
+				serviceRegistry,
+				new MappingSources()
+						.addMappingResource( getBaseForMappings() + "extendxml/unionsubclass.orm.xml" )
+		);
 
 		assertNotNull( metadata.getEntityBinding( "org.hibernate.orm.test.extendxml.Person" ) );
 		assertNotNull( metadata.getEntityBinding( "org.hibernate.orm.test.extendxml.Customer" ) );

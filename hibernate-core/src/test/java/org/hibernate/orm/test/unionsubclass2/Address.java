@@ -3,7 +3,7 @@ package org.hibernate.orm.test.unionsubclass2;
 
 /**
  * @author Gavin King
-  * @author Steve Ebersole
+* @author Steve Ebersole
  */
 public class Address {
 	public String address;

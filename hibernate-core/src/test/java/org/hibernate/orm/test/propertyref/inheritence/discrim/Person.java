@@ -4,7 +4,7 @@ package org.hibernate.orm.test.propertyref.inheritence.discrim;
 
 /**
  * @author gavin
-  * @author Steve Ebersole
+* @author Steve Ebersole
  */
 public class Person {
 	private Long id;

@@ -4,7 +4,7 @@ package org.hibernate.orm.test.unionsubclass2;
 
 /**
  * @author Gavin King
-  * @author Steve Ebersole
+* @author Steve Ebersole
  */
 public class Person {
 	private long id;

@@ -5,7 +5,7 @@ package org.hibernate.orm.test.event.collection.association.bidirectional.onetom
 /**
  *
  * @author Gail Badner
-  * @author Steve Ebersole
+* @author Steve Ebersole
  */
 public class ParentWithBidirectionalOneToManySubclass extends ParentWithBidirectionalOneToMany {
 	public ParentWithBidirectionalOneToManySubclass() {

@@ -3,7 +3,7 @@ package org.hibernate.orm.test.propertyref.inheritence.union;
 
 /**
  * @author Gavin King
-  * @author Steve Ebersole
+* @author Steve Ebersole
  */
 public class Account {
 	private String accountId;

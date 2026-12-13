@@ -3,7 +3,7 @@ package org.hibernate.orm.test.propertyref.inheritence.union;
 
 /**
  * @author gavin
-  * @author Steve Ebersole
+* @author Steve Ebersole
  */
 public class Person {
 	private Long id;

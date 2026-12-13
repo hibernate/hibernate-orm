@@ -11,7 +11,7 @@ import org.hibernate.type.Type;
 
 /**
  * @author Gavin King
-  * @author Steve Ebersole
+* @author Steve Ebersole
  */
 public class DocumentInterceptor implements Interceptor {
 

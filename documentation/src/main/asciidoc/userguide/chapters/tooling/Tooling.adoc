@@ -1,7 +1,7 @@
 [[tooling]]
 == Build Tool Integration
 
-Hibernate provides build-time enhancement, annotation processing, and reverse engineering
+Hibernate provides build-time enhancement, annotation processing, key rotation, and reverse engineering
 for Gradle, Maven, and Ant. Choose the service according to its input and required output.
 
 [[tooling-services]]
@@ -21,7 +21,7 @@ for Gradle, Maven, and Ant. Choose the service according to its input and requir
 |Gradle reverse-engineering tasks, Maven goals, or Ant exporters.
 |<<tooling-schema,Schema management>>
 |Mappings produce schema commands, scripts, or validation results.
-|Schema Tooling APIs and supported Maven/Ant entry points.
+|Schema Tooling APIs and supported Ant, Gradle, and Maven entry points.
 |<<tooling-maven-transformhbm,Mapping transformation>>
 |Legacy `hbm.xml` files produce ORM XML mappings.
 |Maven `transformHbm`.

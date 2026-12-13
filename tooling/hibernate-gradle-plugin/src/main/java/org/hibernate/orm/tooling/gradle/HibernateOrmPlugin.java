@@ -22,6 +22,10 @@ import org.hibernate.orm.tooling.gradle.reveng.GenerateHbmTask;
 import org.hibernate.orm.tooling.gradle.reveng.GenerateJavaTask;
 import org.hibernate.orm.tooling.gradle.reveng.RunSqlTask;
 
+import static org.hibernate.tool.schema.Action.BEGIN_KEY_ROTATION;
+import static org.hibernate.tool.schema.Action.END_KEY_ROTATION;
+import static org.hibernate.tool.schema.Action.EXECUTE_KEY_ROTATION;
+
 /**
  * Hibernate ORM Gradle plugin
  */
@@ -49,18 +53,33 @@ public class HibernateOrmPlugin implements Plugin<Project> {
 			prepareHbmTransformation( ormDsl, project );
 			prepareReveng( ormDsl, project );
 
-			project
-					.getExtensions()
-					.getByType( JavaPluginExtension.class )
-					.getSourceSets()
-					.configureEach( sourceSet -> project.getDependencies().add(
-							sourceSet.getImplementationConfigurationName(),
-							ormDsl.getUseSameVersion().zip(ormDsl.getSourceSet(), (use, sourceSetName) ->
-									(use && sourceSetName.equals( sourceSet.getName() ))
-											? "org.hibernate.orm:hibernate-core:" + HibernateVersion.version
-											: null
-							)
-					) );
+			final var sourceSets = project.getExtensions().getByType( JavaPluginExtension.class ).getSourceSets();
+			final var classpath = ormDsl.getSourceSet().map( name -> sourceSets.getByName( name ).getRuntimeClasspath() );
+			project.getTasks().withType( KeyRotationTask.class ).configureEach( task -> task.getClasspath().from( classpath ) );
+			project.getTasks().register( "beginKeyRotation", KeyRotationTask.class, task -> {
+				task.setDescription( "Prepare the schema for encryption key rotation." );
+				task.getSchemaAction().set( BEGIN_KEY_ROTATION );
+				task.getSchemaAction().disallowChanges();
+			} );
+			project.getTasks().register( "executeKeyRotation", KeyRotationTask.class, task -> {
+				task.setDescription( "Rotate encryption keys and recompute blind indexes." );
+				task.getSchemaAction().set( EXECUTE_KEY_ROTATION );
+				task.getSchemaAction().disallowChanges();
+			} );
+			project.getTasks().register( "endKeyRotation", KeyRotationTask.class, task -> {
+				task.setDescription( "Remove temporary schema objects after key rotation." );
+				task.getSchemaAction().set( END_KEY_ROTATION );
+				task.getSchemaAction().disallowChanges();
+			} );
+
+			sourceSets.configureEach( sourceSet -> project.getDependencies().add(
+					sourceSet.getImplementationConfigurationName(),
+					ormDsl.getUseSameVersion().zip( ormDsl.getSourceSet(), (use, sourceSetName) ->
+							use && sourceSetName.equals( sourceSet.getName() )
+									? "org.hibernate.orm:hibernate-core:" + HibernateVersion.version
+									: null
+					)
+			) );
 		} );
 	}
 

@@ -374,6 +374,7 @@ public class BindingCoordinator {
 		runAttributeValueResolutionPhase();
 		finalizeAggregateMappings();
 		StateManagementBindingPhase.processPropertiesAndCollections( bindingState );
+		bindingState.runEntityMappingFinalizers();
 		NaturalIdMappingMaterializer.materializeConstraints( bindingState );
 		runPhase( binders, TypeBindingPhase.Finalization.class, TypeBindingPhase.Finalization::finalizeBinding );
 

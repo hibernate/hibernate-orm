@@ -22,6 +22,7 @@ import org.hibernate.engine.jdbc.mutation.internal.MutationQueryOptions;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.mapping.Collection;
 import org.hibernate.metamodel.spi.RuntimeModelCreationContext;
+import org.hibernate.metamodel.mapping.internal.ManyToManyCollectionPart;
 import org.hibernate.persister.collection.mutation.CollectionHistoryWriter;
 import org.hibernate.persister.collection.mutation.DeleteRowsCoordinator;
 import org.hibernate.persister.collection.mutation.InsertRowsCoordinator;
@@ -644,6 +645,9 @@ public class BasicCollectionPersister extends AbstractCollectionPersister {
 					assert pluralAttribute.getIndexDescriptor() != null;
 					deleteBuilder.addKeyRestrictionsLeniently( pluralAttribute.getIndexDescriptor() );
 				}
+				else if ( pluralAttribute.getElementDescriptor() instanceof ManyToManyCollectionPart manyToMany ) {
+					deleteBuilder.addKeyRestrictionsLeniently( manyToMany.getForeignKeyDescriptor().getKeyPart() );
+				}
 				else {
 					deleteBuilder.addKeyRestrictions( pluralAttribute.getElementDescriptor() );
 				}
@@ -677,7 +681,12 @@ public class BasicCollectionPersister extends AbstractCollectionPersister {
 				updateBuilder.addKeyRestrictionsLeniently( attributeMapping.getIndexDescriptor() );
 			}
 			else {
-				updateBuilder.addKeyRestrictions( attributeMapping.getElementDescriptor() );
+				if ( attributeMapping.getElementDescriptor() instanceof ManyToManyCollectionPart manyToMany ) {
+					updateBuilder.addKeyRestrictionsLeniently( manyToMany.getForeignKeyDescriptor().getKeyPart() );
+				}
+				else {
+					updateBuilder.addKeyRestrictions( attributeMapping.getElementDescriptor() );
+				}
 			}
 		}
 
@@ -713,7 +722,12 @@ public class BasicCollectionPersister extends AbstractCollectionPersister {
 				updateBuilder.addKeyRestrictionsLeniently( attributeMapping.getIndexDescriptor() );
 			}
 			else {
-				updateBuilder.addKeyRestrictions( attributeMapping.getElementDescriptor() );
+				if ( attributeMapping.getElementDescriptor() instanceof ManyToManyCollectionPart manyToMany ) {
+					updateBuilder.addKeyRestrictionsLeniently( manyToMany.getForeignKeyDescriptor().getKeyPart() );
+				}
+				else {
+					updateBuilder.addKeyRestrictions( attributeMapping.getElementDescriptor() );
+				}
 			}
 		}
 
@@ -791,7 +805,8 @@ public class BasicCollectionPersister extends AbstractCollectionPersister {
 						jdbcValueBindings,
 						null,
 						(valueIndex, bindings, noop, jdbcValue, jdbcValueMapping) -> {
-							if ( !jdbcValueMapping.isNullable() && !jdbcValueMapping.isFormula() ) {
+							if ( !jdbcValueMapping.isFormula()
+									&& ( isManyToMany() || !jdbcValueMapping.isNullable() ) ) {
 								bindings.bindValue( jdbcValue, jdbcValueMapping, ParameterUsage.RESTRICT );
 							}
 						},

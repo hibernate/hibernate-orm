@@ -22,6 +22,7 @@ import org.hibernate.engine.jdbc.mutation.spi.BatchKeyAccess;
 import org.hibernate.engine.jdbc.mutation.spi.MutationExecutorService;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.metamodel.mapping.PluralAttributeMapping;
+import org.hibernate.metamodel.mapping.internal.ManyToManyCollectionPart;
 import org.hibernate.metamodel.mapping.TemporalMapping;
 import org.hibernate.persister.collection.CollectionPersister;
 import org.hibernate.sql.ast.spi.model.ColumnValueBinding;
@@ -258,7 +259,8 @@ public final class CollectionHistoryWriter {
 		}
 		else {
 			attribute.getElementDescriptor().forEachSelectable( (position, column) -> {
-				if ( !column.isNullable() && !column.isFormula() ) {
+				if ( !column.isFormula()
+						&& ( attribute.getElementDescriptor() instanceof ManyToManyCollectionPart || !column.isNullable() ) ) {
 					columns.add( column.getSelectionExpression() );
 				}
 			} );

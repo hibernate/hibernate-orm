@@ -1244,6 +1244,18 @@ public class SQLServerDialect extends AbstractTransactSQLDialect implements Curr
 
 	@Override
 	@SPI({ USE, IMPLEMENT })
+	public String onlineIndexQuery() {
+		return "select case when serverproperty('EngineEdition') in (3,5,8) then 1 else 0 end where object_id(?) is not null";
+	}
+
+	@Override
+	@SPI({ USE, IMPLEMENT })
+	public String dropIndexCommand(String table, String name, String qualifiedName, boolean online) {
+		return "drop index " + name + " on " + table;
+	}
+
+	@Override
+	@SPI({ USE, IMPLEMENT })
 	public String createCommand(IndexDdlRequest request) {
 		// we only create unique indexes, as opposed to unique constraints,
 		// when the column is nullable, so safe to infer unique => nullable
@@ -1262,10 +1274,10 @@ public class SQLServerDialect extends AbstractTransactSQLDialect implements Curr
 							.append( " is not null" );
 				}
 			}
-			return tail.toString();
+			return request.online() ? tail.append( " with (online=on)" ).toString() : tail.toString();
 		}
 		else {
-			return "";
+			return request.online() ? " with (online=on)" : "";
 		}
 	}
 

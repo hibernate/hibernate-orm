@@ -13,7 +13,8 @@ import org.hibernate.annotations.SQLDeleteAll;
 import org.hibernate.annotations.SQLInsert;
 import org.hibernate.annotations.SQLUpdate;
 import org.hibernate.annotations.Temporal;
-import org.hibernate.boot.MetadataSources;
+import org.hibernate.orm.test.boot.MetadataBuildingTestHelper;
+import org.hibernate.testing.orm.junit.SessionFactoryUtil;
 import org.hibernate.metamodel.UnsupportedMappingException;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.ServiceRegistryScope;
@@ -54,13 +55,12 @@ class CustomSqlValidationTest {
 
 	@Test
 	void excludedCollection(ServiceRegistryScope scope) {
-		new MetadataSources( scope.getRegistry() ).addAnnotatedClass( ExcludedTags.class )
-				.buildMetadata().buildSessionFactory().close();
+		SessionFactoryUtil.buildSessionFactory( MetadataBuildingTestHelper.buildMetadata( scope.getRegistry(), ExcludedTags.class ) ).close();
 	}
 
 	private static void assertRejected(ServiceRegistryScope scope, Class<?> entityClass, String message) {
-		final var metadata = new MetadataSources( scope.getRegistry() ).addAnnotatedClass( entityClass ).buildMetadata();
-		assertThatThrownBy( () -> metadata.buildSessionFactory().close() )
+		final var metadata = MetadataBuildingTestHelper.buildMetadata( scope.getRegistry(), entityClass );
+		assertThatThrownBy( () -> SessionFactoryUtil.buildSessionFactory( metadata ).close() )
 				.isInstanceOf( UnsupportedMappingException.class )
 				.hasMessageContaining( message );
 	}

@@ -84,6 +84,10 @@ class DerivedMapKeyJoinTest {
 			session.persist( requiredWarehouse );
 			session.persist( requiredStock );
 
+			var emptyRequiredWarehouse = new RequiredWarehouse();
+			emptyRequiredWarehouse.id = 9;
+			session.persist( emptyRequiredWarehouse );
+
 			var notFoundStock = new NotFoundStock();
 			notFoundStock.id = 8;
 			notFoundStock.warehouse = requiredWarehouse;
@@ -110,6 +114,39 @@ class DerivedMapKeyJoinTest {
 			).getResultList() ).containsExactly( 7 );
 			inspector.assertExecutedCount( 1 );
 			inspector.assertNumberOfJoins( 0, 1 );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21381")
+	void innerJoinToRequiredMapKeyExcludesNullRowsAfterRightJoin(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			assertThat( session.createQuery(
+					"select x.id from RequiredWarehouse w join w.items s"
+					+ " right join Warehouse x on x.id = w.id",
+					Integer.class
+			).getResultList() ).containsExactlyInAnyOrder( 4, 5 );
+			assertThat( session.createQuery(
+					"select x.id from RequiredWarehouse w join w.items s"
+					+ " right join Warehouse x on x.id = w.id join s.product p",
+					Integer.class
+			).getResultList() ).isEmpty();
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21381")
+	void innerJoinToRequiredMapKeyExcludesNullRowsAfterNestedCollectionJoin(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			assertThat( session.createQuery(
+					"select w.id from RequiredWarehouse w left join w.joinTableItems s on s.id = 99",
+					Integer.class
+			).getResultList() ).containsExactlyInAnyOrder( 6, 9 );
+			assertThat( session.createQuery(
+					"select w.id from RequiredWarehouse w left join w.joinTableItems s on s.id = 99"
+					+ " join s.product p",
+					Integer.class
+			).getResultList() ).isEmpty();
 		} );
 	}
 
@@ -181,6 +218,43 @@ class DerivedMapKeyJoinTest {
 			).getResultList() ).containsExactly( 8 );
 			assertThat( session.createQuery(
 					"select s.id from RequiredWarehouse w join w.notFoundItems s join s.product p",
+					Integer.class
+			).getResultList() ).isEmpty();
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21381")
+	void innerJoinToRequiredMapKeyExcludesUnmatchedOwnersAfterInterveningRightJoin(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			assertThat( session.createQuery(
+					"select x.id from RequiredWarehouse w join w.items s"
+					+ " right join RequiredWarehouse x on x.id = w.id",
+					Integer.class
+			).getResultList() ).containsExactlyInAnyOrder( 6, 9 );
+			assertThat( session.createQuery(
+					"select x.id from RequiredWarehouse w join w.items s"
+					+ " right join RequiredWarehouse x on x.id = w.id join s.product p",
+					Integer.class
+			).getResultList() ).containsExactly( 6 );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21381")
+	void innerJoinToRequiredMapKeyExcludesMissingTargetAfterInterveningRightJoin(SessionFactoryScope scope) {
+		scope.inTransaction( session -> session.createNativeMutationQuery(
+				"update NotFoundStock set not_found_product_id = 99 where id = 8"
+		).executeUpdate() );
+		scope.inTransaction( session -> {
+			assertThat( session.createQuery(
+					"select s.id from RequiredWarehouse w join w.notFoundItems s"
+					+ " right join RequiredWarehouse x on x.id = w.id",
+					Integer.class
+			).getResultList() ).containsExactlyInAnyOrder( 8, null );
+			assertThat( session.createQuery(
+					"select s.id from RequiredWarehouse w join w.notFoundItems s"
+					+ " right join RequiredWarehouse x on x.id = w.id join s.product p",
 					Integer.class
 			).getResultList() ).isEmpty();
 		} );

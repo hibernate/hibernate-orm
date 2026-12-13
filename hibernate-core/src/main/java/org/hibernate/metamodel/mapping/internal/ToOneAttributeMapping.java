@@ -2328,6 +2328,7 @@ public class ToOneAttributeMapping
 
 		final var fromClauseAccess = creationState.getFromClauseAccess();
 		final var joinType = determineSqlJoinType( lhs, requestedJoinType, fetched );
+		boolean forceJoinInitialization = false;
 
 		// If a parent is a collection part, there is no custom predicate and the join is INNER or LEFT
 		// we check if this attribute is the map key property to reuse the existing index table group
@@ -2375,28 +2376,30 @@ public class ToOneAttributeMapping
 							embeddablePathSb != null
 									? embeddablePathSb.append( getAttributeName() ).toString()
 									: getAttributeName();
-					if ( pathName.equals( indexPropertyName )
-							&& ( requestedJoinType == null || joinType == SqlAstJoinType.LEFT
-									|| tryUpgradeMapKeyJoin( pluralTableGroup, creationState ) ) ) {
-						final var indexTableGroup = pluralTableGroup.getIndexTableGroup();
-						// If this is the map key property, we can reuse the index table group
-						if ( requestedJoinType == SqlAstJoinType.INNER && hasNotFoundAction() ) {
-							// A non-null foreign key does not guarantee a target row with @NotFound.
-							indexTableGroup.getPrimaryTableReference();
+					if ( pathName.equals( indexPropertyName ) ) {
+						forceJoinInitialization = requestedJoinType == SqlAstJoinType.INNER
+								&& !tryUpgradeMapKeyJoin( pluralTableGroup, creationState );
+						if ( !forceJoinInitialization ) {
+							final var indexTableGroup = pluralTableGroup.getIndexTableGroup();
+							// If this is the map key property, we can reuse the index table group
+							if ( requestedJoinType == SqlAstJoinType.INNER && hasNotFoundAction() ) {
+								// A non-null foreign key does not guarantee a target row with @NotFound.
+								indexTableGroup.getPrimaryTableReference();
+							}
+							initializeIfNeeded( lhs, requestedJoinType, indexTableGroup );
+							return new TableGroupJoin(
+									navigablePath,
+									joinType,
+									new MappedByTableGroup(
+											navigablePath,
+											this,
+											indexTableGroup,
+											fetched,
+											pluralTableGroup,
+											this
+									)
+							);
 						}
-						initializeIfNeeded( lhs, requestedJoinType, indexTableGroup );
-						return new TableGroupJoin(
-								navigablePath,
-								joinType,
-								new MappedByTableGroup(
-										navigablePath,
-										this,
-										indexTableGroup,
-										fetched,
-										pluralTableGroup,
-										this
-								)
-						);
 					}
 				}
 			}
@@ -2492,6 +2495,9 @@ public class ToOneAttributeMapping
 				}
 		);
 
+		if ( forceJoinInitialization ) {
+			lazyTableGroup.getPrimaryTableReference();
+		}
 		return join;
 	}
 

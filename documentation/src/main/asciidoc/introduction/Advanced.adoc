@@ -789,12 +789,6 @@ Only derived key material is sent to the database.
 | link:{doc-javadoc-url}org/hibernate/cfg/EncryptionSettings.html#ENCRYPTION_NEXT_TENANT_KEY_ALIAS[`hibernate.encryption.next_tenant_key_alias`] | Specifies the next alias pattern for tenant data, optionally using `{tenant}` for the tenant identifier
 |===
 
-Before deploying both keys for online key rotation, prepare the schema by calling `SchemaManager.beginKeyRotation()` and waiting for completion, or by running the schema action `begin-key-rotation`.
-The standalone action requires no encryption keys.
-Once every reader and writer has both keys and transactions from the previous deployment have finished, call `executeKeyRotation()`.
-After the rotation completes and replicas catch up, deploy the new key alone with its new version.
-Once all instances using both keys have stopped and their transactions have finished, optionally call `endKeyRotation()` to remove the temporary schema objects.
-
 In a multitenant application, each tenant is automatically assigned distinct keys, even when all tenants share a single master key.
 With discriminator-based multi-tenancy, the tenant-specific keys are used only for entities with a `@TenantId`.
 We can give each tenant its own master key by specifying a separate key store alias for tenant data or by supplying a custom implementation of `EncryptionKeyProvider`.
@@ -807,19 +801,64 @@ hibernate.encryption.tenant_key_alias=hibernate-{tenant}
 
 Here, the tenant `acme` uses the key named `hibernate-acme` to read and write its own data and the key named `hibernate` to read and write shared data.
 
+==== Online key rotation and re-encryption
+
+The schema management tooling provides a procedure that re-encrypts data with new keys, without interrupting execution of the application program.
+
+1. Execute the `beginKeyRotation` task, for example:
+
+   java -cp 'app.jar:lib/*' org.hibernate.tool.hbm2ddl.SchemaExport \
+        --unit=customers --action=begin-key-rotation
++
+This creates some database objects which will be used during migration.
+
+2. Roll out a change to the configuration of Hibernate, placing the system in _migration mode_.
+   For example, using Base64-encoded keys:
+
+    hibernate.encryption.key=AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=
+    hibernate.encryption.next_key=ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8=
+    hibernate.encryption.key_version=1
++
+Or, using a Java `KeyStore`:
++
+    hibernate.encryption.key_store=/etc/myapp/keys.p12
+    hibernate.encryption.key_store_password=s3cr3t!paSSword
+    hibernate.encryption.key_alias=old
+    hibernate.encryption.next_key_alias=new
+    hibernate.encryption.key_version=1
++
+The application program continues functioning correctly during migration.
+
+3. Execute the `executeKeyRotation` task, for example:
+
+   java -cp 'app.jar:lib/*' org.hibernate.tool.hbm2ddl.SchemaExport \
+        --unit=customers --action=execute-key-rotation
++
+This task re-encrypts existing data and recomputes blind indexes with the new key.
+If this step fails, run the task again with the same keys and versions.
+
+4. Roll out a change to the configuration of Hibernate, exiting _migration mode_ and retiring the previous key.
+   For example:
+
+    hibernate.encryption.key=ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8=
+    hibernate.encryption.key_version=2
+
+5. Execute the `endKeyRotation` task, for example:
+
+   java -cp 'app.jar:lib/*' org.hibernate.tool.hbm2ddl.SchemaExport \
+        --unit=customers --action=end-key-rotation
+
+The last step is optional.
+It cleans up the database objects created in the first step.
+If these objects are never cleaned up, they are reused by the next key rotation.
+
 [TIP]
 ====
-If we need to periodically rotate the encryption key, we can use _envelope encryption_, where the master key is itself encrypted using a second key, called a _key encryption key_ (KEK).
+If we need to periodically rotate the encryption key without re-encrypting the data itself, we can use _envelope encryption_, where the master key is itself encrypted using a second key, called a _key encryption key_ (KEK).
 We can then rotate the KEK without re-encrypting any data in the database.
 For example, a Java `KeyStore` in the default PKCS12 format already encrypts each secret key using a key derived from a password.
 To rotate the KEK, we simply re-encrypt the key store entries using a new password, and supply the new password to Hibernate.
 Alternatively, a custom `EncryptionKeyProvider` may delegate encryption and decryption of the master key to an external key management service.
-====
-
-[NOTE]
-====
-A stronger form of key rotation implies periodic re-encryption of the live data with a new master key.
-The encryption format used by Hibernate includes a byte reserved for future use in key rotation, so that incremental key rotation can be added in a future release without any need for data migration.
 ====
 
 ==== Contextual keys and schema evolution

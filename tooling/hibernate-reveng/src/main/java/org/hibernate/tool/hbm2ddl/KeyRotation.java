@@ -15,10 +15,8 @@ import jakarta.annotation.Nullable;
 import org.hibernate.boot.MetadataSources;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.hibernate.boot.spi.MetadataImplementor;
-import org.hibernate.jpa.HibernatePersistenceProvider;
 import org.hibernate.tool.schema.Action;
 import org.hibernate.tool.schema.TargetType;
-import org.hibernate.tool.schema.spi.SchemaManagementException;
 
 /// Bootstrap schema management from the application's mappings and runtime
 /// classpath, independently of the build tool's own class loader.
@@ -60,7 +58,9 @@ public final class KeyRotation {
 			thread.setContextClassLoader( loader );
 			final var export = new SchemaExport().setTenantIdentifier( tenant );
 			if ( managedClasses.isEmpty() ) {
-				new Provider().execute( persistenceUnit, properties, export, action );
+				try ( var unit = new SchemaExport.PersistenceUnitBootstrap( persistenceUnit, properties ) ) {
+					execute( export, action, unit.metadata() );
+				}
 			}
 			else {
 				try ( var registry = new StandardServiceRegistryBuilder().applySettings( properties ).build() ) {
@@ -82,25 +82,5 @@ public final class KeyRotation {
 		metadata.validate();
 		final var database = EnumSet.of( TargetType.DATABASE );
 		export.execute( database, SchemaExport.Action.valueOf( action.name() ), metadata );
-	}
-
-	private static class Provider extends HibernatePersistenceProvider {
-		void execute(
-				String persistenceUnit,
-				Properties properties,
-				SchemaExport export,
-				Action action
-		) {
-			final var builder = getEntityManagerFactoryBuilderOrNull( persistenceUnit, properties );
-			if ( builder == null ) {
-				throw new SchemaManagementException( "Unknown Hibernate persistence unit: " + persistenceUnit );
-			}
-			try {
-				KeyRotation.execute( export, action, builder.metadata() );
-			}
-			finally {
-				builder.cancel();
-			}
-		}
 	}
 }

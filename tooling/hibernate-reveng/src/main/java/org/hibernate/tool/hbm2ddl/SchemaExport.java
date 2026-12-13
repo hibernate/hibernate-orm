@@ -2,20 +2,20 @@ package org.hibernate.tool.hbm2ddl;
 
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import java.util.function.Function;
 
 import org.hibernate.boot.Metadata;
 import org.hibernate.boot.MetadataBuilder;
 import org.hibernate.boot.MetadataSources;
 import org.hibernate.boot.model.naming.ImplicitNamingStrategy;
 import org.hibernate.boot.model.naming.PhysicalNamingStrategy;
-import org.hibernate.boot.registry.BootstrapServiceRegistry;
-import org.hibernate.boot.registry.BootstrapServiceRegistryBuilder;
 import org.hibernate.boot.registry.StandardServiceRegistry;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.hibernate.boot.registry.classloading.spi.ClassLoaderService;
@@ -23,6 +23,8 @@ import org.hibernate.boot.registry.selector.spi.StrategySelector;
 import org.hibernate.boot.spi.MetadataImplementor;
 import org.hibernate.cfg.AvailableSettings;
 import org.hibernate.engine.config.spi.ConfigurationService;
+import org.hibernate.jpa.HibernatePersistenceProvider;
+import org.hibernate.jpa.boot.spi.EntityManagerFactoryBuilder;
 import org.hibernate.service.ServiceRegistry;
 import org.hibernate.tool.schema.SourceType;
 import org.hibernate.tool.schema.TargetType;
@@ -45,8 +47,10 @@ import static org.hibernate.internal.log.DeprecationLogger.DEPRECATION_LOGGER;
 import static org.hibernate.tool.schema.internal.SchemaManagementLogging.SCHEMA_LOGGER;
 
 /**
- * Command-line tool for exporting (create and/or drop) a database schema.  The export can
- * be sent directly to the database, written to script or both.
+ * Command-line tool for exporting a database schema and rotating encryption keys.
+ * Use {@code --unit=name} to obtain mappings and settings from a persistence unit
+ * in {@code META-INF/persistence.xml}. Settings in {@code --properties=file}
+ * override those of the persistence unit.
  *
  * @author Daniel Bradby
  * @author Gavin King
@@ -451,14 +455,16 @@ public class SchemaExport {
 			if ( commandLineArgs.action.isKeyRotation() ) {
 				throw new SchemaManagementException( "Could not rotate encryption keys", e );
 			}
+			if ( commandLineArgs.persistenceUnit != null ) {
+				throw new SchemaManagementException( "Could not export schema for persistence unit '"
+						+ commandLineArgs.persistenceUnit + "'", e );
+			}
 			SCHEMA_LOGGER.unableToCreateSchema( e );
 		}
 	}
 
-	private static void execute(CommandLineArgs commandLineArgs) throws Exception {
-		StandardServiceRegistry serviceRegistry = buildStandardServiceRegistry( commandLineArgs );
-		try {
-			final MetadataImplementor metadata = buildMetadata( commandLineArgs, serviceRegistry );
+	private static void execute(CommandLineArgs commandLineArgs) throws IOException {
+		withMetadata( commandLineArgs, metadata -> {
 			metadata.orderColumns( false );
 			metadata.validate();
 
@@ -470,31 +476,63 @@ public class SchemaExport {
 					.setFormat( commandLineArgs.format )
 					.setManageNamespaces( commandLineArgs.manageNamespaces )
 					.setImportFiles( commandLineArgs.importFile )
-					.execute( commandLineArgs.targetTypes, commandLineArgs.action, metadata, serviceRegistry );
+					.execute( commandLineArgs.targetTypes, commandLineArgs.action, metadata );
+			return null;
+		} );
+	}
+
+	private static <T> T withMetadata(
+			CommandLineArgs args,
+			Function<MetadataImplementor, T> work
+	) throws IOException {
+		final var properties = new Properties();
+		if ( args.propertiesFile != null ) {
+			try ( var input = new FileInputStream( args.propertiesFile ) ) {
+				properties.load( input );
+			}
 		}
-		finally {
-			StandardServiceRegistryBuilder.destroy( serviceRegistry );
+
+		if ( args.persistenceUnit != null ) {
+			if ( args.implicitNamingStrategyImplName != null ) {
+				properties.setProperty( AvailableSettings.IMPLICIT_NAMING_STRATEGY, args.implicitNamingStrategyImplName );
+			}
+			if ( args.physicalNamingStrategyImplName != null ) {
+				properties.setProperty( AvailableSettings.PHYSICAL_NAMING_STRATEGY, args.physicalNamingStrategyImplName );
+			}
+			try ( var unit = new PersistenceUnitBootstrap( args.persistenceUnit, properties ) ) {
+				return work.apply( unit.metadata() );
+			}
+		}
+
+		final var builder = new StandardServiceRegistryBuilder();
+		if ( args.cfgXmlFile != null ) {
+			builder.configure( args.cfgXmlFile );
+		}
+		try ( var registry = builder.applySettings( properties ).build() ) {
+			return work.apply( buildMetadata( args, registry ) );
 		}
 	}
 
-	private static StandardServiceRegistry buildStandardServiceRegistry(CommandLineArgs commandLineArgs)
-			throws Exception {
-		final BootstrapServiceRegistry bsr = new BootstrapServiceRegistryBuilder().build();
-		final StandardServiceRegistryBuilder ssrBuilder = new StandardServiceRegistryBuilder( bsr );
+	// Obtain the persistence unit's mappings without building a factory or
+	// triggering any schema actions configured for application startup.
+	static final class PersistenceUnitBootstrap extends HibernatePersistenceProvider implements AutoCloseable {
+		private final EntityManagerFactoryBuilder builder;
 
-		if ( commandLineArgs.cfgXmlFile != null ) {
-			ssrBuilder.configure( commandLineArgs.cfgXmlFile );
-		}
-
-		Properties properties = new Properties();
-		if ( commandLineArgs.propertiesFile != null ) {
-			try ( final FileInputStream fis = new FileInputStream( commandLineArgs.propertiesFile ) ) {
-				properties.load( fis );
+		PersistenceUnitBootstrap(String name, Properties properties) {
+			builder = getEntityManagerFactoryBuilderOrNull( name, properties );
+			if ( builder == null ) {
+				throw new SchemaManagementException( "Unknown Hibernate persistence unit: " + name );
 			}
 		}
-		ssrBuilder.applySettings( properties );
 
-		return ssrBuilder.build();
+		MetadataImplementor metadata() {
+			return builder.metadata();
+		}
+
+		@Override
+		public void close() {
+			builder.cancel();
+		}
 	}
 
 	private static MetadataImplementor buildMetadata(
@@ -547,14 +585,7 @@ public class SchemaExport {
 	 * @throws Exception Problems building the Metadata
 	 */
 	public static MetadataImplementor buildMetadataFromMainArgs(String[] args) throws Exception {
-		final CommandLineArgs commandLineArgs = CommandLineArgs.parseCommandLineArgs( args );
-		StandardServiceRegistry serviceRegistry = buildStandardServiceRegistry( commandLineArgs );
-		try {
-			return buildMetadata( commandLineArgs, serviceRegistry );
-		}
-		finally {
-			StandardServiceRegistryBuilder.destroy( serviceRegistry );
-		}
+		return withMetadata( CommandLineArgs.parseCommandLineArgs( args ), Function.identity() );
 	}
 
 	/**
@@ -589,6 +620,7 @@ public class SchemaExport {
 		List<String> jarFiles = new ArrayList<>();
 		List<String> annotatedClasses = new ArrayList<>();
 		String tenantIdentifier;
+		String persistenceUnit;
 
 		public static CommandLineArgs parseCommandLineArgs(String[] args) {
 			String targetText = null;
@@ -617,6 +649,16 @@ public class SchemaExport {
 					}
 					else if ( arg.startsWith( "--tenant=" ) ) {
 						parsedArgs.tenantIdentifier = arg.substring( 9 );
+					}
+					else if ( arg.equals( "--unit" ) || arg.startsWith( "--unit=" ) ) {
+						if ( parsedArgs.persistenceUnit != null ) {
+							throw new IllegalArgumentException( "Specify --unit only once" );
+						}
+						final var name = arg.equals( "--unit" ) ? "" : arg.substring( "--unit=".length() );
+						if ( name.isBlank() ) {
+							throw new IllegalArgumentException( "Specify a persistence unit name with --unit=<name>" );
+						}
+						parsedArgs.persistenceUnit = name;
 					}
 					else if ( arg.startsWith( "--class=" ) ) {
 						parsedArgs.annotatedClasses.add( arg.substring( 8 ) );
@@ -669,6 +711,12 @@ public class SchemaExport {
 						parsedArgs.hbmXmlFiles.add( arg );
 					}
 				}
+			}
+
+			if ( parsedArgs.persistenceUnit != null
+					&& ( parsedArgs.cfgXmlFile != null || !parsedArgs.annotatedClasses.isEmpty()
+							|| !parsedArgs.hbmXmlFiles.isEmpty() || !parsedArgs.jarFiles.isEmpty() ) ) {
+				throw new IllegalArgumentException( "Cannot combine --unit with --config, --class, mapping files or jars" );
 			}
 
 			if ( actionText == null ) {

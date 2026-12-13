@@ -87,6 +87,7 @@ class CollectionFetchPaginationWindowFunctionTest {
 	}
 
 	@Test
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsWindowFrames.class)
 	void selectedWindowFunctionWithFrame(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			final List<Object[]> rows = session.createSelectionQuery(
@@ -144,6 +145,7 @@ class CollectionFetchPaginationWindowFunctionTest {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21413")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsWindowFrames.class)
 	void windowFrameOverJoinedElements(SessionFactoryScope scope) {
 		final String hql =
 				"select o, sum(i.id) over (partition by o.id order by i.id rows between 1 preceding and current row) "

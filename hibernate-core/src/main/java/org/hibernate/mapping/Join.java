@@ -186,13 +186,6 @@ public class Join implements AttributeContainer, AuxiliaryTableHolder, AppliedMa
 		primaryKey.setName( PK_ALIAS.toAliasString( table.getName() ) );
 		table.setPrimaryKey(primaryKey);
 		primaryKey.addColumns( getKey() );
-		if ( persistentClass.addPartitionKeyToPrimaryKey() ) {
-			for ( var property : properties ) {
-				if ( property.getValue().isPartitionKey() ) {
-					primaryKey.addColumns( property.getValue() );
-				}
-			}
-		}
 	}
 
 	public int getPropertySpan() {

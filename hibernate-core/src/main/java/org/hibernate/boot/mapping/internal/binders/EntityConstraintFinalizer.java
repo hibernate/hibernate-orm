@@ -8,6 +8,7 @@ import org.hibernate.boot.spi.MetadataBuildingContext;
 import org.hibernate.dialect.Dialect;
 import org.hibernate.mapping.CheckConstraint;
 import org.hibernate.mapping.Column;
+import org.hibernate.mapping.Join;
 import org.hibernate.mapping.PersistentClass;
 import org.hibernate.mapping.Property;
 import org.hibernate.mapping.SingleTableSubclass;
@@ -28,6 +29,24 @@ final class EntityConstraintFinalizer {
 	static void finalizeConstraints(PersistentClass entityBinding, MetadataBuildingContext context) {
 		if ( entityBinding instanceof SingleTableSubclass subclass ) {
 			finalizeSingleTableSubclassConstraints( subclass, context );
+		}
+		finalizeSecondaryTablePrimaryKeys( entityBinding, context );
+	}
+
+	/// A partition key column of a secondary table belongs to the primary key of that table.
+	private static void finalizeSecondaryTablePrimaryKeys(PersistentClass entityBinding, MetadataBuildingContext context) {
+		final var dialect = context.getMetadataCollector().getDatabase().getDialect();
+		if ( dialect.addPartitionKeyToPrimaryKey() ) {
+			for ( Join join : entityBinding.getJoins() ) {
+				final var primaryKey = join.getTable().getPrimaryKey();
+				if ( primaryKey != null ) {
+					for ( var property : join.getProperties() ) {
+						if ( property.getValue().isPartitionKey() ) {
+							primaryKey.addColumns( property.getValue() );
+						}
+					}
+				}
+			}
 		}
 	}
 

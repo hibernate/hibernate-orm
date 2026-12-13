@@ -8,9 +8,11 @@ import java.util.List;
 import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 import org.hibernate.engine.jdbc.spi.JdbcServices;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
+import org.hibernate.internal.util.MutableObject;
 import org.hibernate.mapping.Any;
 import org.hibernate.mapping.BasicValue;
 import org.hibernate.mapping.Collection;
@@ -38,6 +40,7 @@ import org.hibernate.metamodel.mapping.ForeignKeyDescriptor;
 import org.hibernate.metamodel.mapping.JdbcMappingContainer;
 import org.hibernate.metamodel.mapping.ModelPart;
 import org.hibernate.metamodel.mapping.PluralAttributeMapping;
+import org.hibernate.metamodel.mapping.SelectableConsumer;
 import org.hibernate.metamodel.mapping.SelectableMapping;
 import org.hibernate.metamodel.mapping.ValuedModelPart;
 import org.hibernate.metamodel.mapping.internal.EmbeddedAttributeMapping;
@@ -45,29 +48,53 @@ import org.hibernate.metamodel.mapping.internal.ToOneAttributeMapping;
 import org.hibernate.persister.entity.EntityPersister;
 import org.hibernate.persister.entity.UnionSubclassEntityPersister;
 import org.hibernate.query.spi.QueryOptions;
+import org.hibernate.spi.NavigablePath;
 import org.hibernate.sql.ast.spi.query.AbstractUpdateOrDeleteStatement;
 import org.hibernate.sql.ast.spi.query.delete.DeleteStatement;
+import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
+import org.hibernate.sql.ast.spi.query.expression.Expression;
+import org.hibernate.sql.ast.spi.query.expression.SqlTuple;
 import org.hibernate.sql.ast.spi.query.from.NamedTableReference;
+import org.hibernate.sql.ast.spi.query.from.StandardTableGroup;
 import org.hibernate.sql.ast.spi.query.from.TableReference;
+import org.hibernate.sql.ast.spi.query.from.UnionTableReference;
+import org.hibernate.sql.ast.spi.query.predicate.InSubQueryPredicate;
 import org.hibernate.sql.ast.spi.query.predicate.Predicate;
+import org.hibernate.sql.ast.spi.query.select.QuerySpec;
 import org.hibernate.sql.ast.spi.query.update.Assignment;
 import org.hibernate.sql.ast.spi.query.update.UpdateStatement;
 import org.hibernate.sql.exec.spi.JdbcOperationQueryMutation;
 import org.hibernate.sql.exec.spi.JdbcParameterBindings;
+import org.hibernate.sql.results.internal.SqlSelectionImpl;
 
 import static java.util.Collections.singletonList;
+import static org.hibernate.internal.util.collections.ArrayHelper.toStringArray;
 
 /**
  * @author Steve Ebersole
  */
 public class SqmMutationStrategyHelper {
+	private static final String KEY_TARGET_ALIAS = "key_target_";
+
 	private SqmMutationStrategyHelper() {
+	}
+
+	private static boolean hasCollections(EntityMappingType entityDescriptor) {
+		if ( entityDescriptor.getEntityPersister().hasCollections() ) {
+			return true;
+		}
+		for ( var subMappingType : entityDescriptor.getSubMappingTypes() ) {
+			if ( subMappingType.getEntityPersister().hasCollections() ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	public static void visitCollectionTables(
 			EntityMappingType entityDescriptor,
 			Consumer<PluralAttributeMapping> consumer) {
-		if ( ! entityDescriptor.getEntityPersister().hasCollections() ) {
+		if ( !hasCollections( entityDescriptor ) ) {
 			// none to clean-up
 			return;
 		}
@@ -112,7 +139,7 @@ public class SqmMutationStrategyHelper {
 			JdbcParameterBindings jdbcParameterBindings,
 			QueryOptions queryOptions,
 			Consumer<JdbcOperationQueryMutation> jdbcMutationConsumer) {
-		if ( ! entityDescriptor.getEntityPersister().hasCollections() ) {
+		if ( !hasCollections( entityDescriptor ) ) {
 			// none to clean-up
 			return;
 		}
@@ -214,6 +241,106 @@ public class SqmMutationStrategyHelper {
 				.buildTranslator( new SqlAstTranslationRequest.QueryMutation( sessionFactory, sqlAst ) )
 				.translate( jdbcParameterBindings, queryOptions )
 		);
+	}
+
+	public static Expression collectionKeyExpression(TableReference table, PluralAttributeMapping attribute) {
+		final var key = attribute.getKeyDescriptor();
+		final var columns = new ArrayList<ColumnReference>( key.getJdbcTypeCount() );
+		key.visitKeySelectables( (i, selectable) -> columns.add( new ColumnReference( table, selectable ) ) );
+		return columns.size() == 1 ? columns.get( 0 ) : new SqlTuple( columns, key.getKeyPart() );
+	}
+
+	/**
+	 * A subquery which selects the columns to which the key of the given collection
+	 * refers, for the entities whose identifiers are selected by the given subquery.
+	 * When the key refers to the identifier, that is the given subquery itself.
+	 */
+	public static QuerySpec createCollectionKeySubQuery(
+			PluralAttributeMapping attributeMapping,
+			EntityMappingType entityDescriptor,
+			QuerySpec idSubQuery) {
+		return attributeMapping.getKeyDescriptor().getTargetPart().isEntityIdentifierMapping()
+				? idSubQuery
+				: createCollectionKeySubQuery(
+						attributeMapping,
+						entityDescriptor,
+						key -> new InSubQueryPredicate( key, idSubQuery, false )
+				);
+	}
+
+	/**
+	 * Select the referenced columns of the collection owner for the matching identifiers.
+	 */
+	public static QuerySpec createCollectionKeySubQuery(
+			PluralAttributeMapping attributeMapping,
+			EntityMappingType entityDescriptor,
+			Function<Expression, Predicate> idRestriction) {
+		final var targetPart = attributeMapping.getKeyDescriptor().getTargetPart();
+		// In a table-per-class hierarchy a sibling may have an unrelated column
+		// of the same name. Only query the types which own this collection.
+		final var owner = attributeMapping.getCollectionDescriptor().getOwnerEntityPersister();
+		final var source = entityDescriptor.isTypeOrSuperType( owner ) ? entityDescriptor : owner;
+		final var targetTable = keyTargetTable( source, targetPart );
+		final var keySubQuery = new QuerySpec( false, 1 );
+		keySubQuery.getFromClause().addRoot(
+				new StandardTableGroup(
+						true,
+						new NavigablePath( targetTable.getTableExpression() ),
+						source,
+						null,
+						targetTable,
+						null,
+						source.getEntityPersister().getFactory()
+				)
+		);
+		targetPart.forEachSelectable(
+				(index, selectable) -> keySubQuery.getSelectClause().addSqlSelection(
+						new SqlSelectionImpl( index, new ColumnReference( targetTable, selectable ) )
+				)
+		);
+		final var tableKey = new TableKeyExpressionCollector( source );
+		visitTableKeyColumns(
+				source,
+				targetTable.getTableExpression(),
+				(index, selectable) -> tableKey.apply( new ColumnReference( targetTable, selectable ) )
+		);
+		keySubQuery.applyPredicate( idRestriction.apply( tableKey.buildKeyExpression() ) );
+		return keySubQuery;
+	}
+
+	private static NamedTableReference keyTargetTable(EntityMappingType entityDescriptor, ValuedModelPart targetPart) {
+		if ( entityDescriptor.getEntityPersister() instanceof UnionSubclassEntityPersister persister ) {
+			// every table of the union has the target columns
+			return new UnionTableReference(
+					persister.getTableName(),
+					toStringArray( persister.getQuerySpaces() ),
+					KEY_TARGET_ALIAS
+			);
+		}
+		else {
+			return new NamedTableReference( targetPart.getContainingTableExpression(), KEY_TARGET_ALIAS );
+		}
+	}
+
+	private static void visitTableKeyColumns(
+			EntityMappingType entityDescriptor,
+			String tableExpression,
+			SelectableConsumer consumer) {
+		final var tableKeyColumns = new MutableObject<Consumer<SelectableConsumer>>();
+		entityDescriptor.visitConstraintOrderedTables(
+				(table, tableKeyColumnVisitationSupplier) -> {
+					if ( !tableKeyColumns.isSet() && table.equals( tableExpression ) ) {
+						tableKeyColumns.set( tableKeyColumnVisitationSupplier.get() );
+					}
+				}
+		);
+		if ( tableKeyColumns.isSet() ) {
+			tableKeyColumns.get().accept( consumer );
+		}
+		else {
+			// a union of the tables of subclasses
+			entityDescriptor.getIdentifierMapping().forEachSelectable( consumer );
+		}
 	}
 
 	/**

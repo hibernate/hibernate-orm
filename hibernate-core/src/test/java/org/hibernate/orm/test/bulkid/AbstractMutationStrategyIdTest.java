@@ -1,16 +1,23 @@
 package org.hibernate.orm.test.bulkid;
 
+import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
+import jakarta.persistence.Embeddable;
+import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.Id;
 import jakarta.persistence.Inheritance;
 import jakarta.persistence.InheritanceType;
+import jakarta.persistence.JoinColumn;
 import jakarta.persistence.PrimaryKeyJoinColumn;
 import jakarta.persistence.SecondaryTable;
 import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.CriteriaUpdate;
 import jakarta.persistence.criteria.Root;
+import org.hibernate.annotations.OnDelete;
+import org.hibernate.annotations.OnDeleteAction;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.SessionFactory;
@@ -18,6 +25,12 @@ import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+
+import java.io.Serializable;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -29,7 +42,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 				AbstractMutationStrategyIdTest.Person.class,
 				AbstractMutationStrategyIdTest.Doctor.class,
 				AbstractMutationStrategyIdTest.Engineer.class,
-				AbstractMutationStrategyIdTest.Clinic.class
+				AbstractMutationStrategyIdTest.Clinic.class,
+				AbstractMutationStrategyIdTest.Shop.class,
+				AbstractMutationStrategyIdTest.Stall.class,
+				AbstractMutationStrategyIdTest.Vehicle.class,
+				AbstractMutationStrategyIdTest.Truck.class,
+				AbstractMutationStrategyIdTest.Car.class,
+				AbstractMutationStrategyIdTest.Animal.class,
+				AbstractMutationStrategyIdTest.Dog.class,
+				AbstractMutationStrategyIdTest.Puppy.class,
+				AbstractMutationStrategyIdTest.Cat.class
 		}
 )
 @SessionFactory
@@ -54,8 +76,22 @@ public abstract class AbstractMutationStrategyIdTest {
 			}
 
 			// the first clinic has no row in the secondary table
-			session.persist( new Clinic( 1, "Clinic", null ) );
-			session.persist( new Clinic( 2, "Clinic", "Berlin" ) );
+			session.persist( new Clinic( 1, "Clinic", null, "111" ) );
+			session.persist( new Clinic( 2, "Clinic", "Berlin", "222", "333" ) );
+
+			// the code of each entity is the id of the other one
+			session.persist( new Shop( 1, 2, "Paris", "a" ) );
+			session.persist( new Shop( 2, 1, "Rome", "b" ) );
+			session.persist( new Stall( 1, 2, "a" ) );
+			session.persist( new Stall( 2, 1, "b" ) );
+			session.persist( new Truck( 1, 2, "a" ) );
+			session.persist( new Truck( 2, 1, "b" ) );
+			session.persist( new Car( 3 ) );
+			// Dog and Cat have independent licence numbers.
+			session.persist( new Dog( 1, 2, 10, "a" ) );
+			session.persist( new Dog( 2, 1, 20, "b" ) );
+			session.persist( new Cat( 3, 3, 20, "c" ) );
+			session.persist( new Puppy( 4, 4, 40, "d" ) );
 		} );
 	}
 
@@ -137,6 +173,136 @@ public abstract class AbstractMutationStrategyIdTest {
 					.executeUpdate();
 			assertThat( updateCount ).isEqualTo( entityCount() / 2 );
 		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21444")
+	public void testDeleteWithCollectionTable(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			int updateCount = session.createMutationQuery( "delete from Clinic where id = :id" )
+					.setParameter( "id", 2 )
+					.executeUpdate();
+			assertThat( updateCount ).isEqualTo( 1 );
+		} );
+		scope.inTransaction( session -> assertThat(
+				session.createSelectionQuery( "select p from Clinic c join c.phones p", String.class )
+						.getResultList()
+		).containsExactly( "111" ) );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21444")
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21448")
+	public void testDeleteFromShop(SessionFactoryScope scope) {
+		scope.inTransaction( session -> assertThat(
+				session.createMutationQuery( "delete from Shop where id = 1" ).executeUpdate()
+		).isEqualTo( 1 ) );
+		assertShopElements( scope );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21448")
+	public void testDeleteFromShopByCity(SessionFactoryScope scope) {
+		// the city is in the secondary table
+		scope.inTransaction( session -> assertThat(
+				session.createMutationQuery( "delete from Shop where city = 'Paris'" ).executeUpdate()
+		).isEqualTo( 1 ) );
+		assertShopElements( scope );
+	}
+
+	private static void assertShopElements(SessionFactoryScope scope) {
+		assertThat( elements( scope, "select t from Shop s join s.tags t" ) ).containsExactly( "b" );
+		assertThat( elements( scope, "select a from Shop s join s.aliases a" ) ).containsExactly( "b" );
+		assertThat( elements( scope, "select p from Shop s join s.contact.phones p" ) ).containsExactly( "b" );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21448")
+	public void testUpdateShop(SessionFactoryScope scope) {
+		scope.inTransaction( session -> assertThat(
+				session.createMutationQuery( "update Shop set city = 'Vienna' where id = 1" ).executeUpdate()
+		).isEqualTo( 1 ) );
+		assertThat( elements( scope, "select city from Shop order by id" ) ).containsExactly( "Vienna", "Rome" );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21444")
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21448")
+	public void testDeleteFromStall(SessionFactoryScope scope) {
+		scope.inTransaction( session -> assertThat(
+				session.createMutationQuery( "delete from Stall where id = 1" ).executeUpdate()
+		).isEqualTo( 1 ) );
+		assertThat( elements( scope, "select b from Stall s join s.badges b" ) ).containsExactly( "b" );
+		assertThat( elements( scope, "select n from Stall s join s.notes n" ) ).containsExactly( "b" );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21448")
+	public void testDeleteFromVehicle(SessionFactoryScope scope) {
+		scope.inTransaction( session -> assertThat(
+				session.createMutationQuery( "delete from Vehicle where id in (1, 3)" ).executeUpdate()
+		).isEqualTo( 2 ) );
+		assertTruckElements( scope );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21448")
+	public void testDeleteFromTruck(SessionFactoryScope scope) {
+		scope.inTransaction( session -> assertThat(
+				session.createMutationQuery( "delete from Truck where id = 1" ).executeUpdate()
+		).isEqualTo( 1 ) );
+		assertTruckElements( scope );
+	}
+
+	private static void assertTruckElements(SessionFactoryScope scope) {
+		assertThat( elements( scope, "select d from Truck t join t.drivers d" ) ).containsExactly( "b" );
+		assertThat( elements( scope, "select p from Truck t join t.permits p" ) ).containsExactly( "b" );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21448")
+	public void testDeleteFromAnimal(SessionFactoryScope scope) {
+		scope.inTransaction( session -> assertThat(
+				session.createMutationQuery( "delete from Animal where id in (1, 3)" ).executeUpdate()
+		).isEqualTo( 2 ) );
+		assertThat( elements( scope, "select n from Animal a join a.names n" ) )
+				.containsExactlyInAnyOrder( "b", "d" );
+		assertThat( elements( scope, "select t from Dog d join d.tricks t" ) )
+				.containsExactlyInAnyOrder( "b", "d" );
+		// there is no foreign key from the names to the tables of the subclasses
+		scope.inTransaction( session -> assertThat(
+				session.createNativeQuery( "select name from Animal_names", String.class ).getResultList()
+		).containsExactlyInAnyOrder( "b", "d" ) );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21448")
+	public void testDeleteWithSameKeyInSiblingTable(SessionFactoryScope scope) {
+		// Deleting the cat must leave the awards of the dog with the same licence intact.
+		scope.inTransaction( session -> assertThat(
+				session.createMutationQuery( "delete from Animal where id in (3, 4)" ).executeUpdate()
+		).isEqualTo( 2 ) );
+		scope.inTransaction( session -> assertThat(
+				session.createNativeQuery( "select award from Dog_awards", String.class ).getResultList()
+		).containsExactlyInAnyOrder( "a", "b" ) );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21448")
+	public void testDeleteFromDog(SessionFactoryScope scope) {
+		scope.inTransaction( session -> assertThat(
+				session.createMutationQuery( "delete from Dog where id in (1, 4)" ).executeUpdate()
+		).isEqualTo( 2 ) );
+		assertThat( elements( scope, "select n from Animal a join a.names n" ) )
+				.containsExactlyInAnyOrder( "b", "c" );
+		assertThat( elements( scope, "select t from Dog d join d.tricks t" ) ).containsExactly( "b" );
+		scope.inTransaction( session -> assertThat(
+				session.createNativeQuery( "select name from Animal_names", String.class ).getResultList()
+		).containsExactlyInAnyOrder( "b", "c" ) );
+	}
+
+	private static List<String> elements(SessionFactoryScope scope, String hql) {
+		return scope.fromTransaction( session -> session.createSelectionQuery( hql, String.class ).getResultList() );
 	}
 
 	@Test
@@ -240,14 +406,226 @@ public abstract class AbstractMutationStrategyIdTest {
 		@Column(table = "ClinicAddress")
 		private String city;
 
+		@ElementCollection
+		private Set<String> phones = new HashSet<>();
+
 		public Clinic() {
 		}
 
-		public Clinic(Integer id, String name, String city) {
+		public Clinic(Integer id, String name, String city, String... phones) {
 			this.id = id;
 			this.name = name;
 			this.city = city;
+			this.phones.addAll( Arrays.asList( phones ) );
 		}
 	}
 
+	@Entity(name = "Shop")
+	@SecondaryTable(name = "ShopAddress")
+	public static class Shop implements Serializable {
+
+		@Id
+		private Integer id;
+
+		@Column(unique = true, nullable = false)
+		private Integer code;
+
+		@Column(table = "ShopAddress")
+		private String city;
+
+		@ElementCollection
+		private Set<String> tags = new HashSet<>();
+
+		@ElementCollection
+		@CollectionTable(joinColumns = @JoinColumn(name = "shop_code", referencedColumnName = "code"))
+		private Set<String> aliases = new HashSet<>();
+
+		@Embedded
+		private Contact contact = new Contact();
+
+		public Shop() {
+		}
+
+		public Shop(Integer id, Integer code, String city, String element) {
+			this.id = id;
+			this.code = code;
+			this.city = city;
+			tags.add( element );
+			aliases.add( element );
+			contact.phones.add( element );
+		}
+	}
+
+	@Embeddable
+	public static class Contact {
+
+		@ElementCollection
+		@CollectionTable(joinColumns = @JoinColumn(name = "shop_code", referencedColumnName = "code"))
+		private Set<String> phones = new HashSet<>();
+	}
+
+	@Entity(name = "Stall")
+	@SecondaryTable(name = "StallAddress")
+	public static class Stall implements Serializable {
+
+		@Id
+		private Integer id;
+
+		@Column(unique = true, nullable = false)
+		private Integer code;
+
+		@Column(unique = true, nullable = false)
+		private String sku;
+
+		@Column(table = "StallAddress")
+		private String city;
+
+		// the rows of this collection table are left to the database to delete
+		@ElementCollection
+		@OnDelete(action = OnDeleteAction.CASCADE)
+		@CollectionTable(joinColumns = @JoinColumn(name = "stall_code", referencedColumnName = "code"))
+		private Set<String> badges = new HashSet<>();
+
+		@ElementCollection
+		@CollectionTable(joinColumns = @JoinColumn(name = "stall_sku", referencedColumnName = "sku"))
+		private Set<String> notes = new HashSet<>();
+
+		public Stall() {
+		}
+
+		public Stall(Integer id, Integer code, String element) {
+			this.id = id;
+			this.code = code;
+			sku = "sku" + code;
+			badges.add( element );
+			notes.add( element );
+		}
+	}
+
+	// only a subclass has collections
+	@Entity(name = "Vehicle")
+	@Inheritance(strategy = InheritanceType.JOINED)
+	public static class Vehicle implements Serializable {
+
+		@Id
+		private Integer id;
+
+		public Vehicle() {
+		}
+
+		public Vehicle(Integer id) {
+			this.id = id;
+		}
+	}
+
+	@Entity(name = "Truck")
+	public static class Truck extends Vehicle {
+
+		@Column(unique = true, nullable = false)
+		private Integer plate;
+
+		@ElementCollection
+		private Set<String> drivers = new HashSet<>();
+
+		@ElementCollection
+		@CollectionTable(joinColumns = @JoinColumn(name = "truck_plate", referencedColumnName = "plate"))
+		private Set<String> permits = new HashSet<>();
+
+		public Truck() {
+		}
+
+		public Truck(Integer id, Integer plate, String element) {
+			super( id );
+			this.plate = plate;
+			drivers.add( element );
+			permits.add( element );
+		}
+	}
+
+	@Entity(name = "Car")
+	public static class Car extends Vehicle {
+
+		public Car() {
+		}
+
+		public Car(Integer id) {
+			super( id );
+		}
+	}
+
+	@Entity(name = "Animal")
+	@Inheritance(strategy = InheritanceType.TABLE_PER_CLASS)
+	public abstract static class Animal implements Serializable {
+
+		@Id
+		private Integer id;
+
+		@Column(unique = true, nullable = false)
+		private Integer chip;
+
+		@ElementCollection
+		@CollectionTable(joinColumns = @JoinColumn(name = "animal_chip", referencedColumnName = "chip"))
+		@Column(name = "name")
+		private Set<String> names = new HashSet<>();
+
+		public Animal() {
+		}
+
+		public Animal(Integer id, Integer chip, String element) {
+			this.id = id;
+			this.chip = chip;
+			names.add( element );
+		}
+	}
+
+	@Entity(name = "Dog")
+	public static class Dog extends Animal {
+
+		@Column(unique = true, nullable = false)
+		private Integer licence;
+
+		@ElementCollection
+		@CollectionTable(joinColumns = @JoinColumn(name = "dog_licence", referencedColumnName = "licence"))
+		@Column(name = "award")
+		private Set<String> awards = new HashSet<>();
+
+		@ElementCollection
+		private Set<String> tricks = new HashSet<>();
+
+		public Dog() {
+		}
+
+		public Dog(Integer id, Integer chip, Integer licence, String element) {
+			super( id, chip, element );
+			this.licence = licence;
+			awards.add( element );
+			tricks.add( element );
+		}
+	}
+
+	@Entity(name = "Puppy")
+	public static class Puppy extends Dog {
+
+		public Puppy() {
+		}
+
+		public Puppy(Integer id, Integer chip, Integer licence, String element) {
+			super( id, chip, licence, element );
+		}
+	}
+
+	@Entity(name = "Cat")
+	public static class Cat extends Animal {
+
+		@Column(unique = true, nullable = false)
+		private Integer licence;
+
+		public Cat() {
+		}
+
+		public Cat(Integer id, Integer chip, Integer licence, String element) {
+			super( id, chip, element );
+			this.licence = licence;
+		}
+	}
 }

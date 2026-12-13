@@ -132,6 +132,7 @@ A custom `EncryptionKeyProvider` reports the versions via `getCurrentVersion()` 
 Once every writer has both keys, `SchemaManager.executeKeyRotation()` coordinates the switch in the database, re-encrypts existing data and recomputes blind indexes in the background.
 For unique blind indexes, link:{userGuideBase}#mapping-column-encrypted-unique-rotation[temporary columns and indexes] preserve uniqueness during the switch.
 Repeat the same operation to resume an interrupted rotation.
+The link:{userGuideBase}#tooling-key-rotation[Ant, Gradle, and Maven tooling] can prepare the schema, run the rotation, and perform optional cleanup directly against the database.
 After the rotation, deploy the new key alone with its new version.
 Hibernate reuses the coordination table and temporary columns on the next rotation.
 Optionally, call `endKeyRotation()` to remove them once all writers using both keys have stopped.

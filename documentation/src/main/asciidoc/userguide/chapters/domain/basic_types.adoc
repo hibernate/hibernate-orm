@@ -2383,6 +2383,8 @@ Null values and ciphertext already using the next key are left untouched.
 If a rotation fails, correct the problem and run it again with the same keys.
 
 The same operation is available as the schema management action `execute-key-rotation`.
+All three actions, `begin-key-rotation`, `execute-key-rotation`, and `end-key-rotation`, can be run via <<tooling-key-rotation,Ant, Gradle, or Maven>>,
+or specified as Hibernate extensions to `jakarta.persistence.schema-generation.database.action`.
 For example, set `hibernate.hbm2ddl.auto=execute-key-rotation` to re-encrypt shared data and all visible discriminator tenants during factory startup.
 To rotate keys for a single tenant instead, also set `hibernate.hbm2ddl.key_upgrade_tenant` to the tenant identifier.
 Startup waits for the rotation to complete.

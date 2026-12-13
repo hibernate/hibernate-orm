@@ -3,7 +3,7 @@
 
 :tooling-maven-examples: {root-project-dir}/tooling/hibernate-maven-plugin/src/intTest/resources/guide
 
-Use `org.hibernate.orm:hibernate-maven-plugin` for enhancement, reverse engineering,
+Use `org.hibernate.orm:hibernate-maven-plugin` for enhancement, key rotation, reverse engineering,
 and HBM XML transformation. Keep the plugin, processor, and runtime versions aligned.
 
 [[tooling-maven-enhancement]]
@@ -170,3 +170,28 @@ finds files ending in `hbm.xml` beneath `src/main/resources`, writing a sibling
 `inputFolder` changes the input directory; `format` defaults to `true` and controls XML formatting.
 Review the generated mappings and include them in the application configuration as needed.
 This conversion is separate from generating new mappings from JDBC metadata.
+
+[[tooling-maven-keys]]
+==== Key rotation
+
+Configure the `begin-key-rotation`, `execute-key-rotation`, and `end-key-rotation` goals on the Hibernate plugin.
+These goals use the application's runtime classpath and have no default lifecycle phase.
+
+[source,xml,subs="attributes+"]
+----
+<plugin>
+    <groupId>org.hibernate.orm</groupId>
+    <artifactId>hibernate-maven-plugin</artifactId>
+    <version>{fullVersion}</version>
+    <configuration>
+        <persistenceUnit>customers</persistenceUnit>
+        <propertiesFile>rotation.properties</propertiesFile>
+    </configuration>
+</plugin>
+----
+
+Alternatively, replace `<persistenceUnit>` with `<managedClasses><managedClass>example.Customer</managedClass></managedClasses>`.
+Run `mvn compile hibernate:begin-key-rotation` before deploying both keys.
+Once the rollout is complete, run `mvn compile hibernate:execute-key-rotation`.
+After deploying the new key alone, optionally run `mvn compile hibernate:end-key-rotation`.
+Use `-Dhibernate.tenant=acme` to select a tenant. See <<tooling-key-rotation>> for the settings and deployment order.

@@ -1,0 +1,45 @@
+= Binding-extension working ledger
+:toc: left
+
+== Metadata
+Date: 2026-12-14
+Issues: HHH-21358, HHH-21361
+Status: Working specification ready for review
+Direction acceptance: Explicitly accepted by Steve on 2026-12-14 (reply: "yes")
+Specification approval: Not approved
+Implementation acceptance: Not requested
+Source revision: d089784fcf3d4ac545a8987cdb6611eaddb26949
+Branch: codex/rebase-90-independent
+
+== Scope and decisions
+* Preserve the accepted internal-encryption/narrow-external-binding direction.
+* Keep existing early callbacks in place. Temporal meta-annotation discovery is a declarative request, processed once by standard binding; no public imperative temporal column builder is needed for BitemporalBinder.
+* Add only the resolved temporal-strategy getter and afterMappingBound registration to EntityBindingContext, with a focused late context for the entity and its hierarchy collections.
+* Specify compatibility defaults, callback lifetime, errors, finalizer ordering, custom state retention, PK retention and archive behavior explicitly.
+* Include the ordinary natural-id constraint prerequisite in the blind-index work; an encryption-only workaround would preserve the known 9.0 gap.
+* Specification approval will authorize the exact verification matrix in specification.adoc. No verification obligation from the larger rebase is weakened.
+
+== Evidence inspected
+* EntityBindingContext, TypeBinder and AttributeBinder contracts; CustomMappingBinder dispatch, error wrapping and framework context construction.
+* BindingCoordinator.coordinateModelBindings phase order and StateManagementBindingPhase root/property/collection phases and internal finalizers.
+* MetadataBuildingContextRootImpl.getTemporalTableStrategy effective AUTO/NATIVE resolution; RootClass state-management selection; TemporalHelper.enableTemporal default overwrite.
+* Main baseline NaturalIdBinder table grouping, blind-index substitution and natural-id unique-name construction; current NaturalIdMappingMaterializer and handoffs; typed naming and unique-key consolidation requirements.
+* Existing BitemporalBinder and validation/runtime suites, BinderContextContractTests and BootModelSerializationTest archive callback behavior.
+* EncryptedMappingTest missing-key cause assertions, unsupported actual dialects and blind-index uniqueness assertions; existing encryption database feature/version gates and lifecycle tests.
+* README.adoc actual database profile names and db.sh workflow.
+
+== Jira evidence
+Retrieved all available fields using Atlassian MCP on 2026-12-14, plus all comment pages for HHH-21358 and HHH-21361. Both issues have no attachments or structured issue links. HHH-21358 has one comment; HHH-21361 has none; both comment responses explicitly marked their only page as last.
+HHH-21358 describes native encrypted String/byte[] mappings, JDBC-bound/masked keys, supported write/query forms and initial database requirements. Its comment identifies future key rotation as an extension, not additional port scope. Its legacy AttributeBinder implementation detail is superseded by Steve's accepted 9.0 internal-binding direction. Oracle support and the current key-provider/version behavior come from the fixed main source baseline and existing tests, not an assumption based on the initial issue description.
+HHH-21361 explicitly identifies missing hidden-column and meta-annotation binding SPI support and requires the bitemporal implementation to remain purely in the test suite. Existing runtime custom-session-option and internal state-management dependencies remain unchanged by this binding slice.
+The source baseline remains 683835d00c5; the later Jira retrieval does not advance the rebase target or automatically incorporate later main changes.
+
+== Progress and verification
+Working specification written. Only SDD documents and ledger status are changed in this stage. No production code, tests, Java files, builds or database runs have been changed or executed for specification preparation. Original-tip compilation and current rebase formatting evidence remain recorded in the integration ledger; they are not verification of this unimplemented contract.
+
+== Remaining work
+* Obtain Steve's explicit specification approval.
+* Implement against the approved contract as separate issue-keyed tip ports; record necessary amendments before making material contract changes.
+* Execute the approved compile/style/H2/database verification matrix and update the broader integration inventory with source-to-port commits and results.
+* Resolve remaining larger-rebase gaps under their existing authorization, preserving their own issue attribution and tests.
+* Obtain implementation acceptance after required verification, then follow the temporary-document cleanup and maintained-documentation rules.

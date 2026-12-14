@@ -62,11 +62,11 @@ Normalized source-line additions and removed-line checks were used to find displ
 Core :spotlessJavaApply and :formatChecks passed in /tmp/rebase90-port-batch-check.log. The subsequent compile stopped on the old EncryptedBinder import of ImplicitIndexNameSource. An additional source-format pass for converted tests passed in /tmp/rebase90-converted-tests-format.log. No post-rebase tests have run. Do not claim that later compilation phases, all modules or any database have passed.
 The independent branch also preserves converted XML tests in the original HBM-removal conflict, restores 31 model/support classes, adapts ten additional converted test entry points, fixes converted-test discovery under hbm packages, and adapts three property-ref UUID fixtures without restoring removed legacy generator support. Main XML converter documentation is retained without unsupported HBM instructions.
 
-== Pending design gate
-The encryption and bitemporal binder gaps are documented in ../rebase-binding-extensions/proposal.adoc. Direction acceptance has been requested but not received. No working specification or implementation approval is recorded. Under Steve's supplied AGENTS.md instructions, wait for explicit direction acceptance before developing the working specification, then obtain specification approval before substantial binding-contract implementation.
+== Pending specification gate
+The encryption and bitemporal binder gaps are documented in ../rebase-binding-extensions/proposal.adoc. Steve explicitly accepted the proposed direction on 2026-12-14 (reply: "yes"). A working specification and binding-specific ledger now exist alongside the proposal. Specification approval and implementation acceptance have not been given. Obtain explicit specification approval before substantial binding-contract implementation.
 
 == Required continuation
-* Resolve the pending binding direction and specification before implementing the gated binder changes.
+* Obtain explicit approval of the binding working specification before implementing the gated binder changes.
 * Complete main and test compilation, including the converted tests retained beyond Claude's set; diagnose all remaining compiler errors rather than treating the first reported error as exhaustive.
 * Run the focused port and restored-test set plus TablePerClassHistoryTest and MixedTypeEmbeddableGeneratorsTest2; inspect all failures in detail.
 * Diagnose XML FK naming and temporal one-to-many behavior with actual current-tree tests. Source synthesis was retained but behavior is not yet established.

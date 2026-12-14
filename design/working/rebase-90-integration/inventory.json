@@ -776,7 +776,7 @@
       "tipPorts": {},
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
       "disposition": "pending-binding-design",
-      "note": "Encryption or external bitemporal integration remains blocked at the design proposal stage."
+      "note": "Direction accepted by Steve on 2026-12-14. The working specification is awaiting explicit implementation approval; encryption/external bitemporal binding has not been implemented."
     },
     {
       "path": "hibernate-core/src/main/java/org/hibernate/boot/jaxb/hbm/transform/HbmXmlTransformer.java",
@@ -914,7 +914,7 @@
       "tipPorts": {},
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
       "disposition": "pending-binding-design",
-      "note": "Encryption or external bitemporal integration remains blocked at the design proposal stage."
+      "note": "Direction accepted by Steve on 2026-12-14. The working specification is awaiting explicit implementation approval; encryption/external bitemporal binding has not been implemented."
     },
     {
       "path": "hibernate-core/src/main/java/org/hibernate/boot/model/internal/CollectionBinder.java",
@@ -1075,7 +1075,7 @@
       "tipPorts": {},
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
       "disposition": "pending-binding-design",
-      "note": "Encryption or external bitemporal integration remains blocked at the design proposal stage."
+      "note": "Direction accepted by Steve on 2026-12-14. The working specification is awaiting explicit implementation approval; encryption/external bitemporal binding has not been implemented."
     },
     {
       "path": "hibernate-core/src/main/java/org/hibernate/boot/model/internal/PropertyBinder.java",
@@ -9074,7 +9074,7 @@
       "tipPorts": {},
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
       "disposition": "pending-binding-design",
-      "note": "Encryption or external bitemporal integration remains blocked at the design proposal stage."
+      "note": "Direction accepted by Steve on 2026-12-14. The working specification is awaiting explicit implementation approval; encryption/external bitemporal binding has not been implemented."
     },
     {
       "path": "hibernate-core/src/main/java/org/hibernate/boot/model/internal/DuplicateAttributeWarnings.java",
@@ -9886,7 +9886,7 @@
       "tipPorts": {},
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
       "disposition": "pending-binding-design",
-      "note": "Encryption or external bitemporal integration remains blocked at the design proposal stage."
+      "note": "Direction accepted by Steve on 2026-12-14. The working specification is awaiting explicit implementation approval; encryption/external bitemporal binding has not been implemented."
     },
     {
       "path": "hibernate-core/src/test/java/org/hibernate/temporal/bitemporal/BitemporalValidationTest.java",
@@ -9914,7 +9914,7 @@
       "tipPorts": {},
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
       "disposition": "pending-binding-design",
-      "note": "Encryption or external bitemporal integration remains blocked at the design proposal stage."
+      "note": "Direction accepted by Steve on 2026-12-14. The working specification is awaiting explicit implementation approval; encryption/external bitemporal binding has not been implemented."
     },
     {
       "path": "tooling/hibernate-maven-plugin/src/test/java/org/hibernate/orm/tooling/maven/HibernateEnhancerMojoTest.java",

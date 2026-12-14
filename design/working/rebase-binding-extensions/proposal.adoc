@@ -5,8 +5,8 @@
 Date: 2026-12-12
 Issues: HHH-21358, HHH-21361
 Status: Design proposal
-Direction acceptance: Not yet accepted
-Specification approval: Not yet requested
+Direction acceptance: Accepted by Steve on 2026-12-14 (reply: "yes")
+Specification approval: Working specification prepared; not approved
 
 == Goals
 Preserve main's observable encryption and bitemporal behavior through the 9.0 pipeline without restoring MetadataBuildingContext or anonymous second-pass access to public binder contracts. Keep the original narrow source-model and mutable-destination context design.
@@ -48,7 +48,11 @@ Preserve main's encryption validation, blind-index, natural-id, key-provider, ru
 Run the bitemporal test suite with positive and negative mapping coverage, including strategy rejection, inheritance placement, collection ownership, primary keys, business-field mutability and runtime history behavior. Add lifecycle regression coverage only where existing tests do not exercise the contract.
 Exact API signatures, edge cases, acceptance criteria and database scope belong in the working specification after direction acceptance. This proposal is not implementation approval.
 
-== Open questions
-* Does Steve accept internal standard binding for built-in encryption, with explicit preservation of main diagnostics?
-* Does Steve accept scoped temporal capabilities and a named late entity-binding hook for external state-management binders, rather than restoring the broad legacy context?
-* If a general late hook is preferred, should it be restricted to entity mappings or shared with embeddable/attribute binding? The recommended first scope is entity binding, which is the demonstrated requirement.
+== Questions resolved by direction acceptance
+* Internal standard binding is accepted for built-in encryption, preserving main diagnostics.
+* Narrow temporal capabilities and a named late entity-binding hook are accepted instead of a broad legacy context.
+* The demonstrated new late-hook scope is entity binding; embeddable/attribute hooks are not included.
+
+== Direction decision
+Steve explicitly accepted this proposal on 2026-12-14. The demonstrated external binder can obtain hidden columns declaratively through its Temporal meta-annotation. The working specification therefore keeps the imperative public API to a resolved temporal-strategy getter and a late entity-binding hook; it does not add a general-purpose temporal column builder. This implements the accepted narrow-capability direction.
+The existing early TypeBinder callback timing is retained. Temporal setup is deferred to the standard state-management phase, and the late hook observes the completed setup. Specification approval and implementation acceptance remain outstanding.

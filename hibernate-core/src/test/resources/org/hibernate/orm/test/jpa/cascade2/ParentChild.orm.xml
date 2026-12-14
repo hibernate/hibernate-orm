@@ -45,15 +45,11 @@
         <attributes>
             <id name="id">
                 <column name="ID"/>
-                <generated-value generator="foreign-owner"/>
-                <generic-generator name="foreign-owner" class="foreign">
-                    <parameter name="property" value="owner"/>
-                </generic-generator>
             </id>
             <basic name="info">
                 <column name="INFO"/>
             </basic>
-            <one-to-one name="owner"
+            <one-to-one name="owner" maps-id=""
                         target-entity="org.hibernate.orm.test.jpa.cascade2.Parent"/>
         </attributes>
     </entity>
@@ -132,15 +128,11 @@
         <attributes>
             <id name="id">
                 <column name="ID"/>
-                <generated-value generator="foreign-owner-a"/>
-                <generic-generator name="foreign-owner-a" class="foreign">
-                    <parameter name="property" value="owner"/>
-                </generic-generator>
             </id>
             <basic name="info">
                 <column name="INFO"/>
             </basic>
-            <one-to-one name="owner"
+            <one-to-one name="owner" maps-id=""
                         target-entity="org.hibernate.orm.test.jpa.cascade2.ParentAssigned"/>
         </attributes>
     </entity>

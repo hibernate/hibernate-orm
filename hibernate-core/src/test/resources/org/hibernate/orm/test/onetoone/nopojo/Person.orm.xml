@@ -15,10 +15,6 @@
         <attributes>
             <id name="id">
                 <column name="id" unique="false" nullable="false" insertable="true" updatable="false"/>
-                <generated-value generator="id-id-generator"/>
-                <generic-generator name="id-id-generator" class="foreign">
-                    <parameter name="property" value="address"/>
-                </generic-generator>
                 <java-type>org.hibernate.type.descriptor.java.LongJavaType</java-type>
                 <jdbc-type>org.hibernate.type.descriptor.jdbc.BigIntJdbcType</jdbc-type>
             </id>
@@ -27,7 +23,7 @@
                 <java-type>org.hibernate.type.descriptor.java.StringJavaType</java-type>
                 <jdbc-type>org.hibernate.type.descriptor.jdbc.VarcharJdbcType</jdbc-type>
             </basic>
-            <one-to-one name="address" target-entity="Address" fetch="LAZY" fetch-mode="SELECT" optional="false" orphan-removal="false">
+            <one-to-one name="address" maps-id="" target-entity="Address" fetch="LAZY" fetch-mode="SELECT" optional="false" orphan-removal="false">
                 <foreign-key/>
                 <cascade>
                     <cascade-all/>

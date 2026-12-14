@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.EnumSet;
 import java.util.List;
@@ -42,6 +43,7 @@ import org.hibernate.tool.schema.spi.SchemaManagementException;
 import org.hibernate.tool.schema.spi.SchemaManagementTool;
 import org.hibernate.tool.schema.spi.SchemaManagementToolCoordinator;
 
+import org.hibernate.testing.orm.jdbc.PreparedStatementSpyConnectionProvider;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.Jira;
@@ -64,6 +66,7 @@ import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_KEY;
 import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_KEY_MANAGEMENT_SERVICE;
 import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_KEY_VERSION;
 import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_NEXT_KEY;
+import static org.hibernate.cfg.JdbcSettings.CONNECTION_PROVIDER;
 import static org.hibernate.cfg.JdbcSettings.JAKARTA_HBM2DDL_CONNECTION;
 import static org.hibernate.cfg.SchemaToolingSettings.HBM2DDL_AUTO;
 import static org.hibernate.cfg.SchemaToolingSettings.JAKARTA_HBM2DDL_DATABASE_ACTION;
@@ -449,6 +452,46 @@ class EncryptedKeyRotationTest {
 			assertThat( stored( factory, "email", 1 )[1] ).isEqualTo( (byte) 2 );
 		}
 		manager.endKeyRotation().toCompletableFuture().join();
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void cacheKeySwitch(SessionFactoryScope scope) {
+		final var manager = scope.getSessionFactory().getSchemaManager();
+		manager.beginKeyRotation().toCompletableFuture().join();
+		final var provider = new PreparedStatementSpyConnectionProvider();
+		final var phaseReads = new ArrayList<String>();
+		provider.spyContext.registerCallback( (statement, method, args, result) -> {
+			if ( method.getName().equals( "executeQuery" ) && args != null && args.length == 1
+					&& args[0] instanceof String sql && sql.contains( "upgrade_phase" ) ) {
+				phaseReads.add( sql );
+			}
+		} );
+		final var settings = rotation().applySetting( CONNECTION_PROVIDER, provider );
+		try ( var writer = factory( settings, Customer.class );
+				var coordinator = factory( rotation(), Customer.class ) ) {
+			writer.inTransaction( session -> session.persist( new Customer( 1 ) ) );
+			writer.inTransaction( session -> session.persist( new Customer( 2 ) ) );
+			assertThat( phaseReads ).hasSize( 2 );
+
+			coordinator.getSchemaManager().executeKeyRotation().toCompletableFuture().join();
+			try ( var session = writer.openSession() ) {
+				final var transaction = session.beginTransaction();
+				session.persist( new Customer( 3 ) );
+				session.flush();
+				transaction.rollback();
+			}
+			assertThat( phaseReads ).hasSize( 3 );
+
+			writer.inTransaction( session -> session.persist( new Customer( 3 ) ) );
+			assertThat( phaseReads ).hasSize( 4 );
+			writer.inStatelessTransaction( session -> session.insert( new Customer( 4 ) ) );
+			assertThat( phaseReads ).hasSize( 4 );
+			assertThat( stored( writer, "email", 4 )[1] ).isEqualTo( (byte) 2 );
+		}
+		finally {
+			manager.endKeyRotation().toCompletableFuture().join();
+		}
 	}
 
 	@Test

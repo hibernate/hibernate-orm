@@ -9,8 +9,6 @@ import jakarta.transaction.Status;
 import jakarta.transaction.Synchronization;
 
 import org.hibernate.HibernateException;
-import org.hibernate.LockMode;
-import org.hibernate.encryption.internal.KeyVersions;
 import org.hibernate.encryption.spi.KeyManagementService;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.sql.ast.internal.encryption.EncryptionKeys.Request;
@@ -22,23 +20,15 @@ public final class TenantEncryptionKeys {
 	private DerivedKeys tenantKey;
 	private Boolean useNext;
 
-	// Called for shared and tenant-specific writes. The keys live for the
-	// session, but the decision to use a key lives for just one transaction.
+	// All encrypted writes in a transaction must use the same key.
 	boolean useNextKey(Connection connection, SharedSessionContractImplementor session) throws SQLException {
 		if ( useNext == null ) {
 			if ( !session.isTransactionInProgress() || connection.getAutoCommit() ) {
 				throw new HibernateException( "Encrypted writes during a key rotation require a transaction" );
 			}
 			final var factory = session.getFactory();
-			final var keys = factory.getEncryptionKeys();
-			final var tenant = session.getTenantIdentifier();
-			final var context = factory.getSqlStringGenerationContext();
-			final var versions = new KeyVersions( factory.getServiceRegistry().requireService( KeyManagementService.class ) );
-			final boolean initialize = !keys.isRotationInitialized( tenant );
-			if ( initialize ) {
-				KeyRotationPhase.initialize( connection, context, versions );
-			}
-			final var phase = KeyRotationPhase.resolve( connection, context, versions, LockMode.PESSIMISTIC_READ );
+			final var rotation = factory.getEncryptionKeys().rotation( session.getTenantIdentifier() );
+			final boolean next = rotation.useNextKey( connection, factory );
 			session.getTransactionCoordinator().getLocalSynchronizations()
 					.registerSynchronization( new Synchronization() {
 						@Override
@@ -48,12 +38,12 @@ public final class TenantEncryptionKeys {
 						@Override
 						public void afterCompletion(int status) {
 							useNext = null;
-							if ( initialize && status == Status.STATUS_COMMITTED ) {
-								keys.rotationInitialized( tenant );
+							if ( status == Status.STATUS_COMMITTED ) {
+								rotation.afterCommit( next );
 							}
 						}
 					} );
-			useNext = phase != KeyRotationPhase.PREPARED;
+			useNext = next;
 		}
 		return useNext;
 	}

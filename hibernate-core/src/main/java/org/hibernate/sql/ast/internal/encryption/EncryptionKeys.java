@@ -1,5 +1,7 @@
 package org.hibernate.sql.ast.internal.encryption;
 
+import java.sql.Connection;
+import java.sql.SQLException;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -8,6 +10,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import jakarta.annotation.Nullable;
 
+import org.hibernate.LockMode;
 import org.hibernate.dialect.encryption.spi.EncryptionSupport.KeyMaterial;
 import org.hibernate.encryption.internal.KeyVersions;
 import org.hibernate.encryption.spi.KeyManagementService;
@@ -28,10 +31,9 @@ public final class EncryptionKeys {
 	private final Set<String> tenantEntities;
 	private final Set<String> tenantSuperclasses;
 
-	// Only the version assignment is stable for the lifetime of the factory.
 	// Tenants sharing a schema also share its coordination row.
-	private final @Nullable Set<String> initializedTenants;
-	private volatile boolean rotationInitialized;
+	private final Rotation rotation = new Rotation();
+	private final @Nullable Map<String, Rotation> tenantRotations;
 
 	private EncryptionKeys(
 			Map<Request, Object> shared,
@@ -42,7 +44,7 @@ public final class EncryptionKeys {
 		this.shared = shared;
 		this.tenantEntities = tenantEntities;
 		this.tenantSuperclasses = tenantSuperclasses;
-		initializedTenants = separateSchemas ? ConcurrentHashMap.newKeySet() : null;
+		tenantRotations = separateSchemas ? new ConcurrentHashMap<>() : null;
 	}
 
 	public static Set<Request> initialize(SessionFactoryImplementor factory, Set<EncryptionTransformer> transformers) {
@@ -103,18 +105,37 @@ public final class EncryptionKeys {
 		return tenantEntities.contains( entityName ) || polymorphic && tenantSuperclasses.contains( entityName );
 	}
 
-	boolean isRotationInitialized(@Nullable String tenant) {
-		return initializedTenants == null || tenant == null
-				? rotationInitialized
-				: initializedTenants.contains( tenant );
+	Rotation rotation(@Nullable String tenant) {
+		return tenantRotations == null || tenant == null
+				? rotation
+				: tenantRotations.computeIfAbsent( tenant, key -> new Rotation() );
 	}
 
-	void rotationInitialized(@Nullable String tenant) {
-		if ( initializedTenants == null || tenant == null ) {
-			rotationInitialized = true;
+	static final class Rotation {
+		private volatile boolean initialized;
+		private volatile boolean switched;
+
+		boolean useNextKey(Connection connection, SessionFactoryImplementor factory) throws SQLException {
+			if ( switched ) {
+				return true;
+			}
+			final var context = factory.getSqlStringGenerationContext();
+			final var versions = new KeyVersions( factory.getServiceRegistry().requireService( KeyManagementService.class ) );
+			if ( !initialized ) {
+				KeyRotationPhase.initialize( connection, context, versions );
+			}
+			return KeyRotationPhase.resolve( connection, context, versions, LockMode.PESSIMISTIC_READ )
+					!= KeyRotationPhase.PREPARED;
 		}
-		else {
-			initializedTenants.add( tenant );
+
+		// A late callback from a PREPARED writer must never undo the switch.
+		void afterCommit(boolean next) {
+			if ( !initialized ) {
+				initialized = true;
+			}
+			if ( next && !switched ) {
+				switched = true;
+			}
 		}
 	}
 

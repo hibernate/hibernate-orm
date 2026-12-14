@@ -22,6 +22,10 @@ on:
       - 'dependabot/github_actions/workflow-actions-**'
   workflow_dispatch:
     inputs:
+      quarkus:
+        description: Run Quarkus compatibility tests
+        type: boolean
+        default: false
       tck-url:
         description: Optional staged Persistence TCK ZIP URL
         type: string
@@ -141,3 +145,13 @@ jobs:
           path: |
             ${{ runner.temp }}/tck/persistence-tck/bin/target/failsafe-reports/
             ${{ runner.temp }}/tck/persistence-tck/bin/target/test-reports/
+
+  quarkus:
+    # Downstream JVM and native builds are expensive; run them only on explicit request.
+    if: inputs.quarkus || (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'quarkus'))
+    uses: ./.github/workflows/quarkus.yml
+    permissions:
+      contents: read
+    with:
+      quarkus-branch: '3.33'
+      quarkus-java-version: '17'

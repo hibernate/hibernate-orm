@@ -577,7 +577,7 @@
           "fe07e3f83dc8f8ff4b79790579bee3f27bb51c68"
         ]
       },
-      "verification": "Follow-up focused evidence in binding ledger; full H2 snapshot be705d9254f is not green",
+      "verification": "Follow-up evidence in working ledgers. Full H2 snapshot 36725771742 has 267 failures; affected fixture corrected in 1d3575eda0a. No whole-rebase completion claim.",
       "disposition": "retained-main-file-at-replay"
     },
     {
@@ -1192,7 +1192,7 @@
           "163274f8a8ba9714bbda09ce2484ac76a7075bd3"
         ]
       },
-      "verification": "Follow-up focused evidence in binding ledger; full H2 snapshot be705d9254f is not green",
+      "verification": "Follow-up evidence in working ledgers. Full H2 snapshot 36725771742 has 267 failures; affected fixture corrected in 1d3575eda0a. No whole-rebase completion claim.",
       "disposition": "main-delta-retained-or-adapted",
       "note": "Main additions checked against source revisions; absent lines correspond to explicit pipeline, naming, type/context or callback adaptations. This is source evidence, not a passing test claim."
     },
@@ -3350,7 +3350,7 @@
           "f4bbbcf4e1ea9d4294b687bd8899debc7c34a41f"
         ]
       },
-      "verification": "Follow-up focused evidence in binding ledger; full H2 snapshot be705d9254f is not green",
+      "verification": "Follow-up evidence in working ledgers. Full H2 snapshot 36725771742 has 267 failures; affected fixture corrected in 1d3575eda0a. No whole-rebase completion claim.",
       "disposition": "main-delta-retained-or-adapted",
       "note": "Main additions checked against source revisions; absent lines correspond to explicit pipeline, naming, type/context or callback adaptations. This is source evidence, not a passing test claim."
     },
@@ -3788,7 +3788,7 @@
       "sourceCommits": [
         "58a58415293142d5a83157ab1755c10cf8f9c685 HHH-20963 Remove deprecated ConfigHelper"
       ],
-      "currentBlob": "51b79fc03124b6194e76fb6707ae40ec6691eea1",
+      "currentBlob": null,
       "textualMainAdditionReview": {
         "missingNormalizedLines": 0,
         "sample": []
@@ -3796,8 +3796,12 @@
       "sourceKeys": [
         "HHH-20963"
       ],
-      "tipPorts": {},
-      "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
+      "tipPorts": {
+        "HHH-20569": [
+          "a14b8cec970464dd574691e97e857debaad9e521"
+        ]
+      },
+      "verification": "Follow-up evidence in working ledgers. Full H2 snapshot 36725771742 has 267 failures; affected fixture corrected in 1d3575eda0a. No whole-rebase completion claim.",
       "disposition": "test-retained-or-adapted",
       "note": "Original assertions retained; unsupported APIs adapted where identified. Compilation/runtime remain pending."
     },
@@ -10431,6 +10435,16 @@
   "inventoryStatus": "All overlap and imported-contract candidates classified; behavioral verification incomplete",
   "reviewedHead": "abd75588e8cf7019a6a942759f502b7a4b078b6c",
   "verificationLimit": "No post-rebase test execution. Core formatChecks passed. Main compilation stops at the unported encryption binder import; later javac phases have not established that this is the only remaining error.",
-  "portReviewRevision": "423d7beb540cb1e9c6c180a700b89d319408eed7",
-  "verificationStatus": "Full H2 snapshot has 452 failures, followed by separately recorded verified corrections. Five-profile follow-up matrix and remaining regression classification are in progress. No completion claim."
+  "portReviewRevision": "e53962fa4d4a88f84d80deb103624540527236a7",
+  "verificationStatus": "Full H2 at source tree 36725771742: XML 33248 tests, 267 failures, 1845 skipped, 35 failing suites. Root style and configured module compilation pass. Five-database binding/temporal evidence and affected fixture reruns are in the ledgers. Generic TABLE_PER_CLASS gap reproduced on original tip; direction accepted, specification not approved. Discovery/count reconciliation and remaining failure attribution are incomplete.",
+  "restorationCorrections": [
+    {
+      "path": "hibernate-core/src/test/java/org/hibernate/orm/test/cfg/CfgFilePropertyTest.java",
+      "disposition": "intentional-cfg-xml-removal-reinstated",
+      "reason": "The restored test exercises the deliberately removed cfg_xml_file feature, not a converted mapping. It is absent at the original tip.",
+      "incorrectRestorationCommit": "3dded3e28a3",
+      "retirementCommit": "a14b8cec970",
+      "sourceKey": "HHH-20569"
+    }
+  ]
 }

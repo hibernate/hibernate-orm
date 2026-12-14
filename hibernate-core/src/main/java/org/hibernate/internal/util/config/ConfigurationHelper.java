@@ -1,12 +1,15 @@
 package org.hibernate.internal.util.config;
 
+import java.time.ZoneId;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
+import java.util.TimeZone;
 import java.util.function.Supplier;
 
 import jakarta.annotation.Nonnull;
+import jakarta.annotation.Nullable;
 import org.hibernate.Internal;
 import org.hibernate.dialect.Dialect;
 import org.hibernate.engine.config.spi.ConfigurationService;
@@ -15,6 +18,7 @@ import org.hibernate.service.ServiceRegistry;
 import org.hibernate.type.SqlTypes;
 import org.hibernate.type.descriptor.JdbcTypeNameMapper;
 
+import static org.hibernate.cfg.JdbcSettings.JDBC_TIME_ZONE;
 import static org.hibernate.cfg.MappingSettings.PREFERRED_ARRAY_JDBC_TYPE;
 import static org.hibernate.cfg.MappingSettings.PREFERRED_BOOLEAN_JDBC_TYPE;
 import static org.hibernate.cfg.MappingSettings.PREFERRED_DURATION_JDBC_TYPE;
@@ -396,6 +400,27 @@ public final class ConfigurationHelper {
 			return System.getProperty( systemPropertyName );
 		}
 		catch( Throwable t ) {
+			return null;
+		}
+	}
+
+	@Nullable
+	public static TimeZone getJdbcTimeZone(Map<String, Object> settings) {
+		final var jdbcTimeZoneValue = settings.get( JDBC_TIME_ZONE );
+		if ( jdbcTimeZoneValue instanceof TimeZone timeZone ) {
+			return timeZone;
+		}
+		else if ( jdbcTimeZoneValue instanceof ZoneId zoneId ) {
+			return TimeZone.getTimeZone( zoneId );
+		}
+		else if ( jdbcTimeZoneValue instanceof String string ) {
+			return TimeZone.getTimeZone( ZoneId.of( string ) );
+		}
+		else if ( jdbcTimeZoneValue != null ) {
+			throw new IllegalArgumentException( "Configuration property " + JDBC_TIME_ZONE
+												+ " value [" + jdbcTimeZoneValue + "] is not supported" );
+		}
+		else {
 			return null;
 		}
 	}

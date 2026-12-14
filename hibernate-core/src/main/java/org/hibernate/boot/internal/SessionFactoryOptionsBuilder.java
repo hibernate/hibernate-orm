@@ -2,7 +2,6 @@ package org.hibernate.boot.internal;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
-import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -573,7 +572,7 @@ public class SessionFactoryOptionsBuilder implements SessionFactoryOptions {
 
 		allowOutOfTransactionUpdateOperations = getBoolean( ALLOW_UPDATE_OUTSIDE_TRANSACTION, settings );
 
-		jdbcTimeZone = getJdbcTimeZone( settings.get( JDBC_TIME_ZONE ) );
+		jdbcTimeZone = ConfigurationHelper.getJdbcTimeZone( settings );
 
 		criteriaValueHandlingMode = ValueHandlingMode.interpret( settings.get( CRITERIA_VALUE_HANDLING_MODE ) );
 		criteriaCopyTreeEnabled = getBoolean( CRITERIA_COPY_TREE, settings, jpaBootstrap );
@@ -657,26 +656,6 @@ public class SessionFactoryOptionsBuilder implements SessionFactoryOptions {
 		}
 		catch (Exception e) {
 			throw new RuntimeException( "Unable to instantiate StatementObserver - " + setting, e );
-		}
-	}
-
-	@Nullable
-	private TimeZone getJdbcTimeZone(@Nullable Object jdbcTimeZoneValue) {
-		if ( jdbcTimeZoneValue instanceof TimeZone timeZone ) {
-			return timeZone;
-		}
-		else if ( jdbcTimeZoneValue instanceof ZoneId zoneId ) {
-			return TimeZone.getTimeZone( zoneId );
-		}
-		else if ( jdbcTimeZoneValue instanceof String string ) {
-			return TimeZone.getTimeZone( ZoneId.of( string ) );
-		}
-		else if ( jdbcTimeZoneValue != null ) {
-			throw new IllegalArgumentException( "Configuration property " + JDBC_TIME_ZONE
-												+ " value [" + jdbcTimeZoneValue + "] is not supported" );
-		}
-		else {
-			return null;
 		}
 	}
 

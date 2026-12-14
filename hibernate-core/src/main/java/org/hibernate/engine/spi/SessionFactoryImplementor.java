@@ -292,7 +292,9 @@ public interface SessionFactoryImplementor extends SessionFactory {
 	 * @apiNote Avoid using this operation.
 	 */
 	@Nonnull
-	WrapperOptions getWrapperOptions();
+	default WrapperOptions getWrapperOptions() {
+		return getTypeConfiguration().getWrapperOptions();
+	}
 
 	/**
 	 * Get the {@linkplain SessionFactoryOptions options} used to build this factory.

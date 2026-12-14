@@ -90,7 +90,7 @@ final class EncryptionKeyRotation {
 				database,
 				options
 		);
-		wrapperOptions = new SchemaToolingWrapperOptions( database, options );
+		wrapperOptions = database.getTypeConfiguration().getWrapperOptions();
 		final var tenancy = database.getServiceRegistry().requireService( MultiTenancy.class );
 		allTenantSpecific = tenancy.isMultiTenancyEnabled() || tenancy.getTenantSchemaMapper() != null;
 		if ( allTenantSpecific && tenantId == null ) {

@@ -126,7 +126,6 @@ import org.hibernate.sql.ast.internal.encryption.EncryptionKeys;
 import org.hibernate.sql.spi.ParameterMarkerStrategy;
 import org.hibernate.sql.results.jdbc.spi.JdbcValuesMappingProducerProvider;
 import org.hibernate.stat.spi.StatisticsImplementor;
-import org.hibernate.type.descriptor.WrapperOptions;
 import org.hibernate.type.descriptor.java.JavaType;
 import org.hibernate.type.spi.TypeConfiguration;
 
@@ -224,7 +223,6 @@ public class SessionFactoryImpl implements SessionFactoryImplementor {
 	private final transient EventListenerGroups eventListenerGroups;
 	private final transient PersistenceUnitLifecycleCallbacks persistenceUnitLifecycleCallbacks;
 
-	private final transient WrapperOptions wrapperOptions;
 	private final transient SessionBuilderImplementor defaultSessionOpenOptions;
 	private final transient SessionBuilderImplementor temporarySessionOpenOptions;
 	private final transient StatelessSessionBuilder defaultStatelessOptions;
@@ -355,10 +353,6 @@ public class SessionFactoryImpl implements SessionFactoryImplementor {
 			temporarySessionOpenOptions = defaultSessionOpenOptions == null ? null : buildTemporarySessionOpenOptions();
 			defaultStatelessOptions = defaultSessionOpenOptions == null ? null : withStatelessOptions();
 
-			wrapperOptions = new SessionFactoryBasedWrapperOptions( this );
-
-			currentSessionContext = buildCurrentSessionContext();
-
 			// cache references to some "hot" services:
 			transactionCoordinatorBuilder = serviceRegistry.requireService( TransactionCoordinatorBuilder.class );
 			entityCopyObserverFactory = serviceRegistry.requireService( EntityCopyObserverFactory.class );
@@ -383,6 +377,9 @@ public class SessionFactoryImpl implements SessionFactoryImplementor {
 			// really know or control who's calling back to us while
 			// we're in an incompletely-initialized state
 			typeConfiguration.scope( this );
+
+			// A custom CurrentSessionContext may access the factory's WrapperOptions in its constructor.
+			currentSessionContext = buildCurrentSessionContext();
 
 			if ( mappingMetamodelImpl.getJpaMetamodel() instanceof JpaMetamodelImpl jpaMetamodel ) {
 				jpaMetamodel.populateStaticMetamodelResultSetMappings( bootMetamodel, this );
@@ -1619,12 +1616,6 @@ public class SessionFactoryImpl implements SessionFactoryImplementor {
 		boolean isNamed = ois.readBoolean();
 		final String name = isNamed ? ois.readUTF() : null;
 		return (SessionFactoryImpl) locateSessionFactoryOnDeserialization( uuid, name );
-	}
-
-	@Override
-	@Nonnull
-	public WrapperOptions getWrapperOptions() {
-		return wrapperOptions;
 	}
 
 	@Override

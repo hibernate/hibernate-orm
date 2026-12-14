@@ -152,6 +152,26 @@ class DerivedMapKeyJoinTest {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21381")
+	void movingMapKeyJoinDoesNotInitializeElementWithPendingJoins(SessionFactoryScope scope) {
+		var inspector = scope.getCollectingStatementInspector();
+		inspector.clear();
+		scope.inTransaction( session -> {
+			assertThat( session.createQuery(
+					"select w.id, q.id from Warehouse w join w.compositeItems s"
+					+ " left join s.alternateProduct q join s.product r",
+					Object[].class
+			).getResultList() )
+					.extracting( row -> row[0], row -> row[1] )
+					.containsExactly( tuple( 4, 1 ) );
+			inspector.assertExecutedCount( 1 );
+			inspector.assertNumberOfJoins( 0, 2 );
+			assertThat( inspector.getSqlQueries().get( 0 ) )
+					.doesNotContainPattern( "(?i)\\bjoin CompositeStock\\b" );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21381")
 	void repeatedMapKeyJoinReusesProductJoin(SessionFactoryScope scope) {
 		var inspector = scope.getCollectingStatementInspector();
 		inspector.clear();

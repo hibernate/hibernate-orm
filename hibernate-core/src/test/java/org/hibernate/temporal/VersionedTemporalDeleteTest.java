@@ -9,6 +9,7 @@ import jakarta.persistence.Version;
 
 import org.hibernate.Hibernate;
 import org.hibernate.annotations.Temporal;
+import org.hibernate.dialect.MariaDBDialect;
 import org.hibernate.dialect.SpannerDialect;
 import org.hibernate.dialect.SpannerPostgreSQLDialect;
 import org.hibernate.testing.orm.junit.DomainModel;
@@ -18,6 +19,7 @@ import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.hibernate.testing.orm.junit.Setting;
 import org.hibernate.testing.orm.junit.SkipForDialect;
+import org.hibernate.testing.orm.junit.VersionMatchMode;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -41,6 +43,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 		@Setting(name = FLUSH_QUEUE_TYPE, value = "graph")
 })
 @JiraKey("HHH-21274")
+@SkipForDialect(dialectClass = MariaDBDialect.class, majorVersion = 10, minorVersion = 11, versionMatchMode = VersionMatchMode.OLDER, reason = "See https://jira.mariadb.org/browse/MDEV-39230")
 class VersionedTemporalDeleteTest {
 	@BeforeEach
 	void prepare(SessionFactoryScope scope) {

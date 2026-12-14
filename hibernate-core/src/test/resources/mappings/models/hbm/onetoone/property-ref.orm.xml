@@ -12,8 +12,9 @@
     </attributes></entity>
     <entity class="ConstrainedOneToOneTests$RefChild"><table name="ref_child_t"/><attributes>
         <id name="id"/><many-to-one name="parent">
-            <join-column name="id" referenced-column-name="code" insertable="false" updatable="false"/>
-            <foreign-key constraint-mode="NO_CONSTRAINT"/>
+            <join-column name="id" referenced-column-name="code" insertable="false" updatable="false">
+                <foreign-key constraint-mode="NO_CONSTRAINT"/>
+            </join-column>
             <property-ref name="code"/>
         </many-to-one>
     </attributes></entity>

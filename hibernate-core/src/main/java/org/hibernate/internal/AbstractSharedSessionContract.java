@@ -50,7 +50,9 @@ import org.hibernate.engine.creation.internal.SharedStatelessSessionBuilderImpl;
 import org.hibernate.engine.creation.internal.options.SharedStatefulOptions;
 import org.hibernate.engine.creation.internal.options.SharedStatelessOptions;
 import org.hibernate.engine.config.spi.ConfigurationService;
+import org.hibernate.engine.extension.internal.AbstractExtensible;
 import org.hibernate.engine.extension.spi.Extension;
+import org.hibernate.engine.extension.spi.ExtensionIntegration;
 import org.hibernate.engine.extension.spi.ExtensionIntegrationContext;
 import org.hibernate.engine.extension.spi.ExtensionIntegrationService;
 import org.hibernate.engine.internal.SessionEventListenerManagerImpl;
@@ -188,7 +190,7 @@ import static org.hibernate.query.sqm.internal.SqmUtil.verifyIsSelectStatement;
  *
  * @author Steve Ebersole
  */
-abstract class AbstractSharedSessionContract
+abstract class AbstractSharedSessionContract extends AbstractExtensible
 		implements SharedSessionContractImplementor, ExtensionIntegrationContext {
 
 	@Nonnull
@@ -277,9 +279,6 @@ abstract class AbstractSharedSessionContract
 	private transient ExceptionConverter exceptionConverter;
 	@Nullable
 	private transient SessionAssociationMarkers sessionAssociationMarkers;
-
-	@Nullable
-	private transient Map<Class<? extends Extension>, Extension> extensions;
 
 	AbstractSharedSessionContract(SessionFactoryImpl factory, SessionCreationOptions options) {
 		this.factory = factory;
@@ -2610,33 +2609,12 @@ abstract class AbstractSharedSessionContract
 		for ( var integration : factory.getServiceRegistry()
 				.requireService( ExtensionIntegrationService.class )
 				.extensionIntegrations() ) {
-			extensions().put( integration.getExtensionType(), integration.createExtension( this ) );
+			initializeExtension( integration );
 		}
 	}
 
-	private Map<Class<? extends Extension>, Extension> extensions() {
-		if ( extensions == null ) {
-			extensions = new HashMap<>();
-		}
-		return extensions;
-	}
-
-	@Override
-	@Nullable
-	public <E extends Extension> E getExtension(Class<E> extension) {
-		return extensions == null ? null : extension.cast( extensions.get( extension ) );
-	}
-
-	@Override
-	@Nonnull
-	public <E extends Extension> E getOrCreateExtension(Class<E> extension, Supplier<? extends E> creator) {
-		final var existing = getExtension( extension );
-		if ( existing != null ) {
-			return existing;
-		}
-		final var created = Objects.requireNonNull( creator.get() );
-		extensions().put( extension, created );
-		return created;
+	private <E extends Extension> void initializeExtension(ExtensionIntegration<E> integration) {
+		createExtension( integration.getExtensionType(), () -> integration.createExtension( this ) );
 	}
 
 	@Serial

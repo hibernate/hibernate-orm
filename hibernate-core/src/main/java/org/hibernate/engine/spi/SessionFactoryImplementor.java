@@ -21,6 +21,7 @@ import org.hibernate.callback.spi.InterceptorStrategy;
 import org.hibernate.cache.spi.CacheImplementor;
 import org.hibernate.context.spi.CurrentTenantIdentifierResolver;
 import org.hibernate.engine.creation.spi.SessionBuilderImplementor;
+import org.hibernate.engine.extension.spi.Extensible;
 import org.hibernate.engine.jdbc.spi.JdbcServices;
 import org.hibernate.event.service.spi.EventListenerRegistry;
 import org.hibernate.event.spi.EntityCopyObserverFactory;
@@ -38,7 +39,6 @@ import org.hibernate.query.sql.spi.SqlTranslationEngine;
 import org.hibernate.resource.beans.spi.ManagedBeanRegistry;
 import org.hibernate.temporal.spi.ChangesetCoordinator;
 import org.hibernate.service.spi.ServiceRegistryImplementor;
-import org.hibernate.sql.ast.internal.encryption.EncryptionKeys;
 import org.hibernate.sql.spi.ParameterMarkerStrategy;
 import org.hibernate.sql.exec.internal.JdbcSelectWithActions;
 import org.hibernate.sql.exec.spi.JdbcSelectWithActionsBuilder;
@@ -58,7 +58,7 @@ import org.hibernate.type.spi.TypeConfiguration;
  * @author Gavin King
  * @author Steve Ebersole
  */
-public interface SessionFactoryImplementor extends SessionFactory {
+public interface SessionFactoryImplementor extends SessionFactory, Extensible {
 	/**
 	 * The UUID assigned to this {@code SessionFactory}.
 	 * <p>
@@ -204,12 +204,6 @@ public interface SessionFactoryImplementor extends SessionFactory {
 	 * @since 6.4
 	 */
 	JavaType<Object> getTenantIdentifierJavaType();
-
-	/** Shared encryption keys derived when the factory was built. */
-	@Internal
-	default EncryptionKeys getEncryptionKeys() {
-		return EncryptionKeys.NONE;
-	}
 
 	/**
 	 * Access to the {@linkplain EventListenerGroups event listener groups}.

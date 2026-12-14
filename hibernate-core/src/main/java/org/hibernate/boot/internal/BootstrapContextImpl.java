@@ -3,9 +3,7 @@ package org.hibernate.boot.internal;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.Map;
-import java.util.Set;
 
 import org.hibernate.AssertionFailure;
 import org.hibernate.boot.CacheRegionDefinition;
@@ -23,6 +21,7 @@ import org.hibernate.boot.spi.ClassLoaderAccess;
 import org.hibernate.boot.spi.MetadataBuildingContext;
 import org.hibernate.boot.spi.MetadataBuildingOptions;
 import org.hibernate.engine.config.spi.ConfigurationService;
+import org.hibernate.engine.extension.internal.AbstractExtensible;
 import org.hibernate.engine.jdbc.spi.JdbcServices;
 import org.hibernate.jpa.internal.MutableJpaComplianceImpl;
 import org.hibernate.jpa.spi.MutableJpaCompliance;
@@ -34,7 +33,6 @@ import org.hibernate.query.sqm.function.SqmFunctionDescriptor;
 import org.hibernate.query.sqm.function.SqmFunctionRegistry;
 import org.hibernate.resource.beans.spi.BeanInstanceProducer;
 import org.hibernate.resource.beans.spi.ManagedBeanRegistry;
-import org.hibernate.sql.ast.internal.encryption.EncryptionTransformer;
 import org.hibernate.type.BasicType;
 import org.hibernate.type.descriptor.java.JavaType;
 import org.hibernate.type.descriptor.jdbc.JdbcType;
@@ -50,7 +48,7 @@ import static org.hibernate.cfg.PersistenceSettings.SCANNER_ARCHIVE_INTERPRETER;
 /**
  * @author Andrea Boriero
  */
-public class BootstrapContextImpl implements BootstrapContext {
+public class BootstrapContextImpl extends AbstractExtensible implements BootstrapContext {
 
 	private final StandardServiceRegistry serviceRegistry;
 	private final MetadataBuildingOptions metadataBuildingOptions;
@@ -75,7 +73,6 @@ public class BootstrapContextImpl implements BootstrapContext {
 	private ArrayList<CacheRegionDefinition> cacheRegionDefinitions;
 	private final ManagedTypeRepresentationResolver representationStrategySelector;
 	private final ConfigurationService configurationService;
-	private final Set<EncryptionTransformer> encryptionTransformers = new HashSet<>();
 
 	private final ModelsContext modelsContext;
 
@@ -133,11 +130,6 @@ public class BootstrapContextImpl implements BootstrapContext {
 			);
 		}
 		return typeConfiguration;
-	}
-
-	@Override
-	public Set<EncryptionTransformer> getEncryptionTransformers() {
-		return encryptionTransformers;
 	}
 
 	@Override

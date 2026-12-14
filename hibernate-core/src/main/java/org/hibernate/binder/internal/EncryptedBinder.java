@@ -5,6 +5,7 @@ import java.util.List;
 import org.hibernate.AnnotationException;
 import org.hibernate.annotations.Encrypted;
 import org.hibernate.binder.AttributeBinder;
+import org.hibernate.boot.internal.EncryptionIntegrator;
 import org.hibernate.boot.model.naming.Identifier;
 import org.hibernate.boot.model.naming.ImplicitIndexNameSource;
 import org.hibernate.boot.model.relational.ExportableProducer;
@@ -90,7 +91,7 @@ public class EncryptedBinder implements AttributeBinder<Encrypted> {
 			producer.registerExportables( database );
 		}
 		final var transformer = new EncryptionTransformer( entity.getEntityName(), binary, encryptionContext, indexColumn );
-		context.getBootstrapContext().getEncryptionTransformers().add( transformer );
+		EncryptionIntegrator.registerTransformer( context.getBootstrapContext(), transformer );
 		column.setValueTransformer( transformer );
 	}
 

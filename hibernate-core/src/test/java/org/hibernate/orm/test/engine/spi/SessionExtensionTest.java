@@ -1,11 +1,14 @@
 package org.hibernate.orm.test.engine.spi;
 
 import jakarta.persistence.Id;
+import org.hibernate.boot.Metadata;
 import org.hibernate.engine.extension.spi.Extension;
 import org.hibernate.engine.extension.spi.ExtensionIntegration;
 import org.hibernate.engine.extension.spi.ExtensionIntegrationContext;
 import org.hibernate.engine.spi.SessionDelegatorBaseImpl;
+import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.engine.spi.SessionImplementor;
+import org.hibernate.integrator.spi.Integrator;
 import org.hibernate.internal.util.SerializationHelper;
 import org.hibernate.testing.orm.junit.BootstrapServiceRegistry;
 import org.hibernate.testing.orm.junit.DomainModel;
@@ -18,11 +21,13 @@ import java.util.HashMap;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 
 @DomainModel(annotatedClasses = {
 		SessionExtensionTest.UselessEntity.class,
 })
 @BootstrapServiceRegistry(
+		integrators = SessionExtensionTest.TestIntegrator.class,
 		javaServices = @BootstrapServiceRegistry.JavaService(role = ExtensionIntegration.class,
 				impl = SessionExtensionTest.TestExtensionIntegration.class)
 )
@@ -66,6 +71,31 @@ public class SessionExtensionTest {
 				assertThat( restored.getExtension( MySometimesFailingExtensionStorage.class ) ).isNotNull();
 			}
 		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void factoryExtension(SessionFactoryScope scope) {
+		final var factory = scope.getSessionFactory();
+		final var extension = factory.getExtension( LazyExtension.class );
+		assertThat( extension ).isNotNull();
+		assertThat( factory.getOrCreateExtension( LazyExtension.class, LazyExtension::new ) ).isSameAs( extension );
+		assertThatIllegalStateException().isThrownBy( () -> factory.getOrCreateExtension(
+				MySometimesFailingExtensionStorage.class,
+				MySometimesFailingExtensionStorage::new
+		) );
+		scope.inSession( session -> {
+			assertThat( session.getFactory().getExtension( LazyExtension.class ) ).isSameAs( extension );
+			assertThat( session.getOrCreateExtension( LazyExtension.class, LazyExtension::new ) )
+					.isNotSameAs( extension );
+		} );
+	}
+
+	public static class TestIntegrator implements Integrator {
+		@Override
+		public void integrate(Metadata metadata, Context context, SessionFactoryImplementor factory) {
+			factory.getOrCreateExtension( LazyExtension.class, LazyExtension::new );
+		}
 	}
 
 	private static class LazyExtension implements Extension {

@@ -48,6 +48,7 @@ import org.hibernate.cache.spi.CacheImplementor;
 import org.hibernate.cache.spi.access.AccessType;
 import org.hibernate.context.spi.CurrentTenantIdentifierResolver;
 import org.hibernate.dialect.Dialect;
+import org.hibernate.engine.extension.internal.AbstractExtensible;
 import org.hibernate.engine.jdbc.spi.JdbcServices;
 import org.hibernate.engine.query.internal.NativeQueryInterpreterStandardImpl;
 import org.hibernate.engine.query.spi.NativeQueryInterpreter;
@@ -149,7 +150,7 @@ import static java.util.Collections.singletonList;
  */
 @SuppressWarnings("NullAway")
 @Internal
-public abstract class MockSessionFactory
+public abstract class MockSessionFactory extends AbstractExtensible
 		implements SessionFactoryImplementor, SessionFactoryOptions, QueryEngine, FunctionContributions,
 		MetadataBuildingOptions, MetadataBuildingContext, RuntimeModelCreationContext, BootstrapContext,
 		JdbcTypeIndicators, RuntimeMetamodelsImplementor {

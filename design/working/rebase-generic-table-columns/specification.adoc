@@ -4,9 +4,9 @@
 == Metadata
 Date: 2026-12-14
 Issues: HHH-20641 (integration trigger), HHH-20101 (main storage behavior), HHH-20497 (9.0 specialization pipeline)
-Status: Revised working specification; awaiting explicit implementation approval
+Status: Approved specification; implementation in progress
 Direction acceptance: Steve explicitly accepted the shared-representation direction on 2026-12-14: "Yes, let's go with that approach. Revise the working specification to preserve a common relational representation while retaining subclass-specialized Java types."
-Specification approval: Not given
+Specification approval: Steve explicitly approved on 2026-12-14 ("I approve the revised specification. Proceed with implementation.")
 Implementation acceptance: Not requested
 Branch: codex/rebase-90-independent
 Working source before this revision: 348e8021c1f
@@ -102,7 +102,7 @@ Use existing query argument/semantic exception types for invalid parameters/assi
 Cover nulls and converter-specific null behavior, equal-looking values of different specialized types, multiple generic levels, concrete roots, one/multiple subtypes, incompatible explicit overrides, mutable values, cold caches, archives and non-identity converters. Do not widen scope to unrelated mapping categories to avoid an explicit failure.
 
 == Verification and authorization
-Approval of this specification authorizes implementation of this contract and the following verification. It does not authorize pushes, force-pushes, branch replacement, external issue/comment updates, automatic data migration or an unreviewed new encoding/cache protocol. This document is not yet approved.
+Approval of this specification authorizes implementation of this contract and the following verification. It does not authorize pushes, force-pushes, branch replacement, external issue/comment updates, automatic data migration or an unreviewed new encoding/cache protocol. Steve explicitly approved this specification and verification scope on 2026-12-14.
 
 [cols="1,3",options="header"]
 |===
@@ -131,4 +131,4 @@ Record exact source revisions/deltas, JDK/Gradle and database versions, commands
 . Steve explicitly accepts the implementation after verification. Only then remove temporary SDD documents after preserving any lasting documentation. Specification approval alone does not complete the larger rebase.
 
 == Approval status
-Shared-representation direction explicitly accepted on 2026-12-14. This revised working specification awaits explicit approval. No implementation of its domain/storage separation may begin until Steve approves it. Routine implementation choices within the approved contract need no renewed approval; material scope, behavior, compatibility or verification changes require an amendment and explicit approval before implementation.
+Shared-representation direction explicitly accepted on 2026-12-14. Steve explicitly approved this revised working specification on 2026-12-14 ("I approve the revised specification. Proceed with implementation."). Domain/storage implementation and the specified verification are authorized. Routine implementation choices within the approved contract need no renewed approval; material scope, behavior, compatibility or verification changes require an amendment and explicit approval before implementation.

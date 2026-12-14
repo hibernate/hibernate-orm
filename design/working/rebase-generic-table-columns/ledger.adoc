@@ -4,9 +4,9 @@
 == Metadata
 Date: 2026-12-14
 Issue: HHH-20641 (integration trigger)
-Status: Shared-representation direction accepted; revised working specification awaits approval; implementation not started
+Status: Specification approved; implementation in progress
 Direction acceptance: Original concrete-specialization direction accepted, then shared-representation direction explicitly accepted on 2026-12-14 ("Yes, let's go with that approach. Revise the working specification to preserve a common relational representation while retaining subclass-specialized Java types.")
-Specification approval: Not given
+Specification approval: Steve explicitly approved on 2026-12-14 ("I approve the revised specification. Proceed with implementation.")
 Implementation acceptance: Not requested
 Branch: codex/rebase-90-independent
 
@@ -68,3 +68,6 @@ The draft now defines declaration/hierarchy storage groups, deterministic canoni
 Inspected BasicValueConverter and ConvertedBasicTypeImpl: the existing separation between domain JavaType, relational JavaType and JdbcType provides a relevant implementation pattern. BasicValueRestorationRecipe/BasicValueResolutionDetails show that domain type, descriptor/configuration and conversion recipes must remain separately restorable. No implementation or new tests were added.
 For the Serializable example, the draft uses the declaration's existing serialization mapping as canonical. It explicitly does not promise automatic compatibility with historical subtype-local UTF-8 binary encoding. Requires stored-value comparisons with main and original 9.0, accurate migration documentation and no heuristic dual decoding/automatic rewriting. This is a visible compatibility boundary for specification review.
 The draft requires mixed String/Integer sibling entity/scalar/predicate tests, nulls, invalid bulk writes with no mutation SQL, mutable/cache cases, explicit mappings, independent archives and all actual database profiles. Broader rebase compilation/style/full-suite requirements remain. Specification approval is outstanding; stop before production implementation.
+
+== Implementation approval
+Steve explicitly approved the revised shared-representation specification on 2026-12-14: "I approve the revised specification. Proceed with implementation." Its full implementation and verification scope is authorized and carries across handoffs. Begin with explicit canonical-resolution dependency, specialized-domain adaptation, archive restoration and real mixed-sibling regression coverage. Implementation acceptance remains outstanding.

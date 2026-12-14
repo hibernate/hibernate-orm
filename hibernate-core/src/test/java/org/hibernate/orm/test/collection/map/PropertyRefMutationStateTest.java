@@ -15,7 +15,6 @@ import jakarta.persistence.ManyToOne;
 
 import org.hibernate.cfg.AvailableSettings;
 import org.hibernate.dialect.jdbc.spi.InsertSelectExecution;
-import org.hibernate.event.service.spi.EventListenerRegistry;
 import org.hibernate.event.spi.EventType;
 import org.hibernate.event.spi.PostInsertEvent;
 import org.hibernate.event.spi.PostInsertEventListener;
@@ -26,6 +25,7 @@ import org.hibernate.testing.orm.jdbc.PreparedStatementSpyConnectionProvider;
 import org.hibernate.testing.orm.jdbc.PreparedStatementSpyConnectionProviderSettingProvider;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.RequiresDialectFeature;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.SessionFactory;
@@ -39,6 +39,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+@Jira("https://hibernate.atlassian.net/browse/HHH-21321")
 @BytecodeEnhanced(runNotEnhancedAsWell = true)
 @DomainModel(annotatedClasses = { PropertyRefMutationStateTest.Target.class,
 		PropertyRefMutationStateTest.Owner.class, PropertyRefMutationStateTest.IdentityOwner.class,
@@ -129,8 +130,7 @@ class PropertyRefMutationStateTest {
 		owner.id = 1;
 		var trigger = new Trigger();
 		trigger.id = 1;
-		var listeners = scope.getSessionFactory().getServiceRegistry()
-				.getService( EventListenerRegistry.class ).getEventListenerGroup( EventType.POST_INSERT );
+		var listeners = scope.getSessionFactory().getEventListenerRegistry().getEventListenerGroup( EventType.POST_INSERT );
 		var previous = new ArrayList<PostInsertEventListener>();
 		listeners.listeners().forEach( previous::add );
 		listeners.appendListener( new PostInsertEventListener() {
@@ -277,8 +277,7 @@ class PropertyRefMutationStateTest {
 	}
 
 	private static void withPreInsertListener(SessionFactoryScope scope, PreInsertEventListener listener, Runnable action) {
-		var listeners = scope.getSessionFactory().getServiceRegistry()
-				.getService( EventListenerRegistry.class ).getEventListenerGroup( EventType.PRE_INSERT );
+		var listeners = scope.getSessionFactory().getEventListenerRegistry().getEventListenerGroup( EventType.PRE_INSERT );
 		var previous = new ArrayList<PreInsertEventListener>();
 		listeners.listeners().forEach( previous::add );
 		listeners.appendListener( listener );

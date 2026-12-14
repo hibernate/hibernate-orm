@@ -1,9 +1,14 @@
 package org.hibernate.sql.results.internal;
 
 import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+
+import jakarta.annotation.Nullable;
 
 import org.hibernate.collection.spi.PersistentCollection;
 import org.hibernate.engine.spi.PersistenceContext;
@@ -25,6 +30,8 @@ public class LoadingCollectionEntryImpl implements LoadingCollectionEntry {
 	private final PersistentCollection<?> collectionInstance;
 	private final List<Object> loadingState = new ArrayList<>();
 	private Object firstResultRowIdentifier;
+	private Object[] firstParallelRow;
+	private Map<PersistentCollection<?>, Object[]> firstNestedRows;
 	private List<Runnable> completionActions;
 
 	public LoadingCollectionEntryImpl(
@@ -78,6 +85,41 @@ public class LoadingCollectionEntryImpl implements LoadingCollectionEntry {
 		if ( resultRowIdentifier == null || resultRowIdentifier.equals( firstResultRowIdentifier ) ) {
 			consumer.accept( argument, loadingState );
 		}
+	}
+
+	/// A parallel fetch repeats the bag once for each row. A nested fetch
+	/// repeats a bag element once for each row of its own collection.
+	/// Remember the first key for each fetch, separately for each nested
+	/// collection instance, and keep every occurrence of that key.
+	public boolean acceptCollectionRow(
+			int fetchIndex,
+			int fetchCount,
+			@Nullable PersistentCollection<?> nestedCollection,
+			Object key
+	) {
+		final Object[] first;
+		if ( nestedCollection == null ) {
+			if ( firstParallelRow == null ) {
+				firstParallelRow = new Object[fetchCount];
+			}
+			first = firstParallelRow;
+		}
+		else {
+			if ( firstNestedRows == null ) {
+				firstNestedRows = new IdentityHashMap<>();
+			}
+			var row = firstNestedRows.get( nestedCollection );
+			if ( row == null ) {
+				row = new Object[fetchCount];
+				firstNestedRows.put( nestedCollection, row );
+			}
+			first = row;
+		}
+		if ( first[fetchIndex] == null ) {
+			first[fetchIndex] = key;
+			return true;
+		}
+		return Objects.deepEquals( first[fetchIndex], key );
 	}
 
 	@Override

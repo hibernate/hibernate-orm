@@ -20,6 +20,7 @@ import org.hibernate.sql.results.graph.FetchParent;
 import org.hibernate.sql.results.graph.Fetchable;
 import org.hibernate.sql.results.graph.InitializerParent;
 import org.hibernate.sql.results.graph.collection.CollectionInitializer;
+import org.hibernate.sql.results.graph.entity.internal.EntityFetchJoinedImpl;
 import org.hibernate.type.descriptor.java.JavaType;
 
 import jakarta.annotation.Nullable;
@@ -33,6 +34,7 @@ public class EagerCollectionFetch extends CollectionFetch {
 
 	private final Fetch elementFetch;
 	private final Fetch indexFetch;
+	private final @Nullable int[] shallowRowKeyIndexes;
 
 	private final org.hibernate.sql.results.graph.FetchList fetches;
 
@@ -149,6 +151,9 @@ public class EagerCollectionFetch extends CollectionFetch {
 		}
 
 		final CollectionSemantics<?, ?> collectionSemantics = getFetchedMapping().getCollectionDescriptor().getCollectionSemantics();
+		shallowRowKeyIndexes = fetchedAttribute.getCollectionDescriptor().useShallowQueryCacheLayout()
+				? rowKeyIndexes( indexFetch == null ? elementFetch : indexFetch )
+				: null;
 		initializerProducer = collectionSemantics.createInitializerProducer(
 				fetchedPath,
 				fetchedAttribute,
@@ -169,7 +174,7 @@ public class EagerCollectionFetch extends CollectionFetch {
 
 	@Override
 	public CollectionInitializer<?> createInitializer(InitializerParent<?> parent, AssemblerCreationState creationState) {
-		return initializerProducer.produceInitializer(
+		final var initializer = initializerProducer.produceInitializer(
 				getNavigablePath(),
 				getFetchedMapping(),
 				parent,
@@ -180,6 +185,10 @@ public class EagerCollectionFetch extends CollectionFetch {
 				getFetchOptions(),
 				creationState
 		);
+		if ( initializer instanceof AbstractImmediateCollectionInitializer<?> collection ) {
+			collection.shallowRowKeyIndexes = shallowRowKeyIndexes;
+		}
+		return initializer;
 	}
 
 	@Override
@@ -243,6 +252,30 @@ public class EagerCollectionFetch extends CollectionFetch {
 	@Override
 	public FetchParent asFetchParent() {
 		return this;
+	}
+
+	/// A cached bag needs to distinguish rows of the other joined collections,
+	/// even when their elements are loaded from the second-level cache.
+	private static int[] rowKeyIndexes(Fetch key) {
+		final var indexes = new BitSet();
+		if ( key instanceof EntityFetchJoinedImpl entity ) {
+			final var identifier = entity.getEntityResult().getIdentifierFetch();
+			if ( identifier != null ) {
+				identifier.collectValueIndexesToCache( indexes );
+			}
+		}
+		else if ( key != null ) {
+			key.collectValueIndexesToCache( indexes );
+		}
+		return indexes.stream().toArray();
+	}
+
+	public void collectRowKeyIndexes(BitSet indexes) {
+		if ( shallowRowKeyIndexes != null ) {
+			for ( int index : shallowRowKeyIndexes ) {
+				indexes.set( index );
+			}
+		}
 	}
 
 	@Override

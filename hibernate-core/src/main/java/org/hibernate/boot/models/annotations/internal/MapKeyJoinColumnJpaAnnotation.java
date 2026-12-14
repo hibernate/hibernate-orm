@@ -3,6 +3,7 @@ package org.hibernate.boot.models.annotations.internal;
 import java.lang.annotation.Annotation;
 import java.util.Map;
 
+import jakarta.persistence.ConstraintMode;
 import jakarta.persistence.CheckConstraint;
 import org.hibernate.boot.jaxb.mapping.spi.JaxbMapKeyJoinColumnImpl;
 import org.hibernate.boot.models.JpaAnnotations;
@@ -45,7 +46,9 @@ public class MapKeyJoinColumnJpaAnnotation implements MapKeyJoinColumn {
 		this.columnDefinition = "";
 		this.options = "";
 		this.table = "";
-		this.foreignKey = JpaAnnotations.FOREIGN_KEY.createUsage( modelContext );
+		final var defaultForeignKey = JpaAnnotations.FOREIGN_KEY.createUsage( modelContext );
+		defaultForeignKey.value( ConstraintMode.PROVIDER_DEFAULT );
+		this.foreignKey = defaultForeignKey;
 	}
 
 	/**

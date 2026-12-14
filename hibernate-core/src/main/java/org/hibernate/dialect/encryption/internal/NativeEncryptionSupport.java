@@ -61,9 +61,11 @@ public enum NativeEncryptionSupport implements EncryptionSupport {
 
 		@Override
 		public @Nonnull String encryptPattern(boolean binary, int keyVersion) {
-			return header( keyVersion, "decode('", "','hex')" ) + "||" + ( binary
-					? "pgp_sym_encrypt_bytea(?1,cast(?2 as text),'cipher-algo=aes256')"
-					: "pgp_sym_encrypt(cast(?1 as text),cast(?2 as text),'cipher-algo=aes256')" );
+			// Hibernate supplies a derived 256-bit key, so keep the random salt
+			// but skip pgcrypto's password stretching for each value.
+			return header( keyVersion, "decode('", "','hex')" ) + "||"
+					+ ( binary ? "pgp_sym_encrypt_bytea(?1" : "pgp_sym_encrypt(cast(?1 as text)" )
+					+ ",cast(?2 as text),'cipher-algo=aes256,s2k-mode=1')";
 		}
 
 		@Override

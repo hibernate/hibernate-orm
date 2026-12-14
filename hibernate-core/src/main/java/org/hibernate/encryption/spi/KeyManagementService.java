@@ -19,7 +19,7 @@ import static org.hibernate.SPI.Role.IMPLEMENT;
 /// not required.
 ///
 /// A simple default
-/// [implementation][org.hibernate.encryption.internal.StandardEncryptionKeyProvider]
+/// [implementation][org.hibernate.encryption.internal.StandardKeyManagementService]
 /// allows a master key to be specified via
 /// {@value org.hibernate.cfg.EncryptionSettings#ENCRYPTION_KEY}. During key rotation,
 /// the next master key is set via
@@ -29,7 +29,7 @@ import static org.hibernate.SPI.Role.IMPLEMENT;
 /// to 1 so that it does not need to be specified when key rotation is not in use.
 ///
 /// A much better built-in
-/// [implementation][org.hibernate.encryption.internal.KeyStoreEncryptionKeyProvider]
+/// [implementation][org.hibernate.encryption.internal.KeyStoreKeyManagementService]
 /// integrates the {@link java.security.KeyStore}.
 ///
 /// - The key store is identified by
@@ -43,21 +43,21 @@ import static org.hibernate.SPI.Role.IMPLEMENT;
 ///   {@value org.hibernate.cfg.EncryptionSettings#ENCRYPTION_NEXT_KEY_ALIAS}.
 ///
 /// A custom implementation of this service interface may be selected using
-/// {@value org.hibernate.cfg.EncryptionSettings#ENCRYPTION_KEY_PROVIDER},
+/// {@value org.hibernate.cfg.EncryptionSettings#ENCRYPTION_KEY_MANAGEMENT_SERVICE},
 /// or registered with the service registry.
 ///
 /// @since 8.1
 ///
 /// @see org.hibernate.annotations.Encrypted
 /// @see org.hibernate.cfg.EncryptionSettings#ENCRYPTION_KEY
-/// @see org.hibernate.cfg.EncryptionSettings#ENCRYPTION_KEY_PROVIDER
+/// @see org.hibernate.cfg.EncryptionSettings#ENCRYPTION_KEY_MANAGEMENT_SERVICE
 /// @see java.security.KeyStore
 ///
 /// @author Gavin King
 @Incubating(since = "8.1")
 @SPI(IMPLEMENT)
 @FunctionalInterface
-public interface EncryptionKeyProvider extends Service {
+public interface KeyManagementService extends Service {
 	/// The version number of the current master key when key rotation is
 	/// in use, from 1 to 255, where the successor of 255 is 1. The version
 	/// defaults to 1 so that it need not be specified explicitly when key
@@ -88,7 +88,7 @@ public interface EncryptionKeyProvider extends Service {
 	/// - A tenant-specific master key is requested on first use in
 	///   each session.
 	///
-	/// Distinct keys are assigned to each tenant even when the provider
+	/// Distinct keys are assigned to each tenant even when the service
 	/// returns the same master key for every tenant.
 	///
 	/// @param tenantIdentifier the tenant identifier as returned by

@@ -113,7 +113,7 @@ An attribute annotated `@Encrypted(indexColumn = "...")` also has a blind index,
 Hibernate derives separate keys for encryption, authentication, and blind indexes for each _encryption context_.
 Only derived key material is passed to the database via JDBC parameters.
 
-The application must supply a random 32-byte master key from a Java `KeyStore`, via an `EncryptionKeyProvider`, or as a Base64-encoded value of `hibernate.encryption.key`.
+The application must supply a random 32-byte master key from a Java `KeyStore`, via a `KeyManagementService`, or as a Base64-encoded value of `hibernate.encryption.key`.
 To use a key store file, set `hibernate.encryption.key_store`, `hibernate.encryption.key_store_password`, and one or both key aliases.
 
 This feature is currently supported on PostgreSQL with `pgcrypto`, MySQL 8.0.14+, MariaDB 11.2+, Oracle, SQL Server 2017+, CockroachDB, and embedded H2.

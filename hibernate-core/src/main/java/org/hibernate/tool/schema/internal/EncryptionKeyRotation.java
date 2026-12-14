@@ -22,7 +22,7 @@ import org.hibernate.context.spi.MultiTenancy;
 import org.hibernate.dialect.encryption.spi.EncryptionSupport.KeyMaterial;
 import org.hibernate.dialect.pagination.spi.PaginationRequest;
 import org.hibernate.encryption.internal.KeyVersions;
-import org.hibernate.encryption.spi.EncryptionKeyProvider;
+import org.hibernate.encryption.spi.KeyManagementService;
 import org.hibernate.jdbc.Work;
 import org.hibernate.mapping.BasicValue;
 import org.hibernate.mapping.Column;
@@ -142,14 +142,14 @@ final class EncryptionKeyRotation {
 			@Nullable Work setup,
 			Supplier<DdlTransactionIsolator> coordinator
 	) throws SQLException {
-		final var provider = database.getServiceRegistry().requireService( EncryptionKeyProvider.class );
-		final var versions = new KeyVersions( provider );
+		final var kms = database.getServiceRegistry().requireService( KeyManagementService.class );
+		final var versions = new KeyVersions( kms );
 		if ( versions.next() == null ) {
 			throw new SchemaManagementException( "Key rotation requires the current and next encryption keys" );
 		}
 		if ( !state.exists() ) {
 			// Offline rotation. Two-key writers cannot proceed without the switch.
-			migrate( connection, setup, provider );
+			migrate( connection, setup, kms );
 		}
 		else {
 			state.coordinate( coordinator, lock -> {
@@ -162,7 +162,7 @@ final class EncryptionKeyRotation {
 					phase = state.advance( phase, KeyRotationPhase.SWITCHED );
 				}
 				if ( phase == KeyRotationPhase.SWITCHED ) {
-					migrate( connection, setup, provider );
+					migrate( connection, setup, kms );
 					if ( tenantId != null && !allTenantSpecific ) {
 						// Another discriminator tenant might still use the old key.
 						return;
@@ -182,7 +182,7 @@ final class EncryptionKeyRotation {
 	private void migrate(
 			Connection connection,
 			@Nullable Work setup,
-			EncryptionKeyProvider provider
+			KeyManagementService kms
 	) throws SQLException {
 		// Close the discovery queries before updating any rows. Resolve keys
 		// once per tenant, even when it occurs in several mapped tables.
@@ -199,7 +199,7 @@ final class EncryptionKeyRotation {
 		}
 		for ( var entry : byTenant.entrySet() ) {
 			final var id = entry.getKey();
-			final var keys = new DerivedKeys( provider, id == null ? null : tenantType.toString( id ) );
+			final var keys = new DerivedKeys( kms, id == null ? null : tenantType.toString( id ) );
 			for ( var column : entry.getValue() ) {
 				new ColumnRotation( column, keys ).update( id ).execute( connection, setup );
 			}

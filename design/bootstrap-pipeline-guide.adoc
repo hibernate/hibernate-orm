@@ -582,9 +582,9 @@ navigation.  `getAttribute()` is invocation-scoped and is how the binder
 obtains the application and usage; they are not looked up from the categorized
 root.  `getProperty()` and `getPersistentClass()` are the mutable targets.
 
-`getMetadataBuildingContext()` is a deprecated escape hatch.  Do not use it for
-new binder behavior unless no narrow contract exists; a missing capability
-should normally result in a focused SPI addition.
+Binder contexts do not expose `MetadataBuildingContext`. Missing capabilities
+should be addressed with a focused SPI addition that preserves the separation
+between source metadata and mutable mapping targets.
 
 === TypeBinder
 
@@ -604,6 +604,49 @@ categorized metadata, declarations, usages, and applications as immutable,
 must not retain invocation contexts after bootstrap, and must not assume that
 table keys, foreign keys, inverse associations, or final value resolution
 already exist.
+
+=== Completed entity mappings
+
+The early entity callback may call `EntityBindingContext.getTemporalTableStrategy()`
+to inspect the effective strategy. AUTO and the unsupported-NATIVE fallback have
+already been resolved. Independently implemented contexts retain compatibility
+through defaults that report unsupported capabilities.
+
+`EntityBindingContext.afterMappingBound(action)` registers work at a specific
+boundary: table keys, inverse associations, custom values, aggregate mappings,
+state-management properties and collections, and every internal state-management
+finalizer round are complete. Entity constraints and downstream naming follow
+this boundary. Early callback timing is unchanged.
+
+The action receives `EntityMappingFinalizationContext`, exposing the original
+mutable entity mapping and an unmodifiable, role-sorted snapshot of collections
+from that entity's root hierarchy, including descendants and embedded usages.
+The snapshot contains real mapping objects. Other hierarchies are excluded.
+Registration is valid only during the originating early callback; neither early
+nor late contexts may be retained for later use. Null actions are rejected.
+
+Registrations run in FIFO order, once per registration, even when the same action
+is registered twice. A failure stops bootstrap. AnnotationException is preserved;
+other Exceptions are wrapped with the annotation, entity and phase while retaining
+the cause. Errors propagate. The queue is drained before factory-ready metadata
+is produced and is absent from metadata archives. Constructing a factory or
+restoring an archive does not rerun either callback. An archive may be restored
+independently for each factory. Repeated factory construction from the same live
+metadata product currently encounters the existing TypeConfiguration scope
+limitation; this extension does not change that runtime lifetime.
+
+Entity temporal declarations may be supplied by a one-level meta-annotation.
+At each source level a direct declaration wins; entity, mapped-superclass and
+package precedence is preserved. Equal meta declarations coalesce and conflicting
+ones are rejected. Standard binding creates temporal columns once and preserves
+an explicit state-management selection made by an early callback. Entity
+meta-annotations do not implicitly temporalize every collection.
+
+Encryption is a standard internal operation after user attribute customization,
+before value resolution. It validates the effective type and converter metadata.
+Blind-index logical names pass through physical naming once. Natural-id and
+explicit unique constraints use blind indexes where supplied; ordinary natural
+ids use the same typed, table-scoped constraint finalization.
 
 == Metadata Finalization And Schema Management
 

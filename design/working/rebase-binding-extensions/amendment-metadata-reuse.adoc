@@ -1,0 +1,29 @@
+= Proposed clarification of metadata reuse verification
+:toc: left
+
+== Metadata
+Date: 2026-12-14
+Status: Direction and amended working specification approved
+Specification approval: Existing specification remains approved and unchanged
+Direction acceptance: Steve selected alternative 1 on 2026-12-14
+Implementation approval for this amendment: Steve explicitly approved specification.adoc on 2026-12-14 ("Approve the amended specification and implement its verification")
+
+== Finding and evidence
+The new completedMetadataAndArchivesDoNotRepeatCallbacks test builds one factory successfully, then fails while building the second factory from the same completed metadata. The exception is HibernateException: TypeConfiguration is not currently scoped to MetadataBuildingContext. No early or late callback is invoked again.
+The run is recorded in /tmp/rebase90-all-compile-focused-4.log and its saved XML results under /tmp/rebase90-all-compile-focused-4-results. All other 35 selected core tests and all seven community schema-rendering tests passed. Root formatting and configured main/test compilation passed.
+TypeConfiguration.scope(SessionFactoryImplementor) requires a metadata-building scope. Its sessionFactoryCreated callback clears that scope. Both behaviors are present in the original 9.0 tip 9587bbe69c29 and fixed main baseline 683835d00c5. The independent rebase did not introduce this scope transition. This source comparison establishes an existing limitation; no full baseline runtime reproduction has yet been run.
+The approved specification requires proving that multiple factories from the same completed metadata do not rerun binding callbacks. The new test exposes that factory construction itself cannot currently complete for that scenario. Supporting concurrent factories would require addressing shared mutable TypeConfiguration lifetime, rather than removing its guard in isolation.
+
+== Goals and constraints
+Preserve the guarantee that binding actions are consumed before metadata becomes factory-ready, are absent from archives, and never rerun during factory construction or restoration. Keep the rebase ports reviewable and preserve main's supported behavior. Do not turn this binding port into an unreviewed runtime lifecycle redesign, weaken a required check silently, or label the failing reuse scenario as passed.
+
+== Alternatives and tradeoffs
+. Clarify the verification scope around supported factory construction (recommended). Prove callback disposal when one completed metadata product constructs its factory and when the same archive is independently restored and each restored product constructs its own factory. Record repeated factory construction from one live metadata product as an existing, separate limitation. This retains strict callback-count and archive assertions but removes a factory-lifecycle capability that neither baseline supplies.
+. Retain the current acceptance requirement and design support for multiple factories from one live metadata product. Investigate factory-specific type/runtime state, concurrent and sequential lifetime, close order, service-registry ownership and archive interaction. Develop and obtain approval of a separate working specification before changing that architecture. The binding slice remains incomplete until that prerequisite is delivered.
+
+== Proposed specification amendment after direction acceptance
+Under alternative 1, replace the multiple-SessionFactory success case in the verification and acceptance sections with archive reuse through independent restores, retaining exact early/late callback counts and the prohibition on serializing or rerunning registrations. Explicitly document the existing live-metadata factory reuse limitation and the original/main source evidence in the ledger. All other implementation and verification requirements remain unchanged, including full H2, all-module compilation and all five required database profiles.
+This proposal led to the approved amendment in specification.adoc. Steve accepted alternative 1 and explicitly approved the amended working specification on 2026-12-14. The verification change is now authorized; independent verification and other rebase gap work continue.
+
+== Open question
+Should this rebase preserve the baselines' existing factory lifecycle and clarify the callback verification, or also implement multiple-factory support through a separate approved design?

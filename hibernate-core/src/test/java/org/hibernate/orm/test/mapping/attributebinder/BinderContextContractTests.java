@@ -269,7 +269,7 @@ class BinderContextContractTests {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21361")
-	void completedMetadataAndArchivesDoNotRepeatCallbacks() {
+	void completedMetadataAndIndependentArchiveRestoresDoNotRepeatCallbacks() {
 		var events = new ArrayList<String>();
 		ProbeBinder.action.set( context -> {
 			events.add( "early" );
@@ -279,12 +279,13 @@ class BinderContextContractTests {
 				.applySetting( MappingSettings.METADATA_SERIALIZATION_ENABLED, true )
 				.build() ) {
 			var metadata = (MetadataImplementor) MetadataBuildingTestHelper.buildMetadata( registry, ProbeEntity.class );
-			var restored = MetadataSerialization.serialize( metadata ).restore( registry ).getMetadata();
+			var archive = MetadataSerialization.serialize( metadata );
+			var firstRestore = archive.restore( registry ).getMetadata();
+			var secondRestore = archive.restore( registry ).getMetadata();
 			try ( var first = SessionFactoryUtil.buildSessionFactory( metadata );
-					var second = SessionFactoryUtil.buildSessionFactory( metadata );
-					var archivedFirst = SessionFactoryUtil.buildSessionFactory( restored );
-					var archivedSecond = SessionFactoryUtil.buildSessionFactory( restored ) ) {
-				assertThat( first ).isNotSameAs( second );
+					var archivedFirst = SessionFactoryUtil.buildSessionFactory( firstRestore );
+					var archivedSecond = SessionFactoryUtil.buildSessionFactory( secondRestore ) ) {
+				assertThat( first ).isNotSameAs( archivedFirst );
 				assertThat( archivedFirst ).isNotSameAs( archivedSecond );
 				assertThat( events ).containsExactly( "early", "late" );
 			}

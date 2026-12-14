@@ -4,9 +4,11 @@
 == Metadata
 Date: 2026-12-14
 Issues: HHH-21358, HHH-21361
-Status: Approved specification; implementation in progress
+Status: Approved specification including metadata-reuse amendment; implementation in progress
 Direction acceptance: Steve accepted proposal.adoc on 2026-12-14 (reply: "yes")
 Specification approval: Explicitly approved by Steve on 2026-12-14 (reply: "I approve")
+Metadata-reuse direction: Steve accepted independent archive restores on 2026-12-14
+Metadata-reuse amendment approval: Explicitly approved by Steve on 2026-12-14 ("Approve the amended specification and implement its verification")
 Implementation acceptance: Not requested
 Branch: codex/rebase-90-independent
 Source revision reviewed: d089784fcf3d4ac545a8987cdb6611eaddb26949
@@ -60,7 +62,8 @@ The context does not provide table creation, source registration, service-regist
 Each registration runs once per mapping bootstrap, in registration order. Registering the same Consumer twice creates two registrations. This introduces no new ordering guarantee for discovery of unrelated binder annotations; an extension must not rely on annotation enumeration order to coordinate different binders.
 Late actions run only if earlier mapping phases succeed. Bootstrap fails immediately on an action failure; subsequent actions do not run. AnnotationException is propagated unchanged. Other Exceptions are wrapped in AnnotationException with the originating annotation, entity role, and afterMappingBound phase identified, retaining the original cause. Errors are not converted into mapping validation failures.
 A failing bootstrap is not resumed or retried on its partially modified mappings. A later, independent bootstrap receives fresh contexts and registrations.
-The queue is consumed and cleared before metadata becomes factory-ready. Actions and their captured binder/context objects are not serialized into metadata archives. Building multiple SessionFactories from completed metadata or reading a factory-ready metadata archive must not rerun early or late binding callbacks.
+The queue is consumed and cleared before metadata becomes factory-ready. Actions and their captured binder/context objects are not serialized into metadata archives. Building a SessionFactory from completed metadata or reading a factory-ready metadata archive must not rerun early or late binding callbacks. A factory-ready archive can be reused through independent restores: each restored metadata product constructs its factory without rediscovering annotations or invoking binding callbacks. Verification builds one factory from the original completed metadata and two more from independent restores of the same archive, retaining exact early/late callback counts.
+The original 9.0 tip and fixed main both clear the TypeConfiguration boot scope when the first factory is created. Building multiple factories from the same live metadata product currently fails in that existing lifecycle transition. Supporting that separate capability is outside this binding slice; the limitation and evidence remain recorded in the ledger. This amendment changes verification of callback disposal, not runtime factory lifetime or its existing behavior.
 
 == Temporal declaration and state management
 
@@ -131,7 +134,7 @@ Use the repository toolchain and actual supported database profiles. Reuse an ap
 |Gate |Required checks
 |Compilation and style |Root formatChecks and all configured Java module main/test compilation using the supported repository toolchains. Diagnose all compiler errors; the first encryption error was not an exhaustive check. Report any toolchain-based excluded task and satisfy applicable module requirements rather than treating an exclusion as a compile pass.
 |H2 integration |Full hibernate-core test suite. Explicitly account for all binding, bitemporal, ordinary natural-id, restored XML and already-ported regression classes, including ToOneOnDeleteHbmTest, JpaSettingsAssemblyTest, TablePerClassHistoryTest and MixedTypeEmbeddableGeneratorsTest2. Reconcile discovered/skipped counts so directory filtering cannot silently omit a converted test.
-|Binding lifecycle |Expand BinderContextContractTests and appropriate existing real-pipeline binding fixtures: original callback timing; capability defaults; resolved AUTO/NATIVE strategy; late key/collection visibility; FIFO and once-per-registration invocation; null/closed registration; exception cause and role attribution; queue disposal; no rerun when completed metadata builds another factory or an archive is reused. Prefer real mappings and existing testing extensions; no new mocks solely to mirror implementation.
+|Binding lifecycle |Expand BinderContextContractTests and appropriate existing real-pipeline binding fixtures: original callback timing; capability defaults; resolved AUTO/NATIVE strategy; late key/collection visibility; FIFO and once-per-registration invocation; null/closed registration; exception cause and role attribution; queue disposal; no rerun when original metadata constructs its factory or the same archive is independently restored twice and each restored product constructs its factory. Prefer real mappings and existing testing extensions; no new mocks solely to mirror implementation.
 |Encryption databases |Run the complete org.hibernate.orm.test.mapping.encrypted package on PostgreSQL with pgcrypto, MySQL, MariaDB 11.2+, SQL Server 2017+, and Oracle using the repository's existing profiles (postgresql, mysql, mariadb, mssql, oracle). Honor genuine dialect feature/version annotations and existing justified skips. Verify eligible classes actually execute on each profile, including the MySQL connection block-mode lifecycle and Oracle-specific storage tests.
 |Temporal compatibility |Run the complete bitemporal package plus affected temporal history, natural-id, audit and row-security regression groups on PostgreSQL; run applicable binding-sensitive temporal/audit/row-security regressions on the other four encryption profiles. Preserve actual SINGLE_TABLE versus HISTORY_TABLE/NATIVE configuration and existing graph/legacy queue coverage where applicable.
 |New cases |Extend existing tests when possible for meta-annotation precedence/conflicts, one-time column setup, custom state retention, root/subclass collection ownership, late PK persistence, physical blind-index naming/collisions, ordinary/mixed natural-id keys, negative placements and missing-key diagnostics. New issue-related tests carry Jira annotations; new Java files carry the required author and Markdown Javadoc.
@@ -145,7 +148,7 @@ The earlier integration ledger's broader rebase verification obligations remain 
 
 . Main and test sources compile under the required module/toolchain scope; formatChecks passes.
 . Encryption and all bitemporal sources/tests are included without exclusions, stubs, FailureExpected annotations or weakened assertions to bypass these ports.
-. The public API, phase boundary, registration lifetime, exception behavior and archive semantics above are documented and tested.
+. The public API, phase boundary, registration lifetime, exception behavior and archive semantics above are documented and tested. Callback disposal is verified through one original factory and factories from two independent restores of the same archive; the existing multiple-factory limitation of one live metadata product is explicitly recorded.
 . Temporal meta-annotation setup occurs once; custom state management and late primary-key augmentation survive construction; existing early callbacks retain their timing.
 . Encryption metadata, naming, key-provider/observer lifecycle, diagnostics, constraints and supported-database runtime tests meet the contract. Ordinary natural ids and mixed blind-index natural ids both receive valid uniqueness constraints.
 . Required selected regressions pass with no unexpected failures. Every full-suite failure or skip is classified with revision/environment evidence; required blocked checks remain incomplete. Binding failures are fixed within this contract, and unrelated rebase gaps remain explicit ledger work rather than silently changing the contract.
@@ -156,3 +159,8 @@ The earlier integration ledger's broader rebase verification obligations remain 
 
 Expose a broad legacy context, change the public signatures or late-phase guarantees, change naming/uniqueness compatibility, relax bitemporal ownership/strategy restrictions, weaken diagnostics/assertions, remove required database coverage, or broaden the runtime SPI only through an explicit specification amendment approved by Steve before implementation.
 Routine internal queue representation, helper placement, batching of authorized test commands, and equivalent implementation details do not require renewed approval while the observable contract and verification scope remain unchanged.
+
+== Approved metadata-reuse amendment
+Direction accepted: Steve selected "Clarify verification to use independent archive restores; track live-metadata reuse separately" on 2026-12-14.
+Approval status: Steve explicitly approved the amended working specification on 2026-12-14 ("Approve the amended specification and implement its verification"). The revised callback-disposal paragraph, verification row and acceptance criterion above replace the base specification's repeated-live-metadata factory success case. Every other contract and gate is unchanged. The approved verification change is authorized; no runtime factory-lifecycle redesign is included.
+Rationale and alternatives: amendment-metadata-reuse.adoc. Evidence: /tmp/rebase90-all-compile-focused-4.log, saved test XML, and original/main TypeConfiguration scope transitions recorded in the ledger.

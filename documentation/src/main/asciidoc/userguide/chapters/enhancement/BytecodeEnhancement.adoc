@@ -167,6 +167,16 @@ If an enhanced entity, mapped superclass, or embeddable was enhanced by a versio
 The remedy is to enhance the classes again using the version of Hibernate in use.
 ====
 
+[IMPORTANT]
+====
+Enhance all classes of a model with the same options.
+
+Hibernate refuses the mixtures which are known not to work.
+Building the `SessionFactory` fails with an `InconsistentEnhancementException` if only some entities of an inheritance hierarchy were enhanced with dirty tracking, or if an entity enhanced with dirty tracking extends a mapped superclass which declares persistent attributes and was not enhanced.
+
+An embeddable which was not enhanced with dirty tracking is accepted in an entity which was: Hibernate finds changes to its values by comparing them with the loaded state on flush, at the cost which dirty tracking otherwise avoids.
+====
+
 [[tooling-enhancement-runtime]]
 === Runtime transformation
 

@@ -795,15 +795,24 @@ public interface SharedSessionContractImplementor
 	<T> NativeQueryImplementor<T> createNativeQuery(@Nonnull String sql, @Nonnull ResultSetMapping<T> resultSetMapping);
 
 	/**
-	 * Allows accessing session scoped extension storages of the particular session instance.
-	 * <p>
-	 * Extensions first had to be registered with the {@link org.hibernate.SessionFactory}
+	 * Return the extension of the given type attached to this session,
+	 * or {@code null} if there is none.
 	 *
-	 * @param extension The extension storage attached to the current session.
-	 * if the current session does not yet have the particular storage type attached to this session.
-	 * @param <E> The type of the extension storage.
+	 * @see #getOrCreateExtension
 	 */
 	@Incubating(since = "7.4")
+	@Nullable
 	<E extends Extension> E getExtension(Class<E> extension);
+
+	/**
+	 * Return the extension of the given type attached to this session.
+	 * If absent, create it using the given supplier and attach it to the session.
+	 * The extension type need not be registered with the session factory.
+	 *
+	 * @since 8.1
+	 */
+	@Incubating(since = "8.1")
+	@Nonnull
+	<E extends Extension> E getOrCreateExtension(Class<E> extension, Supplier<? extends E> creator);
 
 }

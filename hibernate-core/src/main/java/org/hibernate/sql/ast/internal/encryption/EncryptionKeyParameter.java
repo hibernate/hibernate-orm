@@ -29,7 +29,7 @@ public class EncryptionKeyParameter extends SessionJdbcParameter {
 
 	private static Object resolve(SharedSessionContractImplementor session, EncryptionKeys.Request request) {
 		final var shared = session.getFactory().getEncryptionKeys().get( request );
-		return shared != null ? shared : session.getLoadQueryInfluencers().getEncryptionKeys().resolve( request, session );
+		return shared != null ? shared : SessionEncryptionKeys.get( session ).resolve( request, session );
 	}
 
 	/// The query cache already distinguishes tenants. Never include secret key material.
@@ -44,8 +44,7 @@ public class EncryptionKeyParameter extends SessionJdbcParameter {
 			int position,
 			@Nonnull SharedSessionContractImplementor session) throws SQLException {
 		// Deliberately bypass BasicBinder, which logs values at TRACE level.
-		final var key = write && session.getLoadQueryInfluencers().getEncryptionKeys()
-				.useNextKey( statement.getConnection(), session )
+		final var key = write && SessionEncryptionKeys.get( session ).useNextKey( statement.getConnection(), session )
 				? resolve( session, request.alternate() )
 				: getSessionValue( session );
 		if ( key instanceof String text ) {

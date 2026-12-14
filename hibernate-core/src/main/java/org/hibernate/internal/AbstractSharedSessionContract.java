@@ -278,8 +278,8 @@ abstract class AbstractSharedSessionContract
 	@Nullable
 	private transient SessionAssociationMarkers sessionAssociationMarkers;
 
-	@Nonnull
-	private transient final Map<Class<?>, Object> extensions;
+	@Nullable
+	private transient Map<Class<? extends Extension>, Extension> extensions;
 
 	AbstractSharedSessionContract(SessionFactoryImpl factory, SessionCreationOptions options) {
 		this.factory = factory;
@@ -361,14 +361,7 @@ abstract class AbstractSharedSessionContract
 					.buildTransactionCoordinator( jdbcCoordinator, this );
 		}
 
-		extensions = new HashMap<>();
-		for ( var integration : factory.getServiceRegistry()
-				.requireService( ExtensionIntegrationService.class )
-				.extensionIntegrations() ) {
-			extensions.put( integration.getExtensionType(),
-					integration.createExtension( this ) );
-		}
-
+		initializeExtensions();
 		rowLevelSecurityEnabled = isRowLevelSecurityEnabled();
 	}
 
@@ -2613,9 +2606,37 @@ abstract class AbstractSharedSessionContract
 		return sessionAssociationMarkers;
 	}
 
+	private void initializeExtensions() {
+		for ( var integration : factory.getServiceRegistry()
+				.requireService( ExtensionIntegrationService.class )
+				.extensionIntegrations() ) {
+			extensions().put( integration.getExtensionType(), integration.createExtension( this ) );
+		}
+	}
+
+	private Map<Class<? extends Extension>, Extension> extensions() {
+		if ( extensions == null ) {
+			extensions = new HashMap<>();
+		}
+		return extensions;
+	}
+
 	@Override
+	@Nullable
 	public <E extends Extension> E getExtension(Class<E> extension) {
-		return extension.cast( extensions.get( extension ) );
+		return extensions == null ? null : extension.cast( extensions.get( extension ) );
+	}
+
+	@Override
+	@Nonnull
+	public <E extends Extension> E getOrCreateExtension(Class<E> extension, Supplier<? extends E> creator) {
+		final var existing = getExtension( extension );
+		if ( existing != null ) {
+			return existing;
+		}
+		final var created = Objects.requireNonNull( creator.get() );
+		extensions().put( extension, created );
+		return created;
 	}
 
 	@Serial
@@ -2683,6 +2704,7 @@ abstract class AbstractSharedSessionContract
 		entityNameResolver = new CoordinatingEntityNameResolver( factory, interceptor, this );
 
 		changesetIdSupplier = initializeChangesetIdSupplier( factory );
+		initializeExtensions();
 	}
 
 	protected static CacheRetrieveMode determineCacheRetrieveMode(Map<String, Object> settings) {

@@ -169,6 +169,64 @@ class DerivedMapKeyJoinTest {
 		} );
 	}
 
+	@ParameterizedTest
+	@CsvSource({
+			"manyToManyItems, left",
+			"oneToManyItems, left",
+			"manyToManyItems, inner",
+			"oneToManyItems, inner"
+	})
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21381")
+	void mapKeyJoinPrecedesEarlierJoinPredicate(
+			String collectionAttribute,
+			String earlierJoinType,
+			SessionFactoryScope scope
+	) {
+		scope.inTransaction( session -> {
+			var rows = session.createQuery(
+					"select w.id, q.id from Warehouse w left join w." + collectionAttribute + " s"
+					+ " " + earlierJoinType + " join s.alternateProduct q on key(s).name = q.name"
+					+ " join s.product r",
+					Object[].class
+			).getResultList();
+			if ( earlierJoinType.equals( "left" ) ) {
+				assertThat( rows )
+						.extracting( row -> row[0], row -> row[1] )
+						.containsExactly( tuple( 4, null ) );
+			}
+			else {
+				assertThat( rows ).isEmpty();
+			}
+		} );
+	}
+
+	@ParameterizedTest
+	@CsvSource({
+			"manyToManyItems, left",
+			"oneToManyItems, left",
+			"manyToManyItems, inner",
+			"oneToManyItems, inner"
+	})
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21381")
+	void mapKeyJoinPrecedesMatchingEarlierJoinPredicate(
+			String collectionAttribute,
+			String earlierJoinType,
+			SessionFactoryScope scope
+	) {
+		scope.inTransaction( session -> {
+			session.find( StockItem.class, 3 ).alternateProduct = session.find( Product.class, 1 );
+		} );
+		scope.inTransaction( session ->
+				assertThat( session.createQuery(
+						"select w.id, q.id from Warehouse w left join w." + collectionAttribute + " s"
+						+ " " + earlierJoinType + " join s.alternateProduct q on key(s).name = q.name"
+						+ " join s.product r",
+						Object[].class
+				).getResultList() )
+						.extracting( row -> row[0], row -> row[1] )
+						.containsExactly( tuple( 4, 1 ) ) );
+	}
+
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21381")
 	void leftJoinWithMapKeyPredicatePreservesEmptyOwners(SessionFactoryScope scope) {

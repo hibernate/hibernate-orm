@@ -2515,9 +2515,18 @@ public class ToOneAttributeMapping
 			final var indexJoin = findNonNestedJoin( root, pluralTableGroup.getIndexTableGroup() );
 			if ( indexJoin != null ) {
 				final var elementTableGroup = pluralTableGroup.getElementTableGroup();
-				if ( !elementTableGroup.getTableGroupJoins().contains( indexJoin ) ) {
+				final var elementJoins = elementTableGroup.getTableGroupJoins();
+				if ( !elementJoins.contains( indexJoin ) ) {
 					pluralTableGroup.removeTableGroupJoin( indexJoin );
-					elementTableGroup.addTableGroupJoin( indexJoin );
+					if ( elementJoins.isEmpty() ) {
+						elementTableGroup.addTableGroupJoin( indexJoin );
+					}
+					else {
+						elementTableGroup.prependTableGroupJoin(
+								elementJoins.get( 0 ).getNavigablePath(),
+								indexJoin
+						);
+					}
 				}
 				indexJoin.setJoinType( SqlAstJoinType.INNER );
 				return true;

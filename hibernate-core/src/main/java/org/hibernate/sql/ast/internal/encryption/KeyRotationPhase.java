@@ -10,8 +10,8 @@ import org.hibernate.encryption.internal.KeyVersions;
 import org.hibernate.sql.SimpleSelect;
 import org.hibernate.tool.schema.spi.SchemaManagementException;
 
-/// One durable switch per physical schema. A writer holds a read lock on
-/// the switch until commit, so advancing it drains all old-key transactions.
+/// One durable switch per physical schema. Writers using the current key hold
+/// a read lock until their transactions end, so the switch waits for them.
 public enum KeyRotationPhase {
 	PREPARED, SWITCHED, UPGRADED, COMPLETE;
 

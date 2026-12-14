@@ -2309,8 +2309,14 @@ The first encrypted write with both keys configured, or `execute-key-rotation` i
 Subsequent writers must agree on both versions.
 Give writers permission to read, lock, and update the phase row.
 
-While both keys are deployed, the first encrypted write in a transaction locks the row holding the current phase until the transaction ends.
+With both keys configured, the first encrypted write in each transaction locks the phase row until the transaction ends.
 Hibernate requests a shared lock. On databases that only offer an exclusive lock this may serialize encrypted writers.
+
+This locking stops as soon as a writer observes `SWITCHED`, `UPGRADED`, or `COMPLETE` and commits.
+Its `SessionFactory` remembers the switch for that schema and uses the next key without querying the phase row again.
+If the writer rolls back, the next writer checks the row again.
+Each new `SessionFactory` configured with both keys must observe the switch for itself.
+
 Reads accept both versions, and equality predicates on a <<mapping-column-encrypted-blind-index,blind index>> match either hash.
 Ordinary writes with just one key need no coordination.
 

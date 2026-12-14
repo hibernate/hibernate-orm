@@ -11,7 +11,7 @@
         </many-to-one>
     </attributes></entity>
     <entity class="ConstrainedOneToOneTests$RefChild"><table name="ref_child_t"/><attributes>
-        <id name="id"/><many-to-one name="parent">
+        <id name="id"/><many-to-one name="parent" not-found="IGNORE">
             <join-column name="id" referenced-column-name="code" insertable="false" updatable="false">
                 <foreign-key constraint-mode="NO_CONSTRAINT"/>
             </join-column>

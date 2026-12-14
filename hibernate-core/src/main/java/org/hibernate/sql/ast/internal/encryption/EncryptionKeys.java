@@ -11,21 +11,21 @@ import java.util.concurrent.ConcurrentHashMap;
 import jakarta.annotation.Nullable;
 
 import org.hibernate.LockMode;
+import org.hibernate.boot.Metadata;
 import org.hibernate.dialect.encryption.spi.EncryptionSupport.KeyMaterial;
 import org.hibernate.encryption.internal.KeyVersions;
 import org.hibernate.encryption.spi.KeyManagementService;
+import org.hibernate.engine.extension.spi.Extension;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 
 /// Shared key material derived once per session factory. Requests for
 /// tenant-specific keys are resolved by the session executing the statement.
-public final class EncryptionKeys {
+public final class EncryptionKeys implements Extension {
 	public record Request(String entityName, String context, KeyMaterial material, boolean secondary) {
 		Request alternate() {
 			return new Request( entityName, context, material, true );
 		}
 	}
-
-	public static final EncryptionKeys NONE = new EncryptionKeys( Map.of(), Set.of(), Set.of(), false );
 
 	private final Map<Request, Object> shared;
 	private final Set<String> tenantEntities;
@@ -47,39 +47,32 @@ public final class EncryptionKeys {
 		tenantRotations = separateSchemas ? new ConcurrentHashMap<>() : null;
 	}
 
-	public static Set<Request> initialize(SessionFactoryImplementor factory, Set<EncryptionTransformer> transformers) {
-		if ( transformers.isEmpty() ) {
-			return Set.of();
-		}
-		final var versions = new KeyVersions( factory.getServiceRegistry().requireService( KeyManagementService.class ) );
-		final var dialect = factory.getJdbcServices().getDialect();
-		final var requests = new HashSet<Request>();
-		for ( var transformer : transformers ) {
-			requests.addAll( transformer.initialize( dialect, factory.getTypeConfiguration(), versions ) );
-		}
-		return requests;
-	}
-
-	public static EncryptionKeys create(SessionFactoryImplementor factory, Set<Request> requests) {
-		if ( requests.isEmpty() ) {
-			return NONE;
-		}
+	public static EncryptionKeys create(
+			Metadata metadata,
+			SessionFactoryImplementor factory,
+			Set<EncryptionTransformer> transformers
+	) {
 		final var kms = factory.getServiceRegistry().requireService( KeyManagementService.class );
+		final var versions = new KeyVersions( kms );
+		final var dialect = factory.getJdbcServices().getDialect();
 		final var options = factory.getSessionFactoryOptions();
 		final boolean allTenantSpecific = options.isMultiTenancyEnabled() || options.getTenantSchemaMapper() != null;
 		final var shared = new HashMap<Request, Object>();
 		final var tenantEntities = new HashSet<String>();
 		final var tenantSuperclasses = new HashSet<String>();
 		DerivedKeys key = null;
-		for ( var request : requests ) {
-			final var entity = factory.getMappingMetamodel().getEntityDescriptor( request.entityName() );
-			if ( entity.getTenantIdMapping() != null ) {
+		for ( var transformer : transformers ) {
+			final var requests = transformer.initialize( dialect, factory.getTypeConfiguration(), versions );
+			final var entity = metadata.getEntityBinding( transformer.entityName() );
+			if ( entity.getTenantIdProperty() != null ) {
 				// Bulk mutations of a subclass also affect inherited encrypted attributes.
-				if ( tenantEntities.add( request.entityName() ) ) {
-					tenantEntities.addAll( entity.getSubclassEntityNames() );
+				if ( tenantEntities.add( entity.getEntityName() ) ) {
+					for ( var subclass : entity.getSubclasses() ) {
+						tenantEntities.add( subclass.getEntityName() );
+					}
 					// Updates are polymorphic, but inserts only target the named entity.
-					for ( var type = entity.getSuperMappingType(); type != null; type = type.getSuperMappingType() ) {
-						if ( type.getTenantIdMapping() != null ) {
+					for ( var type = entity.getSuperclass(); type != null; type = type.getSuperclass() ) {
+						if ( type.getTenantIdProperty() != null ) {
 							tenantSuperclasses.add( type.getEntityName() );
 						}
 					}
@@ -89,7 +82,9 @@ public final class EncryptionKeys {
 				if ( key == null ) {
 					key = new DerivedKeys( kms, null );
 				}
-				shared.put( request, key.material( request ) );
+				for ( var request : requests ) {
+					shared.computeIfAbsent( request, key::material );
+				}
 			}
 		}
 		return new EncryptionKeys(

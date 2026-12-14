@@ -55,6 +55,7 @@ import org.hibernate.engine.creation.internal.StatelessSessionBuilderImpl;
 import org.hibernate.engine.creation.internal.options.StatefulOptions;
 import org.hibernate.engine.creation.internal.options.StatelessOptions;
 import org.hibernate.engine.creation.spi.SessionBuilderImplementor;
+import org.hibernate.engine.extension.internal.AbstractExtensible;
 import org.hibernate.engine.jdbc.batch.spi.BatchBuilder;
 import org.hibernate.engine.jdbc.connections.spi.ConnectionProvider;
 import org.hibernate.engine.jdbc.connections.spi.MultiTenantConnectionProvider;
@@ -122,7 +123,6 @@ import org.hibernate.temporal.spi.ChangesetCoordinator;
 import org.hibernate.service.spi.ServiceRegistryImplementor;
 import org.hibernate.service.spi.SessionFactoryServiceRegistry;
 import org.hibernate.service.spi.SessionFactoryServiceRegistryFactory;
-import org.hibernate.sql.ast.internal.encryption.EncryptionKeys;
 import org.hibernate.sql.spi.ParameterMarkerStrategy;
 import org.hibernate.sql.results.jdbc.spi.JdbcValuesMappingProducerProvider;
 import org.hibernate.stat.spi.StatisticsImplementor;
@@ -187,7 +187,7 @@ import static org.hibernate.resource.jdbc.spi.PhysicalConnectionHandlingMode.DEL
  * @author Chris Cranford
  */
 // Extended by Hibernate Reactive
-public class SessionFactoryImpl implements SessionFactoryImplementor {
+public class SessionFactoryImpl extends AbstractExtensible implements SessionFactoryImplementor {
 
 	private final String name;
 	private final String jndiName;
@@ -218,7 +218,6 @@ public class SessionFactoryImpl implements SessionFactoryImplementor {
 	private final transient Map<String, FilterDefinition> filters;
 	private final transient Collection<FilterDefinition> autoEnabledFilters = new ArrayList<>();
 	private final transient JavaType<Object> tenantIdentifierJavaType;
-	private final transient EncryptionKeys encryptionKeys;
 
 	private final transient EventListenerGroups eventListenerGroups;
 	private final transient PersistenceUnitLifecycleCallbacks persistenceUnitLifecycleCallbacks;
@@ -314,11 +313,11 @@ public class SessionFactoryImpl implements SessionFactoryImplementor {
 		observerChain.addObserver( integratorObserver );
 		try {
 			integrate( bootMetamodel, integratorContext, integratorObserver );
+			freezeExtensions();
 
 			bootMetamodel.orderColumns( false );
 			bootMetamodel.validate();
 
-			final var keyRequests = EncryptionKeys.initialize( this, bootstrapContext.getEncryptionTransformers() );
 			primeSecondLevelCacheRegions( bootMetamodel );
 
 			// create the empty runtime metamodels object
@@ -343,7 +342,6 @@ public class SessionFactoryImpl implements SessionFactoryImplementor {
 					graphPlanningOptions
 			) );
 			runtimeMetamodelsImpl.setJpaMetamodel( mappingMetamodelImpl.getJpaMetamodel() );
-			encryptionKeys = EncryptionKeys.create( this, keyRequests );
 
 			// this needs to happen after the mapping metamodel is
 			// completely built, since we need to use the persisters
@@ -1491,11 +1489,6 @@ public class SessionFactoryImpl implements SessionFactoryImplementor {
 	@Override
 	public JavaType<Object> getTenantIdentifierJavaType() {
 		return tenantIdentifierJavaType;
-	}
-
-	@Override
-	public EncryptionKeys getEncryptionKeys() {
-		return encryptionKeys;
 	}
 
 	boolean connectionProviderHandlesConnectionReadOnly() {

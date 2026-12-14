@@ -23,7 +23,7 @@ import org.hibernate.bytecode.enhance.spi.interceptor.SessionAssociationMarkers;
 import org.hibernate.cache.spi.CacheTransactionSynchronization;
 import org.hibernate.collection.spi.PersistentCollection;
 import org.hibernate.dialect.Dialect;
-import org.hibernate.engine.extension.spi.Extension;
+import org.hibernate.engine.extension.spi.Extensible;
 import org.hibernate.engine.jdbc.LobCreationContext;
 import org.hibernate.engine.jdbc.spi.JdbcCoordinator;
 import org.hibernate.engine.jdbc.spi.JdbcServices;
@@ -79,7 +79,7 @@ import java.util.function.Supplier;
  * @author Steve Ebersole
  */
 public interface SharedSessionContractImplementor
-		extends SharedSessionContract, JdbcSessionOwner, Options, LobCreationContext, WrapperOptions {
+		extends SharedSessionContract, JdbcSessionOwner, Options, LobCreationContext, WrapperOptions, Extensible {
 
 	/**
 	 * Obtain the {@linkplain SessionFactoryImplementor factory} which created this session.
@@ -793,26 +793,5 @@ public interface SharedSessionContractImplementor
 	@Override
 	@Nonnull
 	<T> NativeQueryImplementor<T> createNativeQuery(@Nonnull String sql, @Nonnull ResultSetMapping<T> resultSetMapping);
-
-	/**
-	 * Return the extension of the given type attached to this session,
-	 * or {@code null} if there is none.
-	 *
-	 * @see #getOrCreateExtension
-	 */
-	@Incubating(since = "7.4")
-	@Nullable
-	<E extends Extension> E getExtension(Class<E> extension);
-
-	/**
-	 * Return the extension of the given type attached to this session.
-	 * If absent, create it using the given supplier and attach it to the session.
-	 * The extension type need not be registered with the session factory.
-	 *
-	 * @since 8.1
-	 */
-	@Incubating(since = "8.1")
-	@Nonnull
-	<E extends Extension> E getOrCreateExtension(Class<E> extension, Supplier<? extends E> creator);
 
 }

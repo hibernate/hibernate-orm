@@ -16,6 +16,7 @@ import org.hibernate.query.sqm.tree.spi.select.SqmQueryGroup;
 import org.hibernate.query.sqm.tree.spi.select.SqmQueryPart;
 import org.hibernate.query.sqm.tree.spi.select.SqmSelectableNode;
 import org.hibernate.query.sqm.tree.spi.update.SqmUpdateStatement;
+import org.hibernate.sql.ast.internal.encryption.EncryptionKeys;
 
 /// Bulk mutations bypass tenant id generation. A statement binds just one
 /// tenant's keys, so every inserted row must belong to that tenant.
@@ -31,7 +32,8 @@ final class TenantEncryptionValidation {
 		final var factory = execution.getSession().getFactory();
 		final var target = statement.getTarget();
 		final boolean polymorphic = statement instanceof SqmUpdateStatement<?>;
-		if ( !factory.getEncryptionKeys().requiresTenantValidation( target.getEntityName(), polymorphic ) ) {
+		final var keys = factory.getExtension( EncryptionKeys.class );
+		if ( keys == null || !keys.requiresTenantValidation( target.getEntityName(), polymorphic ) ) {
 			return;
 		}
 		final var entity = factory.getMappingMetamodel().getEntityDescriptor( target.getEntityName() );

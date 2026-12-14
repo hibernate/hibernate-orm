@@ -14,6 +14,7 @@ import org.hibernate.boot.spi.ClassLoaderAccess;
 import org.hibernate.boot.spi.MetadataBuildingOptions;
 import org.hibernate.cfg.AvailableSettings;
 import org.hibernate.engine.config.spi.ConfigurationService;
+import org.hibernate.engine.extension.internal.AbstractExtensible;
 import org.hibernate.jpa.internal.MutableJpaComplianceImpl;
 import org.hibernate.jpa.spi.MutableJpaCompliance;
 import org.hibernate.metamodel.internal.ManagedTypeRepresentationResolverStandard;
@@ -23,7 +24,6 @@ import org.hibernate.query.sqm.function.SqmFunctionDescriptor;
 import org.hibernate.query.sqm.function.SqmFunctionRegistry;
 import org.hibernate.resource.beans.spi.BeanInstanceProducer;
 import org.hibernate.resource.beans.spi.ManagedBeanRegistry;
-import org.hibernate.sql.ast.internal.encryption.EncryptionTransformer;
 import org.hibernate.type.BasicType;
 import org.hibernate.type.descriptor.java.JavaType;
 import org.hibernate.type.descriptor.jdbc.JdbcType;
@@ -35,9 +35,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.Map;
-import java.util.Set;
 
 import static org.hibernate.boot.internal.BootstrapContextImpl.createModelBuildingContext;
 
@@ -48,13 +46,12 @@ import static org.hibernate.boot.internal.BootstrapContextImpl.createModelBuildi
  *
  * @author Steve Ebersole
  */
-public class BootstrapContextTesting implements BootstrapContext {
+public class BootstrapContextTesting extends AbstractExtensible implements BootstrapContext {
 
 	private final StandardServiceRegistry serviceRegistry;
 	private final MetadataBuildingOptions metadataBuildingOptions;
 
 	private final TypeConfiguration typeConfiguration;
-	private final Set<EncryptionTransformer> encryptionTransformers = new HashSet<>();
 	private final SqmFunctionRegistry sqmFunctionRegistry;
 	private final MutableJpaCompliance jpaCompliance;
 
@@ -118,11 +115,6 @@ public class BootstrapContextTesting implements BootstrapContext {
 	@Override
 	public MutableJpaCompliance getJpaCompliance() {
 		return jpaCompliance;
-	}
-
-	@Override
-	public Set<EncryptionTransformer> getEncryptionTransformers() {
-		return encryptionTransformers;
 	}
 
 	@Override

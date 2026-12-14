@@ -3,10 +3,8 @@ package org.hibernate.boot.spi;
 
 import java.util.Collection;
 import java.util.Map;
-import java.util.Set;
 
 import org.hibernate.Incubating;
-import org.hibernate.Internal;
 import org.hibernate.Remove;
 import org.hibernate.boot.CacheRegionDefinition;
 import org.hibernate.boot.Metadata;
@@ -17,6 +15,7 @@ import org.hibernate.boot.registry.StandardServiceRegistry;
 import org.hibernate.boot.registry.classloading.spi.ClassLoaderService;
 import org.hibernate.boot.scan.spi.Scanner;
 import org.hibernate.engine.config.spi.ConfigurationService;
+import org.hibernate.engine.extension.spi.Extensible;
 import org.hibernate.jpa.spi.MutableJpaCompliance;
 import org.hibernate.metamodel.spi.ManagedTypeRepresentationResolver;
 import org.hibernate.models.spi.ModelsContext;
@@ -24,7 +23,6 @@ import org.hibernate.query.sqm.function.SqmFunctionDescriptor;
 import org.hibernate.query.sqm.function.SqmFunctionRegistry;
 import org.hibernate.resource.beans.spi.BeanInstanceProducer;
 import org.hibernate.resource.beans.spi.ManagedBeanRegistry;
-import org.hibernate.sql.ast.internal.encryption.EncryptionTransformer;
 import org.hibernate.type.BasicType;
 import org.hibernate.type.descriptor.java.JavaType;
 import org.hibernate.type.descriptor.jdbc.JdbcType;
@@ -38,7 +36,7 @@ import org.hibernate.type.spi.TypeConfiguration;
  * @author Steve Ebersole
  */
 @Incubating(since = "6.0")
-public interface BootstrapContext {
+public interface BootstrapContext extends Extensible {
 	/**
 	 * The service registry available to bootstrapping
 	 */
@@ -97,15 +95,6 @@ public interface BootstrapContext {
 	 * Access to the {@link ConfigurationService}.
 	 */
 	ConfigurationService getConfigurationService();
-
-	/**
-	 * Transformers whose SQL depends on the key versions available
-	 * when the session factory is built.
-	 *
-	 * @since 8.1
-	 */
-	@Internal
-	Set<EncryptionTransformer> getEncryptionTransformers();
 
 	/**
 	 * Whether the bootstrap was initiated from JPA bootstrapping.

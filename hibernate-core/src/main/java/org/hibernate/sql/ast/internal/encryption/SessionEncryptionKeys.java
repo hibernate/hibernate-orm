@@ -32,7 +32,9 @@ final class SessionEncryptionKeys implements Extension {
 				throw new HibernateException( "Encrypted writes during a key rotation require a transaction" );
 			}
 			final var factory = session.getFactory();
-			final var rotation = factory.getEncryptionKeys().rotation( session.getTenantIdentifier() );
+			final var keys = factory.getExtension( EncryptionKeys.class );
+			assert keys != null;
+			final var rotation = keys.rotation( session.getTenantIdentifier() );
 			final boolean next = rotation.useNextKey( connection, factory );
 			session.getTransactionCoordinator().getLocalSynchronizations()
 					.registerSynchronization( new Synchronization() {

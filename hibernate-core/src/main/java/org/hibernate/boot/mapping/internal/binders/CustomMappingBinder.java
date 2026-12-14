@@ -1,6 +1,8 @@
 package org.hibernate.boot.mapping.internal.binders;
 
 import java.lang.annotation.Annotation;
+import java.util.Objects;
+import java.util.function.Consumer;
 
 import org.hibernate.AnnotationException;
 import org.hibernate.annotations.AttributeBinderType;
@@ -10,6 +12,8 @@ import org.hibernate.annotations.TypeBinderType;
 import org.hibernate.binder.AttributeBindingContext;
 import org.hibernate.binder.EmbeddableBindingContext;
 import org.hibernate.binder.EntityBindingContext;
+import org.hibernate.binder.EntityMappingFinalizationContext;
+import org.hibernate.temporal.TemporalTableStrategy;
 import org.hibernate.binder.TypeBinder;
 import org.hibernate.binder.internal.EncryptedBinder;
 import org.hibernate.boot.mapping.internal.model.EmbeddableContribution;
@@ -58,6 +62,7 @@ public class CustomMappingBinder {
 	static void callTypeBinders(
 			org.hibernate.boot.mapping.internal.categorize.EntityTypeMetadataImpl entityType,
 			PersistentClass persistentClass,
+			BindingState bindingState,
 			BindingContext bindingContext) {
 		for ( var metaAnnotated : entityType.getClassDetails().getMetaAnnotated(
 				TypeBinderType.class,
@@ -69,7 +74,9 @@ public class CustomMappingBinder {
 					new StandardEntityBindingContext(
 							bindingContext.getCategorizedDomainModel(),
 							entityType,
-							persistentClass
+							persistentClass,
+							metaAnnotated,
+							bindingState
 					)
 			);
 		}
@@ -171,7 +178,7 @@ public class CustomMappingBinder {
 	private static <A extends Annotation> void callTypeBinder(
 			Annotation annotation,
 			Class<A> annotationType,
-			EntityBindingContext context) {
+			StandardEntityBindingContext context) {
 		try {
 			typeBinder( annotationType ).bind( annotationType.cast( annotation ), context );
 		}
@@ -185,6 +192,10 @@ public class CustomMappingBinder {
 					e
 			);
 		}
+		finally {
+			context.active = false;
+		}
+
 	}
 
 	private static <A extends Annotation> void callTypeBinder(
@@ -337,11 +348,60 @@ public class CustomMappingBinder {
 			implements AttributeBindingContext {
 	}
 
-	private record StandardEntityBindingContext(
-			CategorizedDomainModel getDomainModel,
-			EntityTypeMetadata getEntityType,
-			PersistentClass getPersistentClass)
-			implements EntityBindingContext {
+	private static final class StandardEntityBindingContext implements EntityBindingContext {
+		private final CategorizedDomainModel domainModel;
+		private final EntityTypeMetadata entityType;
+		private final PersistentClass entity;
+		private final Annotation annotation;
+		private final BindingState state;
+		private boolean active = true;
+
+		private StandardEntityBindingContext(
+				CategorizedDomainModel domainModel,
+				EntityTypeMetadata entityType,
+				PersistentClass entity,
+				Annotation annotation,
+				BindingState state
+		) {
+			this.domainModel = domainModel;
+			this.entityType = entityType;
+			this.entity = entity;
+			this.annotation = annotation;
+			this.state = state;
+		}
+
+		@Override
+		public CategorizedDomainModel getDomainModel() {
+			return domainModel;
+		}
+
+		@Override
+		public EntityTypeMetadata getEntityType() {
+			return entityType;
+		}
+
+		@Override
+		public PersistentClass getPersistentClass() {
+			return entity;
+		}
+
+		@Override
+		public TemporalTableStrategy getTemporalTableStrategy() {
+			final var strategy = state.getMetadataBuildingContext().getTemporalTableStrategy();
+			if ( strategy == TemporalTableStrategy.AUTO ) {
+				throw new AnnotationException( "Unresolved temporal strategy for entity '" + entity.getEntityName() + "'" );
+			}
+			return strategy;
+		}
+
+		@Override
+		public void afterMappingBound(Consumer<EntityMappingFinalizationContext> action) {
+			Objects.requireNonNull( action, "afterMappingBound action" );
+			if ( !active ) {
+				throw new IllegalStateException( "The originating entity bind callback has returned" );
+			}
+			state.addEntityMappingFinalizer( new EntityMappingFinalization.Registration( entity, annotation, action ) );
+		}
 	}
 
 	private record StandardEmbeddableBindingContext(

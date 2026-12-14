@@ -26,6 +26,7 @@ import org.hibernate.boot.model.naming.Identifier;
 import org.hibernate.boot.model.relational.Database;
 import org.hibernate.boot.mapping.internal.model.BootBindingModel;
 import org.hibernate.boot.mapping.internal.binders.AggregateComponentBinding;
+import org.hibernate.boot.mapping.internal.binders.EntityMappingFinalization;
 import org.hibernate.boot.mapping.internal.binders.AssociationTableBinding;
 import org.hibernate.boot.mapping.internal.binders.AssociationIdentifierBinding;
 import org.hibernate.boot.mapping.internal.binders.AssociationTargetBinding;
@@ -112,6 +113,20 @@ import jakarta.persistence.AttributeConverter;
 /// @since 9.0
 /// @author Steve Ebersole
 public class BindingStateImpl implements BindingState {
+	private final List<EntityMappingFinalization.Registration> entityMappingFinalizers = new java.util.ArrayList<>();
+
+	@Override
+	public void addEntityMappingFinalizer(EntityMappingFinalization.Registration registration) {
+		entityMappingFinalizers.add( registration );
+	}
+
+	@Override
+	public void runEntityMappingFinalizers() {
+		final var registrations = List.copyOf( entityMappingFinalizers );
+		entityMappingFinalizers.clear();
+		EntityMappingFinalization.run( registrations, this );
+	}
+
 	private final Map<BasicValue, BasicValueResolutionDetails> basicValueResolutionDetails = new IdentityHashMap<>();
 	private final Set<Property> encryptedProperties = Collections.newSetFromMap( new IdentityHashMap<>() );
 

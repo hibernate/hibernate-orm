@@ -86,8 +86,6 @@ class BitemporalValidationTest {
 	private static void assertRejected(ServiceRegistryScope scope, Class<?> entityClass, String message) {
 		assertThatThrownBy( () -> MetadataBuildingTestHelper.buildMetadata( scope.getRegistry(), entityClass ) )
 				.isInstanceOf( AnnotationException.class )
-				.rootCause()
-				.isInstanceOf( AnnotationException.class )
 				.hasMessageContaining( entityClass.getName() )
 				.hasMessageContaining( message );
 	}

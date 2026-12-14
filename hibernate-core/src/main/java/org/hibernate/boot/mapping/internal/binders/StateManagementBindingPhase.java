@@ -150,8 +150,12 @@ public class StateManagementBindingPhase {
 	}
 
 	private static void bindRootEntity(ClassDetails classDetails, RootClass rootClass, BindingState bindingState) {
+		final var customStateManagement = rootClass.getStateManagementType();
 		bindTemporal( classDetails, rootClass, bindingState );
 		bindAudited( classDetails, rootClass, bindingState );
+		if ( customStateManagement != null ) {
+			rootClass.setStateManagementType( customStateManagement );
+		}
 	}
 
 	private static void bindPropertyExclusions(MemberDetails memberDetails, Property property, BindingState bindingState) {
@@ -189,7 +193,7 @@ public class StateManagementBindingPhase {
 	}
 
 	private static void bindTemporal(ClassDetails classDetails, RootClass rootClass, BindingState bindingState) {
-		final Temporal temporal = extract( Temporal.class, classDetails, bindingState.getMetadataBuildingContext() );
+		final Temporal temporal = TemporalAnnotationHelper.resolve( classDetails, bindingState.getMetadataBuildingContext() );
 		if ( temporal != null ) {
 			TemporalHelper.bindTemporalColumns(
 					temporal,

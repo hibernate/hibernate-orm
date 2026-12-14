@@ -63,6 +63,7 @@ import org.hibernate.binder.AttributeBindingContext;
 import org.hibernate.binder.EntityBindingContext;
 import org.hibernate.binder.TypeBinder;
 import org.hibernate.boot.Metadata;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.boot.spi.MetadataImplementor;
 import org.hibernate.boot.serial.MetadataSerialization;
 import org.hibernate.boot.internal.MetadataImpl;
@@ -354,10 +355,13 @@ class BootModelSerializationTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21361")
 	void metadataCanBeRestoredFromExplicitSerialForm(DomainModelScope scope) {
 		final MetadataImplementor domainModel = scope.getDomainModel();
 		final int attributeBinderCalls = ArchiveAttributeBinder.callCount.get();
 		final int typeBinderCalls = ArchiveTypeBinder.callCount.get();
+		final int lateBinderCalls = ArchiveTypeBinder.lateCallCount.get();
+		assertThat( lateBinderCalls ).isEqualTo( typeBinderCalls );
 		assertThat( attributeBinderCalls ).isPositive();
 		assertThat( typeBinderCalls ).isPositive();
 		final var serialForm = MetadataSerialization.serialize( domainModel );
@@ -390,6 +394,7 @@ class BootModelSerializationTest {
 		final PersistentClass restoredBook = restored.getEntityBinding( originalBook.getEntityName() );
 		assertThat( ArchiveAttributeBinder.callCount ).hasValue( attributeBinderCalls );
 		assertThat( ArchiveTypeBinder.callCount ).hasValue( typeBinderCalls );
+		assertThat( ArchiveTypeBinder.lateCallCount ).hasValue( lateBinderCalls );
 		assertThat( restoredBook.getBatchSize() ).isEqualTo( 19 );
 		assertThat( restoredBook.getProperty( "title" ).isUpdatable() ).isFalse();
 		final var restoredTitle = (BasicValue) restoredBook.getProperty( "title" ).getValue();
@@ -569,11 +574,16 @@ class BootModelSerializationTest {
 
 	public static class ArchiveTypeBinder implements TypeBinder<ArchiveTypeBinding> {
 		private static final AtomicInteger callCount = new AtomicInteger();
+		private static final AtomicInteger lateCallCount = new AtomicInteger();
 
 		@Override
 		public void bind(ArchiveTypeBinding annotation, EntityBindingContext context) {
 			callCount.incrementAndGet();
 			context.getPersistentClass().setBatchSize( 19 );
+			context.afterMappingBound( completed -> {
+				assertThat( completed.getPersistentClass() ).isSameAs( context.getPersistentClass() );
+				lateCallCount.incrementAndGet();
+			} );
 		}
 	}
 

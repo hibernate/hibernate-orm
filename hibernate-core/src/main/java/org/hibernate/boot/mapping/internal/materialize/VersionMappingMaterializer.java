@@ -8,6 +8,7 @@ import org.hibernate.boot.mapping.internal.context.VersionPropertyHandoff;
 import org.hibernate.boot.mapping.internal.view.VersionBindingView;
 import org.hibernate.mapping.Property;
 import org.hibernate.mapping.RootClass;
+import org.hibernate.internal.util.StringHelper;
 
 /// Materializes the legacy mapping contribution for a `@Version` attribute.
 ///
@@ -31,18 +32,27 @@ public class VersionMappingMaterializer {
 		);
 		typeBinding.setVersion( property );
 		typeBinding.setDeclaredVersion( property );
-		typeBinding.addProperty( property );
+		final var tableName = contribution.valueIntent().tableName();
+		final var table = StringHelper.isEmpty( tableName )
+				? typeBinding.getRootTable()
+				: typeBinding.getTable( tableName );
 
 		new BasicValueMappingMaterializer().materializeVersionBasicValue(
 				contribution.member(),
 				contribution.resolvedType(),
 				contribution.valueIntent(),
 				property,
-				typeBinding.getRootTable(),
+				table,
 				bindingOptions,
 				bindingState,
 				bindingContext
 		);
+		if ( table == typeBinding.getRootTable() ) {
+			typeBinding.addProperty( property );
+		}
+		else {
+			typeBinding.getSecondaryTable( tableName ).addProperty( property );
+		}
 		bindingState.addAttributeCustomMapping(
 				CustomMappingBinder.attributeBinding(
 						contribution.member(),

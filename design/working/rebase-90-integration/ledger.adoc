@@ -2,7 +2,7 @@
 :toc: left
 
 == Metadata
-Date: 2026-12-12
+Date: 2026-12-14
 Status: Rebase replay complete; tip ports and verification in progress
 Branch: codex/rebase-90-independent
 Authorization: Steve requested option (1): finish the independent rebase, maintain a complete inventory of dropped main changes, and port them as separate commits.
@@ -29,7 +29,7 @@ The overlap inventory is a candidate set, not a claim that all its entries are d
 |HHH-20641 |Audit overrides |Applied; verification pending (1bcaa999563)
 |HHH-20853 |Collection audit naming and audit column preservation |Applied; verification pending (b53f85de0cd)
 |HHH-21228 |Audit inverse collection indexes |Applied; verification pending (290d5d3dded)
-|HHH-21358 |Encryption binding, observer registration, blind index constraints |Pending
+|HHH-21358 |Encryption binding, observer registration, blind index constraints |Applied: 1f1dd32ebf2, 7f365f989a4; focused metadata coverage passed except corrected new collision assertion; database/full-suite verification pending
 |HHH-21366 |Row security on history and audit tables |Applied; verification pending (56ee09a37c7)
 |HHH-20293 |Skip discriminator checks without concrete values |Applied; verification pending (513e6046f81)
 |HHH-20844 |Derived entity map key property ordering |Applied; verification pending (53fc12788c1)
@@ -38,10 +38,10 @@ The overlap inventory is a candidate set, not a claim that all its entries are d
 |HHH-21235 |Reject custom SQL on mappedBy collections |Applied; verification pending (32a60851a06)
 |HHH-21290 |Temporal version exclusions |Applied; verification pending (4bf4c172ac9)
 |HHH-21277 |Subclass temporal history tables |Applied; verification pending (22e0f087a9f)
-|HHH-21252 |XML primary-key foreign keys and empty join-column containers |XML synthesis retained at relocated source paths; behavior verification/diagnosis pending
-|HHH-21254 |XML map-key foreign keys |XML synthesis retained at relocated source paths; behavior verification/diagnosis pending
+|HHH-21252 |XML primary-key foreign keys and empty join-column containers |Applied 44596dd7d37; XML metadata/persistence and disabled-constraint regressions passed
+|HHH-21254 |XML map-key foreign keys |Applied 7e1222cf785; six focused map-key cases passed
 |HHH-21323 |Jakarta Persistence dataSource setting |Applied; verification pending (4dc5269e7bc)
-|HHH-21361 |Bitemporal test binder compatibility |Pending; API decision required
+|HHH-21361 |Bitemporal test binder compatibility |Approved specification implemented: bea36bd8a7a; complete bitemporal H2 package and lifecycle/archive checks passed; additional reuse checks and database verification pending
 |HHH-21198 |Quoted time-zone column naming |Already covered: typed naming appends _tz with sourceName.isQuoted()
 |HHH-21416 |Duplicate persistent attributes |Applied; verification pending (8a25f413d43)
 |HHH-20589 |Preserve converted orm.xml tests and supporting fixtures |Applied; verification pending (abd75588e8c, af5107d3c7a, 3dded3e28a3)
@@ -73,3 +73,21 @@ The encryption and bitemporal binder gaps are documented in ../rebase-binding-ex
 * Complete the natural-id/blind-index constraint integration and bitemporal suite as part of their approved binding work.
 * Broaden verification to changed modules and relevant databases after focused gates pass. Retain successful evidence and rerun only when changes/failures require it.
 * Update inventory dispositions and source-to-port commit mapping with actual verification results. Do not replace or push wip/9.0 without a subsequent instruction.
+
+== Approved binding integration progress (2026-12-14)
+Steve approved design/working/rebase-binding-extensions/specification.adoc explicitly ("I approve"). It authorizes implementation and the complete style, module compilation, H2 and five-database verification matrix; implementation acceptance remains outstanding.
+The independent branch now has separate HHH-21358 and HHH-21361 ports, retaining the original deletion policy and legacy-context boundary. Detailed focused run results and follow-up work are in the binding ledger. No force-push or branch replacement is authorized.
+Root formatChecks initially found license headers in ten fixtures carried by the original branch. The repository's spotlessSourceHeadersXmlApply task removed them in f012ac04659; no XML mapping content changed.
+The all-module compile/style invocation at /tmp/rebase90-all-compile-format-2.log passed formatting and compiled the configured main/test modules except SchemaExporterRenderingTest in hibernate-community-dialects (three stale MetadataSources references). That localized 9.0 test-bootstrap repair is in progress. The JDK 25 configuration disables Gradle plugin test execution; this is not a claim that plugin tests ran. Functional-source compilation under a supported test toolchain remains to be checked.
+Restored converter resource lookup compilation was repaired separately in 7ce76795016. All newly discovered compile errors are being accounted for beyond the formerly blocking encryption import.
+
+== Restored and affected regression checkpoint
+/tmp/rebase90-restored-focused.log and /tmp/rebase90-restored-focused-results: 194 tests, 11 failures. Six XML FK-name failures persist (HHH-21252/HHH-21254) and five owning FK one-to-many temporal failures (HHH-21285), including the two extra table-per-class queue regressions selected by the pattern. The failures are being repaired separately; no new runtime state-management SPI is proposed.
+ToOneOnDeleteHbmTest executed (1 passed); JpaSettingsAssemblyTest executed (14 passed, including HHH-21323); TablePerClassHistoryTest executed (2 passed); MixedTypeEmbeddableGeneratorsTest2 executed (1 passed). This batch's mapping.converted pattern does not establish execution of the separately packaged unionsubclass2 and bidirectional collection-event tests; those still need explicit accounting.
+A bounded XML diagnostic (/tmp/rebase90-xml-fk-diagnostic.log and saved results) ran 23 tests with three remaining failures, all secondary tables. Correcting synthesized PrimaryKeyJoinColumn/MapKeyJoinColumn nested FK defaults to Jakarta's PROVIDER_DEFAULT fixed the container-name failures. Jakarta API source confirms those member defaults; current generated constructors had used ForeignKey's standalone CONSTRAINT default. Secondary joins are inverse=true, constrained=true, root auxiliary-PK=false, with the expected local/root columns. Main Join.createForeignKey is unconditional; 9.0 skips inverse joins. The intended correction preserves row ownership while retaining secondary-table FK constraints, not changing XML ownership defaults.
+A temporary diagnostic print is present in XmlPrimaryKeyJoinColumnTest and must be restored from /tmp/rebase90-XmlPrimaryKeyJoinColumnTest-original.java before committing or broader verification. It is not implementation or permanent coverage.
+
+== Repaired independent regression gaps
+HHH-21285: 257c78d8f31 limits collection temporal state to collection/association tables rather than FK one-to-many mappings. The six versioned-element and two table-per-class history cases pass along with affected audit groups (94 total, zero failed/skipped).
+HHH-20589: 800127a63d7 honors XML target markers for to-one sources; 4bef39655ff resolves document field access ahead of inherited defaults while preserving explicit entity access. All restored union-subclass (3) and subclass collection-event (21) tests now pass, along with XML access precedence tests. Exact evidence is in the binding ledger.
+The originally reported XML FK, temporal, encrypted metadata, union-subclass and collection-event failures now have verified repairs. The property-ref fixture generator adaptations still require complete discovery/result accounting. Full H2, all required database profiles, final all-module/style checks and complete converted-test discovery accounting remain outstanding.

@@ -131,7 +131,7 @@
         "32663c9e943f112c30f7b0a0839d4fccdd772aff HHH-21358 Add @Encrypted for database-native column encryption",
         "9c71bdb5df2f8fada1c7c1c2142163d4042308af HHH-20589 Fix HBM mapping resources in the User Guide"
       ],
-      "currentBlob": "05bd4cd957edb82c2b8e7ffbfcbef90ad2480ecb",
+      "currentBlob": "5a2c4666aa88b842deaf599664747d7300f2650b",
       "textualMainAdditionReview": {
         "missingNormalizedLines": 10,
         "sample": [
@@ -157,10 +157,12 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
-      "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
+      "verification": "Focused H2 checks passed; full-suite and five-database gates pending. See binding ledger for exact runs and approved archive-reuse amendment.",
       "disposition": "documentation-build-or-test-resource-adaptation"
     },
     {
@@ -406,7 +408,7 @@
         "039114f3221af3f9058d1f41f85095079bbcbf7c HHH-21326 comments as SQL comments (#14207)",
         "cacfba3509af92496b8ee6e960054f46db5cb3f4 HHH-18422 Disable unsupported SQLite schema comments"
       ],
-      "currentBlob": "c88964df8515a66acee1efd0df74bdf01482adeb",
+      "currentBlob": "af5f713ba0a5ae23a81c06790830fa63651441e6",
       "textualMainAdditionReview": {
         "missingNormalizedLines": 0,
         "sample": []
@@ -533,6 +535,9 @@
       "tipPorts": {
         "HHH-21228": [
           "290d5d3ddedf419b6f2ed8802ee7537ce5575754"
+        ],
+        "HHH-21285": [
+          "257c78d8f3138c5853856374890e84e5665d7dea"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -564,7 +569,11 @@
         "HHH-21285",
         "HHH-21300"
       ],
-      "tipPorts": {},
+      "tipPorts": {
+        "HHH-21285": [
+          "257c78d8f3138c5853856374890e84e5665d7dea"
+        ]
+      },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
       "disposition": "retained-main-file-at-replay"
     },
@@ -663,7 +672,7 @@
           "290d5d3ddedf419b6f2ed8802ee7537ce5575754"
         ]
       },
-      "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
+      "verification": "Focused H2 checks passed; full-suite and five-database gates pending. See binding ledger for exact runs and approved archive-reuse amendment.",
       "disposition": "main-delta-retained-or-adapted",
       "note": "Main additions checked against source revisions; absent lines correspond to explicit pipeline, naming, type/context or callback adaptations. This is source evidence, not a passing test claim."
     },
@@ -697,6 +706,9 @@
         ],
         "HHH-21290": [
           "4bf4c172ac9a7b9d5dff07f34f494aeeae0ab151"
+        ],
+        "HHH-21285": [
+          "257c78d8f3138c5853856374890e84e5665d7dea"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -755,7 +767,7 @@
         "HHH-21358"
       ],
       "tipPorts": {},
-      "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
+      "verification": "Focused H2 checks passed; full-suite and five-database gates pending. See binding ledger for exact runs and approved archive-reuse amendment.",
       "disposition": "main-delta-retained-or-adapted",
       "note": "Main additions checked against source revisions; absent lines correspond to explicit pipeline, naming, type/context or callback adaptations. This is source evidence, not a passing test claim."
     },
@@ -773,10 +785,15 @@
       "sourceKeys": [
         "HHH-21358"
       ],
-      "tipPorts": {},
-      "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
-      "disposition": "pending-binding-design",
-      "note": "Direction accepted by Steve on 2026-12-14. The working specification is awaiting explicit implementation approval; encryption/external bitemporal binding has not been implemented."
+      "tipPorts": {
+        "HHH-21358": [
+          "1f1dd32ebf22266866ced4525bb8ce2606a306d5"
+        ]
+      },
+      "verification": "Focused H2 checks passed; full-suite and five-database gates pending. See binding ledger for exact runs and approved archive-reuse amendment.",
+      "disposition": "ported-at-tip-verification-in-progress",
+      "note": "Direction accepted by Steve on 2026-12-14. The working specification is awaiting explicit implementation approval; encryption/external bitemporal binding has not been implemented.",
+      "portNotes": "Encryption observer ported to SessionFactoryObserverFactory; legacy builder stays deleted."
     },
     {
       "path": "hibernate-core/src/main/java/org/hibernate/boot/jaxb/hbm/transform/HbmXmlTransformer.java",
@@ -893,7 +910,7 @@
           "290d5d3ddedf419b6f2ed8802ee7537ce5575754"
         ]
       },
-      "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
+      "verification": "Focused H2 checks passed; full-suite and five-database gates pending. See binding ledger for exact runs and approved archive-reuse amendment.",
       "disposition": "main-delta-retained-or-adapted",
       "note": "Main additions checked against source revisions; absent lines correspond to explicit pipeline, naming, type/context or callback adaptations. This is source evidence, not a passing test claim."
     },
@@ -911,10 +928,15 @@
       "sourceKeys": [
         "HHH-21358"
       ],
-      "tipPorts": {},
-      "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
-      "disposition": "pending-binding-design",
-      "note": "Direction accepted by Steve on 2026-12-14. The working specification is awaiting explicit implementation approval; encryption/external bitemporal binding has not been implemented."
+      "tipPorts": {
+        "HHH-21358": [
+          "1f1dd32ebf22266866ced4525bb8ce2606a306d5"
+        ]
+      },
+      "verification": "Focused H2 checks passed; full-suite and five-database gates pending. See binding ledger for exact runs and approved archive-reuse amendment.",
+      "disposition": "ported-at-tip-verification-in-progress",
+      "note": "Direction accepted by Steve on 2026-12-14. The working specification is awaiting explicit implementation approval; encryption/external bitemporal binding has not been implemented.",
+      "portNotes": "Built-in encryption is internal CustomMappingBinder work after user attribute binders; legacy helper stays deleted."
     },
     {
       "path": "hibernate-core/src/main/java/org/hibernate/boot/model/internal/CollectionBinder.java",
@@ -1009,6 +1031,9 @@
         ],
         "HHH-21277": [
           "22e0f087a9fb8881cb81fc46dacb03b884ac741d"
+        ],
+        "HHH-21252": [
+          "44596dd7d37be6186ff9460a41001582dfac3b3c"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -1072,10 +1097,15 @@
       "sourceKeys": [
         "HHH-21358"
       ],
-      "tipPorts": {},
-      "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
-      "disposition": "pending-binding-design",
-      "note": "Direction accepted by Steve on 2026-12-14. The working specification is awaiting explicit implementation approval; encryption/external bitemporal binding has not been implemented."
+      "tipPorts": {
+        "HHH-21358": [
+          "1f1dd32ebf22266866ced4525bb8ce2606a306d5"
+        ]
+      },
+      "verification": "Focused H2 checks passed; full-suite and five-database gates pending. See binding ledger for exact runs and approved archive-reuse amendment.",
+      "disposition": "ported-at-tip-verification-in-progress",
+      "note": "Direction accepted by Steve on 2026-12-14. The working specification is awaiting explicit implementation approval; encryption/external bitemporal binding has not been implemented.",
+      "portNotes": "Natural-id constraints ported to NaturalIdMappingMaterializer and shared typed unique finalization; legacy binder stays deleted."
     },
     {
       "path": "hibernate-core/src/main/java/org/hibernate/boot/model/internal/PropertyBinder.java",
@@ -1247,7 +1277,7 @@
         "HHH-21358"
       ],
       "tipPorts": {},
-      "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
+      "verification": "Focused H2 checks passed; full-suite and five-database gates pending. See binding ledger for exact runs and approved archive-reuse amendment.",
       "disposition": "main-delta-retained-or-adapted",
       "note": "Main additions checked against source revisions; absent lines correspond to explicit pipeline, naming, type/context or callback adaptations. This is source evidence, not a passing test claim."
     },
@@ -1269,7 +1299,11 @@
       "sourceKeys": [
         "HHH-21252"
       ],
-      "tipPorts": {},
+      "tipPorts": {
+        "HHH-21252": [
+          "44596dd7d37be6186ff9460a41001582dfac3b3c"
+        ]
+      },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
       "disposition": "main-delta-retained-or-adapted",
       "note": "Main additions checked against source revisions; absent lines correspond to explicit pipeline, naming, type/context or callback adaptations. This is source evidence, not a passing test claim."
@@ -1289,7 +1323,11 @@
       "sourceKeys": [
         "HHH-21252"
       ],
-      "tipPorts": {},
+      "tipPorts": {
+        "HHH-21252": [
+          "44596dd7d37be6186ff9460a41001582dfac3b3c"
+        ]
+      },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
       "disposition": "relocated-xml-synthesis-retained",
       "destination": "hibernate-core/src/main/java/org/hibernate/boot/mapping/internal/xml/XmlAnnotationHelper.java",
@@ -1309,7 +1347,11 @@
       "sourceKeys": [
         "HHH-21254"
       ],
-      "tipPorts": {},
+      "tipPorts": {
+        "HHH-21254": [
+          "7e1222cf78509d8a8c9c0a880004df7dec82f45f"
+        ]
+      },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
       "disposition": "relocated-xml-synthesis-retained",
       "destination": "hibernate-core/src/main/java/org/hibernate/boot/mapping/internal/xml/attr/CommonPluralAttributeProcessing.java",
@@ -1329,7 +1371,11 @@
       "sourceKeys": [
         "HHH-21252"
       ],
-      "tipPorts": {},
+      "tipPorts": {
+        "HHH-21252": [
+          "44596dd7d37be6186ff9460a41001582dfac3b3c"
+        ]
+      },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
       "disposition": "relocated-xml-synthesis-retained",
       "destination": "hibernate-core/src/main/java/org/hibernate/boot/mapping/internal/xml/attr/OneToOneAttributeProcessing.java",
@@ -1353,7 +1399,14 @@
         "HHH-21252",
         "HHH-21254"
       ],
-      "tipPorts": {},
+      "tipPorts": {
+        "HHH-21252": [
+          "44596dd7d37be6186ff9460a41001582dfac3b3c"
+        ],
+        "HHH-21254": [
+          "7e1222cf78509d8a8c9c0a880004df7dec82f45f"
+        ]
+      },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
       "disposition": "relocated-xml-synthesis-retained",
       "destination": "hibernate-core/src/main/java/org/hibernate/boot/mapping/internal/xml/db/JoinColumnProcessing.java",
@@ -1379,7 +1432,7 @@
         "HHH-21358"
       ],
       "tipPorts": {},
-      "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
+      "verification": "Focused H2 checks passed; full-suite and five-database gates pending. See binding ledger for exact runs and approved archive-reuse amendment.",
       "disposition": "main-delta-retained-or-adapted",
       "note": "Main additions checked against source revisions; absent lines correspond to explicit pipeline, naming, type/context or callback adaptations. This is source evidence, not a passing test claim."
     },
@@ -1425,7 +1478,7 @@
         "HHH-21358"
       ],
       "tipPorts": {},
-      "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
+      "verification": "Focused H2 checks passed; full-suite and five-database gates pending. See binding ledger for exact runs and approved archive-reuse amendment.",
       "disposition": "main-delta-retained-or-adapted",
       "note": "Main additions checked against source revisions; absent lines correspond to explicit pipeline, naming, type/context or callback adaptations. This is source evidence, not a passing test claim."
     },
@@ -1561,7 +1614,7 @@
           "b10ff801659a39203aba662af438fd8c9617bf37"
         ]
       },
-      "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
+      "verification": "Focused H2 checks passed; full-suite and five-database gates pending. See binding ledger for exact runs and approved archive-reuse amendment.",
       "disposition": "main-delta-retained-or-adapted",
       "note": "Main additions checked against source revisions; absent lines correspond to explicit pipeline, naming, type/context or callback adaptations. This is source evidence, not a passing test claim."
     },
@@ -1623,7 +1676,7 @@
         "HHH-21415"
       ],
       "tipPorts": {},
-      "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
+      "verification": "Focused H2 checks passed; full-suite and five-database gates pending. See binding ledger for exact runs and approved archive-reuse amendment.",
       "disposition": "main-delta-retained-or-adapted",
       "note": "Main additions checked against source revisions; absent lines correspond to explicit pipeline, naming, type/context or callback adaptations. This is source evidence, not a passing test claim."
     },
@@ -1661,7 +1714,7 @@
           "b10ff801659a39203aba662af438fd8c9617bf37"
         ]
       },
-      "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
+      "verification": "Focused H2 checks passed; full-suite and five-database gates pending. See binding ledger for exact runs and approved archive-reuse amendment.",
       "disposition": "main-delta-retained-or-adapted",
       "note": "Main additions checked against source revisions; absent lines correspond to explicit pipeline, naming, type/context or callback adaptations. This is source evidence, not a passing test claim."
     },
@@ -1686,7 +1739,7 @@
         "HHH-21358"
       ],
       "tipPorts": {},
-      "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
+      "verification": "Focused H2 checks passed; full-suite and five-database gates pending. See binding ledger for exact runs and approved archive-reuse amendment.",
       "disposition": "main-delta-retained-or-adapted",
       "note": "Main additions checked against source revisions; absent lines correspond to explicit pipeline, naming, type/context or callback adaptations. This is source evidence, not a passing test claim."
     },
@@ -1831,7 +1884,7 @@
         "HHH-21358"
       ],
       "tipPorts": {},
-      "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
+      "verification": "Focused H2 checks passed; full-suite and five-database gates pending. See binding ledger for exact runs and approved archive-reuse amendment.",
       "disposition": "main-delta-retained-or-adapted",
       "note": "Main additions checked against source revisions; absent lines correspond to explicit pipeline, naming, type/context or callback adaptations. This is source evidence, not a passing test claim."
     },
@@ -1856,7 +1909,7 @@
         "HHH-21358"
       ],
       "tipPorts": {},
-      "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
+      "verification": "Focused H2 checks passed; full-suite and five-database gates pending. See binding ledger for exact runs and approved archive-reuse amendment.",
       "disposition": "main-delta-retained-or-adapted",
       "note": "Main additions checked against source revisions; absent lines correspond to explicit pipeline, naming, type/context or callback adaptations. This is source evidence, not a passing test claim."
     },
@@ -1908,7 +1961,11 @@
         "HHH-21261",
         "HHH-21285"
       ],
-      "tipPorts": {},
+      "tipPorts": {
+        "HHH-21285": [
+          "257c78d8f3138c5853856374890e84e5665d7dea"
+        ]
+      },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
       "disposition": "main-delta-retained-or-adapted",
       "note": "Main additions checked against source revisions; absent lines correspond to explicit pipeline, naming, type/context or callback adaptations. This is source evidence, not a passing test claim."
@@ -1962,7 +2019,11 @@
         "HHH-21285",
         "HHH-21303"
       ],
-      "tipPorts": {},
+      "tipPorts": {
+        "HHH-21285": [
+          "257c78d8f3138c5853856374890e84e5665d7dea"
+        ]
+      },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
       "disposition": "main-delta-retained-or-adapted",
       "note": "Main additions checked against source revisions; absent lines correspond to explicit pipeline, naming, type/context or callback adaptations. This is source evidence, not a passing test claim."
@@ -2013,7 +2074,7 @@
         "HHH-21358"
       ],
       "tipPorts": {},
-      "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
+      "verification": "Focused H2 checks passed; full-suite and five-database gates pending. See binding ledger for exact runs and approved archive-reuse amendment.",
       "disposition": "main-delta-retained-or-adapted",
       "note": "Main additions checked against source revisions; absent lines correspond to explicit pipeline, naming, type/context or callback adaptations. This is source evidence, not a passing test claim."
     },
@@ -2088,7 +2149,7 @@
         "HHH-21358"
       ],
       "tipPorts": {},
-      "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
+      "verification": "Focused H2 checks passed; full-suite and five-database gates pending. See binding ledger for exact runs and approved archive-reuse amendment.",
       "disposition": "main-delta-retained-or-adapted",
       "note": "Main additions checked against source revisions; absent lines correspond to explicit pipeline, naming, type/context or callback adaptations. This is source evidence, not a passing test claim."
     },
@@ -2415,6 +2476,9 @@
       "tipPorts": {
         "HHH-21228": [
           "290d5d3ddedf419b6f2ed8802ee7537ce5575754"
+        ],
+        "HHH-21285": [
+          "257c78d8f3138c5853856374890e84e5665d7dea"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -2623,7 +2687,7 @@
         "HHH-21363"
       ],
       "tipPorts": {},
-      "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
+      "verification": "Focused H2 checks passed; full-suite and five-database gates pending. See binding ledger for exact runs and approved archive-reuse amendment.",
       "disposition": "main-delta-retained-or-adapted",
       "note": "Main additions checked against source revisions; absent lines correspond to explicit pipeline, naming, type/context or callback adaptations. This is source evidence, not a passing test claim."
     },
@@ -2716,7 +2780,7 @@
         "HHH-21358"
       ],
       "tipPorts": {},
-      "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
+      "verification": "Focused H2 checks passed; full-suite and five-database gates pending. See binding ledger for exact runs and approved archive-reuse amendment.",
       "disposition": "main-delta-retained-or-adapted",
       "note": "Main additions checked against source revisions; absent lines correspond to explicit pipeline, naming, type/context or callback adaptations. This is source evidence, not a passing test claim."
     },
@@ -2800,6 +2864,9 @@
       "tipPorts": {
         "HHH-21277": [
           "22e0f087a9fb8881cb81fc46dacb03b884ac741d"
+        ],
+        "HHH-21285": [
+          "257c78d8f3138c5853856374890e84e5665d7dea"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -2885,7 +2952,7 @@
         "HHH-21358"
       ],
       "tipPorts": {},
-      "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
+      "verification": "Focused H2 checks passed; full-suite and five-database gates pending. See binding ledger for exact runs and approved archive-reuse amendment.",
       "disposition": "main-delta-retained-or-adapted",
       "note": "Main additions checked against source revisions; absent lines correspond to explicit pipeline, naming, type/context or callback adaptations. This is source evidence, not a passing test claim."
     },
@@ -2922,7 +2989,11 @@
         "HHH-21285",
         "HHH-21300"
       ],
-      "tipPorts": {},
+      "tipPorts": {
+        "HHH-21285": [
+          "257c78d8f3138c5853856374890e84e5665d7dea"
+        ]
+      },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
       "disposition": "main-delta-retained-or-adapted",
       "note": "Main additions checked against source revisions; absent lines correspond to explicit pipeline, naming, type/context or callback adaptations. This is source evidence, not a passing test claim."
@@ -2990,6 +3061,9 @@
         ],
         "HHH-21277": [
           "22e0f087a9fb8881cb81fc46dacb03b884ac741d"
+        ],
+        "HHH-21285": [
+          "257c78d8f3138c5853856374890e84e5665d7dea"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -3148,6 +3222,9 @@
         ],
         "HHH-21277": [
           "22e0f087a9fb8881cb81fc46dacb03b884ac741d"
+        ],
+        "HHH-21285": [
+          "257c78d8f3138c5853856374890e84e5665d7dea"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -3312,7 +3389,7 @@
         "HHH-21358"
       ],
       "tipPorts": {},
-      "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
+      "verification": "Focused H2 checks passed; full-suite and five-database gates pending. See binding ledger for exact runs and approved archive-reuse amendment.",
       "disposition": "main-delta-retained-or-adapted",
       "note": "Main additions checked against source revisions; absent lines correspond to explicit pipeline, naming, type/context or callback adaptations. This is source evidence, not a passing test claim."
     },
@@ -3537,7 +3614,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -3563,7 +3642,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -3593,7 +3674,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -3622,7 +3705,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -3677,7 +3762,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -3750,7 +3837,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -3776,7 +3865,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -3806,7 +3897,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -3833,7 +3926,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -3859,7 +3954,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -3885,7 +3982,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -3911,7 +4010,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -3937,7 +4038,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -3963,7 +4066,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -3989,7 +4094,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -4015,7 +4122,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -4041,7 +4150,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -4067,7 +4178,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -4093,7 +4206,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -4119,7 +4234,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -4145,7 +4262,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -4171,7 +4290,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -4197,7 +4318,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -4223,7 +4346,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -4249,7 +4374,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -4275,7 +4402,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -4301,7 +4430,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -4327,7 +4458,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -4353,7 +4486,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -4379,7 +4514,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -4405,7 +4542,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -4431,7 +4570,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -4457,7 +4598,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -4483,7 +4626,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -4509,7 +4654,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -4539,7 +4686,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -4568,7 +4717,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -4594,7 +4745,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -4620,7 +4773,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -4646,7 +4801,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -4676,7 +4833,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -4732,7 +4891,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -4765,7 +4926,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -4798,7 +4961,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -4829,7 +4994,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -4862,7 +5029,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -4889,7 +5058,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -4915,7 +5086,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -4941,7 +5114,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -4967,7 +5142,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -5033,7 +5210,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -5059,7 +5238,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -5089,7 +5270,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -5122,7 +5305,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -5153,7 +5338,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -5180,7 +5367,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -5219,7 +5408,7 @@
       "sourceCommits": [
         "58a58415293142d5a83157ab1755c10cf8f9c685 HHH-20963 Remove deprecated ConfigHelper"
       ],
-      "currentBlob": "f4f809cc060805d8d388d09c0f4af3dcc5eaa5f3",
+      "currentBlob": "3eec4f6bfb8bcf469a648408ca6edbe416747968",
       "textualMainAdditionReview": {
         "missingNormalizedLines": 2,
         "sample": [
@@ -5255,7 +5444,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -5281,7 +5472,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -5307,7 +5500,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -5333,7 +5528,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -5359,7 +5556,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -5385,7 +5584,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -5411,7 +5612,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -5437,7 +5640,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -5463,7 +5668,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -5489,7 +5696,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -5515,7 +5724,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -5541,7 +5752,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -5603,7 +5816,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -5630,7 +5845,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -5656,7 +5873,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -5688,7 +5907,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -5715,7 +5936,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -5745,7 +5968,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -5772,7 +5997,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -5804,7 +6031,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -5831,7 +6060,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -5857,7 +6088,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -5883,7 +6116,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -5909,7 +6144,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -5935,7 +6172,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -5965,7 +6204,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -5996,7 +6237,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -6029,7 +6272,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -6062,7 +6307,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -6089,7 +6336,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -6122,7 +6371,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -6149,7 +6400,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -6175,7 +6428,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -6201,7 +6456,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -6227,7 +6484,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -6280,7 +6539,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -6307,7 +6568,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -6333,7 +6596,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -6366,7 +6631,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -6415,7 +6682,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -6465,7 +6734,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -6491,7 +6762,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -6517,7 +6790,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -6543,7 +6818,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -6569,7 +6846,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -6599,7 +6878,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -6630,7 +6911,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -6663,7 +6946,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -6690,7 +6975,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -6716,7 +7003,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -6742,7 +7031,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -6768,7 +7059,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -6794,7 +7087,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -6820,7 +7115,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -6846,7 +7143,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -6872,7 +7171,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -6898,7 +7199,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -6924,7 +7227,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -6950,7 +7255,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -6976,7 +7283,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -7002,7 +7311,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -7028,7 +7339,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -7054,7 +7367,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -7080,7 +7395,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -7106,7 +7423,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -7132,7 +7451,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -7158,7 +7479,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -7184,7 +7507,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -7210,7 +7535,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -7236,7 +7563,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -7262,7 +7591,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -7288,7 +7619,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -7314,7 +7647,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -7340,7 +7675,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -7366,7 +7703,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -7392,7 +7731,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -7418,7 +7759,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -7444,7 +7787,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -7470,7 +7815,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -7496,7 +7843,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -7522,7 +7871,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -7548,7 +7899,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -7574,7 +7927,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -7600,7 +7955,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -7626,7 +7983,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -7652,7 +8011,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -7679,7 +8040,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -7706,7 +8069,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -7732,7 +8097,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -7758,7 +8125,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -7784,7 +8153,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -7810,7 +8181,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -7836,7 +8209,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -7862,7 +8237,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -7888,7 +8265,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -7914,7 +8293,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -7944,7 +8325,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -7971,7 +8354,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -7997,7 +8382,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -8023,7 +8410,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -8049,7 +8438,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -8075,7 +8466,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -8101,7 +8494,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -8127,7 +8522,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -8153,7 +8550,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -8179,7 +8578,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -8205,7 +8606,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -8231,7 +8634,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -8257,7 +8662,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -8283,7 +8690,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -8309,7 +8718,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -8335,7 +8746,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -8361,7 +8774,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -8387,7 +8802,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -8413,7 +8830,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -8439,7 +8858,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -8465,7 +8886,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -8491,7 +8914,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -8517,7 +8942,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -8543,7 +8970,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -8569,7 +8998,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -8788,7 +9219,7 @@
           "b10ff801659a39203aba662af438fd8c9617bf37"
         ]
       },
-      "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
+      "verification": "Focused H2 checks passed; full-suite and five-database gates pending. See binding ledger for exact runs and approved archive-reuse amendment.",
       "disposition": "main-delta-retained-or-adapted",
       "note": "Main additions checked against source revisions; absent lines correspond to explicit pipeline, naming, type/context or callback adaptations. This is source evidence, not a passing test claim."
     },
@@ -8908,6 +9339,9 @@
         ],
         "HHH-21277": [
           "22e0f087a9fb8881cb81fc46dacb03b884ac741d"
+        ],
+        "HHH-21285": [
+          "257c78d8f3138c5853856374890e84e5665d7dea"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -9057,7 +9491,7 @@
           "b10ff801659a39203aba662af438fd8c9617bf37"
         ]
       },
-      "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
+      "verification": "Focused H2 checks passed; full-suite and five-database gates pending. See binding ledger for exact runs and approved archive-reuse amendment.",
       "disposition": "documentation-build-or-test-resource-adaptation"
     },
     {
@@ -9067,14 +9501,20 @@
         "d43a40146d21bb1df026be316d7eff5406690e83 HHH-21358 Support blind indexes for @Encrypted attributes",
         "32663c9e943f112c30f7b0a0839d4fccdd772aff HHH-21358 Add @Encrypted for database-native column encryption"
       ],
-      "currentBlob": "2d08e17855513546190e2f45f149079b5707fbf0",
+      "currentBlob": "ab2ed1e97070aed093a6b21f414b3ae69ee59076",
       "sourceKeys": [
         "HHH-21358"
       ],
-      "tipPorts": {},
-      "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
-      "disposition": "pending-binding-design",
-      "note": "Direction accepted by Steve on 2026-12-14. The working specification is awaiting explicit implementation approval; encryption/external bitemporal binding has not been implemented."
+      "tipPorts": {
+        "HHH-21358": [
+          "1f1dd32ebf22266866ced4525bb8ce2606a306d5",
+          "7f365f989a422dd9b2a786ddf2da526e4778be2b"
+        ]
+      },
+      "verification": "Focused H2 checks passed; full-suite and five-database gates pending. See binding ledger for exact runs and approved archive-reuse amendment.",
+      "disposition": "ported-at-tip-verification-in-progress",
+      "note": "Direction accepted by Steve on 2026-12-14. The working specification is awaiting explicit implementation approval; encryption/external bitemporal binding has not been implemented.",
+      "portNotes": "Internal encryption uses effective prepared metadata and destination BasicValue customization."
     },
     {
       "path": "hibernate-core/src/main/java/org/hibernate/boot/model/internal/DuplicateAttributeWarnings.java",
@@ -9125,7 +9565,7 @@
         "208a4e7f1582862e8a558b161908bb14a63c51b1 HHH-21254 Add test for <map-key-foreign-key> in override mode",
         "047d4f0f01dfb47659f84d33313d17cd7284c1d0 HHH-21254 Add test for issue"
       ],
-      "currentBlob": "aee7d3974433dcca576d95969e0d61132dcb7ca4",
+      "currentBlob": "4d35ad7c7d338f9c8dcb069b2e123663686fde6c",
       "textualMainAdditionReview": {
         "missingNormalizedLines": 6,
         "sample": [
@@ -9140,7 +9580,11 @@
       "sourceKeys": [
         "HHH-21254"
       ],
-      "tipPorts": {},
+      "tipPorts": {
+        "HHH-21254": [
+          "7e1222cf78509d8a8c9c0a880004df7dec82f45f"
+        ]
+      },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
       "disposition": "test-retained-or-adapted",
       "note": "Original assertions retained; unsupported APIs adapted where identified. Compilation/runtime remain pending."
@@ -9154,7 +9598,7 @@
         "669ff15cd8d27d06d3f1fd219d70f371f156d29d HHH-21252 Default the join columns of a JOINED subclass when @PrimaryKeyJoinColumns has no columns",
         "74928814e034d61b3176fdac2222e6770ef5ea45 HHH-21252 Add test for issue"
       ],
-      "currentBlob": "9f3ab0394bd7ebae5001f7cbacd3ae92178f3cba",
+      "currentBlob": "52d30866b26cf482b0c0bafb3a8488b450fc11cf",
       "textualMainAdditionReview": {
         "missingNormalizedLines": 3,
         "sample": [
@@ -9166,7 +9610,11 @@
       "sourceKeys": [
         "HHH-21252"
       ],
-      "tipPorts": {},
+      "tipPorts": {
+        "HHH-21252": [
+          "44596dd7d37be6186ff9460a41001582dfac3b3c"
+        ]
+      },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
       "disposition": "test-retained-or-adapted",
       "note": "Original assertions retained; unsupported APIs adapted where identified. Compilation/runtime remain pending."
@@ -9191,7 +9639,11 @@
       "sourceKeys": [
         "HHH-21252"
       ],
-      "tipPorts": {},
+      "tipPorts": {
+        "HHH-21252": [
+          "44596dd7d37be6186ff9460a41001582dfac3b3c"
+        ]
+      },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
       "disposition": "test-retained-or-adapted",
       "note": "Original assertions retained; unsupported APIs adapted where identified. Compilation/runtime remain pending."
@@ -9275,7 +9727,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -9453,7 +9907,7 @@
         "HHH-21358"
       ],
       "tipPorts": {},
-      "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
+      "verification": "Focused H2 checks passed; full-suite and five-database gates pending. See binding ledger for exact runs and approved archive-reuse amendment.",
       "disposition": "test-retained-or-adapted",
       "note": "Original assertions retained; unsupported APIs adapted where identified. Compilation/runtime remain pending."
     },
@@ -9465,7 +9919,7 @@
         "d43a40146d21bb1df026be316d7eff5406690e83 HHH-21358 Support blind indexes for @Encrypted attributes",
         "32663c9e943f112c30f7b0a0839d4fccdd772aff HHH-21358 Add @Encrypted for database-native column encryption"
       ],
-      "currentBlob": "c5099f0ef52d70ade7ea2482de860f3d7abe99ba",
+      "currentBlob": "86026daf5af2aa3e9dbfa728c8267f00c7a54c10",
       "textualMainAdditionReview": {
         "missingNormalizedLines": 25,
         "sample": [
@@ -9486,10 +9940,15 @@
       "sourceKeys": [
         "HHH-21358"
       ],
-      "tipPorts": {},
-      "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
-      "disposition": "test-retained-or-adapted",
-      "note": "Original assertions retained; unsupported APIs adapted where identified. Compilation/runtime remain pending."
+      "tipPorts": {
+        "HHH-21358": [
+          "7f365f989a422dd9b2a786ddf2da526e4778be2b"
+        ]
+      },
+      "verification": "Focused H2 checks passed; full-suite and five-database gates pending. See binding ledger for exact runs and approved archive-reuse amendment.",
+      "disposition": "ported-at-tip-verification-in-progress",
+      "note": "Original assertions retained; unsupported APIs adapted where identified. Compilation/runtime remain pending.",
+      "portNotes": "Added physical naming, quoting/collision, mixed natural-id and effective user/custom type regressions."
     },
     {
       "path": "hibernate-core/src/test/java/org/hibernate/orm/test/mapping/readwrite/ColumnValueTransformerTest.java",
@@ -9509,7 +9968,7 @@
         "HHH-21358"
       ],
       "tipPorts": {},
-      "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
+      "verification": "Focused H2 checks passed; full-suite and five-database gates pending. See binding ledger for exact runs and approved archive-reuse amendment.",
       "disposition": "test-retained-or-adapted",
       "note": "Original assertions retained; unsupported APIs adapted where identified. Compilation/runtime remain pending."
     },
@@ -9561,7 +10020,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -9592,7 +10053,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -9623,7 +10086,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -9655,7 +10120,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -9686,7 +10153,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -9717,7 +10186,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -9754,7 +10225,9 @@
           "af5107d3c7a52a9a4b91de3fd2d28a2538c608bf",
           "3dded3e28a35b9f58067da474b7592d38f2136a1",
           "209dece81826babd50ab38532592b1db3fc52336",
-          "e8d0209535a9f6ac02cd33f932b5876b4c5728db"
+          "e8d0209535a9f6ac02cd33f932b5876b4c5728db",
+          "800127a63d710cd47e73b591496f810a2c397fea",
+          "4bef39655ff9eb1ac43c0a53dcf11ba08f5b20c3"
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
@@ -9807,7 +10280,11 @@
       "sourceKeys": [
         "HHH-21285"
       ],
-      "tipPorts": {},
+      "tipPorts": {
+        "HHH-21285": [
+          "257c78d8f3138c5853856374890e84e5665d7dea"
+        ]
+      },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
       "disposition": "test-retained-or-adapted",
       "note": "Original assertions retained; unsupported APIs adapted where identified. Compilation/runtime remain pending."
@@ -9879,14 +10356,19 @@
       "sourceCommits": [
         "665335b5dbc8cee72baaa9a37d8dca9f42f74fcd HHH-21361 Implement bitemporal entities in the test suite using the state management SPI"
       ],
-      "currentBlob": "601f2b4540bf8a74d0666f0e3d778a8ef659a169",
+      "currentBlob": "c500cd7902f55183422f8eac527146a7cc323e58",
       "sourceKeys": [
         "HHH-21361"
       ],
-      "tipPorts": {},
-      "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
-      "disposition": "pending-binding-design",
-      "note": "Direction accepted by Steve on 2026-12-14. The working specification is awaiting explicit implementation approval; encryption/external bitemporal binding has not been implemented."
+      "tipPorts": {
+        "HHH-21361": [
+          "bea36bd8a7a6f9fd1da69e2183d5e8f0df2d7df0"
+        ]
+      },
+      "verification": "Focused H2 checks passed; full-suite and five-database gates pending. See binding ledger for exact runs and approved archive-reuse amendment.",
+      "disposition": "ported-at-tip-verification-in-progress",
+      "note": "Direction accepted by Steve on 2026-12-14. The working specification is awaiting explicit implementation approval; encryption/external bitemporal binding has not been implemented.",
+      "portNotes": "External binder uses resolved strategy and scoped completed-mapping context; standard temporal meta-annotation binding supplies columns."
     },
     {
       "path": "hibernate-core/src/test/java/org/hibernate/temporal/bitemporal/BitemporalValidationTest.java",
@@ -9894,7 +10376,7 @@
       "sourceCommits": [
         "665335b5dbc8cee72baaa9a37d8dca9f42f74fcd HHH-21361 Implement bitemporal entities in the test suite using the state management SPI"
       ],
-      "currentBlob": "ae20e42e20e97af37009f1fcde4b22fd524f0862",
+      "currentBlob": "4ff7eb3213810c4255041730091b902fa926a2ad",
       "textualMainAdditionReview": {
         "missingNormalizedLines": 8,
         "sample": [
@@ -9911,10 +10393,15 @@
       "sourceKeys": [
         "HHH-21361"
       ],
-      "tipPorts": {},
-      "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
-      "disposition": "pending-binding-design",
-      "note": "Direction accepted by Steve on 2026-12-14. The working specification is awaiting explicit implementation approval; encryption/external bitemporal binding has not been implemented."
+      "tipPorts": {
+        "HHH-21361": [
+          "bea36bd8a7a6f9fd1da69e2183d5e8f0df2d7df0"
+        ]
+      },
+      "verification": "Focused H2 checks passed; full-suite and five-database gates pending. See binding ledger for exact runs and approved archive-reuse amendment.",
+      "disposition": "ported-at-tip-verification-in-progress",
+      "note": "Direction accepted by Steve on 2026-12-14. The working specification is awaiting explicit implementation approval; encryption/external bitemporal binding has not been implemented.",
+      "portNotes": "Retained validation diagnostics; checks direct AnnotationException per existing 9.0 dispatch contract."
     },
     {
       "path": "tooling/hibernate-maven-plugin/src/test/java/org/hibernate/orm/tooling/maven/HibernateEnhancerMojoTest.java",
@@ -9936,5 +10423,7 @@
   "additionalContractRiskCount": 33,
   "inventoryStatus": "All overlap and imported-contract candidates classified; behavioral verification incomplete",
   "reviewedHead": "abd75588e8cf7019a6a942759f502b7a4b078b6c",
-  "verificationLimit": "No post-rebase test execution. Core formatChecks passed. Main compilation stops at the unported encryption binder import; later javac phases have not established that this is the only remaining error."
+  "verificationLimit": "No post-rebase test execution. Core formatChecks passed. Main compilation stops at the unported encryption binder import; later javac phases have not established that this is the only remaining error.",
+  "portReviewRevision": "9ffe374965d33561cdd7aa0f9509bb00cdc5609c",
+  "verificationStatus": "Focused binding/XML/temporal/audit checks recorded in ledgers; final full-suite and database gates pending."
 }

@@ -1980,6 +1980,25 @@ It checks itself instead: from this version on, such a class verifies, when it i
 On a mismatch the class fails to initialize, with an `ExceptionInInitializerError` caused by a `VersionMismatchException`.
 Client classes enhanced by earlier versions of Hibernate carry no such check and are not detected.
 
+[[enhancement-consistency-check]]
+=== Models enhanced inconsistently are rejected
+
+While building a `SessionFactory`, Hibernate now also checks that the entities of an inheritance hierarchy were enhanced with dirty tracking consistently.
+Bootstrap fails with an `InconsistentEnhancementException`, which lists every problem found, if:
+
+* some entities of an inheritance hierarchy were enhanced with dirty tracking and others were not;
+* an entity enhanced with dirty tracking extends a mapped superclass which declares persistent attributes and was not enhanced.
+
+Such models previously started, and then silently failed to write some changes to the database.
+An application affected was already losing updates.
+
+This arises when only some classes of a model are enhanced, or when modules of an application are enhanced with different options.
+To fix the problem, enhance all classes of the model with the same options.
+
+A model in which no class is enhanced is not affected, nor is one in which no class is enhanced with dirty tracking.
+Embeddables are not checked: an entity enhanced with dirty tracking may hold an embedded value whose class was not.
+Hibernate finds changes to such a value by comparing it with the loaded state.
+
 [[xsd-changes]]
 == Changes in XSD
 

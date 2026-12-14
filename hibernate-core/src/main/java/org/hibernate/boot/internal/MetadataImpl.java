@@ -32,6 +32,7 @@ import org.hibernate.boot.spi.MetadataImplementor;
 import org.hibernate.boot.spi.SessionFactoryBuilderFactory;
 import org.hibernate.boot.spi.SessionFactoryBuilderImplementor;
 import org.hibernate.boot.spi.SessionFactoryBuilderService;
+import org.hibernate.bytecode.enhance.internal.EnhancementCapabilityCheck;
 import org.hibernate.bytecode.enhance.internal.EnhancementVersionCheck;
 import org.hibernate.engine.config.spi.ConfigurationService;
 import org.hibernate.engine.spi.FilterDefinition;
@@ -506,6 +507,7 @@ public class MetadataImpl implements MetadataImplementor, Serializable {
 		}
 
 		EnhancementVersionCheck.verify( collectJavaClasses() );
+		EnhancementCapabilityCheck.verify( getEntityBindings() );
 	}
 
 	/**

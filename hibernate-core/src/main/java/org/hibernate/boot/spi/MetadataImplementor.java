@@ -69,6 +69,9 @@ public interface MetadataImplementor extends Metadata {
 	 * @throws org.hibernate.bytecode.enhance.VersionMismatchException if a
 	 * class of the model was bytecode enhanced by a version of Hibernate
 	 * other than the one in use
+	 * @throws org.hibernate.bytecode.enhance.InconsistentEnhancementException if
+	 * classes of the model which are used together were bytecode enhanced with
+	 * options which do not work together
 	 */
 	void validate() throws MappingException;
 

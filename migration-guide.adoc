@@ -1975,6 +1975,11 @@ A library should ship its classes without enhancement and leave enhancement to t
 
 Classes which are not enhanced, and classes enhanced as they are loaded, are not affected.
 
+A class rewritten by client enhancement is not part of the mapping model and is not checked while the `SessionFactory` is built.
+It checks itself instead: from this version on, such a class verifies, when it is initialized, that it was enhanced by the version of Hibernate in use.
+On a mismatch the class fails to initialize, with an `ExceptionInInitializerError` caused by a `VersionMismatchException`.
+Client classes enhanced by earlier versions of Hibernate carry no such check and are not detected.
+
 [[xsd-changes]]
 == Changes in XSD
 

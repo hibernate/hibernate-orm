@@ -1,6 +1,17 @@
 package org.hibernate.orm.test.mapping.encrypted;
 
 import java.util.Set;
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+import java.lang.annotation.Target;
+import java.lang.annotation.ElementType;
+import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
+import org.hibernate.boot.pipeline.internal.source.MappingSources;
+import org.hibernate.boot.model.naming.PhysicalNamingStrategyStandardImpl;
+import org.hibernate.boot.model.naming.spi.PhysicalNamingContext;
+import org.hibernate.relational.naming.spi.LogicalName;
+import org.hibernate.relational.naming.spi.PhysicalName;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.ElementCollection;
@@ -10,6 +21,9 @@ import jakarta.persistence.Id;
 
 import org.hibernate.MappingException;
 import org.hibernate.annotations.ColumnDefault;
+import org.hibernate.annotations.AttributeBinderType;
+import org.hibernate.binder.AttributeBinder;
+import org.hibernate.binder.AttributeBindingContext;
 import org.hibernate.annotations.Encrypted;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.NaturalId;
@@ -276,6 +290,127 @@ class EncryptedMappingTest {
 		int id;
 		@Encrypted
 		@ColumnDefault("'plaintext'")
+		String secret;
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void mixedNaturalIdUsesPhysicallyNamedBlindIndexAndExplicitConstraint() {
+		try ( var registry = builder().build() ) {
+			var metadata = MetadataBuildingTestHelper.buildMetadataWithPhysicalNaming(
+					registry,
+					new MappingSources().addManagedClass( MixedSecret.class ),
+					new PrefixedColumns()
+			);
+			var table = metadata.getEntityBinding( MixedSecret.class.getName() ).getTable();
+			assertThat( table.getColumns() ).extracting( org.hibernate.mapping.Column::getName )
+					.containsExactlyInAnyOrder( "p_id", "p_tenant", "p_secret", "p_lookup" );
+			var index = table.getColumns().stream().filter( column -> column.getName().equals( "p_lookup" ) )
+					.findFirst().orElseThrow();
+			assertThat( index.isQuoted() ).isTrue();
+			assertThat( table.getUniqueKeys().values() ).singleElement().satisfies( key -> {
+				assertThat( key.getName() ).isEqualTo( "uk_mixed_secret" );
+				assertThat( key.getColumns() ).extracting( org.hibernate.mapping.Column::getName )
+						.containsExactlyInAnyOrder( "p_tenant", "p_lookup" );
+			} );
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void physicalBlindIndexCollisionsAreRejected() {
+		try ( var registry = builder().build() ) {
+			assertThatThrownBy( () -> MetadataBuildingTestHelper.buildMetadataWithPhysicalNaming(
+					registry,
+					new MappingSources().addManagedClass( CollidingSecret.class ),
+					new PrefixedColumns() {
+						@Override
+						public PhysicalName toPhysicalColumnName(LogicalName name, PhysicalNamingContext context) {
+							return context.getPhysicalNameFactory().create(
+									name.getText().equals( "alias" ) ? "p_lookup" : "p_" + name.getText(),
+									name.isQuoted()
+							);
+						}
+					}
+			) ).isInstanceOf( MappingException.class ).hasStackTraceContaining( "already mapped" );
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void composedJdbcTypeIsRejectedBeforeResolution() {
+		try ( var registry = builder().build() ) {
+			assertThatThrownBy( () -> MetadataBuildingTestHelper.buildMetadata( registry, ComposedTypeSecret.class ) )
+					.isInstanceOf( MappingException.class )
+					.hasStackTraceContaining( "cannot be combined with a custom type" );
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void userAttributeBinderRunsBeforeEncryptionValidation() {
+		try ( var registry = builder().build() ) {
+			assertThatThrownBy( () -> MetadataBuildingTestHelper.buildMetadata( registry, CustomizedSecret.class ) )
+					.isInstanceOf( MappingException.class )
+					.hasStackTraceContaining( "cannot be combined with a custom type" );
+		}
+	}
+
+	@Retention(RetentionPolicy.RUNTIME)
+	@Target(ElementType.FIELD)
+	@AttributeBinderType(binder = CustomJdbcBinder.class)
+	@interface CustomJdbcType {}
+
+	public static class CustomJdbcBinder implements AttributeBinder<CustomJdbcType> {
+		@Override
+		public void bind(CustomJdbcType annotation, AttributeBindingContext context) {
+			( (BasicValue) context.getProperty().getValue() ).setExplicitJdbcTypeCode( SqlTypes.VARCHAR );
+		}
+	}
+
+	@Entity(name = "CustomizedSecret")
+	static class CustomizedSecret {
+		@Id int id;
+		@Encrypted
+		@CustomJdbcType
+		String secret;
+	}
+
+	static class PrefixedColumns extends PhysicalNamingStrategyStandardImpl {
+		@Override
+		public PhysicalName toPhysicalColumnName(LogicalName name, PhysicalNamingContext context) {
+			return context.getPhysicalNameFactory().create( "p_" + name.getText(), name.isQuoted() );
+		}
+	}
+
+	@Entity(name = "MixedSecret")
+	@Table(uniqueConstraints = @UniqueConstraint(name = "uk_mixed_secret", columnNames = { "tenant", "secret" }))
+	static class MixedSecret {
+		@Id int id;
+		@NaturalId String tenant;
+		@NaturalId
+		@Encrypted(indexColumn = "`lookup`")
+		String secret;
+	}
+
+	@Entity(name = "CollidingSecret")
+	static class CollidingSecret {
+		@Id int id;
+		String alias;
+		@Encrypted(indexColumn = "lookup")
+		String secret;
+	}
+
+	@Retention(RetentionPolicy.RUNTIME)
+	@Target(ElementType.FIELD)
+	@JdbcTypeCode(SqlTypes.VARCHAR)
+	@interface TextJdbcType {}
+
+	@Entity(name = "ComposedTypeSecret")
+	static class ComposedTypeSecret {
+		@Id int id;
+		@Encrypted
+		@TextJdbcType
 		String secret;
 	}
 

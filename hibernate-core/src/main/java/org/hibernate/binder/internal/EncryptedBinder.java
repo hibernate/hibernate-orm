@@ -79,6 +79,7 @@ public class EncryptedBinder {
 				|| member.locateAnnotationUsage( JdbcTypeCode.class, context.getModelsContext() ) != null
 				|| member.locateAnnotationUsage( JavaType.class, context.getModelsContext() ) != null
 				|| value.getExplicitCustomType() != null
+				|| value.getExplicitJdbcTypeCode() != null
 				|| details != null && ( details.explicitJavaType() != null || details.explicitJdbcType() != null
 						|| details.getConfiguredJdbcTypeCode() != null || details.getExplicitTypeName() != null
 						|| details.getAttributeConverterDescriptor() != null )

@@ -49,10 +49,14 @@ dispatch on this branch. Both call [build.yml](.github/workflows/build.yml). Use
 
 CI runs the Jakarta Persistence 3.2 TCK against PostgreSQL on pull requests. To test a staged TCK, dispatch CI on this branch with its ZIP URL and SHA-256. Download the reports from the workflow run’s artifacts.
 
+[Quarkus compatibility](.github/workflows/quarkus.yml) tests this checkout against Quarkus 3.40.
+Select **Run Quarkus compatibility tests** when dispatching CI, or apply the `quarkus` label
+before the next PR build. It runs one JVM suite and six native suites covering the ORM integrations.
+Set the repository custom property `RUNNER_QUARKUS` to select the runner for preparation and all seven test jobs. It defaults to `ubuntu-latest`.
+
 ### Jenkins jobs
 
 The [main pipeline](Jenkinsfile) runs environments requiring dedicated infrastructure.
-The [Quarkus compatibility pipeline](ci/quarkus.Jenkinsfile) also runs on Jenkins.
 
 ### Publishing workflow
 
@@ -203,8 +207,7 @@ Once the release series (e.g. 7.3) is branched out and goes into maintenance mod
   - For [ci.yml](.github/workflows/ci.yml)
     + remove the branch push triggers (`on.pushbranches`)
     + update branch in the pull request triggers
-* Enable Quarkus testing job (if the update to this version was already merged(test against main Quarkus branch)/released(test the corresponding version branch))
-  - In [quarkus.Jenkinsfile](ci/quarkus.Jenkinsfile) switch `ENABLE_QUARKUS_BUILDS` to true and update `QUARKUS_BRANCH_TO_TEST` as necessary.
+* Set the downstream Quarkus series and its build JDK in the `quarkus` job in [ci.yml](.github/workflows/ci.yml) when Quarkus adopts this ORM series.
 * Enable Hibernate Search dependency update job
   - In [Jenkinsfile](Jenkinsfile) add an execution just before the `parallel(executions)`:
   ```groovy

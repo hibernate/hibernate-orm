@@ -18,6 +18,10 @@ A concrete TABLE_PER_CLASS entity's specialized inherited basic property must us
 This repair covers primary-table BasicValue properties specialized through generic entity inheritance, including intervening generic entity levels and multiple concrete descendants. It does not redesign generic component/association categorization, specialize secondary-table mappings, add live-metadata multiple-factory reuse, or introduce a cross-dialect coercion protocol for polymorphic unions of incompatible JDBC types.
 The existing independent-rebase and binding-extension verification obligations remain in force. This specification does not declare their unrelated failures resolved.
 
+== Database comparison evidence
+The mismatch is not PostgreSQL-specific. The exact retained regression now executes under both audit strategies on every available profile, with no production implementation changes. PostgreSQL rejects VARCHAR assigned to BYTEA. SQL Server rejects implicit NVARCHAR-to-VARBINARY conversion. Oracle rejects the VARCHAR payload assigned to RAW with ORA-01465 (invalid hex number). H2, MySQL and MariaDB pass the current runtime assertions while their DDL still declares VARBINARY and their bind traces show VARCHAR; conversion masks the metadata defect.
+The original broad matrix selected this exact test only on PostgreSQL; the other four database selections omitted it. Their earlier green selected results did not verify this generic regression. Follow-up source revision facc7a675bc, equivalent production/test code through 1d3575eda0a: /tmp/rebase90-generic-diagnostic-db-matrix-summary.json and per-profile saved XML. H2 evidence is in /tmp/rebase90-full-h2-followup-results. Both audit-strategy cases execute on each profile; passing behavior does not establish correct column typing.
+
 == Observable behavior
 === Effective concrete mapping
 For each in-scope specialized property, its BasicValue is attached to the concrete table, its selectable columns belong to that application, and the concrete table's effective column lookup and DDL iteration expose those specialized columns.

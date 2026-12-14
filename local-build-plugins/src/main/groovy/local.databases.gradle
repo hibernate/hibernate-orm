@@ -381,7 +381,7 @@ ext {
             spannerpgsql : [
                     'db.dialect' : 'org.hibernate.dialect.SpannerPostgreSQLDialect',
                     'jdbc.driver': 'com.google.cloud.spanner.jdbc.JdbcDriver',
-                    'jdbc.user'  : 'root',
+                    'jdbc.user'  : '',
                     'jdbc.pass'  : '',
                     'jdbc.url'   : 'jdbc:cloudspanner://' + dbHost + ':9010/projects/orm-test-project/instances/orm-test-instance/databases/orm-test-db_$worker?lenient=true;autoconfigemulator=true;dialect=postgresql;defaultsequencekind=bit_reversed_positive;unknownLength=255;',
                     'jdbc.datasource': 'com.google.cloud.spanner.jdbc.JdbcDriver',

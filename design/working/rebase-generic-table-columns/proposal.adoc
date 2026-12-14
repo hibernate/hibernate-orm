@@ -56,3 +56,7 @@ Exercise the existing AuditTablePerClassFindTest on PostgreSQL, relevant table-p
 
 == Next stage
 Steve explicitly accepted the proposed direction on 2026-12-14. The working specification is prepared and awaits explicit approval before this substantial ownership change is implemented. No production implementation of this proposal has been made.
+
+== Read/write boundary raised during review
+Concrete entity operations select the concrete mapping, but polymorphic SQL must expose compatible JDBC result positions before subtype-specific entity assembly. Current UnionSubclassEntityPersister merges physical columns by name into UNION branches; EntityInitializerImpl selects assemblers by concrete subclass id, while JdbcValuesResultSetImpl extracts values using SqlSelection's JDBC extractor. These are distinct stages.
+The one-concrete-subtype audit regression does not validate differently typed sibling storage. The bounded specification requires consistent concrete operations and compatible polymorphic entity/scalar/predicate behavior. A common representation versus distinct typed projections versus restrictions for incompatible sibling SQL types remains a separate design decision. Independent boot column objects alone do not solve it.

@@ -139,6 +139,10 @@ public final class UniqueKeyMappingMaterializer {
 				}
 				logical = names.findDeclarationName( table, column );
 			}
+			if ( column.getIndexColumn() != null ) {
+				column = column.getIndexColumn();
+				logical = names.findDeclarationName( table, column );
+			}
 			if ( logical == null ) {
 				throw new MappingException( "Missing logical unique-key column dependency: " + table.getName() + "." + column.getName() );
 			}

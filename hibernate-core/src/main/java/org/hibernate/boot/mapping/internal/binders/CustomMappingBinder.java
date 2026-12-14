@@ -5,11 +5,13 @@ import java.lang.annotation.Annotation;
 import org.hibernate.AnnotationException;
 import org.hibernate.annotations.AttributeBinderType;
 import org.hibernate.annotations.Collate;
+import org.hibernate.annotations.Encrypted;
 import org.hibernate.annotations.TypeBinderType;
 import org.hibernate.binder.AttributeBindingContext;
 import org.hibernate.binder.EmbeddableBindingContext;
 import org.hibernate.binder.EntityBindingContext;
 import org.hibernate.binder.TypeBinder;
+import org.hibernate.binder.internal.EncryptedBinder;
 import org.hibernate.boot.mapping.internal.model.EmbeddableContribution;
 import org.hibernate.boot.mapping.spi.AttributeApplication;
 import org.hibernate.boot.mapping.spi.AttributeDeclaration;
@@ -100,7 +102,9 @@ public class CustomMappingBinder {
 			Property property,
 			BindingState bindingState,
 			BindingContext bindingContext) {
+		final var encrypted = member.getDirectAnnotationUsage( Encrypted.class );
 		if ( persistentClass == null ) {
+			bindEncryption( encrypted, member, null, property, bindingState );
 			return;
 		}
 
@@ -114,6 +118,31 @@ public class CustomMappingBinder {
 				continue;
 			}
 			callAttributeBinder( metaAnnotated, metaAnnotated.annotationType(), attributeBindingContext );
+		}
+		bindEncryption( encrypted, member, persistentClass, property, bindingState );
+	}
+
+	private static void bindEncryption(
+			Encrypted annotation,
+			MemberDetails member,
+			PersistentClass entity,
+			Property property,
+			BindingState state) {
+		if ( annotation == null || !state.markEncryptionBound( property ) ) {
+			return;
+		}
+		try {
+			EncryptedBinder.bind( annotation, member, entity, property, state );
+		}
+		catch (AnnotationException exception) {
+			throw exception;
+		}
+		catch (Exception exception) {
+			throw new AnnotationException(
+					"Error processing @Encrypted for attribute '" + property.getName() + "' of entity type '"
+							+ (entity == null ? member.getDeclaringType().getName() : entity.getClassName()) + "'",
+					exception
+			);
 		}
 	}
 

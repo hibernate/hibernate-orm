@@ -9,7 +9,6 @@ import jakarta.persistence.Id;
 import jakarta.persistence.OneToMany;
 
 import org.hibernate.HibernateException;
-import org.hibernate.event.service.spi.EventListenerRegistry;
 import org.hibernate.event.spi.EventType;
 import org.hibernate.event.spi.PersistContext;
 import org.hibernate.event.spi.PersistEvent;
@@ -32,7 +31,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 class FlushDuringCascadeDiagnosticTest {
 	@Test
 	void identifiesAssociationWhenListenerFlushes(SessionFactoryScope scope) {
-		scope.getSessionFactory().getServiceRegistry().getService( EventListenerRegistry.class )
+		scope.getSessionFactory().getEventListenerRegistry()
 				.prependListeners( EventType.PERSIST, new FlushOnChildPersist() );
 		scope.inSession( session -> {
 			final var parent = new Parent();

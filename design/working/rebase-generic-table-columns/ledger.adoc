@@ -1,0 +1,35 @@
+= Generic table-column specialization working ledger
+:toc: left
+
+== Metadata
+Date: 2026-12-14
+Issue: HHH-20641 (integration trigger)
+Status: Working specification prepared; awaiting explicit approval; implementation not started
+Direction acceptance: Explicitly accepted by Steve on 2026-12-14 ("Accept the direction and develop the working specification")
+Specification approval: Not given
+Implementation acceptance: Not requested
+Branch: codex/rebase-90-independent
+
+== Scope and decisions
+Adopt the accepted direction: concrete applications get specialized columns without mutating the declaration or siblings. Preserve typed names and ordinary collision checks. Limit this repair to primary-table basic generic properties under TABLE_PER_CLASS; retain existing behavior of other inheritance forms and unrelated mapping kinds.
+The working specification explicitly separates correct concrete mappings from coercion of incompatible column types in polymorphic UNION queries. UnionSubclassEntityPersister.generateSubquery currently projects physical columns without a cross-type coercion protocol. Adding that protocol is separate work, not an implicit consequence of this repair.
+The approved binding/archive callback contract remains unchanged, including independent archive restores and the separate live-metadata factory-reuse limitation.
+
+== Evidence inspected
+* PostgreSQL matrix at c31bcd6c75b: AuditTablePerClassFindTest fails inserting VARCHAR into current FindUnionSub.payload declared BYTEA, before audit writes.
+* EntityTypeBinder.addGenericPropertySpecialization and copyValueForApplication; SimpleValue copy constructor clones columns but retains the declaration table.
+* DenormalizedTable named lookup, included/local iteration and reordering; ColumnContainer addColumn and physical-name index ownership.
+* UnionSubclassEntityPersister union projection generation and typed null expressions.
+* Existing GenericClassMappingTest (Class<T>), GenericsInheritanceTest (smoke fixture), UnresolvedTypeTest, and AuditTablePerClassFindTest; no new implementation test has been created in the integration checkout.
+* Relevant production source is unchanged at the original tip except the unrelated audit inverse-collection aggregation method on DenormalizedTable. Source comparison was recorded before runtime attribution.
+
+== Bounded original-tip diagnostic
+Original checkout: /Volumes/Development/worktrees/hibernate/hibernate-orm/rebase-90-original-verification, branch codex/rebase-90-original-verification, production HEAD 9587bbe69c29.
+Copied only the committed failing AuditTablePerClassFindTest into the previously absent test path, adding required diagnostic Javadoc/@author. It is uncommitted. Cherry-picking the full source port would modify baseline production behavior and invalidate this comparison. All production sources remain unchanged.
+Command: ./gradlew :hibernate-core:test -Pdb=postgresql -Ptest.threads=1 --tests org.hibernate.temporal.audit.inheritance.AuditTablePerClassFindTest --console=plain
+JDK: installed Temurin 25; wrapper: Gradle 9.9.1; database: existing repository PostgreSQL profile/server. Log: /tmp/rebase90-original-generic-table-postgresql.log. Test source compilation succeeded with one deprecation warning. The completed diagnostic executed two audit-strategy initialization cases, both failing with the identical BYTEA/VARCHAR mismatch. Production diff is empty. Exact source hash, clean production status and failures are in /tmp/rebase90-original-generic-table-postgresql-summary.json; source retained at /tmp/rebase90-original-generic-table-diagnostic.java, results at /tmp/rebase90-original-generic-table-postgresql-results. The temporary diagnostic source was removed afterward and git status is clean.
+
+== Remaining work
+* Original-tip runtime attribution completed; preserve the recorded evidence.
+* Finish review of the working specification and request explicit implementation approval. Do not infer approval from direction acceptance.
+* After approval, implement separate reviewable issue-keyed commits and complete the specified verification. Broader independent-rebase failures remain in their integration ledger.

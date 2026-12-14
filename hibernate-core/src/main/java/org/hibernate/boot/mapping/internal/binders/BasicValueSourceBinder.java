@@ -142,6 +142,7 @@ public class BasicValueSourceBinder {
 		bindFractionalSeconds( source, basicValue );
 		bindGeneratedColumn( source, basicValue, bindingState, bindingContext );
 		bindValueGeneration( source, property, basicValue, bindingContext );
+		bindingState.addBasicValueResolutionDetails( resolutionInput );
 		return resolutionInput;
 	}
 

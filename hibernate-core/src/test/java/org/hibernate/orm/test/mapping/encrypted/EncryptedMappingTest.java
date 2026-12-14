@@ -4,6 +4,17 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+import java.lang.annotation.Target;
+import java.lang.annotation.ElementType;
+import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
+import org.hibernate.boot.pipeline.internal.source.MappingSources;
+import org.hibernate.boot.model.naming.PhysicalNamingStrategyStandardImpl;
+import org.hibernate.boot.model.naming.spi.PhysicalNamingContext;
+import org.hibernate.relational.naming.spi.LogicalName;
+import org.hibernate.relational.naming.spi.PhysicalName;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.ElementCollection;
@@ -14,11 +25,16 @@ import jakarta.persistence.Id;
 import org.hibernate.Length;
 import org.hibernate.MappingException;
 import org.hibernate.annotations.ColumnDefault;
+import org.hibernate.annotations.AttributeBinderType;
+import org.hibernate.binder.AttributeBinder;
+import org.hibernate.binder.AttributeBindingContext;
 import org.hibernate.annotations.Encrypted;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.NaturalId;
-import org.hibernate.boot.MetadataSources;
-import org.hibernate.boot.model.naming.Identifier;
+import org.hibernate.boot.internal.BootstrapContextImpl;
+import org.hibernate.orm.test.boot.MetadataBuildingTestHelper;
+import org.hibernate.testing.orm.junit.SessionFactoryUtil;
+import org.hibernate.boot.model.naming.internal.ColumnNameHelper;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.hibernate.cfg.AvailableSettings;
 import org.hibernate.cfg.DialectSpecificSettings;
@@ -31,6 +47,8 @@ import org.hibernate.dialect.SpannerPostgreSQLDialect;
 import org.hibernate.dialect.SybaseASEDialect;
 import org.hibernate.encryption.spi.KeyManager;
 import org.hibernate.testing.jdbc.ConnectionProviderDelegate;
+import org.hibernate.mapping.PhysicalTable;
+import org.hibernate.type.SqlTypes;
 import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.RequiresDialect;
 import org.hibernate.tool.schema.spi.SchemaManagementException;
@@ -48,8 +66,7 @@ class EncryptedMappingTest {
 			try ( var registry = builder()
 					.applySetting( AvailableSettings.DIALECT, OracleDialect.class.getName() )
 					.applySetting( DialectSpecificSettings.ORACLE_EXTENDED_STRING_SIZE, extended ).build() ) {
-				final var metadata = new MetadataSources( registry )
-						.addAnnotatedClass( SizedSecret.class ).buildMetadata();
+				final var metadata = MetadataBuildingTestHelper.buildMetadata( registry, SizedSecret.class );
 				final var table = metadata.getEntityBinding( SizedSecret.class.getName() ).getTable();
 				assertThat( table.getColumn( Identifier.toIdentifier( "text" ) ).getSqlType() ).isEqualTo( "raw(146)" );
 				assertThat( table.getColumn( Identifier.toIdentifier( "data" ) ).getSqlType() ).isEqualTo( "raw(82)" );
@@ -63,8 +80,7 @@ class EncryptedMappingTest {
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
 	void binaryStorage() {
 		try ( var registry = builder().build() ) {
-			final var metadata = new MetadataSources( registry )
-					.addAnnotatedClass( SizedSecret.class ).buildMetadata();
+			final var metadata = MetadataBuildingTestHelper.buildMetadata( registry, SizedSecret.class );
 			final var table = metadata.getEntityBinding( SizedSecret.class.getName() ).getTable();
 			final var text = table.getColumn( Identifier.toIdentifier( "text" ) );
 			final var data = table.getColumn( Identifier.toIdentifier( "data" ) );
@@ -274,7 +290,7 @@ class EncryptedMappingTest {
 	@Test
 	void unsupportedType() {
 		try ( var registry = builder().build() ) {
-			assertThatThrownBy( () -> new MetadataSources( registry ).addAnnotatedClass( Invalid.class ).buildMetadata() )
+			assertThatThrownBy( () -> MetadataBuildingTestHelper.buildMetadata( registry, Invalid.class ) )
 					.isInstanceOf( MappingException.class ).hasStackTraceContaining( "requires String or byte[]" );
 		}
 	}
@@ -297,7 +313,7 @@ class EncryptedMappingTest {
 	@Test
 	void elementCollection() {
 		try ( var registry = builder().build() ) {
-			assertThatThrownBy( () -> new MetadataSources( registry ).addAnnotatedClass( Owner.class ).buildMetadata() )
+			assertThatThrownBy( () -> MetadataBuildingTestHelper.buildMetadata( registry, Owner.class ) )
 					.isInstanceOf( MappingException.class )
 					.hasStackTraceContaining( "cannot belong to an element collection" );
 		}
@@ -306,8 +322,7 @@ class EncryptedMappingTest {
 	@Test
 	void aggregateEmbeddable() {
 		try ( var registry = builder().build() ) {
-			assertThatThrownBy( () -> new MetadataSources( registry )
-					.addAnnotatedClass( AggregateOwner.class ).buildMetadata() )
+			assertThatThrownBy( () -> MetadataBuildingTestHelper.buildMetadata( registry, AggregateOwner.class ) )
 					.isInstanceOf( MappingException.class )
 					.hasStackTraceContaining( "cannot belong to an aggregate embeddable" );
 		}
@@ -339,25 +354,24 @@ class EncryptedMappingTest {
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
 	void blindIndexStorage() {
 		try ( var registry = builder().build() ) {
-			final var metadata = new MetadataSources( registry )
-					.addAnnotatedClass( EncryptedBlindIndexTest.Account.class ).buildMetadata();
+			final var metadata = MetadataBuildingTestHelper.buildMetadata( registry, EncryptedBlindIndexTest.Account.class );
 			final var table = metadata.getEntityBinding( EncryptedBlindIndexTest.Account.class.getName() ).getTable();
-			final var email = table.getColumn( Identifier.toIdentifier( "email" ) );
-			final var emailIndex = table.getColumn( Identifier.toIdentifier( "email_hmac" ) );
+			final var email = table.getColumn( ColumnNameHelper.physicalName( "email", metadata.getDatabase() ) );
+			final var emailIndex = table.getColumn( ColumnNameHelper.physicalName( "email_hmac", metadata.getDatabase() ) );
 			assertThat( emailIndex.getSqlTypeCode() ).isEqualTo( SqlTypes.VARBINARY );
 			assertThat( emailIndex.getSqlType() ).isEqualTo( "bytea" );
 			// the unique constraint applies to the blind index
 			assertThat( email.isUnique() ).isFalse();
 			assertThat( emailIndex.isUnique() ).isTrue();
-			final var number = table.getColumn( Identifier.toIdentifier( "account_number" ) );
-			final var numberIndex = table.getColumn( Identifier.toIdentifier( "account_number_hmac" ) );
+			final var number = table.getColumn( ColumnNameHelper.physicalName( "account_number", metadata.getDatabase() ) );
+			final var numberIndex = table.getColumn( ColumnNameHelper.physicalName( "account_number_hmac", metadata.getDatabase() ) );
 			assertThat( table.getUniqueKeys().values() )
 					.anySatisfy( key -> assertThat( key.getColumns() ).containsExactly( numberIndex ) )
 					.noneSatisfy( key -> assertThat( key.getColumns() ).contains( number ) );
-			final var tokenIndex = table.getColumn( Identifier.toIdentifier( "token_lookup" ) );
-			assertThat( table.getIndexes().values() )
+			final var tokenIndex = table.getColumn( ColumnNameHelper.physicalName( "token_lookup", metadata.getDatabase() ) );
+			assertThat( ( (PhysicalTable) table ).getIndexes().values() )
 					.anySatisfy( index -> assertThat( index.getSelectables() ).containsExactly( tokenIndex ) );
-			assertThat( table.getColumn( Identifier.toIdentifier( "note_hmac" ) ) ).isNull();
+			assertThat( table.getColumn( ColumnNameHelper.physicalName( "note_hmac", metadata.getDatabase() ) ) ).isNull();
 		}
 	}
 
@@ -366,7 +380,7 @@ class EncryptedMappingTest {
 	void requiresIndexColumn() {
 		for ( var entity : new Class<?>[] { UniqueSecret.class, NaturalIdSecret.class } ) {
 			try ( var registry = builder().build() ) {
-				assertThatThrownBy( () -> new MetadataSources( registry ).addAnnotatedClass( entity ).buildMetadata() )
+				assertThatThrownBy( () -> MetadataBuildingTestHelper.buildMetadata( registry, entity ) )
 						.isInstanceOf( MappingException.class ).hasStackTraceContaining( "must have an index column" );
 			}
 		}
@@ -393,7 +407,7 @@ class EncryptedMappingTest {
 	@Test
 	void rejectsPlaintextDefault() {
 		try ( var registry = builder().build() ) {
-			assertThatThrownBy( () -> new MetadataSources( registry ).addAnnotatedClass( Defaulted.class ).buildMetadata() )
+			assertThatThrownBy( () -> MetadataBuildingTestHelper.buildMetadata( registry, Defaulted.class ) )
 					.isInstanceOf( MappingException.class ).hasStackTraceContaining( "database defaults or generated values" );
 		}
 	}
@@ -404,6 +418,127 @@ class EncryptedMappingTest {
 		int id;
 		@Encrypted
 		@ColumnDefault("'plaintext'")
+		String secret;
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void mixedNaturalIdUsesPhysicallyNamedBlindIndexAndExplicitConstraint() {
+		try ( var registry = builder().build() ) {
+			var metadata = MetadataBuildingTestHelper.buildMetadataWithPhysicalNaming(
+					registry,
+					new MappingSources().addManagedClass( MixedSecret.class ),
+					new PrefixedColumns()
+			);
+			var table = metadata.getEntityBinding( MixedSecret.class.getName() ).getTable();
+			assertThat( table.getColumns() ).extracting( org.hibernate.mapping.Column::getName )
+					.containsExactlyInAnyOrder( "p_id", "p_tenant", "p_secret", "p_lookup" );
+			var index = table.getColumns().stream().filter( column -> column.getName().equals( "p_lookup" ) )
+					.findFirst().orElseThrow();
+			assertThat( index.isQuoted() ).isTrue();
+			assertThat( table.getUniqueKeys().values() ).singleElement().satisfies( key -> {
+				assertThat( key.getName() ).isEqualTo( "uk_mixed_secret" );
+				assertThat( key.getColumns() ).extracting( org.hibernate.mapping.Column::getName )
+						.containsExactlyInAnyOrder( "p_tenant", "p_lookup" );
+			} );
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void physicalBlindIndexCollisionsAreRejected() {
+		try ( var registry = builder().build() ) {
+			assertThatThrownBy( () -> MetadataBuildingTestHelper.buildMetadataWithPhysicalNaming(
+					registry,
+					new MappingSources().addManagedClass( CollidingSecret.class ),
+					new PrefixedColumns() {
+						@Override
+						public PhysicalName toPhysicalColumnName(LogicalName name, PhysicalNamingContext context) {
+							return context.getPhysicalNameFactory().create(
+									name.getText().equals( "alias" ) ? "p_lookup" : "p_" + name.getText(),
+									name.isQuoted()
+							);
+						}
+					}
+			) ).isInstanceOf( MappingException.class ).hasStackTraceContaining( "already mapped" );
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void composedJdbcTypeIsRejectedBeforeResolution() {
+		try ( var registry = builder().build() ) {
+			assertThatThrownBy( () -> MetadataBuildingTestHelper.buildMetadata( registry, ComposedTypeSecret.class ) )
+					.isInstanceOf( MappingException.class )
+					.hasStackTraceContaining( "cannot be combined with a custom type" );
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void userAttributeBinderRunsBeforeEncryptionValidation() {
+		try ( var registry = builder().build() ) {
+			assertThatThrownBy( () -> MetadataBuildingTestHelper.buildMetadata( registry, CustomizedSecret.class ) )
+					.isInstanceOf( MappingException.class )
+					.hasStackTraceContaining( "cannot be combined with a custom type" );
+		}
+	}
+
+	@Retention(RetentionPolicy.RUNTIME)
+	@Target(ElementType.FIELD)
+	@AttributeBinderType(binder = CustomJdbcBinder.class)
+	@interface CustomJdbcType {}
+
+	public static class CustomJdbcBinder implements AttributeBinder<CustomJdbcType> {
+		@Override
+		public void bind(CustomJdbcType annotation, AttributeBindingContext context) {
+			( (BasicValue) context.getProperty().getValue() ).setExplicitJdbcTypeCode( SqlTypes.VARCHAR );
+		}
+	}
+
+	@Entity(name = "CustomizedSecret")
+	static class CustomizedSecret {
+		@Id int id;
+		@Encrypted
+		@CustomJdbcType
+		String secret;
+	}
+
+	static class PrefixedColumns extends PhysicalNamingStrategyStandardImpl {
+		@Override
+		public PhysicalName toPhysicalColumnName(LogicalName name, PhysicalNamingContext context) {
+			return context.getPhysicalNameFactory().create( "p_" + name.getText(), name.isQuoted() );
+		}
+	}
+
+	@Entity(name = "MixedSecret")
+	@Table(uniqueConstraints = @UniqueConstraint(name = "uk_mixed_secret", columnNames = { "tenant", "secret" }))
+	static class MixedSecret {
+		@Id int id;
+		@NaturalId String tenant;
+		@NaturalId
+		@Encrypted(indexColumn = "`lookup`")
+		String secret;
+	}
+
+	@Entity(name = "CollidingSecret")
+	static class CollidingSecret {
+		@Id int id;
+		String alias;
+		@Encrypted(indexColumn = "lookup")
+		String secret;
+	}
+
+	@Retention(RetentionPolicy.RUNTIME)
+	@Target(ElementType.FIELD)
+	@JdbcTypeCode(SqlTypes.VARCHAR)
+	@interface TextJdbcType {}
+
+	@Entity(name = "ComposedTypeSecret")
+	static class ComposedTypeSecret {
+		@Id int id;
+		@Encrypted
+		@TextJdbcType
 		String secret;
 	}
 

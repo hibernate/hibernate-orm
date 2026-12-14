@@ -5,10 +5,19 @@ import java.util.List;
 import org.hibernate.AnnotationException;
 import org.hibernate.Length;
 import org.hibernate.annotations.Encrypted;
-import org.hibernate.binder.AttributeBinder;
+import org.hibernate.annotations.JavaType;
+import org.hibernate.annotations.JdbcType;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.boot.mapping.spi.MappingRole;
+import org.hibernate.boot.mapping.internal.context.BindingState;
+import org.hibernate.boot.model.naming.internal.ConstraintNamingHelper;
+import org.hibernate.boot.model.naming.internal.ImplicitNamingContextImpl;
+import org.hibernate.boot.model.naming.internal.PhysicalNamingStrategyHelper;
+import org.hibernate.boot.model.naming.spi.IndexNamingInput;
+import org.hibernate.boot.model.naming.spi.IndexTermNamingInput;
+import org.hibernate.boot.model.naming.spi.NamedTableNamingInput;
+import org.hibernate.boot.model.naming.spi.NamingNamePair;
 import org.hibernate.boot.internal.EncryptionIntegrator;
-import org.hibernate.boot.model.naming.Identifier;
-import org.hibernate.boot.model.naming.ImplicitIndexNameSource;
 import org.hibernate.boot.spi.MetadataBuildingContext;
 import org.hibernate.encryption.internal.Ciphertext;
 import org.hibernate.encryption.internal.EncryptionMapping;
@@ -16,17 +25,34 @@ import org.hibernate.engine.jdbc.Size;
 import org.hibernate.mapping.BasicValue;
 import org.hibernate.mapping.Column;
 import org.hibernate.mapping.PersistentClass;
+import org.hibernate.mapping.PhysicalTable;
 import org.hibernate.mapping.Property;
 import org.hibernate.mapping.Table;
 import org.hibernate.type.StandardBasicTypes;
+import org.hibernate.models.spi.MemberDetails;
 
 import static org.hibernate.boot.model.process.internal.InferredBasicValueResolver.resolveSqlTypeIndicators;
 import static org.hibernate.type.SqlTypes.VARBINARY;
 
-public class EncryptedBinder implements AttributeBinder<Encrypted> {
-	@Override
-	public void bind(Encrypted annotation, MetadataBuildingContext context, PersistentClass entity, Property property) {
-		if ( entity == null ) {
+/// Binds an attribute annotated [Encrypted].
+///
+/// The binding needs the dialect, the type configuration, the encryption key,
+/// and the naming strategies, none of which is exposed to an
+/// [org.hibernate.binder.AttributeBinder]. So, like the binding of
+/// [org.hibernate.annotations.TenantId], this is an internal mapping operation
+/// which runs along with the custom attribute binders, after the property and
+/// the shape of its value are materialized, and before the value is resolved.
+public class EncryptedBinder {
+	public static void bind(
+			Encrypted annotation,
+			MemberDetails member,
+			PersistentClass entity,
+			Property property,
+			BindingState bindingState) {
+		final var context = bindingState.getMetadataBuildingContext();
+		final var mappingRole = property.getMappingRole();
+		if ( entity == null
+				|| mappingRole != null && mappingRole.getRootKind() == MappingRole.RootKind.COLLECTION ) {
 			// An attribute of an embeddable element of a collection
 			throw invalid( property.getName(), "cannot belong to an element collection" );
 		}
@@ -51,9 +77,17 @@ public class EncryptedBinder implements AttributeBinder<Encrypted> {
 			throw invalid( role, "cannot be combined with database defaults or generated values" );
 		}
 		final var types = context.getBootstrapContext().getTypeConfiguration();
+		final var details = bindingState.getBasicValueResolutionDetails( value );
 		if ( value.getResolution() != null || value.isLob()
-				|| value.getExplicitJdbcTypeAccess() != null && value.getExplicitJdbcTypeAccess().apply( types ) != null
-				|| value.getExplicitJavaTypeAccess() != null && value.getExplicitJavaTypeAccess().apply( types ) != null
+				// An explicit JDBC type or Java type is only applied when the value is resolved
+				|| member.locateAnnotationUsage( JdbcType.class, context.getModelsContext() ) != null
+				|| member.locateAnnotationUsage( JdbcTypeCode.class, context.getModelsContext() ) != null
+				|| member.locateAnnotationUsage( JavaType.class, context.getModelsContext() ) != null
+				|| value.getExplicitCustomType() != null
+				|| value.getExplicitJdbcTypeCode() != null
+				|| details != null && ( details.explicitJavaType() != null || details.explicitJdbcType() != null
+						|| details.getConfiguredJdbcTypeCode() != null || details.getExplicitTypeName() != null
+						|| details.getAttributeConverterDescriptor() != null )
 				|| value.getTypeName() != null
 				|| value.getJpaAttributeConverterDescriptor() != null
 				|| column.getCustomRead() != null || column.getCustomWrite() != null ) {
@@ -62,7 +96,7 @@ public class EncryptedBinder implements AttributeBinder<Encrypted> {
 		if ( entity.getCustomSQLInsert() != null || entity.getCustomSQLUpdate() != null ) {
 			throw invalid( role, "cannot be combined with custom SQL inserts or updates" );
 		}
-		final var javaType = value.impliedJavaType( context.getBootstrapContext().getTypeConfiguration() );
+		final var javaType = value.impliedJavaType( types, context.getClassLoaderService() );
 		if ( javaType != String.class && javaType != byte[].class ) {
 			throw invalid( role, "requires String or byte[]" );
 		}
@@ -86,7 +120,7 @@ public class EncryptedBinder implements AttributeBinder<Encrypted> {
 			final var size = Size.length( column.getLength() );
 			column.setSqlType( types.getDdlTypeRegistry().getTypeName( typeCode, size, storage ) );
 		}
-		final var table = value.getTable();
+		final var table = value.getColumnContainer().requireTable();
 		final var indexColumn = indexed
 				? bindIndexColumn( role, indexColumnName, value, column, table, property, context )
 				: null;
@@ -122,8 +156,17 @@ public class EncryptedBinder implements AttributeBinder<Encrypted> {
 			Property property,
 			MetadataBuildingContext context) {
 		final var collector = context.getMetadataCollector();
-		final var dialect = collector.getDatabase().getDialect();
-		final var indexColumn = new Column( name );
+		final var database = collector.getDatabase();
+		final var logicalName = database.toLogicalName( name );
+		final var indexColumn = new Column(
+				PhysicalNamingStrategyHelper.resolve(
+						logicalName,
+						database.getJdbcEnvironment(),
+						context.getBuildingPlan().getPhysicalNamingStrategy()::toPhysicalColumnName,
+						"column",
+						false
+				)
+		);
 		indexColumn.setSqlTypeCode( VARBINARY );
 		indexColumn.setLength( 32 );
 		indexColumn.setSqlType( context.getBootstrapContext().getTypeConfiguration().getDdlTypeRegistry()
@@ -135,39 +178,43 @@ public class EncryptedBinder implements AttributeBinder<Encrypted> {
 			throw invalid( role, "has an index column '" + name + "' which is already mapped" );
 		}
 		table.addColumn( indexColumn );
-		collector.addColumnNameBinding( table, indexColumn.getQuotedName(), indexColumn );
+		collector.addColumnNameBinding( table, name, indexColumn );
 		column.setIndexColumn( indexColumn );
 		if ( column.isUnique() ) {
 			// The values are unique if their blind indexes are
 			column.setUnique( false );
 			indexColumn.setUnique( true );
 		}
-		else if ( !property.isNaturalIdentifier() ) {
+		else if ( !property.isNaturalIdentifier() && table instanceof PhysicalTable physicalTable ) {
 			// A natural id has a unique key on the blind index instead
-			final String indexName = context.getBuildingOptions().getImplicitNamingStrategy()
-					.determineIndexName( new ImplicitIndexNameSource() {
-						@Override
-						public Identifier getTableName() {
-							return table.getNameIdentifier();
-						}
-
-						@Override
-						public List<Identifier> getColumnNames() {
-							return List.of( indexColumn.getNameIdentifier( context ) );
-						}
-
-						@Override
-						public Identifier getUserProvidedIdentifier() {
-							return null;
-						}
-
-						@Override
-						public MetadataBuildingContext getBuildingContext() {
-							return context;
-						}
-					} )
-					.render( dialect );
-			table.getOrCreateIndex( indexName ).addColumn( indexColumn );
+			final var logicalIndexName = context.getBuildingPlan().getImplicitNamingStrategy()
+					.determineIndexName(
+							new IndexNamingInput(
+									new NamedTableNamingInput(
+											new NamingNamePair(
+													collector.getRelationalModelCorrespondences().tableName( table ),
+													physicalTable.getPhysicalName().objectName()
+											)
+									),
+									List.of(
+											new IndexTermNamingInput.ColumnTerm(
+													new NamingNamePair( logicalName, indexColumn.getPhysicalName() ),
+													name,
+													IndexTermNamingInput.Order.UNSPECIFIED
+											)
+									),
+									false,
+									null,
+									null
+							),
+							ImplicitNamingContextImpl.from( context )
+					);
+			final String indexName = ConstraintNamingHelper.resolveLogical(
+					logicalIndexName,
+					ConstraintNamingHelper.Kind.INDEX,
+					context
+			);
+			physicalTable.getOrCreateIndex( indexName ).addColumn( indexColumn );
 		}
 		return indexColumn;
 	}

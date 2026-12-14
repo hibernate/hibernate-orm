@@ -10446,5 +10446,18 @@
       "retirementCommit": "a14b8cec970",
       "sourceKey": "HHH-20569"
     }
+  ],
+  "originalBranchRegressions": [
+    {
+      "area": "generic basic property JDBC type inheritance",
+      "sourceKey": "HHH-20101",
+      "sourceFix": "c079090d04f15be5bd6d473ab211e3150845927c",
+      "sourceFixPredatesCommonBase": true,
+      "preservedByOriginalCommit": "36723a1bd94",
+      "removedByOriginalCommit": "ff7704cc94e",
+      "independentReplayCommit": "46b45edc272",
+      "disposition": "identified-original-branch-regression; revised compatibility design pending",
+      "evidence": "EntityTypeBinder.copyBasicValueDetails lost parent effective JDBC fallback during resolver migration; original tip reproduces mismatch."
+    }
   ]
 }

@@ -1,93 +1,19 @@
-= Concrete-table generic column specialization
+= Generic specialization working specification - withdrawn
 :toc: left
 
 == Metadata
 Date: 2026-12-14
-Issue: HHH-20641 (triggering audit integration port; no new issue invented)
-Status: Working specification; awaiting explicit implementation approval
-Direction acceptance: Steve explicitly accepted the proposal on 2026-12-14 ("Accept the direction and develop the working specification")
-Specification approval: Not given
-Implementation acceptance: Not requested
-Implementation branch: codex/rebase-90-independent
-Current integration source: 36725771742
-Original 9.0 baseline: 9587bbe69c29f177e3f4647af5f078f9f4a73461
-Fixed main target: 683835d00c5bcc898bd812d598014e7b7ca157c7
+Issues: HHH-20101, HHH-20497, HHH-20641
+Status: Withdrawn before approval following corrected source attribution
+Prior direction acceptance: Concrete-table ownership direction accepted on 2026-12-14
+Specification approval: Never given
+Implementation: Not started
 
-== Purpose and scope
-A concrete TABLE_PER_CLASS entity's specialized inherited basic property must use compatible metadata for DDL and runtime JDBC binding. For Base<T extends Serializable> and Sub extends Base<String>, the concrete payload column must use the String mapping, rather than a Serializable/BYTEA definition paired with VARCHAR binding.
-This repair covers primary-table BasicValue properties specialized through generic entity inheritance, including intervening generic entity levels and multiple concrete descendants. It does not redesign generic component/association categorization, specialize secondary-table mappings, add live-metadata multiple-factory reuse, or introduce a cross-dialect coercion protocol for polymorphic unions of incompatible JDBC types.
-The existing independent-rebase and binding-extension verification obligations remain in force. This specification does not declare their unrelated failures resolved.
+== Why this specification is withdrawn
+The earlier working specification proposed changing concrete-table columns to match a JDBC type inferred independently from the specialized Java type. A direct main-to-9.0 comparison now establishes that main deliberately preserves the parent's JDBC type, even when the Java-facing type is specialized.
+That inherited-JDBC handoff is present in main EntityBinder.addGenericProperties and in the initial phased EntityTypeBinder.copyBasicValueDetails. Original 9.0 commit ff7704cc94e removes it while introducing AttributeBindingPhase.valueResolution, without equivalent inheritance in the new input. The independent replay preserves that loss in 46b45edc272.
+Consequently, the binary schema is compatible with main's intended storage contract. Replacing it with specialized VARCHAR columns would be a different design, not the demonstrated compatibility repair.
+The prior unapproved specification is preserved in Git at e53962fa4d4 and subsequent evidence commits. No production implementation of it occurred.
 
-== Database comparison evidence
-The mismatch is not PostgreSQL-specific. The exact retained regression now executes under both audit strategies on every available profile, with no production implementation changes. PostgreSQL rejects VARCHAR assigned to BYTEA. SQL Server rejects implicit NVARCHAR-to-VARBINARY conversion. Oracle rejects the VARCHAR payload assigned to RAW with ORA-01465 (invalid hex number). H2, MySQL and MariaDB pass the current runtime assertions while their DDL still declares VARBINARY and their bind traces show VARCHAR; conversion masks the metadata defect.
-The original broad matrix selected this exact test only on PostgreSQL; the other four database selections omitted it. Their earlier green selected results did not verify this generic regression. Follow-up source revision facc7a675bc, equivalent production/test code through 1d3575eda0a: /tmp/rebase90-generic-diagnostic-db-matrix-summary.json and per-profile saved XML. H2 evidence is in /tmp/rebase90-full-h2-followup-results. Both audit-strategy cases execute on each profile; passing behavior does not establish correct column typing.
-
-== Observable behavior
-=== Effective concrete mapping
-For each in-scope specialized property, its BasicValue is attached to the concrete table, its selectable columns belong to that application, and the concrete table's effective column lookup and DDL iteration expose those specialized columns.
-The column's Value is the same specialized value whose resolved type is used by the property's runtime mapping. DDL must not obtain the declaration's Serializable type while binding obtains String. Honor effective explicit JDBC/Java types, converters and column definitions under their existing precedence; specialization does not discard explicit mapping choices.
-Copies preserve source column attributes, physical spelling and quoting, length/precision/scale, nullability, insert/update flags and other applicable column details. Do not clone or materialize a new value for each consumer: schema tools, constraints, runtime mapping and audit/history processing must agree on the completed application.
-
-=== Declaration and sibling isolation
-The superclass declaration's columns and value remain unchanged. A specialization must not reassign their Value, overwrite their type, or change their table/container.
-Each concrete descendant has its own specialized column objects. Specializing one sibling cannot choose a type or mutate a column for another. Abstract intermediate generic entities retain their declaration metadata; concrete descendants resolve relative to their actual managed type.
-A concrete generic superclass that retains an unresolved Serializable mapping keeps that declaration's definition on its own table. Its differently specialized descendants still obtain their own definitions. This does not add heterogeneous root-union query support.
-Non-generic included columns retain existing inheritance semantics. SINGLE_TABLE and JOINED mappings retain their current specialization behavior; the new table-local registration path is not applied to them.
-
-=== Names, ownership and collisions
-A specialized column retains the declaration's finalized PhysicalName and quotation state. No implicit or physical naming strategy is invoked again merely to register the clone on a concrete table. Relational correspondences must identify the concrete table/application without assigning ownership of the original declaration to it.
-Ordinary same-table duplicate-column validation remains intact. The exception permitting a specialized column to replace an included declaration in the effective table view applies only to a verified declaration/application relationship within that table's included-table ancestry. It must not permit unrelated local properties to replace one another.
-
-=== Effective lookup and ordering
-Named column lookup on a concrete denormalized table prefers its registered specialization over the corresponding included declaration. Effective column iteration contains one column for that physical name, using the specialization in the inherited column's position. Unrelated local columns retain their existing relative order and are appended as before.
-The same rule composes through multiple denormalized-table levels: a nearer valid specialization replaces the farther included definition exactly once. Numbered getColumn(int) and getColumnSpan retain their existing local-column semantics. A registered specialization is a concrete local column; preserve the relative order of other local columns. These APIs do not become indexes into the inherited effective DDL view. Effective DDL consumers use the de-duplicated iteration and named lookup and must not observe stale declaration columns.
-Column reordering validates the effective column set and identities, accepting no duplicates or stale replaced declaration columns. Reordering, validation and archive restoration must not resurrect an included column that the concrete application specializes.
-
-=== Keys and other consumers
-Natural-id, unique-key and index mappings for the concrete table must resolve applicable columns to its effective specialized definitions. Preserve existing primary/foreign-key behavior for identifiers, which are outside this property's specialization scope. Do not alter key naming or invoke naming strategies again.
-Audit/history column copying must derive compatible definitions from the effective concrete application. The existing AuditTablePerClassFindTest must store/read the payload through both audit strategies on PostgreSQL without a test-only JdbcType annotation or removal of its generic declaration. Existing temporal table-per-class history behavior remains intact.
-
-=== Polymorphic queries and compatibility limits
-Root/subtype queries over siblings with compatible JDBC representations must continue to work. Concrete-entity CRUD and concrete queries must honor each sibling's resolved mapping, including siblings whose individual tables use different JDBC types.
-This repair does not add coercion between incompatible JDBC types across a polymorphic UNION. The current union generator projects physical columns without such coercion. Do not force siblings into a shared serialized type or add dialect casts as part of this repair. Capture any existing heterogeneous-union limitation separately; do not label its root queries as verified or supported merely because individual concrete operations work.
-
-== Internal API and binding integration
-Introduce a narrowly scoped internal registration operation on DenormalizedTable, conceptually registerColumnSpecialization(declarationColumn, specializedColumn). Mark any cross-package public method @Internal; this is not a new supported user mapping API. Internal helper names/storage are implementation choices within this contract.
-Registration requires non-null columns with matching finalized physical names; the declaration must be reachable through the included-table ancestry; and the specialized column/value must belong to the concrete application. A name mismatch, unrelated declaration, or conflicting local owner fails with MappingException identifying table and column. Null arguments fail with NullPointerException. Repeating the identical declaration/application registration is idempotent; registering a distinct conflicting application is rejected.
-Keep the authoritative local column list/index and effective denormalized view consistent. Avoid a second independent ownership system that can disagree with collision validation, renaming or serialization. Any supporting ColumnContainer operation must be internal and must not relax normal addColumn semantics.
-EntityTypeBinder's generic specialization path registers the specialized primary-table BasicValue columns and their concrete correspondences while binding the application. Deferred type resolution still completes through the existing pipeline before metadata is factory-ready. The table view may reference the pending specialized value, but completed metadata must expose its final resolution. Do not add another resolution pass at schema-export or factory construction time.
-User binder callbacks, state-management finalizer order, afterMappingBound lifetime, encryption preparation and queue disposal retain the separately approved contracts.
-
-== Metadata archives and lifecycle
-The completed specialization relationship, effective columns, value ownership and ordering survive metadata serialization and independent restoration. Restored physical names use the restored database comparison policy; a transient lookup cache must rebuild from the authoritative restored objects.
-Verify one factory from original completed metadata and one factory from each of two independent restores of the same archive. Column/value identities remain correct within each restored product, with no cross-product mutation or callback reruns. This uses the already approved independent-restore lifecycle, not repeated construction from one live metadata product.
-
-== Verification and authorization
-Approval authorizes implementation of this contract and the following verification. It does not authorize a push, force-push, branch replacement, external issue updates, or implementation of heterogeneous-union coercion. The original-tip reproduction is complete: both audit-strategy initialization cases fail with the identical BYTEA/VARCHAR mismatch on unchanged production sources at 9587bbe69c29. Exact diagnostic source, revision, toolchain and results are preserved in /tmp/rebase90-original-generic-table-postgresql-summary.json and saved XML results.
-
-[cols="1,3",options="header"]
-|===
-|Gate |Required evidence
-|Baseline attribution |Run the retained AuditTablePerClassFindTest model on original-tip production code with PostgreSQL; distinguish actual reproduction from the prior source comparison. A compile/setup failure is not a reproduction.
-|Metadata and ownership |Use an appropriate existing generic/inheritance fixture, or add a dedicated real-mapping fixture if the inspected tests cannot express this behavior clearly. Cover one concrete leaf, same-type siblings, differently typed siblings' individual mappings, an intermediate generic level, a concrete declaration, table-local value/column ownership, one effective column per name, ordering, repeated registration and invalid registration/collision negatives. Include finalized physical names and quoting without a second naming invocation.
-|Runtime and keys |Exercise concrete insert/load/update and predicates with typed parameters; compatible-sibling polymorphic queries; concrete natural-id/unique/index references; and existing duplicate-column rejection. Preserve explicit type/converter/column-definition precedence with representative existing or extended tests.
-|Archives |Verify original metadata and two independent restores, effective types/owners/order, schema generation and factory construction, with no callback reruns or shared mutations between products.
-|PostgreSQL |AuditTablePerClassFindTest under both audit strategies, generic/inheritance runtime cases, affected temporal table-per-class/history and natural-id coverage. Keep the original generic model and assertions.
-|Other databases |Run the new portable concrete runtime cases and affected audit/history inheritance regressions on MySQL, MariaDB, SQL Server and Oracle through their real profiles. Honor justified feature annotations; record actual execution and skips. Do not use fake dialects.
-|Broader integration |Run root formatChecks and all configured Java main/test compilation. Run focused generic, TABLE_PER_CLASS, naming, archive, natural-id/constraint, audit/history suites before repeating full hibernate-core H2. Retain supported Gradle plugin functional-source compilation evidence when unaffected. Investigate/classify failures rather than weakening checks.
-|===
-
-Tests use the existing Hibernate extensions and real mappings. New issue-related tests carry the triggering Jira reference where applicable. New Java files use Markdown Javadoc and @author Steve Ebersole. Prefer extending an existing suitable fixture; the inspected GenericClassMappingTest covers Class<T>, not table-per-class value specialization, and GenericsInheritanceTest is a smoke fixture with external models. AuditTablePerClassFindTest is retained as the direct runtime regression.
-Record exact source revisions/working-tree deltas, commands, JDK/Gradle and database versions, discovered cases/skips, failures, and baseline comparison. Successful focused results do not establish whole-rebase completion.
-
-== Acceptance criteria
-. Original-tip PostgreSQL attribution is established by an actual completed diagnostic. A diagnostic setup failure leaves this gate incomplete; attribution is never inferred from compilation alone.
-. In-scope concrete DDL column types and runtime JDBC mappings agree, with isolated superclass/sibling ownership and one effective physical column per name.
-. Effective lookup, ordering, collision checks, explicit type choices, constraints and archive restoration satisfy this specification.
-. Required portable concrete operations and compatible polymorphic operations pass; heterogeneous-union coercion remains explicitly outside the contract.
-. The PostgreSQL audit regression and required affected database tests pass with eligible cases executed. Full-suite failures/skips and unrelated integration work retain explicit evidence-backed dispositions.
-. Root style and configured module compilation pass. The working inventory links source issue/ports and verification evidence; maintained contributor documentation records any lasting ownership invariant.
-. Steve explicitly accepts the implementation after verification. Only then remove temporary SDD documents after deciding what lasting documentation belongs in design/ or established user documentation.
-
-== Approval status
-Direction accepted on 2026-12-14. This working specification is not yet approved. No implementation of the generic concrete-column ownership change may begin until Steve explicitly approves it. Routine internal choices within the subsequently approved contract require no further approval; material contract changes require an amendment and explicit approval.
+== Current stage
+proposal.adoc now proposes restoring inherited effective JDBC typing through the new resolution pipeline. That revised direction has not been accepted. Do not implement the prior ownership design or develop the replacement working specification until Steve accepts the revised direction. Specification approval remains required before substantial implementation.

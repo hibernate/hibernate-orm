@@ -1,52 +1,48 @@
-= Concrete-table columns for generic property specializations
+= Preserve inherited JDBC typing in generic specializations
 :toc: left
 
 == Metadata
 Date: 2026-12-14
-Issue: HHH-20641 (triggering audit integration port)
-Status: Direction accepted; working specification prepared; implementation not authorized
-Direction acceptance: Steve explicitly accepted the direction on 2026-12-14 ("Accept the direction and develop the working specification")
-Specification approval: Not requested
+Issues: HHH-20101 (source behavior), HHH-20497 (9.0 pipeline transition), HHH-20641 (triggering audit regression)
+Status: Revised proposal following exact main-to-9.0 source attribution
+Direction acceptance: The earlier concrete-column ownership direction was accepted; this materially different compatibility direction has not been accepted
+Specification approval: Not given; the earlier working specification is withdrawn
+Implementation acceptance: Not requested
 Branch: codex/rebase-90-independent
 
-== Problem and evidence
-The PostgreSQL integration matrix fails AuditTablePerClassFindTest before writing audit rows. FindUnionSub.payload is declared BYTEA, while the runtime specialized String property binds VARCHAR. The test's abstract Base<T extends Serializable> owns the declaration; Sub binds T to String.
-EntityTypeBinder.addGenericPropertySpecialization copies the BasicValue and resolves its runtime type. SimpleValue's copy constructor clones columns but preserves the original table. The specialization is added as a Property without registering a specialized concrete-table column. DenormalizedTable continues to expose the superclass's Serializable column to DDL generation.
-These relevant specialization and column-container behaviors are present at the original 9.0 tip. This source finding is now confirmed by the bounded original-tip PostgreSQL diagnostic: two initialization failures with the identical BYTEA/VARCHAR mismatch under both audit strategies, with unchanged production sources. The independent rebase adds audit inverse-collection aggregation to DenormalizedTable but does not change these column-selection rules.
-Evidence: /tmp/rebase90-followup-matrix-postgresql-results/TEST-org.hibernate.temporal.audit.inheritance.AuditTablePerClassFindTest.xml. Matrix revision: c31bcd6c75b, equivalent to integration snapshot be705d9254f plus the four recorded follow-up fixes. Original tip: 9587bbe69c29. Fixed main: 683835d00c5.
+== Corrected cause
+Main deliberately preserves the superclass JDBC type when specializing a generic Java property. EntityBinder.addGenericProperties, at fixed main 683835d00c5, sets the specialization's explicit JDBC type to the parent's explicit descriptor, falling back to originalBasicValue.resolve().getJdbcType(). Its comment states: "Always override the JDBC type with the parent's one, to correctly bind/extract values to/from the db".
+This behavior was introduced by c079090d04f (HHH-20101), before the recorded common base. The first phased binder commit 36723a1bd94 retains the same fallback in EntityTypeBinder.copyBasicValueDetails.
+Original 9.0 commit ff7704cc94e (HHH-20497, Unify bootstrap entry points and remove legacy builders) removes that block while replacing registerValueMappingResolver(basicValue::resolve) with AttributeBindingPhase.valueResolution. The independent replay preserves this change as 46b45edc272. No equivalent parent-JDBC inheritance is supplied to the replacement resolution input.
+The specialized Java type therefore becomes String and the new pipeline infers VARCHAR. The inherited schema definition remains binary, as expected by main's storage contract. The incompatibility is the lost JDBC-type inheritance, not evidence that main requires table-local VARCHAR columns.
+The initial ownership proposal and working specification were based on an incomplete source comparison. They are withdrawn as the proposed compatibility repair. No ownership implementation was made.
 
-== Database specificity correction
-The exact regression was initially included only in the PostgreSQL database selection and the full H2 suite. Additional unchanged-test diagnostics now show failures on PostgreSQL, SQL Server and Oracle. H2, MySQL and MariaDB accept the VARCHAR value into their incorrectly binary columns and pass the existing assertions. The defect is in the mapping metadata; database conversion behavior determines whether this model fails immediately. The specification and ledger contain the comparison evidence.
+== Established evidence
+The original production tip reproduces the BYTEA/VARCHAR mismatch under both audit strategies on PostgreSQL. The retained test also fails on SQL Server (implicit NVARCHAR-to-VARBINARY conversion rejected) and Oracle (ORA-01465 assigning VARCHAR to RAW). H2, MySQL and MariaDB accept the string into their binary columns and pass the runtime assertions, masking the inconsistency.
+Exact source attribution: git show c079090d04f and git show ff7704cc94e for the EntityBinder/EntityTypeBinder paths. Original phased source: 36723a1bd94:hibernate-core/src/main/java/org/hibernate/boot/mapping/internal/binders/EntityTypeBinder.java, copyBasicValueDetails. Original-tip runtime diagnostic and cross-database commands/results remain in the ledger.
+Main's JDBC inheritance is established by source comparison; main baseline runtime execution has not yet been claimed.
 
 == Goals and constraints
-Make the effective columns of a concrete table agree with that concrete entity's specialized mapping, so schema generation, JDBC binding, history/audit copying, constraints, naming, and metadata archives use compatible definitions.
-Preserve declaration ownership and unrelated column collision checks. A specialization must not mutate the superclass column or a sibling's type. Preserve physical names and quoting; do not apply a naming strategy again to an already physical name. Keep existing single-table and joined inheritance behavior unless evidence requires a separately approved extension.
-This is separate from the approved binder callback/archive-disposal contract. It does not add live-metadata multiple-factory support.
+Restore main's storage contract: specialize the Java-facing type while preserving the inherited effective JDBC representation. Keep schema and bind/extract behavior compatible without changing inherited physical column ownership or storage types.
+Express that inheritance through the 9.0 prepared-value resolution pipeline. Do not restore removed legacy builder or BasicValue.resolve dependencies merely by copying the old callback. Preserve explicit mapping precedence, converters, mutability and custom binder behavior; inspect the other details removed in the same transition rather than assuming their replacements are equivalent.
+Retain the approved callback/archive disposal contract and the full independent-rebase verification obligations. Do not introduce concrete-table schema changes or heterogeneous-union coercion as an incidental repair.
 
 == Alternatives
-=== Explicit concrete-table specialization (recommended)
-Register table-local columns for specialized inherited values and make the denormalized table expose each local specialization in place of its included declaration column. Keep this operation narrowly associated with a verified generic declaration/application relationship. Do not make ordinary duplicate addColumn calls silently replace existing ownership.
-The working specification would define effective column ordering, lookup, cloning, physical-name identity, key/constraint references, archive restoration, and divergent sibling specializations before implementation.
+=== Carry the inherited JDBC contract into specialization resolution (recommended)
+Resolve the declaration through the existing pipeline, then supply its effective JDBC descriptor to the specialized value's resolution input while retaining the resolved concrete Java type. Define dependency/order handling, explicit-type precedence, archive restoration and failure behavior in a revised working specification after direction acceptance.
+This directly restores the behavior removed by ff7704cc94e and preserves main's schema/storage compatibility. The exact implementation mechanism depends on the existing prepared-value input and resolution ordering; it must not rely on an unchecked resolution being available early.
 
-=== Resolve an effective type only while rendering DDL
-Select the concrete Property's type at schema-export time. This is narrower code but leaves the metadata column attached to a different value. Other consumers, including audit/history copying and archives, can continue seeing the inconsistent definition. It is not recommended as the sole repair.
+=== Retain independent JDBC inference and redesign concrete table storage
+Provide concrete-table columns with independently inferred JDBC types, as the previous proposal suggested. This changes main's storage contract and may require broader schema, ownership, query and migration decisions. It is not the compatibility port demonstrated by the source history and is not recommended for this rebase repair.
 
-=== Defer the generic mapping gap
-Keep the failure explicitly assigned to the larger rebase inventory and finish only the approved binding slice when its gates permit. This avoids expanding the current design, but the complete independent rebase remains unfinished and this main regression has not been ported successfully.
+== Tradeoffs and open questions
+The compatibility direction should avoid new column-container ownership APIs. It does require an explicit handoff from declaration resolution to specialization resolution, including robust phase ordering and any needed archive state.
+Inspect whether explicit Java type and mutability propagation removed alongside JDBC inheritance are already covered by BasicValueSource and the new resolution details. Preserve effective user customizations, not just annotations rediscovered from the same member.
+A revised working specification must distinguish a resolved Java type from its inherited JDBC representation, and must assert the correct JDBC descriptor and schema type even on databases whose conversions make the existing runtime test pass.
 
-== Tradeoffs and compatibility
-The recommended direction changes internal ownership and effective-column enumeration, which are shared by schema tools, relational correspondences, and archives. It needs more than a PostgreSQL cast or test-only type override. Preserving the original generic test is essential: replacing Serializable or adding an explicit JdbcType would hide the missing generic specialization behavior.
-A table-local replacement must not relax same-table duplicate mapping diagnostics, alter the abstract declaration's type, or choose one sibling's type for all siblings. Multiple generic inheritance levels and concrete intermediate entities need explicit decisions. Polymorphic unions of differently specialized columns need investigation before promising compatibility.
+== Proposed verification
+Compare main's effective Java/JDBC mapping and runtime result for the retained model with original 9.0 and the repaired pipeline. Extend an appropriate existing generic mapping fixture for inherited inferred/explicit JDBC descriptors, concrete Java specialization, ordering, custom types/converters where applicable, sibling consistency and archives.
+Run the retained audit regression on all five real database profiles, plus H2 metadata assertions that do not rely on implicit conversion. Exercise generic inheritance, compatible polymorphic queries, affected natural-id/constraint, audit/history and archive checks, root formatting, configured module compilation and the required broader H2 suite. Preserve the earlier diagnostics and classify unrelated failures separately.
 
-== Proposed verification scope
-First reproduce the exact failure against the original-tip implementation using the same model and PostgreSQL environment, without changing that preserved branch's production sources. Add metadata-level coverage to an existing generic/inheritance test where practical, asserting effective concrete-column types and ownership for multiple siblings and multiple levels.
-Exercise the existing AuditTablePerClassFindTest on PostgreSQL, relevant table-per-class and generic mapping suites, ordinary natural-id/unique constraints, naming with quoting, metadata archive restoration through independent products, and history/audit copying. Broaden database verification according to the resulting contract; retain the full-rebase suite and compilation requirements.
-
-== Open questions for the working specification
-* Which existing declaration/application correspondences should authorize a table-local specialization?
-* How should effective column iteration preserve ordering and key references while replacing an included column?
-* What must polymorphic queries do when concrete siblings specialize the same generic declaration to incompatible JDBC types?
-* Which inheritance forms already have correct specialization behavior, and therefore must remain unchanged?
-
-== Next stage
-Steve explicitly accepted the proposed direction on 2026-12-14. The working specification is prepared and awaits explicit approval before this substantial ownership change is implemented. No production implementation of this proposal has been made.
+== Approval boundary
+The earlier direction acceptance does not authorize implementing this different storage contract. Obtain Steve's acceptance of the revised compatibility direction before developing the replacement working specification, then explicit specification approval before implementation. No implementation has been made.

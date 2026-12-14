@@ -4,7 +4,7 @@
 == Metadata
 Date: 2026-12-14
 Issue: HHH-20641 (integration trigger)
-Status: Working specification prepared; awaiting explicit approval; implementation not started
+Status: Prior working specification withdrawn; revised compatibility proposal awaits direction acceptance; implementation not started
 Direction acceptance: Explicitly accepted by Steve on 2026-12-14 ("Accept the direction and develop the working specification")
 Specification approval: Not given
 Implementation acceptance: Not requested
@@ -41,3 +41,9 @@ The working specification was committed with the accepted proposal and this ledg
 The initial matrix ran this exact generic regression on PostgreSQL and H2, while the four other profiles selected narrower temporal/audit groups. Earlier wording suggesting PostgreSQL specificity was therefore based on coverage, not a complete comparison.
 Ran the unchanged AuditTablePerClassFindTest on MySQL, MariaDB, SQL Server and Oracle at DB checkout facc7a675bc, without any generic-column implementation. Two cases execute per profile, no skips. MySQL and MariaDB pass but generate payload VARBINARY(255) and bind VARCHAR, just like the passing H2 run. SQL Server fails both cases with "Implicit conversion from data type nvarchar to varbinary is not allowed". Oracle fails both with ORA-01465: invalid hex number; its column is RAW(255), with VARCHAR binding. PostgreSQL's two BYTEA/VARCHAR failures remain as previously recorded.
 Exact commands/revision/results: /tmp/rebase90-generic-diagnostic-db-matrix-summary.json; logs and XML: /tmp/rebase90-generic-diagnostic-matrix-PROFILE*. This diagnostic confirms that type conversion rules expose or mask the same metadata defect. It changes evidence, not the proposed implementation scope or approval status.
+
+== Corrected source attribution after Steve asked what changed from main
+Direct comparison found the decisive main behavior that the initial ownership diagnosis missed. Main EntityBinder.addGenericProperties explicitly supplies the parent's JDBC type to a generic specialization; c079090d04f (HHH-20101) introduced the fallback before the common base. The initial phased binder, original commit 36723a1bd94, retains it in copyBasicValueDetails.
+Original commit ff7704cc94e removes explicit Java/JDBC/mutability propagation while replacing the legacy value resolver with AttributeBindingPhase.valueResolution. Its independent replay is 46b45edc272. Current copyBasicValueDetails omits the inherited JDBC descriptor, and resolution is recreated from BasicValueSource.attribute(member, resolvedType, ...), which infers VARCHAR from String.
+This is an original-branch regression in preserving main's storage contract. It is not a new main change dropped only by this rebase. Main's schema can intentionally remain binary while its specialized String Java mapping uses that inherited binary JDBC descriptor. The earlier conclusion that concrete DDL must become VARCHAR was unjustified.
+The previous unapproved working specification is withdrawn; the accepted ownership direction does not authorize the newly proposed inherited-JDBC compatibility direction. proposal.adoc and specification.adoc now make that boundary explicit. No ownership or JDBC-inheritance implementation has been made. Main runtime comparison and the replacement resolution handoff still require verification/design under the revised direction.

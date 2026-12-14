@@ -3,6 +3,8 @@ package org.hibernate.boot.models.annotations.internal;
 import java.lang.annotation.Annotation;
 import java.util.Map;
 
+import jakarta.persistence.ConstraintMode;
+
 import jakarta.persistence.CheckConstraint;
 import org.hibernate.boot.jaxb.mapping.spi.JaxbCollectionTableImpl;
 import org.hibernate.boot.models.JpaAnnotations;
@@ -48,7 +50,9 @@ public class CollectionTableJpaAnnotation implements CollectionTable, CommonTabl
 		this.schema = "";
 		this.comment = "";
 		this.joinColumns = new jakarta.persistence.JoinColumn[0];
-		this.foreignKey = JpaAnnotations.FOREIGN_KEY.createUsage( modelContext );
+		final var defaultForeignKey = JpaAnnotations.FOREIGN_KEY.createUsage( modelContext );
+		defaultForeignKey.value( ConstraintMode.PROVIDER_DEFAULT );
+		this.foreignKey = defaultForeignKey;
 		this.uniqueConstraints = new jakarta.persistence.UniqueConstraint[0];
 		this.indexes = new jakarta.persistence.Index[0];
 		this.check = new jakarta.persistence.CheckConstraint[0];

@@ -3,6 +3,8 @@ package org.hibernate.boot.models.annotations.internal;
 import java.lang.annotation.Annotation;
 import java.util.Map;
 
+import jakarta.persistence.ConstraintMode;
+
 import org.hibernate.boot.jaxb.mapping.spi.JaxbColumnImpl;
 import org.hibernate.boot.jaxb.mapping.spi.JaxbJoinColumnImpl;
 import org.hibernate.boot.models.JpaAnnotations;
@@ -48,7 +50,9 @@ public class JoinColumnJpaAnnotation implements JoinColumn {
 		this.columnDefinition = "";
 		this.options = "";
 		this.table = "";
-		this.foreignKey = JpaAnnotations.FOREIGN_KEY.createUsage( modelContext );
+		final var defaultForeignKey = JpaAnnotations.FOREIGN_KEY.createUsage( modelContext );
+		defaultForeignKey.value( ConstraintMode.PROVIDER_DEFAULT );
+		this.foreignKey = defaultForeignKey;
 		this.check = new jakarta.persistence.CheckConstraint[0];
 		this.comment = "";
 	}

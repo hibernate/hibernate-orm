@@ -678,7 +678,7 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 		}
 		// Explicit collection fetches retain their existing result and pagination semantics.
 		return !selectStatement.containsCollectionFetches()
-				&& canNumberQueryRows( getLoadQueryInfluencers().getSessionFactory() )
+				&& canNumberQueryRows( request.loadQueryInfluencers().getSessionFactory() )
 				&& !returnsEntities(
 						selectStatement,
 						request.resultType(),

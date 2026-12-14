@@ -232,14 +232,17 @@ class EncryptedMappingTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
 	void maskedKey() {
-		try ( var registry = builder().build();
+		try ( var registry = builder()
+				.applySetting( AvailableSettings.ENCRYPTION_NEXT_KEY, EncryptedKeyRotationTest.NEW_KEY )
+				.build();
 				var factory = new MetadataSources( registry )
 						.addAnnotatedClass( EncryptedAttributeTest.Secret.class ).buildMetadata()
 						.buildSessionFactory() ) {
-			assertThat( factory.getProperties() ).containsKey( AvailableSettings.ENCRYPTION_KEY );
-			assertThat( factory.getProperties().get( AvailableSettings.ENCRYPTION_KEY ) )
-					.isNotEqualTo( EncryptedAttributeTest.KEY );
+			final var properties = factory.getProperties();
+			assertThat( properties.get( AvailableSettings.ENCRYPTION_KEY ) ).isEqualTo( "****" );
+			assertThat( properties.get( AvailableSettings.ENCRYPTION_NEXT_KEY ) ).isEqualTo( "****" );
 		}
 	}
 

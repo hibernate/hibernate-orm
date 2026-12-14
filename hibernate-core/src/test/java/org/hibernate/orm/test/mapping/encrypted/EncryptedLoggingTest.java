@@ -3,8 +3,8 @@ package org.hibernate.orm.test.mapping.encrypted;
 import java.util.Properties;
 
 import org.hibernate.cfg.AvailableSettings;
-import org.hibernate.jpa.boot.spi.PersistenceUnitDescriptor;
 import org.hibernate.jpa.internal.util.LogHelper;
+import org.hibernate.testing.orm.jpa.PersistenceUnitDescriptorAdapter;
 import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.Logger;
 import org.hibernate.testing.orm.junit.MessageKeyInspection;
@@ -18,8 +18,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hibernate.jpa.internal.JpaLogger.NAME;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
 @MessageKeyInspection(logger = @Logger(loggerName = NAME), messageKey = "HHH008541")
 class EncryptedLoggingTest {
@@ -29,17 +27,37 @@ class EncryptedLoggingTest {
 	void persistenceUnitMasksKey(boolean inheritedProperty, MessageKeyWatcher watcher) {
 		final var properties = new Properties();
 		properties.setProperty( AvailableSettings.ENCRYPTION_KEY, EncryptedAttributeTest.KEY );
+		properties.setProperty( AvailableSettings.ENCRYPTION_NEXT_KEY, EncryptedKeyRotationTest.NEW_KEY );
 		properties.setProperty( AvailableSettings.ENCRYPTION_KEY_STORE_PASSWORD, "test-store-password" );
-		final var descriptor = mock( PersistenceUnitDescriptor.class );
-		when( descriptor.getProperties() ).thenReturn( inheritedProperty ? new Properties( properties ) : properties );
+		properties.setProperty( AvailableSettings.JAKARTA_JDBC_USER, "test-user" );
+		properties.setProperty( AvailableSettings.JAKARTA_JDBC_PASSWORD, "test-jdbc-password" );
+		properties.setProperty( AvailableSettings.ENCRYPTION_KEY_ALIAS, "test-alias" );
+		final var settings = inheritedProperty ? new Properties( properties ) : properties;
+		final var descriptor = new PersistenceUnitDescriptorAdapter() {
+			@Override
+			public Properties getProperties() {
+				return settings;
+			}
+		};
 		final var previousLevel = LogManager.getLogger( NAME ).getLevel();
 		try {
 			Configurator.setLevel( NAME, Level.DEBUG );
 			LogHelper.logPersistenceUnitInformation( descriptor );
 			assertThat( watcher.wasTriggered() ).isTrue();
 			assertThat( watcher.getTriggeredMessages() ).allSatisfy( message -> assertThat( message )
-					.contains( AvailableSettings.ENCRYPTION_KEY, AvailableSettings.ENCRYPTION_KEY_STORE_PASSWORD )
-					.doesNotContain( EncryptedAttributeTest.KEY, "test-store-password" ) );
+					.contains( AvailableSettings.ENCRYPTION_KEY + ": ****" )
+					.contains( AvailableSettings.ENCRYPTION_NEXT_KEY + ": ****" )
+					.contains( AvailableSettings.ENCRYPTION_KEY_STORE_PASSWORD + ": ****" )
+					.contains( AvailableSettings.JAKARTA_JDBC_USER + ": ****" )
+					.contains( AvailableSettings.JAKARTA_JDBC_PASSWORD + ": ****" )
+					.contains( AvailableSettings.ENCRYPTION_KEY_ALIAS + ": test-alias" )
+					.doesNotContain(
+							EncryptedAttributeTest.KEY,
+							EncryptedKeyRotationTest.NEW_KEY,
+							"test-store-password",
+							"test-user",
+							"test-jdbc-password"
+					) );
 			assertThat( properties.getProperty( AvailableSettings.ENCRYPTION_KEY ) ).isEqualTo( EncryptedAttributeTest.KEY );
 		}
 		finally {

@@ -1,0 +1,181 @@
+# Test an ORM checkout against its downstream Quarkus series when requested by ci.yml.
+name: Quarkus compatibility
+on:
+  workflow_call:
+    inputs:
+      quarkus-branch:
+        type: string
+        required: true
+      quarkus-java-version:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  MIRROR_MAVEN_CENTRAL_URL: https://maven-central.storage-download.googleapis.com/maven2/
+
+  # The wrapper downloads Maven before Maven can read repository settings.
+  MVNW_REPOURL: https://maven-central.storage-download.googleapis.com/maven2
+
+jobs:
+  prepare:
+    name: Build ORM and Quarkus ${{ inputs.quarkus-branch }}
+    # Forks can select a hosted runner; Hibernate’s RunsOn fleet is only available upstream.
+    runs-on: >-
+      ${{ (github.repository == 'hibernate/hibernate-orm' || !contains(github.event.repository.custom_properties.RUNNER_QUARKUS, 'runs-on'))
+          && github.event.repository.custom_properties.RUNNER_QUARKUS || 'ubuntu-latest' }}
+    outputs:
+      quarkus-sha: ${{ steps.quarkus.outputs.commit }}
+    steps:
+      - name: Set up RunsOn
+        if: github.repository == 'hibernate/hibernate-orm' && contains(github.event.repository.custom_properties.RUNNER_QUARKUS, 'runs-on')
+        uses: runs-on/action@17b59092eb37ebfdbb034460892887c09100eaa3 # v2.5.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+      - id: version
+        run: echo "version=$(sed -n 's/^hibernateVersion=//p' gradle/version.properties)" >> "$GITHUB_OUTPUT"
+      - name: Install ORM locally
+        run: ./gradlew -Igradle/init.gradle publishToMavenLocal -x test --no-scan --no-daemon
+      # Resolve the downstream branch once so every suite tests the same Quarkus commit.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        id: quarkus
+        with:
+          repository: quarkusio/quarkus
+          ref: ${{ inputs.quarkus-branch }}
+          path: quarkus
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: ${{ inputs.quarkus-java-version }}
+      - name: Install Quarkus against the locally built ORM
+        working-directory: quarkus
+        env:
+          ORM_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          cp .github/mvn-settings.xml "$HOME/.m2/settings.xml"
+          # Maven invokes Gradle to assemble Quarkus tooling. Gradle reads its own repository settings.
+          init_dir="${GRADLE_USER_HOME:-$HOME/.gradle}/init.d"
+          install -Dm644 ../gradle/init.gradle "$init_dir/orm-mirror.gradle"
+          # The Plugin Portal redirects Kotlin dependencies to Central. Try the mirrored Central first.
+          cat > "$init_dir/quarkus-plugins.gradle" <<'EOF'
+          gradle.beforeSettings { settings ->
+              settings.pluginManagement.repositories {
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          EOF
+          # Nested Maven builds need the same ORM version as the top-level reactor.
+          sed -i "s|<hibernate-orm.version>[^<]*</hibernate-orm.version>|<hibernate-orm.version>${ORM_VERSION}</hibernate-orm.version>|" pom.xml
+          grep -Fq "<hibernate-orm.version>${ORM_VERSION}</hibernate-orm.version>" pom.xml
+          ./mvnw -B -ntp -pl '!docs' -Dquickly -DskipTests -DskipITs install
+      - name: Bundle ORM and Quarkus for the test jobs
+        run: tar czf maven-repository.tgz -C "$HOME/.m2/repository" org/hibernate io/quarkus
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: compatibility-build
+          path: |
+            maven-repository.tgz
+            quarkus/pom.xml
+          retention-days: 1
+
+  test:
+    name: ${{ matrix.name }}
+    needs: prepare
+    runs-on: >-
+      ${{ (github.repository == 'hibernate/hibernate-orm' || !contains(github.event.repository.custom_properties.RUNNER_QUARKUS, 'runs-on'))
+          && github.event.repository.custom_properties.RUNNER_QUARKUS || 'ubuntu-latest' }}
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: JVM
+            projects: >-
+              :quarkus-hibernate-orm, !integration-tests/kafka-oauth-keycloak,
+              !integration-tests/kafka-sasl-elytron, !integration-tests/hibernate-search-orm-opensearch,
+              !integration-tests/hibernate-search-orm-elasticsearch-outbox-polling,
+              !integration-tests/hibernate-search-orm-elasticsearch-tenancy, !integration-tests/maven,
+              !integration-tests/quartz, !integration-tests/reactive-messaging-kafka,
+              !integration-tests/resteasy-reactive-kotlin/standard,
+              !integration-tests/opentelemetry-reactive-messaging,
+              !integration-tests/virtual-threads/kafka-virtual-threads,
+              !integration-tests/smallrye-jwt-oidc-webapp,
+              !extensions/oidc-db-token-state-manager/deployment, !docs
+          - name: Native - JPA and tenancy
+            projects: >-
+              jpa-h2, jpa-h2-embedded, jpa-mariadb, jpa-mssql, jpa-without-entity,
+              hibernate-orm-tenancy/datasource, hibernate-orm-tenancy/connection-resolver,
+              hibernate-orm-tenancy/connection-resolver-legacy-qualifiers
+          - name: Native - JPA mappings and databases
+            projects: >-
+              jpa, jpa-mapping-xml/legacy-app, jpa-mapping-xml/modern-app, jpa-mysql, jpa-db2, jpa-oracle
+          - name: Native - ORM extensions
+            projects: >-
+              hibernate-orm-panache, hibernate-orm-panache-kotlin, hibernate-orm-envers,
+              hibernate-orm-rest-data-panache
+          - name: Native - PostgreSQL and schema tenancy
+            projects: >-
+              jpa-postgresql, jpa-postgresql-withxml, hibernate-reactive-postgresql,
+              hibernate-orm-tenancy/schema, hibernate-orm-tenancy/schema-mariadb
+          - name: Native - Hibernate Search
+            projects: >-
+              hibernate-search-orm-elasticsearch, hibernate-search-orm-elasticsearch-outbox-polling
+          - name: Native - Hibernate Reactive
+            projects: >-
+              hibernate-reactive-db2, hibernate-reactive-mariadb, hibernate-reactive-mssql,
+              hibernate-reactive-mysql, hibernate-reactive-mysql-agroal-flyway, hibernate-reactive-panache,
+              hibernate-reactive-panache-kotlin, hibernate-reactive-oracle
+    steps:
+      - name: Set up RunsOn
+        if: github.repository == 'hibernate/hibernate-orm' && contains(github.event.repository.custom_properties.RUNNER_QUARKUS, 'runs-on')
+        uses: runs-on/action@17b59092eb37ebfdbb034460892887c09100eaa3 # v2.5.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: quarkusio/quarkus
+          ref: ${{ needs.prepare.outputs.quarkus-sha }}
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: ${{ inputs.quarkus-java-version }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: compatibility-build
+          path: ${{ runner.temp }}/compatibility-build
+      - name: Restore the compatibility build
+        run: |
+          mkdir -p "$HOME/.m2/repository"
+          cp .github/mvn-settings.xml "$HOME/.m2/settings.xml"
+          tar xzf "$RUNNER_TEMP/compatibility-build/maven-repository.tgz" -C "$HOME/.m2/repository"
+          # The test reactor reads its source POM even when its dependencies are already installed.
+          cp "$RUNNER_TEMP/compatibility-build/quarkus/pom.xml" pom.xml
+      - name: Run compatibility tests
+        env:
+          SUITE: ${{ matrix.name }}
+          PROJECTS: ${{ matrix.projects }}
+          TESTCONTAINERS_RYUK_CONTAINER_PRIVILEGED: 'true'
+        run: |
+          selector="${PROJECTS// /}"
+          if [[ "$SUITE" == JVM ]]; then
+            ./mvnw -B -ntp -pl "$selector" -amd verify -Dstart-containers -Dtest-containers -Dskip.gradle.build
+          else
+            ./mvnw -B -ntp -f integration-tests -pl "$selector" verify -Dnative -Dquarkus.native.native-image-xmx=6g -Dquarkus.native.container-build=true -Dnative.surefire.skip -Dno-descriptor-tests -Dstart-containers -Dtest-containers -Dskip.gradle.build
+          fi
+      - name: Upload failure reports
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: quarkus-${{ matrix.name }}-reports
+          path: |
+            **/target/surefire-reports/
+            **/target/failsafe-reports/

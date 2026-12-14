@@ -74,6 +74,11 @@ Sunday through Friday the default-branch dispatcher selects branches with commit
 * On `main`, add the branch name to `env.NIGHTLY_BRANCHES` at the top of
   `.github/workflows/nightly-dispatch.yml` once its nightly matrix is ready.
 
+[Quarkus compatibility](.github/workflows/quarkus.yml) tests this checkout against Quarkus 4.0.
+Select **Run Quarkus compatibility tests** when dispatching CI, or apply the `quarkus` label
+before the next PR build. It runs one JVM suite and six native suites covering the ORM integrations.
+Set the repository custom property `RUNNER_QUARKUS` to select the runner for preparation and all seven test jobs. It defaults to `ubuntu-latest`.
+
 ### Jenkins pipeline
 
 The [Jenkinsfile](Jenkinsfile) covers s390x and the label-triggered CockroachDB, HANA Cloud,
@@ -232,8 +237,7 @@ Once the release series (e.g. 7.3) is branched out and goes into maintenance mod
   - For [ci.yml](.github/workflows/ci.yml)
     + remove the branch push triggers (`on.pushbranches`)
     + update branch in the pull request triggers
-* Enable Quarkus testing job (if the update to this version was already merged(test against main Quarkus branch)/released(test the corresponding version branch))
-  - In [quarkus.Jenkinsfile](ci/quarkus.Jenkinsfile) switch `ENABLE_QUARKUS_BUILDS` to true and update `QUARKUS_BRANCH_TO_TEST` as necessary.
+* Set the downstream Quarkus series and its build JDK in the `quarkus` job in [ci.yml](.github/workflows/ci.yml) when Quarkus adopts this ORM series.
 * Enable Hibernate Search dependency update job
   - In [Jenkinsfile](Jenkinsfile) add an execution just before the `parallel(executions)`:
   ```groovy

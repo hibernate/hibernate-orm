@@ -456,7 +456,9 @@ public class TemporalHelper {
 						basicValue,
 						BasicValueSource.stateManagement( changesetIdJavaType )
 				);
-				resolutionInput.setConfiguredJdbcTypeCode( temporalColumnType );
+				resolutionInput.setExplicitJdbcType(
+						context.getTypeConfiguration().getJdbcTypeRegistry().getDescriptor( temporalColumnType )
+				);
 				BasicValueResolutionBuilder.applyResolution(
 						resolutionInput,
 						context.getServiceComponents(),

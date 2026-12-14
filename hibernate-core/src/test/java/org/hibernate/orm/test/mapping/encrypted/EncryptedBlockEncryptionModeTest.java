@@ -1,7 +1,8 @@
 package org.hibernate.orm.test.mapping.encrypted;
 
 import org.hibernate.MappingException;
-import org.hibernate.boot.MetadataSources;
+import org.hibernate.orm.test.boot.MetadataBuildingTestHelper;
+import org.hibernate.testing.orm.junit.SessionFactoryUtil;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.hibernate.cfg.AvailableSettings;
 import org.hibernate.dialect.MySQLDialect;
@@ -24,9 +25,8 @@ class EncryptedBlockEncryptionModeTest {
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
 	void rejectsOtherMode() {
 		try ( var registry = builder( "aes-128-ecb" ).build() ) {
-			final var metadata = new MetadataSources( registry )
-					.addAnnotatedClass( EncryptedAttributeTest.Secret.class ).buildMetadata();
-			assertThatThrownBy( metadata::buildSessionFactory )
+			final var metadata = MetadataBuildingTestHelper.buildMetadata( registry, EncryptedAttributeTest.Secret.class );
+			assertThatThrownBy( () -> SessionFactoryUtil.buildSessionFactory( metadata ) )
 					.isInstanceOf( MappingException.class )
 					.hasStackTraceContaining( "a connection obtained during bootstrap has 'aes-128-ecb'" );
 		}
@@ -36,9 +36,7 @@ class EncryptedBlockEncryptionModeTest {
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
 	void acceptsAes256Cbc() {
 		try ( var registry = builder( "aes-256-cbc" ).build() ) {
-			try ( var factory = new MetadataSources( registry )
-					.addAnnotatedClass( EncryptedAttributeTest.Secret.class ).buildMetadata()
-					.buildSessionFactory() ) {
+			try ( var factory = SessionFactoryUtil.buildSessionFactory( MetadataBuildingTestHelper.buildMetadata( registry, EncryptedAttributeTest.Secret.class ) ) ) {
 				assertThat( factory.isOpen() ).isTrue();
 			}
 		}
@@ -54,9 +52,8 @@ class EncryptedBlockEncryptionModeTest {
 						new KeyManagerTest.TestKeyManager()
 				)
 				.build() ) {
-			final var metadata = new MetadataSources( registry )
-					.addAnnotatedClass( EncryptedAttributeTest.Secret.class ).buildMetadata();
-			assertThatThrownBy( metadata::buildSessionFactory )
+			final var metadata = MetadataBuildingTestHelper.buildMetadata( registry, EncryptedAttributeTest.Secret.class );
+			assertThatThrownBy( () -> SessionFactoryUtil.buildSessionFactory( metadata ) )
 					.isInstanceOf( MappingException.class )
 					.hasStackTraceContaining( "block_encryption_mode='aes-256-cbc'" );
 		}

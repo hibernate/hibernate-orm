@@ -4,7 +4,6 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.Target;
 
 import org.hibernate.Incubating;
-import org.hibernate.binder.internal.EncryptedBinder;
 
 import static java.lang.annotation.ElementType.FIELD;
 import static java.lang.annotation.ElementType.METHOD;
@@ -132,7 +131,6 @@ import static java.lang.annotation.RetentionPolicy.RUNTIME;
  * @author Gavin King
  */
 @Incubating(since = "8.1")
-@AttributeBinderType(binder = EncryptedBinder.class)
 @Target({ FIELD, METHOD })
 @Retention(RUNTIME)
 public @interface Encrypted {

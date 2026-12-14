@@ -1,5 +1,6 @@
 package org.hibernate.boot.mapping.internal.binders;
 
+import org.hibernate.boot.mapping.internal.materialize.NaturalIdMappingMaterializer;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -373,6 +374,7 @@ public class BindingCoordinator {
 		runAttributeValueResolutionPhase();
 		finalizeAggregateMappings();
 		StateManagementBindingPhase.processPropertiesAndCollections( bindingState );
+		NaturalIdMappingMaterializer.materializeConstraints( bindingState );
 		runPhase( binders, TypeBindingPhase.Finalization.class, TypeBindingPhase.Finalization::finalizeBinding );
 
 		// process identifiers

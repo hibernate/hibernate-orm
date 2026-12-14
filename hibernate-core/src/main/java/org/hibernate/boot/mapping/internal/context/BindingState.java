@@ -1,5 +1,7 @@
 package org.hibernate.boot.mapping.internal.context;
 
+import org.hibernate.boot.mapping.internal.materialize.BasicValueResolutionDetails;
+import org.hibernate.mapping.BasicValue;
 import java.util.List;
 
 import jakarta.annotation.Nonnull;
@@ -85,6 +87,12 @@ import jakarta.persistence.AttributeConverter;
 /// @since 9.0
 /// @author Steve Ebersole
 public interface BindingState {
+	void addBasicValueResolutionDetails(BasicValueResolutionDetails details);
+
+	BasicValueResolutionDetails getBasicValueResolutionDetails(BasicValue value);
+
+	boolean markEncryptionBound(Property property);
+
 	/// Rename a registered physical column while preserving its logical aliases.
 	default void renameColumn(org.hibernate.mapping.ColumnContainer owner, org.hibernate.mapping.Column column,
 			org.hibernate.relational.naming.spi.PhysicalName replacement) {

@@ -10436,7 +10436,7 @@
   "reviewedHead": "abd75588e8cf7019a6a942759f502b7a4b078b6c",
   "verificationLimit": "No post-rebase test execution. Core formatChecks passed. Main compilation stops at the unported encryption binder import; later javac phases have not established that this is the only remaining error.",
   "portReviewRevision": "e53962fa4d4a88f84d80deb103624540527236a7",
-  "verificationStatus": "Full H2 at source tree 36725771742: XML 33248 tests, 267 failures, 1845 skipped, 35 failing suites. Root style and configured module compilation pass. Five-database binding/temporal evidence and affected fixture reruns are in the ledgers. Generic TABLE_PER_CLASS gap reproduced on original tip; direction accepted, specification not approved. Discovery/count reconciliation and remaining failure attribution are incomplete.",
+  "verificationStatus": "Full H2 at source tree 36725771742: XML 33248 tests, 267 failures, 1845 skipped, 35 failing suites. Root style and configured module compilation pass. Five-database binding/temporal evidence and affected fixture reruns are in the ledgers. Generic TABLE_PER_CLASS gap reproduced on original tip; intentional subclass-specialization direction accepted, working specification not approved. Discovery/count reconciliation and remaining failure attribution are incomplete.",
   "restorationCorrections": [
     {
       "path": "hibernate-core/src/test/java/org/hibernate/orm/test/cfg/CfgFilePropertyTest.java",
@@ -10447,17 +10447,17 @@
       "sourceKey": "HHH-20569"
     }
   ],
-  "originalBranchRegressions": [
+  "originalBranchMappingGaps": [
     {
-      "area": "generic basic property JDBC type inheritance",
+      "area": "generic specialization DDL/runtime agreement",
       "sourceKey": "HHH-20101",
       "sourceFix": "c079090d04f15be5bd6d473ab211e3150845927c",
       "sourceFixPredatesCommonBase": true,
       "preservedByOriginalCommit": "36723a1bd94",
       "removedByOriginalCommit": "ff7704cc94e",
       "independentReplayCommit": "46b45edc272",
-      "disposition": "identified-original-branch-regression; revised compatibility design pending",
-      "evidence": "EntityTypeBinder.copyBasicValueDetails lost parent effective JDBC fallback during resolver migration; original tip reproduces mismatch."
+      "disposition": "confirmed original-branch mapping gap; preserve intentional 9.0 subclass specialization; automatic parent-JDBC restoration is not authorized",
+      "evidence": "ff7704cc94e removes the main inherited JDBC handoff during resolver migration. This is a confirmed behavior difference, not proof of accidental intent. Original-tip and cross-database diagnostics confirm inconsistent DDL/binding."
     }
   ]
 }

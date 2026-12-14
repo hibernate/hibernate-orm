@@ -4,7 +4,7 @@
 == Metadata
 Date: 2026-12-14
 Issue: HHH-20641 (integration trigger)
-Status: Prior working specification withdrawn; revised compatibility proposal awaits direction acceptance; implementation not started
+Status: Accepted specialization direction clarified; working specification awaits explicit approval; implementation not started
 Direction acceptance: Explicitly accepted by Steve on 2026-12-14 ("Accept the direction and develop the working specification")
 Specification approval: Not given
 Implementation acceptance: Not requested
@@ -47,3 +47,8 @@ Direct comparison found the decisive main behavior that the initial ownership di
 Original commit ff7704cc94e removes explicit Java/JDBC/mutability propagation while replacing the legacy value resolver with AttributeBindingPhase.valueResolution. Its independent replay is 46b45edc272. Current copyBasicValueDetails omits the inherited JDBC descriptor, and resolution is recreated from BasicValueSource.attribute(member, resolvedType, ...), which infers VARCHAR from String.
 This is an original-branch regression in preserving main's storage contract. It is not a new main change dropped only by this rebase. Main's schema can intentionally remain binary while its specialized String Java mapping uses that inherited binary JDBC descriptor. The earlier conclusion that concrete DDL must become VARCHAR was unjustified.
 The previous unapproved working specification is withdrawn; the accepted ownership direction does not authorize the newly proposed inherited-JDBC compatibility direction. proposal.adoc and specification.adoc now make that boundary explicit. No ownership or JDBC-inheritance implementation has been made. Main runtime comparison and the replacement resolution handoff still require verification/design under the revised direction.
+
+== Intent correction after Steve's clarification
+Steve asked whether preferring generic specializations from subclasses was itself a deliberate 9.0 change. It is the documented usage/application direction: AttributeUsageBinding.resolvedType owns the concrete contextual type, the bootstrap guide materializes the resolved application, and generic tests assert specialized usage/metamodel types. Removing the parent-JDBC handoff identifies a difference from main, but does not prove that difference was unintended.
+The previous classification as an accidental regression requiring automatic restoration of main's JDBC policy was too strong. The confirmed defect remains DDL/runtime inconsistency. Preserve the intentional 9.0 specialization path and complete the concrete-table mapping handoff under the originally accepted direction. Restoring main's parent-JDBC rule would be a separate policy choice, not an automatic rebase repair.
+The proposal and working specification are restored and revised to express this distinction. Their earlier direction acceptance still applies; implementation approval remains outstanding. No production code has changed. The exact main/9.0 code-history and cross-database findings remain evidence; only the unsupported inference about intent and mandatory remedy is retracted.

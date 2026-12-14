@@ -4,9 +4,9 @@
 == Metadata
 Date: 2026-12-14
 Issues: HHH-20641 (integration trigger), HHH-20101 (main storage behavior), HHH-20497 (9.0 specialization pipeline)
-Status: Revised proposal under discussion; implementation not started
-Direction acceptance: Subclass Java specialization remains accepted; the shared relational representation policy is proposed for explicit direction acceptance
-Specification approval: Not given; prior concrete-column working contract is paused pending the storage decision
+Status: Shared-representation direction accepted; revised working specification prepared; implementation not started
+Direction acceptance: Steve explicitly accepted the shared-representation direction on 2026-12-14 ("Yes, let's go with that approach. Revise the working specification to preserve a common relational representation while retaining subclass-specialized Java types.")
+Specification approval: Not given; revised shared-representation working specification awaits approval
 Implementation acceptance: Not requested
 Branch: codex/rebase-90-independent
 
@@ -59,4 +59,4 @@ The retained AuditTablePerClassFindTest confirms a current binary-DDL/VARCHAR-bi
 Main deliberately retains the parent's JDBC descriptor (c079090d04f); original 9.0 ff7704cc94e removes that handoff during resolver migration. 9.0 also deliberately prefers resolved subclass application types. These are source facts; neither forces abandoning Java specialization nor proves that a copied JDBC descriptor is a complete shared-representation solution.
 
 == Approval boundary
-This is a proposal for the storage-policy question Steve raised. Do not infer direction acceptance or implementation approval from that question alone. After explicit direction acceptance, replace the paused working specification with the concrete common-representation contract and obtain explicit specification approval before implementation. No production changes have been made.
+Steve explicitly accepted the shared relational representation direction on 2026-12-14. specification.adoc now defines the working contract, including conversion, storage selection, query/bulk behavior, data compatibility and verification. It supersedes the earlier independent-concrete-storage draft. Explicit specification approval remains required before implementation; no production changes have been made.

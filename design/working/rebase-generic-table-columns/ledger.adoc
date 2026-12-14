@@ -4,8 +4,8 @@
 == Metadata
 Date: 2026-12-14
 Issue: HHH-20641 (integration trigger)
-Status: Shared relational representation proposal under discussion; prior working specification paused; implementation not started
-Direction acceptance: Explicitly accepted by Steve on 2026-12-14 ("Accept the direction and develop the working specification")
+Status: Shared-representation direction accepted; revised working specification awaits approval; implementation not started
+Direction acceptance: Original concrete-specialization direction accepted, then shared-representation direction explicitly accepted on 2026-12-14 ("Yes, let's go with that approach. Revise the working specification to preserve a common relational representation while retaining subclass-specialized Java types.")
 Specification approval: Not given
 Implementation acceptance: Not requested
 Branch: codex/rebase-90-independent
@@ -61,3 +61,10 @@ Clarified the draft: column ownership is boot mapping state, concrete operations
 Steve asked whether polymorphic reads/writes could preserve a common JDBC representation while preferring subclass-specialized Java types. This is feasible as a separation of domain Java type and relational storage, but requires more than copying a JDBC descriptor.
 Inspected BasicValueResolutionBuilder.resolution, InferredBasicValueResolver, VarbinaryJdbcType and StringJavaType/IntegerJavaType/SerializableJavaType. Explicit Java and JDBC descriptors are separate inputs; VARBINARY binding delegates byte[] conversion to JavaType. String uses UTF-8, Serializable uses Java serialization and Integer has no byte[] conversion. A complete contract must define conversion/encoding and root scalar/parameter/bulk-DML behavior, preserve explicit choices and decide existing-data compatibility.
 Revised proposal.adoc to recommend developing that shared relational contract, with specialized domain Java types preserved. Paused the prior unapproved independent-concrete-storage specification. The user's question is not recorded as explicit direction acceptance or implementation approval. No production code or diagnostic test model changed.
+
+== Shared-representation direction accepted and working specification revised
+Steve explicitly accepted preserving a common relational representation with subclass-specialized Java types and requested the revised working specification on 2026-12-14. This is direction acceptance, not specification/implementation approval. Replaced the paused independent-storage draft with the shared-storage/domain-application contract in specification.adoc.
+The draft now defines declaration/hierarchy storage groups, deterministic canonical selection, effective conversion/encoding rather than a JdbcType code alone, specialized domain descriptors and mutability, concrete/root scalar and predicate I/O, assignment validation before bulk mutation, explicit converter/type conflict handling, schema/audit/constraint/cache alignment, archives and verification.
+Inspected BasicValueConverter and ConvertedBasicTypeImpl: the existing separation between domain JavaType, relational JavaType and JdbcType provides a relevant implementation pattern. BasicValueRestorationRecipe/BasicValueResolutionDetails show that domain type, descriptor/configuration and conversion recipes must remain separately restorable. No implementation or new tests were added.
+For the Serializable example, the draft uses the declaration's existing serialization mapping as canonical. It explicitly does not promise automatic compatibility with historical subtype-local UTF-8 binary encoding. Requires stored-value comparisons with main and original 9.0, accurate migration documentation and no heuristic dual decoding/automatic rewriting. This is a visible compatibility boundary for specification review.
+The draft requires mixed String/Integer sibling entity/scalar/predicate tests, nulls, invalid bulk writes with no mutation SQL, mutable/cache cases, explicit mappings, independent archives and all actual database profiles. Broader rebase compilation/style/full-suite requirements remain. Specification approval is outstanding; stop before production implementation.

@@ -10456,8 +10456,15 @@
       "preservedByOriginalCommit": "36723a1bd94",
       "removedByOriginalCommit": "ff7704cc94e",
       "independentReplayCommit": "46b45edc272",
-      "disposition": "confirmed original-branch mapping gap; preserve intentional 9.0 subclass specialization; automatic parent-JDBC restoration is not authorized",
+      "disposition": "confirmed DDL/runtime mapping gap; shared relational representation and specialized domain Java type direction accepted; revised specification awaits approval",
       "evidence": "ff7704cc94e removes the main inherited JDBC handoff during resolver migration. This is a confirmed behavior difference, not proof of accidental intent. Original-tip and cross-database diagnostics confirm inconsistent DDL/binding."
     }
-  ]
+  ],
+  "genericMappingDesign": {
+    "direction": "shared relational representation with subclass-specialized domain Java types",
+    "directionAccepted": "2026-12-14",
+    "specification": "design/working/rebase-generic-table-columns/specification.adoc",
+    "specificationApproval": "not given",
+    "implementation": "not started"
+  }
 }

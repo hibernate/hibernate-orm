@@ -33,7 +33,9 @@ final class TemporalAnnotationHelper {
 				}
 			}
 		}
-		return entity.getPackage() == null ? null : declared( entity.getPackage(), models, entity.getName() );
+		return entity.getName().indexOf( '.' ) < 0
+				? null
+				: declared( entity.getPackage(), models, entity.getName() );
 	}
 
 	private static Temporal declared(AnnotationTarget target, ModelsContext models, String role) {

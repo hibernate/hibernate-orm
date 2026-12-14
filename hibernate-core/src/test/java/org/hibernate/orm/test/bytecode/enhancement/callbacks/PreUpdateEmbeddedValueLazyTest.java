@@ -69,6 +69,46 @@ public class PreUpdateEmbeddedValueLazyTest {
 		} );
 	}
 
+	@Test
+	void twoLazyGroupsAutoFlushBeforeQuery(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			TwoGroups entity = new TwoGroups();
+			entity.id = 1L;
+			entity.name = "initial";
+			session.persist( entity );
+		} );
+		scope.inTransaction( session -> {
+			session.find( TwoGroups.class, 1L ).name = "changed";
+			assertThat( session.createSelectionQuery( "select e.audit.stamp from TwoGroups e where e.id = 1", String.class )
+					.getSingleResult() ).isEqualTo( "pre-update" );
+		} );
+		scope.inTransaction( session -> {
+			TwoGroups entity = session.find( TwoGroups.class, 1L );
+			assertThat( entity.name ).isEqualTo( "changed" );
+			assertThat( entity.audit.stamp ).isEqualTo( "pre-update" );
+		} );
+	}
+
+	@Test
+	void oneLazyGroupAutoFlushBeforeQuery(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			OneGroup entity = new OneGroup();
+			entity.id = 1L;
+			entity.name = "initial";
+			session.persist( entity );
+		} );
+		scope.inTransaction( session -> {
+			session.find( OneGroup.class, 1L ).name = "changed";
+			assertThat( session.createSelectionQuery( "select e.audit.stamp from OneGroup e where e.id = 1", String.class )
+					.getSingleResult() ).isEqualTo( "pre-update" );
+		} );
+		scope.inTransaction( session -> {
+			OneGroup entity = session.find( OneGroup.class, 1L );
+			assertThat( entity.name ).isEqualTo( "changed" );
+			assertThat( entity.audit.stamp ).isEqualTo( "pre-update" );
+		} );
+	}
+
 	@Embeddable
 	public static class Audit {
 		String stamp = "initial";

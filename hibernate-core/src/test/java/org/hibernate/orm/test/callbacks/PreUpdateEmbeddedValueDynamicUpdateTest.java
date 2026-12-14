@@ -32,17 +32,51 @@ public class PreUpdateEmbeddedValueDynamicUpdateTest {
 
 	@Test
 	void dynamicUpdate(SessionFactoryScope scope) {
-		scope.inTransaction( session -> {
-			Stamped entity = new Stamped();
-			entity.id = 1L;
-			entity.name = "initial";
-			session.persist( entity );
-		} );
+		persist( scope );
 		scope.inTransaction( session -> session.find( Stamped.class, 1L ).name = "changed" );
 		scope.inTransaction( session -> {
 			Stamped entity = session.find( Stamped.class, 1L );
 			assertThat( entity.name ).isEqualTo( "changed" );
 			assertThat( entity.audit.stamp ).isEqualTo( "pre-update" );
+		} );
+	}
+
+	@Test
+	void callbackUndoesTheChange(SessionFactoryScope scope) {
+		persist( scope );
+		// the callback sets the stamp back, in place
+		scope.inTransaction( session -> session.find( Stamped.class, 1L ).audit.stamp = "changed" );
+		scope.inTransaction( session -> {
+			Stamped entity = session.find( Stamped.class, 1L );
+			assertThat( entity.name ).isEqualTo( "initial" );
+			assertThat( entity.audit.stamp ).isEqualTo( "initial" );
+		} );
+	}
+
+	@Test
+	void autoFlushBeforeQuery(SessionFactoryScope scope) {
+		persist( scope );
+		scope.inTransaction( session -> {
+			session.find( Stamped.class, 1L ).name = "changed";
+			final String stamp = session.createSelectionQuery(
+					"select e.audit.stamp from Stamped e where e.id = 1",
+					String.class
+			).getSingleResult();
+			assertThat( stamp ).isEqualTo( "pre-update" );
+		} );
+		scope.inTransaction( session -> {
+			Stamped entity = session.find( Stamped.class, 1L );
+			assertThat( entity.name ).isEqualTo( "changed" );
+			assertThat( entity.audit.stamp ).isEqualTo( "pre-update" );
+		} );
+	}
+
+	private static void persist(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			Stamped entity = new Stamped();
+			entity.id = 1L;
+			entity.name = "initial";
+			session.persist( entity );
 		} );
 	}
 
@@ -63,7 +97,13 @@ public class PreUpdateEmbeddedValueDynamicUpdateTest {
 
 		@PreUpdate
 		void preUpdate() {
-			audit.stamp = "pre-update";
+			if ( "changed".equals( audit.stamp ) ) {
+				// don't allow a change of the stamp: set it back
+				audit.stamp = "initial";
+			}
+			else {
+				audit.stamp = "pre-update";
+			}
 		}
 	}
 }

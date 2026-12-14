@@ -238,7 +238,21 @@ public class EntityUpdateAction extends EntityAction {
 
 	private boolean isModified(int i, @Nonnull Object[] callbackState, @Nonnull Type[] propertyTypes) {
 		return state[i] != callbackState[i]
-			&& !propertyTypes[i].isEqual( state[i], callbackState[i] );
+				? !propertyTypes[i].isEqual( state[i], callbackState[i] )
+				: isModifiedInPlace( i, callbackState, propertyTypes );
+	}
+
+	/// A callback can change a mutable value in place, for example a field of an
+	/// embedded value. The state and the entity then hold the same instance, so only
+	/// a comparison with the previous state finds the change.
+	private boolean isModifiedInPlace(int i, @Nonnull Object[] callbackState, @Nonnull Type[] propertyTypes) {
+		final var type = propertyTypes[i];
+		return previousState != null
+			&& type.isMutable()
+			&& !type.isAssociationType()
+			&& previousState[i] != UNFETCHED_PROPERTY
+			&& callbackState[i] != UNFETCHED_PROPERTY
+			&& !type.isEqual( previousState[i], callbackState[i] );
 	}
 
 	@Nullable

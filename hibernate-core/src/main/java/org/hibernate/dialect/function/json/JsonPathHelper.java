@@ -230,8 +230,31 @@ public class JsonPathHelper {
 				if ( expression == null ) {
 					throw new QueryException( "JSON path [" + toJsonPath( jsonPathElements ) + "] uses parameter [" + parameterIndexAccess.parameterName() + "] that is not passed", (String) null );
 				}
-				jsonPathElements.set( i, new JsonIndexAccess( walker.getLiteralValue( expression ) ) );
+				final Object literalValue = walker.getLiteralValue( expression );
+				jsonPathElements.set(
+						i,
+						new JsonIndexAccess( toArrayIndex( jsonPathElements, parameterIndexAccess, literalValue ) )
+				);
 			}
+		}
+	}
+
+	private static int toArrayIndex(
+			List<JsonPathElement> jsonPathElements,
+			JsonParameterIndexAccess parameterIndexAccess,
+			Object literalValue) {
+		if ( literalValue instanceof Integer || literalValue instanceof Short || literalValue instanceof Byte ) {
+			return ( (Number) literalValue ).intValue();
+		}
+		else if ( literalValue instanceof Long longValue && longValue == longValue.intValue() ) {
+			return longValue.intValue();
+		}
+		else {
+			throw new QueryException(
+					"Can't emulate non-simple json path expression: " + toJsonPath( jsonPathElements )
+					+ " (value [" + literalValue + "] passed as parameter [" + parameterIndexAccess.parameterName()
+					+ "] is not a valid array index)"
+			);
 		}
 	}
 

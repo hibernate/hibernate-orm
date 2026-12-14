@@ -21,6 +21,7 @@ import jakarta.persistence.MapKeyColumn;
 import jakarta.persistence.OrderColumn;
 import jakarta.persistence.Table;
 
+import org.hibernate.annotations.Bag;
 import org.hibernate.annotations.SQLRestriction;
 import org.hibernate.annotations.Temporal;
 import org.hibernate.engine.spi.SessionImplementor;
@@ -84,6 +85,7 @@ class TemporalCollectionHistoryCopyTest {
 		Map<String, String> props = new HashMap<>();
 
 		@ElementCollection
+		@Bag
 		@CollectionTable(name = "tch_items", joinColumns = @JoinColumn(name = "doc_id"))
 		@Column(name = "item")
 		List<String> items = new ArrayList<>();

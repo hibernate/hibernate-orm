@@ -98,6 +98,11 @@ public interface BytecodeEnhancementLogging extends BasicLogger {
 									+ " To fix this, make sure all property accessor methods have a matching field.")
 	void propertyAccessorNoFieldSkip(String className, String fieldName, String methodName);
 
+	@LogMessage(level = DEBUG)
+	@Message(id = 90009022, value = "Embedded attribute [%s.%s] holds values which do not track their own changes;"
+			+ " it is compared with the loaded state on flush")
+	void embeddedValueNotTracked(String entityName, String attributeName);
+
 	// ---- info messages ----
 	@LogMessage(level = INFO)
 	@Message(id = 90009030, value = "Bidirectional association not managed for field [%s.%s]: Could not find target field in [%s]")

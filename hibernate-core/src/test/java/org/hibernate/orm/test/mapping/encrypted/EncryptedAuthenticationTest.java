@@ -11,6 +11,7 @@ import org.hibernate.dialect.SQLServerDialect;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.Jira;
+import org.hibernate.testing.orm.junit.RequiresDialect;
 import org.hibernate.testing.orm.junit.RequiresDialectFeature;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.SessionFactory;
@@ -120,6 +121,17 @@ class EncryptedAuthenticationTest {
 				.isEqualTo( data ) );
 		EncryptionTestSupport.verifyMac( "encrypted_secret.secret_text", stored( scope, "secret_text" ) );
 		EncryptionTestSupport.verifyMac( "Secret.données", stored( scope, "secret_data" ) );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	@RequiresDialect(PostgreSQLDialect.class)
+	void postgresqlUsesSaltedS2k(SessionFactoryScope scope) {
+		scope.inTransaction( session -> session.persist( new EncryptedAttributeTest.Secret( 1, TEXT, DATA ) ) );
+		// The S2K type follows the Hibernate header, OpenPGP packet header, version, and cipher id.
+		for ( var column : List.of( "secret_text", "secret_data" ) ) {
+			assertThat( stored( scope, column )[6] ).as( column ).isEqualTo( (byte) 1 );
+		}
 	}
 
 	@Test

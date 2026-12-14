@@ -9,6 +9,8 @@ import org.hibernate.engine.jdbc.spi.JdbcServices;
 import org.hibernate.internal.util.StringHelper;
 import org.hibernate.models.spi.ModelsContext;
 import org.hibernate.type.spi.TypeConfiguration;
+import org.hibernate.property.access.spi.BuiltInPropertyAccessStrategies;
+import jakarta.persistence.AccessType;
 
 /**
  * @author Steve Ebersole
@@ -91,7 +93,18 @@ public class XmlDocumentContextImpl implements XmlDocumentContext {
 		}
 
 		if ( StringHelper.isNotEmpty( documentDefaults.getAccessorStrategy() ) ) {
-			builder.setImplicitPropertyAccessorName( documentDefaults.getAccessorStrategy() );
+			final var accessor = documentDefaults.getAccessorStrategy();
+			builder.setImplicitPropertyAccessorName( accessor );
+			if ( documentDefaults.getAccessType() == null ) {
+				if ( BuiltInPropertyAccessStrategies.FIELD.getExternalName().equalsIgnoreCase( accessor )
+						|| BuiltInPropertyAccessStrategies.FIELD.getStrategy().getClass().getName().equals( accessor ) ) {
+					builder.setImplicitPropertyAccessType( AccessType.FIELD );
+				}
+				else if ( BuiltInPropertyAccessStrategies.BASIC.getExternalName().equalsIgnoreCase( accessor )
+						|| BuiltInPropertyAccessStrategies.BASIC.getStrategy().getClass().getName().equals( accessor ) ) {
+					builder.setImplicitPropertyAccessType( AccessType.PROPERTY );
+				}
+			}
 		}
 
 		if ( documentDefaults.isLazinessImplied() ) {

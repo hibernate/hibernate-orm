@@ -6,6 +6,7 @@ import java.util.EnumSet;
 import java.util.List;
 
 import org.hibernate.boot.model.source.spi.AttributePath;
+import org.hibernate.boot.internal.Target;
 import org.hibernate.boot.mapping.internal.binders.CascadeBinder;
 import org.hibernate.boot.models.annotations.internal.JoinColumnJpaAnnotation;
 import org.hibernate.boot.mapping.internal.context.BindingContext;
@@ -238,6 +239,10 @@ public record ToOneSource(
 	/// object lines up with the broader idea that mapping values should retain their
 	/// source-model type information instead of reducing it immediately to strings.
 	public ClassDetails targetClassDetails(BindingContext bindingContext) {
+		final var xmlTarget = member.getDirectAnnotationUsage( Target.class );
+		if ( xmlTarget != null && StringHelper.isNotEmpty( xmlTarget.value() ) ) {
+			return bindingContext.getClassDetailsRegistry().resolveClassDetails( xmlTarget.value() );
+		}
 		if ( manyToOne != null && manyToOne.targetEntity() != void.class ) {
 			return bindingContext.getClassDetailsRegistry().resolveClassDetails( manyToOne.targetEntity().getName() );
 		}

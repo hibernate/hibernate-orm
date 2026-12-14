@@ -210,6 +210,9 @@ public interface StatisticsImplementor extends Statistics, Service {
 
 	/**
 	 * Callback indicating execution of a natural id query
+	 *
+	 * @param rootEntityName The name of the root entity
+	 * @param executionTime The execution time in milliseconds
 	 */
 	void naturalIdQueryExecuted(String rootEntityName, long executionTime);
 

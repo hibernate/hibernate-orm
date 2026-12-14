@@ -14,6 +14,7 @@ import org.hibernate.metamodel.mapping.EntityMappingType;
 import org.hibernate.metamodel.mapping.NaturalIdMapping;
 import org.hibernate.query.SelectionQuery;
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
@@ -21,6 +22,7 @@ import org.hibernate.testing.orm.junit.Setting;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
+import static java.util.concurrent.TimeUnit.NANOSECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hibernate.cfg.CacheSettings.USE_QUERY_CACHE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -132,6 +134,36 @@ public class NaturalIdTest {
 			assertEquals( 1, stats.getNaturalIdCachePutCount(), "NaturalId Cache Puts" );
 			assertEquals( 1, stats.getNaturalIdQueryExecutionCount(), "NaturalId Cache Queries" );
 
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21450")
+	public void testNaturalIdQueryExecutionTimeIsInMilliseconds(SessionFactoryScope factoryScope) {
+		saveSomeCitizens( factoryScope );
+
+		final var stats = factoryScope.getSessionFactory().getStatistics();
+		stats.setStatisticsEnabled( true );
+
+		factoryScope.inTransaction( (session) -> {
+			var france = session.find( State.class, 1 );
+			var loadAccess = session.byNaturalId( Citizen.class )
+					.using( "ssn", "1234" )
+					.using( "state", france );
+
+			cleanupCaches( factoryScope );
+			stats.clear();
+
+			final long start = System.nanoTime();
+			assertNotNull( loadAccess.load() );
+			final long elapsedMillis = NANOSECONDS.toMillis( System.nanoTime() - start );
+
+			assertEquals( 1, stats.getNaturalIdQueryExecutionCount(), "NaturalId Cache Queries" );
+			// the query ran within the measured interval, so in milliseconds it cannot have taken longer
+			assertThat( stats.getNaturalIdQueryExecutionMaxTime() ).isLessThanOrEqualTo( elapsedMillis );
+			final var citizenStats = stats.getNaturalIdStatistics( Citizen.class.getName() );
+			assertThat( citizenStats.getExecutionMaxTime() ).isLessThanOrEqualTo( elapsedMillis );
+			assertThat( citizenStats.getExecutionAvgTime() ).isLessThanOrEqualTo( elapsedMillis );
 		} );
 	}
 

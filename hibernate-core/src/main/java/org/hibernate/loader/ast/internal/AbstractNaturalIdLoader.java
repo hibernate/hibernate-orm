@@ -58,6 +58,7 @@ import java.util.function.Consumer;
 import static org.hibernate.metamodel.mapping.internal.CurrentState.loadByKey;
 import static java.util.Collections.emptyList;
 import static java.util.Collections.singletonList;
+import static java.util.concurrent.TimeUnit.NANOSECONDS;
 import static org.hibernate.engine.internal.NaturalIdLogging.NATURAL_ID_LOGGER;
 
 /**
@@ -325,7 +326,7 @@ public abstract class AbstractNaturalIdLoader<T> implements NaturalIdLoader<T> {
 		if ( statisticsEnabled ) {
 			statistics.naturalIdQueryExecuted(
 					entityDescriptor().getEntityPersister().getRootEntityName(),
-					System.nanoTime() - startTime
+					NANOSECONDS.toMillis( System.nanoTime() - startTime )
 			);
 		}
 

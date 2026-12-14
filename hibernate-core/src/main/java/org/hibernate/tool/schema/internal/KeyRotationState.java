@@ -10,6 +10,7 @@ import jakarta.annotation.Nullable;
 import org.hibernate.LockMode;
 import org.hibernate.boot.model.relational.Database;
 import org.hibernate.boot.model.relational.SqlStringGenerationContext;
+import org.hibernate.dialect.encryption.spi.EncryptionSupport.KeyRotationLock;
 import org.hibernate.jdbc.Work;
 import org.hibernate.resource.transaction.spi.DdlTransactionIsolator;
 import org.hibernate.sql.SimpleSelect;
@@ -17,30 +18,38 @@ import org.hibernate.sql.ast.internal.encryption.KeyRotationPhase;
 import org.hibernate.tool.schema.spi.SchemaManagementException;
 
 import static org.hibernate.sql.ast.internal.encryption.KeyRotationPhase.COMPLETE;
+import static org.hibernate.sql.ast.internal.encryption.KeyRotationPhase.LOCK_TABLE;
 import static org.hibernate.sql.ast.internal.encryption.KeyRotationPhase.PREPARED;
+import static org.hibernate.sql.ast.internal.encryption.KeyRotationPhase.SWITCHED;
 import static org.hibernate.sql.ast.internal.encryption.KeyRotationPhase.TABLE;
 
 /// By default the coordinator locks row 0 on a separate connection. DDL and data
-/// batches commit independently on the schema tool connection. Writers
-/// lock only row 1, so a failed coordinator never strands a writer lock.
+/// batches commit independently on the schema tool connection. Writers lock
+/// row 1 or a separate table so they can run while the coordinator holds row 0.
 final class KeyRotationState {
 	private final Database database;
 	private final SqlStringGenerationContext context;
 	private final Connection connection;
 	private final String name;
+	private final @Nullable KeyRotationLock rotationLock;
 
 	KeyRotationState(Database database, SqlStringGenerationContext context, Connection connection) {
 		this.database = database;
 		this.context = context;
 		this.connection = connection;
-		name = KeyRotationPhase.tableName( context );
+		name = KeyRotationPhase.tableName( context, TABLE );
+		rotationLock = context.getDialect().getEncryptionSupport().getKeyRotationLock();
 	}
 
 	boolean exists() throws SQLException {
+		return exists( TABLE );
+	}
+
+	private boolean exists(String tableName) throws SQLException {
 		final var query = context.getDialect().getEncryptionSupport().keyRotationTableQuery();
 		if ( query != null ) {
 			try ( var statement = connection.prepareStatement( query ) ) {
-				statement.setString( 1, name );
+				statement.setString( 1, KeyRotationPhase.tableName( context, tableName ) );
 				try ( var rows = statement.executeQuery() ) {
 					return rows.next() && rows.getBoolean( 1 );
 				}
@@ -51,7 +60,7 @@ final class KeyRotationState {
 		final var qualifiers = environment.getNameQualifierSupport();
 		final var catalog = context.getDefaultCatalog();
 		final var schema = context.getDefaultSchema();
-		final var table = helper.toMetaDataObjectName( context.toIdentifier( TABLE ) );
+		final var table = helper.toMetaDataObjectName( context.toIdentifier( tableName ) );
 		try ( var rows = connection.getMetaData().getTables(
 				!qualifiers.supportsCatalogs() ? null : catalog == null
 						? connection.getCatalog() : helper.toMetaDataCatalogName( catalog ),
@@ -69,20 +78,28 @@ final class KeyRotationState {
 		}
 	}
 
-	void prepare(List<KeyRotationTable> tables, Supplier<DdlTransactionIsolator> coordinator) throws SQLException {
-		// Concurrent preparations can race to create the table and seed the
-		// coordinator row. Only accept a failure if another process succeeded.
-		if ( !exists() ) {
+	private void createTable(String table, String columns) throws SQLException {
+		if ( !exists( table ) ) {
 			try ( var statement = connection.createStatement() ) {
-				statement.execute( "create table " + name
-						+ " (upgrade_id integer primary key, upgrade_phase varchar(16) not null,"
-						+ " source_version integer, target_version integer)" );
+				statement.execute( "create table " + KeyRotationPhase.tableName( context, table ) + " (" + columns + ")" );
 			}
 			catch (SQLException failure) {
-				if ( !exists() ) {
+				// Concurrent preparations may both try to create the same table.
+				if ( !exists( table ) ) {
 					throw failure;
 				}
 			}
+		}
+	}
+
+	void prepare(List<KeyRotationTable> tables, Supplier<DdlTransactionIsolator> coordinator) throws SQLException {
+		createTable(
+				TABLE,
+				"upgrade_id integer primary key, upgrade_phase varchar(16) not null,"
+						+ " source_version integer, target_version integer"
+		);
+		if ( rotationLock != null ) {
+			createTable( LOCK_TABLE, "lock_id integer" );
 		}
 		if ( !hasCoordinator() ) {
 			try ( var statement = connection.createStatement() ) {
@@ -130,6 +147,9 @@ final class KeyRotationState {
 				table.columns( connection, false );
 			}
 			try ( var statement = connection.createStatement() ) {
+				if ( rotationLock != null && exists( LOCK_TABLE ) ) {
+					statement.execute( "drop table " + KeyRotationPhase.tableName( context, LOCK_TABLE ) );
+				}
 				statement.execute( "drop table " + name );
 			}
 		}
@@ -143,13 +163,21 @@ final class KeyRotationState {
 	}
 
 	KeyRotationPhase advance(KeyRotationPhase from, KeyRotationPhase to) throws SQLException {
-		try ( var statement = connection.createStatement() ) {
-			if ( statement.executeUpdate( "update " + name + " set upgrade_phase='" + to
-					+ "' where upgrade_id=1 and upgrade_phase='" + from + "'" ) != 1 ) {
-				throw new SchemaManagementException( "Unexpected key rotation phase" );
-			}
-			return to;
+		final var sql = "update " + name + " set upgrade_phase='" + to
+				+ "' where upgrade_id=1 and upgrade_phase='" + from + "'";
+		final int count;
+		if ( to == SWITCHED && rotationLock != null ) {
+			count = rotationLock.switchPhase( connection, KeyRotationPhase.tableName( context, LOCK_TABLE ), sql );
 		}
+		else {
+			try ( var statement = connection.createStatement() ) {
+				count = statement.executeUpdate( sql );
+			}
+		}
+		if ( count != 1 ) {
+			throw new SchemaManagementException( "Unexpected key rotation phase" );
+		}
+		return to;
 	}
 
 	void coordinate(Supplier<DdlTransactionIsolator> coordinator, Work work) throws SQLException {

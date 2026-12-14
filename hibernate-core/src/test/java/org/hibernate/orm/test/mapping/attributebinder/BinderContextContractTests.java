@@ -10,6 +10,8 @@ import java.util.List;
 import java.util.function.Consumer;
 
 import jakarta.persistence.ElementCollection;
+import jakarta.persistence.Embedded;
+import jakarta.persistence.Embeddable;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.MappedSuperclass;
@@ -19,9 +21,13 @@ import org.hibernate.persister.state.internal.HistoryStateManagement;
 import org.hibernate.annotations.TypeBinderType;
 import org.hibernate.binder.EntityMappingFinalizationContext;
 import org.hibernate.cfg.StateManagementSettings;
+import org.hibernate.cfg.MappingSettings;
 import org.hibernate.orm.test.boot.MetadataBuildingTestHelper;
 import org.hibernate.temporal.TemporalTableStrategy;
 import org.hibernate.testing.orm.junit.Jira;
+import org.hibernate.testing.orm.junit.SessionFactoryUtil;
+import org.hibernate.boot.serial.MetadataSerialization;
+import org.hibernate.boot.spi.MetadataImplementor;
 import org.hibernate.testing.util.ServiceRegistryUtil;
 
 import org.hibernate.AnnotationException;
@@ -104,7 +110,7 @@ class BinderContextContractTests {
 				assertThat( completed.getPersistentClass() ).isSameAs( context.getPersistentClass() );
 				assertThat( completed.getPersistentClass().getTable().getPrimaryKey().getColumns() ).hasSize( 1 );
 				var collections = completed.getHierarchyCollections();
-				assertThat( collections ).hasSize( 2 );
+				assertThat( collections ).hasSize( 3 );
 				assertThat( collections ).extracting( Collection::getRole ).isSorted();
 				assertThat( collections ).allSatisfy( collection ->
 						assertThat( collection.getOwner().getRootClass() ).isSameAs( context.getPersistentClass() ) );
@@ -261,6 +267,58 @@ class BinderContextContractTests {
 	@Entity(name = "InheritedMetaTemporal")
 	public static class InheritedMetaTemporal extends TemporalParent {}
 
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21361")
+	void completedMetadataAndArchivesDoNotRepeatCallbacks() {
+		var events = new ArrayList<String>();
+		ProbeBinder.action.set( context -> {
+			events.add( "early" );
+			context.afterMappingBound( completed -> events.add( "late" ) );
+		} );
+		try ( var registry = ServiceRegistryUtil.serviceRegistryBuilder()
+				.applySetting( MappingSettings.METADATA_SERIALIZATION_ENABLED, true )
+				.build() ) {
+			var metadata = (MetadataImplementor) MetadataBuildingTestHelper.buildMetadata( registry, ProbeEntity.class );
+			var restored = MetadataSerialization.serialize( metadata ).restore( registry ).getMetadata();
+			try ( var first = SessionFactoryUtil.buildSessionFactory( metadata );
+					var second = SessionFactoryUtil.buildSessionFactory( metadata );
+					var archivedFirst = SessionFactoryUtil.buildSessionFactory( restored );
+					var archivedSecond = SessionFactoryUtil.buildSessionFactory( restored ) ) {
+				assertThat( first ).isNotSameAs( second );
+				assertThat( archivedFirst ).isNotSameAs( archivedSecond );
+				assertThat( events ).containsExactly( "early", "late" );
+			}
+		}
+		finally {
+			ProbeBinder.action.remove();
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21361")
+	void earlierFailuresPreventLateWorkAndErrorsAreNotWrapped() {
+		var events = new ArrayList<String>();
+		var failure = new AnnotationException( "early validation failed" );
+		ProbeBinder.action.set( context -> {
+			context.afterMappingBound( completed -> events.add( "unexpected" ) );
+			throw failure;
+		} );
+		try {
+			assertThatThrownBy( BinderContextContractTests::buildProbeModel ).isSameAs( failure );
+			assertThat( events ).isEmpty();
+			var error = new AssertionError( "extension error" );
+			ProbeBinder.action.set( context -> {
+				context.afterMappingBound( completed -> { throw error; } );
+				context.afterMappingBound( completed -> events.add( "unexpected" ) );
+			} );
+			assertThatThrownBy( BinderContextContractTests::buildProbeModel ).isSameAs( error );
+			assertThat( events ).isEmpty();
+		}
+		finally {
+			ProbeBinder.action.remove();
+		}
+	}
+
 	private static void buildProbeModel() {
 		try ( var registry = ServiceRegistryUtil.serviceRegistryBuilder()
 				.applySetting( StateManagementSettings.TEMPORAL_TABLE_STRATEGY, TemporalTableStrategy.SINGLE_TABLE )
@@ -291,6 +349,14 @@ class BinderContextContractTests {
 		long id;
 		@ElementCollection
 		List<String> names;
+		@Embedded
+		ProbeDetails details;
+	}
+
+	@Embeddable
+	public static class ProbeDetails {
+		@ElementCollection
+		List<String> labels;
 	}
 
 	@Entity(name = "ProbeChild")

@@ -11,6 +11,7 @@ import jakarta.persistence.ManyToMany;
 import jakarta.persistence.OneToMany;
 
 import org.hibernate.AnnotationException;
+import org.hibernate.mapping.Column;
 import org.hibernate.orm.test.boot.MetadataBuildingTestHelper;
 import org.hibernate.testing.orm.junit.SessionFactoryUtil;
 import org.hibernate.testing.orm.junit.Jira;
@@ -20,6 +21,7 @@ import org.hibernate.testing.orm.junit.Setting;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hibernate.cfg.StateManagementSettings.TEMPORAL_TABLE_STRATEGY;
 
 /// Invalid mappings of a [bitemporal][Bitemporal] entity are rejected at
@@ -74,6 +76,30 @@ class BitemporalValidationTest {
 	void repeatedEffective(ServiceRegistryScope scope) {
 		assertRejected( scope, RepeatedEffective.class,
 				"has more than one field annotated '@Bitemporal.Effective'" );
+	}
+
+	@Test
+	void completedMappingsRetainSystemColumnsAndBusinessPrimaryKey(ServiceRegistryScope scope) {
+		for ( int bootstrap = 0; bootstrap < 2; bootstrap++ ) {
+			var metadata = MetadataBuildingTestHelper.buildMetadata( scope.getRegistry(), JoinColumnOwner.class, Tag.class );
+			var root = metadata.getEntityBinding( JoinColumnOwner.class.getName() ).getRootClass();
+			assertThat( root.getStateManagementType() ).isEqualTo( BitemporalStateManagement.class );
+			assertThat( root.getTable().getColumns() ).extracting( Column::getName )
+					.containsOnlyOnce( "effective", "superseded", "businessVersion" );
+			assertThat( root.getTable().getPrimaryKey().getColumns() ).extracting( Column::getName )
+					.containsExactlyInAnyOrder( "id", "effective", "businessVersion" );
+		}
+	}
+
+	@Test
+	void subclassCollectionsAreValidated(ServiceRegistryScope scope) {
+		assertRejected( scope, "ChildOwner.notes", JoinColumnOwner.class, ChildOwner.class, Tag.class );
+	}
+
+	@Entity(name = "ChildOwner")
+	static class ChildOwner extends JoinColumnOwner {
+		@ElementCollection
+		Set<String> notes;
 	}
 
 	private static void assertRejected(ServiceRegistryScope scope, String role, Class<?>... entityClasses) {

@@ -1,5 +1,7 @@
 package org.hibernate.boot.mapping.internal.context;
 
+import org.hibernate.boot.mapping.internal.materialize.BasicValueResolutionDetails;
+import org.hibernate.mapping.BasicValue;
 import static org.hibernate.boot.model.naming.internal.PhysicalNamingStrategyHelper.identifier;
 
 import java.util.Collections;
@@ -7,6 +9,7 @@ import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.Supplier;
 
@@ -109,6 +112,24 @@ import jakarta.persistence.AttributeConverter;
 /// @since 9.0
 /// @author Steve Ebersole
 public class BindingStateImpl implements BindingState {
+	private final Map<BasicValue, BasicValueResolutionDetails> basicValueResolutionDetails = new IdentityHashMap<>();
+	private final Set<Property> encryptedProperties = Collections.newSetFromMap( new IdentityHashMap<>() );
+
+	@Override
+	public void addBasicValueResolutionDetails(BasicValueResolutionDetails details) {
+		basicValueResolutionDetails.put( details.value(), details );
+	}
+
+	@Override
+	public BasicValueResolutionDetails getBasicValueResolutionDetails(BasicValue value) {
+		return basicValueResolutionDetails.get( value );
+	}
+
+	@Override
+	public boolean markEncryptionBound(Property property) {
+		return encryptedProperties.add( property );
+	}
+
 	private MetadataBuildingContext metadataBuildingContext;
 	private final MappingResolutionState mappingResolutionState;
 	private final MetadataCollector metadataCollector;

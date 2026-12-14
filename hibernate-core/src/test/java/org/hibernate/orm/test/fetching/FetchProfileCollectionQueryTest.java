@@ -11,6 +11,7 @@ import jakarta.persistence.OneToMany;
 import org.hibernate.Hibernate;
 import org.hibernate.graph.GraphSemantic;
 import org.hibernate.internal.scrollable.ListScrollableResults;
+import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.query.internal.SelectionQueryImpl;
 import org.hibernate.query.sqm.sql.internal.StandardSqmTranslator;
@@ -476,6 +477,7 @@ class FetchProfileCollectionQueryTest {
 
 	@Test
 	@RequiresDialectFeature(feature = SupportsRowNumbering.class)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsOffsetInSubquery.class, comment = "The collection fetch pagination transformation requires it. See CollectionFetchPaginationQueryTransformer#isEligibleForDerivedTable")
 	void testConstructorRows(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			session.enableFetchProfile( "eager" );

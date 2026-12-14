@@ -32,6 +32,7 @@ import net.bytebuddy.implementation.bytecode.member.MethodVariableAccess;
 import net.bytebuddy.jar.asm.Opcodes;
 
 import static org.hibernate.engine.internal.ManagedTypeHelper.asCompositeTracker;
+import static org.hibernate.engine.internal.ManagedTypeHelper.isCompositeTracker;
 
 class CodeTemplates {
 
@@ -334,14 +335,17 @@ class CodeTemplates {
 	static class CompositeFieldDirtyCheckingHandler {
 		@Advice.OnMethodEnter
 		static void enter(@FieldName String fieldName, @FieldValue Object field) {
-			if ( field != null ) {
+			// a value which does not track its own changes has no owner to release
+			if ( field != null && isCompositeTracker( field ) ) {
 				asCompositeTracker( field ).$$_hibernate_clearOwner( fieldName );
 			}
 		}
 
 		@Advice.OnMethodExit
 		static void exit(@Advice.This CompositeOwner self, @FieldName String fieldName, @FieldValue Object field) {
-			if ( field != null ) {
+			// a value which does not track its own changes cannot notify an owner;
+			// the persister compares such an attribute with the loaded state instead
+			if ( field != null && isCompositeTracker( field ) ) {
 				asCompositeTracker( field ).$$_hibernate_setOwner( fieldName, self );
 			}
 			self.$$_hibernate_trackChange( fieldName );

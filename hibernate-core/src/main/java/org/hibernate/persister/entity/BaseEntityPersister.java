@@ -33,6 +33,8 @@ import org.hibernate.generator.Generator;
 import org.hibernate.generator.OnExecutionGenerator;
 import org.hibernate.generator.BeforeExecutionGenerator;
 import org.hibernate.generator.internal.CompositeGeneratorBuilder;
+import org.hibernate.engine.spi.CompositeTracker;
+import org.hibernate.engine.spi.SelfDirtinessTracker;
 import org.hibernate.mapping.Component;
 import org.hibernate.mapping.ManyToOne;
 import org.hibernate.mapping.PersistentClass;
@@ -52,6 +54,7 @@ import jakarta.annotation.Nullable;
 
 import static java.util.Collections.singleton;
 import static java.util.Collections.unmodifiableSet;
+import static org.hibernate.bytecode.enhance.internal.BytecodeEnhancementLogging.ENHANCEMENT_LOGGER;
 import static org.hibernate.bytecode.enhance.spi.interceptor.EnhancementHelper.includeInBaseFetchGroup;
 import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
 import static org.hibernate.internal.util.ReflectHelper.isAbstractClass;
@@ -373,12 +376,20 @@ abstract class BaseEntityPersister implements Serializable {
 				foundOwnedCollection = true;
 			}
 
-			// Component types are dirty-tracked as well, so they
-			// are not exactly mutable for the "maybeDirty" check
-			if ( propertyType.isMutable()
-					&& propertyCheckability[i]
-					&& !( propertyType instanceof ComponentType ) ) {
-				mutableIndexes.set( i );
+			// Component types whose values track their own changes are
+			// dirty-tracked as well, so they are not exactly mutable for
+			// the "maybeDirty" check. One whose values do not is mutable
+			// like any other: its changes can only be found by comparison.
+			if ( propertyType.isMutable() && propertyCheckability[i] ) {
+				if ( !( propertyType instanceof ComponentType componentType ) ) {
+					mutableIndexes.set( i );
+				}
+				else if ( !tracksItsOwnChanges( componentType ) ) {
+					mutableIndexes.set( i );
+					if ( isSelfDirtinessTracking( persistentClass ) ) {
+						ENHANCEMENT_LOGGER.embeddedValueNotTracked( persistentClass.getEntityName(), property.getName() );
+					}
+				}
 			}
 
 			mapPropertyToIndex( property, i );
@@ -1134,5 +1145,28 @@ abstract class BaseEntityPersister implements Serializable {
 	@Nonnull
 	public OnDeleteAction[] getPropertyOnDeleteActions() {
 		return propertyOnDeleteActions;
+	}
+
+	/**
+	 * Whether the values of the given component type report their own
+	 * changes to the entity which holds them: that is, whether the
+	 * embeddable class, and the class of each embedded value nested in
+	 * it, was bytecode enhanced with dirty tracking.
+	 */
+	private static boolean tracksItsOwnChanges(ComponentType componentType) {
+		if ( !CompositeTracker.class.isAssignableFrom( componentType.getReturnedClass() ) ) {
+			return false;
+		}
+		for ( var subtype : componentType.getSubtypes() ) {
+			if ( subtype instanceof ComponentType nested && !tracksItsOwnChanges( nested ) ) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	private static boolean isSelfDirtinessTracking(PersistentClass persistentClass) {
+		final var mappedClass = persistentClass.getMappedClass();
+		return mappedClass != null && SelfDirtinessTracker.class.isAssignableFrom( mappedClass );
 	}
 }

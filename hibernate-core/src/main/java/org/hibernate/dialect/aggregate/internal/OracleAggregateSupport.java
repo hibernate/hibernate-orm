@@ -5,7 +5,6 @@ import org.hibernate.dialect.aggregate.spi.AggregateAuxiliaryObjectRequest;
 import org.hibernate.dialect.aggregate.spi.AggregateSupport;
 import org.hibernate.dialect.aggregate.spi.AggregateUserDefinedArrayType;
 
-import org.hibernate.HibernateException;
 import org.hibernate.dialect.DatabaseVersion;
 import org.hibernate.dialect.Dialect;
 import org.hibernate.dialect.type.internal.OracleArrayJdbcType;
@@ -26,7 +25,6 @@ import org.hibernate.sql.ast.spi.query.expression.Expression;
 import org.hibernate.type.BasicPluralType;
 import org.hibernate.type.BasicType;
 import org.hibernate.type.SqlTypes;
-import org.hibernate.type.descriptor.WrapperOptions;
 import org.hibernate.type.descriptor.jdbc.AggregateJdbcType;
 import org.hibernate.type.descriptor.jdbc.JdbcLiteralFormatter;
 import org.hibernate.type.descriptor.jdbc.JdbcType;
@@ -128,8 +126,8 @@ public class OracleAggregateSupport extends AggregateSupportImpl {
 								//noinspection unchecked
 								final JdbcLiteralFormatter<Boolean> jdbcLiteralFormatter = (JdbcLiteralFormatter<Boolean>) column.getJdbcMapping().getJdbcType()
 										.getJdbcLiteralFormatter( column.getJdbcMapping().getMappedJavaType() );
-								final Dialect dialect = typeConfiguration.getCurrentBaseSqlTypeIndicators().getDialect();
-								final WrapperOptions wrapperOptions = getWrapperOptions( typeConfiguration );
+								final var wrapperOptions = typeConfiguration.getWrapperOptions();
+								final var dialect = wrapperOptions.getDialect();
 								final String trueLiteral = jdbcLiteralFormatter.toJdbcLiteral( true, dialect, wrapperOptions );
 								final String falseLiteral = jdbcLiteralFormatter.toJdbcLiteral( false, dialect, wrapperOptions );
 								return template.replace(
@@ -278,8 +276,8 @@ public class OracleAggregateSupport extends AggregateSupportImpl {
 						//noinspection unchecked
 						final JdbcLiteralFormatter<Boolean> jdbcLiteralFormatter = (JdbcLiteralFormatter<Boolean>) column.getJdbcMapping().getJdbcType()
 								.getJdbcLiteralFormatter( column.getJdbcMapping().getMappedJavaType() );
-						final Dialect dialect = typeConfiguration.getCurrentBaseSqlTypeIndicators().getDialect();
-						final WrapperOptions wrapperOptions = getWrapperOptions( typeConfiguration );
+						final var wrapperOptions = typeConfiguration.getWrapperOptions();
+						final var dialect = wrapperOptions.getDialect();
 						final String trueLiteral = jdbcLiteralFormatter.toJdbcLiteral( true, dialect, wrapperOptions );
 						final String falseLiteral = jdbcLiteralFormatter.toJdbcLiteral( false, dialect, wrapperOptions );
 						return template.replace(
@@ -354,16 +352,6 @@ public class OracleAggregateSupport extends AggregateSupportImpl {
 				return template.replace( placeholder, aggregateParentReadExpression + "." + columnExpression );
 		}
 		throw new IllegalArgumentException( "Unsupported aggregate SQL type: " + aggregateColumnTypeCode );
-	}
-
-	private static WrapperOptions getWrapperOptions(TypeConfiguration typeConfiguration) {
-		try {
-			return typeConfiguration.getWrapperOptions();
-		}
-		catch (HibernateException e) {
-			// before we have a SessionFactory, no useful WrapperOptions to pass
-			return null;
-		}
 	}
 
 	private static String nullPreservingXmlExtract(String query) {
@@ -529,8 +517,8 @@ public class OracleAggregateSupport extends AggregateSupportImpl {
 					//noinspection unchecked
 					final JdbcLiteralFormatter<Boolean> jdbcLiteralFormatter = (JdbcLiteralFormatter<Boolean>) jdbcMapping.getJdbcType()
 							.getJdbcLiteralFormatter( jdbcMapping.getMappedJavaType() );
-					final Dialect dialect = typeConfiguration.getCurrentBaseSqlTypeIndicators().getDialect();
-					final WrapperOptions wrapperOptions = getWrapperOptions( typeConfiguration );
+					final var wrapperOptions = typeConfiguration.getWrapperOptions();
+					final var dialect = wrapperOptions.getDialect();
 					final String trueLiteral = jdbcLiteralFormatter.toJdbcLiteral( true, dialect, wrapperOptions );
 					final String falseLiteral = jdbcLiteralFormatter.toJdbcLiteral( false, dialect, wrapperOptions );
 					sqlAppender.append( "decode(" );
@@ -585,8 +573,8 @@ public class OracleAggregateSupport extends AggregateSupportImpl {
 				//noinspection unchecked
 				final JdbcLiteralFormatter<Boolean> jdbcLiteralFormatter = (JdbcLiteralFormatter<Boolean>) jdbcMapping.getJdbcType()
 						.getJdbcLiteralFormatter( jdbcMapping.getMappedJavaType() );
-				final Dialect dialect = typeConfiguration.getCurrentBaseSqlTypeIndicators().getDialect();
-				final WrapperOptions wrapperOptions = getWrapperOptions( typeConfiguration );
+				final var wrapperOptions = typeConfiguration.getWrapperOptions();
+				final var dialect = wrapperOptions.getDialect();
 				final String trueLiteral = jdbcLiteralFormatter.toJdbcLiteral( true, dialect, wrapperOptions );
 				final String falseLiteral = jdbcLiteralFormatter.toJdbcLiteral( false, dialect, wrapperOptions );
 				return "decode(" + customWriteExpression + "," + trueLiteral + ",'true'," + falseLiteral + ",'false')";

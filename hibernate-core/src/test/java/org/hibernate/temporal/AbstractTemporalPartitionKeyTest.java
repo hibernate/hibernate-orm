@@ -6,10 +6,13 @@ import jakarta.persistence.Table;
 
 import org.hibernate.annotations.PartitionKey;
 import org.hibernate.annotations.Temporal;
+import org.hibernate.dialect.MariaDBDialect;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.RequiresDialectFeature;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
+import org.hibernate.testing.orm.junit.SkipForDialect;
+import org.hibernate.testing.orm.junit.VersionMatchMode;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -22,6 +25,7 @@ import static org.hibernate.testing.orm.junit.DialectContext.awaitTimestampTick;
  * partition key is restricted by the partition key.
  */
 @JiraKey("HHH-21282")
+@SkipForDialect(dialectClass = MariaDBDialect.class, majorVersion = 10, minorVersion = 11, versionMatchMode = VersionMatchMode.OLDER, reason = "See https://jira.mariadb.org/browse/MDEV-39230")
 public abstract class AbstractTemporalPartitionKeyTest {
 	@BeforeEach
 	void prepare(SessionFactoryScope scope) {

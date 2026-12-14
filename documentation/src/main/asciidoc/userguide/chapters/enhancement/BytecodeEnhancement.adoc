@@ -64,6 +64,11 @@ Client enhancement rewrites direct accesses to persistent fields into calls to H
 This allows client writes to participate in dirty tracking and client reads to trigger lazy loading.
 It does not make the client a managed class or add managed-class interfaces or state.
 
+A client is not part of the mapping model, so Hibernate cannot verify it while building the `SessionFactory`.
+Instead, a client rewritten by client enhancement verifies itself: when the class is initialized, it checks that it was enhanced by the version of Hibernate in use.
+If it was not, initialization of the class fails with an `ExceptionInInitializerError` caused by a `VersionMismatchException`.
+Like managed classes, clients must be enhanced again with every version of Hibernate.
+
 Managed classes may themselves access persistent fields of other managed objects.
 When client enhancement is enabled, it also processes those accesses, after managed enhancement of the class.
 Generated accessor methods are excluded from client rewriting.

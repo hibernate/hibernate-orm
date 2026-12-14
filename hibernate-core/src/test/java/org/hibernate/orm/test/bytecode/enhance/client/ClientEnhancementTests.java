@@ -1,6 +1,8 @@
 package org.hibernate.orm.test.bytecode.enhance.client;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.lang.reflect.Proxy;
 import java.util.HashMap;
 import java.util.List;
@@ -21,6 +23,10 @@ import org.hibernate.engine.spi.PersistentAttributeInterceptor;
 import org.hibernate.engine.spi.SelfDirtinessTracker;
 import org.hibernate.jpa.HibernatePersistenceProvider;
 import org.hibernate.Hibernate;
+import org.hibernate.Version;
+import org.hibernate.bytecode.enhance.VersionMismatchException;
+import org.hibernate.bytecode.enhance.spi.EnhancementInfo;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.boot.MetadataSources;
 import org.hibernate.boot.registry.BootstrapServiceRegistryBuilder;
 import org.hibernate.testing.util.ServiceRegistryUtil;
@@ -361,6 +367,110 @@ public class ClientEnhancementTests {
 		assertThat( second.get() ).isEqualTo( 1 );
 	}
 
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21452")
+	void clientIsStampedWithTheEnhancingVersionAndVerifiesItWhenInitialized() throws Exception {
+		final var loader = enhancedModel( Client.class, RecordClient.class, InterfaceClient.class, StaticStateClient.class );
+		final var bookType = loader.loadClass( Book.class.getName() );
+		for ( var client : List.of( Client.class, RecordClient.class, InterfaceClient.class, StaticStateClient.class ) ) {
+			// initializing the class runs the generated version check
+			final var clientType = Class.forName( client.getName(), true, loader );
+			final var infos = clientType.getDeclaredAnnotationsByType( EnhancementInfo.class );
+			assertThat( infos ).hasSize( 1 );
+			assertThat( infos[0].version() ).isEqualTo( Version.getVersionString() );
+		}
+		// a static initializer the client already had still runs
+		final var staticStateType = loader.loadClass( StaticStateClient.class.getName() );
+		final var book = bookType.getConstructor().newInstance();
+		bookType.getField( "title" ).set( book, "title" );
+		assertThat( staticStateType.getMethod( "read", bookType ).invoke( null, book ) ).isEqualTo( "read:title" );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21452")
+	void clientEnhancedByAnotherVersionFailsWhenInitialized() throws Exception {
+		final var loader = enhancedModel();
+		loader.definitions.put( Client.class.getName(), staleClient() );
+		assertThatThrownBy( () -> Class.forName( Client.class.getName(), true, loader ) )
+				.isInstanceOf( ExceptionInInitializerError.class )
+				.cause()
+				.isInstanceOfSatisfying( VersionMismatchException.class, mismatch -> {
+					assertThat( mismatch.getTypeName() ).isEqualTo( Client.class.getName() );
+					assertThat( mismatch.getEnhancementVersion() ).isEqualTo( staleVersion() );
+					assertThat( mismatch.getRuntimeVersion() ).isEqualTo( Version.getVersionString() );
+				} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21452")
+	void clientEnhancedByAnotherVersionIsRejectedWhenEnhancedAgain() throws Exception {
+		final byte[] stale = staleClient();
+		final var enhancer = enhancer();
+		enhancer.discoverTypes( Book.class.getName(), bytes( Book.class ) );
+		assertThatThrownBy( () -> enhancer.enhanceClient( Client.class.getName(), stale ) )
+				.isInstanceOfSatisfying( VersionMismatchException.class, mismatch ->
+						assertThat( mismatch.getTypeName() ).isEqualTo( Client.class.getName() ) );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21452")
+	void managedClassRewrittenAsClientIsStampedOnce() throws Exception {
+		final var enhancer = enhancer();
+		enhancer.discoverTypes( Book.class.getName(), bytes( Book.class ) );
+		enhancer.discoverTypes( OtherBook.class.getName(), bytes( OtherBook.class ) );
+		final var loader = new ModelLoader();
+		loader.definitions.put( Book.class.getName(), enhancer.enhance( Book.class.getName(), bytes( Book.class ) ) );
+		// a managed class which reaches the client pass first is left for managed enhancement to stamp
+		final byte[] clientFirst = enhancer.enhanceClient( OtherBook.class.getName(), bytes( OtherBook.class ) );
+		assertThat( clientFirst ).isNotNull();
+		loader.definitions.put( OtherBook.class.getName(), enhancer.enhance( OtherBook.class.getName(), clientFirst ) );
+		final var otherBookType = Class.forName( OtherBook.class.getName(), true, loader );
+		assertThat( Managed.class ).isAssignableFrom( otherBookType );
+		assertThat( otherBookType.getDeclaredAnnotationsByType( EnhancementInfo.class ) ).hasSize( 1 );
+	}
+
+	/// A loader holding the enhanced `Book` and the given classes rewritten as clients.
+	private static ModelLoader enhancedModel(Class<?>... clients) throws IOException {
+		final var enhancer = enhancer();
+		enhancer.discoverTypes( Book.class.getName(), bytes( Book.class ) );
+		final var loader = new ModelLoader();
+		loader.definitions.put( Book.class.getName(), enhancer.enhance( Book.class.getName(), bytes( Book.class ) ) );
+		for ( var client : clients ) {
+			final byte[] rewritten = enhancer.enhanceClient( client.getName(), bytes( client ) );
+			assertThat( rewritten ).isNotNull();
+			loader.definitions.put( client.getName(), rewritten );
+		}
+		return loader;
+	}
+
+	/// The version a class would carry had another version of Hibernate enhanced
+	/// it, of the same length as the version in use.
+	private static String staleVersion() {
+		final String version = Version.getVersionString();
+		return ( version.charAt( 0 ) == 'X' ? 'Y' : 'X' ) + version.substring( 1 );
+	}
+
+	/// `Client` rewritten by the enhancer, then altered to look as though another
+	/// version of Hibernate had rewritten it: the version recorded in the class
+	/// file, which the annotation and the generated check share, is replaced by
+	/// one of the same length.
+	private static byte[] staleClient() throws IOException {
+		final var enhancer = enhancer();
+		enhancer.discoverTypes( Book.class.getName(), bytes( Book.class ) );
+		final byte[] rewritten = enhancer.enhanceClient( Client.class.getName(), bytes( Client.class ) );
+		final byte[] current = Version.getVersionString().getBytes( StandardCharsets.UTF_8 );
+		final byte[] stale = staleVersion().getBytes( StandardCharsets.UTF_8 );
+		int replaced = 0;
+		for ( int i = 0; i <= rewritten.length - current.length; i++ ) {
+			if ( Arrays.equals( rewritten, i, i + current.length, current, 0, current.length ) ) {
+				System.arraycopy( stale, 0, rewritten, i, stale.length );
+				replaced++;
+			}
+		}
+		assertThat( replaced ).isPositive();
+		return rewritten;
+	}
+
 	private static org.hibernate.bytecode.spi.BytecodeProvider provider(java.util.concurrent.atomic.AtomicInteger calls) {
 		return (org.hibernate.bytecode.spi.BytecodeProvider) Proxy.newProxyInstance(ClientEnhancementTests.class.getClassLoader(),
 				new Class<?>[] {org.hibernate.bytecode.spi.BytecodeProvider.class}, (proxy, method, args) -> {
@@ -489,6 +599,18 @@ public class ClientEnhancementTests {
 
 		public static void write(Book book, String title) {
 			book.title = title;
+		}
+	}
+
+	public static class StaticStateClient {
+		private static final String PREFIX;
+
+		static {
+			PREFIX = "read:";
+		}
+
+		public static String read(Book book) {
+			return PREFIX + book.title;
 		}
 	}
 

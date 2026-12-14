@@ -159,10 +159,12 @@ final class CollectionMutationPlanSupport {
 		else {
 			// the element of a many-to-many decomposes to the key the join table refers to,
 			// which is not necessarily the identifier of the associated entity
-			attribute.getElementDescriptor().decompose(
+			final var element = attribute.getElementDescriptor();
+			element.decompose(
 					actualElement,
 					(valueIndex, value, jdbcValueMapping) -> {
-						if ( !jdbcValueMapping.isNullable() && !jdbcValueMapping.isFormula() ) {
+						if ( !jdbcValueMapping.isFormula()
+								&& ( element instanceof ManyToManyCollectionPart || !jdbcValueMapping.isNullable() ) ) {
 							jdbcValueBindings.bindRestriction( valueIndex, value, jdbcValueMapping );
 						}
 					},

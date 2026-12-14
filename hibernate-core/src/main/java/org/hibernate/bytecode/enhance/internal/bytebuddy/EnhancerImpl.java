@@ -30,7 +30,7 @@ import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 import org.hibernate.AssertionFailure;
 import org.hibernate.Version;
-import org.hibernate.bytecode.enhance.VersionMismatchException;
+import org.hibernate.bytecode.enhance.internal.EnhancementVersionCheck;
 import org.hibernate.bytecode.enhance.spi.EnhancementOptions;
 import org.hibernate.bytecode.enhance.spi.EnhancementException;
 import org.hibernate.bytecode.enhance.spi.EnhancementInfo;
@@ -583,16 +583,7 @@ public class EnhancerImpl implements Enhancer {
 
 	private static void verifyEnhancementVersion(TypeDescription managedCtClass, EnhancementInfo existingInfo) {
 		// first, make sure versions match
-		final String enhancementVersion = existingInfo.version();
-		if ( "ignore".equals( enhancementVersion ) ) {
-			// for testing
-			ENHANCEMENT_LOGGER.skippingReEnhancementVersionCheck( managedCtClass.getName() );
-		}
-		else if ( !Version.getVersionString().equals( enhancementVersion ) ) {
-			throw new VersionMismatchException( managedCtClass, enhancementVersion,
-					Version.getVersionString() );
-		}
-
+		EnhancementVersionCheck.verify( managedCtClass.getName(), existingInfo.version() );
 	}
 
 

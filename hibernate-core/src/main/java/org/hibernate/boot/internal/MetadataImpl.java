@@ -32,6 +32,7 @@ import org.hibernate.boot.spi.MetadataImplementor;
 import org.hibernate.boot.spi.SessionFactoryBuilderFactory;
 import org.hibernate.boot.spi.SessionFactoryBuilderImplementor;
 import org.hibernate.boot.spi.SessionFactoryBuilderService;
+import org.hibernate.bytecode.enhance.internal.EnhancementVersionCheck;
 import org.hibernate.engine.config.spi.ConfigurationService;
 import org.hibernate.engine.spi.FilterDefinition;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
@@ -502,6 +503,33 @@ public class MetadataImpl implements MetadataImplementor, Serializable {
 			collectionBinding.validate( this );
 			validateFilters( collectionBinding.getFilters(), "Collection", collectionBinding.getRole() );
 			validateFilters( collectionBinding.getManyToManyFilters(), "Collection", collectionBinding.getRole() );
+		}
+
+		EnhancementVersionCheck.verify( collectJavaClasses() );
+	}
+
+	/**
+	 * The Java classes of the entities, mapped superclasses, and embeddables of this model.
+	 */
+	private Set<Class<?>> collectJavaClasses() {
+		final var classes = new HashSet<Class<?>>();
+		for ( var entityBinding : getEntityBindings() ) {
+			addIfNotNull( classes, entityBinding.getMappedClass() );
+		}
+		if ( mappedSuperclassMap != null ) {
+			for ( var mappedSuperclass : mappedSuperclassMap.values() ) {
+				addIfNotNull( classes, mappedSuperclass.getMappedClass() );
+			}
+		}
+		for ( var composite : composites ) {
+			addIfNotNull( classes, composite.getComponentClass() );
+		}
+		return classes;
+	}
+
+	private static void addIfNotNull(Set<Class<?>> classes, Class<?> clazz) {
+		if ( clazz != null ) {
+			classes.add( clazz );
 		}
 	}
 

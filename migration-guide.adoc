@@ -144,6 +144,27 @@ Preserving both levels of pagination sometimes requires a derived table.
 When the parenthesized query references an outer query, databases which do not allow that reference from a derived table, including H2 and MariaDB, reject the SQL.
 Such queries previously ran with the inner clauses overwritten and must be rewritten for these databases.
 
+[[enhancement-version-check]]
+=== Classes enhanced by another version of Hibernate are rejected
+
+Bytecode-enhanced classes must be enhanced again with every version of Hibernate.
+This has always been the rule, but until now Hibernate did not verify it.
+
+While building a `SessionFactory`, Hibernate now checks that every enhanced entity, mapped superclass, and embeddable was enhanced by the version of Hibernate in use.
+If any was not, bootstrap fails with a `VersionMismatchException` which names each such class and the version which enhanced it.
+The versions must be exactly the same; a difference in the micro version is also rejected.
+
+This affects:
+
+* a build in which the version of the Hibernate enhancement plugin differs from the version of Hibernate used at runtime, including where the runtime version is supplied or overridden by a platform;
+* a build which reuses enhanced classes compiled before Hibernate was upgraded;
+* a library which ships enhanced classes, which now works only with the exact version of Hibernate used to enhance it.
+
+To fix the problem, enhance the classes again using the version of Hibernate in use at runtime.
+A library should ship its classes without enhancement and leave enhancement to the application.
+
+Classes which are not enhanced, and classes enhanced as they are loaded, are not affected.
+
 [[declined-collection-fetch-rewrites]]
 === Collection fetches which cannot be rewritten
 

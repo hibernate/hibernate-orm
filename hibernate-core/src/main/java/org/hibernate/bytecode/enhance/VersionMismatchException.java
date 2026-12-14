@@ -1,5 +1,6 @@
 package org.hibernate.bytecode.enhance;
 
+import java.util.List;
 import java.util.Locale;
 
 import org.hibernate.bytecode.enhance.spi.EnhancementException;
@@ -21,19 +22,86 @@ public class VersionMismatchException extends EnhancementException {
 			TypeDescription typeDescription,
 			String enhancementVersion,
 			String runtimeVersion) {
-		super(
+		this( typeDescription.getName(), enhancementVersion, runtimeVersion );
+	}
+
+	/**
+	 * @param typeName The name of the enhanced class
+	 * @param enhancementVersion The version of Hibernate which enhanced the class
+	 * @param runtimeVersion The version of Hibernate in use
+	 *
+	 * @since 8.1
+	 */
+	public VersionMismatchException(
+			String typeName,
+			String enhancementVersion,
+			String runtimeVersion) {
+		this(
 				String.format(
 						Locale.ROOT,
-						"Mismatch between Hibernate version used for bytecode enhancement (%s) and runtime (%s) for `%s`",
+						"Mismatch between Hibernate version used for bytecode enhancement (%s) and runtime (%s) for `%s`;"
+								+ " enhance the class again using the runtime version of Hibernate",
 						enhancementVersion,
 						runtimeVersion,
-						typeDescription.getName()
-				)
+						typeName
+				),
+				typeName,
+				enhancementVersion,
+				runtimeVersion
 		);
+	}
 
-		this.typeName = typeDescription.getName();
+	private VersionMismatchException(
+			String message,
+			String typeName,
+			String enhancementVersion,
+			String runtimeVersion) {
+		super( message );
+		this.typeName = typeName;
 		this.enhancementVersion = enhancementVersion;
 		this.runtimeVersion = runtimeVersion;
+	}
+
+	/**
+	 * Combines the mismatches found for several classes into a single exception.
+	 *
+	 * The result describes the first mismatch. Its message names every class,
+	 * and the remaining mismatches are attached as suppressed exceptions, in
+	 * the order given.
+	 *
+	 * @param mismatches The mismatches found; must not be empty
+	 *
+	 * @since 8.1
+	 */
+	public static VersionMismatchException combine(List<VersionMismatchException> mismatches) {
+		final var first = mismatches.get( 0 );
+		if ( mismatches.size() == 1 ) {
+			return first;
+		}
+		final var types = new StringBuilder();
+		for ( var mismatch : mismatches ) {
+			if ( !types.isEmpty() ) {
+				types.append( ", " );
+			}
+			types.append( '`' ).append( mismatch.getTypeName() ).append( "` (" )
+					.append( mismatch.getEnhancementVersion() ).append( ')' );
+		}
+		final var combined = new VersionMismatchException(
+				String.format(
+						Locale.ROOT,
+						"Mismatch between Hibernate version used for bytecode enhancement and runtime (%s) for %s;"
+								+ " enhance the classes again using the runtime version of Hibernate",
+						first.getRuntimeVersion(),
+						types
+				),
+				first.getTypeName(),
+				first.getEnhancementVersion(),
+				first.getRuntimeVersion()
+		);
+		for ( var mismatch : mismatches.subList( 1, mismatches.size() ) ) {
+			combined.addSuppressed( mismatch );
+		}
+		return combined;
 	}
 
 	public String getTypeName() {

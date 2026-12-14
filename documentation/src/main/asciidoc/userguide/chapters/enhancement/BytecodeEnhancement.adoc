@@ -155,7 +155,11 @@ Tool file sets and class-name filters apply to client enhancement too.
 
 [IMPORTANT]
 ====
-Keep the enhancement tool and Hibernate runtime versions aligned.
+Classes must be enhanced again with every version of Hibernate, so keep the version of the enhancement tool and the version of Hibernate used at runtime exactly the same.
+
+Hibernate enforces this.
+If an enhanced entity, mapped superclass, or embeddable was enhanced by a version of Hibernate other than the one in use, building the `SessionFactory` fails with a `VersionMismatchException` naming the classes concerned.
+The remedy is to enhance the classes again using the version of Hibernate in use.
 ====
 
 [[tooling-enhancement-runtime]]

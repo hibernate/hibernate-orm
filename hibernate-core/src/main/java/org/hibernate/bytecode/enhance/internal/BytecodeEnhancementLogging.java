@@ -86,7 +86,7 @@ public interface BytecodeEnhancementLogging extends BasicLogger {
 
 	// ---- debug messages ----
 	@LogMessage(level = DEBUG)
-	@Message(id = 90009020, value = "Skipping re-enhancement version check for '%s' due to 'ignore'")
+	@Message(id = 90009020, value = "Skipping enhancement version check for '%s' due to 'ignore'")
 	void skippingReEnhancementVersionCheck(String className);
 
 	@LogMessage(level = DEBUG)

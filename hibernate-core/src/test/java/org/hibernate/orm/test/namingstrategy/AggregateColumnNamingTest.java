@@ -30,6 +30,7 @@ import org.hibernate.relational.naming.spi.LogicalName;
 import org.hibernate.relational.naming.spi.PhysicalName;
 import org.hibernate.testing.orm.junit.BaseUnitTest;
 import org.hibernate.testing.orm.junit.FailureExpected;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.util.ServiceRegistryUtil;
 import org.hibernate.type.SqlTypes;
 
@@ -250,7 +251,7 @@ class AggregateColumnNamingTest {
 	}
 
 	@Test
-	@FailureExpected(jiraKey = "HHH-20913", reason = "The aggregate is bound using its String member JDBC mapping")
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20913")
 	void flattenedAggregateNamesWorkAtRuntime() {
 		try (var registry = ServiceRegistryUtil.serviceRegistryBuilder()
 				.applySetting( "jakarta.persistence.schema-generation.database.action", "create-drop" ).build()) {

@@ -22,12 +22,15 @@ import jakarta.persistence.Id;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.dialect.MariaDBDialect;
 import org.hibernate.dialect.MySQLDialect;
+import org.hibernate.dialect.PostgreSQLDialect;
 import org.hibernate.sql.results.jdbc.internal.JsonArrayResultSet;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.RequiresDialectFeature;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
+import org.hibernate.testing.orm.junit.SkipForDialect;
+import org.hibernate.testing.orm.junit.VersionMatchMode;
 import org.hibernate.type.SqlTypes;
 import org.hibernate.type.format.StringJsonDocumentReader;
 import org.junit.jupiter.api.AfterEach;
@@ -47,6 +50,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DomainModel(annotatedClasses = JsonArrayResultSetDriverTest.Sample.class)
 @SessionFactory
 @RequiresDialectFeature(feature = DialectFeatureChecks.SupportsNestedCollectionFetch.class)
+@SkipForDialect(dialectClass = PostgreSQLDialect.class, majorVersion = 16, versionMatchMode = VersionMatchMode.OLDER,
+		reason = "Before PostgreSQL 16, json_array was using jsonb_build_array, which doesn't support negative zero")
 class JsonArrayResultSetDriverTest {
 
 	private static final String[] ATTRIBUTES =

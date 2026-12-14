@@ -20,6 +20,7 @@ import org.hibernate.mapping.Selectable;
 import org.hibernate.mapping.Table;
 
 import org.hibernate.testing.orm.junit.JiraKey;
+import org.hibernate.testing.orm.junit.Jira;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -120,6 +121,26 @@ public class XmlPrimaryKeyJoinColumnTest {
 		assertThat( passport.getProperty( "person" ).getValue() ).isInstanceOf( ManyToOne.class );
 		assertThat( passport.getTable().getColumns() ).extracting( Column::getName )
 				.containsExactlyInAnyOrder( "id", "person_id" );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21252")
+	void joinedSubclassContainerCanDisableForeignKey() {
+		var dog = bindJoinedSubclass( """
+				<primary-key-join-column name="dog_pk"/>
+				<primary-key-foreign-key name="fk_disabled" constraint-mode="NO_CONSTRAINT"/>
+				""" );
+		assertThat( foreignKeyNames( dog.getTable() ) ).isEmpty();
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21252")
+	void secondaryTableCanDisableForeignKeyRegardlessOfOwnership() {
+		var join = bindSecondaryTable( """
+				<primary-key-join-column name="detail_owner_id"/>
+				<foreign-key name="fk_disabled" constraint-mode="NO_CONSTRAINT"/>
+				""" );
+		assertThat( foreignKeyNames( join.getTable() ) ).isEmpty();
 	}
 
 	private static PersistentClass bindOneToOne(String primaryKeyJoinElements) {

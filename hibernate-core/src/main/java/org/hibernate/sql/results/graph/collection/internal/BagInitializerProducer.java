@@ -40,6 +40,10 @@ public class BagInitializerProducer implements CollectionInitializerProducer {
 
 	}
 
+	@Nullable Fetch getCollectionIdFetch() {
+		return collectionIdFetch;
+	}
+
 	@Override
 	public CollectionInitializer<?> produceInitializer(
 			NavigablePath navigablePath,

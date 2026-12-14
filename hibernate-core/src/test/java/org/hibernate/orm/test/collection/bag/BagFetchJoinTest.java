@@ -1,11 +1,13 @@
 package org.hibernate.orm.test.collection.bag;
 
+import java.sql.Types;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
 
+import jakarta.persistence.Column;
 import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Embeddable;
 import jakarta.persistence.Entity;
@@ -19,6 +21,8 @@ import jakarta.persistence.OrderBy;
 import jakarta.persistence.OrderColumn;
 
 import org.hibernate.Hibernate;
+import org.hibernate.annotations.CollectionId;
+import org.hibernate.annotations.CollectionIdJdbcTypeCode;
 import org.hibernate.annotations.QueryCacheLayout;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.Jira;
@@ -51,6 +55,8 @@ class BagFetchJoinTest {
 			owner.labels = Set.of( "a", "b" );
 			owner.codes = List.of( "c", "c" );
 			owner.tags = new ArrayList<>( List.of( "x", "x", "y" ) );
+			owner.items = List.of( "p", "p", "q" );
+			owner.shallowItems = List.of( "p", "p" );
 			owner.points = Set.of( new Point( 1, 1 ), new Point( 2, 2 ) );
 			session.persist( owner );
 			for ( int i = 1; i <= 2; i++ ) {
@@ -147,6 +153,42 @@ class BagFetchJoinTest {
 			assertThat( owner.tags ).containsExactlyInAnyOrder( "x", "x", "y" );
 			assertThat( owner.labels ).containsExactlyInAnyOrder( "a", "b" );
 		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-15547")
+	void parallelIdBag(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			var owner = session.createQuery(
+					"from BagOwner o left join fetch o.tags left join fetch o.items",
+					Owner.class
+			).getSingleResult();
+			assertThat( owner.tags ).containsExactlyInAnyOrder( "x", "x", "y" );
+			assertThat( owner.items ).containsExactlyInAnyOrder( "p", "p", "q" );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-15547")
+	void cachedIdBag(SessionFactoryScope scope) {
+		checkCachedFetch(
+				scope,
+				"from BagOwner o left join fetch o.items",
+				owner -> assertThat( owner.items ).containsExactlyInAnyOrder( "p", "p", "q" )
+		);
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-15547")
+	void shallowParallelIdBag(SessionFactoryScope scope) {
+		checkCachedFetch(
+				scope,
+				"from BagOwner o left join fetch o.tags left join fetch o.shallowItems",
+				owner -> {
+					assertThat( owner.tags ).containsExactlyInAnyOrder( "x", "x", "y" );
+					assertThat( owner.shallowItems ).containsExactlyInAnyOrder( "p", "p" );
+				}
+		);
 	}
 
 	@Test
@@ -425,6 +467,15 @@ class BagFetchJoinTest {
 		@ElementCollection @QueryCacheLayout(layout = SHALLOW) Set<String> labels;
 		@ElementCollection List<Link> links;
 		@ElementCollection @OrderBy List<String> tags;
+		@ElementCollection
+		@CollectionId(column = @Column(name = "item_id"), generator = "increment")
+		@CollectionIdJdbcTypeCode(Types.BIGINT)
+		List<String> items;
+		@ElementCollection
+		@CollectionId(column = @Column(name = "item_id"), generator = "increment")
+		@CollectionIdJdbcTypeCode(Types.BIGINT)
+		@QueryCacheLayout(layout = SHALLOW)
+		List<String> shallowItems;
 		@ElementCollection @OrderColumn List<String> codes;
 		@ElementCollection Set<Point> points;
 	}

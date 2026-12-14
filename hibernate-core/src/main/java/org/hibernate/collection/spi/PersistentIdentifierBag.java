@@ -5,6 +5,7 @@ import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.ListIterator;
@@ -648,15 +649,14 @@ public class PersistentIdentifierBag<E> extends AbstractPersistentCollection<E> 
 		//noinspection unchecked
 		setCollection( (Collection<E>) collectionSemantics.instantiateRaw( elementCount, collectionDescriptor ) );
 
-		for ( int i = 0; i < loadingState.size(); i++ ) {
-			final Object[] row = (Object[]) loadingState.get( i );
-			final Object identifier = row[0];
-			final E element = (E) row[1];
-
-			Object old = identifiers.put( collection.size(), identifier );
-			if ( old == null ) {
-				//maintain correct duplication if loaded in a cartesian product
-				collection.add( element );
+		// A join may repeat a collection row. Equal elements with distinct ids must survive.
+		final var seenIds = new HashSet<>();
+		for ( int i = 0; i < elementCount; i++ ) {
+			final var row = (Object[]) loadingState.get( i );
+			final var identifier = row[0];
+			if ( seenIds.add( identifier ) ) {
+				identifiers.put( collection.size(), identifier );
+				collection.add( (E) row[1] );
 			}
 		}
 	}

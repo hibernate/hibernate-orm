@@ -151,9 +151,6 @@ public class EagerCollectionFetch extends CollectionFetch {
 		}
 
 		final CollectionSemantics<?, ?> collectionSemantics = getFetchedMapping().getCollectionDescriptor().getCollectionSemantics();
-		shallowRowKeyIndexes = fetchedAttribute.getCollectionDescriptor().useShallowQueryCacheLayout()
-				? rowKeyIndexes( indexFetch == null ? elementFetch : indexFetch )
-				: null;
 		initializerProducer = collectionSemantics.createInitializerProducer(
 				fetchedPath,
 				fetchedAttribute,
@@ -164,6 +161,14 @@ public class EagerCollectionFetch extends CollectionFetch {
 				elementFetch,
 				creationState
 		);
+		shallowRowKeyIndexes = fetchedAttribute.getCollectionDescriptor().useShallowQueryCacheLayout()
+				? rowKeyIndexes()
+				: null;
+	}
+
+	// The collection id is fetched separately from the index and element.
+	private @Nullable Fetch getCollectionIdFetch() {
+		return initializerProducer instanceof BagInitializerProducer bag ? bag.getCollectionIdFetch() : null;
 	}
 
 	@Override
@@ -256,7 +261,11 @@ public class EagerCollectionFetch extends CollectionFetch {
 
 	/// A cached bag needs to distinguish rows of the other joined collections,
 	/// even when their elements are loaded from the second-level cache.
-	private static int[] rowKeyIndexes(Fetch key) {
+	private int[] rowKeyIndexes() {
+		var key = getCollectionIdFetch();
+		if ( key == null ) {
+			key = indexFetch == null ? elementFetch : indexFetch;
+		}
 		final var indexes = new BitSet();
 		if ( key instanceof EntityFetchJoinedImpl entity ) {
 			final var identifier = entity.getEntityResult().getIdentifierFetch();
@@ -285,6 +294,10 @@ public class EagerCollectionFetch extends CollectionFetch {
 		}
 		if ( !getFetchedMapping().getCollectionDescriptor().useShallowQueryCacheLayout() ) {
 			collectionValueKeyResult.collectValueIndexesToCache( valueIndexes );
+			final var idFetch = getCollectionIdFetch();
+			if ( idFetch != null ) {
+				idFetch.collectValueIndexesToCache( valueIndexes );
+			}
 			for ( Fetch fetch : fetches ) {
 				fetch.collectValueIndexesToCache( valueIndexes );
 			}

@@ -11,7 +11,6 @@ import org.hibernate.cascade.spi.CascadePoint;
 import org.hibernate.engine.internal.FlushProcessingContext;
 import org.hibernate.cascade.spi.CascadingActions;
 import org.hibernate.engine.spi.CollectionEntry;
-import org.hibernate.engine.spi.CollectionFlushActionTracker;
 import org.hibernate.engine.spi.EntityEntry;
 import org.hibernate.engine.spi.PersistenceContext;
 import org.hibernate.engine.spi.SessionImplementor;
@@ -100,14 +99,16 @@ public abstract class AbstractFlushingEventListener {
 	}
 
 	/**
-	 * Put back the tracker which was set before a listener started, instead of clearing it.
-	 * A query can run while the session is flushing, and the listeners which run for that
-	 * query must not clear the tracker of the flush in progress.
+	 * A query must not be executed while the session is being flushed, for example,
+	 * from a property getter, or from an entity lifecycle callback. Its auto-flush
+	 * would start a second flush inside the first one, and change the state of the
+	 * flush in progress.
 	 */
-	protected void restoreFlushProcessing(
-			@Nonnull PersistenceContext persistenceContext,
-			@Nullable CollectionFlushActionTracker previousTracker) {
-		persistenceContext.setCollectionFlushActionTracker( previousTracker );
+	protected static void checkNotFlushing(@Nonnull PersistenceContext persistenceContext) {
+		if ( persistenceContext.isFlushing() ) {
+			throw new HibernateException( "Unsafe use of the session: a query was executed while the session was being flushed"
+					+ " (for example, from a property getter or setter, or from an entity lifecycle callback)" );
+		}
 	}
 
 	protected void preFlush(

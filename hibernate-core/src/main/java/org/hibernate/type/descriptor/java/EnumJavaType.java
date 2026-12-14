@@ -140,7 +140,7 @@ public class EnumJavaType<T extends Enum<T>> extends AbstractClassJavaType<T> {
 			return fromByte( byteValue );
 		}
 		else if ( value instanceof Number number ) {
-			return fromInteger( (int) number.longValue() );
+			return fromLong( number.longValue() );
 		}
 		else if ( getJavaType().isInstance( value ) ) {
 			return (T) value;

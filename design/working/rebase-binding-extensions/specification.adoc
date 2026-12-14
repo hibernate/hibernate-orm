@@ -4,9 +4,9 @@
 == Metadata
 Date: 2026-12-14
 Issues: HHH-21358, HHH-21361
-Status: Working specification; awaiting explicit implementation approval
+Status: Approved specification; implementation in progress
 Direction acceptance: Steve accepted proposal.adoc on 2026-12-14 (reply: "yes")
-Specification approval: Not approved
+Specification approval: Explicitly approved by Steve on 2026-12-14 (reply: "I approve")
 Implementation acceptance: Not requested
 Branch: codex/rebase-90-independent
 Source revision reviewed: d089784fcf3d4ac545a8987cdb6611eaddb26949

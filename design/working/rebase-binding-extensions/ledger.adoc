@@ -4,9 +4,9 @@
 == Metadata
 Date: 2026-12-14
 Issues: HHH-21358, HHH-21361
-Status: Working specification ready for review
+Status: Implementation in progress
 Direction acceptance: Explicitly accepted by Steve on 2026-12-14 (reply: "yes")
-Specification approval: Not approved
+Specification approval: Explicitly approved by Steve on 2026-12-14 (reply: "I approve")
 Implementation acceptance: Not requested
 Source revision: d089784fcf3d4ac545a8987cdb6611eaddb26949
 Branch: codex/rebase-90-independent
@@ -38,8 +38,11 @@ The source baseline remains 683835d00c5; the later Jira retrieval does not advan
 Working specification written. Only SDD documents and ledger status are changed in this stage. No production code, tests, Java files, builds or database runs have been changed or executed for specification preparation. Original-tip compilation and current rebase formatting evidence remain recorded in the integration ledger; they are not verification of this unimplemented contract.
 
 == Remaining work
-* Obtain Steve's explicit specification approval.
+* Specification approval received on 2026-12-14; implement and verify the approved contract.
 * Implement against the approved contract as separate issue-keyed tip ports; record necessary amendments before making material contract changes.
 * Execute the approved compile/style/H2/database verification matrix and update the broader integration inventory with source-to-port commits and results.
 * Resolve remaining larger-rebase gaps under their existing authorization, preserving their own issue attribution and tests.
 * Obtain implementation acceptance after required verification, then follow the temporary-document cleanup and maintained-documentation rules.
+
+== Implementation authorization
+Steve explicitly approved specification.adoc on 2026-12-14 (reply: "I approve"). Implementation and the full verification matrix in that specification are authorized. This authorization follows the task across handoffs. No additional approval for the same implementation/verification scope is required. Implementation acceptance remains outstanding.

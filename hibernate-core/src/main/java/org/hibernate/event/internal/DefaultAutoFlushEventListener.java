@@ -28,6 +28,8 @@ public class DefaultAutoFlushEventListener extends AbstractFlushingEventListener
 		final var eventListenerManager = source.getEventListenerManager();
 		final var eventMonitor = source.getEventMonitor();
 		final var partialFlushEvent = eventMonitor.beginPartialFlushEvent();
+		// set if the session is flushing, and this auto-flush is for a query run by that flush
+		final var previousTracker = source.getPersistenceContextInternal().getCollectionFlushActionTracker();
 		try {
 			eventListenerManager.partialFlushStart();
 			if ( flushMightBeNeeded( event, source ) ) {
@@ -68,7 +70,7 @@ public class DefaultAutoFlushEventListener extends AbstractFlushingEventListener
 			}
 		}
 		finally {
-			clearFlushProcessing( source.getPersistenceContextInternal() );
+			restoreFlushProcessing( source.getPersistenceContextInternal(), previousTracker );
 			eventMonitor.completePartialFlushEvent( partialFlushEvent, event );
 			eventListenerManager.partialFlushEnd(
 					event.getNumberOfEntitiesProcessed(),

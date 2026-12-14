@@ -14,15 +14,17 @@ public class DefaultPreFlushEventListener extends AbstractFlushingEventListener 
 		eventListenerManager.prePartialFlushStart();
 		final var eventMonitor = source.getEventMonitor();
 		final var diagnosticEvent = eventMonitor.beginPrePartialFlush();
+		final var persistenceContext = source.getPersistenceContextInternal();
+		// set if the session is flushing, and this pre-flush is for a query run by that flush
+		final var previousTracker = persistenceContext.getCollectionFlushActionTracker();
 			try {
 				if ( preFlushMightBeNeeded( source )
 						&& event.getParameterBindings().hasAnyTransientEntityBindings( source ) ) {
-					final var persistenceContext = source.getPersistenceContextInternal();
 					preFlush( source, persistenceContext, beginFlushProcessing( source, persistenceContext ) );
 				}
 			}
 			finally {
-				clearFlushProcessing( source.getPersistenceContextInternal() );
+				restoreFlushProcessing( persistenceContext, previousTracker );
 				eventMonitor.completePrePartialFlush( diagnosticEvent, source );
 				eventListenerManager.prePartialFlushEnd();
 		}

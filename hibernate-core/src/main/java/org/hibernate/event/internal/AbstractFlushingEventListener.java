@@ -11,6 +11,7 @@ import org.hibernate.cascade.spi.CascadePoint;
 import org.hibernate.engine.internal.FlushProcessingContext;
 import org.hibernate.cascade.spi.CascadingActions;
 import org.hibernate.engine.spi.CollectionEntry;
+import org.hibernate.engine.spi.CollectionFlushActionTracker;
 import org.hibernate.engine.spi.EntityEntry;
 import org.hibernate.engine.spi.PersistenceContext;
 import org.hibernate.engine.spi.SessionImplementor;
@@ -96,6 +97,17 @@ public abstract class AbstractFlushingEventListener {
 
 	protected void clearFlushProcessing(@Nonnull PersistenceContext persistenceContext) {
 		persistenceContext.setCollectionFlushActionTracker( null );
+	}
+
+	/**
+	 * Put back the tracker which was set before a listener started, instead of clearing it.
+	 * A query can run while the session is flushing, and the listeners which run for that
+	 * query must not clear the tracker of the flush in progress.
+	 */
+	protected void restoreFlushProcessing(
+			@Nonnull PersistenceContext persistenceContext,
+			@Nullable CollectionFlushActionTracker previousTracker) {
+		persistenceContext.setCollectionFlushActionTracker( previousTracker );
 	}
 
 	protected void preFlush(

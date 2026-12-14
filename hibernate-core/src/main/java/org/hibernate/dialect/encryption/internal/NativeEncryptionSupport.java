@@ -2,6 +2,7 @@ package org.hibernate.dialect.encryption.internal;
 
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.sql.Types;
 import java.util.HexFormat;
 import java.util.List;
 
@@ -254,6 +255,11 @@ public enum NativeEncryptionSupport implements EncryptionSupport {
 	},
 	ORACLE {
 		@Override
+		public KeyRotationLock getKeyRotationLock() {
+			return ORACLE_ROTATION_LOCK;
+		}
+
+		@Override
 		public int getColumnTypeCode() {
 			return VARBINARY;
 		}
@@ -375,6 +381,33 @@ public enum NativeEncryptionSupport implements EncryptionSupport {
 
 	/// The expression must depend on the column to avoid premature evaluation.
 	abstract String failurePattern(boolean binary);
+
+	// Keep the lock and its statement in one round trip. In particular, the
+	// schema tool runs the switch on an auto-commit connection.
+	private static final KeyRotationLock ORACLE_ROTATION_LOCK = new KeyRotationLock() {
+		@Override
+		public String readPhase(Connection connection, String lockTable, String query) throws SQLException {
+			// MAX returns null for a version mismatch instead of raising NO_DATA_FOUND.
+			final var sql = "begin lock table " + lockTable + " in share mode; "
+					+ "select max(upgrade_phase) into ? from (" + query + "); end;";
+			try ( var statement = connection.prepareCall( sql ) ) {
+				statement.registerOutParameter( 1, Types.VARCHAR );
+				statement.execute();
+				return statement.getString( 1 );
+			}
+		}
+
+		@Override
+		public int switchPhase(Connection connection, String lockTable, String update) throws SQLException {
+			final var sql = "begin lock table " + lockTable + " in exclusive mode; "
+					+ update + "; ? := sql%rowcount; end;";
+			try ( var statement = connection.prepareCall( sql ) ) {
+				statement.registerOutParameter( 1, Types.INTEGER );
+				statement.execute();
+				return statement.getInt( 1 );
+			}
+		}
+	};
 
 	// ENCRYPT_AES256 (8) + CHAIN_CBC (256) + PAD_PKCS5 (4096)
 	private static final String ORACLE_CIPHER = "4360";

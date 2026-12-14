@@ -16,9 +16,10 @@ public enum KeyRotationPhase {
 	PREPARED, SWITCHED, UPGRADED, COMPLETE;
 
 	public static final String TABLE = "hibernate_key_upgrade";
+	public static final String LOCK_TABLE = "hibernate_key_rotation_lock";
 
-	public static String tableName(SqlStringGenerationContext context) {
-		return context.format( new QualifiedTableName( null, null, context.toIdentifier( TABLE ) ) );
+	public static String tableName(SqlStringGenerationContext context, String table) {
+		return context.format( new QualifiedTableName( null, null, context.toIdentifier( table ) ) );
 	}
 
 	/// Preparation does not know the key versions. The first writer or
@@ -28,7 +29,7 @@ public enum KeyRotationPhase {
 			SqlStringGenerationContext context,
 			KeyVersions versions
 	) throws SQLException {
-		final var table = tableName( context );
+		final var table = tableName( context, TABLE );
 		// Take the write lock directly. Two first writers upgrading shared
 		// locks on the uninitialized row could deadlock.
 		try ( var statement = connection.createStatement() ) {
@@ -46,20 +47,32 @@ public enum KeyRotationPhase {
 			KeyVersions versions,
 			LockMode lockMode
 	) throws SQLException {
-		final var table = tableName( context );
-		final var sql = new SimpleSelect( context.getDialect() )
-				.setTableName( table )
+		final var dialect = context.getDialect();
+		final var lock = dialect.getEncryptionSupport().getKeyRotationLock();
+		// A transaction snapshot might predate the switch even after acquiring
+		// the table lock. Keep the locking read for such transactions.
+		final boolean lockTable = lockMode == LockMode.PESSIMISTIC_READ && lock != null
+				&& connection.getTransactionIsolation() == Connection.TRANSACTION_READ_COMMITTED;
+		final var sql = new SimpleSelect( dialect )
+				.setTableName( tableName( context, TABLE ) )
 				.addColumn( "upgrade_phase" )
 				.addWhereToken( "upgrade_id=1 and source_version=" + versions.current()
 						+ " and target_version=" + versions.next() )
-				.setLockMode( lockMode )
+				.setLockMode( lockTable ? LockMode.NONE : lockMode )
 				.toStatementString();
-		try ( var statement = connection.createStatement();
-				var rows = statement.executeQuery( sql ) ) {
-			if ( !rows.next() ) {
-				throw new SchemaManagementException( "Key version differs from the prepared key rotation or preparation is incomplete" );
-			}
-			return valueOf( rows.getString( 1 ) );
+		final String phase;
+		if ( lockTable ) {
+			phase = lock.readPhase( connection, tableName( context, LOCK_TABLE ), sql );
 		}
+		else {
+			try ( var statement = connection.createStatement();
+					var rows = statement.executeQuery( sql ) ) {
+				phase = rows.next() ? rows.getString( 1 ) : null;
+			}
+		}
+		if ( phase == null ) {
+			throw new SchemaManagementException( "Key version differs from the prepared key rotation or preparation is incomplete" );
+		}
+		return valueOf( phase );
 	}
 }

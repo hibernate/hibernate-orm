@@ -1,5 +1,7 @@
 package org.hibernate.dialect.encryption.spi;
 
+import java.sql.Connection;
+import java.sql.SQLException;
 import java.util.List;
 
 import jakarta.annotation.Nonnull;
@@ -37,6 +39,23 @@ public interface EncryptionSupport {
 	 */
 	default @Nullable String keyRotationLockQuery(boolean release) {
 		return null;
+	}
+
+	/**
+	 * Optional locking strategy for databases without shared row locks.
+	 * The schema tool creates a separate, empty lock table for this strategy.
+	 * By default, writers lock the phase row directly.
+	 */
+	default @Nullable KeyRotationLock getKeyRotationLock() {
+		return null;
+	}
+
+	interface KeyRotationLock {
+		/** Take a shared transaction lock before running the query. Return null if no row matches. */
+		@Nullable String readPhase(Connection connection, String lockTable, String query) throws SQLException;
+
+		/** Take an exclusive transaction lock before running the update. Return its row count. */
+		int switchPhase(Connection connection, String lockTable, String update) throws SQLException;
 	}
 
 	/** The first byte of the stored value, also used to derive encryption and MAC keys. */

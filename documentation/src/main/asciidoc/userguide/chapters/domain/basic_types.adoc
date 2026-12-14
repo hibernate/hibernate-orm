@@ -2309,10 +2309,18 @@ The first encrypted write with both keys configured, or `execute-key-rotation` i
 Subsequent writers must agree on both versions.
 Give writers permission to read, lock, and update the phase row.
 
-With both keys configured, the first encrypted write in each transaction locks the phase row until the transaction ends.
-Hibernate requests a shared lock. On databases that only offer an exclusive lock this may serialize encrypted writers.
+With both keys configured, the first encrypted write in each transaction takes a lock before reading the phase and holds it until the transaction ends.
+Hibernate normally requests a shared lock on the phase row. On databases that only offer an exclusive row lock this may serialize encrypted writers.
 
-This locking stops as soon as a writer observes `SWITCHED`, `UPGRADED`, or `COMPLETE` and commits.
+On Oracle, `begin-key-rotation` also creates an empty table named `hibernate_key_rotation_lock`.
+At the default isolation level, `READ COMMITTED`, writers take a shared lock on this table so they can write concurrently.
+To switch keys, Hibernate takes an exclusive lock on the same table, waiting for existing writers to finish.
+The lock is released as soon as the switch commits, before Hibernate starts re-encrypting data.
+At `SERIALIZABLE` isolation, writers still use `SELECT FOR UPDATE` on the phase row and may block one another.
+Reserve this table name and give writers and the schema management tool permission to lock the table.
+The optional `end-key-rotation` action drops it.
+
+For all databases, locking stops as soon as a writer observes `SWITCHED`, `UPGRADED`, or `COMPLETE` and commits.
 Its `SessionFactory` remembers the switch for that schema and uses the next key without querying the phase row again.
 If the writer rolls back, the next writer checks the row again.
 Each new `SessionFactory` configured with both keys must observe the switch for itself.

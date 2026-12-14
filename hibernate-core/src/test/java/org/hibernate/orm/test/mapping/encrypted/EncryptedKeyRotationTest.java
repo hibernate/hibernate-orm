@@ -28,6 +28,7 @@ import org.hibernate.boot.model.naming.Identifier;
 import org.hibernate.boot.model.naming.NamingHelper;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.hibernate.boot.spi.SessionFactoryBuilderService;
+import org.hibernate.dialect.OracleDialect;
 import org.hibernate.dialect.PostgreSQLDialect;
 import org.hibernate.encryption.spi.KeyManagementService;
 import org.hibernate.testing.orm.junit.RequiresDialect;
@@ -462,7 +463,8 @@ class EncryptedKeyRotationTest {
 		final var provider = new PreparedStatementSpyConnectionProvider();
 		final var phaseReads = new ArrayList<String>();
 		provider.spyContext.registerCallback( (statement, method, args, result) -> {
-			if ( method.getName().equals( "executeQuery" ) && args != null && args.length == 1
+			if ( ( method.getName().equals( "executeQuery" ) || method.getName().equals( "prepareCall" ) )
+					&& args != null && args.length == 1
 					&& args[0] instanceof String sql && sql.contains( "upgrade_phase" ) ) {
 				phaseReads.add( sql );
 			}
@@ -495,12 +497,44 @@ class EncryptedKeyRotationTest {
 	}
 
 	@Test
+	@RequiresDialect(OracleDialect.class)
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void concurrentWriters(SessionFactoryScope scope) throws Exception {
+		final var manager = scope.getSessionFactory().getSchemaManager();
+		manager.beginKeyRotation().toCompletableFuture().join();
+		try ( var factory = factory( rotation(), Customer.class );
+				var session = factory.openSession() ) {
+			// Commit the initial version assignment before testing concurrent writes.
+			factory.inTransaction( other -> other.persist( new Customer( 1 ) ) );
+			final var transaction = session.beginTransaction();
+			session.persist( new Customer( 2 ) );
+			session.flush();
+			final var writer = CompletableFuture.runAsync( () ->
+					factory.inTransaction( other -> other.persist( new Customer( 3 ) ) ) );
+			try {
+				writer.get( 5, TimeUnit.SECONDS );
+				assertThat( stored( factory, "email", 3 )[1] ).isEqualTo( (byte) 1 );
+			}
+			finally {
+				transaction.rollback();
+				writer.join();
+				factory.getSchemaManager().executeKeyRotation().toCompletableFuture().join();
+			}
+		}
+		finally {
+			manager.endKeyRotation().toCompletableFuture().join();
+		}
+	}
+
+	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
 	void writerSpanningSwitch(SessionFactoryScope scope) {
 		final var manager = scope.getSessionFactory().getSchemaManager();
 		manager.beginKeyRotation().toCompletableFuture().join();
 		try ( var factory = factory( rotation(), Customer.class );
 				var session = factory.openSession() ) {
+			// The phase lock alone must prevent the switch, even after initialization.
+			factory.inTransaction( other -> other.persist( new Customer( 3 ) ) );
 			final var transaction = session.beginTransaction();
 			session.persist( new Customer( 1 ) );
 			session.flush();

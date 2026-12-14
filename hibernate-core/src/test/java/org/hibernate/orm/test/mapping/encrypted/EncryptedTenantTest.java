@@ -21,7 +21,7 @@ import org.hibernate.annotations.TenantId;
 import org.hibernate.boot.MetadataSources;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.hibernate.context.spi.CurrentTenantIdentifierResolver;
-import org.hibernate.encryption.spi.EncryptionKeyProvider;
+import org.hibernate.encryption.spi.KeyManagementService;
 import org.hibernate.tool.schema.spi.SchemaManagementToolCoordinator;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
@@ -44,7 +44,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_KEY;
 import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_KEY_ALIAS;
-import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_KEY_PROVIDER;
+import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_KEY_MANAGEMENT_SERVICE;
 import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_KEY_STORE;
 import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_KEY_STORE_PASSWORD;
 import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_TENANT_KEY_ALIAS;
@@ -166,7 +166,7 @@ class EncryptedTenantTest {
 		inTenant( scope, "initech", session -> session.persist( new SplitSecret( 2 ) ) );
 		scope.getSessionFactory().getSchemaManager().beginKeyRotation().toCompletableFuture().join();
 		final var requests = new ArrayList<String>();
-		final var provider = new EncryptionKeyProvider() {
+		final var kms = new KeyManagementService() {
 			@Override
 			public Integer getNextVersion() {
 				return 7;
@@ -192,7 +192,7 @@ class EncryptedTenantTest {
 			}
 		};
 		final var settings = new StandardServiceRegistryBuilder()
-				.applySetting( ENCRYPTION_KEY_PROVIDER, provider )
+				.applySetting( ENCRYPTION_KEY_MANAGEMENT_SERVICE, kms )
 				.applySetting( MULTI_TENANT_IDENTIFIER_RESOLVER, Resolver.class.getName() )
 				.applySetting( MULTI_TENANT_RLS_ENABLED, false );
 		try ( var registry = settings.build();
@@ -333,17 +333,17 @@ class EncryptedTenantTest {
 
 	@ParameterizedTest
 	@ValueSource(booleans = { true, false })
-	void sessionProviderWithoutDiscriminator(boolean schemaBased, SessionFactoryScope scope) {
+	void sessionKeysWithoutDiscriminator(boolean schemaBased, SessionFactoryScope scope) {
 		final String schema = scope.fromSession( session -> session.doReturningWork( connection ->
 				connection.getSchema() == null ? connection.getCatalog() : connection.getSchema() ) );
 		final var requests = new ArrayList<String>();
-		final EncryptionKeyProvider provider = (tenantIdentifier, version) -> {
+		final KeyManagementService kms = (tenantIdentifier, version) -> {
 			requests.add( tenantIdentifier );
 			assertThat( version ).isOne();
 			return Base64.getDecoder().decode( EncryptedAttributeTest.KEY );
 		};
 		try ( var registry = new StandardServiceRegistryBuilder()
-				.applySetting( ENCRYPTION_KEY_PROVIDER, provider )
+				.applySetting( ENCRYPTION_KEY_MANAGEMENT_SERVICE, kms )
 				.build();
 				var factory = new MetadataSources( registry ).addAnnotatedClass( SharedSecret.class )
 						.buildMetadata().getSessionFactoryBuilder()

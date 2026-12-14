@@ -10,7 +10,7 @@ import jakarta.annotation.Nullable;
 
 import org.hibernate.dialect.encryption.spi.EncryptionSupport.KeyMaterial;
 import org.hibernate.encryption.internal.KeyVersions;
-import org.hibernate.encryption.spi.EncryptionKeyProvider;
+import org.hibernate.encryption.spi.KeyManagementService;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 
 /// Shared key material derived once per session factory. Requests for
@@ -49,7 +49,7 @@ public final class EncryptionKeys {
 		if ( transformers.isEmpty() ) {
 			return Set.of();
 		}
-		final var versions = new KeyVersions( factory.getServiceRegistry().requireService( EncryptionKeyProvider.class ) );
+		final var versions = new KeyVersions( factory.getServiceRegistry().requireService( KeyManagementService.class ) );
 		final var dialect = factory.getJdbcServices().getDialect();
 		final var requests = new HashSet<Request>();
 		for ( var transformer : transformers ) {
@@ -62,7 +62,7 @@ public final class EncryptionKeys {
 		if ( requests.isEmpty() ) {
 			return NONE;
 		}
-		final var provider = factory.getServiceRegistry().requireService( EncryptionKeyProvider.class );
+		final var kms = factory.getServiceRegistry().requireService( KeyManagementService.class );
 		final var options = factory.getSessionFactoryOptions();
 		final boolean allTenantSpecific = options.isMultiTenancyEnabled() || options.getTenantSchemaMapper() != null;
 		final var shared = new HashMap<Request, Object>();
@@ -85,7 +85,7 @@ public final class EncryptionKeys {
 			}
 			else if ( !allTenantSpecific ) {
 				if ( key == null ) {
-					key = new DerivedKeys( provider, null );
+					key = new DerivedKeys( kms, null );
 				}
 				shared.put( request, key.material( request ) );
 			}

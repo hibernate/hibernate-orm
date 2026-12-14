@@ -3,13 +3,13 @@ package org.hibernate.encryption.internal;
 import jakarta.annotation.Nullable;
 
 import org.hibernate.MappingException;
-import org.hibernate.encryption.spi.EncryptionKeyProvider;
+import org.hibernate.encryption.spi.KeyManagementService;
 
 /// The version numbers used by both SQL generation and schema management.
 /// Obtaining them never requires a tenant identifier or key material.
 public record KeyVersions(int current, @Nullable Integer next) {
-	public KeyVersions(EncryptionKeyProvider provider) {
-		this( provider.getCurrentVersion(), provider.getNextVersion() );
+	public KeyVersions(KeyManagementService kms) {
+		this( kms.getCurrentVersion(), kms.getNextVersion() );
 	}
 
 	public KeyVersions {

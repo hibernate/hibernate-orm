@@ -5,7 +5,7 @@ import org.hibernate.boot.MetadataSources;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.hibernate.cfg.AvailableSettings;
 import org.hibernate.dialect.MySQLDialect;
-import org.hibernate.encryption.spi.EncryptionKeyProvider;
+import org.hibernate.encryption.spi.KeyManagementService;
 import org.hibernate.engine.jdbc.connections.internal.DriverManagerConnectionProvider;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.Jira;
@@ -47,11 +47,13 @@ class EncryptedBlockEncryptionModeTest {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
-	void checkedWithRegisteredKeyProvider() {
+	void checkedWithRegisteredKeyManagementService() {
 		try ( var registry = builder( "aes-128-ecb" )
 				.applySetting( AvailableSettings.ENCRYPTION_KEY, "" )
-				.addService( EncryptionKeyProvider.class,
-						new EncryptedKeyProviderTest.KeyProvider() )
+				.addService(
+						KeyManagementService.class,
+						new KeyManagementServiceTest.TestKeyManagementService()
+				)
 				.build() ) {
 			final var metadata = new MetadataSources( registry )
 					.addAnnotatedClass( EncryptedAttributeTest.Secret.class ).buildMetadata();

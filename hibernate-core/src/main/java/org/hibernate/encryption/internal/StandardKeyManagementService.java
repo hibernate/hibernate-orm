@@ -11,11 +11,11 @@ import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_KEY;
 
 /// Supplies the Base64-encoded key given by
 /// [hibernate.encryption.key][org.hibernate.cfg.EncryptionSettings#ENCRYPTION_KEY].
-public final class StandardEncryptionKeyProvider extends AbstractEncryptionKeyProvider {
+public final class StandardKeyManagementService extends AbstractKeyManagementService {
 	private final @Nullable Object key;
 	private final @Nullable String next;
 
-	public StandardEncryptionKeyProvider(@Nullable Object key, @Nullable String next, int version) {
+	public StandardKeyManagementService(@Nullable Object key, @Nullable String next, int version) {
 		super( version, next != null );
 		this.key = key;
 		this.next = next;
@@ -45,6 +45,6 @@ public final class StandardEncryptionKeyProvider extends AbstractEncryptionKeyPr
 
 	@Override
 	public @Nonnull String toString() {
-		return "StandardEncryptionKeyProvider[****]";
+		return "StandardKeyManagementService[****]";
 	}
 }

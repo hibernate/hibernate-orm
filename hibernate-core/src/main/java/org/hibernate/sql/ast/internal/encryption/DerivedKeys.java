@@ -3,7 +3,7 @@ package org.hibernate.sql.ast.internal.encryption;
 import jakarta.annotation.Nullable;
 
 import org.hibernate.encryption.internal.KeyVersions;
-import org.hibernate.encryption.spi.EncryptionKeyProvider;
+import org.hibernate.encryption.spi.KeyManagementService;
 import org.hibernate.sql.ast.internal.encryption.EncryptionKeys.Request;
 
 import static org.hibernate.dialect.encryption.spi.EncryptionSupport.FORMAT_VERSION;
@@ -15,12 +15,12 @@ public final class DerivedKeys {
 	private final EncryptionKey primary;
 	private final EncryptionKey secondary;
 
-	public DerivedKeys(EncryptionKeyProvider provider, @Nullable String tenant) {
-		final var versions = new KeyVersions( provider );
+	public DerivedKeys(KeyManagementService kms, @Nullable String tenant) {
+		final var versions = new KeyVersions( kms );
 		currentVersion = versions.current();
 		nextVersion = versions.next() == null ? 0 : versions.next();
-		primary = EncryptionKey.of( provider.getKey( tenant, currentVersion ), tenant );
-		secondary = nextVersion == 0 ? primary : EncryptionKey.of( provider.getKey( tenant, nextVersion ), tenant );
+		primary = EncryptionKey.of( kms.getKey( tenant, currentVersion ), tenant );
+		secondary = nextVersion == 0 ? primary : EncryptionKey.of( kms.getKey( tenant, nextVersion ), tenant );
 	}
 
 	public int currentVersion() {

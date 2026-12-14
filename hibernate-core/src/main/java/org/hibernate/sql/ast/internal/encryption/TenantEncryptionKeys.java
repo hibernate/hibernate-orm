@@ -11,7 +11,7 @@ import jakarta.transaction.Synchronization;
 import org.hibernate.HibernateException;
 import org.hibernate.LockMode;
 import org.hibernate.encryption.internal.KeyVersions;
-import org.hibernate.encryption.spi.EncryptionKeyProvider;
+import org.hibernate.encryption.spi.KeyManagementService;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.sql.ast.internal.encryption.EncryptionKeys.Request;
 
@@ -33,7 +33,7 @@ public final class TenantEncryptionKeys {
 			final var keys = factory.getEncryptionKeys();
 			final var tenant = session.getTenantIdentifier();
 			final var context = factory.getSqlStringGenerationContext();
-			final var versions = new KeyVersions( factory.getServiceRegistry().requireService( EncryptionKeyProvider.class ) );
+			final var versions = new KeyVersions( factory.getServiceRegistry().requireService( KeyManagementService.class ) );
 			final boolean initialize = !keys.isRotationInitialized( tenant );
 			if ( initialize ) {
 				KeyRotationPhase.initialize( connection, context, versions );
@@ -77,8 +77,8 @@ public final class TenantEncryptionKeys {
 			if ( tenant == null ) {
 				throw new HibernateException( "Tenant-specific encryption requires a tenant identifier" );
 			}
-			final var provider = session.getFactory().getServiceRegistry().requireService( EncryptionKeyProvider.class );
-			tenantKey = new DerivedKeys( provider, tenant );
+			final var kms = session.getFactory().getServiceRegistry().requireService( KeyManagementService.class );
+			tenantKey = new DerivedKeys( kms, tenant );
 		}
 		return tenantKey;
 	}

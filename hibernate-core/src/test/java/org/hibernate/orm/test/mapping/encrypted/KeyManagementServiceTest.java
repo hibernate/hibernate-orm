@@ -11,7 +11,7 @@ import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.hibernate.cfg.AvailableSettings;
 import org.hibernate.dialect.PostgreSQLDialect;
 import org.hibernate.dialect.SQLServerDialect;
-import org.hibernate.encryption.spi.EncryptionKeyProvider;
+import org.hibernate.encryption.spi.KeyManagementService;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.Jira;
@@ -29,19 +29,19 @@ import org.junit.jupiter.api.io.TempDir;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 
-/// The key is supplied by a registered [EncryptionKeyProvider], with no
+/// The key is supplied by a registered [KeyManagementService], with no
 /// `hibernate.encryption.key` setting.
 @RequiresDialectFeature(feature = DialectFeatureChecks.SupportsEncryption.class)
 @ServiceRegistry(services = @ServiceRegistry.Service(
-		role = EncryptionKeyProvider.class,
-		impl = EncryptedKeyProviderTest.KeyProvider.class))
+		role = KeyManagementService.class,
+		impl = KeyManagementServiceTest.TestKeyManagementService.class))
 @DomainModel(annotatedClasses = EncryptedAttributeTest.Secret.class)
 @SessionFactory
-class EncryptedKeyProviderTest {
-	private static final String TEXT = "supplied by a provider";
+class KeyManagementServiceTest {
+	private static final String TEXT = "supplied by a service";
 	private static final byte[] DATA = { 0, 1, -1, 0, 42, 0 };
 
-	public static class KeyProvider implements EncryptionKeyProvider {
+	public static class TestKeyManagementService implements KeyManagementService {
 		@Override
 		public @Nonnull byte[] getKey(@Nullable String tenantIdentifier, int version) {
 			assertThat( tenantIdentifier ).isNull();

@@ -556,7 +556,7 @@
         "5693305fd042668fd6b39b7a87dd0e565f61a763 HHH-21248 Delete the row of a removed many-to-many element by the key the join table refers to",
         "be2990a55592aa6d871654c433502acffd328a54 Delegate graph collection soft deletes to the mutation-plan contributor"
       ],
-      "currentBlob": "97bc368c00a440ad99673bc2ca0c482a82830e5a",
+      "currentBlob": "a63672bd3fec8305957e97a0dc97431ce7102ff7",
       "textualMainAdditionReview": {
         "missingNormalizedLines": 2,
         "sample": [
@@ -572,9 +572,12 @@
       "tipPorts": {
         "HHH-21285": [
           "257c78d8f3138c5853856374890e84e5665d7dea"
+        ],
+        "HHH-21248": [
+          "fe07e3f83dc8f8ff4b79790579bee3f27bb51c68"
         ]
       },
-      "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
+      "verification": "Follow-up focused evidence in binding ledger; full H2 snapshot be705d9254f is not green",
       "disposition": "retained-main-file-at-replay"
     },
     {
@@ -1169,7 +1172,7 @@
         "5eca6b34ac2256dc9834311d787753287ddbc994 HHH-21277 Delegate subclass auxiliary mappings to state management",
         "2605bbe8cd80cdb1529e534d0b707160bd862d57 HHH-21277 Map history tables per concrete temporal entity class"
       ],
-      "currentBlob": "4b059ea6d9eefa5d7c9d16531b60c50c1618ba64",
+      "currentBlob": "1ccceef028192991624fc5929081bb7c8c370048",
       "textualMainAdditionReview": {
         "missingNormalizedLines": 5,
         "sample": [
@@ -1185,10 +1188,11 @@
       ],
       "tipPorts": {
         "HHH-21277": [
-          "22e0f087a9fb8881cb81fc46dacb03b884ac741d"
+          "22e0f087a9fb8881cb81fc46dacb03b884ac741d",
+          "163274f8a8ba9714bbda09ce2484ac76a7075bd3"
         ]
       },
-      "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
+      "verification": "Follow-up focused evidence in binding ledger; full H2 snapshot be705d9254f is not green",
       "disposition": "main-delta-retained-or-adapted",
       "note": "Main additions checked against source revisions; absent lines correspond to explicit pipeline, naming, type/context or callback adaptations. This is source evidence, not a passing test claim."
     },
@@ -3296,7 +3300,7 @@
         "3d7770e6ac5312df557a3c3bbc97850bdcb212fe HHH-21218 Read audit revisions and current state at their own changesets",
         "df3bd3e474eb8f55d0d86dd366b011617d0ff0a1 HHH-21225 Resolve filtered to-one insert targets to their foreign keys (#14088)"
       ],
-      "currentBlob": "b975641ada5933aa247c18f731042321248894f2",
+      "currentBlob": "9605f8cff0bc238ba055c7a5e045932f8ce08dac",
       "textualMainAdditionReview": {
         "missingNormalizedLines": 4,
         "sample": [
@@ -3341,9 +3345,12 @@
       "tipPorts": {
         "HHH-9558": [
           "b10ff801659a39203aba662af438fd8c9617bf37"
+        ],
+        "HHH-20178": [
+          "f4bbbcf4e1ea9d4294b687bd8899debc7c34a41f"
         ]
       },
-      "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
+      "verification": "Follow-up focused evidence in binding ledger; full H2 snapshot be705d9254f is not green",
       "disposition": "main-delta-retained-or-adapted",
       "note": "Main additions checked against source revisions; absent lines correspond to explicit pipeline, naming, type/context or callback adaptations. This is source evidence, not a passing test claim."
     },
@@ -10424,6 +10431,6 @@
   "inventoryStatus": "All overlap and imported-contract candidates classified; behavioral verification incomplete",
   "reviewedHead": "abd75588e8cf7019a6a942759f502b7a4b078b6c",
   "verificationLimit": "No post-rebase test execution. Core formatChecks passed. Main compilation stops at the unported encryption binder import; later javac phases have not established that this is the only remaining error.",
-  "portReviewRevision": "9ffe374965d33561cdd7aa0f9509bb00cdc5609c",
-  "verificationStatus": "Focused binding/XML/temporal/audit checks recorded in ledgers; final full-suite and database gates pending."
+  "portReviewRevision": "423d7beb540cb1e9c6c180a700b89d319408eed7",
+  "verificationStatus": "Full H2 snapshot has 452 failures, followed by separately recorded verified corrections. Five-profile follow-up matrix and remaining regression classification are in progress. No completion claim."
 }

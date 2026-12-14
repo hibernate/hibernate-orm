@@ -8,9 +8,9 @@ import java.util.Properties;
 import org.hibernate.HibernateException;
 import org.hibernate.Internal;
 import org.hibernate.Version;
+import org.hibernate.internal.util.config.ConfigurationHelper;
 
 import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
-import static org.hibernate.internal.util.config.ConfigurationHelper.maskOut;
 
 /**
  * Provides access to configuration properties passed in {@link Properties} objects.
@@ -137,15 +137,9 @@ public final class Environment implements AvailableSettings {
 			try (var stream = getHibernatePropertiesStream()) {
 				try {
 					GLOBAL_PROPERTIES.load(stream);
-					CORE_LOGGER.propertiesLoaded( maskOut(
-							GLOBAL_PROPERTIES,
-							PASS,
-							JAKARTA_JDBC_PASSWORD,
-							JPA_JDBC_PASSWORD,
-							ENCRYPTION_KEY,
-							ENCRYPTION_NEXT_KEY,
-							ENCRYPTION_KEY_STORE_PASSWORD
-					) );
+					final var masked = (Properties) GLOBAL_PROPERTIES.clone();
+					masked.replaceAll( ConfigurationHelper::maskSensitiveSetting );
+					CORE_LOGGER.propertiesLoaded( masked );
 				}
 				catch (Exception e) {
 					CORE_LOGGER.unableToLoadProperties();

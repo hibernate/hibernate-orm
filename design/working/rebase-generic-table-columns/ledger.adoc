@@ -4,7 +4,7 @@
 == Metadata
 Date: 2026-12-14
 Issue: HHH-20641 (integration trigger)
-Status: Accepted specialization direction clarified; working specification awaits explicit approval; implementation not started
+Status: Shared relational representation proposal under discussion; prior working specification paused; implementation not started
 Direction acceptance: Explicitly accepted by Steve on 2026-12-14 ("Accept the direction and develop the working specification")
 Specification approval: Not given
 Implementation acceptance: Not requested
@@ -56,3 +56,8 @@ The proposal and working specification are restored and revised to express this 
 == Read/write investigation during specification review
 Inspected AbstractEntityPersister mapping initialization, UnionSubclassEntityPersister.generateSubquery, EntityInitializerImpl.extractConcreteTypeStateValues/resolveEntityState and JdbcValuesResultSetImpl extraction. Runtime entity assembly chooses the concrete descriptor's assembler array, but JDBC extraction uses the SQL selection's extractor and the database UNION must first have compatible column positions. Current union generation merges columns in a LinkedHashSet and projects corresponding physical names without heterogeneous-type normalization.
 Clarified the draft: column ownership is boot mapping state, concrete operations use the effective entity mapping, compatible polymorphic verification includes scalar projections and typed predicates, and independent columns do not imply arbitrary mixed-type polymorphic I/O. Incompatible union representation and polymorphic bulk writes remain explicitly unimplemented/outside the bounded contract. The existing audit model has one concrete String subtype; it is not evidence for mixed sibling behavior. No production changes or new verification runs were made for this explanation.
+
+== Common JDBC representation with specialized Java types
+Steve asked whether polymorphic reads/writes could preserve a common JDBC representation while preferring subclass-specialized Java types. This is feasible as a separation of domain Java type and relational storage, but requires more than copying a JDBC descriptor.
+Inspected BasicValueResolutionBuilder.resolution, InferredBasicValueResolver, VarbinaryJdbcType and StringJavaType/IntegerJavaType/SerializableJavaType. Explicit Java and JDBC descriptors are separate inputs; VARBINARY binding delegates byte[] conversion to JavaType. String uses UTF-8, Serializable uses Java serialization and Integer has no byte[] conversion. A complete contract must define conversion/encoding and root scalar/parameter/bulk-DML behavior, preserve explicit choices and decide existing-data compatibility.
+Revised proposal.adoc to recommend developing that shared relational contract, with specialized domain Java types preserved. Paused the prior unapproved independent-concrete-storage specification. The user's question is not recorded as explicit direction acceptance or implementation approval. No production code or diagnostic test model changed.

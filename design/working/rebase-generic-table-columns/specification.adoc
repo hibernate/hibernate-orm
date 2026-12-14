@@ -4,7 +4,7 @@
 == Metadata
 Date: 2026-12-14
 Issue: HHH-20641 (triggering audit integration port; no new issue invented)
-Status: Working specification; awaiting explicit implementation approval
+Status: Paused working specification; shared relational representation amendment under discussion
 Direction acceptance: Steve explicitly accepted the proposal on 2026-12-14 ("Accept the direction and develop the working specification")
 Specification approval: Not given
 Implementation acceptance: Not requested
@@ -12,6 +12,10 @@ Implementation branch: codex/rebase-90-independent
 Current integration source: 36725771742
 Original 9.0 baseline: 9587bbe69c29f177e3f4647af5f078f9f4a73461
 Fixed main target: 683835d00c5bcc898bd812d598014e7b7ca157c7
+
+== Pending storage-policy amendment
+Steve asked whether polymorphic reads/writes can use a common JDBC representation while retaining subclass-specialized Java types. proposal.adoc now develops that direction, including the required relational conversion/encoding contract. The independent concrete-storage contract below is retained as the prior unapproved draft, not authority to proceed while that policy is unresolved.
+Direction acceptance for the shared-representation proposal has not been given. Do not implement the older ownership/storage contract or develop the replacement working specification before the revised direction is explicitly accepted. No implementation approval has been given.
 
 == Purpose and scope
 A concrete TABLE_PER_CLASS entity's specialized inherited basic property must use compatible metadata for DDL and runtime JDBC binding. For Base<T extends Serializable> and Sub extends Base<String>, the concrete payload column must use the String mapping, rather than a Serializable/BYTEA definition paired with VARCHAR binding.

@@ -1,5 +1,15 @@
 package org.hibernate.orm.test.bootstrap.binding.annotations.access.xml;
 
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
+import org.hibernate.boot.pipeline.internal.source.MappingSources;
+import org.hibernate.boot.pipeline.internal.source.XmlMappingSource;
+import org.hibernate.orm.test.boot.MetadataBuildingTestHelper;
+import org.hibernate.testing.util.ServiceRegistryUtil;
+import org.hibernate.testing.orm.junit.Jira;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.metamodel.mapping.AttributeMapping;
 import org.hibernate.metamodel.mapping.AttributeMappingsList;
@@ -99,6 +109,57 @@ public class XmlAccessTest {
 		assertAccessType( factoryScope.getSessionFactory(), Boy.class, AccessType.PROPERTY );
 	}
 
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20589")
+	void documentAccessorDoesNotOverrideExplicitEntityAccess() {
+		for ( boolean explicitAccess : new boolean[] { false, true } ) {
+			var xml = """
+					<entity-mappings xmlns="https://www.hibernate.org/xsd/orm/mapping" version="9.0">
+						<attribute-accessor>field</attribute-accessor>
+						<entity class="%s" name="AccessorModel" metadata-complete="true"%s>
+							<attributes><id name="id"/><basic name="name"/></attributes>
+						</entity>
+					</entity-mappings>
+					""".formatted( AccessorModel.class.getName(), explicitAccess ? " access='PROPERTY'" : "" );
+			try ( var registry = ServiceRegistryUtil.serviceRegistry() ) {
+				var metadata = MetadataBuildingTestHelper.buildMetadata(
+						registry,
+						new MappingSources().addXmlMappingSource(
+								XmlMappingSource.fromInputStream(
+										new ByteArrayInputStream( xml.getBytes( StandardCharsets.UTF_8 ) )
+								)
+						)
+				);
+				assertThat( metadata.getEntityBinding( AccessorModel.class.getName() )
+						.getProperty( "name" ).getPropertyAccessorName() )
+						.isEqualTo( explicitAccess ? "property" : "field" );
+			}
+		}
+	}
+
+	@Entity(name = "AccessorModel")
+	public static class AccessorModel {
+		@Id
+		long id;
+		String name;
+
+		public long getId() {
+			return id;
+		}
+
+		public void setId(long id) {
+			this.id = id;
+		}
+
+		public String getName() {
+			return name;
+		}
+
+		public void setName(String name) {
+			this.name = name;
+		}
+	}
 
 	private void assertAccessType(SessionFactoryImplementor factory, Class<?> classUnderTest, AccessType accessType) {
 		final EntityPersister entityDescriptor = factory.getRuntimeMetamodels()

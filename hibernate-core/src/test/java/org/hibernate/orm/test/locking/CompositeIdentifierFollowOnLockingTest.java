@@ -63,7 +63,7 @@ import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.hibernate.testing.orm.junit.Setting;
-
+import org.hibernate.testing.orm.junit.SkipForDialect;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -299,6 +299,7 @@ class CompositeIdentifierFollowOnLockingTest {
 
 	@ParameterizedTest
 	@CsvSource({ "false, false", "false, true", "true, false", "true, true" })
+	@SkipForDialect(dialectClass = InformixDialect.class, reason = "Informix does not support locking with ORDER BY")
 	void directForceIncrementDoesNotInitializeIdentifierAssociations(boolean derived, boolean readOnly, SessionFactoryScope scope) {
 		final var type = derived ? DerivedItem.class : AssociationItem.class;
 		final var name = scope.getSessionFactory().getMappingMetamodel().getEntityDescriptor( type ).getEntityName();

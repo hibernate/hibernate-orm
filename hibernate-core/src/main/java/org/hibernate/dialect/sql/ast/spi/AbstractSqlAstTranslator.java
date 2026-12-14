@@ -7244,7 +7244,8 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 
 	public static boolean isParameter(Expression expression) {
 		return expression instanceof JdbcParameter
-			|| expression instanceof SqmParameterInterpretation;
+			|| expression instanceof SqmParameterInterpretation
+			|| expression instanceof ColumnWriteFragment writeFragment && "?".equals( writeFragment.getFragment() );
 	}
 
 	/// Returns the version mapping when the expression is Hibernate's generated

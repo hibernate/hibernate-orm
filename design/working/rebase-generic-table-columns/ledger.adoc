@@ -33,3 +33,6 @@ JDK: installed Temurin 25; wrapper: Gradle 9.9.1; database: existing repository 
 * Original-tip runtime attribution completed; preserve the recorded evidence.
 * Finish review of the working specification and request explicit implementation approval. Do not infer approval from direction acceptance.
 * After approval, implement separate reviewable issue-keyed commits and complete the specified verification. Broader independent-rebase failures remain in their integration ledger.
+
+== Specification handoff
+The working specification was committed with the accepted proposal and this ledger in e53962fa4d4. It defines an internal validated specialization-registration operation, effective inherited-column replacement, preserved local numbered lookup/span semantics, declaration/sibling isolation, constraints, explicit type choices, archive restores, and portable verification. Primary-table basic generic properties are in scope; incompatible-type polymorphic UNION coercion is explicitly separate. Steve's specification approval remains outstanding. No production implementation has started.

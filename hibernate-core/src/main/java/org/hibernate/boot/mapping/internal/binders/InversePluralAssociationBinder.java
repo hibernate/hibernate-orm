@@ -33,6 +33,7 @@ import org.hibernate.mapping.Value;
 import org.hibernate.models.spi.ClassDetails;
 import org.hibernate.boot.mapping.spi.MappingRole;
 
+import jakarta.persistence.Embeddable;
 
 /// Resolves inverse plural associations from their owning-side mapping objects.
 ///
@@ -471,18 +472,28 @@ class InversePluralAssociationBinder {
 			return;
 		}
 
-		CollectionIndexBinder.bindMapKey(
-				inverseBinding.ownerType(),
-				inverseBinding.ownerBinding(),
-				source,
+		if ( source.mapKeyType() != null
+				&& source.mapKeyType().determineRawClass().hasDirectAnnotationUsage( Embeddable.class ) ) {
+			CollectionIndexBinder.bindMapKey(
+					inverseBinding.ownerType(),
+					inverseBinding.ownerBinding(),
+					source,
+					inverseMap,
+					inverseCollection.getCollectionTable(),
+					modelBinders,
+					entityBinder.getOptions(),
+					bindingState,
+					entityBinder.getBindingContext(),
+					null,
+					true
+			);
+			return;
+		}
+		CollectionIndexBinder.bindPropertyMapKeyValue(
 				inverseMap,
-				inverseCollection.getCollectionTable(),
-				modelBinders,
-				entityBinder.getOptions(),
-				bindingState,
-				entityBinder.getBindingContext(),
+				targetTypeBinder.getTypeBinding().getIdentifier(),
 				null,
-				true
+				bindingState
 		);
 	}
 

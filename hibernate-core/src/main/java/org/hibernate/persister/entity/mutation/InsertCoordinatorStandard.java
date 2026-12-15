@@ -20,6 +20,7 @@ import org.hibernate.generator.BeforeExecutionGenerator;
 import org.hibernate.generator.EventType;
 import org.hibernate.generator.Generator;
 import org.hibernate.generator.OnExecutionGenerator;
+import org.hibernate.event.spi.BatchGenerationContext;
 import org.hibernate.generator.values.GeneratedValues;
 import org.hibernate.id.CompositeNestedGeneratedValueGenerator;
 import org.hibernate.metamodel.mapping.AttributeMapping;
@@ -128,7 +129,11 @@ public class InsertCoordinatorStandard extends AbstractMutationCoordinator imple
 				: doStaticInserts( id, values, entity, session );
 	}
 
-	protected boolean preInsertInMemoryValueGeneration(@Nonnull Object[] values, @Nonnull Object entity, @Nonnull SharedSessionContractImplementor session) {
+	protected boolean preInsertInMemoryValueGeneration(
+			@Nonnull Object[] values,
+			@Nonnull Object entity,
+			@Nonnull SharedSessionContractImplementor session,
+			@Nullable BatchGenerationContext batchContext) {
 		final var persister = entityPersister();
 		boolean foundStateDependentGenerator = false;
 		if ( persister.hasPreInsertGeneratedProperties() ) {
@@ -138,21 +143,31 @@ public class InsertCoordinatorStandard extends AbstractMutationCoordinator imple
 				if ( generator != null
 						&& generator.generatesOnInsert()
 						&& generator.generatedBeforeExecution( entity, session ) ) {
-					final Object generatedValue =
-							( (BeforeExecutionGenerator) generator ).generate( session, entity, values[i], INSERT );
-					final var type = persister.getPropertyTypes()[i];
-					// keep the entity's own instance of a mutable value (an embeddable)
-					persister.setValue( entity, i,
-							type.isMutable()
-									? copyGeneratedValue( type, generatedValue, persister.getValue( entity, i ), entity, session )
-									: generatedValue );
-					// the snapshot must not share a mutable value (an embeddable) with the entity
-					values[i] = type.deepCopy( generatedValue, session.getFactory() );
+					final var beforeExecutionGenerator = (BeforeExecutionGenerator) generator;
+					if ( batchContext != null && beforeExecutionGenerator.supportsBatchGeneration() ) {
+						batchContext.register( beforeExecutionGenerator, i, entity, values, persister, INSERT );
+						values[i] = BatchGenerationContext.PLACEHOLDER;
+					}
+					else {
+						final Object generatedValue = beforeExecutionGenerator.generate( session, entity, values[i], INSERT );
+						final var type = persister.getPropertyTypes()[i];
+						// keep the entity's own instance of a mutable value (an embeddable)
+						persister.setValue( entity, i,
+								type.isMutable()
+										? copyGeneratedValue( type, generatedValue, persister.getValue( entity, i ), entity, session )
+										: generatedValue );
+						// the snapshot must not share a mutable value (an embeddable) with the entity
+						values[i] = type.deepCopy( generatedValue, session.getFactory() );
+					}
 					foundStateDependentGenerator = foundStateDependentGenerator || generator.generatedOnExecution();
 				}
 			}
 		}
 		return foundStateDependentGenerator;
+	}
+
+	protected boolean preInsertInMemoryValueGeneration(Object[] values, Object entity, SharedSessionContractImplementor session) {
+		return preInsertInMemoryValueGeneration( values, entity, session, null );
 	}
 
 	public static class InsertValuesAnalysis implements ValuesAnalysis {

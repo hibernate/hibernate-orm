@@ -1,5 +1,7 @@
 package org.hibernate.orm.test.id.uuid.rfc9562;
 
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.UUID;
 
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
@@ -25,6 +27,39 @@ public class UUidV6V7GeneratorTest {
 	@Test
 	void testMonotonicityUuid7() {
 		testMonotonicity( UuidVersion7Strategy.INSTANCE );
+	}
+
+	@Test
+	void testBatchMonotonicityUuid6() {
+		testBatchMonotonicity( UuidVersion6Strategy.INSTANCE, 6 );
+	}
+
+	@Test
+	void testBatchMonotonicityUuid7() {
+		testBatchMonotonicity( UuidVersion7Strategy.INSTANCE, 7 );
+	}
+
+	private static void testBatchMonotonicity(UuidValueGenerator generator, int version) {
+		assertThat( generator.supportsBatchGeneration() ).isTrue();
+		final SharedSessionContractImplementor session = mock( SharedSessionContractImplementor.class );
+		// batches interleaved with single generation must still be strictly increasing
+		final var uuids = new ArrayList<UUID>();
+		uuids.add( NIL_UUID );
+		for ( int n = 0; n < 2_000; n++ ) {
+			uuids.addAll( Arrays.asList( generator.generateUuids( 1 + n % 50, session ) ) );
+			uuids.add( generator.generateUuid( session ) );
+		}
+		// more than the 14 bit clock sequence of version 6 within one clock reading
+		uuids.addAll( Arrays.asList( generator.generateUuids( 20_000, session ) ) );
+		assertThat( uuids ).doesNotHaveDuplicates();
+		for ( int n = 0; n < uuids.size() - 1; n++ ) {
+			assertThat( uuids.get( n + 1 ) ).isGreaterThan( uuids.get( n ) );
+			assertThat( uuids.get( n + 1 ).toString() ).isGreaterThan( uuids.get( n ).toString() );
+			if ( n > 0 ) {
+				assertThat( uuids.get( n ).version() ).isEqualTo( version );
+				assertThat( uuids.get( n ).variant() ).isEqualTo( 2 );
+			}
+		}
 	}
 
 	private static void testMonotonicity(UuidValueGenerator generator) {

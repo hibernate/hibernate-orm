@@ -119,6 +119,14 @@ public interface StatelessSession extends SharedSessionContract, EntityAgent {
 	 * Insert multiple records in the same order as the entity
 	 * instances representing the new records occur in the given
 	 * list.
+	 * <p>
+	 * The order of the list is the responsibility of the caller: the rows
+	 * are inserted in that order, so an entity must be listed after the
+	 * entities its foreign keys refer to, even if its identifier is derived
+	 * from an association, for example by {@link jakarta.persistence.MapsId}.
+	 * An entity which is also inserted on its own by identifier generation,
+	 * because it is not yet inserted when the identifier of an entity which
+	 * depends on it is generated, is not inserted a second time.
 	 *
 	 * @param entities a list of transient instances to be inserted
 	 *

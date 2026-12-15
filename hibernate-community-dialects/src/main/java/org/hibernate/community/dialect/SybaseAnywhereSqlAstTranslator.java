@@ -15,7 +15,6 @@ import org.hibernate.sql.ast.spi.query.expression.Literal;
 import org.hibernate.sql.ast.spi.query.expression.SqlTuple;
 import org.hibernate.sql.ast.spi.query.expression.Summarization;
 import org.hibernate.sql.ast.spi.query.select.QueryPart;
-import org.hibernate.sql.ast.spi.query.select.QuerySpec;
 import org.hibernate.sql.ast.spi.model.TableInsertStandard;
 import org.hibernate.sql.exec.spi.JdbcOperation;
 
@@ -60,15 +59,15 @@ public class SybaseAnywhereSqlAstTranslator<T extends JdbcOperation> extends Abs
 	}
 
 	@Override
-	protected void renderTopClause(QuerySpec querySpec, boolean addOffset, boolean needsParenthesis) {
-		assertRowsOnlyFetchClauseType( querySpec );
-		super.renderTopClause( querySpec, addOffset, needsParenthesis );
+	protected void renderTopClause(QueryPart queryPart, boolean addOffset, boolean needsParenthesis) {
+		assertRowsOnlyFetchClauseType( queryPart );
+		super.renderTopClause( queryPart, addOffset, needsParenthesis );
 	}
 
 	@Override
-	protected void renderTopStartAtClause(QuerySpec querySpec) {
-		assertRowsOnlyFetchClauseType( querySpec );
-		super.renderTopStartAtClause( querySpec );
+	protected void renderTopStartAtClause(QueryPart queryPart) {
+		assertRowsOnlyFetchClauseType( queryPart );
+		super.renderTopStartAtClause( queryPart );
 	}
 
 	private void validatePaginationRequest(PaginationRenderingRequest request) {

@@ -47,6 +47,7 @@ import org.hibernate.sql.ast.spi.query.select.QueryGroup;
 import org.hibernate.sql.ast.spi.query.select.QueryPart;
 import org.hibernate.sql.ast.spi.query.select.QuerySpec;
 import org.hibernate.sql.ast.spi.query.select.SelectClause;
+import org.hibernate.sql.ast.spi.translation.SqlAstNodeRenderingMode;
 import org.hibernate.sql.exec.spi.JdbcOperation;
 import org.hibernate.sql.ast.spi.model.TableInsertStandard;
 
@@ -59,6 +60,8 @@ import static org.hibernate.sql.ast.spi.query.SqlAstTreeHelper.isNullLiteral;
  * @author Christian Beikov
  */
 public class InformixSqlAstTranslator<T extends JdbcOperation> extends SqlAstTranslatorWithMerge<T> {
+
+	private boolean castSelectExpressionLiterals;
 
 	public InformixSqlAstTranslator(SqlAstTranslationRequest<? extends Statement, T> request) {
 		super( request );
@@ -106,8 +109,40 @@ public class InformixSqlAstTranslator<T extends JdbcOperation> extends SqlAstTra
 	}
 
 	@Override
+	protected void renderExpressionsAsSubquery(final List<? extends Expression> expressions) {
+		final boolean oldCastSelectExpressionLiterals = castSelectExpressionLiterals;
+		castSelectExpressionLiterals = true;
+		try {
+			super.renderExpressionsAsSubquery( expressions );
+		}
+		finally {
+			castSelectExpressionLiterals = oldCastSelectExpressionLiterals;
+		}
+	}
+
+	@Override
 	protected void renderSelectExpression(Expression expression) {
-		renderSelectExpressionWithCastedOrInlinedPlainParameters( expression );
+		if ( castSelectExpressionLiterals && isLiteral( expression ) ) {
+			final boolean oldCastSelectExpressionLiterals = castSelectExpressionLiterals;
+			castSelectExpressionLiterals = false;
+			try {
+				renderCasted( expression );
+			}
+			finally {
+				castSelectExpressionLiterals = oldCastSelectExpressionLiterals;
+			}
+		}
+		else {
+			renderSelectExpressionWithCastedOrInlinedPlainParameters( expression );
+		}
+	}
+
+	@Override
+	protected void renderSortExpression(Expression sortExpression, boolean ignoreCase) {
+		withParameterRenderingMode(
+				SqlAstNodeRenderingMode.NO_UNTYPED,
+				() -> super.renderSortExpression( sortExpression, ignoreCase )
+		);
 	}
 
 	@Override
@@ -125,7 +160,7 @@ public class InformixSqlAstTranslator<T extends JdbcOperation> extends SqlAstTra
 				throw new IllegalArgumentException( "Can't emulate non-ROWS fetch clause without window functions" );
 			}
 			if ( request.queryPart() instanceof QueryGroup ) {
-				return new PaginationRenderingPlan.FirstSkip();
+				return new PaginationRenderingPlan.SkipFirst();
 			}
 			return supportsSkipFirstClause()
 					? new PaginationRenderingPlan.SkipFirst()
@@ -166,24 +201,6 @@ public class InformixSqlAstTranslator<T extends JdbcOperation> extends SqlAstTra
 		// Informix only supports the SKIP clause in the top level query
 		if ( !queryPart.isRoot() && queryPart.getOffsetClauseExpression() != null ) {
 			throw new IllegalArgumentException( "Can't emulate offset clause in subquery" );
-		}
-	}
-
-	@Override
-	protected void beforeQueryGroup(QueryGroup queryGroup, QueryPart currentQueryPart) {
-		if ( queryGroup.isRoot() && queryGroup.hasOffsetOrFetchClause() ) {
-			append( "select ");
-			renderFirstSkipClause( queryGroup.getOffsetClauseExpression(),
-					queryGroup.getFetchClauseExpression() );
-			append(  "* from " );
-			append( OPEN_PARENTHESIS );
-		}
-	}
-
-	@Override
-	protected void afterQueryGroup(QueryGroup queryGroup, QueryPart currentQueryPart) {
-		if ( queryGroup.isRoot() && queryGroup.hasOffsetOrFetchClause() ) {
-			append( CLOSE_PARENTHESIS );
 		}
 	}
 
@@ -400,10 +417,13 @@ public class InformixSqlAstTranslator<T extends JdbcOperation> extends SqlAstTra
 
 	@Override
 	protected void renderMergeUsingQuery(OptionalTableUpdate optionalTableUpdate) {
-		appendSql( "select s.* from (" );
+		final var hasOptimisticLockBindings = optionalTableUpdate.getNumberOfOptimisticLockBindings() != 0;
+		if ( hasOptimisticLockBindings ) {
+			appendSql( "select s.* from (" );
+		}
 		super.renderMergeUsingQuery( optionalTableUpdate );
-		appendSql( ") s" );
-		if ( optionalTableUpdate.getNumberOfOptimisticLockBindings() != 0 ) {
+		if ( hasOptimisticLockBindings ) {
+			appendSql( ") s" );
 			appendSql( " left join " );
 			appendSql( optionalTableUpdate.getMutatingTable().getTableName() );
 			appendSql( " t " );

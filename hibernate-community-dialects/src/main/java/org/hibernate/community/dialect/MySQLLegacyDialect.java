@@ -1466,6 +1466,7 @@ public class MySQLLegacyDialect extends Dialect implements CurrentTemporalSuppor
 		final String tableExpression = "dual";
 		return SingleRowTableSupport.builder( super.getSingleRowTableSupport() )
 				.tableExpression( tableExpression )
+				.canBeAliased( false )
 				.selectOnlyFromClause( getVersion().isSameOrAfter( 8 ) ? "" : " from " + tableExpression )
 				.build();
 	}

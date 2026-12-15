@@ -10851,5 +10851,22 @@
     },
     "laterSourceChanges": "db17bcc6469 changes only two native-generator fixtures and the ledger; production source is identical. Corrected fixtures pass targeted H2 checks; no full-suite rerun solely for unchanged runtime assurance.",
     "jtaLimit": "The two full-run-only JTA failures in source-3 do not recur here and passed prior isolated controls. Their previous cause remains unattributed; no JTA fix is claimed."
-  }
+  },
+  "remainingFailureRepairs": [
+    {
+      "area": "Synchronized table physical naming",
+      "issue": "HHH-20497",
+      "originalFailureInvocations": 2,
+      "classification": "Source-proven original 9.0 omission: original 9587bbe69c29 copies literal names, fixed main maps logical names and bypasses physical names.",
+      "evidence": "/tmp/rebase90-synchronized-table-naming-1-summary.json",
+      "totals": {
+        "tests": 31,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 1
+      },
+      "sourceUnchanged": true,
+      "fullSuiteRemainingCount": "Not remeasured since the 64-failure checkpoint; do not subtract focused passes and present the result as a measured total."
+    }
+  ]
 }

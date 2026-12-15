@@ -8,8 +8,8 @@ import org.hibernate.annotations.Synchronize;
 /**
  * @author Steve Ebersole
  */
-@Entity
-@Synchronize( value = "table_a" )
+@Entity(name = "DynamicEntity")
+@Synchronize( value = { "table_a", "`table_a`" } )
 public class DynamicEntity {
 	@Id
 	public Integer id;

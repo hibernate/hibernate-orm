@@ -6,7 +6,8 @@
 Date:: 2026-12-11
 Issue:: https://hibernate.atlassian.net/browse/HHH-21416[HHH-21416]
 Status:: Approved specification. Implementation in progress.
-Target:: 9.0 (`wip/9.0`). Branch `hidden-field-policy-90`.
+Target:: 9.0 (`wip/9.0`). Original branch `hidden-field-policy-90`; authorized integration on `codex/rebase-90-independent`.
+Integration authorization:: Steve explicitly requested integration of `hidden-field-policy-90` / PR #14363 on 2026-12-15. Existing behavior and verification approval carry forward; no acceptance criterion is waived.
 Direction approval:: Accepted by Steve on 2026-12-11; see `proposal.adoc`, "Direction decisions".
 Specification approval:: Approved by Steve on 2026-12-11.
 Implementation approval:: Given by the specification approval, for the behavior and verification scope described here.

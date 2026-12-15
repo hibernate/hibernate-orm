@@ -10524,7 +10524,7 @@
     "direction": "retain global catalog/schema defaults as SQL-generation fallbacks while preserving explicit and document-scoped qualifiers",
     "directionAcceptance": "Explicitly accepted 2026-12-15: Accept direction and develop working specification",
     "specification": "design/working/rebase-default-qualifiers/specification.adoc",
-    "implementation": "not started",
+    "implementation": "Initial qualifier and generator handoff implementation verified (329 focused H2 cases); approved expanded verification in progress, no full-suite completion claim",
     "evidenceRevision": "2c5786ff258ed08adc1cddc5da1ef51da4612945",
     "evidence": "/tmp/rebase90-catalog-schema-before-summary.json",
     "totals": {
@@ -10533,7 +10533,7 @@
       "errors": 0,
       "skipped": 0
     },
-    "specificationApproval": "pending; no naming implementation",
+    "specificationApproval": "Explicitly approved 2026-12-15: I approve (implementation and complete required verification)",
     "mainControl": {
       "revision": "683835d00c5bcc898bd812d598014e7b7ca157c7",
       "evidence": "/tmp/rebase90-catalog-schema-main-control-summary.json",
@@ -10545,6 +10545,66 @@
       },
       "sourceUnchanged": true
     },
-    "archiveBoundary": "Accepted existing-format older archives retain stored physical qualifiers; corrected fallback semantics apply to newly resolved products/archives, with no automatic scope retagging."
+    "archiveBoundary": "Accepted existing-format older archives retain stored physical qualifiers; corrected fallback semantics apply to newly resolved products/archives, with no automatic scope retagging.",
+    "prechangeArchive": {
+      "path": "hibernate-core/src/test/resources/org/hibernate/orm/test/mapping/qualifier-pre-fallback.bin",
+      "sha256": "b782e18473034cacb44f933fee54658641b61eb78894c194bf07b5d35cf366f0",
+      "runtimeRevision": "2c5786ff258ed08adc1cddc5da1ef51da4612945",
+      "producerEvidence": "/tmp/rebase90-qualifier-prechange-archive-2-summary.json",
+      "newReaderEvidence": "/tmp/rebase90-qualifier-scope-after-1-summary.json",
+      "storedQualifiersPreserved": true
+    },
+    "firstImplementationEvidence": {
+      "evidence": "/tmp/rebase90-qualifier-scope-after-1-summary.json",
+      "totalCases": 140,
+      "matrixCases": 132,
+      "matrixFailures": 16,
+      "archiveCases": 8,
+      "archiveFailures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "sourceFrozen": false,
+      "sourceChange": "Spotless removed an unused GeneratorBinder import during normal compilation; final frozen verification pending"
+    },
+    "additionalMainControls": [
+      "/tmp/rebase90-qualifier-additional-main-control-1-summary.json",
+      "/tmp/rebase90-qualifier-additional-main-control-2-summary.json"
+    ],
+    "generatorAmendment": {
+      "proposal": "design/working/rebase-default-qualifiers/generator-amendment-proposal.adoc",
+      "specification": "design/working/rebase-default-qualifiers/generator-amendment-specification.adoc",
+      "directionAcceptance": "Explicitly accepted 2026-12-15: Accept direction and develop the working amendment",
+      "specificationApproval": "Explicitly approved 2026-12-15: Approve the working amendment and implement its verification",
+      "implementation": "In progress; explicit boot preparation, same-instance one-time factory handoff, all three consumers and composite child completion implemented; verification pending",
+      "cause": "Metadata-time prepared generators cache SQL before late factory defaults are available; runtime consumes their already-initialized instances.",
+      "firstVerifiedHandoff": {
+        "evidence": "/tmp/rebase90-generator-handoff-after-2-summary.json",
+        "tests": 329,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 1,
+        "all132QualifierCasesPass": true,
+        "sourceUnchanged": true
+      }
+    },
+    "unaffectedNamingEvidence": {
+      "evidence": "/tmp/rebase90-qualifier-unaffected-naming-1-summary.json",
+      "tests": 172,
+      "failures": 1,
+      "errors": 0,
+      "skipped": 1,
+      "sourceUnchanged": true,
+      "finding": "PhysicalNamespaceRestorationTest callback count changed because lazy naming occurred during serialization; fixed via eager ordinary constructors and an explicit internal deferred mapping-resolution factory; rerun pending",
+      "archiveCases": 8,
+      "archiveFailures": 0,
+      "correctedEvidence": "/tmp/rebase90-qualifier-unaffected-naming-2-summary.json",
+      "correctedTotals": {
+        "tests": 172,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 1
+      },
+      "correctedSourceUnchanged": true
+    }
   }
 }

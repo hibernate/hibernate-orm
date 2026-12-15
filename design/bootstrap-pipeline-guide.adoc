@@ -524,9 +524,10 @@ Generator handling spans several stages:
   value;
 . materialization attaches a declarative `GeneratorDescriptor` to the
   corresponding boot-model value or property;
-. relational preparation collects exportable database objects; and
-. runtime construction creates live generator instances using the factory
-  creation context.
+. relational preparation creates/configures generators needed for exportable
+  database objects and retains their construction-scoped managed references; and
+. runtime construction completes pending SQL initialization with the factory
+  context, or completely prepares generators which did not need early access.
 
 Descriptors, annotation snapshots, names, parameters, and stable roles may be
 archived.  Live generator instances, service references, and creation contexts
@@ -537,6 +538,71 @@ preserving the same mapping decision.
 Exportable generators contribute their database objects before schema
 management and before final runtime use.  Keep this ordering explicit when
 adding a generator strategy.
+
+Framework descriptors expose an explicit `prepareGeneratorForBoot(context)`
+entry point. It performs annotation initialization, configuration and exportable
+registration, retaining the final `Configurable.initialize(sqlContext)` action
+in a transient `PreparedGenerator`. Entity identifiers, collection identifiers
+and generated properties complete that product with the effective factory SQL
+context before runtime use. The same managed instance registers exportables,
+initializes SQL and generates values. Composite identifiers complete each
+retained child once; they do not replay callbacks through both child products
+and the composite wrapper.
+
+Direct `createGenerator(context)` and `prepareGenerator(context)` calls remain
+complete operations. An opaque descriptor's default boot entry point delegates
+to that complete operation; the framework does not infer which callbacks it ran
+or initialize it again. Internal descriptors wanting deferred initialization
+must implement the boot entry point explicitly. Custom generator classes using
+framework descriptors participate without a new annotation or setting.
+
+Annotation initialization and configuration still establish identity-column,
+event and generated-type facts needed for relational preparation. Final SQL
+initialization happens once after exportable registration and before runtime
+use; failure stops factory construction without retrying that prepared product.
+It must not be required merely to render metadata-only schema/seed/reset/resync
+commands, which use their export context. Prepared actions and managed references
+are never archived. Independent archive restores construct independent live
+generator flows; repeated factories from one live metadata product remain a
+separate lifetime limitation.
+
+=== Catalog and schema scope
+
+Resolve catalog and schema independently. An explicit object qualifier, an
+applicable XML document qualifier, or a physical strategy's non-null result for
+a missing logical qualifier belongs to that object. Global implicit options and
+persistence-unit XML defaults are SQL fallbacks. Keep unqualified objects in the
+default logical namespace instead of copying global names into every table or
+independent generator definition.
+
+SQL rendering uses each object's physical qualifier first, then the active
+factory/export default, then the metadata product's physical implicit namespace.
+An explicitly declared qualifier equal to a default remains explicit. Do not infer
+scope from text equality, case folding or matching a physical spelling. Configured
+factory defaults pass through IdentifierHelper and the SQL context, without a
+second PhysicalNamingStrategy transformation.
+
+The mapping collector may create Database before XML preprocessing, so it uses
+Database.createForMappingResolution to defer implicit namespace finalization
+until persistence-unit defaults are merged. Ordinary Database constructors retain
+their eager standalone/tooling behavior. Finalized names and physical snapshots
+are retained before factories are built. Factory defaults do not rewrite the
+boot graph, and archive restoration reattaches physical names without replaying
+mapping naming/binder callbacks. Separate legitimate factory-time generator
+configuration, such as pooled sequence increment validation, from snapshot
+restoration when checking callback counts.
+
+Generator-owned schema/catalog parameters remain explicit. An entity table's
+qualifier does not implicitly qualify an independent sequence/table generator.
+GeneratorCreationContext default-name getters expose configured defaults;
+getSqlStringGenerationContext supplies their effective metadata fallback.
+Custom-SQL placeholders and auxiliary SQL use the active SQL/export context,
+retaining their unexpanded source for independent archive restores.
+
+Existing-format accepted archives keep their stored physical qualifiers. An
+older product which embedded global defaults into object names must be rebuilt
+from mappings to obtain fallback scope. Restoration does not guess provenance
+or retag names by comparing their spelling.
 
 === Aggregate mappings
 

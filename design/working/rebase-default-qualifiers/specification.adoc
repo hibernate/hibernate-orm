@@ -4,10 +4,10 @@
 == Metadata
 Date:: 2026-12-15
 Issue:: HHH-20497
-Status:: Working specification; implementation approval pending
+Status:: Approved specification; implementation in progress
 Direction acceptance:: Steve explicitly selected "Accept direction and develop working specification" on 2026-12-15.
-Specification approval:: Not given
-Implementation:: Not started
+Specification approval:: Steve explicitly replied "I approve" on 2026-12-15 to the working-specification implementation/verification approval request.
+Implementation:: Authorized; pre-change archive control first
 Proposal:: proposal.adoc
 Ledger:: ledger.adoc
 Integration baseline:: 2c5786ff258ed08adc1cddc5da1ef51da4612945; isolated qualifier matrix 132 cases, 44 failures, no skips/errors
@@ -142,4 +142,4 @@ Use existing repository test infrastructure, author conventions and the establis
 . Steve explicitly accepts the implementation after verification. Only then clean up temporary SDD documents, preserving lasting documentation as required by repository instructions.
 
 == Approval status
-Direction accepted on 2026-12-15. This working specification is not approved for implementation. Explicit approval authorizes the described implementation and verification scope; material API, compatibility, scope or acceptance changes require an approved amendment. Routine implementation choices within the approved contract require no additional approval.
+Direction accepted and specification explicitly approved on 2026-12-15. Implementation and the complete verification scope above are authorized; material API, compatibility, scope or acceptance changes require an approved amendment. Routine implementation choices within the approved contract require no additional approval.

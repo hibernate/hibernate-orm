@@ -126,6 +126,20 @@ are no longer recognized.
 Hibernate ORM 9 replaces the public staged bootstrap workflow with direct
 bootstrap entry points backed by one internal pipeline.
 
+==== Catalog and schema defaults
+
+Global implicit mapping options and persistence-unit XML catalog/schema defaults
+supply SQL fallback qualification. They are not copied into every object's stored
+name. Explicit object and applicable XML document qualifiers remain fixed,
+including declarations equal to global defaults. Catalog and schema fall back
+independently: object qualification, active factory/export settings, metadata
+implicit defaults, then no qualification.
+
+Factories and independent metadata-archive restores may supply different default
+qualifiers without rewriting mapped object names. Existing accepted archives keep
+their stored physical names; rebuild older products which embedded global names
+into objects to obtain the corrected fallback behavior.
+
 ==== Removed staged bootstrap APIs
 
 The former workflow
@@ -487,6 +501,19 @@ are coordinated as one lifecycle.  Custom generators must not assume that a
 new instance will be created separately for schema export and runtime use.
 Container-managed generators retain the managed reference through factory
 construction.
+
+For framework-managed early preparation, annotation initialization,
+`Configurable.configure()` and `ExportableProducer.registerExportables()` occur
+during metadata construction. The final
+`Configurable.initialize(SqlStringGenerationContext)` callback occurs once at
+factory handoff, on that same instance, with the actual factory defaults.
+Metadata-only schema generation does not invoke this runtime SQL callback.
+Custom generators must expose mapping semantics needed for relational preparation
+after annotation initialization/configuration, and prepare schema commands from
+their supplied export context. An initialization failure now fails factory
+construction. Direct complete-preparation calls and opaque internal descriptors
+retain their complete behavior; internal descriptors opt into deferred SQL
+initialization through `prepareGeneratorForBoot()`.
 
 `GeneratorCreator` is retained only as a deprecated compatibility alias for
 the internal `GeneratorDescriptor` contract.  Integrations should continue to

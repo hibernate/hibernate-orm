@@ -19,10 +19,8 @@ import static org.hibernate.internal.util.NullnessHelper.coalesceSuppliedValues;
  * @author Steve Ebersole
  */
 public class RootMappingDefaults implements EffectiveMappingDefaults {
-	private final String catalog;
-	private final String schema;
-
-	private final boolean quoteIdentifiers;
+	private final GlobalMappingDefaults mappingDefaults;
+	private final PersistenceUnitMetadata persistenceUnitMetadata;
 
 	private final String packageName;
 	private final boolean autoImport;
@@ -44,18 +42,8 @@ public class RootMappingDefaults implements EffectiveMappingDefaults {
 	public RootMappingDefaults(
 			GlobalMappingDefaults mappingDefaults,
 			PersistenceUnitMetadata persistenceUnitMetadata) {
-		this.catalog = coalesceSuppliedValues(
-				mappingDefaults::getImplicitCatalogName,
-				persistenceUnitMetadata::getDefaultCatalog
-		);
-		this.schema = coalesceSuppliedValues(
-				mappingDefaults::getImplicitSchemaName,
-				persistenceUnitMetadata::getDefaultSchema
-		);
-
-		// both use primitive boolean, so true when one is true
-		this.quoteIdentifiers = mappingDefaults.shouldImplicitlyQuoteIdentifiers()
-				|| persistenceUnitMetadata.useQuotedIdentifiers();
+		this.mappingDefaults = mappingDefaults;
+		this.persistenceUnitMetadata = persistenceUnitMetadata;
 
 		this.packageName = mappingDefaults.getImplicitPackageName();
 		this.autoImport = mappingDefaults.isAutoImportEnabled();
@@ -92,17 +80,23 @@ public class RootMappingDefaults implements EffectiveMappingDefaults {
 
 	@Override
 	public String getDefaultCatalogName() {
-		return catalog;
+		return coalesceSuppliedValues(
+				mappingDefaults::getImplicitCatalogName,
+				persistenceUnitMetadata::getDefaultCatalog
+		);
 	}
 
 	@Override
 	public String getDefaultSchemaName() {
-		return schema;
+		return coalesceSuppliedValues(
+				mappingDefaults::getImplicitSchemaName,
+				persistenceUnitMetadata::getDefaultSchema
+		);
 	}
 
 	@Override
 	public boolean isDefaultQuoteIdentifiers() {
-		return quoteIdentifiers;
+		return mappingDefaults.shouldImplicitlyQuoteIdentifiers() || persistenceUnitMetadata.useQuotedIdentifiers();
 	}
 
 	@Override

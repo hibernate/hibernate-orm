@@ -1,0 +1,136 @@
+= Generator initialization and late qualifier defaults working amendment
+:toc: left
+
+== Metadata
+Date:: 2026-12-15
+Issue:: HHH-20497
+Status:: Approved working amendment; implementation in progress
+Direction acceptance:: Steve explicitly selected "Accept direction and develop the working amendment" on 2026-12-15.
+Specification approval:: Steve explicitly selected "Approve the working amendment and implement its verification" on 2026-12-15.
+Parent specification:: specification.adoc, approved 2026-12-15; all unaffected requirements and verification gates remain in force.
+Proposal:: generator-amendment-proposal.adoc
+Ledger:: ledger.adoc
+Evidence baseline:: Runtime through 2c5786ff258 plus the recorded uncommitted qualifier implementation; /tmp/rebase90-qualifier-scope-after-1-summary.json.
+
+== Purpose and authorized difference
+Enable sequence, table and other framework-managed generators to prepare runtime SQL with the actual factory defaults while preserving their managed instance and one-time callback counts.
+
+This amends the parent's instruction to preserve the existing initialization lifecycle in exactly one respect: for framework-controlled boot preparation, Configurable.initialize(SqlStringGenerationContext) moves from metadata preparation to factory handoff. Configuration and exportable registration remain early. AnnotationBasedGenerator initialization remains early and is not the callback being deferred. Direct complete-preparation entry points retain their complete behavior.
+
+Steve explicitly approved this amendment and its verification scope on 2026-12-15. Implementation is authorized; no generator timing changes preceded approval.
+
+== Evidence and affected paths
+* InFlightMetadataCollectorImpl.processGeneratorContributions prepares exportable identifier and value generators while finalizing metadata. Its identifier path calls GeneratorBinder.prepareIdentifierGeneratorForRelationalModel; its value path currently calls GeneratorDescriptor.prepareGenerator.
+* GeneratorBinder.callConfigure and GeneratorAnnotationHelper.BuiltInGeneratorDescriptor.prepareGenerator configure, register exportables and immediately initialize SQL. Both paths must be covered.
+* SequenceStructure.initialize caches the next-value SQL. TableGenerator.initialize caches select/insert/update SQL. Their configured relational names need no spelling-based scope repair; the wrong SQL context is the cause of the remaining sixteen matrix failures.
+* SessionFactoryImpl.ModelCreationContext.getOrCreateIdGenerator, AbstractCollectionPersister.createGenerator and BaseEntityPersister.createGenerator consume transient prepared products. Each needs the final handoff operation.
+* NativeGenerator has separate annotation and SQL initialize overloads; its SQL overload delegates to its chosen generator. CompositeNestedGeneratedValueGenerator and nested identifier generation require explicit child ownership to avoid duplicate initialization.
+* Configurable documents configure as once after instantiation, registration after configuration, and SQL initialization after registration and before first use. It does not require SQL initialization during metadata-only construction.
+* Existing GeneratorDescriptor/PreparedGenerator documentation promises complete preparation. An explicit internal boot entry point is needed instead of silently changing the meaning of every existing direct call.
+* Existing generator schema-command recipes accept an export SQL context. TableGenerator.registerExportables captures physical-name snapshots in its commands; GeneratorPhysicalNameRestorationTest explicitly checks archived commands without first initializing the captured generator. Retain and broaden this independence.
+
+== Observable lifecycle
+For each framework-managed construction flow, use the following stages when their contracts apply:
+
+[cols="2,3,3",options="header"]
+|===
+|Stage |Early-prepared generator |Generator first prepared by factory
+|Acquire stable managed instance |During metadata preparation, once |During factory construction, once
+|Annotation initialization/constructor configuration |During preparation, once |During preparation, once
+|Configurable.configure |During metadata preparation, once |During factory construction, once
+|ExportableProducer.registerExportables |During metadata preparation, once |During factory construction, once
+|Configurable.initialize(SQL context) |During factory handoff, once, with the actual factory context |During complete preparation, once, with the actual factory context
+|Runtime use |After successful final initialization, same managed instance |After successful complete preparation, same managed instance
+|===
+
+If an interface is not implemented, its callback is absent, not replaced with a synthetic callback. A generator without Configurable has no pending SQL initialization step. Do not create a second instance, repeat configure or registration, replay annotation initialization, or initialize again merely because defaults differ.
+
+All factory handoffs initialize their pending products before runtime mapping operations consume SQL or execution behavior. A successfully built factory exposes no pending SQL initialization. Delaying initialization until the first insert/session is not part of this amendment.
+
+=== Metadata-only behavior
+Metadata-only resolution creates/configures the generators required for relational finalization and registers their exportables. It does not run pending Configurable.initialize. It does not create a factory merely to make the SQL callback happen.
+
+Schema create/drop/update scripts, generator tables/sequences and seed/reset/resync commands must work with the export context without that runtime callback. Repeated script rendering must not consume the pending handoff or modify object qualification. Preserve allocation, optimizer selection and exportable identity; do not acquire a database value during metadata preparation or initialization.
+
+Code inspecting a boot-prepared live generator may inspect configured semantics, its registered exportables and stable identity. It must not assume that runtime SQL caches are initialized. This timing change is intentional and must be documented for contributors and extension authors in the established documentation locations.
+
+=== Semantic and type checks
+Annotation initialization and configuration still establish the generator's mapping semantics before relational finalization: identity-column requirements, event/timing declarations and configured generated-type information must remain available for the existing boot decisions. Do not defer annotation initialization, configure, identity-column declaration or exportable discovery to factory construction.
+
+Preserve early checks supported by configured/declarative facts. Repeat the existing final generated-type and execution-contract validation after final initialization before installing a runtime generator, so information completed by SQL initialization is checked as well. A custom generator that requires SQL initialization to reveal an otherwise undeclared identity-column requirement cannot be supported by guessing or by initializing twice; discovering such a required supported case is a compatibility blocker to report before changing this contract.
+
+=== Defaults and parameters
+The parent's component-wise precedence and generator-owned parameter scope remain unchanged. Final SQL initialization receives the factory's effective SqlStringGenerationContext, including metadata physical fallback and configured replacement components. An explicit generator qualifier equal to a default remains explicit.
+
+GeneratorCreationContext.getDefaultCatalog/getDefaultSchema continue to expose configured defaults. Persistence-unit fallback belongs in the effective SQL context through Database, not a fictitious explicit parameter or a raw configured-default getter. Correct remaining metadata-time getter conflation as part of the already-approved qualifier contract. Configuration itself is not rerun with later settings; configuration-time choices other than SQL fallback are unchanged.
+
+== Internal API and handoff contract
+No new user-facing setting or annotation is introduced. Keep GeneratorCreationContext and Configurable method signatures unchanged. The following changes are to the existing @Internal descriptor/prepared-product contracts, not a new public naming SPI.
+
+=== Descriptor entry points
+Retain createGenerator(context) and prepareGenerator(context) as complete-preparation entry points for direct callers. Each operation completes SQL initialization, when applicable, with its supplied context before returning. Callers use one entry point per preparation; they do not invoke both on the same usage site.
+
+Add an explicit boot entry point on GeneratorDescriptor:
+
+[source,java]
+----
+default PreparedGenerator<? extends Generator> prepareGeneratorForBoot(
+        GeneratorCreationContext context
+)
+----
+
+Framework descriptors override it to acquire/configure/register once and return a product whose SQL initialization may still be pending. Factor preparation so the complete and boot paths share configuration and registration logic, with the phase stated explicitly. Do not infer the phase from a null default, a service-registry type, a generator class-name string, or whether SQL happens to contain a qualifier.
+
+The default implementation delegates to the existing complete prepareGenerator(context), preserving compatibility for opaque descriptor implementations that own their preparation. Such a result is already complete and receives no extra initialization. Framework generators created from annotations, standard/named generators and legacy strategy registrations use the explicit boot path, including custom Configurable generator classes managed through those framework descriptors.
+
+An opaque internal descriptor that performs SQL initialization inside its own createGenerator/prepareGenerator implementation retains that behavior. To obtain deferred SQL initialization it must implement the new boot entry point and return a pending product. Hibernate must not guess which callbacks that arbitrary implementation ran. Late-default repair is guaranteed for framework-controlled preparation and explicitly participating descriptors; this compatibility boundary must be documented and tested.
+
+=== Prepared product
+Retain the existing PreparedGenerator(ManagedBean) construction, managedBean() accessor, getGenerator(), and fromGenerator(Generator) compatibility entry point. Their existing complete-product usage remains valid. The type may cease to be a record to hold private transient construction state; no archive serial form depends on it.
+
+Provide an explicit pending-product construction path retaining the same ManagedBean and a non-serializable final-initialization action. Provide a handoff operation with this observable contract:
+
+[source,java]
+----
+G initialize(SqlStringGenerationContext context)
+----
+
+For a pending product it invokes the final action exactly once and returns the retained generator. For an already-completed product it returns the retained generator without any callback. Repeated completion within one flow must not repeat initialization; it must not become a way to rebind the product to a different factory. Preserve the existing construction-scoped, consume-once metadata registries.
+
+getGenerator() only returns the retained stable instance. For an explicitly boot-prepared pending product that instance is configured and exportable-registered but not runtime-ready. Factory consumers must use the handoff operation before installing or using it. Compatibility complete-preparation callers continue receiving a completed product.
+
+If final initialization throws, factory construction fails through its normal exception path; the product is not installed or silently marked successful. The same product does not retry a partially executed callback. A fresh independent archive restore creates a fresh construction flow. Preserve normal managed-bean cleanup and do not introduce separate ownership/destruction of the generator in PreparedGenerator.
+
+=== Categories and composition
+* Entity identifiers: complete the consumed prepared product using the actual factory context before final validation/runtime installation.
+* Collection identifiers: apply the same operation before the existing before-execution requirement is checked and before collection generator use.
+* Exportable property/value generators: complete the retained product before final generated-type checking and runtime mapping use. Include component-contained generated properties.
+* Native/delegating generators: retain early annotation/configuration selection; invoke the outer final SQL callback once, allowing its existing delegation to initialize the selected delegate once.
+* Composite identifiers: retain configured child products in the transient preparation flow. Each child gets one final initialization. The composite wrapper must not both initialize the same child directly and replay a second callback through its generation plans. Preserve child identity, timing and generated-column decisions.
+* Assigned, identity, UUID and non-exportable generators: preserve descriptor classification and existing creation deferral. Do not force early instantiation or add SQL callbacks to generators that do not need them.
+
+== Archives, ownership and errors
+Prepared products, pending actions, live generators, managed references and factory SQL contexts remain transient. Archive descriptors and existing resolved physical snapshots remain declarative and unchanged in format. Do not introduce an archive version/envelope or serialize the pending callback.
+
+Verify one original factory and factories from two independent restores of an archive saved before the original factory. Each flow creates/configures/registers its own live generator once where required, and initializes it once using that flow's factory context. Retain exact mapping-binder and stored-name restoration callback counts. No repeated factory construction from the same live Metadata product is added to scope.
+
+Configuration/registration failures keep their applicable existing phase and handling. SQL-initialization failures from a deferred framework product now arise during factory construction; this timing is intentional. Negative tests must verify propagation, absent runtime installation, one attempt and proper resource cleanup. Do not hide a failure as successful metadata verification or retry it on every runtime lookup.
+
+== Verification and acceptance
+The parent's entire approved verification scope remains required. This amendment adds the following affected checks; approval authorizes these checks across continuation chats without repeated requests.
+
+. All 132 unchanged DefaultCatalogAndSchemaTest cases pass, including the sixteen late-default generator SQL cases. Preserve SQL assertions; no metadata-only substitute or expected-failure suppression.
+. Extend GeneratorDescriptorTests and LegacyGeneratorDescriptorTests to assert exact event order, one managed instance and one construction/configuration/registration/final initialization per applicable flow. Cover both metadata-only and factory phases and a custom Configurable exportable generator.
+. Extend suitable existing collection-identifier and ExportableValueGeneratorTest coverage for the two other handoff consumers. Include a generated value nested in a component and custom runtime SQL using a replaced supported qualifier.
+. Cover native delegation and nested/composite generated identifiers, with per-child initialization counts and actual persistence, retaining identity/on-execution/UUID/non-exportable counterexamples.
+. Verify direct complete preparation and the default opaque-descriptor compatibility path still return complete products. Add a participating boot-descriptor case; completion twice must cause one callback and keep instance identity.
+. Verify metadata-only create/drop/update plus generator seed/reset/resync command rendering/execution where supported without calling final SQL initialization. Retain GeneratorPhysicalNameRestorationTest and expand the relevant schema fixtures, including table-backed sequence behavior.
+. Retain IdGeneratorTypeWithBeanContainerTest and affected real CDI/fallback lifecycle coverage. Confirm that final initialization uses the exact managed reference that registered exportables and that failures preserve ownership/cleanup.
+. Verify original plus two independent restored factories with distinct defaults, exact callback counts and correct generator SQL. Preserve pre-change archive stored names and current naming restoration assertions.
+. Add initialization-failure coverage: factory build fails before use, no successful handoff, no callback retry or duplicate destruction; an independent fresh restore has independent state.
+. Run relevant generator suites, schema/custom SQL/naming/archive suites, all configured compilation/style and the parent's six actual database profiles/full-core H2 verification and discovery/failure accounting. Preserve existing eligibility checks and skip reasons; do not execute fictitious rendering namespaces as DDL.
+
+Completion requires the parent acceptance criteria, these added checks, documented timing/opaque-descriptor compatibility boundaries, accurate ledger/inventory, and Steve's implementation acceptance. This working amendment alone is not implementation completion.
+
+== Approval status
+Direction accepted on 2026-12-15. Working amendment explicitly approved on 2026-12-15. This document supersedes only the parent's conflicting initialization-timing requirement and adds the internal handoff/verification contract above. Every other parent requirement remains unchanged. Material deviations require a further approved amendment.

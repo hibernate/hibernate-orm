@@ -1,0 +1,55 @@
+= Generator initialization and late qualifier defaults amendment proposal
+:toc: left
+
+== Metadata
+Date:: 2026-12-15
+Issue:: HHH-20497
+Status:: Direction accepted; working amendment prepared
+Direction acceptance:: Steve explicitly selected "Accept direction and develop the working amendment" on 2026-12-15.
+Parent specification:: specification.adoc, approved 2026-12-15
+Implementation approval:: Not requested by this proposal
+Evidence:: /tmp/rebase90-qualifier-scope-after-1-summary.json
+
+== Problem and evidence
+The first implementation passes 116 of the existing 132 qualifier cases and all eight BootModelSerializationTest cases, including restoration of actual pre-change bytes. Sixteen failures remain in sequence/table-generator SQL under late factory defaults. The unchanged fixed-main matrix passes all 132 cases. Additional fixed-main controls confirm that an independent generator uses the active runtime fallback instead of an owning entity table's schema.
+
+InFlightMetadataCollectorImpl.processGeneratorContributions prepares exportable generators during metadata construction. GeneratorBinder.callConfigure configures the generator, registers exportables and invokes Configurable.initialize using that metadata-time SQL context. SequenceStructure.initialize caches its sequence SQL; TableGenerator.initialize caches its select/insert/update SQL. SessionFactoryImpl.ModelCreationContext.getOrCreateIdGenerator later consumes that same prepared instance without initialization using the factory context. Entity and schema-export SQL now see the factory defaults, but these cached generator strings still carry metadata-time defaults. Explicit generator names do not require scope guessing to identify this failure.
+
+The parent specification requires both late-default compatibility and preservation of the existing generator creation/initialization lifecycle. Merely fixing namespace provenance cannot satisfy both requirements with this eager SQL cache. Reinitializing every prepared generator would violate the lifecycle constraint and may repeat custom side effects. No generator lifecycle change has been implemented.
+
+== Goals and constraints
+* Retain one managed generator instance per metadata-to-factory construction flow.
+* Retain one configuration and exportable-registration operation for that instance; preserve generator allocation, selection and registration-name scope.
+* Generate runtime SQL using the actual factory context, including independently restored factories.
+* Preserve correct metadata-only schema export and declared exportable names.
+* Preserve extension callback counts and order wherever possible; make any timing or metadata-only behavior changes explicit before implementation.
+* Cover entity identifiers, collection identifiers and exportable value generators, including composed/delegating generators and custom Configurable implementations.
+* Keep archive recipes declarative and prepared live state transient. Do not serialize a factory SQL context or rerun mapping binders.
+
+== Recommended direction
+Separate generator configuration/exportable registration from the final SQL initialization step for generators prepared before factory construction. Execute Configurable.initialize once, on the same prepared instance, when the actual factory context is available. Generators first prepared during factory construction keep the existing complete preparation path.
+
+This preserves identity, configuration counts, export registration counts and the configure -> register -> initialize ordering. It changes when the final initialize callback occurs for early-prepared generators, and metadata-only construction would no longer imply runtime SQL initialization. Metadata-only schema export must continue to use registered exportables and its own export context without requiring a factory.
+
+The working amendment must settle the compatibility boundaries before implementation: metadata-time validation or generator methods that currently depend on initialize, metadata-only callers, custom generator behavior, composed generators and the handoff for all three generator categories. If these require a larger incompatible generator API change, return to Steve with that evidence instead of silently expanding this direction.
+
+== Alternatives and tradeoffs
+[cols="1,3,3",options="header"]
+|===
+|Alternative |Benefit |Cost
+|Defer the single final initialization step (recommended) |One managed instance and one callback per phase; runtime SQL uses the right context for built-in and custom generators |Changes initialization timing and metadata-only behavior; requires explicit compatibility investigation and tests
+|Invoke initialize again at factory handoff |Small implementation; refreshes cached SQL |Repeats extension callbacks and side effects; conflicts with the current lifecycle contract
+|Add a separate SQL-rebinding hook only for built-in generators |Leaves custom callback timing untouched |Adds a second lifecycle mechanism; custom generators caching SQL still miss late defaults; must decide an explicit compatibility limit
+|Recreate prepared generators at factory construction |Naturally configures with factory settings |Loses the managed-instance handoff guarantee and repeats configuration/export registration; can change custom behavior
+|Reject or ignore changed late defaults |Avoids lifecycle work |Fails fixed-main compatibility and the approved acceptance criteria; not recommended
+|===
+
+== Open questions for the working amendment
+. Which metadata-time checks genuinely require final SQL initialization, and which require only configuration and export registration?
+. What observable behavior must metadata-only generator access retain? Can schema export remain completely independent of runtime initialization for every supported generator family?
+. How should deferred initialization be represented in transient PreparedGenerator state without creating a public extension API unnecessarily?
+. How do native/composite/delegating generators propagate the one-time final initialization step?
+. Which existing lifecycle and managed-bean tests establish exact identity, counts and order, and which negative/metadata-only cases need extension?
+
+== Approval boundary
+Accepting this direction authorizes development of a working amendment, not implementation of the lifecycle change. The approved qualifier work and its verification scope remain authorized. A working amendment requires Steve's explicit approval before changing the generator lifecycle. Existing source changes remain reviewable and incomplete; the rebase is not declared finished.

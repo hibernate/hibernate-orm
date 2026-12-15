@@ -1796,7 +1796,7 @@ public class SessionFactoryImpl implements SessionFactoryImplementor {
 								getServiceRegistry(),
 								getServiceRegistry().requireService( PropertyAccessStrategyResolver.class )
 						)
-						: preparedGenerator.getGenerator();
+						: preparedGenerator.initialize( getSqlStringGenerationContext() );
 				getGenerators().put( rootName, idGenerator );
 				return idGenerator;
 			}

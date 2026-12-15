@@ -2,6 +2,7 @@ package org.hibernate.boot.mapping.internal.binders;
 
 import org.hibernate.boot.model.naming.internal.ColumnNameHelper;
 
+import java.io.Serial;
 import java.lang.annotation.Annotation;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Member;
@@ -59,6 +60,7 @@ import org.hibernate.boot.spi.MetadataBuildingContext;
 import org.hibernate.generator.AnnotationBasedGenerator;
 import org.hibernate.generator.BeforeExecutionGenerator;
 import org.hibernate.generator.Generator;
+import org.hibernate.generator.internal.GeneratorTypeHelper;
 import org.hibernate.generator.GeneratorCreationContext;
 import org.hibernate.generator.OnExecutionGenerator;
 import org.hibernate.id.Configurable;
@@ -454,6 +456,9 @@ public class BasicValueSourceBinder {
 	}
 
 	private static final class ValueGeneratorCreator<A extends Annotation> implements GeneratorDescriptor {
+		@Serial
+		private static final long serialVersionUID = 7248792348759062854L;
+
 		private final GeneratorAnnotationSnapshot annotationSnapshot;
 		private final String annotationTypeName;
 		private final String generatorClassName;
@@ -482,6 +487,19 @@ public class BasicValueSourceBinder {
 		@Override
 		@SuppressWarnings("unchecked")
 		public PreparedGenerator<?> prepareGenerator(GeneratorCreationContext creationContext) {
+			return prepareGenerator( creationContext, false );
+		}
+
+		@Override
+		public PreparedGenerator<?> prepareGeneratorForBoot(GeneratorCreationContext creationContext) {
+			return prepareGenerator( creationContext, true );
+		}
+
+		@SuppressWarnings({"unchecked", "rawtypes"})
+		private PreparedGenerator<?> prepareGenerator(
+				GeneratorCreationContext creationContext,
+				boolean forBoot
+		) {
 			final var contextMember = creationContext.getMemberDetails();
 			final var member = contextMember != null || creationContext.getProperty() == null
 					? contextMember
@@ -524,8 +542,15 @@ public class BasicValueSourceBinder {
 			);
 			final Generator generator = (Generator) managedBean.getBeanInstance();
 			callInitialize( localizedAnnotation, creationContext, generator );
-			callConfigure( creationContext, generator );
+			callConfigure( creationContext, generator, forBoot );
 			checkVersionGenerationAlways( member, generator );
+			if ( forBoot && generator instanceof Configurable configurable ) {
+				return new PreparedGenerator<>( managedBean, sqlContext -> {
+					configurable.initialize( sqlContext );
+					checkVersionGenerationAlways( member, generator );
+					GeneratorTypeHelper.checkGeneratorGeneratedType( generator, creationContext );
+				} );
+			}
 			return new PreparedGenerator<>( managedBean );
 		}
 
@@ -697,14 +722,18 @@ public class BasicValueSourceBinder {
 		}
 	}
 
-	private static void callConfigure(GeneratorCreationContext creationContext, Generator generator) {
+	private static void callConfigure(
+			GeneratorCreationContext creationContext,
+			Generator generator,
+			boolean forBoot
+	) {
 		if ( generator instanceof Configurable configurable ) {
 			configurable.configure( creationContext, new Properties() );
 		}
 		if ( generator instanceof ExportableProducer exportableProducer ) {
 			exportableProducer.registerExportables( creationContext.getDatabase() );
 		}
-		if ( generator instanceof Configurable configurable ) {
+		if ( !forBoot && generator instanceof Configurable configurable ) {
 			configurable.initialize( creationContext.getSqlStringGenerationContext() );
 		}
 	}

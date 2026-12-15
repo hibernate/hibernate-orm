@@ -12,6 +12,9 @@
 buildscript {
 	repositories {
 		mavenCentral()
+		if ( gradle.ext.has( 'configureScriptRepositoryMirrors' ) ) {
+			gradle.ext.configureScriptRepositoryMirrors( delegate )
+		}
 	}
 	dependencies {
 		classpath 'de.thetaphi:forbiddenapis:3.5.1'

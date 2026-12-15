@@ -111,6 +111,12 @@ def __addAllFallbacks(repositories, centralMirror, snapshotsMirror, pluginPortal
     __addFallback(repositories, 'Gradle Central Plugin Repository', 'https://plugins.gradle.org/m2', pluginPortalMirror)
 }
 
+// Applied script plugins have a separate buildscript repository handler outside beforeProject.
+gradle.ext.configureScriptRepositoryMirrors = { repositories ->
+    __rewriteAll(repositories, centralMirror, snapshotsMirror, pluginPortalMirror)
+    __addAllFallbacks(repositories, centralMirror, snapshotsMirror, pluginPortalMirror)
+}
+
 gradle.beforeSettings { settings ->
     __rewriteAll(settings.pluginManagement.repositories, centralMirror, snapshotsMirror, pluginPortalMirror)
     __rewriteAll(settings.buildscript.repositories, centralMirror, snapshotsMirror, pluginPortalMirror)

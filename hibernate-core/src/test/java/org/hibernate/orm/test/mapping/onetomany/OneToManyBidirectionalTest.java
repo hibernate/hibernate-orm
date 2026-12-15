@@ -1,7 +1,6 @@
 package org.hibernate.orm.test.mapping.onetomany;
 
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
@@ -576,6 +575,7 @@ public class OneToManyBidirectionalTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-16186")
 	public void testItemFetchJoin(SessionFactoryScope scope) {
 		SQLStatementInspector sqlStatementInterceptor = scope.getCollectingStatementInspector();
 		scope.inTransaction( session -> {
@@ -603,8 +603,8 @@ public class OneToManyBidirectionalTest {
 			assertThat( statistics.getPrepareStatementCount(), is( 1L ) );
 			assertTrue( Hibernate.isInitialized( order.getLineItems() ) );
 
-			// With BAG semantics, the list will contain duplicates, so filter that
-			assertThat( new HashSet<>( order.getLineItems()).size(), is( 2 ) );
+			assertThat( order.getLineItems().size(), is( 2 ) );
+			assertTrue( order.getLineItems().containsAll( results ) );
 		} );
 	}
 

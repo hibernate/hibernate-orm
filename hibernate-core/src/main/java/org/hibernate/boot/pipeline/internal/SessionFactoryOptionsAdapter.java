@@ -158,6 +158,7 @@ public final class SessionFactoryOptionsAdapter {
 				case "getImmutableEntityUpdateQueryHandlingMode" -> settings.immutableEntityUpdateQueryHandlingMode();
 				case "getPreferredSqlTypeCodeForBoolean" -> settings.preferredSqlTypeCodeForBoolean();
 				case "getPreferredSqlTypeCodeForDuration" -> settings.preferredSqlTypeCodeForDuration();
+				case "getPreferredSqlTypeCodeForArray" -> settings.preferredSqlTypeCodeForArray();
 				case "getDefaultTimeZoneStorageStrategy" -> settings.defaultTimeZoneStorageStrategy();
 				case "isPassProcedureParameterNames" -> settings.passProcedureParameterNames();
 				case "isPreferNativeEnumTypesEnabled" -> ConfigurationHelper.getBoolean(

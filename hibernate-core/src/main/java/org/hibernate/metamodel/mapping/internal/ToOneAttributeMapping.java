@@ -2374,7 +2374,8 @@ public class ToOneAttributeMapping
 							embeddablePathSb != null
 									? embeddablePathSb.append( getAttributeName() ).toString()
 									: getAttributeName();
-					if ( pathName.equals( indexPropertyName ) ) {
+					if ( pathName.equals( indexPropertyName )
+							&& canReuseMapKeyTableGroup( pluralTableGroup, joinType ) ) {
 						final var indexTableGroup = pluralTableGroup.getIndexTableGroup();
 						// If this is the map key property, we can reuse the index table group
 						initializeIfNeeded( lhs, requestedJoinType, indexTableGroup );
@@ -2486,6 +2487,25 @@ public class ToOneAttributeMapping
 		);
 
 		return join;
+	}
+
+	private static boolean canReuseMapKeyTableGroup(
+			PluralTableGroup pluralTableGroup,
+			SqlAstJoinType joinType
+	) {
+		if ( joinType == SqlAstJoinType.LEFT ) {
+			return true;
+		}
+		// An INNER join must reject rows null-extended by either the collection or its key join.
+		if ( !pluralTableGroup.canUseInnerJoins() ) {
+			return false;
+		}
+		final var indexTableGroup = pluralTableGroup.getIndexTableGroup();
+		var indexJoin = pluralTableGroup.findTableGroupJoin( indexTableGroup );
+		if ( indexJoin == null && pluralTableGroup.getElementTableGroup() != null ) {
+			indexJoin = pluralTableGroup.getElementTableGroup().findTableGroupJoin( indexTableGroup );
+		}
+		return indexJoin != null && indexJoin.getJoinType() == SqlAstJoinType.INNER;
 	}
 
 	/**

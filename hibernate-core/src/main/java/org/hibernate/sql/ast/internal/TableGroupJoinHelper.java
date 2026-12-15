@@ -3,6 +3,8 @@ package org.hibernate.sql.ast.internal;
 import org.hibernate.metamodel.mapping.internal.EmbeddedCollectionPart;
 import org.hibernate.query.sqm.tree.spi.predicate.SqmPredicate;
 import org.hibernate.sql.ast.spi.query.from.TableGroup;
+import org.hibernate.sql.ast.spi.query.from.CollectionTableGroup;
+import org.hibernate.sql.ast.spi.query.from.SqlAstJoinType;
 import org.hibernate.sql.ast.spi.query.from.TableGroupJoin;
 import org.hibernate.sql.ast.spi.query.from.VirtualTableGroup;
 
@@ -17,6 +19,14 @@ public class TableGroupJoinHelper {
 	 */
 	public static TableGroupJoin determineJoinForPredicateApply(TableGroupJoin mainTableGroupJoin) {
 		final TableGroup mainTableGroup = mainTableGroupJoin.getJoinedGroup();
+		if ( mainTableGroup instanceof CollectionTableGroup collection ) {
+			final var element = collection.getElementTableGroup();
+			final var elementJoin = element == null ? null : collection.findTableGroupJoin( element );
+			if ( elementJoin != null && elementJoin.getJoinType() == SqlAstJoinType.RIGHT
+					&& collection.getTableGroupJoins().contains( elementJoin ) ) {
+				return elementJoin;
+			}
+		}
 		if ( !mainTableGroup.getNestedTableGroupJoins().isEmpty() || mainTableGroup.getTableGroupJoins().isEmpty() ) {
 			// Always apply a predicate on the main table group join if it has nested table group joins or no joins
 			return mainTableGroupJoin;

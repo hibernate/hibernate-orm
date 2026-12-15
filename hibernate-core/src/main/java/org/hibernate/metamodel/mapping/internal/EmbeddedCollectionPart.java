@@ -203,7 +203,6 @@ public class EmbeddedCollectionPart implements CollectionPart, EmbeddableValuedF
 		final List<Expression> expressions = new ArrayList<>();
 		getEmbeddableTypeDescriptor().forEachSelectable(
 				(columnIndex, selection) -> {
-					assert containingTableExpression.equals( selection.getContainingTableExpression() );
 					final TableReference tableReference = tableGroup.resolveTableReference(
 							tableGroup.getNavigablePath()
 									.append( getNavigableRole().getNavigableName() ),

@@ -65,13 +65,17 @@ public class CollectionTableGroup extends StandardTableGroup implements PluralTa
 	}
 
 	public void registerIndexTableGroup(TableGroupJoin indexTableGroupJoin, boolean nested) {
+		registerIndexTableGroup( indexTableGroupJoin, nested, this );
+	}
+
+	public void registerIndexTableGroup(TableGroupJoin indexTableGroupJoin, boolean nested, TableGroup parent) {
 		assert this.indexTableGroup == null;
 		this.indexTableGroup = indexTableGroupJoin.getJoinedGroup();
 		if ( nested ) {
-			addNestedTableGroupJoin( indexTableGroupJoin );
+			parent.addNestedTableGroupJoin( indexTableGroupJoin );
 		}
 		else {
-			addTableGroupJoin( indexTableGroupJoin );
+			parent.addTableGroupJoin( indexTableGroupJoin );
 		}
 	}
 
@@ -95,7 +99,7 @@ public class CollectionTableGroup extends StandardTableGroup implements PluralTa
 			NavigablePath navigablePath,
 			String tableExpression,
 			boolean resolve) {
-		final TableReference tableReference = super.getTableReference(
+		final TableReference tableReference = getPrimaryTableReference().getTableReference(
 				navigablePath,
 				tableExpression,
 				resolve
@@ -103,7 +107,22 @@ public class CollectionTableGroup extends StandardTableGroup implements PluralTa
 		if ( tableReference != null ) {
 			return tableReference;
 		}
-		if ( indexTableGroup != null && ( navigablePath == null || indexTableGroup.getNavigablePath().isParent( navigablePath ) ) ) {
+		if ( indexTableGroup != null && !indexTableGroup.isVirtual() && navigablePath != null
+				&& indexTableGroup.getNavigablePath().isParentOrEqual( navigablePath ) ) {
+			final var indexReference = indexTableGroup.getTableReference( navigablePath, tableExpression, resolve );
+			if ( indexReference != null ) {
+				return indexReference;
+			}
+		}
+		// Virtual collection parts delegate table lookups back to this collection.
+		if ( elementTableGroup != null && !elementTableGroup.isVirtual() ) {
+			final var elementReference = elementTableGroup.getTableReference( navigablePath, tableExpression, resolve );
+			if ( elementReference != null ) {
+				return elementReference;
+			}
+		}
+		if ( indexTableGroup != null && !indexTableGroup.isVirtual()
+				&& ( navigablePath == null || indexTableGroup.getNavigablePath().isParent( navigablePath ) ) ) {
 			final TableReference indexTableReference = indexTableGroup.getTableReference(
 					navigablePath,
 					tableExpression,
@@ -113,15 +132,7 @@ public class CollectionTableGroup extends StandardTableGroup implements PluralTa
 				return indexTableReference;
 			}
 		}
-		if ( elementTableGroup != null && ( navigablePath == null || elementTableGroup.getNavigablePath().isParent( navigablePath ) ) ) {
-			final TableReference elementTableReference = elementTableGroup.getTableReference(
-					navigablePath,
-					tableExpression,
-					resolve
-			);
-			return elementTableReference;
-		}
-		return null;
+		return super.getTableReference( navigablePath, tableExpression, resolve );
 	}
 
 }

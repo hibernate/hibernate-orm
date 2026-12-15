@@ -115,10 +115,6 @@ public class TableBasedSoftDeleteHandler
 
 		final var rootEntityDescriptor = targetEntityDescriptor.getRootEntityDescriptor();
 
-		// determine if we need to use a sub-query for matching ids -
-		//		1. if the target is not the root we will
-		//		2. if the supplied predicate (if any) refers to columns from a table
-		//			other than the identifier table we will
 		final var executionContext = omittingLockingAndPaging( context );
 
 		final var deletingTableGroup = converter.getMutatingTableGroup();
@@ -172,8 +168,10 @@ public class TableBasedSoftDeleteHandler
 				context.getSession()
 		);
 
+		// A join can restrict the matching rows even if the predicate only refers to the root.
 		final boolean needsSubQuery =
-				!walker.isAllColumnReferencesFromIdentificationVariable()
+				deletingTableGroup.hasRealJoins()
+						|| !walker.isAllColumnReferencesFromIdentificationVariable()
 						|| targetEntityDescriptor != rootEntityDescriptor
 						|| targetEntityDescriptor.getEntityPersister() instanceof UnionSubclassEntityPersister;
 		if ( needsSubQuery ) {

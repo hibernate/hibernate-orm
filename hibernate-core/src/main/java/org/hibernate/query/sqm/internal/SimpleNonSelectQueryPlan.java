@@ -99,8 +99,11 @@ public class SimpleNonSelectQueryPlan implements NonSelectQueryPlan {
 
 	@Override
 	public int executeUpdate(DomainQueryExecutionContext context) {
+		return executeUpdate( getInterpretation( context ), context );
+	}
+
+	protected int executeUpdate(Interpretation interpretation, DomainQueryExecutionContext context) {
 		BulkOperationCleanupAction.schedule( context.getSession(), statement );
-		final var interpretation = getInterpretation( context );
 		return execute( interpretation.interpretation,
 				interpretation.jdbcParameterBindings,
 				omittingLockingAndPaging( context ) );

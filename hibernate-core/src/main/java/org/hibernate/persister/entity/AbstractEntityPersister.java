@@ -184,6 +184,7 @@ import org.hibernate.query.named.spi.NamedQueryMemento;
 import org.hibernate.query.spi.QueryOptions;
 import org.hibernate.query.sql.internal.SQLQueryParser;
 import org.hibernate.query.sqm.ComparisonOperator;
+import org.hibernate.query.sqm.mutation.internal.SqmMutationStrategyHelper;
 import org.hibernate.query.sqm.mutation.spi.SqmMultiTableInsertStrategy;
 import org.hibernate.query.sqm.mutation.spi.SqmMultiTableMutationStrategy;
 import org.hibernate.query.sqm.mutation.spi.SqmMultiTableMutationStrategyProvider;
@@ -6092,10 +6093,13 @@ public abstract class AbstractEntityPersister
 
 	private void prepareMultiTableMutationStrategy(@Nonnull MappingModelCreationProcess creationProcess) {
 		// No need for multi-table mutation strategy for subselect entity since update/delete don't make sense
-		if ( !isSubselect() && hasMultipleTables() ) {
+		if ( !isSubselect() ) {
 			creationProcess.registerInitializationCallback(
 					"Entity(" + getEntityName() + ") `sqmMultiTableMutationStrategy` interpretation",
 					() -> {
+						if ( !hasMultipleTables() && !SqmMutationStrategyHelper.hasCollectionTableDeletes( this ) ) {
+							return true;
+						}
 						sqmMultiTableMutationStrategy =
 								interpretSqmMultiTableStrategy( this, creationProcess );
 						if ( sqmMultiTableMutationStrategy == null ) {
@@ -6287,11 +6291,10 @@ public abstract class AbstractEntityPersister
 	protected static SqmMultiTableMutationStrategy interpretSqmMultiTableStrategy(
 			@Nonnull AbstractEntityPersister entityMappingDescriptor,
 			@Nonnull MappingModelCreationProcess creationProcess) {
-		assert entityMappingDescriptor.hasMultipleTables();
 		final var superMappingType = entityMappingDescriptor.getSuperMappingType();
 		if ( superMappingType != null ) {
 			final var sqmMultiTableMutationStrategy =
-					superMappingType.getSqmMultiTableMutationStrategy();
+					superMappingType.getEntityPersister().getSqmMultiTableDeleteStrategy();
 			if ( sqmMultiTableMutationStrategy != null ) {
 				return sqmMultiTableMutationStrategy;
 			}
@@ -6313,6 +6316,12 @@ public abstract class AbstractEntityPersister
 	@Nullable
 	@Override
 	public SqmMultiTableMutationStrategy getSqmMultiTableMutationStrategy() {
+		return hasMultipleTables() ? sqmMultiTableMutationStrategy : null;
+	}
+
+	@Nullable
+	@Override
+	public SqmMultiTableMutationStrategy getSqmMultiTableDeleteStrategy() {
 		return sqmMultiTableMutationStrategy;
 	}
 

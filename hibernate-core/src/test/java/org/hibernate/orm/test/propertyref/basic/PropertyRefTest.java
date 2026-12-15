@@ -11,6 +11,7 @@ import org.hibernate.mapping.ForeignKey;
 import org.hibernate.mapping.PersistentClass;
 
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
@@ -76,6 +77,7 @@ public class PropertyRefTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
 	public void testManyToManyPropertyRef(SessionFactoryScope scope) {
 		// prepare some test data relating to the Group->Person many-to-many association
 		Group g = new Group();
@@ -110,6 +112,7 @@ public class PropertyRefTest {
 					assertTrue( Hibernate.isInitialized( group.getUsers() ) );
 					assertEquals( 2, group.getUsers().size() );
 					session.remove( group );
+					session.flush();
 					session.createMutationQuery( "delete Person" ).executeUpdate();
 				}
 		);
@@ -261,6 +264,7 @@ public class PropertyRefTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
 	public void testForeignKeyCreation(SessionFactoryScope scope) {
 		PersistentClass classMapping = scope.getMetadataImplementor().getEntityBinding( Account.class.getName() );
 
@@ -281,5 +285,14 @@ public class PropertyRefTest {
 		}
 
 		assertTrue( found, "Property ref foreign key not found" );
+		final var collection = scope.getMetadataImplementor().getCollectionBinding( Group.class.getName() + ".users" );
+		final var userForeignKeys = collection.getCollectionTable().getForeignKeyCollection().stream()
+				.filter( foreignKey -> Person.class.getName().equals( foreignKey.getReferencedEntityName() ) )
+				.toList();
+		assertEquals( 1, userForeignKeys.size() );
+		final var userForeignKey = userForeignKeys.get( 0 );
+		assertFalse( userForeignKey.isReferenceToPrimaryKey() );
+		assertTrue( userForeignKey.getColumns().get( 0 ).getName().equalsIgnoreCase( "userId" ) );
+		assertEquals( "person_userid", userForeignKey.getReferencedColumns().get( 0 ).getName() );
 	}
 }

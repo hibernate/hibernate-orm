@@ -10434,9 +10434,9 @@
   "additionalContractRiskCount": 33,
   "inventoryStatus": "All overlap and imported-contract candidates classified; behavioral verification incomplete",
   "reviewedHead": "abd75588e8cf7019a6a942759f502b7a4b078b6c",
-  "verificationLimit": "The last full-core snapshot at 0dfccc154ae has 268 failures; after the subsequent focused repairs the current remaining total is not remeasured. Both full HQL classes pass in 588-case H2 coverage and 25 portable PostgreSQL cases pass. The isolated catalog/schema family still has 44 failures. Other original snapshot roots and full-suite-only JTA attribution remain obligations.",
+  "verificationLimit": "Full-core H2 now measures 64 failures at frozen ae63407d87f, all matching both saved independently rebased snapshots. This does not prove each failure predates original wip/9.0. Larger-rebase failure repair, original provenance where needed, and preserved port-review obligations remain. No whole-branch green claim; qualifier/generator SDD acceptance pending.",
   "portReviewRevision": "e53962fa4d4a88f84d80deb103624540527236a7",
-  "verificationStatus": "Final shared scalar/native-JSON runtime source: root formatChecks/all configured Java main/test compilation passed; broader H2 2731 cases, two established naming failures, ten skips; real PostgreSQL/MySQL/MariaDB/SQL Server each 104 cases passed; Oracle 104 cases, three existing comparison-feature skips. Full core H2 33315 XML entries (33276 actual invocations), 268 failures, 1845 XML skips (1812 actual), no errors. 266 failures match baseline; two full-suite-only JTA failures pass isolated and remain unattributed. Discovery/count reconciliation complete. Larger-rebase and JTA attribution obligations remain in ledgers. Follow-up dynamic-ID repair and ancestor traversal: 47 targeted cases passed; broader 545 cases, two bulk primitive-column nullability failures, 13 skips; all 106 AST/loading cases pass. Full-core rerun after these repairs is not yet run; the prior 268-failure snapshot remains a reference, not a current failure total. Primitive nullability correction: 588-case H2 affected scope passed with 13 unchanged skips; 25 actual PostgreSQL cases passed without skips. Both full HQL classes now pass. Current full-suite remaining count is not remeasured; catalog/schema family is next. At 2c5786ff258, root formatting passes and isolated catalog/schema coverage remains 132 cases/44 failures. Qualifier specification and generator timing amendment explicitly approved and implemented at c6988b2e45e. All 132 unchanged qualifier cases pass; expanded category/archive/negative/managed-identity cases pass on H2. Root style and configured module compilation passed. Broad H2: 1958 cases, seven failures (five match saved pre-change evidence, two stored-default assertions being adapted to the approved representation), 78 skips. Real-profile and final full-core verification remain in progress. Unchanged fixed main passes the 132-case H2 matrix. Implementation acceptance remains pending.",
+  "verificationStatus": "Qualifier/default-scope and generator handoff implementation and required verification complete; Steve implementation acceptance pending. Root formatting and all configured Java module main/test compilation passed; supported JDK 21 Gradle-plugin functional-source compilation evidence retained. All 132 unchanged qualifier cases pass on H2, PostgreSQL, MySQL, MariaDB and Oracle; SQL Server passes 120 with twelve existing eligible skips. Expanded lifecycle/category/archive/failure/metadata-only/naming cases and actual-profile portable/reset/resync checks pass after localized native fixture corrections. Frozen full-core H2: 33340 XML entries, 33301 actual invocations, 64 failures, zero errors, 1846 XML skips/1813 actual. All 64 failures match both earlier independently rebased snapshots, none unmatched. All 33276 earlier invocations remain; 25 added (24 pass, one eligible skip), none removed. Same 39 XML synthetic markers; no missing failure events. Prior two full-suite-only JTA failures did not recur, but remain causally unattributed. Full rebase remains non-green with 64 tracked failures and preserved port-review/original-provenance obligations; no push or replacement of wip/9.0.",
   "restorationCorrections": [
     {
       "path": "hibernate-core/src/test/java/org/hibernate/orm/test/cfg/CfgFilePropertyTest.java",
@@ -10516,7 +10516,7 @@
       "/tmp/rebase90-shared-json-transactions-1-summary.json"
     ]
   },
-  "currentRepairHead": "2c5786ff258ed08adc1cddc5da1ef51da4612945",
+  "currentRepairHead": "db17bcc6469",
   "defaultQualifierDesign": {
     "issue": "HHH-20497",
     "proposal": "design/working/rebase-default-qualifiers/proposal.adoc",
@@ -10524,7 +10524,7 @@
     "direction": "retain global catalog/schema defaults as SQL-generation fallbacks while preserving explicit and document-scoped qualifiers",
     "directionAcceptance": "Explicitly accepted 2026-12-15: Accept direction and develop working specification",
     "specification": "design/working/rebase-default-qualifiers/specification.adoc",
-    "implementation": "Implemented at c6988b2e45e; expanded focused H2 verification passes; broad H2 comparison complete, PostgreSQL and final matrix/full-core verification in progress; implementation acceptance pending",
+    "implementation": "Implemented and required verification complete; c6988b2e45e with fixture follow-ups ae63407d87f and db17bcc6469. Steve implementation acceptance pending; temporary SDD documents retained.",
     "evidenceRevision": "2c5786ff258ed08adc1cddc5da1ef51da4612945",
     "evidence": "/tmp/rebase90-catalog-schema-before-summary.json",
     "totals": {
@@ -10575,7 +10575,7 @@
       "specification": "design/working/rebase-default-qualifiers/generator-amendment-specification.adoc",
       "directionAcceptance": "Explicitly accepted 2026-12-15: Accept direction and develop the working amendment",
       "specificationApproval": "Explicitly approved 2026-12-15: Approve the working amendment and implement its verification",
-      "implementation": "Implemented at c6988b2e45e: explicit boot preparation, same-instance one-time factory handoff, all three consumers, nested component owner context and composite child completion. Expanded exact-count/archive/failure/metadata-only tests verified on H2; remaining real-profile/full-core verification in progress.",
+      "implementation": "Implemented and required verification complete: early annotation/configuration/export registration, exact managed reference, one-time factory SQL initialization, direct/opaque compatibility, all three consumers, composite children, component owner context, archive/negative/metadata-only checks. Steve implementation acceptance pending.",
       "cause": "Metadata-time prepared generators cache SQL before late factory defaults are available; runtime consumes their already-initialized instances.",
       "firstVerifiedHandoff": {
         "evidence": "/tmp/rebase90-generator-handoff-after-2-summary.json",
@@ -10635,7 +10635,7 @@
       },
       "sourceUnchanged": true,
       "compilationAndStyle": "Root formatChecks and all configured module main/test compilation passed",
-      "failures": "Five match saved pre-change full-core run (two synchronized-table naming, three legacy sequence allocation-size). Two stored-global-default assertions adapted to approved fallback representation; affected verification pending. No claim that the five baseline failures predate original wip/9.0.",
+      "failures": "Five match saved pre-change evidence (two synchronized-table naming, three legacy sequence allocation-size). Two stored-global-default assertions adapted to the approved fallback representation; both complete naming suites pass 53 cases. No claim that baseline failures predate original wip/9.0.",
       "followup": {
         "evidence": "/tmp/rebase90-qualifier-naming-followup-1-summary.json",
         "tests": 53,
@@ -10644,6 +10644,199 @@
         "skipped": 0,
         "sourceUnchanged": true
       }
+    },
+    "fullCoreEvidence": "/tmp/rebase90-qualifier-full-h2-1-summary.json",
+    "actualDatabaseVerification": {
+      "postgresql": {
+        "matrixAndPortableEvidence": "/tmp/rebase90-qualifier-postgresql-1-summary.json",
+        "totals": {
+          "tests": 226,
+          "failures": 1,
+          "errors": 0,
+          "skipped": 1
+        },
+        "sourceUnchanged": true,
+        "fixtureAndSchemaFollowup": {
+          "evidence": "/tmp/rebase90-qualifier-native-schema-postgresql-1-summary.json",
+          "totals": {
+            "tests": 6,
+            "failures": 0,
+            "errors": 0,
+            "skipped": 1
+          },
+          "sourceUnchanged": true
+        },
+        "initialFailureDisposition": "Native member hardcoded IDENTITY; corrected to actual dialect native strategy, targeted rerun passes. No production regression.",
+        "qualifierMatrix": {
+          "tests": 132,
+          "failures": 0,
+          "skipped": 0
+        }
+      },
+      "mysql": {
+        "matrixAndPortableEvidence": "/tmp/rebase90-qualifier-mysql-1-summary.json",
+        "totals": {
+          "tests": 277,
+          "failures": 1,
+          "errors": 0,
+          "skipped": 5
+        },
+        "sourceUnchanged": true,
+        "fixtureAndSchemaFollowup": {
+          "evidence": "/tmp/rebase90-qualifier-native-schema-mysql-1-summary.json",
+          "totals": {
+            "tests": 6,
+            "failures": 0,
+            "errors": 0,
+            "skipped": 2
+          },
+          "sourceUnchanged": true
+        },
+        "initialFailureDisposition": "Existing H2-derived UUID fixture incorrectly executes on MySQL; restricted to H2, retained passing H2 execution, targeted MySQL run correctly skips it.",
+        "qualifierMatrix": {
+          "tests": 132,
+          "failures": 0,
+          "skipped": 0
+        }
+      },
+      "mariadb": {
+        "matrixAndPortableEvidence": "/tmp/rebase90-qualifier-mariadb-1-summary.json",
+        "totals": {
+          "tests": 277,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 4
+        },
+        "sourceUnchanged": true,
+        "fixtureAndSchemaFollowup": {
+          "evidence": "/tmp/rebase90-qualifier-native-schema-mariadb-1-summary.json",
+          "totals": {
+            "tests": 6,
+            "failures": 0,
+            "errors": 0,
+            "skipped": 1
+          },
+          "sourceUnchanged": true
+        },
+        "qualifierMatrix": {
+          "tests": 132,
+          "failures": 0,
+          "skipped": 0
+        }
+      },
+      "mssql": {
+        "matrixAndPortableEvidence": "/tmp/rebase90-qualifier-mssql-1-summary.json",
+        "totals": {
+          "tests": 281,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 17
+        },
+        "sourceUnchanged": true,
+        "qualifierMatrix": {
+          "tests": 132,
+          "failures": 0,
+          "skipped": 12
+        }
+      },
+      "oracle": {
+        "matrixAndPortableEvidence": "/tmp/rebase90-qualifier-oracle-1-summary.json",
+        "totals": {
+          "tests": 283,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 2
+        },
+        "sourceUnchanged": true,
+        "qualifierMatrix": {
+          "tests": 132,
+          "failures": 0,
+          "skipped": 0
+        }
+      }
+    },
+    "eligibility": "Existing SQL Server catalog-metadata restriction retains twelve matrix skips; pre-change archive is H2-only; native named-type integration requires PostgreSQL/Oracle; exportable-value MySQL and pooled-sequence feature exclusions retained. Existing H2-derived UUID fixture now correctly H2-only, with passing H2 coverage. No fake dialect added.",
+    "verificationEnvironment": {
+      "jdk": "Temurin 25+36-LTS",
+      "gradle": "9.9.3",
+      "h2": "2.5.252",
+      "actualDatabaseEnvironment": "/tmp/rebase90-shared-storage-database-environment.json",
+      "threads": "2 except Oracle 1",
+      "sourceTreeEquivalence": "Primary db17bcc6469 and auxiliary a3b1444171f match exactly before final documentation updates; production unchanged from full-suite ae63407d87f."
     }
+  },
+  "fullCoreCheckpoint": {
+    "evidence": "/tmp/rebase90-qualifier-full-h2-1-summary.json",
+    "runtimeRevision": "ae63407d87f8dc90e1ad5415d20c51e15c03ebf1",
+    "sourceUnchanged": true,
+    "xmlTotals": {
+      "tests": 33340,
+      "failures": 64,
+      "errors": 0,
+      "skipped": 1846
+    },
+    "actualInvocations": 33301,
+    "actualSuccessful": 31424,
+    "actualFailures": 64,
+    "actualSkipped": 1813,
+    "discovery": {
+      "baselineInvocations": 33276,
+      "retainedInvocations": 33276,
+      "addedInvocations": 25,
+      "addedSuccessful": 24,
+      "addedSkipped": 1,
+      "removedInvocations": 0,
+      "evidence": "/tmp/rebase90-qualifier-full-h2-1-count-reconciliation.json",
+      "xmlExtraMarkers": {
+        "skippedTemplateContainers": 33,
+        "successfulZeroInvocationMarkers": 6,
+        "unchangedFromBaseline": true
+      },
+      "missingEvents": 0
+    },
+    "failureComparison": {
+      "baselineEvidence": "/tmp/rebase90-shared-json-full-h2-3-summary.json",
+      "baselineFailures": 268,
+      "currentFailures": 64,
+      "exactNormalizedMatches": 64,
+      "unmatchedCurrentFailures": 0,
+      "evidence": "/tmp/rebase90-qualifier-full-h2-1-failure-comparison-source3.json",
+      "earlierSnapshotMatches": 64,
+      "earlierSnapshotEvidence": "/tmp/rebase90-qualifier-full-h2-1-failure-comparison-normalized.json",
+      "provenanceLimit": "Matches earlier independently rebased snapshots; does not establish that all remaining failures predate original wip/9.0."
+    },
+    "remainingFailureClasses": {
+      "org.hibernate.orm.test.namingstrategy.synchronizedTables.SynchronizeTableNamingTest": 2,
+      "org.hibernate.orm.test.any.AnyNaturalIdCacheTest": 1,
+      "org.hibernate.orm.test.jpa.lock.RepeatableReadTest": 1,
+      "org.hibernate.orm.test.property.GetAndIsVariantGetterTest": 2,
+      "org.hibernate.orm.test.keymanytoone.unidir.ondelete.KeyManyToOneCascadeDeleteTest": 1,
+      "org.hibernate.orm.test.onetoone.formula.conversion.HbmFormulaVerificationTest": 2,
+      "org.hibernate.orm.test.mapping.embeddable.FlattenedEmbeddableAggregateFlagsTest": 3,
+      "org.hibernate.orm.test.propertyref.partial.PartialComponentPropertyRefTest": 1,
+      "org.hibernate.orm.test.mapping.identifier.PartitionKeyUpsertSqlTest": 3,
+      "org.hibernate.orm.test.onetomany.OneToManyTest": 1,
+      "org.hibernate.orm.test.schemaupdate.idgenerator.SequenceGeneratorIncrementTest": 3,
+      "org.hibernate.orm.test.columntransformer.IdClassColumnTransformerSelfJoinTest": 1,
+      "org.hibernate.orm.test.immutable.entitywithmutablecollection.inverse.EntityWithInverseOneToManyJoinTest": 1,
+      "org.hibernate.orm.test.propertyref.basic.PropertyRefTest": 1,
+      "org.hibernate.orm.test.columntransformer.JoinedColumnTransformerTest": 1,
+      "org.hibernate.orm.test.immutable.ImmutableTest": 2,
+      "org.hibernate.orm.test.mapping.duplicate.DuplicatePersistentAttributeWarningTest": 5,
+      "org.hibernate.orm.test.propertyref.inheritence.discrim.SubclassPropertyRefTest": 1,
+      "org.hibernate.orm.test.manytomanyassociationclass.compositeid.ManyToManyAssociationClassCompositeIdTest": 6,
+      "org.hibernate.orm.test.jpa.lock.JPALockTest": 2,
+      "org.hibernate.orm.test.collection.map.NullableMapKeyJoinTest": 2,
+      "org.hibernate.orm.test.immutable.entitywithmutablecollection.inverse.VersionedEntityWithInverseOneToManyJoinFailureExpectedTest": 1,
+      "org.hibernate.orm.test.collection.map.inverse.InverseMapEmbeddableKeyTest": 2,
+      "org.hibernate.orm.test.onetoone.formula.OneToOneFormulaTest": 2,
+      "org.hibernate.orm.test.immutable.entitywithmutablecollection.inverse.VersionedEntityWithInverseOneToManyJoinTest": 1,
+      "org.hibernate.orm.test.query.hql.HqlDetachedCollectionCompositeIdTest": 3,
+      "org.hibernate.orm.test.collection.map.inverse.InverseMapEmbeddableKeyLegacyTest": 2,
+      "org.hibernate.orm.test.jpa.lock.LockExceptionTests": 2,
+      "org.hibernate.orm.test.jpa.cascade2.CascadeTest": 9
+    },
+    "laterSourceChanges": "db17bcc6469 changes only two native-generator fixtures and the ledger; production source is identical. Corrected fixtures pass targeted H2 checks; no full-suite rerun solely for unchanged runtime assurance.",
+    "jtaLimit": "The two full-run-only JTA failures in source-3 do not recur here and passed prior isolated controls. Their previous cause remains unattributed; no JTA fix is claimed."
   }
 }

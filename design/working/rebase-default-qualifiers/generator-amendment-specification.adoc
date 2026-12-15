@@ -4,7 +4,7 @@
 == Metadata
 Date:: 2026-12-15
 Issue:: HHH-20497
-Status:: Approved working amendment; implementation in progress
+Status:: Implemented and verified; Steve implementation acceptance pending
 Direction acceptance:: Steve explicitly selected "Accept direction and develop the working amendment" on 2026-12-15.
 Specification approval:: Steve explicitly selected "Approve the working amendment and implement its verification" on 2026-12-15.
 Parent specification:: specification.adoc, approved 2026-12-15; all unaffected requirements and verification gates remain in force.

@@ -4,10 +4,10 @@
 == Metadata
 Date:: 2026-12-15
 Issue:: HHH-20497
-Status:: Approved specification; implementation in progress
+Status:: Implemented and verified; Steve implementation acceptance pending
 Direction acceptance:: Steve explicitly selected "Accept direction and develop working specification" on 2026-12-15.
 Specification approval:: Steve explicitly replied "I approve" on 2026-12-15 to the working-specification implementation/verification approval request.
-Implementation:: Authorized; pre-change archive control first
+Implementation:: c6988b2e45e, with verified fixture follow-ups ae63407d87f and db17bcc6469; complete required verification recorded in ledger.adoc
 Proposal:: proposal.adoc
 Ledger:: ledger.adoc
 Integration baseline:: 2c5786ff258ed08adc1cddc5da1ef51da4612945; isolated qualifier matrix 132 cases, 44 failures, no skips/errors

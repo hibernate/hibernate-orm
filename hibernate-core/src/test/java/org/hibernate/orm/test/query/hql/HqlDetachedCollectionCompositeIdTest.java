@@ -12,6 +12,7 @@ import org.hibernate.collection.spi.PersistentCollection;
 
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.JiraKey;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.junit.jupiter.api.AfterEach;
@@ -34,6 +35,7 @@ import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 /**
  * Regression test for selecting a collection belonging to an entity
@@ -78,6 +80,19 @@ public class HqlDetachedCollectionCompositeIdTest {
 	@AfterEach
 	public void tearDown(SessionFactoryScope scope) {
 		scope.dropData();
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
+	void testStoredCollectionKeyValues(SessionFactoryScope scope) {
+		final var rows = scope.fromTransaction( session -> session.createNativeQuery(
+				"select site_id,lot_number from hhh21268_lot_label order by site_id,lot_number",
+				Object[].class
+		).getResultList() );
+		assertThat( rows ).extracting(
+				row -> ((Number) row[0]).intValue(),
+				row -> ((Number) row[1]).intValue()
+		).containsExactly( tuple( 1, 100 ), tuple( 1, 100 ), tuple( 1, 101 ) );
 	}
 
 	@Test

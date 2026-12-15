@@ -1,10 +1,12 @@
 package org.hibernate.boot.mapping.internal.binders;
 
+import org.hibernate.boot.internal.XmlAttributeOrder;
 import org.hibernate.boot.internal.Target;
 
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Arrays;
 import java.util.Set;
 
 import org.hibernate.AnnotationException;
@@ -666,6 +668,15 @@ public class IdentifierBinder {
 					IdentifierExtractionKind.DIRECT
 			);
 			entityIdentifierBinding.addAttribute( attributeBinding );
+		}
+		final var xmlOrder = componentSource.memberSourceType().getDirectAnnotationUsage( XmlAttributeOrder.class );
+		if ( xmlOrder != null ) {
+			final var attributeNames = Arrays.asList( xmlOrder.value() );
+			if ( attributeNames.size() == entityIdentifierBinding.attributes().size()
+					&& entityIdentifierBinding.attributes().stream()
+							.allMatch( attribute -> attributeNames.contains( attribute.attributeName() ) ) ) {
+				entityIdentifierBinding.reorderAttributes( attributeNames.stream().sorted().toList() );
+			}
 		}
 		return entityIdentifierBinding;
 	}

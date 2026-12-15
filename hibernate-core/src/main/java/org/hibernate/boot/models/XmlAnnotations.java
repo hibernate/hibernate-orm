@@ -8,11 +8,13 @@ import org.hibernate.boot.internal.AnyKeyType;
 import org.hibernate.boot.internal.CollectionClassification;
 import org.hibernate.boot.internal.Extends;
 import org.hibernate.boot.internal.Target;
+import org.hibernate.boot.internal.XmlAttributeOrder;
 import org.hibernate.boot.models.annotations.internal.AbstractXmlAnnotation;
 import org.hibernate.boot.models.annotations.internal.AnyKeyTypeXmlAnnotation;
 import org.hibernate.boot.models.annotations.internal.CollectionClassificationXmlAnnotation;
 import org.hibernate.boot.models.annotations.internal.ExtendsXmlAnnotation;
 import org.hibernate.boot.models.annotations.internal.TargetXmlAnnotation;
+import org.hibernate.boot.models.annotations.internal.AttributeOrderXmlAnnotation;
 import org.hibernate.boot.models.internal.OrmAnnotationHelper;
 import org.hibernate.models.Creator;
 import org.hibernate.models.spi.MutableAnnotationDescriptor;
@@ -52,6 +54,13 @@ public interface XmlAnnotations {
 			Target.class,
 			TargetXmlAnnotation.class,
 			EnumSet.of( Kind.FIELD, Kind.METHOD ),
+			false
+	);
+
+	MutableAnnotationDescriptor<XmlAttributeOrder, AttributeOrderXmlAnnotation> ATTRIBUTE_ORDER = Creator.createCompleteAnnotationDescriptor(
+			XmlAttributeOrder.class,
+			AttributeOrderXmlAnnotation.class,
+			EnumSet.of( Kind.CLASS ),
 			false
 	);
 

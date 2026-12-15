@@ -25,6 +25,7 @@ public class DefaultAutoFlushEventListener extends AbstractFlushingEventListener
 	@Override
 	public void onAutoFlush(@Nonnull AutoFlushEvent event) {
 		final var source = event.getSession();
+		checkNotFlushing( source.getPersistenceContextInternal() );
 		final var eventListenerManager = source.getEventListenerManager();
 		final var eventMonitor = source.getEventMonitor();
 		final var partialFlushEvent = eventMonitor.beginPartialFlushEvent();

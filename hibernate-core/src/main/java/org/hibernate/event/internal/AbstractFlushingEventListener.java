@@ -98,6 +98,25 @@ public abstract class AbstractFlushingEventListener {
 		persistenceContext.setCollectionFlushActionTracker( null );
 	}
 
+	/**
+	 * A query must not be executed while the session is being flushed, for example,
+	 * from a property getter, or from an entity lifecycle callback. Its auto-flush
+	 * would start a second flush inside the first one, and change the state of the
+	 * flush in progress.
+	 * <p>
+	 * The flush in progress has a {@link FlushProcessingContext} from
+	 * {@link #beginFlushProcessing} to {@link #clearFlushProcessing}, which includes
+	 * {@link #preFlush} and its cascades. An explicit flush with only queued deletions
+	 * has none, but {@link #performExecutions} sets the flushing flag.
+	 */
+	protected static void checkNotFlushing(@Nonnull PersistenceContext persistenceContext) {
+		if ( persistenceContext.isFlushing()
+				|| persistenceContext.getCollectionFlushActionTracker() != null ) {
+			throw new HibernateException( "Unsafe use of the session: a query was executed while the session was being flushed"
+					+ " (for example, from a property getter or setter, or from an entity lifecycle callback)" );
+		}
+	}
+
 	protected void preFlush(
 			@Nonnull EventSource session,
 			@Nonnull PersistenceContext persistenceContext,

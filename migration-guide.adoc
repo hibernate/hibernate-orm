@@ -440,6 +440,14 @@ The order column of a `@OneToMany` list with no join table is written by an SQL 
 `@OrderColumn(updatable = false)` was never written. Such a mapping is now rejected with an `UnsupportedMappingException`
 when the session factory is built, unless the associated entity writes the column itself.
 
+[[query-during-flush]]
+=== Queries executed while the session is flushing
+
+Executing a query while the session is being flushed, for example, from a property getter or setter which the flush calls, from
+an entity lifecycle callback, or from an `Interceptor` method called during the flush, has never been supported. Such a query
+could corrupt the state of the flush in progress, and the flush could then fail with a `NullPointerException`. It now fails with
+a `HibernateException` which reports the unsafe use of the session. This applies whatever the flush mode of the session.
+
 // ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 // XSD changes
 // ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

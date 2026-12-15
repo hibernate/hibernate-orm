@@ -10,6 +10,7 @@ public class DefaultPreFlushEventListener extends AbstractFlushingEventListener 
 	@Override
 	public void onAutoPreFlush(@Nonnull PreFlushEvent event) {
 		final var source = event.getEventSource();
+		checkNotFlushing( source.getPersistenceContextInternal() );
 		final var eventListenerManager = source.getEventListenerManager();
 		eventListenerManager.prePartialFlushStart();
 		final var eventMonitor = source.getEventMonitor();

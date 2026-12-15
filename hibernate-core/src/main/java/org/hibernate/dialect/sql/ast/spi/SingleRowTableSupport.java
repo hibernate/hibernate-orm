@@ -29,14 +29,20 @@ public final class SingleRowTableSupport {
 	/// select-only `from` clause.
 	public static final SingleRowTableSupport STANDARD = new SingleRowTableSupport(
 			"(values(0))",
+			true,
+			false,
 			""
 	);
 
 	private final String tableExpression;
+	private final boolean canBeAliased;
+	private final boolean needsColumnAlias;
 	private final String selectOnlyFromClause;
 
-	private SingleRowTableSupport(String tableExpression, String selectOnlyFromClause) {
+	private SingleRowTableSupport(String tableExpression, boolean canBeAliased, boolean needsColumnAlias, String selectOnlyFromClause) {
 		this.tableExpression = requireTableExpression( tableExpression );
+		this.canBeAliased = canBeAliased;
+		this.needsColumnAlias = needsColumnAlias;
 		this.selectOnlyFromClause = requireArgument( selectOnlyFromClause, "selectOnlyFromClause" );
 	}
 
@@ -58,6 +64,16 @@ public final class SingleRowTableSupport {
 		return tableExpression;
 	}
 
+	/// Whether the single row table expression can receive an alias
+	public boolean canBeAliased() {
+		return canBeAliased;
+	}
+
+	/// Whether the single row table expression alias also needs a column alias
+	public boolean needsColumnAlias() {
+		return needsColumnAlias;
+	}
+
 	/// The complete `from` fragment for an otherwise table-less select, or the
 	/// empty string when no fragment is required.
 	public String getSelectOnlyFromClause() {
@@ -67,10 +83,14 @@ public final class SingleRowTableSupport {
 	/// Build an immutable single-row-table-support profile.
 	public static final class Builder {
 		private String tableExpression;
+		private boolean canBeAliased;
+		private boolean needsColumnAlias;
 		private String selectOnlyFromClause;
 
 		private Builder(SingleRowTableSupport base) {
 			tableExpression = base.tableExpression;
+			canBeAliased = base.canBeAliased;
+			needsColumnAlias = base.needsColumnAlias;
 			selectOnlyFromClause = base.selectOnlyFromClause;
 		}
 
@@ -78,6 +98,18 @@ public final class SingleRowTableSupport {
 		/// be rendered.
 		public Builder tableExpression(String expression) {
 			tableExpression = requireTableExpression( expression );
+			return this;
+		}
+
+		/// Set whether the one-row table expression can receive an alias.
+		public Builder canBeAliased(boolean canBeAliased) {
+			this.canBeAliased = canBeAliased;
+			return this;
+		}
+
+		/// Set whether the one-row table expression alias also needs a column alias.
+		public Builder needsColumnAlias(boolean needsColumnAlias) {
+			this.needsColumnAlias = needsColumnAlias;
 			return this;
 		}
 
@@ -90,7 +122,7 @@ public final class SingleRowTableSupport {
 
 		/// Build an immutable snapshot of this builder.
 		public SingleRowTableSupport build() {
-			return new SingleRowTableSupport( tableExpression, selectOnlyFromClause );
+			return new SingleRowTableSupport( tableExpression, canBeAliased, needsColumnAlias, selectOnlyFromClause );
 		}
 	}
 

@@ -1703,6 +1703,7 @@ public class MySQLDialect extends Dialect implements CurrentTemporalSupport, Tem
 	public SingleRowTableSupport getSingleRowTableSupport() {
 		return SingleRowTableSupport.builder( super.getSingleRowTableSupport() )
 				.tableExpression( "dual" )
+				.canBeAliased( false )
 				.build();
 	}
 

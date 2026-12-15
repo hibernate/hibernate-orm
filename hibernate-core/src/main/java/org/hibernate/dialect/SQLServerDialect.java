@@ -3,7 +3,7 @@ package org.hibernate.dialect;
 import org.hibernate.dialect.encryption.internal.SQLServerKeyRotationSupport;
 import org.hibernate.dialect.encryption.spi.KeyRotationSupport;
 import org.hibernate.dialect.identifier.spi.KeywordRegistration;
-
+import org.hibernate.dialect.sql.ast.spi.SingleRowTableSupport;
 import org.hibernate.dialect.temporaltype.spi.CurrentTimestampSelection;
 
 import org.hibernate.dialect.temporaltype.spi.TemporalOperationSupport;
@@ -850,6 +850,13 @@ public class SQLServerDialect extends AbstractTransactSQLDialect implements Curr
 	public PredicateSupport getPredicateSupport() {
 		return PredicateSupport.builder( super.getPredicateSupport() )
 				.capability( PredicateSupport.Capability.DISTINCT_FROM, getVersion().isSameOrAfter( 16 ) )
+				.build();
+	}
+
+	@Override
+	public SingleRowTableSupport getSingleRowTableSupport() {
+		return SingleRowTableSupport.builder( super.getSingleRowTableSupport() )
+				.needsColumnAlias( true )
 				.build();
 	}
 

@@ -117,34 +117,6 @@ public class SybaseASELegacySqlAstTranslator<T extends JdbcOperation> extends Ab
 	}
 
 	@Override
-	protected void renderQueryGroup(QueryGroup queryGroup) {
-		if ( queryGroup.hasSortSpecifications() || queryGroup.hasOffsetOrFetchClause() ) {
-			appendSql( "select " );
-			renderTopClause(
-					queryGroup.getOffsetClauseExpression(),
-					queryGroup.getFetchClauseExpression(),
-					queryGroup.getFetchClauseType(),
-					true,
-					false
-			);
-			appendSql( "* from (" );
-			renderQueryGroupWithoutOrderByAndOffsetFetch( queryGroup );
-			appendSql( ") grp_(c0" );
-			// Sybase doesn't have implicit names for non-column select expressions, so we need to assign names
-			final int itemCount = queryGroup.getFirstQuerySpec().getSelectClause().getSqlSelections().size();
-			for (int i = 1; i < itemCount; i++) {
-				appendSql( ",c" );
-				appendSql( i );
-			}
-			appendSql( ')' );
-			renderOrderBy( queryGroup.getSortSpecifications() );
-		}
-		else {
-			super.renderQueryGroup( queryGroup );
-		}
-	}
-
-	@Override
 	protected DerivedTableRenderingSupport getDerivedTableRenderingSupport() {
 		return StandardDerivedTableRenderingSupport.VALUES_SELECT_UNION;
 	}

@@ -135,6 +135,7 @@ class DerivedMapKeyJoinTest {
 	}
 
 	@Test
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsNestedJoinGroups.class)
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21381")
 	void innerJoinToRequiredMapKeyExcludesNullRowsAfterNestedCollectionJoin(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
@@ -248,6 +249,7 @@ class DerivedMapKeyJoinTest {
 	}
 
 	@Test
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsNestedJoinGroups.class)
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21381")
 	void leftJoinWithMapKeyPredicatePreservesEmptyOwners(SessionFactoryScope scope) {
 		scope.inTransaction( session ->
@@ -383,10 +385,20 @@ class DerivedMapKeyJoinTest {
 						.containsExactly( tuple( 4, 3, 1, null ) ) );
 	}
 
-	@ParameterizedTest
-	@ValueSource(strings = { "manyToManyItems", "oneToManyItems" })
+	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21381")
-	void innerMapKeyJoinFiltersUnmatchedRowsAfterNestedRightJoin(
+	void innerMapKeyJoinFiltersUnmatchedRowsAfterNestedRightJoin(SessionFactoryScope scope) {
+		assertInnerMapKeyJoinFiltersUnmatchedRowsAfterNestedRightJoin( "oneToManyItems", scope );
+	}
+
+	@Test
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsNestedJoinGroups.class)
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21381")
+	void innerMapKeyJoinFiltersUnmatchedRowsAfterNestedManyToManyRightJoin(SessionFactoryScope scope) {
+		assertInnerMapKeyJoinFiltersUnmatchedRowsAfterNestedRightJoin( "manyToManyItems", scope );
+	}
+
+	private void assertInnerMapKeyJoinFiltersUnmatchedRowsAfterNestedRightJoin(
 			String collectionAttribute,
 			SessionFactoryScope scope
 	) {
@@ -496,6 +508,7 @@ class DerivedMapKeyJoinTest {
 
 	@ParameterizedTest
 	@ValueSource(strings = { "manyToManyItems", "oneToManyItems" })
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsNestedJoinGroups.class)
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21381")
 	void innerJoinToDerivedMapKeyFiltersRowsAfterNestedCollectionJoin(
 			String collectionAttribute,

@@ -23,9 +23,12 @@ import org.hibernate.sql.ast.spi.query.expression.Expression;
 import org.hibernate.sql.ast.spi.query.expression.Literal;
 import org.hibernate.sql.ast.spi.query.expression.Summarization;
 import org.hibernate.sql.ast.spi.query.from.NamedTableReference;
+import org.hibernate.sql.ast.spi.query.predicate.InListPredicate;
 import org.hibernate.sql.ast.spi.query.update.UpdateStatement;
 import org.hibernate.sql.exec.spi.JdbcOperation;
 import org.hibernate.sql.ast.spi.model.TableInsertStandard;
+
+import static org.hibernate.sql.ast.spi.query.expression.SqlTupleContainer.getSqlTuple;
 
 /**
  * An SQL AST translator for the Legacy HANA dialect.
@@ -165,6 +168,38 @@ public class HANALegacySqlAstTranslator<T extends JdbcOperation> extends Abstrac
 			}
 			renderComparisonStandard( lhs, operator, rhs );
 		}
+	}
+
+	@Override
+	protected void renderInListPredicate(InListPredicate inListPredicate) {
+		final var testExpression = unwrapSingleElementTuple( inListPredicate.getTestExpression() );
+		final var listExpressions = inListPredicate.getListExpressions();
+		if ( listExpressions.isEmpty() || !isLob( testExpression.getExpressionType() ) ) {
+			super.renderInListPredicate( inListPredicate );
+		}
+		else {
+			// In SAP HANA, LOBs are not "comparable", so we have to compare with every list element separately
+			final boolean negated = inListPredicate.isNegated();
+			String separator = "";
+			appendSql( '(' );
+			for ( var listExpression : listExpressions ) {
+				appendSql( separator );
+				renderComparison(
+						testExpression,
+						negated ? ComparisonOperator.NOT_EQUAL : ComparisonOperator.EQUAL,
+						unwrapSingleElementTuple( listExpression )
+				);
+				separator = negated ? " and " : " or ";
+			}
+			appendSql( ')' );
+		}
+	}
+
+	private static Expression unwrapSingleElementTuple(Expression expression) {
+		final var tuple = getSqlTuple( expression );
+		return tuple != null && tuple.getExpressions().size() == 1
+				? tuple.getExpressions().get( 0 )
+				: expression;
 	}
 
 	@Override

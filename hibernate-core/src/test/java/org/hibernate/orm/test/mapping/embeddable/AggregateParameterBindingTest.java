@@ -100,6 +100,7 @@ class AggregateParameterBindingTest {
 
 	@Test
 	@SkipForDialect(dialectClass = SpannerPostgreSQLDialect.class, reason = "Spanner doesn't support comparing JSONB type")
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21467")
 	void aggregateListParameter(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			final var query = session.createQuery(
@@ -107,6 +108,10 @@ class AggregateParameterBindingTest {
 			assertEquals( 2, query.setParameterList( "values", List.of( address( "Main", 123 ), address( "Other", 123 ) ) )
 					.getResultList().size() );
 			assertEquals( 0, query.setParameterList( "values", List.of( address( "Missing", 123 ) ) ).getResultList().size() );
+			assertEquals( 2L, session.createQuery(
+					"from AggregateParameterHolder h where h.aggregate not in :values", Holder.class )
+					.setParameterList( "values", List.of( address( "Main", 123 ), address( "Missing", 123 ) ) )
+					.getSingleResult().id );
 		} );
 	}
 

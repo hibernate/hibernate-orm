@@ -18,8 +18,12 @@ import org.hibernate.cfg.QuerySettings;
 import org.hibernate.cfg.SessionEventSettings;
 import org.hibernate.cfg.TransactionSettings;
 import org.hibernate.cfg.ValidationSettings;
+import org.hibernate.engine.jdbc.spi.JdbcServices;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.ServiceRegistryScope;
+import org.hibernate.testing.orm.junit.Setting;
+import org.hibernate.type.SqlTypes;
 
 import org.junit.jupiter.api.Test;
 
@@ -228,6 +232,7 @@ public class SessionFactorySettingsResolverTests {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
 	void minimalOptionsAdapterExposesAuditedConstructorValues(ServiceRegistryScope registryScope) {
 		final var configurationValues = new LinkedHashMap<String, Object>();
 		configurationValues.put( PersistenceSettings.SESSION_FACTORY_NAME, "adapter-test" );
@@ -256,10 +261,25 @@ public class SessionFactorySettingsResolverTests {
 		assertThat( options.getTimestampsCacheFactory() ).isSameAs( StandardTimestampsCacheFactory.INSTANCE );
 		assertThat( options.getCacheRegionPrefix() ).isNull();
 		assertThat( options.getJdbcBatchSize() ).isEqualTo( settings.jdbcBatchSize() );
+		assertThat( options.getPreferredSqlTypeCodeForArray() ).isEqualTo(
+				registryScope.getRegistry().requireService( JdbcServices.class ).getDialect().getPreferredSqlTypeCodeForArray()
+		);
 		assertThat( options.isSafeModeEnabled() ).isFalse();
 		assertThat( options.isMultiTenancyEnabled() ).isFalse();
 		assertThat( options.getDefaultTenantIdentifierJavaType() )
 				.isSameAs( settings.defaultTenantIdentifierJavaType() );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
+	@ServiceRegistry(settings = @Setting(name = MappingSettings.PREFERRED_ARRAY_JDBC_TYPE, value = "JSON"))
+	void minimalOptionsAdapterHonorsArrayJdbcTypePreference(ServiceRegistryScope registryScope) {
+		final var settings = SessionFactorySettingsResolver.resolve(
+				new ResolvedBootstrapSettings( new LinkedHashMap<>(), false ),
+				registryScope.getRegistry()
+		);
+		assertThat( SessionFactoryOptionsAdapter.create( settings ).getPreferredSqlTypeCodeForArray() )
+				.isEqualTo( SqlTypes.JSON );
 	}
 
 	@Test

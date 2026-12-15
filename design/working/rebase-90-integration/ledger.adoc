@@ -277,3 +277,18 @@ Frozen-main control /tmp/rebase90-remaining-main-control-h2-1-summary.json at 68
 Composite-key ordering is separate SDD work in ../rebase-composite-key-ordering/. Steve accepted the direction and explicitly approved its working specification and verification on 2026-12-15, including archive format 2. No further approval of that same implementation/verification scope is needed. Required implementation acceptance remains pending.
 
 The first array-adapter runner setup stopped before any build because a Python ledger append contained an unescaped apostrophe; the runner file was not created and no test ran. Corrected the setup. Batch its verification with the now-approved composite-key work, preserving the actual PostgreSQL failure evidence and the default/custom option assertions.
+
+=== Array option adapter repair - 2026-12-15
+
+The actual PostgreSQL batch at `57df253bd67` exposed an existing minimal-options
+adapter omission in `SimpleNaturalIdTest.testLoading`: the consumer invokes
+`getPreferredSqlTypeCodeForArray`. The adapter now uses the same registry-based
+`ConfigurationHelper` resolution as mapping preferences. Existing settings tests
+cover the dialect default and an explicit JSON preference.
+
+First composite correspondence batch:
+`/tmp/rebase90-composite-correspondence-h2-1-summary.json`, 476 cases, one failure,
+one skip, frozen sources. Both adapter cases and all five original ordering
+regressions pass. The sole failure is the old format-1 qualifier fixture, whose
+rebuild requirement is explicitly authorized by the approved format-2 decision.
+Actual PostgreSQL consumer verification remains outstanding.

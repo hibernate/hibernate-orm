@@ -5,6 +5,7 @@ import org.hibernate.dialect.sql.ast.spi.SqlAstTranslationRequest;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
@@ -12,6 +13,7 @@ import java.util.function.Function;
 
 import org.hibernate.engine.jdbc.spi.JdbcServices;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
+import org.hibernate.internal.util.MutableBoolean;
 import org.hibernate.internal.util.MutableObject;
 import org.hibernate.mapping.Any;
 import org.hibernate.mapping.BasicValue;
@@ -67,6 +69,8 @@ import org.hibernate.sql.exec.spi.JdbcOperationQueryMutation;
 import org.hibernate.sql.exec.spi.JdbcParameterBindings;
 import org.hibernate.sql.results.internal.SqlSelectionImpl;
 
+import jakarta.annotation.Nullable;
+
 import static java.util.Collections.singletonList;
 import static org.hibernate.internal.util.collections.ArrayHelper.toStringArray;
 
@@ -89,6 +93,25 @@ public class SqmMutationStrategyHelper {
 			}
 		}
 		return false;
+	}
+
+	public static boolean hasCollectionTableDeletes(EntityMappingType entityDescriptor) {
+		return hasCollectionTableDeletes( entityDescriptor, null );
+	}
+
+	public static boolean hasCollectionTableDeletes(
+			EntityMappingType entityDescriptor,
+			@Nullable Set<String> affectedTables) {
+		final var found = new MutableBoolean();
+		visitCollectionTables( entityDescriptor, attribute -> {
+			final var table = attribute.getSeparateCollectionTable();
+			if ( table != null
+					&& ( affectedTables == null || affectedTables.contains( table ) )
+					&& !attribute.getCollectionDescriptor().isCascadeDeleteEnabled() ) {
+				found.setValue( true );
+			}
+		} );
+		return found.getValue();
 	}
 
 	public static void visitCollectionTables(

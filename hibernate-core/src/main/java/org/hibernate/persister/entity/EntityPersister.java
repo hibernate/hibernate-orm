@@ -225,6 +225,15 @@ public interface EntityPersister extends EntityMappingType, EntityMutationTarget
 	@Nullable
 	SqmMultiTableMutationStrategy getSqmMultiTableMutationStrategy();
 
+	/**
+	 * The strategy for deletes that also need to modify collection tables,
+	 * even when the owner itself is mapped to a single table.
+	 */
+	@Nullable
+	default SqmMultiTableMutationStrategy getSqmMultiTableDeleteStrategy() {
+		return getSqmMultiTableMutationStrategy();
+	}
+
 	@Nullable
 	SqmMultiTableInsertStrategy getSqmMultiTableInsertStrategy();
 

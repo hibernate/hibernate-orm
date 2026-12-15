@@ -19,7 +19,7 @@ import jakarta.persistence.InheritanceType;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@SessionFactory
+@SessionFactory(useCollectingStatementObserver = true)
 @DomainModel(annotatedClasses = {
 		MutationQueriesCollectionTableTest.Base1.class,
 		MutationQueriesCollectionTableTest.Table1.class,
@@ -31,7 +31,9 @@ public class MutationQueriesCollectionTableTest {
 	@BeforeEach
 	public void setUp(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
-			session.persist( new Sub2( 1L, "test", "a" ) );
+			var first = new Sub2( 1L, "test", "a" );
+			first.roles.add( "a" );
+			session.persist( first );
 			session.persist( new Sub2( 2L, "other", "b" ) );
 		} );
 	}
@@ -62,6 +64,48 @@ public class MutationQueriesCollectionTableTest {
 		scope.inTransaction( session -> assertThat(
 				session.createSelectionQuery( "select r from Sub2 s join s.roles r", String.class ).getResultList()
 		).containsExactly( "b" ) );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-18967")
+	void deleteByCollectionElement(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			var delete = session.createMutationQuery( "delete from Sub2 where :role in elements(roles)" );
+			assertThat( delete.setParameter( "role", "a" ).executeUpdate() ).isEqualTo( 1 );
+			assertThat( delete.executeUpdate() ).isZero();
+		} );
+		checkRemainingOwner( scope );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-18967")
+	void deleteByCollectionJoin(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			var delete = session.createMutationQuery( "delete from Sub2 s join s.roles r where r = :role" );
+			assertThat( delete.setParameter( "role", "a" ).executeUpdate() ).isEqualTo( 1 );
+		} );
+		checkRemainingOwner( scope );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-18967")
+	void deleteByCollectionSize(SessionFactoryScope scope) {
+		var observer = scope.getCollectingStatementObserver();
+		observer.clear();
+		scope.inTransaction( session -> assertThat(
+				session.createMutationQuery( "delete from Sub2 s where size(s.roles) > 1" ).executeUpdate()
+		).isEqualTo( 1 ) );
+		// A separate select of owner ids would make the delete SQL grow with the number of matches.
+		observer.assertQueries().isNotEmpty().noneMatch( sql -> sql.startsWith( "select " ) );
+		checkRemainingOwner( scope );
+	}
+
+	private static void checkRemainingOwner(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			assertThat( session.createSelectionQuery( "select s.id from Sub2 s", Long.class ).getResultList() )
+					.containsExactly( 2L );
+			assertThat( session.find( Sub2.class, 2L ).roles ).containsExactly( "b" );
+		} );
 	}
 
 	@Entity(name = "Base1")

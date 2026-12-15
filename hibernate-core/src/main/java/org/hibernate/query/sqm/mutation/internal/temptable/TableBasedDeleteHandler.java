@@ -157,7 +157,10 @@ public class TableBasedDeleteHandler
 		// Deleting from the intermediate table first also isn't possible,
 		// because that is the source for deletion in other tables, hence we need an id table
 		final boolean needsIdTable =
-				!walker.isAllColumnReferencesFromIdentificationVariable()
+				// For a single-table owner we get here only when cleanup would change the restriction.
+				!entityDescriptor.hasMultipleTables()
+						|| deletingTableGroup.hasRealJoins()
+						|| !walker.isAllColumnReferencesFromIdentificationVariable()
 						|| entityDescriptor != entityDescriptor.getRootEntityDescriptor();
 
 		final var executionContextAdapter = omittingLockingAndPaging( context );

@@ -1119,7 +1119,7 @@ public class SessionFactoryImpl extends AbstractExtensible implements SessionFac
 				final var jdbcConnectionAccess = jdbcServices.getBootstrapJdbcConnectionAccess();
 				runtimeMetamodels.getMappingMetamodel().forEachEntityDescriptor(
 						entityPersister -> {
-							final var mutationStrategy = entityPersister.getSqmMultiTableMutationStrategy();
+							final var mutationStrategy = entityPersister.getSqmMultiTableDeleteStrategy();
 							final var insertStrategy = entityPersister.getSqmMultiTableInsertStrategy();
 							if ( mutationStrategy != null ) {
 								mutationStrategy.release( this, jdbcConnectionAccess );

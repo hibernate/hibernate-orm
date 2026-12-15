@@ -40,6 +40,7 @@ public class SimpleDeleteQueryPlan extends SimpleNonSelectQueryPlan {
 	private final EntityPersister entityDescriptor;
 
 	private volatile List<JdbcOperationQueryMutation> collectionTableDeletes;
+	private volatile MultiTableDeleteQueryPlan matchingIdPlan;
 
 	public SimpleDeleteQueryPlan(
 			EntityPersister entityDescriptor,
@@ -50,11 +51,39 @@ public class SimpleDeleteQueryPlan extends SimpleNonSelectQueryPlan {
 	}
 
 	@Override
+	public int executeUpdate(DomainQueryExecutionContext context) {
+		var plan = matchingIdPlan;
+		if ( plan != null ) {
+			return plan.executeUpdate( context );
+		}
+		final var interpretation = getInterpretation( context );
+		plan = matchingIdPlan;
+		return plan == null
+				? executeUpdate( interpretation, context )
+				: plan.executeUpdate( context );
+	}
+
+	@Override
 	protected Interpretation buildInterpretation(
 			SqmDmlStatement<?> sqm,
 			DomainParameterXref domainParameterXref,
 			DomainQueryExecutionContext context) {
 		final var sqmInterpretation = super.buildInterpretation( sqm, domainParameterXref, context );
+
+		final var affectedTables = sqmInterpretation.interpretation().jdbcOperation().getAffectedTableNames();
+		// If cleanup would change which owners match, select their ids before deleting any rows.
+		// Decide this before translating the individual collection deletes.
+		final var strategy = entityDescriptor.getSqmMultiTableDeleteStrategy();
+		if ( strategy != null
+				&& ( affectedTables.size() != 1 || !affectedTables.contains( entityDescriptor.getTableName() ) )
+				&& SqmMutationStrategyHelper.hasCollectionTableDeletes( entityDescriptor, affectedTables ) ) {
+			matchingIdPlan = new MultiTableDeleteQueryPlan(
+					(SqmDeleteStatement<?>) sqm,
+					domainParameterXref,
+					strategy
+			);
+			return sqmInterpretation;
+		}
 
 		final var factory = context.getSession().getFactory();
 		final var statement =

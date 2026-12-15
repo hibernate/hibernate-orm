@@ -105,6 +105,7 @@ public final class ExecuteWithTemporaryTableHelper {
 		idTableInsert.setSourceSelectStatement( matchingIdSelection );
 
 		matchingIdSelection.getFromClause().addRoot( mutatingTableGroup );
+		matchingIdSelection.getSelectClause().makeDistinct( mutatingTableGroup.hasRealJoins() );
 
 		mutatingEntityDescriptor.getIdentifierMapping().forEachSelectable(
 				(selectionIndex, selection) -> {

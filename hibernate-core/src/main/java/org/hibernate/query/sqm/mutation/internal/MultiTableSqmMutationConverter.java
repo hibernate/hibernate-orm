@@ -12,6 +12,7 @@ import org.hibernate.query.sqm.sql.spi.SqmTranslationRequest;
 import org.hibernate.query.sqm.sql.internal.SqlAstProcessingStateImpl;
 import org.hibernate.query.sqm.tree.spi.SqmDmlStatement;
 import org.hibernate.query.sqm.tree.spi.SqmStatement;
+import org.hibernate.query.sqm.tree.spi.delete.SqmDeleteStatement;
 import org.hibernate.query.sqm.tree.spi.from.SqmRoot;
 import org.hibernate.query.sqm.tree.spi.predicate.SqmWhereClause;
 import org.hibernate.sql.ast.spi.creation.SqlAstCreationContext;
@@ -97,7 +98,10 @@ public class MultiTableSqmMutationConverter extends BaseSqmToSqlAstConverter<Sta
 				this
 		);
 
-		getFromClauseAccess().registerTableGroup( sqmRoot.getNavigablePath(), mutatingTableGroup );
+		getFromClauseIndex().register( sqmRoot, mutatingTableGroup );
+		if ( statement instanceof SqmDeleteStatement<?> ) {
+			consumeJoins( sqmRoot, getFromClauseIndex(), mutatingTableGroup );
+		}
 	}
 
 	@Override

@@ -86,6 +86,7 @@ public class MatchingIdSelectionHelper {
 
 		final TableGroup mutatingTableGroup = sqmConverter.getMutatingTableGroup();
 		idSelectionQuery.getFromClause().addRoot( mutatingTableGroup );
+		idSelectionQuery.getSelectClause().makeDistinct( mutatingTableGroup.hasRealJoins() );
 
 		final List<DomainResult<?>> domainResults = new ArrayList<>();
 		sqmConverter.getProcessingStateStack().push(

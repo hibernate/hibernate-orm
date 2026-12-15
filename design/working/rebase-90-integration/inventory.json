@@ -10437,7 +10437,7 @@
   "reviewedHead": "abd75588e8cf7019a6a942759f502b7a4b078b6c",
   "verificationLimit": "Full-core H2 now measures 64 failures at frozen ae63407d87f, all matching both saved independently rebased snapshots. This does not prove each failure predates original wip/9.0. Larger-rebase failure repair, original provenance where needed, and preserved port-review obligations remain. No whole-branch green claim; qualifier/generator implementation accepted 2026-12-15.",
   "portReviewRevision": "e53962fa4d4a88f84d80deb103624540527236a7",
-  "verificationStatus": "Completed frozen full H2 checkpoint at a8ca252d794: 33448 actual invocations, 27 failures, 1813 skips; all 27 failures exactly match the prior 64-failure checkpoint and both earlier snapshots. No unmatched new failure. Invocation changes accounted for in checkpoint. Hidden-field PR #14363 integrated under approved specification; processor 326, Maven 29, Ant enhancement one, Gradle enhancement two cases pass; PostgreSQL follow-up 168 cases with four eligible skips passes. Full-core green remains outstanding, as do the remaining 27 rebase failures and separately retained Ant legacy reverse-engineering failure. No push or original branch replacement.",
+  "verificationStatus": "Last completed frozen full H2 checkpoint at 7fdb5ca8d31: 33448 invocations, 11 failures, 1813 skips. Ten match earlier failures; one new inverse basic-key default compatibility regression is being corrected without changing its assertion. Focused unnamed-composite proxy verification, PostgreSQL map/partition checks and frozen-main remaining-failure control are underway. Required full-core green and implementation acceptance remain outstanding. No push or user branch replacement.",
   "restorationCorrections": [
     {
       "path": "hibernate-core/src/test/java/org/hibernate/orm/test/cfg/CfgFilePropertyTest.java",
@@ -10780,26 +10780,26 @@
     ]
   },
   "fullCoreCheckpoint": {
-    "evidence": "/tmp/rebase90-hidden-field-full-h2-2-summary.json",
-    "runtimeRevision": "a8ca252d7944ccf24be844a6b870523d3dbee900",
+    "evidence": "/tmp/rebase90-hidden-field-full-h2-3-summary.json",
+    "runtimeRevision": "7fdb5ca8d31e295647591dd77d4826536628bb9c",
     "sourceUnchanged": true,
     "xmlTotals": {
       "tests": 33487,
-      "failures": 27,
+      "failures": 11,
       "errors": 0,
       "skipped": 1846
     },
     "actualInvocations": 33448,
-    "actualSuccessful": 31608,
-    "actualFailures": 27,
+    "actualSuccessful": 31624,
+    "actualFailures": 11,
     "actualSkipped": 1813,
     "discovery": {
-      "baselineInvocations": 33301,
-      "retainedInvocations": 33288,
-      "addedInvocations": 160,
-      "removedInvocations": 13,
-      "evidence": "/tmp/rebase90-hidden-field-full-h2-2-count-reconciliation.json",
-      "removedExplanation": "Five bootstrap initializationError markers now replaced by 70 passing methods; five warning tests and three pre-9.0 override tests retained under approved rejection contract with changed fixture parameters. Feature adds counterexamples and runtime coverage. No unexplained lost invocation.",
+      "baselineInvocations": 33448,
+      "retainedInvocations": 33446,
+      "addedInvocations": 2,
+      "removedInvocations": 2,
+      "evidence": "/tmp/rebase90-hidden-field-full-h2-3-count-reconciliation.json",
+      "explanation": "Two property-reference initializationError markers replaced by their now-running test methods; no lost test.",
       "xmlExtraMarkers": {
         "skippedTemplateContainers": 33,
         "successfulZeroInvocationMarkers": 6
@@ -10807,37 +10807,23 @@
       "missingEvents": 0
     },
     "failureComparison": {
-      "baselineEvidence": "/tmp/rebase90-qualifier-full-h2-1-summary.json",
-      "baselineFailures": 64,
-      "currentFailures": 27,
-      "exactNormalizedMatches": 27,
-      "unmatchedCurrentFailures": 0,
-      "evidence": "/tmp/rebase90-hidden-field-full-h2-2-failure-comparison-qualifier64.json",
-      "earlierSnapshotMatches": 27,
-      "earlierSnapshotEvidence": [
-        "/tmp/rebase90-hidden-field-full-h2-2-failure-comparison-normalized.json",
-        "/tmp/rebase90-hidden-field-full-h2-2-failure-comparison-source3.json"
-      ],
-      "provenanceLimit": "Matches earlier independently rebased snapshots; does not establish that all remaining failures predate original wip/9.0."
+      "baselineEvidence": "/tmp/rebase90-hidden-field-full-h2-2-summary.json",
+      "baselineFailures": 27,
+      "currentFailures": 11,
+      "exactNormalizedMatches": 10,
+      "unmatchedCurrentFailures": 1,
+      "evidence": "/tmp/rebase90-hidden-field-full-h2-3-failure-comparison-full2.json",
+      "newFailure": "ToOneAssociationTests.testInverseOneToManyMapMappedByWithoutMapKey: repair generalized fallback beyond embeddable keys. Preserve existing basic borrowed-ID fallback; correction under focused verification."
     },
     "remainingFailureClasses": {
-      "org.hibernate.orm.test.keymanytoone.unidir.ondelete.KeyManyToOneCascadeDeleteTest": 1,
+      "org.hibernate.orm.test.boot.models.bind.associations.ToOneAssociationTests": 1,
       "org.hibernate.orm.test.onetoone.formula.conversion.HbmFormulaVerificationTest": 2,
-      "org.hibernate.orm.test.mapping.embeddable.FlattenedEmbeddableAggregateFlagsTest": 3,
-      "org.hibernate.orm.test.propertyref.partial.PartialComponentPropertyRefTest": 1,
-      "org.hibernate.orm.test.mapping.identifier.PartitionKeyUpsertSqlTest": 3,
-      "org.hibernate.orm.test.columntransformer.IdClassColumnTransformerSelfJoinTest": 1,
       "org.hibernate.orm.test.propertyref.basic.PropertyRefTest": 1,
-      "org.hibernate.orm.test.columntransformer.JoinedColumnTransformerTest": 1,
       "org.hibernate.orm.test.immutable.ImmutableTest": 2,
-      "org.hibernate.orm.test.propertyref.inheritence.discrim.SubclassPropertyRefTest": 1,
-      "org.hibernate.orm.test.collection.map.NullableMapKeyJoinTest": 2,
-      "org.hibernate.orm.test.collection.map.inverse.InverseMapEmbeddableKeyTest": 2,
       "org.hibernate.orm.test.onetoone.formula.OneToOneFormulaTest": 2,
-      "org.hibernate.orm.test.query.hql.HqlDetachedCollectionCompositeIdTest": 3,
-      "org.hibernate.orm.test.collection.map.inverse.InverseMapEmbeddableKeyLegacyTest": 2
+      "org.hibernate.orm.test.query.hql.HqlDetachedCollectionCompositeIdTest": 3
     },
-    "jtaLimit": "The two full-run-only JTA failures in source-3 do not recur here and passed prior isolated controls. Their previous cause remains unattributed; no JTA fix is claimed."
+    "provenanceLimit": "Ten existing failures match the preceding rebased checkpoint; one newly introduced compatibility regression is explicitly tracked, not treated as preexisting."
   },
   "remainingFailureRepairs": [
     {
@@ -11140,13 +11126,13 @@
       "scope": "Getter ambiguity, strict sibling-property rejection, explicit XML embedded identifiers, all sixteen direct AbstractJPATest subclasses, generic/archive neighborhood. Full H2 count still pending."
     },
     "completedFullCoreCheckpoint": {
-      "evidence": "/tmp/rebase90-hidden-field-full-h2-2-summary.json",
-      "revision": "a8ca252d794",
+      "evidence": "/tmp/rebase90-hidden-field-full-h2-3-summary.json",
+      "revision": "7fdb5ca8d31",
       "actualInvocations": 33448,
-      "failures": 27,
+      "failures": 11,
       "skipped": 1813,
-      "newFailuresAgainstPreviousCheckpoint": 0,
-      "status": "Required full-core green gate remains outstanding; all 27 failures match prior checkpoint."
+      "newFailuresAgainstPreviousCheckpoint": 1,
+      "status": "Required full-core green gate outstanding. One new map fallback regression under correction; ten existing failures remain."
     }
   },
   "previousFullCoreCheckpoint": {
@@ -11222,5 +11208,67 @@
     },
     "laterSourceChanges": "db17bcc6469 changes only two native-generator fixtures and the ledger; production source is identical. Corrected fixtures pass targeted H2 checks; no full-suite rerun solely for unchanged runtime assurance.",
     "jtaLimit": "The two full-run-only JTA failures in source-3 do not recur here and passed prior isolated controls. Their previous cause remains unattributed; no JTA fix is claimed."
-  }
+  },
+  "fullCoreCheckpointHistory": [
+    {
+      "evidence": "/tmp/rebase90-hidden-field-full-h2-2-summary.json",
+      "runtimeRevision": "a8ca252d7944ccf24be844a6b870523d3dbee900",
+      "sourceUnchanged": true,
+      "xmlTotals": {
+        "tests": 33487,
+        "failures": 27,
+        "errors": 0,
+        "skipped": 1846
+      },
+      "actualInvocations": 33448,
+      "actualSuccessful": 31608,
+      "actualFailures": 27,
+      "actualSkipped": 1813,
+      "discovery": {
+        "baselineInvocations": 33301,
+        "retainedInvocations": 33288,
+        "addedInvocations": 160,
+        "removedInvocations": 13,
+        "evidence": "/tmp/rebase90-hidden-field-full-h2-2-count-reconciliation.json",
+        "removedExplanation": "Five bootstrap initializationError markers now replaced by 70 passing methods; five warning tests and three pre-9.0 override tests retained under approved rejection contract with changed fixture parameters. Feature adds counterexamples and runtime coverage. No unexplained lost invocation.",
+        "xmlExtraMarkers": {
+          "skippedTemplateContainers": 33,
+          "successfulZeroInvocationMarkers": 6
+        },
+        "missingEvents": 0
+      },
+      "failureComparison": {
+        "baselineEvidence": "/tmp/rebase90-qualifier-full-h2-1-summary.json",
+        "baselineFailures": 64,
+        "currentFailures": 27,
+        "exactNormalizedMatches": 27,
+        "unmatchedCurrentFailures": 0,
+        "evidence": "/tmp/rebase90-hidden-field-full-h2-2-failure-comparison-qualifier64.json",
+        "earlierSnapshotMatches": 27,
+        "earlierSnapshotEvidence": [
+          "/tmp/rebase90-hidden-field-full-h2-2-failure-comparison-normalized.json",
+          "/tmp/rebase90-hidden-field-full-h2-2-failure-comparison-source3.json"
+        ],
+        "provenanceLimit": "Matches earlier independently rebased snapshots; does not establish that all remaining failures predate original wip/9.0."
+      },
+      "remainingFailureClasses": {
+        "org.hibernate.orm.test.keymanytoone.unidir.ondelete.KeyManyToOneCascadeDeleteTest": 1,
+        "org.hibernate.orm.test.onetoone.formula.conversion.HbmFormulaVerificationTest": 2,
+        "org.hibernate.orm.test.mapping.embeddable.FlattenedEmbeddableAggregateFlagsTest": 3,
+        "org.hibernate.orm.test.propertyref.partial.PartialComponentPropertyRefTest": 1,
+        "org.hibernate.orm.test.mapping.identifier.PartitionKeyUpsertSqlTest": 3,
+        "org.hibernate.orm.test.columntransformer.IdClassColumnTransformerSelfJoinTest": 1,
+        "org.hibernate.orm.test.propertyref.basic.PropertyRefTest": 1,
+        "org.hibernate.orm.test.columntransformer.JoinedColumnTransformerTest": 1,
+        "org.hibernate.orm.test.immutable.ImmutableTest": 2,
+        "org.hibernate.orm.test.propertyref.inheritence.discrim.SubclassPropertyRefTest": 1,
+        "org.hibernate.orm.test.collection.map.NullableMapKeyJoinTest": 2,
+        "org.hibernate.orm.test.collection.map.inverse.InverseMapEmbeddableKeyTest": 2,
+        "org.hibernate.orm.test.onetoone.formula.OneToOneFormulaTest": 2,
+        "org.hibernate.orm.test.query.hql.HqlDetachedCollectionCompositeIdTest": 3,
+        "org.hibernate.orm.test.collection.map.inverse.InverseMapEmbeddableKeyLegacyTest": 2
+      },
+      "jtaLimit": "The two full-run-only JTA failures in source-3 do not recur here and passed prior isolated controls. Their previous cause remains unattributed; no JTA fix is claimed."
+    }
+  ]
 }

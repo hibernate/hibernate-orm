@@ -1,0 +1,82 @@
+= Composite Key Ordering Working Ledger
+:toc: left
+
+== Metadata
+
+Date:: 2026-12-15
+Issue:: HHH-20497
+Status:: Approved specification; implementation in progress
+Direction acceptance:: Steve explicitly accepted on 2026-12-15 through the asynchronous proposal question
+Specification approval:: Steve explicitly approved on 2026-12-15, including format 2 and verification
+Implementation acceptance:: Pending
+
+== Scope and decisions
+
+Investigate identifier/foreign-key correspondence across mapping resolution,
+physical ordering and factory construction. The proposed direction preserves
+pairings and current identifier representation rules. No architectural change has been implemented. Direction acceptance is explicit;
+specification and implementation approval remain pending.
+
+The map default compatibility correction, unnamed composite-id proxy flag, array
+option adapter gap, and property-reference cleanup control remain independent
+integration work. Their code, evidence and progress belong to
+`../rebase-90-integration/ledger.adoc`.
+
+== Evidence
+
+* Frozen rebase `7fdb5ca8d31`, equivalent AUX tree `57df253bd67`.
+* `/tmp/rebase90-hidden-field-full-h2-3-summary.json`: 33,448 invocations,
+  eleven failures, 1,813 skips; ten match the prior checkpoint and one is the
+  independently tracked inverse-map regression.
+* `/tmp/rebase90-formula-probe-immutable.log`: resolved identifier/primary-key/
+  foreign-key columns before factory construction.
+* `/tmp/rebase90-formula-probe-hql.log`: embedded identifier/key column order
+  differences before factory construction.
+* `SessionFactoryConstructionPlanBuilder` calls `metadata.orderColumns(false)`.
+* `MetadataImpl.handleForeignKeys` applies a primary key's original permutation
+  to an implicit primary-key foreign key.
+* `/tmp/rebase90-remaining-main-control-h2-1-summary.json`: frozen main control
+  at `683835d00c5` passes 42 cases in the five affected classes, no failures,
+  errors or skips, unchanged source.
+
+== Remaining work
+
+. Direction accepted explicitly on 2026-12-15; develop the working specification.
+. Incorporate the frozen-main control and trace identifier values to columns.
+. Settle internal ownership, archive lifetime, and ordering operations in the
+  working specification, with explicit compatibility and acceptance criteria.
+. Obtain specification approval before implementing that design.
+
+The metadata-only forced-ordering experiment reproduces the immutable FK
+permutation directly, without factory creation or SQL. Evidence:
+/tmp/rebase90-key-order-probe-immutable.log and
+/tmp/rebase90-key-order-probe-hql.log. The HQL model also has independent
+identifier/binding order differences to trace; do not claim the same single
+permutation explains all five cases. No architectural fix is implemented.
+
+== Working specification prepared
+
+The accepted direction is now developed into specification.adoc. It defines
+source-position versus runtime/physical ordering, full primary-key reference
+classification, retained ForeignKeyColumnMappings state on ForeignKey, ordering
+without legacy permutation replay, deduplication/index stability, and verification.
+It explicitly proposes metadata archive format 1 -> 2 with strict rejection and
+cache rebuild, while retaining entity-data/cache encodings and exact callback
+contracts. That compatibility decision is part of the pending approval request.
+No implementation of this design has begun.
+
+The isolated H2 value experiment stores owner site_id=1 and lot_number=100
+correctly. Adding one label reproduces the collection FK failure while a JDBC
+read inside the failed transaction confirms the owner row exists with those
+values. This rejects the missing-owner-insert hypothesis. Evidence:
+/tmp/rebase90-key-value-bare-store-probe.log and
+/tmp/rebase90-key-value-collection-store-probe.log. All writes were rolled back
+in an isolated in-memory database; repository sources were unchanged.
+
+== Specification approval
+
+Steve explicitly answered "Approve specification and implement its verification"
+on 2026-12-15. The question expressly included retained FK correspondence state
+and metadata archive format 1 -> 2 with metadata cache rebuild. This authorizes
+implementation and all specified verification; no repeated approval of that
+scope is needed. Implementation acceptance remains pending.

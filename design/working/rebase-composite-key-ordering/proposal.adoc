@@ -1,0 +1,157 @@
+= Composite Key Correspondence Through Factory Construction
+:toc: left
+
+== Metadata
+
+Date:: 2026-12-15
+Issue:: HHH-20497
+Status:: Direction accepted by Steve on 2026-12-15; working specification in development
+Specification approval:: Not requested
+Implementation approval:: Not granted for this design change
+
+== Problem and evidence
+
+The independent rebase still has composite-key failures in
+`ImmutableTest` and `HqlDetachedCollectionCompositeIdTest`.
+Their five failing cases are distinct from the formula/proxy, cleanup,
+and inverse basic-map compatibility work being investigated separately.
+
+The frozen full-core H2 checkpoint at `7fdb5ca8d31` has eleven failures:
+ten existing failures and one newly introduced inverse basic-map fallback
+regression. The fallback correction is already under independent verification.
+Evidence is in `/tmp/rebase90-hidden-field-full-h2-3-summary.json` and its
+failure comparison and invocation reconciliation files.
+
+A bounded diagnostic at AUX `57df253bd67`, whose tracked tree matches
+`7fdb5ca8d31`, shows that before factory construction:
+
+* `ContractVariation` has identifier and primary-key columns
+  `[contract_id, version]`, and its collection foreign key has local columns
+  `[contractvariation, version]`.
+* The failing full run emits that foreign key as
+  `[version, contractvariation]` against primary key `[contract_id, version]`.
+* `Lot` has identifier columns `[lot_number, site_id]` but primary-key columns
+  `[site_id, lot_number]`. Its collection key and explicit referenced-column
+  list use different orders. The persisted values and these correspondences
+  need to be traced together before choosing a correction.
+
+Evidence is in `/tmp/rebase90-formula-probe-immutable.log` and
+`/tmp/rebase90-formula-probe-hql.log`. A subsequent metadata-only experiment
+forces the existing ordering operation, with schema generation disabled and no
+DDL or DML. It reproduces the immutable foreign key changing to
+`[version, contractvariation]` while its target primary key remains
+`[contract_id, version]`. See `/tmp/rebase90-key-order-probe-immutable.log` and
+`/tmp/rebase90-key-order-probe-hql.log`. The diagnostics do not modify repository
+sources. The frozen-main H2 control at `683835d00c5` passes all 42 cases in the five
+affected classes, with unchanged source. Evidence is in
+`/tmp/rebase90-remaining-main-control-h2-1-summary.json`. This establishes a
+difference from that main snapshot; it does not by itself establish when the
+9.0 gaps were introduced.
+
+`SessionFactoryConstructionPlanBuilder` calls `MetadataImpl.orderColumns(false)`.
+The latter replays `PrimaryKey.getOriginalOrder()` on primary-key foreign keys.
+The new pipeline can already have materialized those foreign keys from current,
+explicit selectable correspondences after an earlier identifier-key reorder.
+The old permutation is therefore not sufficient evidence of the foreign key's
+current ordering basis. Separately, embedded identifier values and their captured
+binding products must agree about which Java value belongs to each column.
+
+== Goals
+
+* Preserve every local-column to referenced-column pairing through physical
+  ordering and factory construction.
+* Keep identifier Java values aligned with their mapped columns for writes,
+  reads, collection keys, and association keys.
+* Preserve the meaning of explicit referenced names and existing positional
+  joins. Do not infer a new relationship from similar column names.
+* Support custom column-ordering strategies and independently restored mapping
+  archives without changing their mapping meaning.
+* Keep foreign-key names, primary-key-reference classification, delete actions,
+  quoting, and existing invalid-mapping diagnostics intact.
+
+== Constraints
+
+The approved generic Java specialization/common relational representation work,
+generator callback timing/counts, qualifier defaults, and hidden-field policy
+remain separate contracts. This work must preserve them.
+
+Resolved metadata must have a coherent constraint model before a factory is
+built. An intentionally incorrect intermediate foreign key which only becomes
+correct after a later permutation is not an acceptable resolved product.
+
+Physical column ordering may change constraint presentation. It must not change
+the Java identifier representation or the association represented by a constraint.
+Preserve existing identifier property-order rules rather than selecting a new
+global alphabetical or declaration-order policy to fix these cases.
+
+Archive verification must follow the accepted model: an original factory and
+factories from two independent restores, with exact existing callback counts.
+Repeated factory construction from one live metadata product remains a separately
+tracked limitation.
+
+== Alternatives
+
+=== Preserve correspondence through the existing ordering stages (recommended)
+
+Use the resolved local/target column correspondence as the authority when
+physical constraints are ordered. Distinguish a constraint's current ordering
+basis from an earlier primary-key permutation. Keep identifier binding products
+aligned with the completed identifier shape before their runtime consumers use
+them.
+
+Prefer internal state or an existing resolved product over a new public SPI.
+The working specification must identify the exact owner, lifetime, serialization
+behavior, and ordering operation before implementation. Retain the existing
+factory handoff timing unless investigation proves a necessary amendment.
+
+This preserves custom ordering and the completed mapping product, but requires
+careful coverage of identifiers, foreign keys, and archive restoration together.
+
+=== Finish all physical ordering during mapping resolution
+
+Order the completed relational model before publishing it and remove equivalent
+factory-time work for resolved mappings. This could simplify ownership, but moves
+an existing lifecycle boundary and must establish when all ordering inputs and
+custom callbacks are available. It has a wider compatibility and verification
+cost than the recommended direction.
+
+=== Change fixtures or disable ordering
+
+Explicit referenced names or a no-op ordering strategy could make individual
+tests pass. Neither resolves the general mismatch between identifier binding,
+resolved correspondences, and factory-time transformations. These may be useful
+diagnostic controls, but are not the proposed implementation.
+
+== Verification to define in the working specification
+
+* Retain all five existing runtime regressions and their assertions.
+* Compare mapping correspondences before and after factory construction,
+  including reversed and already ordered composite keys.
+* Verify native stored identifier/key values as well as ORM reads and writes.
+* Cover explicit references, positional joins, association-valued identifier
+  parts, supported inheritance/table ownership, and malformed mappings.
+* Exercise real custom ordering, including an unchanged order and a changed order.
+* Verify original and independently restored archive factories, preserving
+  qualifier/generator callback and shared-representation gates.
+* Run relevant H2 and actual PostgreSQL regressions, normal compilation and
+  formatting, then the required full-core H2 checkpoint.
+
+These are proposed verification requirements, not a claim of approval or success.
+
+== Open questions
+
+* Is the HQL collection failure entirely an ordering-basis mismatch, or does an
+  identifier binding product capture values/columns at an earlier shape?
+* Which existing product can retain sufficient pairing/order information through
+  publication and archive restoration without adding a public contract?
+* Can the legacy ordering operation safely consume that information while
+  preserving its behavior for metadata built through other supported paths?
+* What additional original-9.0 runtime controls are useful beyond the existing
+  source comparisons? Frozen main passes these 42 cases, but provenance must
+  distinguish original branch gaps from rebase adaptations.
+
+== Requested decision
+
+Accept the recommended correspondence-preserving direction so that a concrete
+working specification can settle the ownership and lifecycle details. Acceptance
+of this proposal does not authorize implementation of that specification.

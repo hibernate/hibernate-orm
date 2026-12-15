@@ -88,13 +88,12 @@ public final class TemporalPreservationGuard {
 	private static final String READ = "read";
 
 	/// Whether temporal preservation is enabled for the operation.
+	///
+	/// The options are asked, and not their session factory, since SQL is
+	/// rendered, and so literals are checked, while the session factory is
+	/// still being built.
 	public static boolean isEnabled(@Nullable WrapperOptions options) {
-		if ( options == null ) {
-			return false;
-		}
-		final var sessionFactory = options.getSessionFactory();
-		return sessionFactory != null
-			&& sessionFactory.getSessionFactoryOptions().isTemporalPreservationEnabled();
+		return options != null && options.isTemporalPreservationEnabled();
 	}
 
 	/// The SQL expression for the current instant, as the database computes

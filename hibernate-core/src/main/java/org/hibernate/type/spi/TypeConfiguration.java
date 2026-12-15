@@ -497,6 +497,14 @@ public class TypeConfiguration implements SessionFactoryObserver, Serializable {
 		}
 
 		@Override
+		public boolean isTemporalPreservationEnabled() {
+			return sessionFactory == null
+					? MetadataBuildingContext.isTemporalPreservationEnabled(
+							metadataBuildingContext.getBootstrapContext().getServiceRegistry() )
+					: sessionFactory.getSessionFactoryOptions().isTemporalPreservationEnabled();
+		}
+
+		@Override
 		public boolean useLanguageTagForLocale() {
 			return sessionFactory == null
 					? metadataBuildingContext.isPreferLocaleLanguageTagEnabled()

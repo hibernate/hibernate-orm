@@ -119,3 +119,10 @@ To use a key store file, set `hibernate.encryption.key_store`, `hibernate.encryp
 This feature is currently supported on PostgreSQL with `pgcrypto`, MySQL 8.0.14+, MariaDB 11.2+, Oracle, SQL Server 2017+, CockroachDB, and embedded H2.
 
 See the link:{userGuideBase}#mapping-column-encrypted[user guide] for database setup, limitations, and security considerations.
+
+[[managed-type-representation-resolver]]
+== Declaring a `ManagedTypeRepresentationResolver`
+
+Integrators whose entities and embeddables are not plain Java classes can now supply the `ManagedTypeRepresentationResolver` that decides how their instances are created and accessed.
+It is declared with `@ManagedTypeRepresentationResolver` on a class, package or module, or with `<managed-type-representation-resolver/>` in `mapping.xml`; the closest declaration wins.
+See the user guide's section on dynamic models.

@@ -92,6 +92,7 @@
                 <xsd:element name="conversion" type="orm:converter-registration" minOccurs="0" maxOccurs="unbounded" />
 
                 <xsd:element name="embeddable-instantiator" type="orm:embeddable-instantiator-registration" minOccurs="0" maxOccurs="unbounded" />
+                <xsd:element name="managed-type-representation-resolver" type="orm:managed-type-representation-resolver" minOccurs="0"/>
 
                 <xsd:element name="filter-def" type="orm:filter-def" minOccurs="0" maxOccurs="unbounded" />
                 <xsd:element name="fetch-profile" type="orm:fetch-profile" minOccurs="0" maxOccurs="unbounded" />
@@ -275,6 +276,7 @@
         </xsd:annotation>
         <xsd:sequence>
             <xsd:element name="description" type="xsd:string" minOccurs="0"/>
+            <xsd:element name="managed-type-representation-resolver" type="orm:managed-type-representation-resolver" minOccurs="0"/>
 
             <!-- hbm: intended for use when mapping dynamic (MAP) models -->
             <xsd:element name="abstract" type="xsd:boolean" minOccurs="0">
@@ -1214,6 +1216,7 @@
         </xsd:annotation>
         <xsd:sequence>
             <xsd:element name="description" type="xsd:string" minOccurs="0"/>
+            <xsd:element name="managed-type-representation-resolver" type="orm:managed-type-representation-resolver" minOccurs="0"/>
             <xsd:element name="attributes" type="orm:embeddable-attributes" minOccurs="0"/>
         </xsd:sequence>
         <xsd:attribute name="class" type="xsd:string" />
@@ -3427,6 +3430,17 @@
         <xsd:attribute name="converter" use="required" type="xsd:string"/>
         <xsd:attribute name="class" type="xsd:string"/>
         <xsd:attribute name="auto-apply" type="xsd:boolean" default="true"/>
+    </xsd:complexType>
+
+    <xsd:complexType name="managed-type-representation-resolver">
+        <xsd:annotation>
+            <xsd:documentation>
+                See `@org.hibernate.annotations.ManagedTypeRepresentationResolver`. On an entity or
+                embeddable it applies to that type; at the root it applies to every managed type in the
+                document that does not declare its own.
+            </xsd:documentation>
+        </xsd:annotation>
+        <xsd:attribute name="class" type="xsd:string" use="required"/>
     </xsd:complexType>
 
     <xsd:complexType name="embeddable-instantiator-registration">

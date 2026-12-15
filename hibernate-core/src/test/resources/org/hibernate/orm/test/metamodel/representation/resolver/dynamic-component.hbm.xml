@@ -1,0 +1,10 @@
+<?xml version="1.0"?>
+<!DOCTYPE hibernate-mapping PUBLIC "-//Hibernate/Hibernate Mapping DTD 3.0//EN" "http://www.hibernate.org/dtd/hibernate-mapping-3.0.dtd">
+<hibernate-mapping package="org.hibernate.orm.test.metamodel.representation.resolver.scoped">
+	<class entity-name="WithDynamicComponent" table="resolver_withdynamiccomponent">
+		<id name="id" type="integer"/>
+		<dynamic-component name="extra">
+			<property name="note" type="string"/>
+		</dynamic-component>
+	</class>
+</hibernate-mapping>

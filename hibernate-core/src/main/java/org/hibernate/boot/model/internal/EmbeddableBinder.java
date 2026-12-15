@@ -1044,6 +1044,8 @@ public class EmbeddableBinder {
 			checkEmbeddableRecursiveHierarchy( type, inferredData, propertyHolder );
 		}
 		embeddable.setCustomInstantiator( customInstantiatorImpl );
+		embeddable.setRepresentationResolver(
+				RepresentationResolverBinder.resolve( embeddable.getComponentClassName(), null, context ) );
 		if ( type != null ) {
 			final var classDetails = type.determineRawClass();
 			final var constructorDetails = resolveInstantiator( classDetails );
@@ -1308,6 +1310,7 @@ public class EmbeddableBinder {
 			value.setTypeName( referencedValue.getTypeName() );
 			value.setTypeParameters( referencedValue.getTypeParameters() );
 			value.setComponentClassName( referencedValue.getComponentClassName() );
+			value.setRepresentationResolver( referencedValue.getRepresentationResolver() );
 
 
 			for ( var referencedComponentProperty : referencedValue.getProperties() ) {

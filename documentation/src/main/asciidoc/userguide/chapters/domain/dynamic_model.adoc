@@ -71,3 +71,33 @@ The mappings can still define a normalized database schema, allowing POJO entity
 Dynamic models also support integration use cases.
 For example, Envers uses them to represent historical data.
 ====
+
+[[mapping-model-representation-resolver]]
+===== Custom representation of managed types
+
+By default, Hibernate creates and accesses instances of an entity or embeddable either as a POJO or,
+for a dynamic model, as a `java.util.Map`.
+An integrator whose managed types are neither, for example a language runtime whose objects can only be
+created by its own factory, can supply a `org.hibernate.metamodel.spi.ManagedTypeRepresentationResolver`.
+It returns the representation strategy for each entity and embeddable: how instances are created, how
+their attributes are read and written, and how proxies are built.
+It can delegate to `ManagedTypeRepresentationResolverStandard` for the types it does not handle.
+
+The resolver is declared with `@ManagedTypeRepresentationResolver` on a class, a package or a module, or
+with `<managed-type-representation-resolver class="..."/>` in `mapping.xml`, either at the root of the
+document (applying to every managed type in it) or on an `<entity>` or `<embeddable>`.
+The closest declaration wins: the one on the type itself, then its package, then its module.
+A type mapped in `hbm.xml` without a class takes the `package` of its `<hibernate-mapping>` element as
+its package, so a package-level annotation, added with `MetadataSources.addPackage()`, applies to it.
+
+[[mapping-model-representation-resolver-example]]
+.Declaring a representation resolver for a package
+====
+[source,java]
+----
+@ManagedTypeRepresentationResolver(MyRuntimeResolver.class)
+package com.example.model;
+
+import org.hibernate.annotations.ManagedTypeRepresentationResolver;
+----
+====

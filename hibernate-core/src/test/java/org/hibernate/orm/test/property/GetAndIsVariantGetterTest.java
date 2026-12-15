@@ -13,6 +13,7 @@ import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.hibernate.internal.util.ReflectHelper;
 import org.hibernate.orm.test.boot.MetadataBuildingTestHelper;
 import org.hibernate.testing.orm.junit.JiraKey;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.util.ServiceRegistryUtil;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -61,6 +62,42 @@ public class GetAndIsVariantGetterTest {
 				MetadataBuildingTestHelper.buildMetadata( ssr, TheEntity.class )
 		);
 		assertThat( mappingException.getMessage() ).startsWith( "Ambiguous persistent property methods" );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-10172")
+	public void sameReturnTypeDoesNotDisambiguatePersistentGetters() {
+		final var exception = assertThrows(
+				MappingException.class,
+				() -> MetadataBuildingTestHelper.buildMetadata( ssr, AmbiguousBooleanEntity.class )
+		);
+		assertThat( exception.getMessage() ).startsWith( "Ambiguous persistent property methods" )
+				.contains( AmbiguousBooleanEntity.class.getName(), "getEnabled", "isEnabled" );
+	}
+
+	@Entity(name = "AmbiguousBooleanEntity")
+	public static class AmbiguousBooleanEntity {
+		private Integer id;
+
+		@Id
+		public Integer getId() {
+			return id;
+		}
+
+		public void setId(Integer id) {
+			this.id = id;
+		}
+
+		public boolean getEnabled() {
+			return false;
+		}
+
+		public boolean isEnabled() {
+			return false;
+		}
+
+		public void setEnabled(boolean enabled) {
+		}
 	}
 
 	@Test

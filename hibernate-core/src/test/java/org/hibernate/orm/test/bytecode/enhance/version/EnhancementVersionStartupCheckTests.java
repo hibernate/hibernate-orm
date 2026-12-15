@@ -9,6 +9,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.MappedSuperclass;
 import org.hibernate.Version;
 import org.hibernate.boot.MetadataSources;
+import org.hibernate.boot.spi.MetadataImplementor;
 import org.hibernate.bytecode.enhance.VersionMismatchException;
 import org.hibernate.bytecode.enhance.spi.EnhancementInfo;
 import org.hibernate.testing.orm.junit.Jira;
@@ -117,6 +118,22 @@ public class EnhancementVersionStartupCheckTests {
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21423")
 	void classWithoutEnhancementInfoIsAccepted(ServiceRegistryScope registryScope) {
 		boot( registryScope, CleanEntity.class );
+	}
+
+	/// Tooling such as schema export builds a model from mappings alone,
+	/// without the classes they name.
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21423")
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21454")
+	void classesWhichCannotBeLoadedAreSkipped(ServiceRegistryScope registryScope) {
+		final var metadata = (MetadataImplementor) new MetadataSources( registryScope.getRegistry() )
+				.addResource( "org/hibernate/orm/test/bytecode/enhance/version/unloadable-entity.hbm.xml" )
+				.buildMetadata();
+
+		// as schema export does
+		metadata.validate();
+
+		assertThat( metadata.getEntityBindings() ).hasSize( 1 );
 	}
 
 	private static void boot(ServiceRegistryScope registryScope, Class<?>... classes) {

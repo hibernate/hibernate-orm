@@ -4,6 +4,7 @@ import java.util.Collection;
 import java.util.SortedSet;
 import java.util.TreeSet;
 
+import org.hibernate.MappingException;
 import org.hibernate.bytecode.enhance.InconsistentEnhancementException;
 import org.hibernate.bytecode.enhance.spi.EnhancementInfo;
 import org.hibernate.mapping.MappedSuperclass;
@@ -34,7 +35,7 @@ public final class EnhancementCapabilityCheck {
 	public static void verify(Collection<PersistentClass> entityBindings) {
 		final var violations = new TreeSet<String>();
 		for ( var entityBinding : entityBindings ) {
-			final var entityClass = entityBinding.getMappedClass();
+			final var entityClass = mappedClassOf( entityBinding );
 			if ( entityClass != null ) {
 				verifyHierarchy( entityBinding, entityClass, violations );
 			}
@@ -56,7 +57,7 @@ public final class EnhancementCapabilityCheck {
 		for ( var superBinding = entityBinding.getSuperclass();
 				superBinding != null;
 				superBinding = superBinding.getSuperclass() ) {
-			final var superClass = superBinding.getMappedClass();
+			final var superClass = mappedClassOf( superBinding );
 			if ( superClass != null ) {
 				if ( tracked != isTracked( superClass ) ) {
 					final var lacking = tracked ? superClass : entityClass;
@@ -84,6 +85,18 @@ public final class EnhancementCapabilityCheck {
 					);
 				}
 			}
+		}
+	}
+
+	/// The class of an entity, or `null` if it has none or the class cannot be
+	/// loaded. A class which cannot be loaded is not in use, enhanced or not;
+	/// tooling builds a model from mappings alone, without the classes.
+	private static Class<?> mappedClassOf(PersistentClass entityBinding) {
+		try {
+			return entityBinding.getMappedClass();
+		}
+		catch (MappingException e) {
+			return null;
 		}
 	}
 

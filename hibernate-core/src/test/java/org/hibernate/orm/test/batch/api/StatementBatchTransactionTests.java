@@ -226,6 +226,17 @@ public class StatementBatchTransactionTests {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21393")
+	void statelessRollbackWithoutCallbacks(SessionFactoryScope scope) {
+		// nothing was registered to be called before completion
+		scope.inStatelessSession( session -> {
+			final var transaction = session.beginTransaction();
+			transaction.rollback();
+			assertFalse( transaction.isActive() );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21393")
 	void stateless(SessionFactoryScope scope) {
 		scope.inStatelessTransaction( session -> {
 			final var executions = countBatchExecutions( session );

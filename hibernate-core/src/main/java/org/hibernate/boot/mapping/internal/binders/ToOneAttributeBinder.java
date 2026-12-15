@@ -658,7 +658,7 @@ class ToOneAttributeBinder {
 			) );
 		}
 		if ( source.oneToOne() != null && value.hasFormula() && referenceToPrimaryKey && joinTable == null
-				&& ( physicalColumns( value ).isEmpty()
+				&& ( physicalColumns( value ).isEmpty() && source.notFound() == null
 						|| !(source.oneToOne() instanceof LegacyOneToOneXmlAnnotation)
 								&& physicalColumns( value ).stream().anyMatch( column -> isSharedIdentifierColumn( column, sharedIdentifierColumns, bindingState.getDatabase() ) ) ) ) {
 			final var oneToOne = new OneToOne( bindingState.getMetadataBuildingContext(), associationTable, ownerBinding );

@@ -719,6 +719,9 @@ public class TableKeyBinder {
 		key.setNullable( collectionKeyNullable( collectionTableBinding.joinColumns() ) );
 		key.setUpdateable( collectionKeyUpdatable( collectionTableBinding.joinColumns() ) );
 		if ( key.hasFormula() ) {
+			if ( key.getSelectables().stream().allMatch( selectable -> selectable.isFormula() ) ) {
+				key.setUpdateable( false );
+			}
 			return;
 		}
 		for ( Column column : key.getColumns() ) {

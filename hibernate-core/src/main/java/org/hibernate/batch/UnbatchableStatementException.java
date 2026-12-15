@@ -7,7 +7,7 @@ import org.hibernate.HibernateException;
 /// Thrown when a [org.hibernate.Batch] cannot be created because the given
 /// statement cannot be executed as a batch. The message explains why.
 ///
-/// @since 8.1
+/// @since 8.0
 ///
 /// @author Steve Ebersole
 public class UnbatchableStatementException extends HibernateException {

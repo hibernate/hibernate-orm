@@ -80,10 +80,10 @@ import java.util.function.Consumer;
 ///
 /// @see SharedSessionContract#createBatch(String, Option...)
 ///
-/// @since 8.1
+/// @since 8.0
 ///
 /// @author Steve Ebersole
-@Incubating(since = "8.1")
+@Incubating(since = "8.0")
 public interface Batch extends AutoCloseable {
 
 	/// Bind the parameters of one row, and add the row to this batch.

@@ -10,7 +10,7 @@ import org.hibernate.HibernateException;
 /// @see org.hibernate.SharedSessionContract#setJdbcBatchSize(Integer)
 /// @see org.hibernate.cfg.BatchSettings#STATEMENT_BATCH_SIZE
 ///
-/// @since 8.1
+/// @since 8.0
 ///
 /// @author Steve Ebersole
 public class UndefinedBatchSizeException extends HibernateException {

@@ -353,3 +353,30 @@ assertions are unchanged and now pass alongside all required composite cases.
 The separate ordering implementation is committed as c46fb80701c; focused normal
 H2 verification is recorded in its ledger. Final frozen full H2 and actual
 PostgreSQL verification remain outstanding.
+
+
+=== PostgreSQL temporal collection suppression diagnostic, 2026-12-15
+
+At the frozen AUX tree 29e44c17970, a JUnit launcher diagnostic of the existing
+TemporalEntityPartitionedTest reproduces PostgreSQL rejection of an ordinary
+parent-table primary key lacking the superseded partition column. The control
+enables hbm2ddl.halt_on_error rather than proceeding to missing-table inserts.
+/tmp/rebase90-temporal-suppression-control.log records this failure.
+
+An external class overlay leaves both checkouts unchanged, clears the collection
+primary key when the existing temporal primaryKeyDisabled flag becomes true,
+and removes only the pending synthesized collection-membership unique candidate
+identified by its table, non-explicit provenance and collection role. Both
+existing temporal methods pass, including history reads and collection changes:
+/tmp/rebase90-temporal-suppression-experiment.log. This is diagnostic evidence,
+not normal Gradle verification. User-declared unique constraints remain intact.
+The source-level repair and focused real PostgreSQL verification remain pending.
+
+
+The localized temporal repair now honors the existing suppression flag after
+collection state binding. It clears the already-created parent primary key and
+removes only pending non-explicit membership uniqueness for that collection role;
+explicit user constraints are retained. TemporalEntityPartitionedTest now verifies
+both collection key shapes against the model's suppression flag, retains all
+history/runtime assertions, and uses strict schema DDL failure handling. Normal
+H2 and PostgreSQL verification of this final source tree remain required.

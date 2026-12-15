@@ -254,6 +254,9 @@ class InversePluralAssociationBinder {
 		final OnDeleteAction onDeleteAction = resolveOnDeleteAction( inverseBinding );
 		if ( onDeleteAction != null ) {
 			owningToOne.setOnDeleteAction( onDeleteAction );
+			if ( onDeleteAction == OnDeleteAction.CASCADE ) {
+				bindingState.requireForeignKeyConstraint( owningToOne );
+			}
 		}
 	}
 

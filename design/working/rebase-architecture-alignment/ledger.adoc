@@ -886,3 +886,20 @@ Legacy tasks preserve historical correspondence scope and add relevant runtime g
   `org.hibernate.orm.test.inheritance.repeatedtable.AlternativeToRepeatedTableTest`.
   All preceding selectors, flags, profiles and legacy init-script behavior remain
   as recorded above. These are verification expansions within approved scope.
+
+== Inverse cascade requirement preservation
+
+* Full H2 attempt 3 exposed the existing
+  OneToManyBidirectionalForeignKeyTest: inverse OnDelete(CASCADE) intentionally
+  requires a physical FK even when its owning join says NO_CONSTRAINT.
+* Preserve that approved behavior by contributing a required constraint source
+  to the owning pending FK binding. Its names/definition/options are retained;
+  the existing FK phase creates it using the completed actual target. There is
+  no inverse materialization fallback, broad owning-OnDelete policy change,
+  archive-state addition or extra binding phase. NotFound/formula exclusions
+  remain separately enforced by the owning producer.
+* Expanded normal H2 gate to all foreignkeys.* and ondelete.* plus the prior
+  3,189-case scope. `/tmp/rebase90-align-combined-h2-7-summary.json`: 3,227 XML
+  cases, zero failures/errors, 57 skips, source unchanged.
+* Full H2 attempt 3 was interrupted for this measured repair; not a passing gate.
+  PostgreSQL attempt 3 completed separately and is retained for fixture diagnosis.

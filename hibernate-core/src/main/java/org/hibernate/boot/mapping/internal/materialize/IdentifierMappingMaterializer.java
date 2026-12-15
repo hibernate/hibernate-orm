@@ -486,7 +486,7 @@ public class IdentifierMappingMaterializer {
 		}
 		idValue.setTable( table );
 		typeBinding.setIdentifier( idValue );
-		typeBinding.setEmbeddedIdentifier( false );
+		typeBinding.setEmbeddedIdentifier( !hasIdClass && !noIdClassMapsId );
 
 		final Component identifierMapper = separateIdentifierMapper
 				? new Component( state.getMetadataBuildingContext(), typeBinding )

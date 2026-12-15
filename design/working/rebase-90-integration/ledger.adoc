@@ -525,3 +525,12 @@ they do not establish that the new counterexample or architectural boundaries
 are correct. Hold push and implementation acceptance. No implementation change
 was made during this review; substantial follow-up design follows SDD. No remote
 or user branch was changed.
+
+== Architecture alignment proposal, 2026-12-15
+
+Steve requested remediation of all four findings before pushing, beginning with
+a proposal aligned with the original 9.0 direction. F4 is therefore required
+scope alongside F1-F3. The proposal and stage ledger are in
+../rebase-architecture-alignment/. Direction acceptance is pending; no working
+specification, implementation or new verification execution is approved by this
+proposal stage. Push and implementation acceptance remain on hold.

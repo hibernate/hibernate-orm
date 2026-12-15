@@ -1,0 +1,317 @@
+= Align Rebase Repairs With the ORM 9 Bootstrap Design
+:toc: left
+
+== Metadata
+
+Date:: 2026-12-15
+Issue:: HHH-20497
+Status:: Proposed direction; awaiting Steve's acceptance
+Direction acceptance:: Not yet granted
+Specification approval:: Not requested
+Implementation approval:: Not granted for this work
+Branch:: codex/rebase-90-independent
+Proposal baseline:: e2cd96f1b88
+Review:: ../rebase-90-integration/architecture-review.adoc
+
+== Purpose
+
+Address all four architecture-review findings before pushing the independent
+rebase. Preserve the approved mapping behavior while restoring explicit
+ownership of resolution, settings, preparation and construction work.
+
+The central direction is: a producer completes its decision and hands a narrow,
+validated product to its consumer. Materializers retain resolved mappings;
+compatibility getters project resolved values; constructors consume prepared
+requirements; observation and serialization do not complete bootstrap work.
+
+This proposal covers direction acceptance. The working specification will settle
+exact internal APIs, compatibility decisions and executable verification before
+implementation approval is requested.
+
+== Original 9.0 direction and evidence
+
+The authority is the original bootstrap direction, alongside the already
+approved observable contracts:
+
+* HHH-20497 defines explicit binding phases, convergent entry points and smaller
+  SessionFactoryImpl construction responsibilities.
+* Foundational commit 46b45edc272 moves resolution out of mutable mapping objects
+  and into explicit producers.
+* The contributor guide at original tip 9587bbe69c29 distinguishes source
+  declarations, contextual usages, materialized applications and narrow handoffs.
+  Settings belong in the earliest resolved product which owns them.
+* HHH-21427, HHH-21431, HHH-21432 and HHH-21433 remove staged builders, broad
+  extension contexts and arbitrary second-pass collector work.
+* design/9.0/follow-up-design.adoc retains consumer-driven context narrowing and
+  explicitly defers wholesale mapping-model replacement and the larger Quarkus
+  interpretation-boundary design.
+
+The review at 0b3ab6f534a contains one reproduced correctness defect and three
+architecture/lifecycle findings. Its current and annotated metadata probes
+replace a subclass unique-key target with its primary key. A control of the
+pre-c46 materializer preserves the correctly resolved target. The other findings
+are supported by source inspection, with no separate runtime failures claimed.
+The review records Jira retrieval, original-source references and diagnostic
+limits; those findings remain applicable at this proposal baseline.
+
+== Goals and constraints
+
+* Resolve actual FK targets once, with table-local canonical column identity.
+* Discover shared-JSON requirements during mapping resolution and validate the
+  chosen factory mapper during explicit preparation.
+* Resolve the array JDBC preference once into the factory settings product.
+* Finalize implicit namespace names explicitly after effective source defaults
+  are ready and before relational consumers require them.
+* Keep supported bootstrap paths convergent, including native compatibility
+  paths and independent metadata-archive restores.
+* Preserve custom ordering, explicit names, quoting, diagnostics, natural-id
+  uniqueness, temporal exclusions and late row-key augmentation.
+* Preserve subclass-specialized Java types, common relational codecs and JSON
+  views, configured mapper identity and supported mapper behavior.
+* Preserve generator managed identity, early configuration/export registration,
+  deferred final SQL initialization and the existing exact callback counts.
+* Preserve narrow binder capabilities and their documented late boundary.
+
+The work is bounded to the four findings. It does not restore removed entry
+points, widen extension contexts, introduce retry passes, replace the complete
+mapping model, or implement the deferred global no-reflection boundary. Existing
+compatibility fallbacks unrelated to these consumers remain separately scoped.
+
+== Recommended direction
+
+[cols="1,2,2",options="header"]
+|===
+|Finding |Decision owner |Consumer contract
+|F1: FK target correspondence
+|Association/identifier target resolution and FK binding
+|Materialization receives the actual target table and complete canonical pairs.
+|F2: shared-JSON requirement
+|Mapping resolution produces the requirement; factory preparation validates it
+|SessionFactoryImpl consumes a prepared construction plan.
+|F3: array preference
+|SessionFactorySettingsResolver and its authoritative typed preferences
+|The options adapter returns a resolved scalar value.
+|F4: implicit namespace
+|Pipeline-coordinated preparation/materialization after source defaults are ready
+|Categorization, getters and archive writing consume completed state.
+|===
+
+=== F1: complete target resolution before materialization
+
+Use the existing association, identifier and table-key dependencies to resolve
+the actual referenced table and columns before constructing the resolved FK
+product. Named references retain their declared scope, logical/physical naming
+and quoting rules. Identifier references use the known identifier relationship
+to project onto a joined table key. That projection must not be inferred from
+equal column names in different tables.
+
+The completed product must distinguish a genuine reference to an entity's key
+from a unique-key reference whose columns happen to share identifier names.
+Canonical columns are interpreted within their known table or denormalized-table
+view. Semantic roles retain declaration/application correspondence across
+copies; canonical object references remain usable within one mapping graph.
+
+ForeignKeyMappingMaterializer then creates and validates the constraint from
+that product. It does not search the hierarchy to choose a different meaning or
+replace a valid target. Remaining convenience/compatibility entry points must
+complete the same resolution before entering the strict materialization path.
+
+Keep the existing retained pairing snapshot and creation/deduplication key.
+Physical ordering changes presentation without changing association meaning.
+Do not change Column.equals globally to repair a cross-table consumer mistake.
+
+The working specification must trace both the direct resolved-input case and
+the annotation/XML producers. A comparison-operator patch alone is insufficient
+if an earlier producer still misclassifies a named unique-key reference.
+
+=== F2: carry a shared-JSON requirement into factory preparation
+
+When shared-JSON mapping resolution establishes its factory-scoped conversion
+requirement, contribute a small immutable requirement identified by stable
+mapping roles. Prefer the existing runtime handoff and restoration machinery
+over a parallel general-purpose registry. The requirement is mapping data, not
+a captured converter callback, boot context or live factory.
+
+During preparation of ORM's default construction plan, validate those requirements
+against the actual selected FormatMapper after final factory customizations are
+applied. Use the chosen mapper instance; do not instantiate a second mapper or
+probe application data to infer capability. Preserve failure before factory
+exposure, schema export or factory-driven mutation, with contextual diagnostics.
+
+Remove the feature-discovery scan and concrete-converter recognition from
+SessionFactoryImpl. The constructor consumes the prepared plan. It must not
+rediscover which boot properties require a particular factory capability.
+
+Supported entry points and archive restoration must reach this same preparation.
+The complete SessionFactoryProducer replacement boundary needs explicit treatment:
+do not silently run default ORM construction work before every custom producer or
+impose a new producer SPI while moving this validation. The recommended default
+is to preserve existing replacement responsibilities; the working specification
+must establish the treatment of custom producers which delegate to ORM's plan
+versus implementations which replace construction entirely.
+
+=== F3: project a typed array preference
+
+Resolve the array JDBC preference alongside the existing Boolean and Duration
+preferences and retain it in ResolvedSessionFactorySettings. Copy/replacement
+operations on that product must preserve the value. SessionFactoryOptionsAdapter
+returns the resolved value without querying configuration services or parsing a
+setting again.
+
+Preserve the dialect default, explicit override and the actual PostgreSQL array
+consumer. Keep the native compatibility path consistent with the same preference
+semantics, while retaining its existing options boundary.
+
+ResolvedSessionFactorySettings is a public SPI record. Adding a scalar affects
+its canonical constructor and internal copy sites. The working specification
+must state that compatibility impact and any required migration; it must not
+hide it behind a fallback which reintroduces late interpretation.
+
+=== F4: make namespace readiness an explicit operation
+
+Coordinate namespace finalization after the effective XML/persistence-unit
+defaults have been applied and before the first relational consumer needs the
+implicit namespace. Prefer an existing seam between preparation/categorization
+and binding when the dependency trace permits it. Extract only the preparation
+result needed to express an earlier dependency if an actual consumer requires it.
+There is no proposed second XML-processing or categorization pass.
+
+Categorization must not force physical naming by calling a getter. Database
+accessors read completed names or report that the required phase/services are
+unavailable. Archive writing validates and writes finalized snapshots; it must
+not initialize names. Restoration reattaches the stored physical names through
+the established identifier factory without rerunning naming strategies.
+
+Preserve default provenance: global SQL-generation fallbacks, persistence-unit
+defaults, document-scoped qualifiers and explicit table/generator qualifiers
+must not be flattened into one unqualified value. Retain established quoting,
+physical naming counts and generator SQL-context behavior.
+
+Direct/tooling Database creation with already known defaults must retain an
+explicit initialization path. Additional mapping batches must use established
+global defaults and their supported local declarations without implicitly
+reopening the primary model's namespace decisions. The working specification
+must identify existing supported mutation behavior before choosing diagnostics.
+
+== Alternatives and tradeoffs
+
+=== Local guards and relocations only
+
+An identity check in the materializer, moving the JSON loop unchanged into a
+helper, caching the array value on first access, and renaming the namespace
+getter would be smaller edits. They would leave producer completeness, late
+interpretation and observation-driven lifecycle work unresolved. Such changes
+may support bounded diagnosis but are not the recommended combined repair.
+
+=== Explicit producers and narrow completed products - recommended
+
+This addresses each finding at its owning boundary and preserves the useful
+parts of the approved repairs. It requires coordinated changes to producers,
+handoffs, preparation and restoration. The specification must settle those seams
+before implementation, with regression evidence for each original behavior.
+
+=== Complete bootstrap/model redesign
+
+Replacing org.hibernate.mapping, resolving every setting, moving all naming to
+a new global phase, or completing the Quarkus boundary would expand this repair
+into deferred workstreams. Their consumer-driven design remains separately owned.
+
+=== Restore legacy behavior or suppress the counterexample
+
+Reverting specialization, widening binder contexts, disabling ordering or
+changing fixtures to avoid duplicate column names would lose approved behavior
+or hide the defect. These are not candidate remediation directions.
+
+== Compatibility and archives
+
+The intended mapping behavior is preserved, including the corrected meaning of
+explicit unique-key references. There is no new generic codec, automatic data
+rewrite or new identifier representation. A previously misinterpreted FK can
+require different DDL and association key binding; the working specification
+must describe that correction and its implications for existing schema/data.
+
+Archive compatibility needs a deliberate decision beyond Java field layout.
+Format-2 archives produced by the defective code can already contain the wrong
+FK decision. Adding a default-empty JSON requirement when reading older payloads
+would also silently weaken validation.
+
+The recommended direction is an explicit archive rebuild boundary for artifacts
+from the current fixups. The working specification will define the next format
+version, rejection diagnostics and fixtures for approval. It must preserve
+data-only requirements, canonical restored references and strict validation,
+without rebinding annotations or replaying extension/naming callbacks to repair
+an old payload. Existing format-1 rejection remains in force.
+
+The approved reuse contract remains one original factory and factories from two
+independent restores, with exact callback counts. Repeated factory construction
+from one live Metadata product remains the separately recorded limitation.
+
+== Verification to define in the working specification
+
+* Retain the F1 direct-product and annotated counterexamples. Exercise the XML
+  path and use distinct identifier/unique values for DDL, native writes and ORM
+  loads. Cover joined, inherited, secondary-table and denormalized-table targets,
+  named/positional and composite references, custom/repeated ordering, invalid
+  targets, creation-key stability and independent archive restores.
+* Verify supported and unsupported factory-scoped JSON mappers, actual configured
+  mapper identity, validation before schema export/exposure, unchanged nonshared
+  JSON behavior, native/default factory paths and relevant custom producer paths.
+* Verify default/explicit array preference resolution, immutable projection and
+  copy preservation, native options parity, and the PostgreSQL array consumer.
+* Verify namespace readiness, effective-default provenance, source/contributor
+  ordering, direct/tooling creation, naming callback counts, getter/serialization
+  observation, generator qualifiers and restoration without naming replay.
+* Retain the approved binder, generator, generic/JSON, qualifier, hidden-field
+  and metadata-restoration contracts. Do not weaken assertions or replace a
+  regression pass with a skip or expected-failure marker.
+* Run focused H2 and actual PostgreSQL checks with both action queues where the
+  fixtures support them. Rerun affected real-profile JSON and qualifier/naming
+  gates from the accepted work. Reuse unrelated successful checks only with
+  recorded unchanged assumptions.
+* Complete appropriate normal main/test compilation across affected modules,
+  root formatting and a final frozen full-core H2 run. Reconcile invocation
+  multisets against the saved 33,477-invocation green checkpoint and investigate
+  every changed discovery/failure/skip outcome.
+
+These are proposed verification obligations. Exact commands, test scope,
+compatibility decisions and acceptance criteria belong in the working
+specification and its explicit approval.
+
+== Questions to settle in the working specification
+
+. Which existing target-resolution handoffs own the actual table/key projection
+  for every F1 producer, including references with identical names in different
+  hierarchy tables? Which existing diagnostics resolve genuine source ambiguity?
+. Which role-indexed product carries shared-JSON requirements, and can existing
+  restoration recipes reconstruct them deterministically without new payload
+  fields? The archive rebuild recommendation still accounts for defective old
+  FK decisions even if the representation needs no additional fields.
+. At which existing preparation step is the actual mapper available for every
+  default/native/restored path? What is the compatible responsibility boundary
+  for complete factory replacements and delegating producers?
+. Which array-preference constructor/copy consumers require migration, and which
+  resolved settings snapshot is authoritative on restoration/native paths?
+. What is the earliest complete-default seam for namespace finalization across
+  initial sources, direct/tooling creation and isolated additional batches?
+  Which existing default-mutation cases are supported versus unsupported?
+. Which retained qualification/JSON/profile gates are affected by the chosen
+  phase changes, and what archive-version rejection matrix must be approved?
+
+== Delivery and approval
+
+After direction acceptance, develop one working specification with four bounded
+slices and one integrated compatibility/verification plan. Resolve the questions
+above through source investigation and bounded diagnostics before seeking
+specification approval. Record any amendment needed to existing approved
+contracts explicitly; proposal acceptance does not approve implementation or an
+unspecified compatibility change.
+
+Implement the correctness repair first, then the independently reviewable
+settings and namespace boundaries and JSON handoff/preparation work in dependency
+order. Keep commits separated by finding and preserve original source keys and
+verification provenance. Perform final integrated verification after the focused
+checks pass. Steve's implementation acceptance is required before SDD completion
+and cleanup. Pushing or replacing wip/9.0 requires separate authorization.
+
+The current stage ends with this proposal. No implementation or verification
+execution is authorized by proposal acceptance alone.

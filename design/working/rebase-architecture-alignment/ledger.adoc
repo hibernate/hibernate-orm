@@ -1,0 +1,66 @@
+= Rebase Architecture Alignment Working Ledger
+:toc: left
+
+== Metadata
+
+Date:: 2026-12-15
+Issue:: HHH-20497
+Status:: Proposal prepared; awaiting direction acceptance
+Direction acceptance:: Not yet granted
+Specification approval:: Not requested
+Implementation approval:: Not granted for this work
+Branch:: codex/rebase-90-independent
+Baseline:: e2cd96f1b88
+
+== Scope and authorization
+
+Steve requested remediation of all four review findings before pushing, starting
+with a design proposal aligned with the original 9.0 direction. All four are now
+required scope, including F4, which the review initially classified as optional
+lower-priority lifecycle debt.
+
+The authorized current stage is proposal development. No working specification,
+implementation, build or test run has been performed for this stage. Prior
+functional reports and the review's bounded diagnostics remain historical
+evidence with their recorded limits. Direction acceptance and specification
+approval have not been inferred from the request to address the findings.
+
+== Sources inspected and reused
+
+* ../rebase-90-integration/architecture-review.adoc and its recorded original
+  Jira/design authority, complete issue/comment retrieval and diagnostic paths.
+* Original bootstrap guide at 9587bbe69c29 and design/9.0/follow-up-design.adoc.
+* Approved correspondence, shared generic/JSON, binder and qualifier/generator
+  decisions recorded in their existing working or maintained documents.
+* Current ResolvedForeignKey/materializer and role-indexed RuntimeMappingHandoff
+  and RuntimeMappingHandoffSnapshot boundaries.
+* SessionFactoryPipeline, construction coordinator/plan preparation, and the
+  complete SessionFactoryProducer replacement contract.
+* ResolvedSessionFactorySettings and its compatibility options projection.
+* XML/default application in DomainModelCategorizer and orchestration seams in
+  MappingResolutionPipeline, plus direct Database creation/restoration behavior.
+
+== Proposed decisions
+
+* F1: producers complete table-local targets; materializers validate and retain.
+* F2: resolution emits data-only JSON requirements; default factory preparation
+  validates the actual chosen mapper, retaining the complete replacement boundary.
+* F3: resolve and retain a typed array preference; options getters project it.
+* F4: explicitly finalize namespaces after effective defaults are ready; getters
+  and serialization consume completed state.
+* Preserve approved behavior and scope the changes to the four findings.
+* Recommend a deliberate archive rebuild boundary, accounting for incorrect
+  decisions already stored in current format-2 caches. Exact version/API and
+  compatibility effects require the working specification and its approval.
+
+== Remaining work
+
+. Obtain Steve's explicit direction acceptance of proposal.adoc.
+. Investigate and settle its producer, factory-replacement, settings, defaults
+  and archive questions in the working specification.
+. Define exact behavior/APIs, compatibility, verification and acceptance criteria;
+  obtain explicit specification approval before implementation.
+. Implement and verify all four findings, then obtain implementation acceptance.
+. Retain working documents until the SDD completion conditions are satisfied.
+
+No source code was changed and no push or user-branch replacement was performed.

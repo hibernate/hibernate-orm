@@ -445,7 +445,7 @@ class CommunityLockingDecisionBaselineTest {
 				.extracting( registration -> registration.navigablePath() )
 				.containsExactly( WORK_ITEM );
 		assertThat( operation.getSqlString() ).isEqualTo(
-				"select top 5 * from (select 1 from work_item w union all select 1 from archived_item a) grp_(c0)"
+				"select top 5 grp_0_.* from (select 1 c0 from work_item w union all select 1 c0 from archived_item a) grp_0_"
 		);
 	}
 

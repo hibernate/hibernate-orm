@@ -11,7 +11,6 @@ import org.hibernate.dialect.lock.internal.LockingSqlRewriterSupport;
 import org.hibernate.dialect.lock.spi.LockingClauseRequest;
 import org.hibernate.dialect.lock.spi.PessimisticLockKind;
 import org.hibernate.query.IllegalQueryOperationException;
-import org.hibernate.query.common.FetchClauseType;
 import org.hibernate.dialect.sql.ast.spi.DmlTargetColumnQualifierSupport;
 import org.hibernate.dialect.SybaseASEDialect;
 import org.hibernate.dialect.sql.ast.spi.DerivedTableRenderingSupport;
@@ -231,7 +230,7 @@ public class SybaseASESqlAstTranslator<T extends JdbcOperation> extends Abstract
 			// its own. Without this only the first arm would be locked.
 			queryGroup.visitQuerySpecs( lockingSetQueryArms::add );
 			try {
-				renderQueryGroupWithPagination( queryGroup );
+				super.renderQueryGroup( queryGroup );
 				if ( skipLocked ) {
 					appendSql( getDialect().getLockingSupport().getLockingClauseRenderer().render(
 							new LockingClauseRequest( kind, Timeouts.SKIP_LOCKED, List.of() ) ) );
@@ -243,7 +242,7 @@ public class SybaseASESqlAstTranslator<T extends JdbcOperation> extends Abstract
 			}
 		}
 		else {
-			renderQueryGroupWithPagination( queryGroup );
+			super.renderQueryGroup( queryGroup );
 		}
 	}
 
@@ -257,60 +256,6 @@ public class SybaseASESqlAstTranslator<T extends JdbcOperation> extends Abstract
 		if ( !currentFullJoinEmulationHelper().renderSelectClauseIfNeeded( selectClause ) ) {
 			super.renderSelectClause( selectClause );
 		}
-	}
-
-	private void renderQueryGroupWithPagination(QueryGroup queryGroup) {
-		if ( queryGroup.hasSortSpecifications() || queryGroup.hasOffsetOrFetchClause()
-				|| queryGroup.isRoot() && hasLimit() ) {
-			appendSql( "select " );
-			if ( queryGroup.isRoot() && hasLimit() ) {
-				renderTopClause( getOffsetParameter(), getLimitParameter(), FetchClauseType.ROWS_ONLY, true, false );
-			}
-			else {
-				renderTopClause(
-						queryGroup.getOffsetClauseExpression(),
-						queryGroup.getFetchClauseExpression(),
-						queryGroup.getFetchClauseType(),
-						true,
-						false
-				);
-			}
-			appendSql( "* from (" );
-			renderQueryGroupWithoutOrderByAndOffsetFetch( queryGroup );
-			appendSql( ") grp_(c0" );
-			// Sybase doesn't have implicit names for non-column select expressions, so we need to assign names
-			final int itemCount = assignNamesToSelectItems( queryGroup );
-			for ( int i = 1; i < itemCount; i++ ) {
-				appendSql( ",c" );
-				appendSql( i );
-			}
-			appendSql( ')' );
-			renderOrderBy( queryGroup.getSortSpecifications() );
-		}
-		else {
-			super.renderQueryGroup( queryGroup );
-		}
-	}
-
-	private int assignNamesToSelectItems(QueryGroup queryGroup) {
-		int itemCount =
-				currentFullJoinEmulationHelper()
-						.countRenderedSelectItemsIncludingEmulationSelections(
-								queryGroup.getFirstQuerySpec() );
-		final var sortSpecifications = queryGroup.getSortSpecifications();
-		if ( sortSpecifications != null ) {
-			for ( var sortSpecification : sortSpecifications ) {
-				final int[] sortSelectionIndexes = sortSpecification.getSortSelectionIndexes();
-				if ( sortSelectionIndexes != null ) {
-					for ( int sortSelectionIndex : sortSelectionIndexes ) {
-						if ( sortSelectionIndex >= 0 && sortSelectionIndex + 1 > itemCount ) {
-							itemCount = sortSelectionIndex + 1;
-						}
-					}
-				}
-			}
-		}
-		return itemCount;
 	}
 
 	@Override

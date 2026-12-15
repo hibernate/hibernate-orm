@@ -1,10 +1,12 @@
 package org.hibernate.boot.mapping.internal.materialize;
 
 import org.hibernate.AnnotationException;
+import org.hibernate.annotations.OnDelete;
 import org.hibernate.boot.mapping.internal.sources.ToOneSource;
 import org.hibernate.engine.FetchStyle;
 import org.hibernate.mapping.PersistentClass;
 import org.hibernate.mapping.ToOne;
+import org.hibernate.models.spi.MemberDetails;
 
 import jakarta.persistence.FetchType;
 
@@ -18,6 +20,13 @@ import jakarta.persistence.FetchType;
 /// @author Steve Ebersole
 public final class ToOneMaterializationHelper {
 	private ToOneMaterializationHelper() {
+	}
+
+	public static void applyOnDelete(MemberDetails member, ToOne value) {
+		final var onDelete = member.getDirectAnnotationUsage( OnDelete.class );
+		if ( onDelete != null ) {
+			value.setOnDeleteAction( onDelete.action() );
+		}
 	}
 
 	public static void applyFetchMode(ToOneSource source, ToOne value) {

@@ -200,10 +200,12 @@ class SessionFactoryProducerTests {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
 	@ServiceRegistry(settings = {
 			@Setting(name = JdbcSettings.URL, value = "jdbc:h2:mem:session-factory-producer;DB_CLOSE_DELAY=-1"),
 			@Setting(name = JdbcSettings.USER, value = "sa"),
 			@Setting(name = JdbcSettings.PASS, value = ""),
+			@Setting(name = DriverManagerConnectionProvider.INIT_SQL, value = ""),
 			@Setting(name = PersistenceSettings.SESSION_FACTORY_PRODUCER, value = "other")
 	})
 	@BootstrapServiceRegistry(javaServices = {
@@ -225,10 +227,12 @@ class SessionFactoryProducerTests {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
 	@ServiceRegistry(settings = {
 			@Setting(name = JdbcSettings.URL, value = "jdbc:h2:mem:session-factory-producer;DB_CLOSE_DELAY=-1"),
 			@Setting(name = JdbcSettings.USER, value = "sa"),
 			@Setting(name = JdbcSettings.PASS, value = ""),
+			@Setting(name = DriverManagerConnectionProvider.INIT_SQL, value = ""),
 			@Setting(name = PersistenceSettings.SESSION_FACTORY_PRODUCER, value = "missing")
 	})
 	@BootstrapServiceRegistry(
@@ -343,10 +347,12 @@ class SessionFactoryProducerTests {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
 	@ServiceRegistry(settings = {
 			@Setting(name = JdbcSettings.URL, value = "jdbc:h2:mem:prepared-sql-context;DB_CLOSE_DELAY=-1"),
 			@Setting(name = JdbcSettings.USER, value = "sa"),
 			@Setting(name = JdbcSettings.PASS, value = ""),
+			@Setting(name = DriverManagerConnectionProvider.INIT_SQL, value = ""),
 			@Setting(name = MappingSettings.DEFAULT_CATALOG, value = "legacy_catalog"),
 			@Setting(name = MappingSettings.DEFAULT_SCHEMA, value = "legacy_schema")
 	})

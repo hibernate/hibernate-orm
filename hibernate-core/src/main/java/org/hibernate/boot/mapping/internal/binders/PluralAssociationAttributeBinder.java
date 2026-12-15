@@ -16,7 +16,6 @@ import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OptimisticLock;
 import org.hibernate.boot.model.naming.Identifier;
 import org.hibernate.relational.naming.spi.LogicalName;
-import org.hibernate.boot.mapping.internal.materialize.ResolvedForeignKey;
 import org.hibernate.boot.mapping.internal.sources.AnySource;
 import org.hibernate.boot.mapping.internal.sources.CollectionSource;
 import org.hibernate.boot.mapping.internal.sources.ColumnSource;
@@ -711,6 +710,7 @@ class PluralAssociationAttributeBinder {
 			boolean uniqueByDefault) {
 		final ManyToOne element = new ManyToOne( bindingState.getMetadataBuildingContext(), table );
 		final List<JoinColumn> inverseJoinColumns = source.associationInverseJoinColumns();
+		final Runnable completion = () -> {
 		final boolean referenceToPrimaryKey = referencesPrimaryKey( inverseJoinColumns, target );
 		element.setReferencedEntityName( target.entityName() );
 		element.setReferenceToPrimaryKey( referenceToPrimaryKey );
@@ -729,7 +729,7 @@ class PluralAssociationAttributeBinder {
 		);
 		applyOnDelete( element );
 
-		final Runnable completion = () -> {
+
 			bindJoinColumns(
 					inverseJoinColumns,
 					element,
@@ -762,7 +762,7 @@ class PluralAssociationAttributeBinder {
 								ForeignKeySource.fromFirstSpecifiedJoinColumn( inverseJoinColumns )
 						),
 						referenceToPrimaryKey && element.isConstrained()
-								? ResolvedForeignKey.from(
+								? ForeignKeyResolution.identifier(
 										element,
 										element.getReferencedEntityName(),
 										SelectableOrderResolver.resolveByTargetOrder(
@@ -773,9 +773,7 @@ class PluralAssociationAttributeBinder {
 										)
 								)
 								: null,
-						referenceToPrimaryKey
-								? List.of()
-								: ToOneAttributeBinder.referencedColumnNames( inverseJoinColumns )
+						ToOneAttributeBinder.referencedColumnNames( inverseJoinColumns )
 				) );
 			}
 		};
@@ -805,12 +803,7 @@ class PluralAssociationAttributeBinder {
 	}
 
 	private List<Property> referenceableProperties(PersistentClass targetBinding) {
-		final ArrayList<Property> properties = new ArrayList<>();
-		if ( targetBinding.getIdentifierProperty() != null ) {
-			properties.add( targetBinding.getIdentifierProperty() );
-		}
-		properties.addAll( targetBinding.getReferenceableProperties() );
-		return properties;
+		return ForeignKeyTargetResolver.referenceableProperties( targetBinding );
 	}
 
 	private boolean columnNamesMatch(
@@ -965,6 +958,16 @@ class PluralAssociationAttributeBinder {
 
 
 	private boolean referencesPrimaryKey(List<JoinColumn> joinColumns, TargetEntityBinding target) {
+		final var named = ForeignKeyTargetResolver.findNamedTarget(
+				target.typeBinder().getTypeBinding(),
+				joinColumns.stream().map( join -> bindingState.getDatabase().toLogicalName( join.referencedColumnName() ) ).toList(),
+				bindingState.getRelationalModelCorrespondences().columnNames(),
+				ownerType.getClassDetails().getClassName() + "." + attributeMetadata.getName()
+		);
+		if ( named != null ) {
+			return ForeignKeyTargetResolver.isIdentifierTarget( target.typeBinder().getTypeBinding(), named );
+		}
+
 		return ToOneAttributeBinder.referencesPrimaryKey( joinColumns, target.identifierColumns(), bindingState.getDatabase(), bindingState.getRelationalModelCorrespondences().columnNames() )
 			|| referencesPrimaryKeyJoinColumns( joinColumns, targetPrimaryKeyJoinColumns( target ) );
 	}

@@ -1,6 +1,5 @@
 package org.hibernate.boot.mapping.internal.binders;
 
-import org.hibernate.boot.mapping.internal.materialize.ResolvedForeignKey;
 import org.hibernate.boot.mapping.internal.sources.ForeignKeySource;
 import org.hibernate.mapping.KeyValue;
 import org.hibernate.mapping.PersistentClass;
@@ -20,7 +19,7 @@ public record TableForeignKeyBinding(
 		KeyValue key,
 		String referencedEntityName,
 		ForeignKeySource foreignKeySource,
-		ResolvedForeignKey resolvedForeignKey) {
+		ForeignKeyResolution foreignKeyResolution) {
 	public TableForeignKeyBinding(
 			PersistentClass ownerBinding,
 			KeyValue key,

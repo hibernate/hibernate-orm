@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<entity-mappings xmlns="https://jakarta.ee/xml/ns/persistence/orm" version="3.2">
+    <entity class="org.hibernate.orm.test.foreignkeys.sorting.JoinedForeignKeyTargetTest$Root" name="TargetRoot" access="FIELD" metadata-complete="true">
+        <table name="fk_target_root"/>
+        <inheritance strategy="JOINED"/>
+        <attributes>
+            <id name="id"><column name="shared_name"/></id>
+        </attributes>
+    </entity>
+    <entity class="org.hibernate.orm.test.foreignkeys.sorting.JoinedForeignKeyTargetTest$Child" name="TargetChild" access="FIELD" metadata-complete="true">
+        <table name="fk_target_child"/>
+        <primary-key-join-column name="child_id"/>
+        <attributes>
+            <basic name="alternate"><column name="shared_name" unique="true" nullable="false"/></basic>
+        </attributes>
+    </entity>
+    <entity class="org.hibernate.orm.test.foreignkeys.sorting.JoinedForeignKeyTargetTest$Owner" name="TargetOwner" access="FIELD" metadata-complete="true">
+        <table name="fk_target_owner"/>
+        <attributes>
+            <id name="id"/>
+            <many-to-one name="reference" target-entity="org.hibernate.orm.test.foreignkeys.sorting.JoinedForeignKeyTargetTest$Child">
+                <join-column name="local_ref" referenced-column-name="shared_name"/>
+            </many-to-one>
+            <many-to-one name="identifierReference" target-entity="org.hibernate.orm.test.foreignkeys.sorting.JoinedForeignKeyTargetTest$Child">
+                <join-column name="id_ref"/>
+            </many-to-one>
+        </attributes>
+    </entity>
+</entity-mappings>

@@ -1,7 +1,11 @@
 package org.hibernate.boot.mapping.internal.binders;
 
-import org.hibernate.boot.mapping.internal.materialize.ForeignKeyMappingMaterializer;
 import org.hibernate.boot.mapping.internal.materialize.ResolvedForeignKey;
+
+import org.hibernate.MappingException;
+
+import java.util.List;
+
 import org.hibernate.boot.mapping.internal.sources.ForeignKeySource;
 import org.hibernate.internal.util.StringHelper;
 import org.hibernate.mapping.ForeignKey;
@@ -51,8 +55,9 @@ class ForeignKeyBinder {
 			return;
 		}
 		final ForeignKey resolvedForeignKey = createResolvedForeignKey(
-				applyLateOnDeleteAction( foreignKeyBinding.resolvedForeignKey(), value ),
-				value.getReferencedEntityName()
+				foreignKeyBinding.foreignKeyResolution(),
+				value.getReferencedEntityName(),
+				foreignKeyBinding.referencedColumnNames()
 		);
 		if ( resolvedForeignKey != null ) {
 			applyForeignKeySource( resolvedForeignKey, foreignKeyBinding.foreignKeySource() );
@@ -65,7 +70,7 @@ class ForeignKeyBinder {
 					.getEntityBinding( value.getReferencedEntityName() );
 			foreignKey = referencedEntity == null
 					? null
-					: ForeignKeyMappingMaterializer.materializeForeignKey(
+					: ForeignKeyTargetResolver.materializeForeignKey(
 							value,
 							referencedEntity,
 							foreignKeyBinding.ownerBinding().getEntityName() + "." + value.getColumnContainer().requireTable().getName()
@@ -113,15 +118,15 @@ class ForeignKeyBinder {
 		}
 		final String sourceRole = foreignKeyBinding.ownerBinding().getEntityName() + "." + manyToOne.getColumnContainer().requireTable().getName();
 		if ( foreignKeyBinding.referencedColumnNames().isEmpty() ) {
-			return ForeignKeyMappingMaterializer.materializeForeignKey( manyToOne, referencedEntity, sourceRole );
+			return ForeignKeyTargetResolver.materializeForeignKey( manyToOne, referencedEntity, sourceRole );
 		}
 		final org.hibernate.mapping.Property referencedProperty =
 				referencedEntity.getReferencedProperty( manyToOne.getReferencedPropertyName() );
 		if ( referencedProperty == null ) {
-			return ForeignKeyMappingMaterializer.materializeForeignKey( manyToOne, referencedEntity, sourceRole );
+			return ForeignKeyTargetResolver.materializeForeignKey( manyToOne, referencedEntity, sourceRole );
 		}
-		return ForeignKeyMappingMaterializer.materializeForeignKey(
-				ResolvedForeignKey.from(
+		return ForeignKeyTargetResolver.materializeForeignKey(
+				ForeignKeyResolution.columns(
 						manyToOne,
 						manyToOne.getReferencedEntityName(),
 						SelectableOrderResolver.resolveByReferencedNames(
@@ -132,7 +137,7 @@ class ForeignKeyBinder {
 								sourceRole,
 							entityBinder.getBindingState().getRelationalModelCorrespondences().columnNames()
 						),
-						referencedProperty.getValue().getColumnContainer().requireTable()
+						ForeignKeyTargetResolver.targetTable( referencedEntity, referencedProperty.getColumns() )
 				),
 				referencedEntity
 		);
@@ -146,8 +151,9 @@ class ForeignKeyBinder {
 			return;
 		}
 		final ForeignKey resolvedForeignKey = createResolvedForeignKey(
-				tableForeignKeyBinding.resolvedForeignKey(),
-				tableForeignKeyBinding.referencedEntityName()
+				tableForeignKeyBinding.foreignKeyResolution(),
+				tableForeignKeyBinding.referencedEntityName(),
+				List.of()
 		);
 		if ( resolvedForeignKey != null ) {
 			applyForeignKeySource( resolvedForeignKey, tableForeignKeyBinding.foreignKeySource() );
@@ -157,7 +163,7 @@ class ForeignKeyBinder {
 				.getEntityBinding( tableForeignKeyBinding.referencedEntityName() );
 		final ForeignKey foreignKey = referencedEntity == null
 				? null
-				: ForeignKeyMappingMaterializer.materializeForeignKey(
+				: ForeignKeyTargetResolver.materializeForeignKey(
 						tableForeignKeyBinding.key(),
 						referencedEntity,
 						tableForeignKeyBinding.ownerBinding().getEntityName()
@@ -166,7 +172,10 @@ class ForeignKeyBinder {
 		applyForeignKeySource( foreignKey, tableForeignKeyBinding.foreignKeySource() );
 	}
 
-	private ForeignKey createResolvedForeignKey(ResolvedForeignKey resolvedForeignKey, String referencedEntityName) {
+	private ForeignKey createResolvedForeignKey(
+			ForeignKeyResolution resolvedForeignKey,
+			String referencedEntityName,
+			List<String> referencedNames) {
 		if ( resolvedForeignKey == null ) {
 			return null;
 		}
@@ -175,25 +184,32 @@ class ForeignKeyBinder {
 		if ( referencedEntity == null ) {
 			return null;
 		}
-		return ForeignKeyMappingMaterializer.materializeForeignKey( resolvedForeignKey, referencedEntity );
-	}
-
-	private ResolvedForeignKey applyLateOnDeleteAction(ResolvedForeignKey resolvedForeignKey, ToOne value) {
-		if ( resolvedForeignKey == null
-				|| resolvedForeignKey.onDeleteAction() != null
-				|| value.getOnDeleteAction() == null ) {
-			return resolvedForeignKey;
+		if ( referencedEntity.getRootClass().isAuxiliaryColumnInPrimaryKey() || resolvedForeignKey.selectableOrder().isEmpty() ) {
+			return null;
 		}
-		return new ResolvedForeignKey(
-				resolvedForeignKey.table(),
-				resolvedForeignKey.foreignKeyName(),
-				resolvedForeignKey.referencedEntityName(),
-				resolvedForeignKey.foreignKeyDefinition(),
-				resolvedForeignKey.foreignKeyOptions(),
-				value.getOnDeleteAction(),
-				resolvedForeignKey.selectableOrder(),
-				resolvedForeignKey.referencedTable()
-		);
+		final ResolvedForeignKey completed;
+		if ( resolvedForeignKey.referencedTable() == null && !referencedNames.isEmpty()
+				&& referencedNames.stream().allMatch( name -> name != null && !name.isEmpty() ) ) {
+			final var role = resolvedForeignKey.selectableOrder().correspondences().get( 0 ).sourceRole();
+			final var state = entityBinder.getBindingState();
+			final var selected = ForeignKeyTargetResolver.findNamedTarget(
+					referencedEntity,
+					referencedNames.stream().map( state.getDatabase()::toLogicalName ).toList(),
+					state.getRelationalModelCorrespondences().columnNames(),
+					role
+			);
+			if ( selected == null || !ForeignKeyTargetResolver.isIdentifierTarget( referencedEntity, selected ) ) {
+				throw new MappingException( "Could not resolve identifier target " + referencedNames + " - " + role );
+			}
+			completed = resolvedForeignKey.resolve( referencedEntity, selected.table() );
+		}
+		else {
+			completed = resolvedForeignKey.resolve( referencedEntity );
+		}
+		if ( resolvedForeignKey.value() instanceof ToOne toOne ) {
+			toOne.setForeignKeyColumnMappings( completed.selectableOrder().foreignKeyColumnMappings() );
+		}
+		return ForeignKeyTargetResolver.materializeForeignKey( completed, referencedEntity );
 	}
 
 	private void applyForeignKeySource(ForeignKey foreignKey, ForeignKeySource foreignKeySource) {

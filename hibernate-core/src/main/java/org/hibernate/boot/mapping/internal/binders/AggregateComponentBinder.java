@@ -99,7 +99,11 @@ final class AggregateComponentBinder {
 		else if ( plan.aggregateColumnSqlTypeCode() != null ) {
 			aggregateColumn.setSqlTypeCode( plan.aggregateColumnSqlTypeCode() );
 		}
-		aggregateValue.addColumn( aggregateColumn );
+		aggregateValue.addColumn(
+				aggregateColumn,
+				columnSource == null || columnSource.insertable( true ),
+				columnSource == null || columnSource.updatable( true )
+		);
 		BasicValueResolutionBuilder.applyResolution(
 				resolutionInput,
 				state.getMetadataBuildingContext().getServiceComponents(),

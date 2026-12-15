@@ -10920,6 +10920,20 @@
       "sourceUnchanged": true,
       "classification": "Source-proven original branch omission at 9587bbe69c29; preserve explicit full property path rather than replacing it with terminal Property.name. Existing runtime lazy/eager/cache regression plus metadata assertion and neighboring uniqueness/collection cases pass.",
       "firstAttempt": "Sandbox blocked Gradle cache lock before build; null runtime totals."
+    },
+    {
+      "area": "Aggregate column insert/update flags",
+      "issue": "HHH-20913",
+      "evidence": "/tmp/rebase90-aggregate-write-flags-h2-1-summary.json",
+      "totals": {
+        "tests": 73,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "sourceUnchanged": true,
+      "classification": "Original 9587bbe69c29 already uses unconditional aggregateValue.addColumn. Preserve existing effective ColumnSource flags in aggregate BasicValue; existing runtime honors them. No runtime strategy/API change.",
+      "requiredFollowup": "Actual PostgreSQL aggregate runtime checks pending."
     }
   ],
   "duplicatePolicyDependency": {

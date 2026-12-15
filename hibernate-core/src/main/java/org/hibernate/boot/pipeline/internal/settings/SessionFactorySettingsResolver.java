@@ -187,6 +187,7 @@ public class SessionFactorySettingsResolver {
 					),
 					mappingPreferences.getPreferredSqlTypeCodeForBoolean(),
 					mappingPreferences.getPreferredSqlTypeCodeForDuration(),
+					mappingPreferences.getPreferredSqlTypeCodeForArray(),
 					resolveDefaultTimeZoneStorageStrategy( configurationValues, context ),
 					asBoolean( configurationValues.get( QuerySettings.QUERY_PASS_PROCEDURE_PARAMETER_NAMES ), false ),
 					mappingPreferences.isPreferJavaTimeJdbcTypesEnabled(),

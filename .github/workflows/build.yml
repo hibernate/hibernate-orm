@@ -263,10 +263,12 @@ jobs:
       }}${{ matrix.java-test-version && format(' {0}', matrix.java-test-version)
       || '' }}
     needs: build
+    # Sybase ASE starts on hosted Ubuntu 24.04 but fails its readiness check on 26.04.
     runs-on: >-
       ${{
         github.repository == 'hibernate/hibernate-orm' && github.event.repository.custom_properties[matrix.runner-property]
         || !contains(github.event.repository.custom_properties[matrix.runner-property] || '', 'runs-on') && github.event.repository.custom_properties[matrix.runner-property]
+        || matrix.rdbms == 'sybase' && 'ubuntu-24.04'
         || 'ubuntu-latest'
       }}
     timeout-minutes: ${{ matrix.timeout != '' && matrix.timeout || 60 }}

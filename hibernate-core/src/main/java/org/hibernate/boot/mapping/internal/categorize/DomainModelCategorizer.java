@@ -75,7 +75,6 @@ public class DomainModelCategorizer {
 		if ( metadataBuildingContext.getBuildingPlan() instanceof JpaOrmXmlPersistenceUnitDefaultAware defaultsAware ) {
 			defaultsAware.apply( persistenceUnitMetadata );
 		}
-		metadataBuildingContext.getMetadataCollector().getDatabase().getPhysicalImplicitNamespaceName();
 
 
 

@@ -258,6 +258,12 @@ public class MappingResolutionPipeline {
 				resolvedMappingSources,
 				metadataBuildingContext
 		);
+		final var database = metadataBuildingContext.getMetadataCollector().getDatabase();
+		final var defaults = metadataBuildingContext.getBuildingPlan().getMappingDefaults();
+		database.initializeImplicitNamespace(
+				database.toLogicalName( defaults.getImplicitCatalogName(), false ),
+				database.toLogicalName( defaults.getImplicitSchemaName(), false )
+		);
 		final BindingStateImpl bindingState = bind(
 				categorizedDomainModel,
 				mappingSettings,

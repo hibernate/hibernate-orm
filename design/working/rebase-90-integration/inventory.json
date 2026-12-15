@@ -10436,7 +10436,7 @@
   "reviewedHead": "abd75588e8cf7019a6a942759f502b7a4b078b6c",
   "verificationLimit": "Full suite remains failing: 266 established baseline failures plus two full-suite-only JTA failures not attributed to the storage implementation. No other database full suites run. Implementation acceptance and larger-rebase completion remain pending.",
   "portReviewRevision": "e53962fa4d4a88f84d80deb103624540527236a7",
-  "verificationStatus": "Final shared scalar/native-JSON runtime source: root formatChecks/all configured Java main/test compilation passed; broader H2 2731 cases, two established naming failures, ten skips; real PostgreSQL/MySQL/MariaDB/SQL Server each 104 cases passed; Oracle 104 cases, three existing comparison-feature skips. Full core H2 33315 XML entries (33276 actual invocations), 268 failures, 1845 XML skips (1812 actual), no errors. 266 failures match baseline; two full-suite-only JTA failures pass isolated and remain unattributed. Discovery/count reconciliation complete. Larger-rebase and JTA attribution obligations remain in ledgers. Follow-up dynamic-ID repair and ancestor traversal: 47 targeted cases passed; broader 545 cases, two bulk primitive-column nullability failures, 13 skips; all 106 AST/loading cases pass. Full-core rerun after these repairs is not yet run; the prior 268-failure snapshot remains a reference, not a current failure total.",
+  "verificationStatus": "Final shared scalar/native-JSON runtime source: root formatChecks/all configured Java main/test compilation passed; broader H2 2731 cases, two established naming failures, ten skips; real PostgreSQL/MySQL/MariaDB/SQL Server each 104 cases passed; Oracle 104 cases, three existing comparison-feature skips. Full core H2 33315 XML entries (33276 actual invocations), 268 failures, 1845 XML skips (1812 actual), no errors. 266 failures match baseline; two full-suite-only JTA failures pass isolated and remain unattributed. Discovery/count reconciliation complete. Larger-rebase and JTA attribution obligations remain in ledgers. Follow-up dynamic-ID repair and ancestor traversal: 47 targeted cases passed; broader 545 cases, two bulk primitive-column nullability failures, 13 skips; all 106 AST/loading cases pass. Full-core rerun after these repairs is not yet run; the prior 268-failure snapshot remains a reference, not a current failure total. Primitive nullability correction: 588-case H2 affected scope passed with 13 unchanged skips; 25 actual PostgreSQL cases passed without skips. Both full HQL classes now pass. Current full-suite remaining count is not remeasured; catalog/schema family is next.",
   "restorationCorrections": [
     {
       "path": "hibernate-core/src/test/java/org/hibernate/orm/test/cfg/CfgFilePropertyTest.java",
@@ -10476,14 +10476,27 @@
       "area": "ordinary inherited property override through an intermediate entity",
       "sourceKey": "HHH-20497",
       "introducedByOriginalCommit": "36723a1bd94",
-      "disposition": "original-tip fetch-index assertion confirmed; whole-ancestor binding check verified by 47 targeted cases and 545 broader cases, with only two newly exposed bulk SQL-nullability failures",
+      "disposition": "whole-ancestor binding check committed; HQL/bootstrap and semantic regressions pass after the separately verified primitive-nullability repair",
       "evidence": [
         "/tmp/rebase90-fetch-index-original-3-summary.json",
         "/tmp/rebase90-virtual-id-after-3-summary.json",
         "/tmp/rebase90-virtual-id-after-5-summary.json",
-        "/tmp/rebase90-inherited-override-broad-1-summary.json"
+        "/tmp/rebase90-inherited-override-broad-1-summary.json",
+        "/tmp/rebase90-primitive-nullability-broad-2-summary.json"
       ],
-      "compatibility": "Restore whole-supertype lookup already used by main; preserve separate shared-generic specialization. Withdrawn index-only workaround is not retained."
+      "compatibility": "Restore whole-supertype lookup already used by main; preserve separate shared-generic specialization. Withdrawn index-only workaround is not retained.",
+      "repairCommit": "63e037ab9d6"
+    },
+    {
+      "area": "primitive column nullability versus Java optionality",
+      "sourceKey": "HHH-20497",
+      "observedAtOriginalTip": "9587bbe69c29",
+      "disposition": "source-identical original materializer conflates Java optionality and relational nullability; localized main-compatible repair verified on H2 and PostgreSQL",
+      "sourceComparison": "Main AnnotatedColumn infers NOT NULL for implicit primitive columns and honors explicit column nullable settings; PropertyBinder applies Basic/Nonnull requirements separately. No original-tip runtime nullability claim.",
+      "evidence": [
+        "/tmp/rebase90-primitive-nullability-broad-2-summary.json",
+        "/tmp/rebase90-integration-portable-postgresql-1-summary.json"
+      ]
     }
   ],
   "genericMappingDesign": {

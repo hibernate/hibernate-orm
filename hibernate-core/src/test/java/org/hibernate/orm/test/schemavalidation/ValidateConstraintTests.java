@@ -9,6 +9,7 @@ import jakarta.persistence.UniqueConstraint;
 import org.hibernate.annotations.NaturalId;
 import org.hibernate.boot.Metadata;
 import org.hibernate.boot.MetadataSources;
+import org.hibernate.boot.model.naming.PhysicalNamingStrategySnakeCaseImpl;
 import org.hibernate.boot.registry.StandardServiceRegistry;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.hibernate.dialect.DB2Dialect;
@@ -343,6 +344,46 @@ public class ValidateConstraintTests implements ServiceRegistryProducer {
 		} );
 	}
 
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21461")
+	void testValidationOfUniqueKeyOnUnknownColumn(ServiceRegistryScope registryScope) {
+		final var registry = (ServiceRegistryImplementor) registryScope.getRegistry();
+		final var schema = buildSnakeCaseSchema( registryScope, Badge.class );
+		final var schemaTooling = new HibernateSchemaManagementTool();
+		schemaTooling.injectServices( registry );
+
+		createSchema( schema, schemaTooling, registry );
+		schemaToDrop = schema;
+
+		// the unique constraint names the column [badgenumber], which does not exist
+		try {
+			validateSchema(
+					buildSnakeCaseSchema( registryScope, BadgeWithUnknownColumn.class ),
+					schemaTooling,
+					registry
+			);
+			if ( validationType == ConstraintValidationType.ALL ) {
+				fail( "Expecting an exception" );
+			}
+		}
+		catch (SchemaManagementException expected) {
+			if ( validationType == ConstraintValidationType.NONE ) {
+				fail( "Not expecting an exception" );
+			}
+			assertThat( expected.getMessage() )
+					.contains( "refers to columns [badgenumber]" )
+					.contains( "which are not columns of the table" );
+		}
+	}
+
+	private static Metadata buildSnakeCaseSchema(ServiceRegistryScope registryScope, Class<?> badge) {
+		return new MetadataSources( registryScope.getRegistry() )
+				.addAnnotatedClass( badge )
+				.getMetadataBuilder()
+				.applyPhysicalNamingStrategy( new PhysicalNamingStrategySnakeCaseImpl() )
+				.build();
+	}
+
 	private static Metadata buildSchema(ServiceRegistryScope registryScope, Class<?> person) {
 		return new MetadataSources( registryScope.getRegistry() )
 				.addAnnotatedClasses( Gender.class, person )
@@ -650,6 +691,23 @@ public class ValidateConstraintTests implements ServiceRegistryProducer {
 		private String upperCode;
 		@Column(name = "`code`")
 		private String lowerCode;
+	}
+
+	@Entity(name="Badge")
+	@Table(name="badges")
+	public static class Badge {
+		@Id
+		private Integer id;
+		private String badgeNumber;
+	}
+
+	@Entity(name="BadgeWithUnknownColumn")
+	@Table(name="badges",
+			uniqueConstraints = @UniqueConstraint(name = "badge_number_uk", columnNames = "badgenumber"))
+	public static class BadgeWithUnknownColumn {
+		@Id
+		private Integer id;
+		private String badgeNumber;
 	}
 
 	private static class Options implements ExecutionOptions, ExceptionHandler {

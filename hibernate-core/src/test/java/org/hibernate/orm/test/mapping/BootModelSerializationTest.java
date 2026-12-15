@@ -206,7 +206,7 @@ class BootModelSerializationTest {
 			assertThat( input ).isNotNull();
 			assertThatThrownBy( () -> MetadataSerialization.read( input ) )
 					.isInstanceOf( MetadataSerializationException.class )
-					.hasRootCauseMessage( "Unsupported ORM metadata archive format version: 1" );
+					.hasRootCauseMessage( "Unsupported ORM metadata archive format version: 1; expected 3. Rebuild the archive from mapping sources" );
 		}
 	}
 

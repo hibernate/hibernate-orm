@@ -58,10 +58,19 @@ class MetadataArchiveFormatTests {
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
 	void previousConstraintOrderingFormatIsRejected() throws Exception {
-		assertThat( MetadataArchiveImpl.FORMAT_VERSION ).isEqualTo( 2 );
+		assertThat( MetadataArchiveImpl.FORMAT_VERSION ).isEqualTo( 3 );
 		assertInvalidArchive(
 				archive( MetadataArchiveImpl.MAGIC, 1, MetadataArchiveImpl.ORM_VERSION, modelsArchive(), 0 ),
 				"format version: 1"
+		);
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
+	void previousTargetResolutionFormatIsRejected() throws Exception {
+		assertInvalidArchive(
+				archive( MetadataArchiveImpl.MAGIC, 2, MetadataArchiveImpl.ORM_VERSION, modelsArchive(), 0 ),
+				"format version: 2", "expected 3", "Rebuild"
 		);
 	}
 
@@ -179,10 +188,14 @@ class MetadataArchiveFormatTests {
 		return bytes.toByteArray();
 	}
 
-	private static void assertInvalidArchive(byte[] bytes, String message) {
+	private static void assertInvalidArchive(byte[] bytes, String... messages) {
 		assertThatThrownBy( () -> MetadataArchiveImpl.readFrom( new ByteArrayInputStream( bytes ) ) )
 				.isInstanceOf( MetadataSerializationException.class )
 				.hasCauseInstanceOf( InvalidObjectException.class )
-				.satisfies( exception -> assertThat( exception.getCause() ).hasMessageContaining( message ) );
+				.satisfies( exception -> {
+					for ( var message : messages ) {
+						assertThat( exception.getCause() ).hasMessageContaining( message );
+					}
+				} );
 	}
 }

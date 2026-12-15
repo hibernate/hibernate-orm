@@ -6,7 +6,15 @@ import java.util.Map;
 import java.util.Set;
 
 import org.hibernate.boot.mapping.internal.jpa.JpaStaticMetamodelInjectionSource;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.metamodel.internal.FactoryScopedJsonRequirement;
+import org.hibernate.orm.test.boot.MetadataBuildingTestHelper;
+import org.hibernate.testing.orm.junit.Jira;
+import org.hibernate.testing.util.ServiceRegistryUtil;
+import org.hibernate.type.SqlTypes;
 import org.hibernate.boot.spi.MetadataImplementor;
+import org.hibernate.boot.spi.MetadataBuildingContext;
+import org.hibernate.mapping.BasicValue;
 import org.hibernate.mapping.AppliedMappingPart;
 import org.hibernate.boot.mapping.spi.MappingRole;
 import org.hibernate.metamodel.internal.AttributeUsageHandoff;
@@ -16,6 +24,8 @@ import org.junit.jupiter.api.Test;
 
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
+import jakarta.persistence.Inheritance;
+import jakarta.persistence.InheritanceType;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -98,6 +108,7 @@ class MappingModelGraphIndexTests {
 		final var snapshot = new RuntimeMappingHandoffSnapshot(
 				Map.of( role, new AttributeUsageHandoff( null, null, null ) ),
 				Set.of(),
+				Map.of(),
 				new JpaStaticMetamodelInjectionSource( List.of() )
 		);
 
@@ -113,6 +124,7 @@ class MappingModelGraphIndexTests {
 		final var snapshot = new RuntimeMappingHandoffSnapshot(
 				Map.of(),
 				Set.of( role ),
+				Map.of(),
 				new JpaStaticMetamodelInjectionSource( List.of() )
 		);
 
@@ -120,6 +132,62 @@ class MappingModelGraphIndexTests {
 				.isInstanceOf( IllegalStateException.class )
 				.hasMessageContaining( "embeddable handoff" )
 				.hasMessageContaining( role.getFullPath() );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
+	void unresolvedBasicValueFailsHandoffValidation(DomainModelScope scope) {
+		final var metadata = scope.getDomainModel();
+		final var property = metadata.getEntityBinding( IndexedEntity.class.getName() ).getProperty( "name" );
+		final var original = property.getValue();
+		final var unresolved = new BasicValue( (MetadataBuildingContext) null );
+		unresolved.setMappingRole( property.getMappingRole() );
+		property.setValue( unresolved );
+		try {
+			final var snapshot = new RuntimeMappingHandoffSnapshot(
+						Map.of(), Set.of(), Map.of(), new JpaStaticMetamodelInjectionSource( List.of() )
+			);
+			assertThatThrownBy( () -> snapshot.resolveAgainst( metadata ) )
+					.isInstanceOf( IllegalStateException.class )
+					.hasMessageContaining( "completed basic value resolution" )
+					.hasMessageContaining( property.getMappingRole().getFullPath() );
+		}
+		finally {
+			property.setValue( original );
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
+	void missingAndExtraneousJsonRequirementsAreRejected() {
+		try ( var registry = ServiceRegistryUtil.serviceRegistryBuilder().build() ) {
+			final var metadata = (MetadataImplementor) MetadataBuildingTestHelper.buildMetadata( registry, JsonRoot.class, JsonText.class );
+			final var missing = new RuntimeMappingHandoffSnapshot(
+					Map.of(), Set.of(), Map.of(), new JpaStaticMetamodelInjectionSource( List.of() )
+			);
+			assertThatThrownBy( () -> missing.resolveAgainst( metadata ) )
+					.isInstanceOf( IllegalStateException.class ).hasMessageContaining( "JSON requirements" ).hasMessageContaining( "payload" );
+			final var role = MappingRole.entity( "missing" ).appendAttribute( "payload" );
+			final var extra = new RuntimeMappingHandoffSnapshot(
+					Map.of(), Set.of(), Map.of( role, new FactoryScopedJsonRequirement( "missing declaration" ) ),
+					new JpaStaticMetamodelInjectionSource( List.of() )
+			);
+			assertThatThrownBy( () -> extra.resolveAgainst( metadata ) )
+					.isInstanceOf( IllegalStateException.class ).hasMessageContaining( role.getFullPath() );
+		}
+	}
+
+	@Entity(name = "HandoffJsonRoot")
+	@Inheritance(strategy = InheritanceType.SINGLE_TABLE)
+	static class JsonRoot<T> {
+		@Id
+		Long id;
+		@JdbcTypeCode(SqlTypes.JSON)
+		T payload;
+	}
+
+	@Entity(name = "HandoffJsonText")
+	static class JsonText extends JsonRoot<String> {
 	}
 
 	@Entity(name = "IndexedEntity")

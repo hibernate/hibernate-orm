@@ -12,6 +12,13 @@ import jakarta.persistence.InheritanceType;
 import jakarta.persistence.Table;
 
 import org.hibernate.MappingException;
+import org.hibernate.boot.internal.SessionFactoryOptionsBuilder;
+import org.hibernate.boot.internal.SessionFactoryOptionsCollector;
+import org.hibernate.boot.pipeline.internal.ResolvedMappingImplementor;
+import org.hibernate.boot.pipeline.internal.SessionFactoryConstructionPlanBuilder;
+import org.hibernate.boot.pipeline.internal.SessionFactoryPipeline;
+import org.hibernate.boot.pipeline.internal.SessionFactoryRuntimeComponentsBuilder;
+import org.hibernate.engine.jdbc.spi.JdbcServices;
 import org.hibernate.type.Type;
 import org.hibernate.engine.spi.SessionImplementor;
 import org.hibernate.type.internal.SharedGenericBasicType;
@@ -60,6 +67,66 @@ class SharedGenericJsonConfigurationTest {
 					.hasMessageContaining( "hierarchy" ).hasMessageContaining( "payload" );
 			assertThat( mapper.writes.get() ).isZero();
 			assertThat( mapper.reads.get() ).isZero();
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
+	void requirementsAreDataWithoutArchiveCaptureAndUseFinalMapper() {
+		try ( var registry = ServiceRegistryUtil.serviceRegistryBuilder()
+				.applySetting( MappingSettings.METADATA_SERIALIZATION_ENABLED, false ).build() ) {
+			final var metadata = MetadataBuildingTestHelper.buildMetadata(
+					registry, SharedGenericJsonTest.Root.class, SharedGenericJsonTest.StringRow.class
+			);
+			final var handoff = ((ResolvedMappingImplementor) metadata).getResolvedMapping().runtimeMappingHandoff();
+			assertThat( handoff.factoryScopedJsonRequirements() ).isNotEmpty();
+			assertThat( handoff.factoryScopedJsonRequirements().keySet() )
+					.allSatisfy( role -> assertThat( role.getFullPath() ).contains( "payload" ) );
+			assertThatThrownBy( () -> handoff.factoryScopedJsonRequirements().clear() ).isInstanceOf( UnsupportedOperationException.class );
+			final var mapper = new SessionDependentMapper();
+			final var options = new SessionFactoryOptionsCollector();
+			options.applyJsonFormatMapper( mapper );
+			assertThatThrownBy( () -> SessionFactoryPipeline.build( metadata, options ) )
+					.isInstanceOf( MappingException.class ).hasMessageContaining( "factory-scoped" ).hasMessageContaining( "payload" );
+			assertThat( mapper.reads.get() ).isZero();
+			assertThat( mapper.writes.get() ).isZero();
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
+	void suppliedRuntimeComponentsDoNotBypassRequirementValidation() {
+		try ( var registry = ServiceRegistryUtil.serviceRegistryBuilder().build() ) {
+			final var metadata = (ResolvedMappingImplementor) MetadataBuildingTestHelper.buildMetadata(
+					registry, SharedGenericJsonTest.Root.class, SharedGenericJsonTest.StringRow.class
+			);
+			final var resolved = metadata.getResolvedMapping();
+			final var context = metadata.getTypeConfiguration().getMetadataBuildingContext().getBootstrapContext();
+			final var optionBuilder = new SessionFactoryOptionsBuilder(
+					registry,
+					context,
+					metadata.getTypeConfiguration().getMetadataBuildingContext().getBuildingPlan()
+			);
+			final var mapper = new SessionDependentMapper();
+			optionBuilder.applyJsonFormatMapper( mapper );
+			final var options = optionBuilder.buildOptions();
+			final var components = SessionFactoryRuntimeComponentsBuilder.build(
+					metadata,
+					options,
+					context,
+					registry.requireService( JdbcServices.class )
+			);
+			assertThatThrownBy( () -> SessionFactoryConstructionPlanBuilder.build(
+					metadata,
+					null,
+					null,
+					options,
+					context,
+					resolved.runtimeMappingHandoff(),
+					components
+			) ).isInstanceOf( MappingException.class ).hasMessageContaining( "factory-scoped" );
+			assertThat( mapper.reads.get() ).isZero();
+			assertThat( mapper.writes.get() ).isZero();
 		}
 	}
 

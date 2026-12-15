@@ -7,6 +7,20 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.hibernate.HibernateException;
+import org.hibernate.MappingException;
+import org.hibernate.engine.jdbc.connections.internal.DriverManagerConnectionProvider;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.internal.SessionFactoryImpl;
+import org.hibernate.testing.orm.junit.Jira;
+import org.hibernate.type.SqlTypes;
+import org.hibernate.type.format.FormatMapper;
+import org.hibernate.type.descriptor.WrapperOptions;
+import org.hibernate.type.descriptor.java.JavaType;
+import java.util.concurrent.atomic.AtomicInteger;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.Inheritance;
+import jakarta.persistence.InheritanceType;
 import org.hibernate.SessionFactory;
 import org.hibernate.SessionFactoryObserver;
 import org.hibernate.StatementObserver;
@@ -20,6 +34,7 @@ import org.hibernate.boot.query.NamedProcedureCallDefinition;
 import org.hibernate.boot.pipeline.internal.ResolvedMapping;
 import org.hibernate.boot.pipeline.internal.ResolvedMappingImplementor;
 import org.hibernate.boot.pipeline.internal.SessionFactoryConstructionPlan;
+import org.hibernate.boot.pipeline.internal.SessionFactoryConstructionPlanBuilder;
 import org.hibernate.boot.pipeline.internal.SessionFactoryPipeline;
 import org.hibernate.boot.pipeline.internal.source.MappingSources;
 import org.hibernate.boot.pipeline.spi.ResolvedSessionFactorySettings;
@@ -64,13 +79,18 @@ import static org.mockito.Mockito.verify;
  *
  * @author Steve Ebersole
  */
+@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
 @ServiceRegistry(settings = {
 		@Setting(name = JdbcSettings.URL, value = "jdbc:h2:mem:session-factory-producer;DB_CLOSE_DELAY=-1"),
+		@Setting(name = JdbcSettings.DRIVER, value = "org.h2.Driver"),
+		@Setting(name = JdbcSettings.DIALECT, value = "org.hibernate.dialect.H2Dialect"),
 		@Setting(name = JdbcSettings.USER, value = "sa"),
-		@Setting(name = JdbcSettings.PASS, value = "")
+		@Setting(name = JdbcSettings.PASS, value = ""),
+		@Setting(name = DriverManagerConnectionProvider.INIT_SQL, value = "")
 })
 @SuppressWarnings("JUnitMalformedDeclaration")
 class SessionFactoryProducerTests {
+	private static final AtomicReference<ResolvedMapping> DELEGATING_MAPPING = new AtomicReference<>();
 	private static final AtomicReference<SessionFactoryConstructionRequest> PRODUCER_REQUEST = new AtomicReference<>();
 	private static final AtomicReference<String> PRODUCER_NAME = new AtomicReference<>();
 	private static final AtomicBoolean RECORDING_INTEGRATED = new AtomicBoolean();
@@ -80,6 +100,7 @@ class SessionFactoryProducerTests {
 
 	@BeforeEach
 	void resetProducerState() {
+		DELEGATING_MAPPING.set( null );
 		PRODUCER_REQUEST.set( null );
 		PRODUCER_NAME.set( null );
 		RECORDING_INTEGRATED.set( false );
@@ -105,6 +126,36 @@ class SessionFactoryProducerTests {
 		assertThat( request.getMetadata() ).isInstanceOf( MetadataImplementor.class );
 		assertThat( request.getOptions() ).isInstanceOf( SessionFactoryOptions.class );
 		assertThat( request.getServiceRegistry() ).isSameAs( registryScope.getRegistry() );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
+	@BootstrapServiceRegistry(javaServices = @JavaService(role = SessionFactoryProducer.class, impl = CustomSessionFactoryProducer.class))
+	void completeReplacementDoesNotPrepareDefaultJsonCapabilities(ServiceRegistryScope scope) {
+		final var metadata = MetadataBuildingTestHelper.buildMetadata( scope.getRegistry(), ProducerJsonRoot.class, ProducerJsonText.class );
+		assertThat( ((ResolvedMappingImplementor) metadata).getResolvedMapping().runtimeMappingHandoff()
+				.factoryScopedJsonRequirements() ).isNotEmpty();
+		final var mapper = new NoConversionsMapper();
+		final var options = new SessionFactoryOptionsCollector();
+		options.applyJsonFormatMapper( mapper );
+		try ( var factory = SessionFactoryPipeline.build( metadata, options ) ) {
+			assertThat( factory ).isInstanceOf( MarkerSessionFactory.class );
+		}
+		assertThat( mapper.capabilityChecks.get() ).isZero();
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
+	@BootstrapServiceRegistry(javaServices = @JavaService(role = SessionFactoryProducer.class, impl = DelegatingSessionFactoryProducer.class))
+	void delegatingProducerUsesDefaultJsonPreparation(ServiceRegistryScope scope) {
+		final var metadata = MetadataBuildingTestHelper.buildMetadata( scope.getRegistry(), ProducerJsonRoot.class, ProducerJsonText.class );
+		DELEGATING_MAPPING.set( ((ResolvedMappingImplementor) metadata).getResolvedMapping() );
+		final var mapper = new NoConversionsMapper();
+		final var options = new SessionFactoryOptionsCollector();
+		options.applyJsonFormatMapper( mapper );
+		assertThatThrownBy( () -> SessionFactoryPipeline.build( metadata, options ) )
+				.isInstanceOf( MappingException.class ).hasMessageContaining( "factory-scoped" );
+		assertThat( mapper.capabilityChecks.get() ).isEqualTo( 1 );
 	}
 
 	@Test
@@ -152,10 +203,14 @@ class SessionFactoryProducerTests {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
 	@ServiceRegistry(settings = {
 			@Setting(name = JdbcSettings.URL, value = "jdbc:h2:mem:session-factory-producer;DB_CLOSE_DELAY=-1"),
+			@Setting(name = JdbcSettings.DRIVER, value = "org.h2.Driver"),
+			@Setting(name = JdbcSettings.DIALECT, value = "org.hibernate.dialect.H2Dialect"),
 			@Setting(name = JdbcSettings.USER, value = "sa"),
 			@Setting(name = JdbcSettings.PASS, value = ""),
+			@Setting(name = DriverManagerConnectionProvider.INIT_SQL, value = ""),
 			@Setting(name = PersistenceSettings.SESSION_FACTORY_PRODUCER, value = "other")
 	})
 	@BootstrapServiceRegistry(javaServices = {
@@ -177,10 +232,14 @@ class SessionFactoryProducerTests {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
 	@ServiceRegistry(settings = {
 			@Setting(name = JdbcSettings.URL, value = "jdbc:h2:mem:session-factory-producer;DB_CLOSE_DELAY=-1"),
+			@Setting(name = JdbcSettings.DRIVER, value = "org.h2.Driver"),
+			@Setting(name = JdbcSettings.DIALECT, value = "org.hibernate.dialect.H2Dialect"),
 			@Setting(name = JdbcSettings.USER, value = "sa"),
 			@Setting(name = JdbcSettings.PASS, value = ""),
+			@Setting(name = DriverManagerConnectionProvider.INIT_SQL, value = ""),
 			@Setting(name = PersistenceSettings.SESSION_FACTORY_PRODUCER, value = "missing")
 	})
 	@BootstrapServiceRegistry(
@@ -295,10 +354,14 @@ class SessionFactoryProducerTests {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
 	@ServiceRegistry(settings = {
 			@Setting(name = JdbcSettings.URL, value = "jdbc:h2:mem:prepared-sql-context;DB_CLOSE_DELAY=-1"),
+			@Setting(name = JdbcSettings.DRIVER, value = "org.h2.Driver"),
+			@Setting(name = JdbcSettings.DIALECT, value = "org.hibernate.dialect.H2Dialect"),
 			@Setting(name = JdbcSettings.USER, value = "sa"),
 			@Setting(name = JdbcSettings.PASS, value = ""),
+			@Setting(name = DriverManagerConnectionProvider.INIT_SQL, value = ""),
 			@Setting(name = MappingSettings.DEFAULT_CATALOG, value = "legacy_catalog"),
 			@Setting(name = MappingSettings.DEFAULT_SCHEMA, value = "legacy_schema")
 	})
@@ -522,4 +585,57 @@ class SessionFactoryProducerTests {
 		protected TenantEntity() {
 		}
 	}
+	public static class DelegatingSessionFactoryProducer implements SessionFactoryProducer {
+		@Override
+		public String getProducerName() {
+			return "delegating";
+		}
+
+		@Override
+		public SessionFactoryImplementor buildSessionFactory(SessionFactoryConstructionRequest request) {
+			final var context = request.getMetadata().getTypeConfiguration().getMetadataBuildingContext().getBootstrapContext();
+			final var resolved = DELEGATING_MAPPING.get();
+			assertThat( request.getMetadata() ).isSameAs( resolved.metadata() );
+			return new SessionFactoryImpl( SessionFactoryConstructionPlanBuilder.build(
+					request.getMetadata(),
+					request.getOptions(),
+					context,
+					resolved.runtimeMappingHandoff()
+			) );
+		}
+	}
+
+	private static class NoConversionsMapper implements FormatMapper {
+		final AtomicInteger capabilityChecks = new AtomicInteger();
+
+		@Override
+		public boolean supportsFactoryScopedConversions() {
+			capabilityChecks.incrementAndGet();
+			return false;
+		}
+
+		@Override
+		public <T> T fromString(CharSequence text, JavaType<T> type, WrapperOptions options) {
+			throw new AssertionError( "No JSON conversion is allowed during preparation" );
+		}
+
+		@Override
+		public <T> String toString(T value, JavaType<T> type, WrapperOptions options) {
+			throw new AssertionError( "No JSON conversion is allowed during preparation" );
+		}
+	}
+
+	@Entity(name = "ProducerJsonRoot")
+	@Inheritance(strategy = InheritanceType.SINGLE_TABLE)
+	static class ProducerJsonRoot<T> {
+		@Id
+		Long id;
+		@JdbcTypeCode(SqlTypes.JSON)
+		T payload;
+	}
+
+	@Entity(name = "ProducerJsonText")
+	static class ProducerJsonText extends ProducerJsonRoot<String> {
+	}
+
 }

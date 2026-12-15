@@ -1,9 +1,7 @@
 package org.hibernate.type.internal;
 
 import org.hibernate.Internal;
-import org.hibernate.MappingException;
 import org.hibernate.TypeMismatchException;
-import org.hibernate.boot.spi.SessionFactoryOptions;
 import org.hibernate.type.descriptor.converter.spi.BasicValueConverter;
 import org.hibernate.type.descriptor.java.JavaType;
 import org.hibernate.type.descriptor.java.StringJavaType;
@@ -29,12 +27,6 @@ public final class SharedGenericJsonConverter<D> implements BasicValueConverter<
 		this.domain = domain;
 		this.bound = bound;
 		this.types = types;
-	}
-
-	public void validateFactory(SessionFactoryOptions options) {
-		if ( !options.getJsonFormatMapper().supportsFactoryScopedConversions() ) {
-			throw new MappingException( "JSON mapper does not support factory-scoped conversions for " + role );
-		}
 	}
 
 	public boolean accepts(Object value) {

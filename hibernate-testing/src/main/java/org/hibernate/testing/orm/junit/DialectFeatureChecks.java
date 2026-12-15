@@ -921,9 +921,9 @@ abstract public class DialectFeatureChecks {
 
 	public static class SupportsAtChangesetJoin implements DialectFeatureCheck {
 		public boolean apply(Dialect dialect) {
-			// with atChangeset(), the default audit strategy restricts
-			// a joined audit table with a subquery in the ON condition
-			return new SupportsSubqueryInOnClause().apply( dialect );
+			// with atChangeset(), the default audit strategy restricts a joined audit table
+			// with a subquery in the ON condition, or if not supported, in a lateral subquery
+			return new SupportsLateralOrSubqueryInOnClause().apply( dialect );
 		}
 	}
 

@@ -1,12 +1,17 @@
 package org.hibernate.orm.test.keymanytoone.unidir.ondelete;
 
+import org.hibernate.annotations.OnDeleteAction;
+import org.hibernate.mapping.Component;
+import org.hibernate.mapping.ManyToOne;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.DomainModelScope;
 import org.hibernate.testing.orm.junit.RequiresDialectFeature;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.BeforeAll;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -19,6 +24,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 })
 @SessionFactory
 public class KeyManyToOneCascadeDeleteTest {
+	@BeforeAll
+	void verifyIdentifierDeleteAction(DomainModelScope scope) {
+		final var order = scope.getDomainModel().getEntityBinding( Order.class.getName() );
+		final var identifier = (Component) order.getIdentifier();
+		final var customer = (ManyToOne) identifier.getProperty( "customer" ).getValue();
+		assertEquals( OnDeleteAction.CASCADE, customer.getOnDeleteAction() );
+	}
 
 	@Test
 	@JiraKey(value = "HHH-7807")

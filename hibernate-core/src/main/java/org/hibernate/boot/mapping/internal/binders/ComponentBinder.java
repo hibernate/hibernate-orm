@@ -749,6 +749,7 @@ public class ComponentBinder {
 				);
 
 		final ManyToOne value = new ManyToOne( state.getMetadataBuildingContext(), valueTable );
+		ToOneMaterializationHelper.applyOnDelete( source.member(), value );
 		value.setReferencedEntityName( targetTypeBinder.getTypeBinding().getEntityName() );
 		value.setReferenceToPrimaryKey( true );
 		value.setTypeName( targetTypeBinder.getTypeBinding().getEntityName() );

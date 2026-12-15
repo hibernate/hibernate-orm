@@ -267,7 +267,7 @@ public class InFlightMetadataCollectorImpl
 	public Database getDatabase() {
 		// important to delay this instantiation until as late as possible.
 		if ( database == null ) {
-			database = new Database( buildingPlan );
+			database = Database.createForMappingResolution( buildingPlan );
 		}
 		return database;
 	}
@@ -1737,7 +1737,7 @@ public class InFlightMetadataCollectorImpl
 				);
 			}
 			for ( var property : entityBinding.getProperties() ) {
-				handleValueGenerator( property );
+				handleValueGenerator( property, entityBinding );
 			}
 		}
 
@@ -1755,27 +1755,29 @@ public class InFlightMetadataCollectorImpl
 		}
 	}
 
-	private void handleValueGenerator(Property property) {
+	private void handleValueGenerator(Property property, PersistentClass owner) {
 		final var descriptor = property.getValueGeneratorCreator();
 		final MappingRole role = property.getMappingRole();
 		if ( descriptor != null && role != null ) {
 			final var context = new BootPropertyGeneratorCreationContext(
 					property,
+					owner,
 					this,
 					getDatabase(),
 					bootstrapContext.getServiceRegistry()
 			);
 			if ( descriptor.isExportable( context ) && !preparedValueGenerators.containsKey( role ) ) {
-				preparedValueGenerators.put( role, descriptor.prepareGenerator( context ) );
+				preparedValueGenerators.put( role, descriptor.prepareGeneratorForBoot( context ) );
 			}
 		}
 		if ( property.getValue() instanceof Component component ) {
-			component.getProperties().forEach( this::handleValueGenerator );
+			component.getProperties().forEach( child -> handleValueGenerator( child, owner ) );
 		}
 	}
 
 	private record BootPropertyGeneratorCreationContext(
 			Property property,
+			PersistentClass owner,
 			GeneratorSettings defaults,
 			Database database,
 			ServiceRegistry serviceRegistry)
@@ -1802,12 +1804,12 @@ public class InFlightMetadataCollectorImpl
 
 		@Override
 		public RootClass getRootClass() {
-			return property.getPersistentClass().getRootClass();
+			return getPersistentClass().getRootClass();
 		}
 
 		@Override
 		public PersistentClass getPersistentClass() {
-			return property.getPersistentClass();
+			return property.getPersistentClass() == null ? owner : property.getPersistentClass();
 		}
 
 		@Override
@@ -1873,14 +1875,12 @@ public class InFlightMetadataCollectorImpl
 
 	@Override
 	public String getDefaultCatalog() {
-		final String defaultCatalog = configurationService.getSetting( DEFAULT_CATALOG, StandardConverters.STRING );
-		return defaultCatalog == null ? persistenceUnitMetadata.getDefaultCatalog() : defaultCatalog;
+		return configurationService.getSetting( DEFAULT_CATALOG, StandardConverters.STRING );
 	}
 
 	@Override
 	public String getDefaultSchema() {
-		final String defaultSchema = configurationService.getSetting( DEFAULT_SCHEMA, StandardConverters.STRING );
-		return defaultSchema == null ? persistenceUnitMetadata.getDefaultSchema() : defaultSchema;
+		return configurationService.getSetting( DEFAULT_SCHEMA, StandardConverters.STRING );
 	}
 
 	@Override

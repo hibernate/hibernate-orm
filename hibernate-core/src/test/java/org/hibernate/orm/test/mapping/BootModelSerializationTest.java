@@ -7,9 +7,13 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 import java.math.BigDecimal;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.sql.Types;
 import java.time.Instant;
+import java.util.Properties;
 import java.util.Comparator;
+import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.LinkedHashMap;
@@ -35,6 +39,8 @@ import jakarta.persistence.NamedNativeQuery;
 import jakarta.persistence.NamedQuery;
 import jakarta.persistence.NamedStoredProcedureQuery;
 import jakarta.persistence.ParameterMode;
+import jakarta.persistence.Table;
+import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.StoredProcedureParameter;
 import jakarta.persistence.SqlResultSetMapping;
 import jakarta.persistence.ColumnResult;
@@ -54,6 +60,8 @@ import org.hibernate.annotations.IdGeneratorType;
 import org.hibernate.annotations.Parameter;
 import org.hibernate.annotations.ParamDef;
 import org.hibernate.annotations.SortComparator;
+import org.hibernate.annotations.SQLInsert;
+import org.hibernate.annotations.SQLUpdate;
 import org.hibernate.annotations.Type;
 import org.hibernate.annotations.ValueGenerationType;
 import org.hibernate.annotations.AttributeBinderType;
@@ -62,6 +70,28 @@ import org.hibernate.binder.AttributeBinder;
 import org.hibernate.binder.AttributeBindingContext;
 import org.hibernate.binder.EntityBindingContext;
 import org.hibernate.binder.TypeBinder;
+import org.hibernate.boot.internal.SessionFactoryOptionsCollector;
+import org.hibernate.boot.model.naming.Identifier;
+import org.hibernate.boot.model.naming.PhysicalNamingStrategyStandardImpl;
+import org.hibernate.boot.model.naming.spi.PhysicalNamingContext;
+import org.hibernate.boot.model.relational.QualifiedTableName;
+import org.hibernate.boot.model.relational.SimpleAuxiliaryDatabaseObject;
+import org.hibernate.boot.pipeline.internal.MappingCustomizations;
+import org.hibernate.boot.pipeline.internal.SessionFactoryPipeline;
+import org.hibernate.boot.pipeline.internal.source.MappingSources;
+import org.hibernate.boot.pipeline.internal.source.XmlMappingSource;
+import org.hibernate.boot.registry.StandardServiceRegistry;
+import org.hibernate.cfg.AvailableSettings;
+import org.hibernate.engine.spi.SessionFactoryImplementor;
+import org.hibernate.id.enhanced.SequenceStyleGenerator;
+import org.hibernate.id.GenericGeneratorGeneration;
+import org.hibernate.persister.entity.AbstractEntityPersister;
+import org.hibernate.relational.naming.spi.LogicalName;
+import org.hibernate.relational.naming.spi.PhysicalName;
+import org.hibernate.testing.util.ServiceRegistryUtil;
+import org.hibernate.orm.test.boot.MetadataBuildingTestHelper;
+import org.hibernate.boot.model.relational.Database;
+import org.hibernate.boot.model.relational.SqlStringGenerationContext;
 import org.hibernate.boot.Metadata;
 import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.boot.spi.MetadataImplementor;
@@ -74,10 +104,13 @@ import org.hibernate.boot.pipeline.internal.ResolvedMappingImplementor;
 import org.hibernate.boot.mapping.internal.context.MappingResolutionState;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.dialect.Dialect;
+import org.hibernate.dialect.H2Dialect;
 import org.hibernate.generator.BeforeExecutionGenerator;
+import org.hibernate.generator.GeneratorCreationContext;
 import org.hibernate.generator.EventType;
 import org.hibernate.generator.EventTypeSets;
 import org.hibernate.generator.OnExecutionGenerator;
+import org.hibernate.jdbc.Expectation;
 import org.hibernate.mapping.BasicValue;
 import org.hibernate.boot.mapping.spi.MappingRole;
 import org.hibernate.mapping.PersistentClass;
@@ -92,6 +125,7 @@ import org.hibernate.orm.test.idgen.GeneratorSettingsImpl;
 import org.hibernate.orm.test.mapping.collections.custom.declaredtype.HeadList;
 import org.hibernate.orm.test.mapping.collections.custom.declaredtype.HeadListType;
 import org.hibernate.orm.test.mapping.collections.custom.declaredtype.IHeadList;
+import org.hibernate.testing.orm.junit.RequiresDialect;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.DomainModelScope;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
@@ -119,6 +153,449 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 		@Setting(name = org.hibernate.cfg.MappingSettings.METADATA_SERIALIZATION_ENABLED, value = "true")
 })
 class BootModelSerializationTest {
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
+	@DomainModel(
+			annotatedClasses = {
+					QualifierArchiveDefault.class,
+					QualifierArchiveExplicit.class,
+					QualifierArchiveDocument.class
+			},
+			xmlMappings = {
+					"org/hibernate/orm/test/mapping/qualifier-archive-global.orm.xml",
+					"org/hibernate/orm/test/mapping/qualifier-archive-document.orm.xml"
+			}
+	)
+	@ServiceRegistry(settings = {
+			@Setting(name = org.hibernate.cfg.SchemaToolingSettings.HBM2DDL_AUTO, value = "none"),
+			@Setting(name = org.hibernate.cfg.MappingSettings.METADATA_SERIALIZATION_ENABLED, value = "true")
+	})
+	void qualifierArchivePreservesStoredNames(DomainModelScope scope) throws Exception {
+		final var metadata = scope.getDomainModel();
+		final var bytes = new ByteArrayOutputStream();
+		MetadataSerialization.serialize( metadata ).writeTo( bytes );
+		final var captureFile = System.getProperty( "hibernate.test.qualifier.capture" );
+		if ( captureFile != null ) {
+			assertThat( metadata.getEntityBinding( QualifierArchiveDefault.class.getName() ).getTable().getSchema() )
+					.isEqualTo( "archive_global_schema" );
+			Files.write( Path.of( captureFile ), bytes.toByteArray() );
+		}
+		final var restored = MetadataSerialization.read( new ByteArrayInputStream( bytes.toByteArray() ) )
+				.restore( metadata.getMappingResolutionOptions().getServiceRegistry() );
+		final var restoredDefault = restored.getMetadata().getEntityBinding( QualifierArchiveDefault.class.getName() );
+		assertThat( restoredDefault.getCustomSqlInsert().sql() )
+				.isEqualTo( metadata.getEntityBinding( QualifierArchiveDefault.class.getName() ).getCustomSqlInsert().sql() )
+				.contains( "{h-catalog}{h-schema}" );
+		assertThat( restoredDefault.getCustomSqlUpdate().sql() ).contains( "{h-domain}" );
+		assertThat( restoredDefault.getCustomSqlUpdate().expectation().get() ).isInstanceOf( Expectation.RowCount.class );
+		for ( var type : List.of( QualifierArchiveDefault.class, QualifierArchiveExplicit.class, QualifierArchiveDocument.class ) ) {
+			final var originalTable = metadata.getEntityBinding( type.getName() ).getTable();
+			final var restoredTable = restored.getMetadata().getEntityBinding( type.getName() ).getTable();
+			assertThat( restoredTable.getCatalog() ).isEqualTo( originalTable.getCatalog() );
+			assertThat( restoredTable.getSchema() ).isEqualTo( originalTable.getSchema() );
+			assertThat( restoredTable.getName() ).isEqualTo( originalTable.getName() );
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
+	@RequiresDialect(H2Dialect.class)
+	void preFallbackArchiveRetainsStoredQualifiers(DomainModelScope scope) throws Exception {
+		try ( var input = getClass().getResourceAsStream( "qualifier-pre-fallback.bin" ) ) {
+			assertThat( input ).isNotNull();
+			final var restored = MetadataSerialization.read( input )
+					.restore( scope.getDomainModel().getMappingResolutionOptions().getServiceRegistry() );
+			for ( var type : List.of( QualifierArchiveDefault.class, QualifierArchiveExplicit.class ) ) {
+				final var table = restored.getMetadata().getEntityBinding( type.getName() ).getTable();
+				assertThat( table.getCatalog() ).isEqualTo( "archive_global_catalog" );
+				assertThat( table.getSchema() ).isEqualTo( "archive_global_schema" );
+			}
+			final var table = restored.getMetadata().getEntityBinding( QualifierArchiveDocument.class.getName() ).getTable();
+			assertThat( table.getCatalog() ).isEqualTo( "archive_document_catalog" );
+			assertThat( table.getSchema() ).isEqualTo( "archive_document_schema" );
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
+	void qualifierFactoriesUseIndependentArchiveDefaults() throws Exception {
+		final var strategy = new QualifierArchiveNamingStrategy();
+		try ( var registry = qualifierRegistry( strategy, null, null ) ) {
+			final var sources = new MappingSources().addManagedClasses(
+					QualifierArchiveDefault.class,
+					QualifierArchiveExplicit.class,
+					QualifierArchiveDocument.class,
+					QualifierArchiveSchemaOnly.class,
+					QualifierArchiveCatalogOnly.class,
+					QualifierArchiveQuoted.class,
+					QualifierArchivePartialDocument.class
+			);
+			for ( var resource : List.of( "global", "document", "partial-document" ) ) {
+				sources.addXmlMappingSource( XmlMappingSource.fromResource(
+						"org/hibernate/orm/test/mapping/qualifier-archive-" + resource + ".orm.xml"
+				) );
+			}
+			final var auxiliary = new SimpleAuxiliaryDatabaseObject(
+					null,
+					null,
+					null,
+					new String[] { "create archive_aux ${catalog}|${schema}" },
+					new String[] { "drop archive_aux ${catalog}|${schema}" }
+			);
+			final int constructionBefore = QualifierArchiveSequenceGenerator.constructions.get();
+			final int configureBefore = QualifierArchiveSequenceGenerator.configurations.get();
+			final int registrationBefore = QualifierArchiveSequenceGenerator.registrations.get();
+			final int initializationBefore = QualifierArchiveSequenceGenerator.initializations.get();
+			final int contextStart = QualifierArchiveSequenceGenerator.contexts.size();
+			final var expectedContexts = new ArrayList<String>();
+			final var metadata = (MetadataImplementor) MetadataBuildingTestHelper.buildMetadata(
+					registry,
+					sources,
+					new MappingCustomizations(
+							null,
+							null,
+							null,
+							null,
+							null,
+							List.of( auxiliary ),
+							null,
+							null,
+							null,
+							null,
+							null
+					)
+			);
+			assertThat( QualifierArchiveSequenceGenerator.constructions ).hasValue( constructionBefore + 1 );
+			assertThat( QualifierArchiveSequenceGenerator.configurations ).hasValue( configureBefore + 1 );
+			assertThat( QualifierArchiveSequenceGenerator.registrations ).hasValue( registrationBefore + 1 );
+			assertThat( QualifierArchiveSequenceGenerator.initializations ).hasValue( initializationBefore );
+			assertThat( strategy.globalCatalogCalls ).hasValue( 1 );
+			assertThat( strategy.globalSchemaCalls ).hasValue( 1 );
+			final int namingCalls = strategy.calls.get();
+			final int sequenceCalls = strategy.sequenceCalls.get();
+			final int attributeCalls = ArchiveAttributeBinder.callCount.get();
+			final int typeCalls = ArchiveTypeBinder.callCount.get();
+			final int lateCalls = ArchiveTypeBinder.lateCallCount.get();
+			assertThat( attributeCalls ).isPositive();
+			assertThat( typeCalls ).isPositive();
+			assertThat( lateCalls ).isEqualTo( typeCalls );
+			final var bytes = new ByteArrayOutputStream();
+			MetadataSerialization.serialize( metadata ).writeTo( bytes );
+			final var archive = MetadataSerialization.read( new ByteArrayInputStream( bytes.toByteArray() ) );
+			try ( var factory = SessionFactoryPipeline.build( metadata, new SessionFactoryOptionsCollector() ) ) {
+				assertQualifierFactory( factory, metadata, "archive_global_catalog", "archive_global_schema" );
+				expectedContexts.add( qualifierContext( factory.getSqlStringGenerationContext() ) );
+			}
+			try ( var firstRegistry = qualifierRegistry( strategy, null, "`Archive Runtime Schema A`" );
+					var secondRegistry = qualifierRegistry( strategy, "`Archive Runtime Catalog B`", null ) ) {
+				final var first = archive.restore( firstRegistry ).getMetadata();
+				final var second = archive.restore( secondRegistry ).getMetadata();
+				assertThat( strategy.calls ).hasValue( namingCalls );
+				assertThat( first.getDatabase() ).isNotSameAs( metadata.getDatabase() ).isNotSameAs( second.getDatabase() );
+				assertThat( first.getEntityBinding( QualifierArchiveDefault.class.getName() ).getTable() )
+						.isNotSameAs( metadata.getEntityBinding( QualifierArchiveDefault.class.getName() ).getTable() )
+						.isNotSameAs( second.getEntityBinding( QualifierArchiveDefault.class.getName() ).getTable() );
+				try ( var factory = SessionFactoryPipeline.build( first, new SessionFactoryOptionsCollector() ) ) {
+					assertQualifierFactory( factory, first, "archive_global_catalog", "`Archive Runtime Schema A`" );
+				expectedContexts.add( qualifierContext( factory.getSqlStringGenerationContext() ) );
+				}
+				try ( var factory = SessionFactoryPipeline.build( second, new SessionFactoryOptionsCollector() ) ) {
+					assertQualifierFactory( factory, second, "`Archive Runtime Catalog B`", "archive_global_schema" );
+				expectedContexts.add( qualifierContext( factory.getSqlStringGenerationContext() ) );
+				}
+			}
+			assertThat( QualifierArchiveSequenceGenerator.constructions ).hasValue( constructionBefore + 3 );
+			assertThat( QualifierArchiveSequenceGenerator.configurations ).hasValue( configureBefore + 3 );
+			assertThat( QualifierArchiveSequenceGenerator.registrations ).hasValue( registrationBefore + 3 );
+			assertThat( QualifierArchiveSequenceGenerator.initializations ).hasValue( initializationBefore + 3 );
+			assertThat( QualifierArchiveSequenceGenerator.contexts.subList(
+					contextStart,
+					QualifierArchiveSequenceGenerator.contexts.size()
+			) ).containsExactlyElementsOf( expectedContexts );
+			assertThat( strategy.calls.get() - strategy.sequenceCalls.get() ).isEqualTo( namingCalls - sequenceCalls );
+			// Each restored pooled generator validates its logical sequence name once.
+			final int validationCalls = metadata.getDatabase().getDialect().getSequenceSupport().supportsSequences() ? 4 : 0;
+			assertThat( strategy.sequenceCalls ).hasValue( sequenceCalls + validationCalls );
+			assertThat( strategy.globalCatalogCalls ).hasValue( 1 );
+			assertThat( strategy.globalSchemaCalls ).hasValue( 1 );
+			assertThat( ArchiveAttributeBinder.callCount ).hasValue( attributeCalls );
+			assertThat( ArchiveTypeBinder.callCount ).hasValue( typeCalls );
+			assertThat( ArchiveTypeBinder.lateCallCount ).hasValue( lateCalls );
+			assertThat( metadata.getEntityBinding( QualifierArchiveDefault.class.getName() ).getTable().getSchema() ).isNull();
+			assertThat( metadata.getEntityBinding( QualifierArchiveDefault.class.getName() ).getCustomSqlInsert().sql() )
+					.contains( "{h-catalog}{h-schema}" );
+		}
+	}
+
+	private static StandardServiceRegistry qualifierRegistry(
+			QualifierArchiveNamingStrategy strategy,
+			String catalog,
+			String schema
+	) {
+		final var builder = ServiceRegistryUtil.serviceRegistryBuilder()
+				.applySetting( AvailableSettings.HBM2DDL_AUTO, "none" )
+				.applySetting( AvailableSettings.METADATA_SERIALIZATION_ENABLED, true )
+				.applySetting( AvailableSettings.PHYSICAL_NAMING_STRATEGY, strategy )
+				.applySetting( AvailableSettings.PREFERRED_POOLED_OPTIMIZER, "pooled" )
+				.applySetting( AvailableSettings.SEQUENCE_INCREMENT_SIZE_MISMATCH_STRATEGY, "exception" );
+		if ( catalog != null ) {
+			builder.applySetting( AvailableSettings.DEFAULT_CATALOG, catalog );
+		}
+		if ( schema != null ) {
+			builder.applySetting( AvailableSettings.DEFAULT_SCHEMA, schema );
+		}
+		return builder.build();
+	}
+
+	private static void assertQualifierFactory(
+			SessionFactoryImplementor factory,
+			Metadata metadata,
+			String defaultCatalog,
+			String defaultSchema
+	) {
+		final var context = factory.getSqlStringGenerationContext();
+		final var support = factory.getJdbcServices().getJdbcEnvironment().getNameQualifierSupport();
+		assertThat( context.getDefaultCatalog() )
+				.isEqualTo( support.supportsCatalogs() ? Identifier.toIdentifier( defaultCatalog ) : null );
+		assertThat( context.getDefaultSchema() )
+				.isEqualTo( support.supportsSchemas() ? Identifier.toIdentifier( defaultSchema ) : null );
+		for ( var type : List.of(
+				QualifierArchiveDefault.class,
+				QualifierArchiveExplicit.class,
+				QualifierArchiveDocument.class,
+				QualifierArchiveSchemaOnly.class,
+				QualifierArchiveCatalogOnly.class,
+				QualifierArchiveQuoted.class,
+				QualifierArchivePartialDocument.class
+		) ) {
+			String catalog = null;
+			String schema = null;
+			if ( type == QualifierArchiveExplicit.class ) {
+				catalog = "archive_global_catalog";
+				schema = "archive_global_schema";
+			}
+			else if ( type == QualifierArchiveDocument.class ) {
+				catalog = "archive_document_catalog";
+				schema = "archive_document_schema";
+			}
+			else if ( type == QualifierArchiveSchemaOnly.class ) {
+				schema = "archive_global_schema";
+			}
+			else if ( type == QualifierArchiveCatalogOnly.class ) {
+				catalog = "archive_global_catalog";
+			}
+			else if ( type == QualifierArchiveQuoted.class ) {
+				catalog = "`Archive Fixed Catalog`";
+				schema = "`Archive Fixed Schema`";
+			}
+			else if ( type == QualifierArchivePartialDocument.class ) {
+				schema = "archive_document_schema";
+			}
+			final var table = metadata.getEntityBinding( type.getName() ).getTable();
+			assertThat( table.getCatalog() ).isEqualTo( catalog == null ? null : Identifier.toIdentifier( catalog ).getText() );
+			assertThat( table.getSchema() ).isEqualTo( schema == null ? null : Identifier.toIdentifier( schema ).getText() );
+			final var expected = qualifierName(
+					factory,
+					catalog == null ? defaultCatalog : catalog,
+					schema == null ? defaultSchema : schema,
+					table.getName()
+			);
+			final var persister = (AbstractEntityPersister) factory.getMappingMetamodel().getEntityDescriptor( type );
+			assertThat( persister.getTableName() ).isEqualTo( expected );
+		}
+		final var defaultPersister = (AbstractEntityPersister) factory.getMappingMetamodel()
+				.getEntityDescriptor( QualifierArchiveDefault.class );
+		final var defaultTable = qualifierName( factory, defaultCatalog, defaultSchema, "qualifier_archive_default" );
+		assertThat( defaultPersister.getTableMappings()[0].getInsertCustomSql() )
+				.isEqualTo( "insert into " + defaultTable + " (label, id) values (?, ?)" );
+		assertThat( defaultPersister.getTableMappings()[0].getUpdateCustomSql() )
+				.isEqualTo( "update " + defaultTable + " set label=? where id=?" );
+		for ( var type : List.of( QualifierArchiveDefault.class, QualifierArchiveExplicit.class ) ) {
+			final var candidate = factory.getMappingMetamodel().getEntityDescriptor( type ).getGenerator();
+			final var generator = (SequenceStyleGenerator) (candidate instanceof GenericGeneratorGeneration generic
+					? generic.getDelegate() : candidate);
+			final boolean explicit = type == QualifierArchiveExplicit.class;
+			final var expected = qualifierName(
+					factory,
+					explicit ? "archive_global_catalog" : defaultCatalog,
+					explicit ? "archive_global_schema" : defaultSchema,
+					(generator.getDatabaseStructure().isPhysicalSequence() ? "stored_" : "")
+							+ (explicit ? "qualifier_archive_explicit_seq" : "qualifier_archive_default_seq")
+			);
+			assertThat( generator.getDatabaseStructure().getAllSqlForTests() )
+					.isNotEmpty().allSatisfy( sql -> assertThat( sql ).contains( expected ) );
+		}
+		final var auxiliary = metadata.getDatabase().getAuxiliaryDatabaseObjects();
+		assertThat( auxiliary ).hasSize( 1 );
+		final var suffix = (context.getDefaultCatalog() == null ? "" : context.getDefaultCatalog().getText())
+				+ "|" + (context.getDefaultSchema() == null ? "" : context.getDefaultSchema().getText());
+		assertThat( auxiliary.iterator().next().sqlCreateStrings( context ) ).containsExactly( "create archive_aux " + suffix );
+		assertThat( auxiliary.iterator().next().sqlDropStrings( context ) ).containsExactly( "drop archive_aux " + suffix );
+	}
+
+	private static String qualifierName(
+			SessionFactoryImplementor factory,
+			String catalog,
+			String schema,
+			String object
+	) {
+		final var environment = factory.getJdbcServices().getJdbcEnvironment();
+		final var support = environment.getNameQualifierSupport();
+		return environment.getQualifiedObjectNameFormatter().format(
+				new QualifiedTableName(
+						support.supportsCatalogs() ? Identifier.toIdentifier( catalog ) : null,
+						support.supportsSchemas() ? Identifier.toIdentifier( schema ) : null,
+						Identifier.toIdentifier( object )
+				),
+				factory.getJdbcServices().getDialect()
+		);
+	}
+
+	private static String qualifierContext(SqlStringGenerationContext context) {
+		return (context.getDefaultCatalog() == null ? "" : context.getDefaultCatalog().getText())
+				+ "|" + (context.getDefaultSchema() == null ? "" : context.getDefaultSchema().getText());
+	}
+
+	public static class QualifierArchiveSequenceGenerator extends SequenceStyleGenerator {
+		private static final AtomicInteger constructions = new AtomicInteger();
+		private static final AtomicInteger configurations = new AtomicInteger();
+		private static final AtomicInteger registrations = new AtomicInteger();
+		private static final AtomicInteger initializations = new AtomicInteger();
+		private static final List<String> contexts = new ArrayList<>();
+
+		public QualifierArchiveSequenceGenerator() {
+			constructions.incrementAndGet();
+		}
+
+		@Override
+		public void configure(GeneratorCreationContext context, Properties parameters) {
+			configurations.incrementAndGet();
+			super.configure( context, parameters );
+		}
+
+		@Override
+		public void registerExportables(Database database) {
+			registrations.incrementAndGet();
+			super.registerExportables( database );
+		}
+
+		@Override
+		public void initialize(SqlStringGenerationContext context) {
+			initializations.incrementAndGet();
+			contexts.add( qualifierContext( context ) );
+			super.initialize( context );
+		}
+	}
+
+	public static class QualifierArchiveNamingStrategy extends PhysicalNamingStrategyStandardImpl {
+		private final AtomicInteger calls = new AtomicInteger();
+		private final AtomicInteger sequenceCalls = new AtomicInteger();
+		private final AtomicInteger globalCatalogCalls = new AtomicInteger();
+		private final AtomicInteger globalSchemaCalls = new AtomicInteger();
+
+		@Override
+		public PhysicalName toPhysicalCatalogName(LogicalName name, PhysicalNamingContext context) {
+			calls.incrementAndGet();
+			if ( name != null && !name.isExplicit() && name.getText().equals( "archive_global_catalog" ) ) {
+				globalCatalogCalls.incrementAndGet();
+			}
+			return super.toPhysicalCatalogName( name, context );
+		}
+
+		@Override
+		public PhysicalName toPhysicalSchemaName(LogicalName name, PhysicalNamingContext context) {
+			calls.incrementAndGet();
+			if ( name != null && !name.isExplicit() && name.getText().equals( "archive_global_schema" ) ) {
+				globalSchemaCalls.incrementAndGet();
+			}
+			return super.toPhysicalSchemaName( name, context );
+		}
+
+		@Override
+		public PhysicalName toPhysicalTableName(LogicalName name, PhysicalNamingContext context) {
+			calls.incrementAndGet();
+			return super.toPhysicalTableName( name, context );
+		}
+
+		@Override
+		public PhysicalName toPhysicalSequenceName(LogicalName name, PhysicalNamingContext context) {
+			calls.incrementAndGet();
+			sequenceCalls.incrementAndGet();
+			return context.getPhysicalNameFactory().create( "stored_" + name.getText(), name.isQuoted() );
+		}
+
+		@Override
+		public PhysicalName toPhysicalColumnName(LogicalName name, PhysicalNamingContext context) {
+			calls.incrementAndGet();
+			return super.toPhysicalColumnName( name, context );
+		}
+	}
+
+	@Entity(name = "QualifierArchiveSchemaOnly")
+	@Table(name = "qualifier_archive_schema_only", schema = "archive_global_schema")
+	public static class QualifierArchiveSchemaOnly {
+		@Id Long id;
+	}
+
+	@Entity(name = "QualifierArchiveCatalogOnly")
+	@Table(name = "qualifier_archive_catalog_only", catalog = "archive_global_catalog")
+	public static class QualifierArchiveCatalogOnly {
+		@Id Long id;
+	}
+
+	@Entity(name = "QualifierArchiveQuoted")
+	@Table(name = "qualifier_archive_quoted", catalog = "`Archive Fixed Catalog`", schema = "`Archive Fixed Schema`")
+	public static class QualifierArchiveQuoted {
+		@Id Long id;
+	}
+
+	@Entity(name = "QualifierArchivePartialDocument")
+	public static class QualifierArchivePartialDocument {
+		@Id Long id;
+	}
+
+	@ArchiveTypeBinding
+	@Entity(name = "QualifierArchiveDefault")
+	@Table(name = "qualifier_archive_default")
+	@SQLInsert(sql = "insert into {h-catalog}{h-schema}qualifier_archive_default (label, id) values (?, ?)")
+	@SQLUpdate(
+			sql = "update {h-domain}qualifier_archive_default set label=? where id=?",
+			verify = Expectation.RowCount.class
+	)
+	public static class QualifierArchiveDefault {
+		@Id
+		@GeneratedValue(strategy = GenerationType.SEQUENCE)
+		@GenericGenerator(
+				type = QualifierArchiveSequenceGenerator.class,
+				parameters = @Parameter(name = SequenceStyleGenerator.SEQUENCE_PARAM, value = "qualifier_archive_default_seq")
+		)
+		Long id;
+		@ArchiveAttributeBinding
+		String label;
+	}
+
+	@Entity(name = "QualifierArchiveExplicit")
+	@Table(name = "qualifier_archive_explicit", catalog = "archive_global_catalog", schema = "archive_global_schema")
+	public static class QualifierArchiveExplicit {
+		@Id
+		@GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "qualifier_archive_explicit_generator")
+		@SequenceGenerator(
+				name = "qualifier_archive_explicit_generator",
+				sequenceName = "qualifier_archive_explicit_seq",
+				catalog = "archive_global_catalog",
+				schema = "archive_global_schema"
+		)
+		Long id;
+		String label;
+	}
+
+	@Entity(name = "QualifierArchiveDocument")
+	public static class QualifierArchiveDocument {
+		@Id
+		Long id;
+		String label;
+	}
+
 	@Test
 	void serializationRequiresFactoryReadyMetadata(DomainModelScope scope) {
 		final var resolved = (ResolvedMappingImplementor) scope.getDomainModel();

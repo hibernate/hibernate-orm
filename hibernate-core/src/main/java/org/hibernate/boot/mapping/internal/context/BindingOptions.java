@@ -15,10 +15,10 @@ import jakarta.persistence.FetchType;
 /// @since 9.0
 /// @author Steve Ebersole
 public interface BindingOptions {
-	/// Default catalog name to use when a mapping does not specify one.
+	/// Global catalog fallback for SQL rendering; not an object-scoped qualifier.
 	Identifier getDefaultCatalogName();
 
-	/// Default schema name to use when a mapping does not specify one.
+	/// Global schema fallback for SQL rendering; not an object-scoped qualifier.
 	Identifier getDefaultSchemaName();
 
 	/// Identifier categories that should be globally quoted during binding.

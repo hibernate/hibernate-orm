@@ -1,11 +1,15 @@
 package org.hibernate.boot.model.relational;
 
+import org.hibernate.Internal;
 import org.hibernate.dialect.H2Dialect;
 import org.hibernate.MappingException;
 import org.hibernate.relational.naming.spi.PhysicalName;
 import org.hibernate.boot.model.naming.internal.PhysicalNamingStrategyHelper;
 
 import jakarta.annotation.Nullable;
+import java.io.IOException;
+import java.io.ObjectOutputStream;
+import java.io.Serial;
 import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -22,6 +26,7 @@ import org.hibernate.boot.model.process.internal.NamedSqlTypeNames;
 import org.hibernate.boot.model.relational.internal.PersistenceUnitJdbcEnvironment;
 import org.hibernate.boot.model.relational.internal.PhysicalNamespaceSnapshot;
 import org.hibernate.boot.pipeline.internal.MappingResolutionOptions;
+import org.hibernate.boot.spi.GlobalMappingDefaults;
 import org.hibernate.dialect.Dialect;
 import org.hibernate.engine.config.spi.ConfigurationService;
 import org.hibernate.engine.jdbc.env.spi.JdbcEnvironment;
@@ -42,6 +47,9 @@ import static org.hibernate.engine.config.spi.StandardConverters.BOOLEAN;
  * @author Steve Ebersole
  */
 public class Database implements Serializable {
+	@Serial
+	private static final long serialVersionUID = -2456044111950992412L;
+
 
 	private transient Dialect dialect;
 	private transient TypeConfiguration typeConfiguration;
@@ -53,6 +61,7 @@ public class Database implements Serializable {
 	private final NamedSqlTypeNames sqlTypeNames =
 			new NamedSqlTypeNames();
 
+	private transient GlobalMappingDefaults implicitMappingDefaults;
 	private transient PhysicalNamespaceName physicalImplicitNamespaceName;
 	private PhysicalNamespaceSnapshot physicalImplicitNamespaceSnapshot;
 	private List<InitCommand> initCommands;
@@ -62,6 +71,20 @@ public class Database implements Serializable {
 	}
 
 	public Database(MappingResolutionOptions buildingOptions, JdbcEnvironment jdbcEnvironment) {
+		this( buildingOptions, jdbcEnvironment, false );
+	}
+
+	/// Create the relational model before persistence-unit XML defaults have been collected.
+	@Internal
+	public static Database createForMappingResolution(MappingResolutionOptions options) {
+		return new Database( options, options.getServiceRegistry().getService( JdbcEnvironment.class ), true );
+	}
+
+	private Database(
+			MappingResolutionOptions buildingOptions,
+			JdbcEnvironment jdbcEnvironment,
+			boolean deferImplicitNamespace
+	) {
 		serviceRegistry = buildingOptions.getServiceRegistry();
 		this.jdbcEnvironment = scopedJdbcEnvironment( buildingOptions, jdbcEnvironment );
 		typeConfiguration = buildingOptions.getTypeConfiguration();
@@ -69,10 +92,12 @@ public class Database implements Serializable {
 		dialect = serviceRegistry.requireService( JdbcServices.class ).getDialect();
 		sqlTypeNames.attach( this, buildingOptions );
 
-		setImplicitNamespaceName(
-				toLogicalName( buildingOptions.getMappingDefaults().getImplicitCatalogName(), false ),
-				toLogicalName( buildingOptions.getMappingDefaults().getImplicitSchemaName(), false )
-		);
+		// XML preprocessing may still contribute global defaults after Database creation.
+		// Finalize their physical names only after those defaults have been merged.
+		implicitMappingDefaults = buildingOptions.getMappingDefaults();
+		if ( !deferImplicitNamespace ) {
+			getPhysicalImplicitNamespaceName();
+		}
 	}
 
 	private JdbcEnvironment scopedJdbcEnvironment(MappingResolutionOptions options, JdbcEnvironment environment) {
@@ -207,6 +232,12 @@ public class Database implements Serializable {
 	 * @see SqlStringGenerationContext
 	 */
 	public PhysicalNamespaceName getPhysicalImplicitNamespaceName() {
+		if ( physicalImplicitNamespaceName == null && implicitMappingDefaults != null ) {
+			setImplicitNamespaceName(
+					toLogicalName( implicitMappingDefaults.getImplicitCatalogName(), false ),
+					toLogicalName( implicitMappingDefaults.getImplicitSchemaName(), false )
+			);
+		}
 		if ( physicalImplicitNamespaceName == null ) {
 			throw new IllegalStateException( "Database services must be reattached before accessing physical names" );
 		}
@@ -279,6 +310,11 @@ public class Database implements Serializable {
 
 	public TypeConfiguration getTypeConfiguration() {
 		return typeConfiguration;
+	}
+
+	private void writeObject(ObjectOutputStream stream) throws IOException {
+		getPhysicalImplicitNamespaceName();
+		stream.defaultWriteObject();
 	}
 
 	public void reattach(MappingResolutionOptions buildingPlan) {

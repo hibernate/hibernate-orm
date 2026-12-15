@@ -769,7 +769,7 @@ public abstract class AbstractCollectionPersister
 						context.getServiceRegistry(),
 						context.getServiceRegistry().requireService( PropertyAccessStrategyResolver.class )
 				)
-				: preparedGenerator.getGenerator();
+				: preparedGenerator.initialize( context.getSqlStringGenerationContext() );
 		if ( generator.generatedOnExecution() ) {
 			throw new MappingException("must be an BeforeExecutionGenerator"); //TODO fix message
 		}

@@ -1793,7 +1793,7 @@ public class SessionFactoryImpl extends AbstractExtensible implements SessionFac
 								getServiceRegistry(),
 								getServiceRegistry().requireService( PropertyAccessStrategyResolver.class )
 						)
-						: preparedGenerator.getGenerator();
+						: preparedGenerator.initialize( getSqlStringGenerationContext() );
 				getGenerators().put( rootName, idGenerator );
 				return idGenerator;
 			}

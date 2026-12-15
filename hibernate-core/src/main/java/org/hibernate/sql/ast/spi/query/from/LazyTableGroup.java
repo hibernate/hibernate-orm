@@ -3,6 +3,7 @@ package org.hibernate.sql.ast.spi.query.from;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.NoSuchElementException;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -126,7 +127,7 @@ public class LazyTableGroup extends DelegatingTableGroup {
 	@Override
 	public List<TableGroupJoin> getTableGroupJoins() {
 		if ( tableGroup == null ) {
-			return nestedTableGroupJoins == null ? Collections.emptyList() : nestedTableGroupJoins;
+			return tableGroupJoins == null ? Collections.emptyList() : tableGroupJoins;
 		}
 		else {
 			return tableGroup.getTableGroupJoins();
@@ -136,7 +137,7 @@ public class LazyTableGroup extends DelegatingTableGroup {
 	@Override
 	public List<TableGroupJoin> getNestedTableGroupJoins() {
 		if ( tableGroup == null ) {
-			return tableGroupJoins == null ? Collections.emptyList() : tableGroupJoins;
+			return nestedTableGroupJoins == null ? Collections.emptyList() : nestedTableGroupJoins;
 		}
 		else {
 			return tableGroup.getNestedTableGroupJoins();
@@ -153,6 +154,34 @@ public class LazyTableGroup extends DelegatingTableGroup {
 		}
 		else {
 			getTableGroup().addTableGroupJoin( join );
+		}
+	}
+
+	@Override
+	public void prependTableGroupJoin(NavigablePath navigablePath, TableGroupJoin join) {
+		if ( tableGroup != null ) {
+			tableGroup.prependTableGroupJoin( navigablePath, join );
+		}
+		else {
+			int i = 0;
+			if ( tableGroupJoins != null ) {
+				for ( ; i < tableGroupJoins.size(); i++ ) {
+					if ( tableGroupJoins.get( i ).getNavigablePath() == navigablePath ) {
+						tableGroupJoins.add( i, join );
+						return;
+					}
+				}
+			}
+			i = 0;
+			if ( nestedTableGroupJoins != null ) {
+				for ( ; i < nestedTableGroupJoins.size(); i++ ) {
+					if ( nestedTableGroupJoins.get( i ).getNavigablePath() == navigablePath ) {
+						nestedTableGroupJoins.add( i, join );
+						return;
+					}
+				}
+			}
+			throw new NoSuchElementException( "Table group for navigable path not found: " + navigablePath );
 		}
 	}
 

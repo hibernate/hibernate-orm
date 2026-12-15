@@ -430,10 +430,19 @@ public class EntityValuedPathInterpretation<T> extends AbstractSqmPathInterpreta
 				treatedMapping instanceof ValuedModelPart valuedModelPart
 						? determineAffectedTableName( tableGroup, valuedModelPart )
 						: null,
-				resultModelPart instanceof EntityIdentifierMapping identifierMapping
-						? identifierMapping.findContainingEntityMapping()
-						: mapping
+				parameterInferenceMapping( resultModelPart, mapping )
 		);
+	}
+
+	private static ModelPart parameterInferenceMapping(ModelPart resultModelPart, EntityValuedModelPart mapping) {
+		if ( mapping instanceof EntityAssociationMapping association
+				&& resultModelPart == association.getForeignKeyDescriptor().getPart( association.getSideNature() ) ) {
+			// An inverse identifier projection is contained by the owner, but represents the associated entity.
+			return mapping;
+		}
+		return resultModelPart instanceof EntityIdentifierMapping identifierMapping
+				? identifierMapping.findContainingEntityMapping()
+				: mapping;
 	}
 
 	/// The select list reads the identifier of the target of a to-one which joins its target,

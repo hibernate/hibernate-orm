@@ -21,6 +21,7 @@ import org.hibernate.cfg.JdbcSettings;
 import org.hibernate.cfg.MappingSettings;
 import org.hibernate.dialect.H2Dialect;
 import org.hibernate.engine.jdbc.env.spi.JdbcEnvironment;
+import org.hibernate.engine.jdbc.connections.internal.DriverManagerConnectionProvider;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.jpa.HibernatePersistenceConfiguration;
 import org.hibernate.orm.test.boot.MetadataBuildingTestHelper;
@@ -75,6 +76,7 @@ public class SessionFactoryPipelineTests {
 	@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
 	void hibernatePersistenceConfigurationBuildsSessionFactory() {
 		try (var sessionFactory = new HibernatePersistenceConfiguration( "test" )
+				.property( DriverManagerConnectionProvider.INIT_SQL, "" )
 				.property( JdbcSettings.DRIVER, "org.h2.Driver" )
 				.property( JdbcSettings.DIALECT, H2Dialect.class )
 				.property( JdbcSettings.URL, "jdbc:h2:mem:hibernate-persistence-configuration;DB_CLOSE_DELAY=-1" )
@@ -92,6 +94,7 @@ public class SessionFactoryPipelineTests {
 	@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
 	void hibernatePersistenceConfigurationExportsSchema() {
 		new HibernatePersistenceConfiguration( "test" )
+				.property( DriverManagerConnectionProvider.INIT_SQL, "" )
 				.property( JdbcSettings.DRIVER, "org.h2.Driver" )
 				.property( JdbcSettings.DIALECT, H2Dialect.class )
 				.property( JdbcSettings.URL, "jdbc:h2:mem:hibernate-persistence-configuration-schema;DB_CLOSE_DELAY=-1" )
@@ -155,6 +158,7 @@ public class SessionFactoryPipelineTests {
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
 	@ServiceRegistry(settings = {
+			@Setting(name = DriverManagerConnectionProvider.INIT_SQL, value = ""),
 			@Setting(name = JdbcSettings.DRIVER, value = "org.h2.Driver"),
 			@Setting(name = JdbcSettings.DIALECT, value = "org.hibernate.dialect.H2Dialect"),
 			@Setting(name = JdbcSettings.URL, value = "jdbc:h2:mem:session-factory-smoke;DB_CLOSE_DELAY=-1"),
@@ -220,6 +224,7 @@ public class SessionFactoryPipelineTests {
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
 	@ServiceRegistry(settings = {
+			@Setting(name = DriverManagerConnectionProvider.INIT_SQL, value = ""),
 			@Setting(name = JdbcSettings.DRIVER, value = "org.h2.Driver"),
 			@Setting(name = JdbcSettings.DIALECT, value = "org.hibernate.dialect.H2Dialect"),
 			@Setting(name = JdbcSettings.URL, value = "jdbc:h2:mem:native-metadata-session-factory;DB_CLOSE_DELAY=-1"),

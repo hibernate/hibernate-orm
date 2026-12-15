@@ -593,10 +593,8 @@ public class AuditMappingImpl implements AuditMapping {
 			@Nonnull SqlAliasBaseGenerator sqlAliasBaseGenerator,
 			@Nonnull LoadQueryInfluencers influencers) {
 		if ( hasTemporalPredicate( influencers ) ) {
-			final var info = resolveInfo( collectionDescriptor.getCollectionDescriptor().getTableName() );
-			predicateConsumer.accept( createRestriction( collectionDescriptor, tableGroup.resolveTableReference( info.auditTableName ),
-					collectCollectionRowKeySelectables(), sqlAliasBaseGenerator, info,
-					resolveDefaultUpperBound( info ), false ) );
+			applyAtChangeset( collectionDescriptor, collectionDescriptor.getCollectionDescriptor().getTableName(),
+					collectCollectionRowKeySelectables(), tableGroup, predicateConsumer, sqlAliasBaseGenerator );
 		}
 	}
 

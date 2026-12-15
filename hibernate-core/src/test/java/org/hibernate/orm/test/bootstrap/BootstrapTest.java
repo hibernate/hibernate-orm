@@ -45,7 +45,6 @@ import org.hibernate.service.spi.SessionFactoryServiceRegistry;
 import org.hibernate.testing.util.ServiceRegistryUtil;
 import org.hibernate.testing.orm.junit.JiraKey;
 
-import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
@@ -675,12 +674,14 @@ public class BootstrapTest {
 		}
 
 		@Override
-		public @NonNull List<String> getManagedPackageDescriptors() {
+		@Nonnull
+		public List<String> getManagedPackageDescriptors() {
 			return emptyList();
 		}
 
 		@Override
-		public @NonNull List<String> getManagedModuleDescriptors() {
+		@Nonnull
+		public List<String> getManagedModuleDescriptors() {
 			return emptyList();
 		}
 
@@ -690,12 +691,14 @@ public class BootstrapTest {
 		}
 
 		@Override
-		public @NonNull List<String> getAllPackageDescriptors() {
+		@Nonnull
+		public List<String> getAllPackageDescriptors() {
 			return emptyList();
 		}
 
 		@Override
-		public @NonNull List<String> getAllModuleDescriptors() {
+		@Nonnull
+		public List<String> getAllModuleDescriptors() {
 			return emptyList();
 		}
 

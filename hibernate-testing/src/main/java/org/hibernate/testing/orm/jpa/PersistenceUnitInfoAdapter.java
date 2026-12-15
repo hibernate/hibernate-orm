@@ -4,6 +4,7 @@ import java.net.URL;
 import java.util.List;
 import java.util.Properties;
 
+import jakarta.annotation.Nonnull;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.SharedCacheMode;
 import jakarta.persistence.ValidationMode;
@@ -13,7 +14,6 @@ import jakarta.persistence.PersistenceUnitTransactionType;
 import javax.sql.DataSource;
 
 import org.hibernate.jpa.HibernatePersistenceProvider;
-import org.jspecify.annotations.NonNull;
 
 import static java.lang.System.identityHashCode;
 import static java.util.Collections.emptyList;
@@ -79,12 +79,14 @@ public class PersistenceUnitInfoAdapter implements PersistenceUnitInfo {
 	}
 
 	@Override
-	public @NonNull List<String> getManagedPackageDescriptors() {
+	@Nonnull
+	public List<String> getManagedPackageDescriptors() {
 		return emptyList();
 	}
 
 	@Override
-	public @NonNull List<String> getManagedModuleDescriptors() {
+	@Nonnull
+	public List<String> getManagedModuleDescriptors() {
 		return emptyList();
 	}
 
@@ -94,12 +96,14 @@ public class PersistenceUnitInfoAdapter implements PersistenceUnitInfo {
 	}
 
 	@Override
-	public @NonNull List<String> getAllPackageDescriptors() {
+	@Nonnull
+	public List<String> getAllPackageDescriptors() {
 		return emptyList();
 	}
 
 	@Override
-	public @NonNull List<String> getAllModuleDescriptors() {
+	@Nonnull
+	public List<String> getAllModuleDescriptors() {
 		return emptyList();
 	}
 

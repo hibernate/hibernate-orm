@@ -40,7 +40,6 @@ import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.hibernate.testing.orm.junit.Setting;
 
-import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.Test;
 
 import static java.util.Collections.newSetFromMap;
@@ -404,7 +403,7 @@ class RowLevelSecurityTenantCredentialsMapperEndToEndTest {
 		}
 
 		@Override
-		public void configure(@NonNull Map<String, Object> configurationValues) {
+		public void configure(@Nonnull Map<String, Object> configurationValues) {
 			final Map<String, Object> resolvedConfigurationValues =
 					new HashMap<>( configurationValues );
 			resolveFromSettings( resolvedConfigurationValues );

@@ -14,7 +14,6 @@ import org.hibernate.tool.reveng.internal.export.hbm.HbmExporter;
 import org.hibernate.tool.reveng.test.utils.ConnectionProvider;
 import org.hibernate.tool.reveng.test.utils.HibernateUtil;
 import org.hibernate.tool.reveng.test.utils.JUnitUtil;
-import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
@@ -31,6 +30,8 @@ import javax.xml.xpath.XPathFactory;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Properties;
+
+import jakarta.annotation.Nonnull;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -98,7 +99,8 @@ public class TestCase {
 		assertNotNull(metadataDescriptor.createMetadata());
 	}
 
-	private @NonNull ArrayList<File> getFiles() {
+	@Nonnull
+	private ArrayList<File> getFiles() {
 		ArrayList<File> files = new ArrayList<>(4);
 		files.add(new File(
 				srcDir,

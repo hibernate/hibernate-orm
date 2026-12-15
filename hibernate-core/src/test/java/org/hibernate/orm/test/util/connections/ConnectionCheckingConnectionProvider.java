@@ -11,7 +11,6 @@ import jakarta.annotation.Nonnull;
 import org.hibernate.cfg.Environment;
 import org.hibernate.engine.jdbc.connections.spi.ConnectionProvider;
 import org.hibernate.service.UnknownUnwrapTypeException;
-import org.jspecify.annotations.NonNull;
 
 /**
  * A {@link org.hibernate.engine.jdbc.connections.spi.ConnectionProvider} implementation
@@ -39,12 +38,12 @@ public final class ConnectionCheckingConnectionProvider implements ConnectionPro
 	}
 
 	@Override
-	public boolean isUnwrappableAs(@NonNull Class<?> unwrapType) {
+	public boolean isUnwrappableAs(@Nonnull Class<?> unwrapType) {
 		return false;
 	}
 
 	@Override
-	public <T> T unwrap(@NonNull Class<T> unwrapType) {
+	public <T> T unwrap(@Nonnull Class<T> unwrapType) {
 		throw new UnknownUnwrapTypeException( unwrapType );
 	}
 

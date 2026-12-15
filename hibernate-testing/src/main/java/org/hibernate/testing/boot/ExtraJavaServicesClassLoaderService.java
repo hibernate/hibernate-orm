@@ -5,8 +5,9 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 
+import jakarta.annotation.Nonnull;
+
 import org.hibernate.boot.registry.classloading.internal.ClassLoaderServiceImpl;
-import org.jspecify.annotations.NonNull;
 
 /**
  * @author Steve Ebersole
@@ -19,7 +20,8 @@ public class ExtraJavaServicesClassLoaderService extends ClassLoaderServiceImpl 
 	}
 
 	@Override
-	public <S> @NonNull Collection<S> loadJavaServices(@NonNull Class<S> serviceContract) {
+	@Nonnull
+	public <S> Collection<S> loadJavaServices(@Nonnull Class<S> serviceContract) {
 		final var baseServices = super.loadJavaServices( serviceContract );
 		final List<S> services = new ArrayList<>( baseServices );
 		applyExtraJavaServices( serviceContract, services );

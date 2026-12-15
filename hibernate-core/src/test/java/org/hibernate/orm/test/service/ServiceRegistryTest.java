@@ -10,7 +10,6 @@ import org.hibernate.service.spi.ServiceRegistryImplementor;
 import org.hibernate.service.spi.Startable;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.util.ServiceRegistryUtil;
-import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -22,6 +21,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.FutureTask;
+
+import jakarta.annotation.Nonnull;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -141,7 +142,7 @@ public class ServiceRegistryTest {
 		}
 
 		@Override
-		public void injectServices(@NonNull ServiceRegistryImplementor serviceRegistry) {
+		public void injectServices(@Nonnull ServiceRegistryImplementor serviceRegistry) {
 			try {
 				Thread.sleep( TIME_TO_SLEEP );
 			}
@@ -152,7 +153,7 @@ public class ServiceRegistryTest {
 		}
 
 		@Override
-		public void configure(@NonNull Map<String, Object> configurationValues) {
+		public void configure(@Nonnull Map<String, Object> configurationValues) {
 			try {
 				Thread.sleep( TIME_TO_SLEEP );
 			}
@@ -189,12 +190,13 @@ public class ServiceRegistryTest {
 	public static class SlowServiceInitiator implements StandardServiceInitiator<SlowInitializationService> {
 
 		@Override
-		public @NonNull Class<SlowInitializationService> getServiceInitiated() {
+		@Nonnull
+		public Class<SlowInitializationService> getServiceInitiated() {
 			return SlowInitializationService.class;
 		}
 
 		@Override
-		public SlowInitializationService initiateService(@NonNull Map<String, Object> configurationValues, @NonNull ServiceRegistryImplementor registry) {
+		public SlowInitializationService initiateService(@Nonnull Map<String, Object> configurationValues, @Nonnull ServiceRegistryImplementor registry) {
 			return new SlowInitializationService();
 		}
 	}
@@ -202,12 +204,13 @@ public class ServiceRegistryTest {
 	public static class NullServiceInitiator implements StandardServiceInitiator<FakeService> {
 
 		@Override
-		public @NonNull Class<FakeService> getServiceInitiated() {
+		@Nonnull
+		public Class<FakeService> getServiceInitiated() {
 			return FakeService.class;
 		}
 
 		@Override
-		public FakeService initiateService(@NonNull Map<String, Object> configurationValues, @NonNull ServiceRegistryImplementor registry) {
+		public FakeService initiateService(@Nonnull Map<String, Object> configurationValues, @Nonnull ServiceRegistryImplementor registry) {
 			return null;
 		}
 	}
@@ -220,12 +223,12 @@ public class ServiceRegistryTest {
 		}
 
 		@Override
-		public void configure(@NonNull Map<String, Object> configurationValues) {
+		public void configure(@Nonnull Map<String, Object> configurationValues) {
 
 		}
 
 		@Override
-		public void injectServices(@NonNull ServiceRegistryImplementor serviceRegistry) {
+		public void injectServices(@Nonnull ServiceRegistryImplementor serviceRegistry) {
 
 		}
 	}

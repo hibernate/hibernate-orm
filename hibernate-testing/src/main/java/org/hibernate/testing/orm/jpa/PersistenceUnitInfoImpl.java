@@ -16,7 +16,6 @@ import jakarta.persistence.PersistenceUnitTransactionType;
 import javax.sql.DataSource;
 
 import org.hibernate.jpa.HibernatePersistenceProvider;
-import org.jspecify.annotations.NonNull;
 
 import static java.util.Collections.addAll;
 import static java.util.Collections.emptyList;
@@ -160,12 +159,14 @@ public class PersistenceUnitInfoImpl implements PersistenceUnitInfo {
 	}
 
 	@Override
-	public @NonNull List<String> getManagedPackageDescriptors() {
+	@Nonnull
+	public List<String> getManagedPackageDescriptors() {
 		return managedPackageDescriptors;
 	}
 
 	@Override
-	public @NonNull List<String> getManagedModuleDescriptors() {
+	@Nonnull
+	public List<String> getManagedModuleDescriptors() {
 		return managedModuleDescriptors;
 	}
 
@@ -176,12 +177,14 @@ public class PersistenceUnitInfoImpl implements PersistenceUnitInfo {
 	}
 
 	@Override
-	public @NonNull List<String> getAllPackageDescriptors() {
+	@Nonnull
+	public List<String> getAllPackageDescriptors() {
 		return managedPackageDescriptors;
 	}
 
 	@Override
-	public @NonNull List<String> getAllModuleDescriptors() {
+	@Nonnull
+	public List<String> getAllModuleDescriptors() {
 		return managedModuleDescriptors;
 	}
 

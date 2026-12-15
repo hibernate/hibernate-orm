@@ -677,13 +677,13 @@ public class SessionDelegatorBaseImpl implements SessionImplementor {
 
 	@Override
 	@Nullable
-	public <T extends Extension> T getExtension(Class<T> extension) {
+	public <T extends Extension> T getExtension(@Nonnull Class<T> extension) {
 		return delegate.getExtension( extension );
 	}
 
 	@Override
 	@Nonnull
-	public <T extends Extension> T getOrCreateExtension(Class<T> extension, Supplier<? extends T> creator) {
+	public <T extends Extension> T getOrCreateExtension(@Nonnull Class<T> extension, @Nonnull Supplier<? extends T> creator) {
 		return delegate.getOrCreateExtension( extension, creator );
 	}
 

@@ -18,18 +18,18 @@ public abstract class AbstractExtensible implements Extensible {
 
 	@Override
 	@Nullable
-	public final <E extends Extension> E getExtension(Class<E> extension) {
+	public final <E extends Extension> E getExtension(@Nonnull Class<E> extension) {
 		return extensions == null ? null : extension.cast( extensions.get( extension ) );
 	}
 
 	@Override
 	@Nonnull
-	public final <E extends Extension> E getOrCreateExtension(Class<E> extension, Supplier<? extends E> creator) {
+	public final <E extends Extension> E getOrCreateExtension(@Nonnull Class<E> extension, @Nonnull Supplier<? extends E> creator) {
 		final var existing = getExtension( extension );
 		return existing == null ? createExtension( extension, creator ) : existing;
 	}
 
-	protected final <E extends Extension> E createExtension(Class<E> extension, Supplier<? extends E> creator) {
+	protected final <E extends Extension> E createExtension(@Nonnull Class<E> extension, @Nonnull Supplier<? extends E> creator) {
 		if ( frozen ) {
 			throw new IllegalStateException( "Too late to install extension " + extension.getName() );
 		}

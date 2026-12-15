@@ -10436,7 +10436,7 @@
   "reviewedHead": "abd75588e8cf7019a6a942759f502b7a4b078b6c",
   "verificationLimit": "The last full-core snapshot at 0dfccc154ae has 268 failures; after the subsequent focused repairs the current remaining total is not remeasured. Both full HQL classes pass in 588-case H2 coverage and 25 portable PostgreSQL cases pass. The isolated catalog/schema family still has 44 failures. Other original snapshot roots and full-suite-only JTA attribution remain obligations.",
   "portReviewRevision": "e53962fa4d4a88f84d80deb103624540527236a7",
-  "verificationStatus": "Final shared scalar/native-JSON runtime source: root formatChecks/all configured Java main/test compilation passed; broader H2 2731 cases, two established naming failures, ten skips; real PostgreSQL/MySQL/MariaDB/SQL Server each 104 cases passed; Oracle 104 cases, three existing comparison-feature skips. Full core H2 33315 XML entries (33276 actual invocations), 268 failures, 1845 XML skips (1812 actual), no errors. 266 failures match baseline; two full-suite-only JTA failures pass isolated and remain unattributed. Discovery/count reconciliation complete. Larger-rebase and JTA attribution obligations remain in ledgers. Follow-up dynamic-ID repair and ancestor traversal: 47 targeted cases passed; broader 545 cases, two bulk primitive-column nullability failures, 13 skips; all 106 AST/loading cases pass. Full-core rerun after these repairs is not yet run; the prior 268-failure snapshot remains a reference, not a current failure total. Primitive nullability correction: 588-case H2 affected scope passed with 13 unchanged skips; 25 actual PostgreSQL cases passed without skips. Both full HQL classes now pass. Current full-suite remaining count is not remeasured; catalog/schema family is next. At 2c5786ff258, root formatting passes and isolated catalog/schema coverage remains 132 cases/44 failures. The next material qualifier-scope change is proposed under SDD, with no direction acceptance or implementation approval inferred. Qualifier direction explicitly accepted; working specification prepared and implementation approval pending. Unchanged fixed main passes the same 132-case H2 matrix without errors/skips.",
+  "verificationStatus": "Final shared scalar/native-JSON runtime source: root formatChecks/all configured Java main/test compilation passed; broader H2 2731 cases, two established naming failures, ten skips; real PostgreSQL/MySQL/MariaDB/SQL Server each 104 cases passed; Oracle 104 cases, three existing comparison-feature skips. Full core H2 33315 XML entries (33276 actual invocations), 268 failures, 1845 XML skips (1812 actual), no errors. 266 failures match baseline; two full-suite-only JTA failures pass isolated and remain unattributed. Discovery/count reconciliation complete. Larger-rebase and JTA attribution obligations remain in ledgers. Follow-up dynamic-ID repair and ancestor traversal: 47 targeted cases passed; broader 545 cases, two bulk primitive-column nullability failures, 13 skips; all 106 AST/loading cases pass. Full-core rerun after these repairs is not yet run; the prior 268-failure snapshot remains a reference, not a current failure total. Primitive nullability correction: 588-case H2 affected scope passed with 13 unchanged skips; 25 actual PostgreSQL cases passed without skips. Both full HQL classes now pass. Current full-suite remaining count is not remeasured; catalog/schema family is next. At 2c5786ff258, root formatting passes and isolated catalog/schema coverage remains 132 cases/44 failures. Qualifier specification and generator timing amendment explicitly approved and implemented at c6988b2e45e. All 132 unchanged qualifier cases pass; expanded category/archive/negative/managed-identity cases pass on H2. Root style and configured module compilation passed. Broad H2: 1958 cases, seven failures (five match saved pre-change evidence, two stored-default assertions being adapted to the approved representation), 78 skips. Real-profile and final full-core verification remain in progress. Unchanged fixed main passes the 132-case H2 matrix. Implementation acceptance remains pending.",
   "restorationCorrections": [
     {
       "path": "hibernate-core/src/test/java/org/hibernate/orm/test/cfg/CfgFilePropertyTest.java",
@@ -10524,7 +10524,7 @@
     "direction": "retain global catalog/schema defaults as SQL-generation fallbacks while preserving explicit and document-scoped qualifiers",
     "directionAcceptance": "Explicitly accepted 2026-12-15: Accept direction and develop working specification",
     "specification": "design/working/rebase-default-qualifiers/specification.adoc",
-    "implementation": "Initial qualifier and generator handoff implementation verified (329 focused H2 cases); approved expanded verification in progress, no full-suite completion claim",
+    "implementation": "Implemented at c6988b2e45e; expanded focused H2 verification passes; broad H2 comparison complete, PostgreSQL and final matrix/full-core verification in progress; implementation acceptance pending",
     "evidenceRevision": "2c5786ff258ed08adc1cddc5da1ef51da4612945",
     "evidence": "/tmp/rebase90-catalog-schema-before-summary.json",
     "totals": {
@@ -10575,7 +10575,7 @@
       "specification": "design/working/rebase-default-qualifiers/generator-amendment-specification.adoc",
       "directionAcceptance": "Explicitly accepted 2026-12-15: Accept direction and develop the working amendment",
       "specificationApproval": "Explicitly approved 2026-12-15: Approve the working amendment and implement its verification",
-      "implementation": "In progress; explicit boot preparation, same-instance one-time factory handoff, all three consumers and composite child completion implemented; verification pending",
+      "implementation": "Implemented at c6988b2e45e: explicit boot preparation, same-instance one-time factory handoff, all three consumers, nested component owner context and composite child completion. Expanded exact-count/archive/failure/metadata-only tests verified on H2; remaining real-profile/full-core verification in progress.",
       "cause": "Metadata-time prepared generators cache SQL before late factory defaults are available; runtime consumes their already-initialized instances.",
       "firstVerifiedHandoff": {
         "evidence": "/tmp/rebase90-generator-handoff-after-2-summary.json",
@@ -10605,6 +10605,45 @@
         "skipped": 1
       },
       "correctedSourceUnchanged": true
+    },
+    "expandedH2Evidence": {
+      "categoryEvidence": "/tmp/rebase90-generator-handoff-after-7-summary.json",
+      "categoryTotals": {
+        "tests": 346,
+        "failures": 1,
+        "errors": 0,
+        "skipped": 1
+      },
+      "categoryFailure": "New archive fixture blanket naming assertion; corrected to exact separate pooled sequence validation counts, retaining zero mapping-restore callbacks.",
+      "archiveEvidence": "/tmp/rebase90-generator-handoff-after-9-summary.json",
+      "archiveTotals": {
+        "tests": 11,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 2
+      },
+      "skips": "Two native named-type cases require actual PostgreSQL/Oracle; included in real-profile runs."
+    },
+    "broadH2Evidence": {
+      "evidence": "/tmp/rebase90-qualifier-broad-h2-1-summary.json",
+      "revision": "c6988b2e45e",
+      "totals": {
+        "tests": 1958,
+        "failures": 7,
+        "errors": 0,
+        "skipped": 78
+      },
+      "sourceUnchanged": true,
+      "compilationAndStyle": "Root formatChecks and all configured module main/test compilation passed",
+      "failures": "Five match saved pre-change full-core run (two synchronized-table naming, three legacy sequence allocation-size). Two stored-global-default assertions adapted to approved fallback representation; affected verification pending. No claim that the five baseline failures predate original wip/9.0.",
+      "followup": {
+        "evidence": "/tmp/rebase90-qualifier-naming-followup-1-summary.json",
+        "tests": 53,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "sourceUnchanged": true
+      }
     }
   }
 }

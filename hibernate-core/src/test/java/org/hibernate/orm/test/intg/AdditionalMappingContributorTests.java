@@ -6,6 +6,9 @@ import java.util.List;
 import java.util.Map;
 
 import org.hibernate.boot.models.HibernateAnnotations;
+import org.hibernate.boot.model.relational.PhysicalNamespaceName;
+import org.hibernate.relational.naming.spi.LogicalName;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.boot.models.JpaAnnotations;
 import org.hibernate.boot.models.annotations.internal.EntityJpaAnnotation;
 import org.hibernate.boot.models.internal.ModelsHelper;
@@ -173,6 +176,67 @@ public class AdditionalMappingContributorTests {
 			final List<?> results = session.createSelectionQuery( "from Entity6", Entity6.class ).list();
 			assertThat( results ).hasSize( 0 );
 		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
+	@BootstrapServiceRegistry(javaServices = @JavaService(role = AdditionalMappingContributor.class, impl = LateNamespaceXmlContributor.class))
+	@DomainModel(annotatedClasses = Entity1.class)
+	void lateXmlDefaultsDoNotReinitializeImplicitNamespace(DomainModelScope scope) {
+		final var metadata = scope.getDomainModel();
+		assertThat( metadata.getDatabase().getPhysicalImplicitNamespaceName() ).isSameAs( LateNamespaceXmlContributor.before );
+		assertThat( metadata.getEntityBinding( LateQualifiedEntity.class.getName() ).getTable().getSchema() )
+				.isEqualTo( "document_scope" );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
+	@BootstrapServiceRegistry(javaServices = @JavaService(role = AdditionalMappingContributor.class, impl = ExplicitNamespaceContributor.class))
+	@DomainModel(annotatedClasses = Entity1.class)
+	void contributorMayExplicitlyAdjustImplicitNamespace(DomainModelScope scope) {
+		final var metadata = scope.getDomainModel();
+		assertThat( metadata.getDatabase().getPhysicalImplicitNamespaceName() ).isSameAs( ExplicitNamespaceContributor.adjusted );
+		assertThat( metadata.getDatabase().getPhysicalImplicitNamespaceName().schema().getText() ).isEqualTo( "contributor_scope" );
+	}
+
+	@Entity(name = "LateQualifiedEntity")
+	public static class LateQualifiedEntity {
+		@Id
+		Long id;
+	}
+
+	public static class LateNamespaceXmlContributor implements AdditionalMappingContributor {
+		static PhysicalNamespaceName before;
+
+		@Override
+		public void contribute(
+				AdditionalMappingContributions contributions,
+				ProcessedMappings processedMappings,
+				AdditionalMappingContributorContext context
+		) {
+			before = contributions.getDatabase().getPhysicalImplicitNamespaceName();
+			try ( var stream = context.getResourceStreamLocator().locateResourceStream( "mappings/intg/contributed-namespace-defaults.xml" ) ) {
+				contributions.contributeBinding( stream );
+			}
+			catch (IOException e) {
+				throw new IllegalStateException( e );
+			}
+		}
+	}
+
+	public static class ExplicitNamespaceContributor implements AdditionalMappingContributor {
+		static PhysicalNamespaceName adjusted;
+
+		@Override
+		public void contribute(
+				AdditionalMappingContributions contributions,
+				ProcessedMappings processedMappings,
+				AdditionalMappingContributorContext context
+		) {
+			contributions.getDatabase().adjustDefaultNamespace( null, new LogicalName( "contributor_scope", false, true ) );
+			adjusted = contributions.getDatabase().getPhysicalImplicitNamespaceName();
+			contributions.contributeEntity( LateQualifiedEntity.class );
+		}
 	}
 
 	@Entity(name = "Entity1")

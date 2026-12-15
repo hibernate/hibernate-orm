@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<entity-mappings xmlns="https://jakarta.ee/xml/ns/persistence/orm" version="3.2">
+    <persistence-unit-metadata>
+        <persistence-unit-defaults><schema>late_global</schema></persistence-unit-defaults>
+    </persistence-unit-metadata>
+    <schema>document_scope</schema>
+    <entity class="org.hibernate.orm.test.intg.AdditionalMappingContributorTests$LateQualifiedEntity" name="LateQualifiedEntity">
+        <table name="late_qualified"/>
+    </entity>
+</entity-mappings>

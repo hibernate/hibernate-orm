@@ -87,6 +87,13 @@ public class BindingTestingHelper {
 				resolvedMappingSources,
 				metadataBuildingContext
 		);
+		final var database = metadataCollector.getDatabase();
+		final var defaults = mappingResolutionOptions.getMappingDefaults();
+		database.initializeImplicitNamespace(
+				database.toLogicalName( defaults.getImplicitCatalogName(), false ),
+				database.toLogicalName( defaults.getImplicitSchemaName(), false )
+		);
+
 		final BindingStateImpl bindingState = new BindingStateImpl(
 				metadataBuildingContext,
 				new InFlightMetadataCollectorAdapter( metadataCollector ),

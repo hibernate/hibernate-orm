@@ -42,7 +42,8 @@ public class HANAJsonValueFunction extends JsonValueFunction {
 	private static final int MEMORY_LIMIT = 1024 * 1024 * 64;
 
 	public HANAJsonValueFunction(TypeConfiguration typeConfiguration) {
-		super( typeConfiguration, true, false );
+		// HANA requires the JSON path to be a literal
+		super( typeConfiguration, false, false );
 	}
 
 	@Override

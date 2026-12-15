@@ -123,7 +123,8 @@ public class HANAJsonTableFunction extends JsonTableFunction {
 				);
 			}
 			else {
-				arguments.jsonPath().accept( walker );
+				// HANA requires the JSON path to be a literal
+				sqlAppender.appendLiteral( walker.getLiteralValue( arguments.jsonPath() ) );
 			}
 			sqlAppender.appendSql( " columns" );
 		}

@@ -14,7 +14,8 @@ import org.hibernate.type.spi.TypeConfiguration;
 public class HANAJsonExistsFunction extends JsonExistsFunction {
 
 	public HANAJsonExistsFunction(TypeConfiguration typeConfiguration) {
-		super( typeConfiguration, true, false );
+		// HANA requires the JSON path to be a literal
+		super( typeConfiguration, false, false );
 	}
 
 	@Override
@@ -29,7 +30,7 @@ public class HANAJsonExistsFunction extends JsonExistsFunction {
 		final Expression jsonPath = arguments.jsonPath();
 		final JsonPathPassingClause passingClause = arguments.passingClause();
 		if ( passingClause == null ) {
-			jsonPath.accept( walker );
+			sqlAppender.appendLiteral( walker.getLiteralValue( jsonPath ) );
 		}
 		else {
 			JsonPathHelper.appendInlinedJsonPathIncludingPassingClause(

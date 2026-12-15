@@ -50,7 +50,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DomainModel(annotatedClasses = JsonArrayResultSetDriverTest.Sample.class)
 @SessionFactory
 @RequiresDialectFeature(feature = DialectFeatureChecks.SupportsNestedCollectionFetch.class)
-@SkipForDialect(dialectClass = PostgreSQLDialect.class, majorVersion = 16, versionMatchMode = VersionMatchMode.OLDER,
+@SkipForDialect(dialectClass = PostgreSQLDialect.class, matchSubTypes = true, majorVersion = 16, versionMatchMode = VersionMatchMode.OLDER,
 		reason = "Before PostgreSQL 16, json_array was using jsonb_build_array, which doesn't support negative zero")
 class JsonArrayResultSetDriverTest {
 

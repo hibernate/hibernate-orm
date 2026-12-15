@@ -657,9 +657,10 @@ class ToOneAttributeBinder {
 							: referencedColumnNamesSources( valueJoinColumns )
 			) );
 		}
-		if ( source.oneToOne() != null && !(source.oneToOne() instanceof LegacyOneToOneXmlAnnotation)
-				&& value.hasFormula() && referenceToPrimaryKey && joinTable == null
-				&& physicalColumns( value ).stream().anyMatch( column -> isSharedIdentifierColumn( column, sharedIdentifierColumns, bindingState.getDatabase() ) ) ) {
+		if ( source.oneToOne() != null && value.hasFormula() && referenceToPrimaryKey && joinTable == null
+				&& ( physicalColumns( value ).isEmpty() && source.notFound() == null
+						|| !(source.oneToOne() instanceof LegacyOneToOneXmlAnnotation)
+								&& physicalColumns( value ).stream().anyMatch( column -> isSharedIdentifierColumn( column, sharedIdentifierColumns, bindingState.getDatabase() ) ) ) ) {
 			final var oneToOne = new OneToOne( bindingState.getMetadataBuildingContext(), associationTable, ownerBinding );
 			oneToOne.setPropertyName( value.getPropertyName() );
 			oneToOne.setReferencedEntityName( value.getReferencedEntityName() );

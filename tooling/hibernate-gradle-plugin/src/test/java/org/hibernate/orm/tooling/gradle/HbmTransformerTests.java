@@ -34,9 +34,8 @@ class HbmTransformerTests {
 		Copier.copyProject( buildFilePath, projectDir );
 
 		System.out.println( "Starting execution ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~" );
-		final GradleRunner gradleRunner = usingGradleRunner()
-				.withProjectDir( projectDir.toFile() )
-				.withArguments( "clean", "hbmTransform", "--stacktrace", "--no-build-cache", "--no-configuration-cache" );
+		final GradleRunner gradleRunner = usingGradleRunner( "clean", "hbmTransform" )
+				.withProjectDir( projectDir.toFile() );
 		final BuildResult result = gradleRunner.build();
 
 		final BuildTask transformationResult = result.task( ":hbmTransform" );

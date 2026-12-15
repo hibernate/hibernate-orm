@@ -80,6 +80,13 @@ tasks.withType(AbstractArchiveTask).configureEach {
 	reproducibleFileOrder = true
 }
 
+// TestKit launches separate Gradle builds; pass them the same repository mirror configuration.
+tasks.withType(Test).configureEach {
+    def mirrorInitScript = rootProject.file('gradle/init.gradle')
+    inputs.file(mirrorInitScript)
+    systemProperty 'hibernate.test.mirrorInitScript', mirrorInitScript.absolutePath
+}
+
 test {
 	useJUnitPlatform()
 	if ( project.hasProperty( 'excludeTests' ) ) {

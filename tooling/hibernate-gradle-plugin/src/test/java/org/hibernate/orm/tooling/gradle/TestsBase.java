@@ -35,9 +35,8 @@ public abstract class TestsBase {
 		Copier.copyProject( buildFilePath, projectDir );
 
 		System.out.println( "Starting execution ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~" );
-		final GradleRunner gradleRunner = TestHelper.usingGradleRunner()
-				.withProjectDir( projectDir.toFile() )
-				.withArguments( compileTaskName, "--stacktrace", "--no-build-cache", "--no-configuration-cache" );
+		final GradleRunner gradleRunner = TestHelper.usingGradleRunner( compileTaskName )
+				.withProjectDir( projectDir.toFile() );
 
 		final BuildResult result = gradleRunner.build();
 		final BuildTask task = result.task( ":" + compileTaskName );
@@ -62,9 +61,8 @@ public abstract class TestsBase {
 
 		{
 			System.out.println( "Starting first execution ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~" );
-			final GradleRunner gradleRunner = TestHelper.usingGradleRunner()
-					.withProjectDir( projectDir.toFile() )
-					.withArguments( compileTaskName, "--stacktrace", "--no-build-cache", "--no-configuration-cache" );
+			final GradleRunner gradleRunner = TestHelper.usingGradleRunner( compileTaskName )
+					.withProjectDir( projectDir.toFile() );
 
 			final BuildResult result = gradleRunner.build();
 			final BuildTask task = result.task( ":" + compileTaskName );
@@ -78,9 +76,8 @@ public abstract class TestsBase {
 
 		{
 			System.out.println( "Starting second execution ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~" );
-			final GradleRunner gradleRunner = TestHelper.usingGradleRunner()
-					.withProjectDir( projectDir.toFile() )
-					.withArguments( compileTaskName, "--stacktrace", "--no-build-cache", "--no-configuration-cache" );
+			final GradleRunner gradleRunner = TestHelper.usingGradleRunner( compileTaskName )
+					.withProjectDir( projectDir.toFile() );
 			final BuildResult result = gradleRunner.build();
 			final BuildTask task = result.task( ":" + compileTaskName );
 			assertThat( task ).isNotNull();

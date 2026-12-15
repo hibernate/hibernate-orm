@@ -11,6 +11,7 @@ import org.hibernate.boot.registry.StandardServiceRegistry;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.hibernate.engine.config.spi.ConfigurationService;
 import org.hibernate.service.spi.ServiceRegistryImplementor;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.ServiceRegistryFunctionalTesting;
 import org.hibernate.testing.orm.junit.ServiceRegistryProducer;
 import org.hibernate.testing.orm.junit.ServiceRegistryScope;
@@ -172,6 +173,25 @@ public class ValidateConstraintTests implements ServiceRegistryProducer {
 		createSchema( schema5, schemaTooling, registry );
 		schemaToDrop = schema5;
 
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21459")
+	void testValidationOfIndexCreatedByHibernate(ServiceRegistryScope registryScope) {
+		final ServiceRegistryImplementor registry = (ServiceRegistryImplementor) registryScope.getRegistry();
+
+		final Metadata schema = new MetadataSources( registryScope.getRegistry() )
+				.addAnnotatedClasses( Gender.class, Person2.class )
+				.buildMetadata();
+
+		final HibernateSchemaManagementTool schemaTooling = new HibernateSchemaManagementTool();
+		schemaTooling.injectServices( registry );
+
+		createSchema( schema, schemaTooling, registry );
+		schemaToDrop = schema;
+
+		// the database may report the indexed column in a different case than the mapping
+		validateSchema( schema, schemaTooling, registry );
 	}
 
 	private void validateSchema(

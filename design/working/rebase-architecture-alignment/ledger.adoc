@@ -983,3 +983,10 @@ Legacy tasks preserve historical correspondence scope and add relevant runtime g
   (all prior selectors plus EntityGraph). Both use normal compilation/formatting.
   The one new metadata assertion adds one intentional full-core invocation: the
   final expected delta is now 32, subject to exact reconciliation.
+
+The first compilation attempts of the coherent batch (H2 8/MySQL 2) stopped on
+a missing AtomicReference import before tests ran. Correct that import. Identifier
+ownership lookup also recognizes the exact retained identifier declaration member
+in its root entity, covering aliases not stored in identifierMapperValue. It does
+not compare column names or select another entity's declaration. Retry manifests
+are H2 9 and MySQL 3, with identical selector scope.

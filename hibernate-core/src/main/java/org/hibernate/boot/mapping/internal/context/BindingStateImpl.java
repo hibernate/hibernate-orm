@@ -789,7 +789,8 @@ public class BindingStateImpl implements BindingState {
 				return;
 			}
 		}
-		throw new IllegalStateException( "Missing owning FK binding for inverse cascade: " + value.getReferencedEntityName() );
+		throw new IllegalStateException( "Missing owning FK binding for inverse cascade: "
+				+ value.getMappingRole() + " -> " + value.getReferencedEntityName() );
 	}
 
 	@Override

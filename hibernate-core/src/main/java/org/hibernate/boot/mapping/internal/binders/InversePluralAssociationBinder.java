@@ -1,5 +1,7 @@
 package org.hibernate.boot.mapping.internal.binders;
 
+import java.util.concurrent.atomic.AtomicReference;
+
 import org.hibernate.AnnotationException;
 import org.hibernate.MappingException;
 import org.hibernate.annotations.MapKeyFormula;
@@ -143,7 +145,7 @@ class InversePluralAssociationBinder {
 		if ( !isCompatibleMappedByType( inverseBinding.ownerBinding(), owningToOne.getReferencedEntityName() ) ) {
 			throwWrongMappedByType( inverseBinding, owningToOne.getReferencedEntityName() );
 		}
-		applyOnDeleteAction( inverseBinding, owningToOne );
+		applyOnDeleteAction( inverseBinding, targetTypeBinder.getTypeBinding(), owningProperty, owningToOne );
 
 		final Collection inverseCollection = inverseBinding.collection();
 		final Table collectionTable = owningToOne.getColumnContainer().requireTable();
@@ -251,13 +253,21 @@ class InversePluralAssociationBinder {
 		return onDelete == null ? null : onDelete.action();
 	}
 
-	private void applyOnDeleteAction(InversePluralAssociationBinding inverseBinding, ManyToOne owningToOne) {
+	private void applyOnDeleteAction(
+			InversePluralAssociationBinding inverseBinding,
+			PersistentClass owningEntity,
+			Property owningProperty,
+			ManyToOne owningToOne
+	) {
 		final OnDeleteAction onDeleteAction = resolveOnDeleteAction( inverseBinding );
 		if ( onDeleteAction != null ) {
 			owningToOne.setOnDeleteAction( onDeleteAction );
 			final var constraintOwner = new AtomicReference<ToOne>( owningToOne );
 			bindingState.forEachAssociationIdentifierBinding( identifier -> {
-				if ( identifier.identifierMapperValue().get() == owningToOne ) {
+				if ( identifier.identifierMapperValue().get() == owningToOne
+						|| identifier.ownerBinding() == owningEntity.getRootClass()
+								&& owningProperty.getMemberDetails() != null
+								&& identifier.property().getMemberDetails() == owningProperty.getMemberDetails() ) {
 					constraintOwner.set( identifier.value() );
 				}
 			} );

@@ -2,10 +2,15 @@ package org.hibernate.tool.reveng.internal.core.binder;
 
 import org.hibernate.boot.model.process.internal.NamedBasicTypeResolution;
 import org.hibernate.boot.mapping.internal.context.MappingResolutionState;
+import org.hibernate.boot.mapping.internal.materialize.BasicValueResolutionBuilder;
+import org.hibernate.boot.mapping.internal.materialize.BasicValueResolutionDetails;
+import org.hibernate.boot.mapping.internal.sources.BasicValueSource;
 import org.hibernate.mapping.Column;
 import org.hibernate.mapping.Table;
 import org.hibernate.tool.reveng.internal.core.util.EnhancedBasicValue;
 import org.hibernate.type.BasicType;
+import org.hibernate.usertype.UserType;
+import org.hibernate.boot.registry.classloading.spi.ClassLoadingException;
 
 class BasicValueBinder extends AbstractBinder {
 
@@ -46,6 +51,29 @@ class BasicValueBinder extends AbstractBinder {
 							basicType.getValueConverter(),
 							null
 					),
+					MappingResolutionState.from( getMetadataBuildingContext() )
+			);
+		}
+		else {
+			final Class<?> typeClass;
+			try {
+				typeClass = getMetadataBuildingContext().getServiceComponents()
+						.getClassLoaderService().classForName( value.getTypeName() );
+			}
+			catch (ClassLoadingException ignored) {
+				return;
+			}
+			if ( !UserType.class.isAssignableFrom( typeClass ) ) {
+				return;
+			}
+			final var details = BasicValueResolutionDetails.create(
+					value,
+					new BasicValueSource( BasicValueSource.Kind.ATTRIBUTE, null, null, null, null )
+			);
+			details.setExplicitTypeName( value.getTypeName() );
+			BasicValueResolutionBuilder.applyResolution(
+					details,
+					getMetadataBuildingContext().getServiceComponents(),
 					MappingResolutionState.from( getMetadataBuildingContext() )
 			);
 		}

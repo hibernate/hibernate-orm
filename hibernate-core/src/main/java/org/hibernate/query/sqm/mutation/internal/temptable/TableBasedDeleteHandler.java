@@ -145,12 +145,6 @@ public class TableBasedDeleteHandler
 		);
 
 		converter.pruneTableGroupJoins();
-		final var walker = new ColumnReferenceCheckingSqlAstWalker(
-				hierarchyRootTableReference.getIdentificationVariable()
-		);
-		if ( predicateCollector.getPredicate() != null ) {
-			predicateCollector.getPredicate().accept( walker );
-		}
 
 		// We need an id table if we want to delete from an intermediate table to avoid FK violations
 		// The intermediate table has a FK to the root table, so we can't delete from the root table first
@@ -160,8 +154,11 @@ public class TableBasedDeleteHandler
 				// For a single-table owner we get here only when cleanup would change the restriction.
 				!entityDescriptor.hasMultipleTables()
 						|| deletingTableGroup.hasRealJoins()
-						|| !walker.isAllColumnReferencesFromIdentificationVariable()
-						|| entityDescriptor != entityDescriptor.getRootEntityDescriptor();
+						|| entityDescriptor != entityDescriptor.getRootEntityDescriptor()
+						|| !ColumnReferenceCheckingSqlAstWalker.canUseDirectRestriction(
+								hierarchyRootTableReference,
+								predicateCollector.getPredicate()
+						);
 
 		final var executionContextAdapter = omittingLockingAndPaging( context );
 
@@ -533,6 +530,9 @@ public class TableBasedDeleteHandler
 						jdbcParameterBindings,
 						executionContext
 				);
+				if ( rows == 0 ) {
+					return 0;
+				}
 				final var jdbcMutationExecutor =
 						executionContext.getSession().getFactory()
 								.getJdbcServices().getJdbcMutationExecutor();

@@ -1,51 +1,61 @@
 package org.hibernate.query.sqm.mutation.internal.temptable;
 
-import org.hibernate.sql.ast.spi.query.predicate.SqlFragmentPredicate;
 import org.hibernate.sql.ast.spi.AbstractSqlAstWalker;
 import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
+import org.hibernate.sql.ast.spi.query.from.TableReference;
 import org.hibernate.sql.ast.spi.query.predicate.FilterPredicate;
+import org.hibernate.sql.ast.spi.query.predicate.Predicate;
+import org.hibernate.sql.ast.spi.query.predicate.SqlFragmentPredicate;
 import org.hibernate.sql.ast.spi.query.select.SelectStatement;
 
+import jakarta.annotation.Nullable;
+
 /**
- * Visitor to determine if all visited column references use the same qualifier.
+ * Checks if the same restriction may be applied to the root table throughout a bulk delete.
  */
-public class ColumnReferenceCheckingSqlAstWalker extends AbstractSqlAstWalker {
+class ColumnReferenceCheckingSqlAstWalker extends AbstractSqlAstWalker {
 
 	private final String identificationVariable;
-	private boolean allColumnReferencesFromIdentificationVariable = true;
+	private boolean safe = true;
 
-	public ColumnReferenceCheckingSqlAstWalker(String identificationVariable) {
+	private ColumnReferenceCheckingSqlAstWalker(String identificationVariable) {
 		this.identificationVariable = identificationVariable;
 	}
 
-	public boolean isAllColumnReferencesFromIdentificationVariable() {
-		return allColumnReferencesFromIdentificationVariable;
+	static boolean canUseDirectRestriction(TableReference rootTable, @Nullable Predicate predicate) {
+		if ( predicate == null ) {
+			return true;
+		}
+		final var walker = new ColumnReferenceCheckingSqlAstWalker( rootTable.getIdentificationVariable() );
+		predicate.accept( walker );
+		return walker.safe;
 	}
 
 	@Override
 	public void visitSelectStatement(SelectStatement statement) {
-		// Ignore subquery
+		// Even a table outside the hierarchy might be affected by a cascading delete.
+		safe = false;
 	}
 
 	@Override
 	public void visitColumnReference(ColumnReference columnReference) {
-		if ( allColumnReferencesFromIdentificationVariable && !identificationVariable.equals( columnReference.getQualifier() ) ) {
-			allColumnReferencesFromIdentificationVariable = false;
+		if ( !identificationVariable.equals( columnReference.getQualifier() ) ) {
+			safe = false;
 		}
 	}
 
 	@Override
 	public void visitFilterPredicate(FilterPredicate filterPredicate) {
-		allColumnReferencesFromIdentificationVariable = false;
+		safe = false;
 	}
 
 	@Override
 	public void visitFilterFragmentPredicate(FilterPredicate.FilterFragmentPredicate fragmentPredicate) {
-		allColumnReferencesFromIdentificationVariable = false;
+		safe = false;
 	}
 
 	@Override
 	public void visitSqlFragmentPredicate(SqlFragmentPredicate predicate) {
-		allColumnReferencesFromIdentificationVariable = false;
+		safe = false;
 	}
 }

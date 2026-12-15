@@ -435,6 +435,18 @@ class InversePluralAssociationBinder {
 			return;
 		}
 
+		if ( source.mapKey() != null ) {
+			final var mapKeyName = source.mapKeyName();
+			CollectionIndexBinder.bindPropertyMapKeyValue(
+					inverseMap,
+					mapKeyName.isEmpty()
+							? targetTypeBinder.getTypeBinding().getIdentifier()
+							: resolveTargetMapKeyProperty( targetTypeBinder, mapKeyName ).getValue(),
+					mapKeyName.isEmpty() ? null : mapKeyName,
+					bindingState
+			);
+			return;
+		}
 
 		if ( source.mapKeyColumn() != null || source.member().hasDirectAnnotationUsage( MapKeyFormula.class ) ) {
 			CollectionIndexBinder.bindBasicMapKey(

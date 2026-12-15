@@ -197,7 +197,7 @@ class CollectionIndexBinder {
 			BindingOptions bindingOptions,
 			BindingState bindingState,
 			BindingContext bindingContext,
-			boolean nullableBasicMapKey) {
+			boolean nullableMapKey) {
 		bindMapKey(
 				ownerType,
 				ownerBinding,
@@ -209,7 +209,7 @@ class CollectionIndexBinder {
 				bindingState,
 				bindingContext,
 				null,
-				nullableBasicMapKey
+				nullableMapKey
 		);
 	}
 
@@ -224,7 +224,7 @@ class CollectionIndexBinder {
 			BindingState bindingState,
 			BindingContext bindingContext,
 			@Nullable CollectionValueIntent collectionValueIntent,
-			boolean nullableBasicMapKey) {
+			boolean nullableMapKey) {
 		final ValueIntent indexIntent =
 				collectionValueIntent == null ? null : collectionValueIntent.indexIntent();
 		final TypeDetails indexType = source.mapKeyType();
@@ -254,6 +254,7 @@ class CollectionIndexBinder {
 					table,
 					componentMapKey,
 					embeddedValueIntent,
+					nullableMapKey,
 					modelBinders,
 					bindingOptions,
 					bindingState,
@@ -269,7 +270,7 @@ class CollectionIndexBinder {
 				bindingOptions,
 				bindingState,
 				bindingContext,
-				nullableBasicMapKey
+				nullableMapKey
 		);
 	}
 
@@ -353,6 +354,7 @@ class CollectionIndexBinder {
 			ColumnContainer table,
 			ComponentMapKey componentMapKey,
 			@Nullable EmbeddedValueIntent embeddedValueIntent,
+			boolean nullableColumns,
 			ModelBinders modelBinders,
 			BindingOptions bindingOptions,
 			BindingState bindingState,
@@ -396,7 +398,7 @@ class CollectionIndexBinder {
 					table,
 					(ignored, column) -> table.addColumn( column ),
 					false,
-					false,
+					nullableColumns,
 					true,
 					true,
 					contribution
@@ -411,9 +413,14 @@ class CollectionIndexBinder {
 					table,
 					(ignored, column) -> table.addColumn( column ),
 					false,
-					false,
+					nullableColumns,
 					true
 			);
+		}
+		if ( nullableColumns ) {
+			for ( var column : component.getColumns() ) {
+				column.setNullable( true );
+			}
 		}
 		collection.setIndex( component );
 	}

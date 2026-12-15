@@ -82,7 +82,10 @@ public class SimpleDeleteQueryPlan extends SimpleNonSelectQueryPlan {
 							null
 					);
 
-					if ( statement.getRestriction() == null ) {
+					// Even without a where clause, an inner join can restrict the owners.
+					final var roots = statement.getFromClause().getRoots();
+					final var owner = roots.get( 0 );
+					if ( statement.getRestriction() == null && roots.size() == 1 && !owner.hasRealJoins() ) {
 						return additionalPredicate.get();
 					}
 
@@ -96,19 +99,14 @@ public class SimpleDeleteQueryPlan extends SimpleNonSelectQueryPlan {
 
 					final var matchingIdSubQuery = new QuerySpec( false );
 
-					final var tableGroup = new MutatingTableReferenceGroupWrapper(
-							new NavigablePath( attributeMapping.getRootPathName() ),
-							attributeMapping,
-							statement.getTargetTable()
-					);
 					final var fkTargetColumnExpression = buildColumnReferenceExpression(
-							tableGroup,
+							owner,
 							fkDescriptor.getTargetPart(),
 							null,
 							factory
 					);
 					matchingIdSubQuery.getSelectClause().addSqlSelection( new SqlSelectionImpl( 0, fkTargetColumnExpression ) );
-					matchingIdSubQuery.getFromClause().addRoot( tableGroup );
+					statement.getFromClause().visitRoots( matchingIdSubQuery.getFromClause()::addRoot );
 					matchingIdSubQuery.applyPredicate( statement.getRestriction() );
 
 					return Predicate.combinePredicates(

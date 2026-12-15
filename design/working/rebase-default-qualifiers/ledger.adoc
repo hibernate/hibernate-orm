@@ -1,0 +1,26 @@
+= Default qualifier integration working ledger
+:toc: left
+
+== Metadata
+Date:: 2026-12-15
+Issue:: HHH-20497
+Status:: Investigation recorded; proposal direction acceptance pending
+Source:: codex/rebase-90-independent at 2c5786ff258ed08adc1cddc5da1ef51da4612945
+Implementation authorization:: Existing localized rebase repairs remain authorized; substantial qualifier design awaits direction acceptance and specification approval
+
+== Scope and evidence
+Investigate the 44 catalog/schema failures remaining in the prior full-H2 snapshot. Current isolated run: /tmp/rebase90-catalog-schema-before-summary.json, 132 cases, 44 failures, zero errors/skips; source unchanged. Root formatChecks passed. No naming production code has been changed.
+
+Failure counts by method: tableGenerator/enhancedTableGenerator five each; createSchema_fromMetadata/dropSchema_fromMetadata/createSchema_fromSessionFactory/updateSchema_fromSessionFactory/dropSchema_fromSessionFactory/entityPersister/sequenceGenerator/enhancedSequenceGenerator four each; incrementGenerator two. Preserve duplicate parameterized invocations rather than using a dictionary keyed only by suite/method.
+
+Observed SQL examples: global XML defaults disappear from custom SQL placeholders; the same global defaults become fixed entity qualifiers and incorrectly defeat configured defaults. Current source has early Database construction, later XML-default application, and separately coalesced BindingOptions defaults used to materialize table qualifiers. Relevant sources are InFlightMetadataCollectorImpl, DomainModelCategorizer, BindingOptionsImpl, TableBinder, Database, SessionFactoryRuntimeComponentsBuilder and SQLQueryParser. Proposed direction is in proposal.adoc; no working specification exists yet.
+
+== Completed preceding repairs
+797b1cdf5e7 repairs dynamic nonaggregated composite IDs and discovers the two existing native XML fixtures. Original-tip clazz-null failure reproduced in three bounded diagnostic cases.
+63e037ab9d6 checks all ancestors for an existing inherited attribute, preserving generic specialization and avoiding duplicate boot/state/table mappings. Original-tip fetch-index failure reproduced with the unrelated XML self-association excluded from a temporary diagnostic.
+2c5786ff258 honors explicit nullable primitive columns while retaining implicit primitive NOT NULL inference and explicit required-column/ID/version rules.
+
+Final affected H2 evidence: /tmp/rebase90-primitive-nullability-broad-2-summary.json, 588 cases, no failures/errors, 13 unchanged skips, normal main/test compilation/core formatting passed. All 106 AST/loading and all eligible bulk methods pass. Actual PostgreSQL: /tmp/rebase90-integration-portable-postgresql-1-summary.json, 25 cases, all passed without skips. Both original diagnostic source trees and their temporary compiled/resource outputs were cleaned; no remote branch changed.
+
+== Remaining work
+Obtain explicit direction acceptance before developing the working specification. Establish precise precedence and scope against existing tests and suitable main/original controls, then define affected APIs, compatibility, edge cases, tests and approval status. Obtain explicit specification approval before a material naming implementation. Preserve the larger rebase's remaining failure inventory and eventual full-suite/discovery obligations; the current full-suite failure total has not been remeasured after the three repairs above.

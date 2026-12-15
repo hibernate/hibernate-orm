@@ -44,27 +44,67 @@ public record ForeignKeyResolution(
 
 	public ResolvedForeignKey resolve(PersistentClass entity, Table target) {
 		final var projection = new IdentityHashMap<Column, Column>();
-		if ( referencedTable == null && identifierKey( entity, target ) instanceof DependantValue key ) {
+		final var key = referencedTable == null ? identifierKey( entity, target ) : null;
+		final var sourceTable = key instanceof DependantValue dependentKey
+				? dependentKey.getWrappedValue().getColumnContainer().requireTable()
+				: null;
+		if ( key instanceof DependantValue dependentKey ) {
 			// Dependent value columns retain the wrapped key's semantic order,
 			// independently of physical PrimaryKey presentation ordering.
-			final var source = key.getWrappedValue().getColumns();
-			final var application = key.getColumns();
+			final var source = dependentKey.getWrappedValue().getColumns();
+			final var application = dependentKey.getColumns();
 			if ( source.size() != application.size() ) {
 				throw new MappingException( "Incomplete table-key correspondence for " + referencedEntityName );
 			}
 			for ( int i = 0; i < source.size(); i++ ) {
-				projection.put( source.get( i ), application.get( i ) );
+				projection.put(
+						canonical( sourceTable, source.get( i ), referencedEntityName ),
+						canonical( target, application.get( i ), referencedEntityName )
+				);
 			}
 		}
 		final var pairs = new SelectableOrderResolution( selectableOrder.correspondences().stream()
 				.map( pair -> new SelectableCorrespondence(
 						canonical( value.getColumnContainer().requireTable(), pair.localColumn(), pair.sourceRole() ),
-						canonical( target, projection.getOrDefault( pair.referencedColumn(), pair.referencedColumn() ), pair.sourceRole() ),
+						canonical(
+								target,
+								sourceTable == null ? pair.referencedColumn() : projectIdentifierColumn(
+										sourceTable,
+										target,
+										projection,
+										pair.referencedColumn(),
+										pair.sourceRole()
+								),
+								pair.sourceRole()
+						),
 						pair.localSourcePosition(),
 						pair.targetPosition(),
 						pair.sourceRole()
 				) ).toList() );
 		return ResolvedForeignKey.from( value, referencedEntityName, pairs, target );
+	}
+
+	private static Column projectIdentifierColumn(
+			Table source,
+			Table target,
+			IdentityHashMap<Column, Column> projection,
+			Column column,
+			String role
+	) {
+		if ( projection.values().stream().anyMatch( applied -> applied == column ) ) {
+			return column;
+		}
+		final var declared = source.getColumn( column );
+		final var projected = declared == null ? null : projection.get( declared );
+		if ( projected != null ) {
+			return projected;
+		}
+		final var applied = target.getColumn( column );
+		if ( applied != null && projection.values().stream().anyMatch( known -> known == applied ) ) {
+			return applied;
+		}
+		throw new MappingException( "Column '" + column.getName() + "' has no identifier correspondence from '"
+				+ source.getName() + "' to '" + target.getName() + "' - " + role );
 	}
 
 	private static KeyValue identifierKey(PersistentClass entity, Table target) {

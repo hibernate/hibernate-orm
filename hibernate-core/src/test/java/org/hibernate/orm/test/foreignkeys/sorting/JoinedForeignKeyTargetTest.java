@@ -13,6 +13,7 @@ import jakarta.persistence.PrimaryKeyJoinColumn;
 import jakarta.persistence.Table;
 
 import org.hibernate.MappingException;
+import org.hibernate.boot.mapping.internal.binders.ForeignKeyResolution;
 import org.hibernate.boot.mapping.internal.binders.SelectableCorrespondence;
 import org.hibernate.boot.mapping.internal.binders.SelectableOrderResolution;
 import org.hibernate.boot.mapping.internal.materialize.ForeignKeyMappingMaterializer;
@@ -93,6 +94,22 @@ class JoinedForeignKeyTargetTest {
 				),
 				child
 		) ).isInstanceOf( MappingException.class ).hasMessageContaining( "shared_name" );
+
+		final var identifierReference = (org.hibernate.mapping.ManyToOne) owner.getProperty( "identifierReference" ).getValue();
+		final var identifierAlias = child.getIdentifier().getColumns().get( 0 ).clone();
+		final var identifierRequest = ForeignKeyResolution.identifier(
+				identifierReference,
+				child.getEntityName(),
+				new SelectableOrderResolution( List.of( new SelectableCorrespondence(
+						identifierReference.getColumns().get( 0 ),
+						identifierAlias,
+						0,
+						0,
+						"Owner.identifierReference"
+				) ) )
+		);
+		assertThat( identifierRequest.resolve( child ).selectableOrder().correspondences().get( 0 ).referencedColumn() )
+				.isSameAs( child.getKey().getColumns().get( 0 ) );
 	}
 
 	@Test

@@ -903,3 +903,20 @@ Legacy tasks preserve historical correspondence scope and add relevant runtime g
   cases, zero failures/errors, 57 skips, source unchanged.
 * Full H2 attempt 3 was interrupted for this measured repair; not a passing gate.
   PostgreSQL attempt 3 completed separately and is retained for fixture diagnosis.
+
+== Identifier declaration aliases at the known-key boundary
+
+* Extended the existing annotated/XML direct-target checks with a clone of the
+  declared root identifier column. The known semantic request remains identifier,
+  while the child has an unrelated unique column of the same physical name.
+* Both versions fail before correction: returned Column(shared_name), expected
+  Column(child_id). Exact frozen diagnostic:
+  `/tmp/rebase90-align-identifier-alias-h2-before-summary.json` (2/2 failures).
+* Canonicalize source and application columns in their known key tables before
+  projecting. Declaration aliases follow that retained identifier correspondence;
+  already canonical applied key columns remain applied. Only known key columns
+  may be accepted as applied aliases. No fallback to an arbitrary same-named
+  target column remains when a dependent identifier projection is required.
+* This completes the existing F1 projection/canonical-alias contract. It adds no
+  new test invocation or compatibility policy. Required integrated gates include
+  the strengthened existing methods; no passing full gate is claimed yet.

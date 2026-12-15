@@ -1,5 +1,9 @@
 package org.hibernate.orm.test.boot.models.bind;
 
+import org.hibernate.testing.orm.junit.Jira;
+import org.hibernate.dialect.H2Dialect;
+import org.hibernate.dialect.PostgreSQLDialect;
+
 import java.io.Serializable;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -446,6 +450,7 @@ public class GlobalRegistrationBindingTests {
 
 	@Test
 	@ServiceRegistry
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
 	void testAuxiliaryDatabaseObjectUsesMetadataHandoffCarrier(ServiceRegistryScope scope) {
 		BindingTestingHelper.checkDomainModel(
 				(context) -> {
@@ -455,7 +460,8 @@ public class GlobalRegistrationBindingTests {
 					assertThat( database.getAuxiliaryDatabaseObjects() )
 							.singleElement()
 							.satisfies( (auxiliaryDatabaseObject) -> {
-								assertThat( auxiliaryDatabaseObject.appliesToDialect( database.getDialect() ) ).isTrue();
+								assertThat( auxiliaryDatabaseObject.appliesToDialect( new H2Dialect() ) ).isTrue();
+								assertThat( auxiliaryDatabaseObject.appliesToDialect( new PostgreSQLDialect() ) ).isFalse();
 								assertThat( auxiliaryDatabaseObject.sqlCreateStrings( sqlStringGenerationContext ) )
 										.containsExactly( "create sequence binding_aux_sequence" );
 								assertThat( auxiliaryDatabaseObject.sqlDropStrings( sqlStringGenerationContext ) )

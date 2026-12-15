@@ -221,6 +221,9 @@ public record ResolvedSessionFactorySettings(
 		/// Preferred JDBC type code for duration values in runtime query/type resolution.
 		int preferredSqlTypeCodeForDuration,
 
+		/// Preferred JDBC type code for basic arrays and collections.
+		int preferredSqlTypeCodeForArray,
+
 		/// Default storage strategy for time-zone-aware temporal values.
 		TimeZoneStorageStrategy defaultTimeZoneStorageStrategy,
 
@@ -390,6 +393,7 @@ public record ResolvedSessionFactorySettings(
 				immutableEntityUpdateQueryHandlingMode,
 				preferredSqlTypeCodeForBoolean,
 				preferredSqlTypeCodeForDuration,
+				preferredSqlTypeCodeForArray,
 				defaultTimeZoneStorageStrategy,
 				passProcedureParameterNames,
 				preferJavaTimeJdbcTypesEnabled,

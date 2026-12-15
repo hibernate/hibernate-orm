@@ -176,6 +176,7 @@ public class SessionFactoryOptionsCollector {
 				settings.immutableEntityUpdateQueryHandlingMode(),
 				settings.preferredSqlTypeCodeForBoolean(),
 				settings.preferredSqlTypeCodeForDuration(),
+				settings.preferredSqlTypeCodeForArray(),
 				settings.defaultTimeZoneStorageStrategy(),
 				settings.passProcedureParameterNames(),
 				settings.preferJavaTimeJdbcTypesEnabled(),

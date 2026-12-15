@@ -5,6 +5,7 @@
     <entity class="DynamicEntity" metadata-complete="true">
         <table name="DynamicEntity"/>
         <synchronize table="table_a"/>
+        <synchronize table="`table_a`"/>
         <attributes>
             <id name="id">
                 <generated-value generator="id-gen"/>

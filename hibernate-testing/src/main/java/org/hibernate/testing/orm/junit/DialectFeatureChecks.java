@@ -907,8 +907,7 @@ abstract public class DialectFeatureChecks {
 
 	public static class SupportsSubqueryInOnClause implements DialectFeatureCheck {
 		public boolean apply(Dialect dialect) {
-			// TiDB and CUBRID do not support subqueries in an ON condition
-			return !( dialect instanceof TiDBDialect || dialect instanceof CUBRIDDialect );
+			return dialect.getSubquerySupport().supports( SubquerySupport.Feature.JOIN_CONDITION );
 		}
 	}
 

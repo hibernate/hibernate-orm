@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hibernate.dialect.sql.ast.spi.SubquerySupport.Feature.EXISTS_IN_SELECT;
 import static org.hibernate.dialect.sql.ast.spi.SubquerySupport.Feature.IN_PREDICATE_LHS;
+import static org.hibernate.dialect.sql.ast.spi.SubquerySupport.Feature.JOIN_CONDITION;
 import static org.hibernate.dialect.sql.ast.spi.SubquerySupport.Feature.LATERAL;
 import static org.hibernate.dialect.sql.ast.spi.SubquerySupport.Feature.MUTATION_JOIN;
 import static org.hibernate.dialect.sql.ast.spi.SubquerySupport.Feature.MUTATION_TARGET_REFERENCE;
@@ -94,6 +95,9 @@ public class SubquerySupportTest {
 		assertSupport( new H2LegacyDialect(), MUTATION_JOIN, false );
 		assertSupport( new IngresDialect(), IN_PREDICATE_LHS, false );
 		assertSupport( new InterSystemsIRISDialect(), IN_PREDICATE_LHS, false );
+
+		assertSupport( new CUBRIDDialect(), JOIN_CONDITION, false );
+		assertSupport( new TiDBDialect(), JOIN_CONDITION, false );
 	}
 
 	@Test

@@ -1,0 +1,42 @@
+{
+  "command": [
+    "./gradlew",
+    ":hibernate-core:test",
+    "-I",
+    "/tmp/rebase90-capture-qualifier-archive.gradle",
+    "-Pdb=h2",
+    "-Ptest.threads=2",
+    "--no-build-cache",
+    "--continue",
+    "--console=plain",
+    "--tests",
+    "org.hibernate.orm.test.mapping.BootModelSerializationTest.qualifierArchivePreservesStoredNames"
+  ],
+  "sourceBefore": {
+    "head": "4cf45a1f72db244508a8676ee4e49480c26d5962",
+    "files": {
+      "hibernate-core/src/test/java/org/hibernate/orm/test/mapping/BootModelSerializationTest.java": "6d5058aceafb8dbed03852293b45dd800ae7a3516689d149f44c8c7c0e6f37d0",
+      "hibernate-core/src/test/resources/org/hibernate/orm/test/mapping/qualifier-archive-document.orm.xml": "2431dc7722c3cc788273977b760a678c2a28c19601793769ad78335f49bc296b",
+      "hibernate-core/src/test/resources/org/hibernate/orm/test/mapping/qualifier-archive-global.orm.xml": "808612338b9d0ccced5442927349083b3d835261e55eae196df303add31bba41"
+    }
+  },
+  "sourceAfter": {
+    "head": "4cf45a1f72db244508a8676ee4e49480c26d5962",
+    "files": {
+      "hibernate-core/src/test/java/org/hibernate/orm/test/mapping/BootModelSerializationTest.java": "6d5058aceafb8dbed03852293b45dd800ae7a3516689d149f44c8c7c0e6f37d0",
+      "hibernate-core/src/test/resources/org/hibernate/orm/test/mapping/qualifier-archive-document.orm.xml": "2431dc7722c3cc788273977b760a678c2a28c19601793769ad78335f49bc296b",
+      "hibernate-core/src/test/resources/org/hibernate/orm/test/mapping/qualifier-archive-global.orm.xml": "808612338b9d0ccced5442927349083b3d835261e55eae196df303add31bba41"
+    }
+  },
+  "totals": {
+    "tests": 1,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "archive": "/tmp/rebase90-prechange-qualifier-archive.bin",
+  "sha256": "b782e18473034cacb44f933fee54658641b61eb78894c194bf07b5d35cf366f0",
+  "bytes": 29916,
+  "runtimeCommit": "2c5786ff258ed08adc1cddc5da1ef51da4612945",
+  "excluded": "Custom SQL: pre-change CustomSqlMapping is not serializable; old-reader control covers stored qualifiers and generators"
+}

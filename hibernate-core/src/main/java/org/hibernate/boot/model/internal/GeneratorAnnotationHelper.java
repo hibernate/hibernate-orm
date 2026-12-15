@@ -38,6 +38,7 @@ import org.hibernate.type.descriptor.java.UuidCapableJavaType;
 import org.hibernate.resource.beans.internal.Helper;
 import org.hibernate.resource.beans.spi.ManagedBean;
 
+import java.io.Serial;
 import java.lang.annotation.Annotation;
 import java.lang.reflect.Type;
 import java.util.Collections;
@@ -313,6 +314,9 @@ public class GeneratorAnnotationHelper {
 
 	private abstract static class BuiltInGeneratorDescriptor<G extends Generator>
 			implements GeneratorDescriptor {
+		@Serial
+		private static final long serialVersionUID = 6010631945047949445L;
+
 		private final String generatorName;
 		private final int fallbackAllocationSize;
 		private final Map<String, String> configuration;
@@ -334,6 +338,18 @@ public class GeneratorAnnotationHelper {
 
 		@Override
 		public PreparedGenerator<G> prepareGenerator(GeneratorCreationContext context) {
+			return prepareGenerator( context, false );
+		}
+
+		@Override
+		public PreparedGenerator<G> prepareGeneratorForBoot(GeneratorCreationContext context) {
+			return prepareGenerator( context, true );
+		}
+
+		private PreparedGenerator<G> prepareGenerator(
+				GeneratorCreationContext context,
+				boolean forBoot
+		) {
 			final Class<G> generatorClass = implementationClass();
 			final ManagedBean<G> managedBean = Helper.getManagedBean(
 					beanContainer( context ),
@@ -364,6 +380,9 @@ public class GeneratorAnnotationHelper {
 			} );
 			((Configurable) generator).configure( context, properties );
 			((ExportableProducer) generator).registerExportables( context.getDatabase() );
+			if ( forBoot ) {
+				return PreparedGenerator.forBoot( managedBean );
+			}
 			((Configurable) generator).initialize( context.getSqlStringGenerationContext() );
 			return new PreparedGenerator<>( managedBean );
 		}

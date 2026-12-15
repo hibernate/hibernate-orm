@@ -38,9 +38,12 @@ import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 
 import org.hibernate.boot.Metadata;
+import org.hibernate.boot.model.naming.Identifier;
 import org.hibernate.boot.model.naming.ImplicitNamingStrategy;
 import org.hibernate.boot.model.naming.PhysicalNamingStrategy;
 import org.hibernate.boot.model.naming.PhysicalNamingStrategyStandardImpl;
+import org.hibernate.boot.model.relational.QualifiedTableName;
+import org.hibernate.boot.model.relational.internal.SqlStringGenerationContextImpl;
 import org.hibernate.boot.pipeline.internal.source.MappingSources;
 import org.hibernate.boot.spi.MetadataImplementor;
 import org.hibernate.mapping.Value;
@@ -352,12 +355,28 @@ abstract class AbstractSupportedImplicitNamingTest {
 					entity( metadata, Concrete.class ).getTable(),
 					entity( metadata, Secondary.class ).getJoins().get( 0 ).getTable(),
 					collection( metadata, XmlOnlyOwner.class, "tags" ).getCollectionTable() );
+			var database = metadata.getDatabase();
+			var implicit = database.getPhysicalImplicitNamespaceName();
+			assertThat( implicit.schema().getText() ).isEqualTo( "NamingSchema" );
+			assertThat( implicit.schema().isQuoted() ).isTrue();
+			assertThat( implicit.catalog().getText() ).isEqualTo( "NamingCatalog" );
+			assertThat( implicit.catalog().isQuoted() ).isTrue();
+			var environment = database.getJdbcEnvironment();
+			var support = environment.getNameQualifierSupport();
+			var context = SqlStringGenerationContextImpl.fromExplicit( environment, database, null, null );
+			var catalog = support.supportsCatalogs() ? Identifier.toIdentifier( "NamingCatalog", true ) : null;
+			var schema = support.supportsSchemas() ? Identifier.toIdentifier( "NamingSchema", true ) : null;
+			assertThat( context.getDefaultCatalog() ).isEqualTo( catalog );
+			assertThat( context.getDefaultSchema() ).isEqualTo( schema );
 			org.assertj.core.api.SoftAssertions.assertSoftly( softly -> {
 				for ( var namedTable : tables ) {
-					softly.assertThat( namedTable.getSchema() ).as( "%s schema", namedTable.getName() ).isEqualTo( "NamingSchema" );
-					softly.assertThat( namedTable.isSchemaQuoted() ).isTrue();
-					softly.assertThat( namedTable.getCatalog() ).as( "%s catalog", namedTable.getName() ).isEqualTo( "NamingCatalog" );
-					softly.assertThat( namedTable.isCatalogQuoted() ).isTrue();
+					softly.assertThat( namedTable.getSchema() ).as( "%s schema", namedTable.getName() ).isNull();
+					softly.assertThat( namedTable.getCatalog() ).as( "%s catalog", namedTable.getName() ).isNull();
+					var expected = environment.getQualifiedObjectNameFormatter().format(
+							new QualifiedTableName( catalog, schema, Identifier.toIdentifier( namedTable.getName(), true ) ),
+							environment.getDialect()
+					);
+					softly.assertThat( namedTable.getQualifiedName( context ) ).isEqualTo( expected );
 				}
 			} );
 		} );

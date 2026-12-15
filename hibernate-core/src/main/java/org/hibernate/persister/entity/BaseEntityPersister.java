@@ -711,7 +711,7 @@ abstract class BaseEntityPersister implements Serializable {
 			@Nonnull final RuntimeModelCreationContext context) {
 		final var generatorCreator = mappingProperty.getValueGeneratorCreator();
 		if ( generatorCreator != null ) {
-			final var generator = createGenerator( mappingProperty, context );
+			final var generator = createGenerator( mappingProperty, context, entityName );
 			if ( generator.generatesSometimes() ) {
 				return generator;
 			}
@@ -729,18 +729,18 @@ abstract class BaseEntityPersister implements Serializable {
 		return null;
 	}
 
-	private static Generator createGenerator(Property property, RuntimeModelCreationContext context) {
+	private static Generator createGenerator(Property property, RuntimeModelCreationContext context, String entityName) {
 		final var generatorCreator = property.getValueGeneratorCreator();
 		if ( generatorCreator == null ) {
 			return null;
 		}
 		else {
-			final var creationContext = new PropertyGeneratorCreationContext( property, context );
+			final var creationContext = new PropertyGeneratorCreationContext( property, context, context.getBootModel().getEntityBinding( entityName ) );
 			final var preparedGenerator =
 					context.getBootModel().consumePreparedValueGenerator( property.getMappingRole() );
 			final var generator = preparedGenerator == null
 					? generatorCreator.createGenerator( creationContext )
-					: preparedGenerator.getGenerator();
+					: preparedGenerator.initialize( context.getSqlStringGenerationContext() );
 			GeneratorTypeHelper.checkGeneratorGeneratedType( generator, creationContext );
 			return generator;
 		}
@@ -748,7 +748,8 @@ abstract class BaseEntityPersister implements Serializable {
 
 	private record PropertyGeneratorCreationContext(
 			Property property,
-			RuntimeModelCreationContext context) implements GeneratorCreationContext {
+			RuntimeModelCreationContext context,
+			PersistentClass owner) implements GeneratorCreationContext {
 
 		@Override
 		public Database getDatabase() {
@@ -772,12 +773,12 @@ abstract class BaseEntityPersister implements Serializable {
 
 		@Override
 		public PersistentClass getPersistentClass() {
-			return property.getPersistentClass();
+			return property.getPersistentClass() == null ? owner : property.getPersistentClass();
 		}
 
 		@Override
 		public RootClass getRootClass() {
-			return property.getPersistentClass().getRootClass();
+			return getPersistentClass().getRootClass();
 		}
 
 		@Override

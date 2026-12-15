@@ -113,14 +113,6 @@ public class GeneratorParameters {
 		//TODO: would it be better to simply pass the qualified table name,
 		//      instead of splitting it up into schema/catalog/table names
 		parameterCollector.accept( TABLE, identifierValue.getColumnContainer().requireTable().getQuotedName( dialect ) );
-		final String catalog = catalog( context );
-		if ( org.hibernate.internal.util.StringHelper.isNotEmpty( catalog ) ) {
-			parameterCollector.accept( CATALOG, catalog );
-		}
-		final String schema = schema( context );
-		if ( org.hibernate.internal.util.StringHelper.isNotEmpty( schema ) ) {
-			parameterCollector.accept( SCHEMA, schema );
-		}
 
 		//pass the column name (a generated id almost always has a single column)
 		if ( identifierValue.getColumnSpan() == 1 ) {
@@ -155,68 +147,6 @@ public class GeneratorParameters {
 			parameterCollector.accept( PREFERRED_POOLED_OPTIMIZER,
 					optimizerClassName( settings.get( PREFERRED_POOLED_OPTIMIZER ) ) );
 		}
-	}
-
-	private static String catalog(GeneratorCreationContext context) {
-		final var identifierValue = context.getValue();
-		final String tableCatalog = identifierValue.getColumnContainer().requireTable().getCatalog();
-		return isImplicitNamespaceCatalog( context, tableCatalog ) ? defaultCatalog( context ) : tableCatalog;
-	}
-
-	private static String schema(GeneratorCreationContext context) {
-		final var identifierValue = context.getValue();
-		final String tableSchema = identifierValue.getColumnContainer().requireTable().getSchema();
-		return isImplicitNamespaceSchema( context, tableSchema ) ? defaultSchema( context ) : tableSchema;
-	}
-
-	private static boolean isImplicitNamespaceCatalog(GeneratorCreationContext context, String catalog) {
-		if ( org.hibernate.internal.util.StringHelper.isEmpty( catalog ) ) {
-			return true;
-		}
-		final String defaultCatalog = defaultCatalog( context );
-		if ( org.hibernate.internal.util.StringHelper.isNotEmpty( defaultCatalog ) ) {
-			if ( catalog.equalsIgnoreCase( defaultCatalog ) ) {
-				return true;
-			}
-			final var physicalCatalog = context.getSqlStringGenerationContext().getDefaultCatalog();
-			if ( physicalCatalog != null && catalog.equals( physicalCatalog.getText() ) ) {
-				return true;
-			}
-		}
-		final var implicitCatalog = context
-				.getDatabase()
-				.getPhysicalImplicitNamespaceName()
-				.catalog();
-		return implicitCatalog != null && catalog.equals( implicitCatalog.getText() );
-	}
-
-	private static boolean isImplicitNamespaceSchema(GeneratorCreationContext context, String schema) {
-		if ( org.hibernate.internal.util.StringHelper.isEmpty( schema ) ) {
-			return true;
-		}
-		final String defaultSchema = defaultSchema( context );
-		if ( org.hibernate.internal.util.StringHelper.isNotEmpty( defaultSchema ) ) {
-			if ( schema.equalsIgnoreCase( defaultSchema ) ) {
-				return true;
-			}
-			final var physicalSchema = context.getSqlStringGenerationContext().getDefaultSchema();
-			if ( physicalSchema != null && schema.equals( physicalSchema.getText() ) ) {
-				return true;
-			}
-		}
-		final var implicitSchema = context
-				.getDatabase()
-				.getPhysicalImplicitNamespaceName()
-				.schema();
-		return implicitSchema != null && schema.equals( implicitSchema.getText() );
-	}
-
-	private static String defaultCatalog(GeneratorCreationContext context) {
-		return context.getDefaultCatalog();
-	}
-
-	private static String defaultSchema(GeneratorCreationContext context) {
-		return context.getDefaultSchema();
 	}
 
 	private static String optimizerClassName(Object optimizerSetting) {

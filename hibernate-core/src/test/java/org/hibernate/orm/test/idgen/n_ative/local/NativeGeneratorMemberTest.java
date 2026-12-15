@@ -4,6 +4,9 @@ package org.hibernate.orm.test.idgen.n_ative.local;
 import org.hibernate.generator.Generator;
 import org.hibernate.id.IdentityGenerator;
 import org.hibernate.id.NativeGenerator;
+import org.hibernate.id.enhanced.SequenceStyleGenerator;
+import org.hibernate.id.enhanced.TableGenerator;
+import org.hibernate.id.uuid.UuidGenerator;
 import org.hibernate.mapping.PersistentClass;
 import org.hibernate.mapping.Property;
 import org.hibernate.mapping.SimpleValue;
@@ -12,6 +15,7 @@ import org.hibernate.testing.util.uuid.IdGeneratorCreationContext;
 
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.DomainModelScope;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.junit.jupiter.api.AfterEach;
@@ -32,7 +36,9 @@ public class NativeGeneratorMemberTest {
 		factoryScope.dropData();
 	}
 
-	@Test void test(DomainModelScope domainModelScope, SessionFactoryScope scope) {
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
+	void test(DomainModelScope domainModelScope, SessionFactoryScope scope) {
 		scope.inTransaction(s -> s.persist(new NativeEntity()));
 
 		final PersistentClass entityBinding = domainModelScope.getEntityBinding( NativeEntity.class );
@@ -41,8 +47,15 @@ public class NativeGeneratorMemberTest {
 		final var creationContext =
 				new IdGeneratorCreationContext( domainModelScope.getDomainModel(), entityBinding.getRootClass() );
 
+		final var nativeStrategy = creationContext.getDatabase().getDialect().getNativeValueGenerationStrategy();
+		final Class<? extends Generator> expectedClass = switch ( nativeStrategy ) {
+			case IDENTITY -> IdentityGenerator.class;
+			case AUTO, SEQUENCE -> SequenceStyleGenerator.class;
+			case TABLE -> TableGenerator.class;
+			case UUID -> UuidGenerator.class;
+		};
 		assertThat( identifier.getCustomIdGeneratorCreator().getGeneratorClass( creationContext ) )
-				.isEqualTo( IdentityGenerator.class );
+				.isEqualTo( expectedClass );
 
 		final Generator generator = GeneratorSettingsImpl.createIdentifierGenerator(
 				identifier,
@@ -52,6 +65,7 @@ public class NativeGeneratorMemberTest {
 				domainModelScope.getDomainModel()
 		);
 		assertThat( generator ).isInstanceOf( NativeGenerator.class );
+		assertThat( ((NativeGenerator) generator).getGenerationType() ).isEqualTo( nativeStrategy );
 	}
 
 	@Entity(name = "NativeEntity")

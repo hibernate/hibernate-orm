@@ -18,15 +18,18 @@ import org.hibernate.orm.test.boot.MetadataBuildingTestHelper;
 import org.hibernate.relational.naming.spi.LogicalName;
 import org.hibernate.relational.naming.spi.PhysicalName;
 import org.hibernate.testing.orm.junit.BaseUnitTest;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.util.ServiceRegistryUtil;
 import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hibernate.orm.test.namingstrategy.ImplicitNamingStrategyMatrixTest.quoted;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /// Verifies settled UK dependencies, strategy boundaries, and stable finalized names.
 ///
 /// @author Steve Ebersole
 @BaseUnitTest
+@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
 class ImplicitUniqueKeyNamingTest {
 	@Test
 	void pairedDependenciesAndExplicitBypassSurviveRestoration() throws Exception {
@@ -59,12 +62,12 @@ class ImplicitUniqueKeyNamingTest {
 			assertThatThrownBy( () -> input.columns().clear() ).isInstanceOf( UnsupportedOperationException.class );
 			assertThat( physicalCalls ).hasSize( 2 );
 			final var table = metadata.getEntityBinding( Pair.class.getName() ).getTable();
-			assertThat( table.getUniqueKeys().keySet() ).containsExactlyInAnyOrder( "\"uk_generated\"", "uk_declared" );
+			assertThat( table.getUniqueKeys().keySet() ).containsExactlyInAnyOrder( quoted( metadata, "uk_generated" ), "uk_declared" );
 			final var database = metadata.getDatabase();
 			final var sqlContext = org.hibernate.boot.model.relational.internal.SqlStringGenerationContextImpl.forTests( database.getJdbcEnvironment() );
 			final var exporter = database.getDialect().getTableExporter();
 			final var firstDdl = exporter.getSqlCreateStrings( (org.hibernate.mapping.NamedTable) table, metadata, sqlContext );
-			assertThat( String.join( " ", firstDdl ) ).contains( "constraint \"uk_generated\"", "constraint uk_declared" );
+			assertThat( String.join( " ", firstDdl ) ).contains( "constraint " + quoted( metadata, "uk_generated" ), "constraint uk_declared" );
 			assertThat( exporter.getSqlCreateStrings( (org.hibernate.mapping.NamedTable) table, metadata, sqlContext ) ).containsExactly( firstDdl );
 			final var bytes = new java.io.ByteArrayOutputStream();
 			org.hibernate.boot.serial.MetadataSerialization.serialize( (org.hibernate.boot.spi.MetadataImplementor) metadata ).writeTo( bytes );

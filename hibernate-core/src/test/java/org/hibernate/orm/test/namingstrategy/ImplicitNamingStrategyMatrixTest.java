@@ -11,6 +11,7 @@ import jakarta.persistence.InheritanceType;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 
+import org.hibernate.boot.Metadata;
 import org.hibernate.boot.model.naming.ImplicitNamingStrategy;
 import org.hibernate.boot.model.naming.ImplicitNamingStrategyComponentPathImpl;
 import org.hibernate.boot.model.naming.ImplicitNamingStrategyJpaCompliantImpl;
@@ -25,6 +26,7 @@ import org.hibernate.orm.test.boot.MetadataBuildingTestHelper;
 import org.hibernate.relational.naming.spi.LogicalName;
 import org.hibernate.relational.naming.spi.PhysicalName;
 import org.hibernate.testing.orm.junit.BaseUnitTest;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.util.ServiceRegistryUtil;
 
 import org.junit.jupiter.params.ParameterizedTest;
@@ -38,7 +40,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 ///
 /// @author Steve Ebersole
 @BaseUnitTest
+@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
 class ImplicitNamingStrategyMatrixTest {
+	static String quoted(Metadata metadata, String text) {
+		return metadata.getDatabase().getDialect().quote( "`" + text + "`" );
+	}
+
 	enum Strategy {
 		STANDARD(new StandardImplicitNamingStrategy()),
 		JPA(new ImplicitNamingStrategyJpaCompliantImpl()),
@@ -203,7 +210,7 @@ class ImplicitNamingStrategyMatrixTest {
 			assertThat( table.getForeignKeyCollection() ).hasSize( 2 ).extracting( org.hibernate.mapping.ForeignKey::getName )
 					.contains( test.prefix.isEmpty() ? "owner_target" : "fk_owner_target" );
 			assertThat( table.getIndexes().keySet() ).hasSize( 3 )
-					.contains( test.prefix.isEmpty() ? "owner_code" : "ix_owner_code", test.prefix.isEmpty() ? "\"QuotedIndex\"" : "\"ix_QuotedIndex\"" );
+					.contains( test.prefix.isEmpty() ? "owner_code" : "ix_owner_code", test.prefix.isEmpty() ? quoted( metadata, "QuotedIndex" ) : quoted( metadata, "ix_QuotedIndex" ) );
 			assertThat( table.getUniqueKeys().keySet() ).hasSize( 2 ).contains( test.prefix.isEmpty() ? "owner_code" : "uk_owner_code" );
 			assertThat( table.getPrimaryKey() ).isNotNull();
 			assertThat( table.getPrimaryKey().getName() ).isNotBlank();

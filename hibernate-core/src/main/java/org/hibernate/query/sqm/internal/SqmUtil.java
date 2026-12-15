@@ -37,6 +37,9 @@ import org.hibernate.metamodel.model.domain.EntityDomainType;
 import org.hibernate.metamodel.model.domain.IdentifiableDomainType;
 import org.hibernate.metamodel.model.domain.internal.EntitySqmPathSource;
 import org.hibernate.query.IllegalMutationQueryException;
+import org.hibernate.query.internal.QueryParameterBindingImpl;
+import org.hibernate.sql.exec.spi.JdbcParameterBinding;
+import org.hibernate.type.internal.SharedGenericBasicType;
 import org.hibernate.query.IllegalQueryOperationException;
 import org.hibernate.query.IllegalSelectQueryException;
 import org.hibernate.query.Order;
@@ -675,8 +678,10 @@ public class SqmUtil {
 			else if ( domainParamBinding.isMultiValued() ) {
 				final var bindValues = domainParamBinding.getBindValues();
 				final var valueIterator = bindValues.iterator();
+				final var originalIterator = QueryParameterBindingImpl.getOriginalBindValues( domainParamBinding ).iterator();
 				// the original SqmParameter is the one we are processing - create a binding for it
 				final Object firstValue = valueIterator.next();
+				final Object originalFirstValue = originalIterator.next();
 				for ( int i = 0; i < jdbcParamsBinds.size(); i++ ) {
 					final var jdbcParams = jdbcParamsBinds.get( i );
 					createValueBindings(
@@ -685,7 +690,7 @@ public class SqmUtil {
 							domainParamBinding,
 							parameterType,
 							jdbcParams,
-							firstValue,
+							sharedGenericMapping( jdbcParams ) == null ? firstValue : originalFirstValue,
 							session
 					);
 				}
@@ -698,6 +703,7 @@ public class SqmUtil {
 				int expansionPosition = 0;
 				while ( valueIterator.hasNext() ) {
 					final Object expandedValue = valueIterator.next();
+					final Object originalValue = originalIterator.next();
 					for ( int j = 0; j < parameterUseCount; j++ ) {
 						final var expansionSqmParam = expansions.get( expansionPosition + j * expansionCount );
 						final var jdbcParamBinds = jdbcParamMap.get( expansionSqmParam );
@@ -709,7 +715,7 @@ public class SqmUtil {
 									domainParamBinding,
 									parameterType,
 									expansionJdbcParams,
-									expandedValue,
+									sharedGenericMapping( expansionJdbcParams ) == null ? expandedValue : originalValue,
 									session
 							);
 						}
@@ -718,14 +724,22 @@ public class SqmUtil {
 				}
 			}
 			else {
+				final var remaining = bindSharedGenericOccurrences(
+						jdbcParamsBinds,
+						domainParamBinding,
+						jdbcParameterBindings
+				);
+				if ( remaining.isEmpty() ) {
+					continue;
+				}
 				final var bindingJdbcMapping = jdbcMapping( domainParamBinding );
 				final BasicValueConverter valueConverter =
 						bindingJdbcMapping == null ? null : bindingJdbcMapping.getValueConverter();
 				if ( valueConverter != null ) {
 					final Object convertedValue =
 							valueConverter.toRelationalValue( domainParamBinding.getBindValue() );
-					for ( int i = 0; i < jdbcParamsBinds.size(); i++ ) {
-						final var jdbcParams = jdbcParamsBinds.get( i );
+					for ( int i = 0; i < remaining.size(); i++ ) {
+						final var jdbcParams = remaining.get( i );
 						assert jdbcParams.size() == 1;
 						final var jdbcParameter = jdbcParams.get( 0 );
 						final var jdbcMapping = BindingTypeHelper.resolveBindType( bindingJdbcMapping, jdbcParameter );
@@ -736,8 +750,8 @@ public class SqmUtil {
 				else {
 					final Object bindValue = domainParamBinding.getBindValue();
 					if ( bindValue == null ) {
-						for ( int i = 0; i < jdbcParamsBinds.size(); i++ ) {
-							final var jdbcParams = jdbcParamsBinds.get( i );
+						for ( int i = 0; i < remaining.size(); i++ ) {
+							final var jdbcParams = remaining.get( i );
 							for ( int j = 0; j < jdbcParams.size(); j++ ) {
 								final var jdbcParameter = jdbcParams.get( j );
 								final var jdbcMapping = BindingTypeHelper.resolveBindType( bindingJdbcMapping, jdbcParameter );
@@ -747,8 +761,8 @@ public class SqmUtil {
 						}
 					}
 					else {
-						for ( int i = 0; i < jdbcParamsBinds.size(); i++ ) {
-							final var jdbcParams = jdbcParamsBinds.get( i );
+						for ( int i = 0; i < remaining.size(); i++ ) {
+							final var jdbcParams = remaining.get( i );
 							createValueBindings(
 									jdbcParameterBindings,
 									queryParameter,
@@ -763,6 +777,111 @@ public class SqmUtil {
 				}
 			}
 		}
+		captureSharedGenericCacheBindings(
+				domainParamBinding,
+				sqmParameters,
+				jdbcParamMap,
+				domainParameterXref,
+				jdbcParameterBindings
+		);
+	}
+
+	private static void captureSharedGenericCacheBindings(
+			QueryParameterBinding<?> binding,
+			List<SqmParameter<?>> sqmParameters,
+			Map<SqmParameter<?>, List<JdbcParametersList>> jdbcParameters,
+			DomainParameterXref xref,
+			JdbcParameterBindings bindings
+	) {
+		boolean shared = false;
+		for ( var occurrences : jdbcParameters.values() ) {
+			if ( occurrences == null ) {
+				continue;
+			}
+			for ( var occurrence : occurrences ) {
+				if ( sharedGenericMapping( occurrence ) != null ) {
+					shared = true;
+					break;
+				}
+			}
+			if ( shared ) {
+				break;
+			}
+		}
+		if ( !shared ) {
+			QueryParameterBindingImpl.captureSharedGenericCacheBindings( binding, List.of() );
+			return;
+		}
+		final Set<JdbcParameter> parameters = new LinkedHashSet<>();
+		for ( var parameter : sqmParameters ) {
+			collectJdbcParameters( parameters, jdbcParameters.get( parameter ) );
+			final var expansions = xref.getExpansions( parameter );
+			if ( expansions != null ) {
+				for ( var expansion : expansions ) {
+					collectJdbcParameters( parameters, jdbcParameters.get( expansion ) );
+				}
+			}
+		}
+		final List<JdbcParameterBinding> values = new ArrayList<>( parameters.size() );
+		for ( var parameter : parameters ) {
+			final var value = bindings.getBinding( parameter );
+			if ( value != null ) {
+				values.add( value.getBindType() == null
+						? new JdbcParameterBindingImpl(
+								parameter.getExpressionType().getSingleJdbcMapping(),
+								value.getBindValue()
+						)
+						: value );
+			}
+		}
+		QueryParameterBindingImpl.captureSharedGenericCacheBindings( binding, values );
+	}
+
+	private static void collectJdbcParameters(Set<JdbcParameter> parameters, List<JdbcParametersList> occurrences) {
+		if ( occurrences != null ) {
+			for ( var occurrence : occurrences ) {
+				for ( int i = 0; i < occurrence.size(); i++ ) {
+					parameters.add( occurrence.get( i ) );
+				}
+			}
+		}
+	}
+
+	private static SharedGenericBasicType<?> sharedGenericMapping(JdbcParametersList parameters) {
+		if ( parameters.size() != 1 ) {
+			return null;
+		}
+		final var mapping = parameters.get( 0 ).getExpressionType().getSingleJdbcMapping();
+		return mapping instanceof SharedGenericBasicType<?> generic ? generic : null;
+	}
+
+	private static List<JdbcParametersList> bindSharedGenericOccurrences(
+			List<JdbcParametersList> occurrences,
+			QueryParameterBinding<?> binding,
+			JdbcParameterBindings jdbcBindings
+	) {
+		List<JdbcParametersList> remaining = null;
+		for ( int i = 0; i < occurrences.size(); i++ ) {
+			final var parameters = occurrences.get( i );
+			final var generic = sharedGenericMapping( parameters );
+			if ( generic != null ) {
+				QueryParameterBindingImpl.validateGenericBinding( binding, generic );
+				jdbcBindings.addBinding(
+						parameters.get( 0 ),
+						new JdbcParameterBindingImpl(
+								generic,
+								generic.convertToRelationalValue( QueryParameterBindingImpl.getOriginalBindValue( binding ) )
+						)
+				);
+				if ( remaining == null ) {
+					remaining = new ArrayList<>( occurrences.subList( 0, i ) );
+				}
+			}
+			else if ( remaining != null ) {
+				remaining.add( parameters );
+			}
+		}
+		return remaining == null ? occurrences : remaining;
 	}
 
 	private static <T> SqmParameter<T> checkParameter
@@ -797,6 +916,10 @@ public class SqmUtil {
 		if ( entityMapping != null ) {
 			return entityMapping;
 		}
+		final var generic = sharedGenericMapping( jdbcParams );
+		if ( generic != null ) {
+			return generic;
+		}
 		if ( jdbcParams.size() == 1 ) {
 			final var jdbcMapping = jdbcParams.get( 0 ).getExpressionType().getSingleJdbcMapping();
 			if ( jdbcMapping.getJdbcType() instanceof AggregateJdbcType aggregateJdbcType
@@ -817,6 +940,10 @@ public class SqmUtil {
 			JdbcParametersList jdbcParams,
 			Object bindValue,
 			SharedSessionContractImplementor session) {
+		final var generic = sharedGenericMapping( jdbcParams );
+		if ( generic != null ) {
+			QueryParameterBindingImpl.validateGenericBinding( domainParamBinding, generic );
+		}
 		final var parameterType = parameterTypeForOccurrence( defaultParameterType, jdbcParams );
 		if ( parameterType == null ) {
 			throw new SqlTreeCreationException( "Unable to interpret mapping-model type for Query parameter: " + domainParam );

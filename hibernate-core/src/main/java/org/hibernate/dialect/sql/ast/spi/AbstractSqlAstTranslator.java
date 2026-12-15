@@ -8,6 +8,7 @@ import jakarta.persistence.criteria.Nulls;
 import org.hibernate.AssertionFailure;
 import org.hibernate.Incubating;
 import org.hibernate.Internal;
+import org.hibernate.type.internal.SharedGenericBasicType;
 import org.hibernate.LockMode;
 import org.hibernate.LockOptions;
 import org.hibernate.Locking;
@@ -7503,19 +7504,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		final JdbcLiteralFormatter<Object> literalFormatter = literal.getJdbcMapping().getJdbcLiteralFormatter();
 		// If we encounter a plain literal in the select clause which has no literal formatter, we must render it as parameter
 		if ( literalFormatter == null ) {
-			final int parameterPosition = addParameterBinderOnly( literal );
-			final var jdbcType = literal.getJdbcMapping().getJdbcType();
-			final String marker = parameterMarkerStrategy.createMarker( parameterPosition, jdbcType );
-
-			if ( castParameter ) {
-				renderCasted( new LiteralAsParameter<>( literal, marker ) );
-			}
-			else {
-				final var size = literal.getJdbcMapping() instanceof SqlTypedMapping sqlTypedMapping
-						? sqlTypedMapping.toSize()
-						: null;
-				jdbcType.appendWriteExpression( marker, size, this, dialect );
-			}
+			renderLiteralParameter( literal, castParameter );
 		}
 		else {
 			literalFormatter.appendJdbcLiteral(
@@ -7524,6 +7513,20 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 					dialect,
 					getWrapperOptions()
 			);
+		}
+	}
+
+	private void renderLiteralParameter(Literal literal, boolean castParameter) {
+		final int position = addParameterBinderOnly( literal );
+		final var jdbcType = literal.getJdbcMapping().getJdbcType();
+		final var marker = parameterMarkerStrategy.createMarker( position, jdbcType );
+		if ( castParameter ) {
+			renderCasted( new LiteralAsParameter<>( literal, marker ) );
+		}
+		else {
+			final var size = literal.getJdbcMapping() instanceof SqlTypedMapping sqlTypedMapping
+					? sqlTypedMapping.toSize() : null;
+			jdbcType.appendWriteExpression( marker, size, this, dialect );
 		}
 	}
 
@@ -10417,7 +10420,13 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 
 	private void visitLiteral(Literal literal) {
 		if ( !(literal instanceof UnparsedNumericLiteral<?>) && literal.getLiteralValue() == null ) {
-			renderNull( literal );
+			if ( literal.getJdbcMapping() instanceof SharedGenericBasicType<?> ) {
+				// The canonical binder may encode null as a non-null sentinel.
+				renderLiteralParameter( literal, getParameterRenderingMode() == SqlAstNodeRenderingMode.NO_UNTYPED );
+			}
+			else {
+				renderNull( literal );
+			}
 		}
 		else {
 			renderLiteral( literal, false );

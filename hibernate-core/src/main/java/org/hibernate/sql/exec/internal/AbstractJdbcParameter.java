@@ -23,6 +23,7 @@ import org.hibernate.type.descriptor.ParameterContext;
 import org.hibernate.sql.exec.spi.JdbcParameterBinding;
 import org.hibernate.sql.exec.spi.JdbcParameterBindings;
 import org.hibernate.type.BasicType;
+import org.hibernate.type.internal.SharedGenericBasicType;
 import org.hibernate.type.descriptor.java.EnumJavaType;
 
 /**
@@ -145,8 +146,10 @@ public abstract class AbstractJdbcParameter
 			jdbcMapping = this.jdbcMapping;
 		}
 
-		// If the parameter type is not known from the context i.e. null or Object, infer it from the bind value
-		if ( jdbcMapping == null || jdbcMapping.getMappedJavaType().getJavaTypeClass() == Object.class ) {
+		// A shared generic Object view already has proven JDBC endpoints. Only
+		// parameters without a known mapping infer storage from the bind value.
+		if ( jdbcMapping == null || jdbcMapping.getMappedJavaType().getJavaTypeClass() == Object.class
+				&& !( jdbcMapping instanceof SharedGenericBasicType<?> ) ) {
 			jdbcMapping = guessBindType( executionContext, binding.getBindValue(), jdbcMapping );
 		}
 

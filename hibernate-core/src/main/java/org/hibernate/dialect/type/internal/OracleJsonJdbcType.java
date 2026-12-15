@@ -1,5 +1,7 @@
 package org.hibernate.dialect.type.internal;
 
+import org.hibernate.metamodel.mapping.JdbcMapping;
+
 import org.hibernate.dialect.Dialect;
 import org.hibernate.metamodel.mapping.EmbeddableMappingType;
 import org.hibernate.metamodel.spi.RuntimeModelCreationContext;
@@ -15,6 +17,13 @@ import org.hibernate.type.descriptor.jdbc.OracleJsonBlobJdbcType;
  * @author Christian Beikov
  */
 public class OracleJsonJdbcType extends OracleJsonBlobJdbcType {
+
+	@Override
+	public JdbcMapping getRawJsonStringMapping() {
+		return getClass() == OracleJsonJdbcType.class && getEmbeddableMappingType() == null
+				? createRawJsonStringMapping() : null;
+	}
+
 	/**
 	 * Singleton access
 	 */

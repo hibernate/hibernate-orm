@@ -7,6 +7,11 @@ import java.util.List;
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 import org.hibernate.HibernateException;
+import org.hibernate.Internal;
+import org.hibernate.cache.MutableCacheKeyBuilder;
+import org.hibernate.engine.spi.SharedSessionContractImplementor;
+import org.hibernate.sql.exec.spi.JdbcParameterBinding;
+
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.metamodel.mapping.BasicValuedMapping;
 import org.hibernate.metamodel.mapping.JdbcMapping;
@@ -21,9 +26,11 @@ import org.hibernate.query.sqm.spi.NodeBuilder;
 import org.hibernate.type.NullType;
 import org.hibernate.type.descriptor.java.JavaType;
 import org.hibernate.type.spi.TypeConfiguration;
+import org.hibernate.type.internal.SharedGenericBasicType;
 
 import jakarta.persistence.TemporalType;
 
+import static org.hibernate.engine.internal.CacheHelper.addBasicValueToCacheKey;
 import static org.hibernate.type.descriptor.java.JavaTypeHelper.isTemporal;
 import static org.hibernate.type.internal.BindingTypeHelper.resolveTemporalPrecision;
 
@@ -40,11 +47,16 @@ public class QueryParameterBindingImpl<T> implements QueryParameterBinding<T> {
 	private boolean isMultiValued;
 
 	private @Nullable BindableType<T> bindType;
+	private @Nullable BindableType<T> declaredBindType;
+	private boolean sharedGenericContext;
 	private @Nullable MappingModelExpressible<T> type;
 	private @Nullable @SuppressWarnings("deprecation") TemporalType explicitTemporalPrecision;
 
 	private T bindValue;
 	private Collection<? extends T> bindValues;
+	private Object uncoercedBindValue;
+	private transient @Nullable List<JdbcParameterBinding> sharedGenericCacheBindings;
+	private Collection<?> uncoercedBindValues;
 
 	/**
 	 * Used by {@link org.hibernate.procedure.ProcedureCall}
@@ -65,6 +77,7 @@ public class QueryParameterBindingImpl<T> implements QueryParameterBinding<T> {
 		this.queryParameter = queryParameter;
 		this.sessionFactory = sessionFactory;
 		this.bindType = bindType;
+		this.declaredBindType = bindType;
 	}
 
 	private QueryParameterBindingTypeResolver getParameterBindingTypeResolver() {
@@ -130,7 +143,7 @@ public class QueryParameterBindingImpl<T> implements QueryParameterBinding<T> {
 			}
 			else {
 				initBindType( value );
-				bindSingleValue( coerced );
+				bindSingleValue( coerced, value );
 			}
 		}
 	}
@@ -148,7 +161,7 @@ public class QueryParameterBindingImpl<T> implements QueryParameterBinding<T> {
 			final Object coerced = coerce( value );
 			validate( coerced );
 			initBindType( value );
-			bindSingleValue( coerced );
+			bindSingleValue( coerced, value );
 		}
 	}
 
@@ -157,11 +170,15 @@ public class QueryParameterBindingImpl<T> implements QueryParameterBinding<T> {
 		// don't coerce, because value is already of the clarified type
 		validate( value );
 		clarifyType( value, clarifiedType );
-		bindSingleValue( value );
+		bindSingleValue( value, value );
 	}
 
 	private void initBindType(Object value) {
 		if ( bindType == null || bindType instanceof NullType ) {
+			if ( sharedGenericContext && declaredBindType != null ) {
+				bindType = declaredBindType;
+				return;
+			}
 			@SuppressWarnings("unchecked")
 			// If there is no bindType set, then this is effectively a
 			// parameter of the top type. At least arguably safe cast.
@@ -175,8 +192,13 @@ public class QueryParameterBindingImpl<T> implements QueryParameterBinding<T> {
 	}
 
 	private void bindNull(boolean resolveJdbcTypeIfNecessary) {
+		sharedGenericCacheBindings = null;
 		isBound = true;
+		isMultiValued = false;
 		bindValue = null;
+		bindValues = null;
+		uncoercedBindValue = null;
+		uncoercedBindValues = null;
 		if ( resolveJdbcTypeIfNecessary && bindType == null ) {
 			final var nullType =
 					getTypeConfiguration().getBasicTypeRegistry()
@@ -192,9 +214,12 @@ public class QueryParameterBindingImpl<T> implements QueryParameterBinding<T> {
 			&& !validInstance( value, bindableType );
 	}
 
-	private void bindSingleValue(Object value) {
+	private void bindSingleValue(Object value, Object uncoerced) {
+		sharedGenericCacheBindings = null;
 		bindValue = cast( value );
 		bindValues = null;
+		uncoercedBindValue = uncoerced;
+		uncoercedBindValues = null;
 		isMultiValued = false;
 		isBound = true;
 	}
@@ -226,7 +251,7 @@ public class QueryParameterBindingImpl<T> implements QueryParameterBinding<T> {
 		final var coerced = values.stream().map( this::coerce ).toList();
 		coerced.forEach( this::validate );
 		initBindType( firstNonNull( values ) );
-		bindMultipleValues( coerced );
+		bindMultipleValues( coerced, values );
 	}
 
 	@Override
@@ -243,16 +268,23 @@ public class QueryParameterBindingImpl<T> implements QueryParameterBinding<T> {
 		// don't coerce, because value is already of the clarified type
 		values.forEach( this::validate );
 		clarifyType( values, clarifiedType );
-		bindMultipleValues( values );
+		bindMultipleValues( values, values );
 	}
 
-	private void bindMultipleValues(Collection<?> coerced) {
+	private void bindMultipleValues(Collection<?> coerced, Collection<?> uncoerced) {
+		sharedGenericCacheBindings = null;
 		final List<T> list = new ArrayList<>();
+		final var originals = uncoerced.iterator();
+		boolean unchanged = true;
 		for ( var value : coerced ) {
-			list.add( cast( value ) );
+			final var castValue = cast( value );
+			list.add( castValue );
+			unchanged &= originals.next() == castValue;
 		}
 		bindValues = list;
 		bindValue = null;
+		uncoercedBindValues = unchanged ? list : new ArrayList<>( uncoerced );
+		uncoercedBindValue = null;
 		isMultiValued = true;
 		isBound = true;
 	}
@@ -283,6 +315,9 @@ public class QueryParameterBindingImpl<T> implements QueryParameterBinding<T> {
 
 	@Override @SuppressWarnings("unchecked")
 	public boolean setType(@Nullable MappingModelExpressible<T> type) {
+		if ( type instanceof BasicValuedMapping basic && basic.getJdbcMapping() instanceof SharedGenericBasicType<?> generic ) {
+			validateGenericBinding( this, generic );
+		}
 		final MappingModelExpressible<T> previousType = this.type;
 		this.type = type;
 		// If the bind type is undetermined or the given type is a model part, then we try to apply a new bind type
@@ -315,6 +350,72 @@ public class QueryParameterBindingImpl<T> implements QueryParameterBinding<T> {
 		return false;
 	}
 
+	@Internal
+	public static void captureSharedGenericCacheBindings(
+			QueryParameterBinding<?> binding,
+			List<JdbcParameterBinding> occurrences
+	) {
+		if ( binding instanceof QueryParameterBindingImpl<?> standard ) {
+			standard.sharedGenericCacheBindings = occurrences.isEmpty() ? null : List.copyOf( occurrences );
+		}
+	}
+
+	@SuppressWarnings("unchecked")
+	boolean addSharedGenericCacheKey(MutableCacheKeyBuilder key, SharedSessionContractImplementor session) {
+		if ( sharedGenericCacheBindings == null ) {
+			return false;
+		}
+		for ( var occurrence : sharedGenericCacheBindings ) {
+			final var relationalType = (JavaType<Object>) occurrence.getBindType().getJdbcJavaType();
+			addBasicValueToCacheKey( key, occurrence.getBindValue(), relationalType, session );
+		}
+		return true;
+	}
+
+	@Internal
+	public static Object getOriginalBindValue(QueryParameterBinding<?> binding) {
+		return binding instanceof QueryParameterBindingImpl<?> standard
+				? standard.uncoercedBindValue : binding.getBindValue();
+	}
+
+	@Internal
+	public static Collection<?> getOriginalBindValues(QueryParameterBinding<?> binding) {
+		return binding instanceof QueryParameterBindingImpl<?> standard
+				? standard.uncoercedBindValues : binding.getBindValues();
+	}
+
+	@Internal
+	public static void validateGenericBinding(QueryParameterBinding<?> binding, SharedGenericBasicType<?> generic) {
+		if ( binding instanceof QueryParameterBindingImpl<?> standard ) {
+			standard.sharedGenericContext = true;
+		}
+		if ( !binding.isBound() ) {
+			return;
+		}
+		if ( binding.isMultiValued() ) {
+			final var originals = binding instanceof QueryParameterBindingImpl<?> standard
+					? standard.uncoercedBindValues : binding.getBindValues();
+			originals.forEach( value -> validateGenericValue( generic, value ) );
+			binding.getBindValues().forEach( value -> validateGenericValue( generic, value ) );
+		}
+		else {
+			final var original = binding instanceof QueryParameterBindingImpl<?> standard
+					? standard.uncoercedBindValue : binding.getBindValue();
+			validateGenericValue( generic, original );
+			validateGenericValue( generic, binding.getBindValue() );
+		}
+	}
+
+	private static void validateGenericValue(SharedGenericBasicType<?> generic, Object value) {
+		if ( !generic.acceptsDomainValue( value ) ) {
+			throw new QueryArgumentException(
+					"Argument for '" + generic.getName() + "' has an incompatible Java type",
+					generic.expectedJavaType( value ),
+					value
+			);
+		}
+	}
+
 	private boolean areTypesCompatible(BasicValuedMapping mapping1, BasicValuedMapping mapping2) {
 		final JdbcMapping jdbcMapping1 = mapping1.getSingleJdbcMapping();
 		final JdbcMapping jdbcMapping2 = mapping2.getSingleJdbcMapping();
@@ -330,6 +431,7 @@ public class QueryParameterBindingImpl<T> implements QueryParameterBinding<T> {
 			@SuppressWarnings("unchecked") // safe
 			final var newType = (BindableType<T>) clarifiedType;
 			bindType = newType;
+			declaredBindType = newType;
 		}
 	}
 
@@ -360,15 +462,16 @@ public class QueryParameterBindingImpl<T> implements QueryParameterBinding<T> {
 			return null;
 		}
 		else {
+			final var valueType = valueBindingType();
 			final var bindableType =
 					getCriteriaBuilder()
-							.resolveExpressible( bindType );
+							.resolveExpressible( valueType );
 			if ( bindableType != null ) {
 				return QueryArguments.cast( value,
 						bindableType.getExpressibleJavaType() );
 			}
-			else if ( bindType != null ) {
-				return bindType.getJavaType().cast( value );
+			else if ( valueType != null ) {
+				return valueType.getJavaType().cast( value );
 			}
 			else {
 				// no typing information, but in this
@@ -380,31 +483,36 @@ public class QueryParameterBindingImpl<T> implements QueryParameterBinding<T> {
 	}
 
 	private void validate(Object value) {
-		QueryParameterBindingValidator.validate( queryParameter, bindType, value, sessionFactory );
+		QueryParameterBindingValidator.validate( queryParameter, valueBindingType(), value, sessionFactory );
+	}
+
+	private @Nullable BindableType<T> valueBindingType() {
+		// Inferred SQL contexts must not erase an explicitly declared Java type.
+		return sharedGenericContext && declaredBindType != null && explicitTemporalPrecision == null
+				? declaredBindType : bindType;
 	}
 
 	private Object coerce(Object value) {
+		final var parameterType = valueBindingType();
 		try {
-			if ( bindType != null ) {
-				return coerce( value, bindType );
-			}
-//			else if ( queryParameter.getHibernateType() != null ) {
-//				return coerce( value, queryParameter.getHibernateType() );
-//			}
-			else {
-				return value;
-			}
+			return parameterType == null ? value : coerce( value, parameterType );
 		}
 		catch (HibernateException ex) {
 			throw new QueryArgumentException( "Argument to query parameter has an incompatible type: " + ex.getMessage(),
-					bindType.getJavaType(), value );
+					parameterType.getJavaType(), value );
 		}
 	}
 
 	private Object coerce(Object value, BindableType<T> parameterType) {
-		return value == null ? null
-				: getCriteriaBuilder().resolveExpressible( parameterType )
-						.getExpressibleJavaType().coerce( value );
+		if ( value == null ) {
+			return null;
+		}
+		final var expressible = getCriteriaBuilder().resolveExpressible( parameterType );
+		if ( expressible.getSqmType() instanceof SharedGenericBasicType<?> genericType ) {
+			validateGenericValue( genericType, value );
+			return value;
+		}
+		return expressible.getExpressibleJavaType().coerce( value );
 	}
 
 	private static <T> @Nullable T firstNonNull(Collection<? extends T> values) {

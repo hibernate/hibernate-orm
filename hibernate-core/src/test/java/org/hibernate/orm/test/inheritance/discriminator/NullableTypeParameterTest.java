@@ -11,7 +11,7 @@ import jakarta.persistence.MappedSuperclass;
 import org.hibernate.HibernateException;
 import org.hibernate.query.QueryParameter;
 import org.hibernate.testing.orm.junit.DomainModel;
-import org.hibernate.testing.orm.junit.FailureExpected;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
@@ -111,7 +111,7 @@ public class NullableTypeParameterTest {
 
 	@ParameterizedTest
 	@EnumSource(Strategy.class)
-	@FailureExpected(jiraKey = "HHH-12568", reason = "Rebinding a collection parameter to null retains its previous multi-valued binding")
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20641")
 	void collectionParameterReboundToNull(Strategy strategy, SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			var query = session.createQuery( "select e.name from " + strategy.root.getSimpleName()

@@ -1,6 +1,8 @@
 package org.hibernate.community.dialect;
 
 import jakarta.annotation.Nullable;
+import org.hibernate.metamodel.mapping.JdbcMapping;
+
 import org.hibernate.dialect.Dialect;
 import org.hibernate.engine.jdbc.Size;
 import org.hibernate.metamodel.mapping.EmbeddableMappingType;
@@ -17,6 +19,13 @@ import org.hibernate.type.descriptor.jdbc.JsonJdbcType;
  * Notes: Original code of this class is based on PostgreSQLCastingJsonJdbcType.
  */
 public class GaussDBCastingJsonJdbcType extends JsonJdbcType {
+
+	@Override
+	public JdbcMapping getRawJsonStringMapping() {
+		return getClass() == GaussDBCastingJsonJdbcType.class && getEmbeddableMappingType() == null
+				? createRawJsonStringMapping() : null;
+	}
+
 
 	public static final GaussDBCastingJsonJdbcType JSON_INSTANCE = new GaussDBCastingJsonJdbcType( false, null );
 	public static final GaussDBCastingJsonJdbcType JSONB_INSTANCE = new GaussDBCastingJsonJdbcType( true, null );

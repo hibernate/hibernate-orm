@@ -1,5 +1,7 @@
 package org.hibernate.dialect.type.internal;
 
+import org.hibernate.metamodel.mapping.JdbcMapping;
+
 import org.hibernate.metamodel.mapping.EmbeddableMappingType;
 import org.hibernate.metamodel.spi.RuntimeModelCreationContext;
 import org.hibernate.type.descriptor.jdbc.AggregateJdbcType;
@@ -8,6 +10,13 @@ import org.hibernate.type.descriptor.jdbc.AggregateJdbcType;
  * @author Christian Beikov
  */
 public class PostgreSQLJsonPGObjectJsonType extends AbstractPostgreSQLJsonPGObjectType {
+
+	@Override
+	public JdbcMapping getRawJsonStringMapping() {
+		return getClass() == PostgreSQLJsonPGObjectJsonType.class && getEmbeddableMappingType() == null
+				? createRawJsonStringMapping() : null;
+	}
+
 	public PostgreSQLJsonPGObjectJsonType() {
 		this( null, false );
 	}

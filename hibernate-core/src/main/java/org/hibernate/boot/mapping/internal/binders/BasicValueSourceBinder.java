@@ -1078,12 +1078,8 @@ public class BasicValueSourceBinder {
 		else if ( jdbcTypeCode != null ) {
 			basicValue.setExplicitJdbcTypeCode( jdbcTypeCode );
 			resolutionInput.setConfiguredJdbcTypeCode( jdbcTypeCode );
-			final var jdbcTypeRegistry = bindingState.getMetadataBuildingContext()
-					.getTypeConfiguration()
-					.getJdbcTypeRegistry();
-			if ( jdbcTypeRegistry.getConstructor( jdbcTypeCode ) == null ) {
-				resolutionInput.setExplicitJdbcType( jdbcTypeRegistry.getDescriptor( jdbcTypeCode ) );
-			}
+			// Preserve the declarative registry code, not a derived descriptor class.
+			// Resolution and archive restoration select the configured registry instance.
 		}
 	}
 
@@ -1168,7 +1164,7 @@ public class BasicValueSourceBinder {
 					if ( registeredUserType != null ) {
 						basicValue.setExplicitTypeParams( Map.of() );
 						bindDynamicParameterizedTypeParameters( source, property, basicValue, resolutionInput, registeredUserType, Map.of() );
-						basicValue.setExplicitCustomType( registeredUserType );
+						basicValue.setRegisteredCustomType( rawJavaType, registeredUserType );
 					}
 				}
 			}

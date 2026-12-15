@@ -20,6 +20,11 @@ public abstract class AbstractJsonFormatMapper implements FormatMapper {
 	}
 
 
+	@Override
+	public final boolean supportsFactoryScopedConversions() {
+		return true;
+	}
+
 	@SuppressWarnings("unchecked")
 	@Override
 	public final <T> T fromString(CharSequence charSequence, JavaType<T> javaType, WrapperOptions wrapperOptions) {

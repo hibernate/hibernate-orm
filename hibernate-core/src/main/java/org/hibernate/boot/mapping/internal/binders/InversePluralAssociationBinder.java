@@ -33,7 +33,7 @@ import org.hibernate.mapping.Value;
 import org.hibernate.models.spi.ClassDetails;
 import org.hibernate.boot.mapping.spi.MappingRole;
 
-import jakarta.persistence.MapKey;
+import jakarta.persistence.Embeddable;
 
 /// Resolves inverse plural associations from their owning-side mapping objects.
 ///
@@ -42,10 +42,12 @@ import jakarta.persistence.MapKey;
 class InversePluralAssociationBinder {
 	private final EntityTypeBinder entityBinder;
 	private final BindingState bindingState;
+	private final ModelBinders modelBinders;
 
-	InversePluralAssociationBinder(EntityTypeBinder entityBinder) {
+	InversePluralAssociationBinder(EntityTypeBinder entityBinder, ModelBinders modelBinders) {
 		this.entityBinder = entityBinder;
 		this.bindingState = entityBinder.getBindingState();
+		this.modelBinders = modelBinders;
 	}
 
 	void bindInverseAssociations() {
@@ -389,6 +391,7 @@ class InversePluralAssociationBinder {
 		if ( !( inverseCollection instanceof org.hibernate.mapping.Map inverseMap ) ) {
 			return;
 		}
+
 		if ( inverseBinding.source().mapKey() != null ) {
 			final var targetBinder = (EntityTypeBinder) bindingState.getTypeBinder( inverseBinding.source().elementType().determineRawClass() );
 			final String name = inverseBinding.source().mapKeyName();
@@ -432,6 +435,7 @@ class InversePluralAssociationBinder {
 			return;
 		}
 
+
 		if ( source.mapKeyColumn() != null || source.member().hasDirectAnnotationUsage( MapKeyFormula.class ) ) {
 			CollectionIndexBinder.bindBasicMapKey(
 					inverseBinding.source(),
@@ -456,15 +460,27 @@ class InversePluralAssociationBinder {
 			return;
 		}
 
-		final MapKey mapKey = source.mapKey();
-		final String mapKeyName = source.mapKeyName();
-		final Value mapKeyValue = mapKey == null || mapKeyName.isEmpty()
-				? targetTypeBinder.getTypeBinding().getIdentifier()
-				: resolveTargetMapKeyProperty( targetTypeBinder, mapKeyName ).getValue();
+		if ( source.mapKeyType() != null
+				&& source.mapKeyType().determineRawClass().hasDirectAnnotationUsage( Embeddable.class ) ) {
+			CollectionIndexBinder.bindMapKey(
+					inverseBinding.ownerType(),
+					inverseBinding.ownerBinding(),
+					source,
+					inverseMap,
+					inverseCollection.getCollectionTable(),
+					modelBinders,
+					entityBinder.getOptions(),
+					bindingState,
+					entityBinder.getBindingContext(),
+					null,
+					true
+			);
+			return;
+		}
 		CollectionIndexBinder.bindPropertyMapKeyValue(
 				inverseMap,
-				mapKeyValue,
-				mapKey == null || mapKeyName.isEmpty() ? null : mapKeyName,
+				targetTypeBinder.getTypeBinding().getIdentifier(),
+				null,
 				bindingState
 		);
 	}

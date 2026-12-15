@@ -462,7 +462,7 @@ public class EntityTypeBinder extends IdentifiableTypeBinder
 	/// depending on binder iteration order.
 	public void bindInverseAssociations() {
 		new InverseToOneAssociationBinder( this ).bindInverseAssociations();
-		new InversePluralAssociationBinder( this ).bindInverseAssociations();
+		new InversePluralAssociationBinder( this, modelBinders ).bindInverseAssociations();
 	}
 
 	/// Create physical foreign-key constraints after values and keys are complete.

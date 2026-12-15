@@ -637,6 +637,8 @@ class FetchProfileCollectionQueryTest {
 
 	@Test
 	@RequiresDialectFeature(feature = SupportsRowNumbering.class)
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsBackwardsScrollableResultSets.class,
+			comment = "Scrolling backwards requires a scrollable result set, which HANA does not support")
 	void testTupleScrollBackwards(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			session.enableFetchProfile( "eager" );

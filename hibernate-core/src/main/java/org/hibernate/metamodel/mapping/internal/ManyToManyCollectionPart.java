@@ -56,6 +56,7 @@ import static org.hibernate.internal.util.StringHelper.isNotEmpty;
 import static org.hibernate.metamodel.mapping.internal.MappingModelCreationHelper.createInverseModelPart;
 import static org.hibernate.metamodel.mapping.internal.MappingModelCreationHelper.getCollectionPropertyPath;
 import static org.hibernate.metamodel.mapping.internal.MappingModelCreationHelper.getPropertyOrder;
+import static org.hibernate.sql.ast.spi.query.from.RestrictedTableReference.restrictionsOn;
 
 /**
  * Entity-valued collection-part mapped through a join table.  Models both <ul>
@@ -309,6 +310,21 @@ public class ManyToManyCollectionPart extends AbstractEntityCollectionPart
 			boolean fetched,
 			boolean addsPredicate,
 			SqlAstCreationState creationState) {
+		return createTableGroupJoin( navigablePath, lhs, explicitSourceAlias, explicitSqlAliasBase,
+				requestedJoinType, fetched, addsPredicate, false, creationState );
+	}
+
+	@Override
+	TableGroupJoin createTableGroupJoin(
+			NavigablePath navigablePath,
+			TableGroup lhs,
+			@Nullable String explicitSourceAlias,
+			@Nullable SqlAliasBase explicitSqlAliasBase,
+			@Nullable SqlAstJoinType requestedJoinType,
+			boolean fetched,
+			boolean addsPredicate,
+			boolean canBeLateral,
+			SqlAstCreationState creationState) {
 		final var joinType = requireNonNullElse( requestedJoinType, SqlAstJoinType.INNER );
 		final var lazyTableGroup = createRootTableGroupJoin(
 				navigablePath,
@@ -317,6 +333,7 @@ public class ManyToManyCollectionPart extends AbstractEntityCollectionPart
 				explicitSqlAliasBase,
 				requestedJoinType,
 				fetched,
+				canBeLateral,
 				null,
 				creationState
 		);
@@ -325,9 +342,10 @@ public class ManyToManyCollectionPart extends AbstractEntityCollectionPart
 
 		lazyTableGroup.setTableGroupInitializerCallback( partTableGroup -> {
 			// `partTableGroup` is the association table group
-			join.applyPredicate(
+			final var partTableReference = partTableGroup.getPrimaryTableReference();
+			restrictionsOn( partTableReference, partTableGroup, join ).applyPredicate(
 					foreignKey.generateJoinPredicate(
-							partTableGroup.getPrimaryTableReference(),
+							partTableReference,
 							lhs.resolveTableReference( foreignKey.getKeyTable() ),
 							creationState
 					)
@@ -345,6 +363,20 @@ public class ManyToManyCollectionPart extends AbstractEntityCollectionPart
 			@Nullable SqlAliasBase explicitSqlAliasBase,
 			@Nullable SqlAstJoinType requestedJoinType,
 			boolean fetched,
+			@Nullable Consumer<Predicate> predicateConsumer,
+			SqlAstCreationState creationState) {
+		return createRootTableGroupJoin( navigablePath, lhs, explicitSourceAlias, explicitSqlAliasBase,
+				requestedJoinType, fetched, false, predicateConsumer, creationState );
+	}
+
+	private LazyTableGroup createRootTableGroupJoin(
+			NavigablePath navigablePath,
+			TableGroup lhs,
+			@Nullable String explicitSourceAlias,
+			@Nullable SqlAliasBase explicitSqlAliasBase,
+			@Nullable SqlAstJoinType requestedJoinType,
+			boolean fetched,
+			boolean canBeLateral,
 			@Nullable Consumer<Predicate> predicateConsumer,
 			SqlAstCreationState creationState) {
 		final var joinType = requireNonNullElse( requestedJoinType, SqlAstJoinType.INNER );
@@ -371,6 +403,7 @@ public class ManyToManyCollectionPart extends AbstractEntityCollectionPart
 								fetched,
 								null,
 								sqlAliasBase,
+								canBeLateral,
 								creationState
 						) ),
 				this,

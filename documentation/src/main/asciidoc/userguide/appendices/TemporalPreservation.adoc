@@ -412,6 +412,15 @@ while an `OffsetDateTime` or `ZonedDateTime` stored in a single column is held i
 HSQLDB would compare the two in the time zone of its session, so a comparison between them is rejected. Compare each with a parameter or a literal instead.
 This applies equally where one of the two is what a subquery selects.
 
+An instant cannot be compared with a `LocalDate`, `LocalDateTime` or `LocalTime`, whether a literal, an attribute, or the result of an expression.
+Such a value denotes no instant, and a database whose column itself denotes an instant would read it in the time zone of its session, so the comparison is rejected on every database.
+Compare with an instant, with a date and time which has an offset, or with a parameter:
+
+[source,hql]
+----
+from Token t where t.expiresAt < {2021-03-14 04:00:00 +00:00}
+----
+
 The functions `current_timestamp` and `local datetime` return the date and time in the time zone of the database session, or of the server.
 When one of them is compared with an `Instant`, `OffsetDateTime` or `ZonedDateTime`, it stands for the current instant instead, exactly as `instant` and `offset datetime` do.
 That also holds where a date and time is computed from it:
@@ -562,6 +571,7 @@ When a query is translated::
 * Two instants which the query compares, also through a subquery, where one is held as its date and time at UTC and the other in a column with a time zone, as on HSQLDB.
 * `current_timestamp` or `local datetime` which the query compares with an instant held as its date and time at UTC, where the dialect has no expression for the current date and time at UTC.
 * `current_date`, `local date`, `current_time` or `local time` which the query compares with a value held at UTC, and on SQL Server with any instant.
+* A `LocalDate`, `LocalDateTime` or `LocalTime` which the query compares with an `Instant`, `OffsetDateTime` or `ZonedDateTime`, other than the functions for the current date and time, which are treated as described here.
 
 When a SQL literal is rendered::
 The following are rejected as literals, but can still be bound as parameters.

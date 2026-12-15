@@ -36,6 +36,7 @@ import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.type.SqlTypes;
 
 import org.hibernate.testing.orm.junit.DialectContext;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.RequiresDialect;
 import org.hibernate.testing.util.ServiceRegistryUtil;
 import org.junit.jupiter.api.Test;
@@ -374,6 +375,58 @@ class TemporalPreservationSessionZoneTests {
 						.hasStackTraceContaining( "the result would depend on that time zone" ) );
 			}
 		}
+	}
+
+	/// A date, or a date and time, without a time zone denotes no instant.
+	/// Compared with a stored instant, a database whose column itself
+	/// denotes an instant reads it in the time zone of its session, so the
+	/// same query would find different rows in different sessions. The
+	/// comparison is rejected on every database, in every session.
+	///
+	/// The instant is chosen so that the literals fall on either side of it
+	/// in the session time zones used here: the start of 14 March 2021 is
+	/// 18:15 the day before at UTC in Kathmandu, and 05:00 at UTC in New York.
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21087")
+	void comparisonWithADateOrTimeWithoutAZoneIsRejected() {
+		inEverySessionZone( session -> {
+			final var entity = new Compared();
+			entity.id = 1;
+			entity.instant = Instant.parse( "2021-03-14T02:00:00Z" );
+			entity.inTwoColumns = entity.instant.atOffset( ZoneOffset.ofHours( 2 ) );
+			entity.normalized = entity.inTwoColumns;
+			session.persist( entity );
+			session.flush();
+			for ( String attribute : new String[] { "instant", "inTwoColumns", "normalized" } ) {
+				for ( String literal : new String[] {
+						"datetime 2021-03-14 04:00:00",
+						"{2021-03-14 04:00:00}",
+						"date 2021-03-14",
+						"{2021-03-14}"
+				} ) {
+					for ( String predicate : new String[] {
+							"e.# < " + literal,
+							literal + " > e.#",
+							"e.# between " + literal + " and " + literal,
+							"e.# in (" + literal + ")"
+					} ) {
+						final String query = "select count(e) from Compared e where " + predicate.replace( "#", attribute );
+						assertThatThrownBy( () -> session.createQuery( query, Long.class ).getSingleResult() )
+								.as( query )
+								.hasStackTraceContaining( "a date or time which has no time zone" );
+					}
+				}
+				// a parameter of the type of the attribute denotes an instant; a literal
+				// with an offset does as well, but may not be compared with an instant
+				// which the database stores as its date and time at UTC
+				final String query = "select count(e) from Compared e where e." + attribute + " < :value";
+				final Instant later = Instant.parse( "2021-03-14T04:00:00Z" );
+				final Object value = "instant".equals( attribute ) ? later : later.atOffset( ZoneOffset.UTC );
+				assertThat( session.createQuery( query, Long.class ).setParameter( "value", value ).getSingleResult() )
+						.as( query )
+						.isEqualTo( 1L );
+			}
+		} );
 	}
 
 	private static void persistAnHourAgoAndAnHourAhead(Session session) {

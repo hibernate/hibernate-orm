@@ -419,6 +419,9 @@ import org.hibernate.usertype.UserVersionType;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.time.OffsetTime;
 import java.time.ZonedDateTime;
@@ -427,6 +430,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -9650,6 +9654,12 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 		return ( expression instanceof SqlTuple tuple ? tuple.getExpressions().get( 0 ) : expression ) instanceof SelectStatement;
 	}
 
+	/// The operands in which [#asCurrentInstants] replaced `current_timestamp`
+	/// or `local datetime` by the current instant. Such an operand denotes an
+	/// instant, although its type may still be that of a date and time
+	/// without a time zone.
+	private final Set<Expression> currentInstants = Collections.newSetFromMap( new IdentityHashMap<>() );
+
 	/// With temporal preservation enabled, `current_timestamp` and
 	/// `local datetime` compared with an instant stand for the current
 	/// instant, in the form which the column holding that instant needs.
@@ -9671,7 +9681,12 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 		}
 		if ( instant != null ) {
 			for ( int i = 0; i < operands.length; i++ ) {
-				operands[i] = asCurrentInstant( operands[i], instant );
+				final var replaced = asCurrentInstant( operands[i], instant );
+				if ( replaced != operands[i] ) {
+					// what is computed from the current instant keeps the type it had
+					currentInstants.add( replaced );
+					operands[i] = replaced;
+				}
 			}
 		}
 		return operands;
@@ -9813,7 +9828,12 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 	///   [#asCurrentInstants] has not replaced it: the current date, the
 	///   current time, and anything computed from them. The same is rejected
 	///   where the database reads a date and time without a time zone as
-	///   being at UTC although its current timestamp is not.
+	///   being at UTC although its current timestamp is not;
+	/// - between an instant and a `LocalDate`, `LocalDateTime` or `LocalTime`,
+	///   which denotes no instant. A database whose column itself denotes an
+	///   instant would read the date or time in the time zone of its
+	///   session. One whose column holds the date and time at UTC would not,
+	///   but the same query must not mean something else there.
 	///
 	/// The elements of tuples, and what a subquery selects, are checked in
 	/// pairs.
@@ -9890,10 +9910,11 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 	}
 
 	private void checkInstantBasesOfValues(List<? extends Expression> operands) {
-		org.hibernate.dialect.type.spi.TemporalPreservation.InstantBasis first = null;
+		TemporalPreservation.InstantBasis first = null;
 		boolean anyAtUtc = false;
 		boolean anyInstant = false;
 		boolean anyCurrentWithoutZone = false;
+		boolean anyWithoutZone = false;
 		for ( var operand : operands ) {
 			if ( hasCurrentDateOrTimeWithoutZone( operand ) ) {
 				anyCurrentWithoutZone = true;
@@ -9910,6 +9931,8 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 			}
 			final var basis = instantBasis( jdbcMapping );
 			if ( basis == null ) {
+				anyWithoutZone = anyWithoutZone
+						|| isWithoutZone( jdbcMapping ) && !currentInstants.contains( operand );
 				continue;
 			}
 			anyInstant = true;
@@ -9921,12 +9944,21 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 			else if ( first != basis ) {
 				throw new SemanticException(
 						"Cannot compare an instant stored as its date and time at UTC with an instant of a type"
-						+ " which has a time zone: with '" + org.hibernate.cfg.MappingSettings.TEMPORAL_PRESERVATION
+						+ " which has a time zone: with '" + MappingSettings.TEMPORAL_PRESERVATION
 						+ "' enabled the first is stored in a column which knows of no time zone, and the database"
 						+ " would compare the two in the time zone of its session; compare with a parameter or a"
 						+ " literal instead"
 				);
 			}
+		}
+		if ( anyInstant && anyWithoutZone ) {
+			throw new SemanticException(
+					"Cannot compare an instant with a date or time which has no time zone: with '"
+					+ MappingSettings.TEMPORAL_PRESERVATION
+					+ "' enabled the result would depend on the time zone in which the database reads the"
+					+ " date or time; compare with an instant, with a date and time which has an offset,"
+					+ " or with a parameter, instead"
+			);
 		}
 		if ( anyCurrentWithoutZone
 				&& ( anyAtUtc
@@ -9939,6 +9971,13 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 					+ " 'offset datetime', or with a parameter, instead"
 			);
 		}
+	}
+
+	/// Whether the value is a `LocalDate`, `LocalDateTime` or `LocalTime`,
+	/// which denotes no instant.
+	private static boolean isWithoutZone(JdbcMapping jdbcMapping) {
+		final var javaClass = jdbcMapping.getJdbcJavaType().getJavaTypeClass();
+		return javaClass == LocalDate.class || javaClass == LocalDateTime.class || javaClass == LocalTime.class;
 	}
 
 	private void handleTypeComparison(InListPredicate inPredicate) {

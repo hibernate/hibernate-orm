@@ -72,14 +72,6 @@ public class PrimaryTableKeyMappingMaterializer {
 		for ( Column identifierColumn : primaryTableKey.identifierColumns() ) {
 			primaryKey.addColumn( identifierColumn );
 		}
-		if ( addPartitionKeyToPrimaryKey() ) {
-			// a partition key column of a secondary table belongs to the primary key of that table
-			for ( var property : primaryTableKey.entityBinding().getUnjoinedProperties() ) {
-				if ( property.getValue().isPartitionKey() ) {
-					primaryKey.addColumns( property.getValue() );
-				}
-			}
-		}
 		if ( primaryTableKey.entityBinding() instanceof RootClass rootClass ) {
 			addAuxiliaryPrimaryKeyColumn( rootClass, primaryKey );
 		}
@@ -104,7 +96,4 @@ public class PrimaryTableKeyMappingMaterializer {
 		}
 	}
 
-	private boolean addPartitionKeyToPrimaryKey() {
-		return buildingContext.getMetadataCollector().getDatabase().getDialect().addPartitionKeyToPrimaryKey();
-	}
 }

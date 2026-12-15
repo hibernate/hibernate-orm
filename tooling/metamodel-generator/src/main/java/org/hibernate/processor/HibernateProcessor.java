@@ -9,6 +9,7 @@ import org.hibernate.processor.internal.DefaultHibernateProcessorExtension;
 import org.hibernate.processor.model.Metamodel;
 import org.hibernate.processor.spi.HibernateProcessorExtension;
 import org.hibernate.processor.util.Constants;
+import org.hibernate.processor.util.EnumValueIndex;
 import org.hibernate.processor.xml.JpaDescriptorParser;
 
 import javax.annotation.processing.AbstractProcessor;
@@ -1028,8 +1029,8 @@ public class HibernateProcessor extends AbstractProcessor {
 				try (Writer writer = processingEnvironment.getFiler()
 						.createResource(
 								StandardLocation.SOURCE_OUTPUT,
-								ENTITY_INDEX,
-								'.' + valueName,
+								EnumValueIndex.RESOURCE_PACKAGE,
+								EnumValueIndex.resourceName( valueName ),
 								elementUtils.getTypeElement( enumTypeNames.iterator().next() )
 						)
 						.openWriter()) {

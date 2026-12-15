@@ -71,6 +71,11 @@ class InversePluralAssociationBinder {
 		}
 
 		final Property owningProperty = resolveMappedByProperty( inverseBinding, targetTypeBinder );
+		if ( owningProperty.getValue() instanceof ManyToOne
+				&& findJoinContainingProperty( targetTypeBinder, owningProperty ) != null ) {
+			bindInverseOneToMany( inverseBinding );
+			return;
+		}
 		if ( !( owningProperty.getValue() instanceof Collection owningCollection ) ) {
 			throw new MappingException(
 					"Inverse plural association mappedBy did not name a collection-valued owning attribute - "
@@ -145,7 +150,7 @@ class InversePluralAssociationBinder {
 			inverseCollection.setReferencedPropertyName( owningToOne.getReferencedPropertyName() );
 		}
 		inverseCollection.setKey( createInverseKey( inverseBinding, collectionTable, owningProperty, owningToOne ) );
-		final Join owningJoin = findAssociationJoinContainingProperty( targetTypeBinder, owningProperty );
+		final Join owningJoin = findJoinContainingProperty( targetTypeBinder, owningProperty );
 		if ( owningJoin == null ) {
 			inverseCollection.setElement( createOneToManyElement( inverseBinding, targetTypeBinder ) );
 		}
@@ -602,9 +607,9 @@ class InversePluralAssociationBinder {
 		return element;
 	}
 
-	private Join findAssociationJoinContainingProperty(EntityTypeBinder targetTypeBinder, Property property) {
+	private Join findJoinContainingProperty(EntityTypeBinder targetTypeBinder, Property property) {
 		for ( Join join : targetTypeBinder.getTypeBinding().getJoins() ) {
-			if ( join.containsProperty( property ) && bindingState.getAssociationTableBinding( join ) != null ) {
+			if ( join.containsProperty( property ) ) {
 				return join;
 			}
 		}

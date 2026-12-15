@@ -52,6 +52,7 @@ import org.hibernate.mapping.ManyToOne;
 import org.hibernate.mapping.PersistentClass;
 import org.hibernate.mapping.PrimaryKey;
 import org.hibernate.mapping.Property;
+import org.hibernate.mapping.RootClass;
 import org.hibernate.mapping.Selectable;
 import org.hibernate.mapping.SimpleValue;
 import org.hibernate.mapping.SortableValue;
@@ -94,6 +95,7 @@ public class TableKeyBinder {
 		if ( entityBinder.getTypeBinding() instanceof JoinedSubclass joinedSubclass ) {
 			bindJoinedSubclassKey( joinedSubclass );
 		}
+		bindPrimaryTablePartitionKey();
 
 		entityBinder.getTypeBinding().getJoins().forEach( this::bindSecondaryTableKey );
 		bindingState.forEachCollectionTableBinding( (collectionTableBinding) -> {
@@ -101,6 +103,22 @@ public class TableKeyBinder {
 				bindCollectionTableKey( collectionTableBinding );
 			}
 		} );
+	}
+
+	private void bindPrimaryTablePartitionKey() {
+		final var entityBinding = entityBinder.getTypeBinding();
+		if ( !(entityBinding instanceof RootClass || entityBinding instanceof JoinedSubclass)
+				|| !bindingState.getDatabase().getDialect().addPartitionKeyToPrimaryKey() ) {
+			return;
+		}
+		final var primaryKey = entityBinding.getTable().getPrimaryKey();
+		if ( primaryKey != null ) {
+			for ( var property : entityBinding.getUnjoinedProperties() ) {
+				if ( property.getValue().isPartitionKey() ) {
+					primaryKey.addColumns( property.getValue() );
+				}
+			}
+		}
 	}
 
 	private void bindJoinedSubclassKey(JoinedSubclass joinedSubclass) {

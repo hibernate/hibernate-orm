@@ -27,6 +27,7 @@ import org.hibernate.sql.ast.spi.query.predicate.InListPredicate;
 import org.hibernate.sql.ast.spi.query.update.UpdateStatement;
 import org.hibernate.sql.exec.spi.JdbcOperation;
 import org.hibernate.sql.ast.spi.model.TableInsertStandard;
+import org.hibernate.type.SqlTypes;
 
 import static org.hibernate.sql.ast.spi.query.expression.SqlTupleContainer.getSqlTuple;
 
@@ -200,6 +201,33 @@ public class HANALegacySqlAstTranslator<T extends JdbcOperation> extends Abstrac
 		return tuple != null && tuple.getExpressions().size() == 1
 				? tuple.getExpressions().get( 0 )
 				: expression;
+	}
+
+	@Override
+	protected void renderSelectExpression(Expression expression) {
+		if ( isPlainBinaryParameter( expression ) ) {
+			// HANA assumes that a plain parameter in the select clause is a string,
+			// and then fails to convert the bytes bound to it from hexadecimal format
+			renderCasted( expression );
+		}
+		else {
+			super.renderSelectExpression( expression );
+		}
+	}
+
+	private boolean isPlainBinaryParameter(Expression expression) {
+		if ( getParameterRenderingMode() == SqlAstNodeRenderingMode.DEFAULT && isParameter( expression ) ) {
+			final var expressionType = expression.getExpressionType();
+			return expressionType != null
+				&& expressionType.getJdbcTypeCount() == 1
+				&& switch ( expressionType.getSingleJdbcMapping().getJdbcType().getDdlTypeCode() ) {
+					case SqlTypes.BINARY, SqlTypes.VARBINARY -> true;
+					default -> false;
+				};
+		}
+		else {
+			return false;
+		}
 	}
 
 	@Override

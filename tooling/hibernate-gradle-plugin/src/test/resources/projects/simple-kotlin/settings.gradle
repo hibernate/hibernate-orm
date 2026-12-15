@@ -2,3 +2,11 @@
  * SPDX-License-Identifier: Apache-2.0
  * Copyright Red Hat Inc. and Hibernate Authors
  */
+
+pluginManagement {
+    repositories {
+        // Resolve Kotlin plugin dependencies through the configured Central mirror before the portal redirects them.
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}

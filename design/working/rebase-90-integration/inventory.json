@@ -10983,6 +10983,70 @@
       },
       "sourceUnchanged": true,
       "verification": "Affected self-join and joined id-class transformer regressions and subclass property-reference runtime pass. Only the three existing PartitionKeyUpsertSqlTest failures remain in this batch. No whole-suite count inferred."
+    },
+    {
+      "area": "Identifier association delete action",
+      "issue": "HHH-7807",
+      "commits": [
+        "b912f270a39"
+      ],
+      "evidence": "/tmp/rebase90-inverse-map-identifier-delete-h2-2-summary.json",
+      "totals": {
+        "tests": 382,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 10
+      },
+      "sourceUnchanged": true,
+      "verification": "All affected regressions and the map/key/on-delete/partition mutation neighborhoods pass; core format and normal compilation pass. Actual PostgreSQL and next full H2 checkpoint pending."
+    },
+    {
+      "area": "Inverse embeddable map-key storage and nullability",
+      "issue": "HHH-21240",
+      "commits": [
+        "6fb290d9912"
+      ],
+      "evidence": "/tmp/rebase90-inverse-map-identifier-delete-h2-2-summary.json",
+      "totals": {
+        "tests": 382,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 10
+      },
+      "sourceUnchanged": true,
+      "verification": "All affected regressions and the map/key/on-delete/partition mutation neighborhoods pass; core format and normal compilation pass. Actual PostgreSQL and next full H2 checkpoint pending."
+    },
+    {
+      "area": "Property-derived entity map-key precedence",
+      "issue": "HHH-21216",
+      "commits": [
+        "04f4ca803bc"
+      ],
+      "evidence": "/tmp/rebase90-inverse-map-identifier-delete-h2-2-summary.json",
+      "totals": {
+        "tests": 382,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 10
+      },
+      "sourceUnchanged": true,
+      "verification": "All affected regressions and the map/key/on-delete/partition mutation neighborhoods pass; core format and normal compilation pass. Actual PostgreSQL and next full H2 checkpoint pending."
+    },
+    {
+      "area": "Primary-table partition key completion",
+      "issue": "HHH-21281",
+      "commits": [
+        "41bff6a5d40"
+      ],
+      "evidence": "/tmp/rebase90-inverse-map-identifier-delete-h2-2-summary.json",
+      "totals": {
+        "tests": 382,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 10
+      },
+      "sourceUnchanged": true,
+      "verification": "All affected regressions and the map/key/on-delete/partition mutation neighborhoods pass; core format and normal compilation pass. Actual PostgreSQL and next full H2 checkpoint pending."
     }
   ],
   "duplicatePolicyDependency": {

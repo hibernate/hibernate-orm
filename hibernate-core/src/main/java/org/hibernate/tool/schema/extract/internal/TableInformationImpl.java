@@ -105,6 +105,11 @@ public class TableInformationImpl implements TableInformation {
 	}
 
 	@Override
+	public @Nonnull Iterable<ColumnInformation> getColumns() {
+		return columns.values();
+	}
+
+	@Override
 	public @Nullable PrimaryKeyInformation getPrimaryKey() {
 		if ( ! wasPrimaryKeyLoaded ) {
 			primaryKey = extractor.getPrimaryKey( this );

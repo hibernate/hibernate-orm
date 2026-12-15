@@ -114,6 +114,12 @@ Subclasses of `AbstractInformationExtractorImpl` which supply their own index re
 If a column is absent, the corresponding property of the extracted indexes is unknown.
 In particular, without `NON_UNIQUE`, validation does not accept an index with a different name as the backing index of a unique key.
 
+[[schema-validation-columns-spi]]
+=== Columns of extracted tables
+
+`TableInformation.getColumns()` has been added, so that schema validation can report columns which exist in the database, but are not mapped, when `hibernate.tooling.schema.unmapped_object_validation` is enabled.
+It is a default method which returns no columns, so custom implementations should override it to support that check.
+
 [[legacy-sybase-forced-follow-on-locking]]
 === Forced follow-on locking with legacy Sybase dialects
 
@@ -218,6 +224,8 @@ Otherwise, validation cannot distinguish a partial unique index from one coverin
 A unique key whose backing index has a different name, as on H2, is now found by its columns, so it is no longer reported as missing.
 The columns of a unique key are compared regardless of their order, since the order does not affect uniqueness.
 
+Likewise, when `hibernate.tooling.schema.index_validation` is enabled, a mapped unique index must now be unique in the database.
+
 [[quoted-column-validation]]
 === Validation of quoted column names
 
@@ -225,6 +233,13 @@ Schema tooling now resolves a quoted column name to a column with exactly that n
 On databases known to compare quoted column names case-sensitively, H2 (unless configured with `CASE_INSENSITIVE_IDENTIFIERS`), HSQLDB, PostgreSQL, Oracle, and Db2, a quoted column name no longer matches a column whose name differs only in case, so schema validation reports it as missing.
 On other databases, such a column is still matched, as before.
 Dialects may declare that quoted column names are compared case-sensitively by overriding `Dialect.areQuotedColumnNamesCaseSensitive()`.
+
+[[schema-validation-problems]]
+=== Schema validation reports every difference
+
+Schema validation now reports every difference it finds, instead of stopping at the first, by throwing a `SchemaValidationException`, a subclass of `SchemaManagementException`.
+If there is a single difference, the message of the exception is the message of that difference, as before.
+If there are several, the message lists all of them, and `getProblems()` returns one message per difference.
 
 [[parenthesized-query-pagination]]
 === Pagination of parenthesized queries

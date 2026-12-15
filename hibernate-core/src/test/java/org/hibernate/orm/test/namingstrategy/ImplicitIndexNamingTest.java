@@ -24,16 +24,19 @@ import org.hibernate.orm.test.boot.MetadataBuildingTestHelper;
 import org.hibernate.relational.naming.spi.LogicalName;
 import org.hibernate.relational.naming.spi.PhysicalName;
 import org.hibernate.testing.orm.junit.BaseUnitTest;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.util.ServiceRegistryUtil;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hibernate.orm.test.namingstrategy.ImplicitNamingStrategyMatrixTest.quoted;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /// Index strategy inputs, validation, quoting, export, and restoration.
 ///
 /// @author Steve Ebersole
 @BaseUnitTest
+@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
 class ImplicitIndexNamingTest {
 	@Test
 	void typedInputsAndFinalNamesSurviveExportAndRestoration() {
@@ -70,13 +73,13 @@ class ImplicitIndexNamingTest {
 			assertThat( physicalCalls ).hasSize( 2 );
 			assertThat( physicalCalls ).anyMatch( LogicalName::isExplicit );
 			final var table = (org.hibernate.mapping.PhysicalTable) metadata.getEntityBinding( Mixed.class.getName() ).getTable();
-			final var index = table.getIndexes().get( "\"ix_generated\"" );
+			final var index = table.getIndexes().get( quoted( metadata, "ix_generated" ) );
 			assertThat( index ).isNotNull();
 			final var context = org.hibernate.boot.model.relational.internal.SqlStringGenerationContextImpl.forTests(
 					metadata.getDatabase().getJdbcEnvironment() );
 			final var exporter = metadata.getDatabase().getDialect().getIndexExporter();
 			final var ddl = exporter.getSqlCreateStrings( index, metadata, context );
-			assertThat( String.join( " ", ddl ) ).contains( "\"ix_generated\"", "p_second desc", "\"p_First\" asc",
+			assertThat( String.join( " ", ddl ) ).contains( quoted( metadata, "ix_generated" ), "p_second desc", quoted( metadata, "p_First" ) + " asc",
 					"(lower(p_third))", "using btree", "include (p_id)" );
 			assertThat( exporter.getSqlCreateStrings( index, metadata, context ) ).containsExactly( ddl );
 			final var bytes = new java.io.ByteArrayOutputStream();
@@ -85,7 +88,7 @@ class ImplicitIndexNamingTest {
 					new java.io.ByteArrayInputStream( bytes.toByteArray() ) ).restore( registry ).getMetadata();
 			final var restoredTable = (org.hibernate.mapping.PhysicalTable) restored.getEntityBinding( Mixed.class.getName() ).getTable();
 			assertThat( restoredTable.getIndexes().keySet() ).containsExactlyInAnyOrderElementsOf( table.getIndexes().keySet() );
-			assertThat( exporter.getSqlCreateStrings( restoredTable.getIndexes().get( "\"ix_generated\"" ), restored, context ) )
+			assertThat( exporter.getSqlCreateStrings( restoredTable.getIndexes().get( quoted( metadata, "ix_generated" ) ), restored, context ) )
 					.containsExactly( ddl );
 			assertThat( inputs ).hasSize( 1 );
 			assertThat( physicalCalls ).hasSize( 2 );

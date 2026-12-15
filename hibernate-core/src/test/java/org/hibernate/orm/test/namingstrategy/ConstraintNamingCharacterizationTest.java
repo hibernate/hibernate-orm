@@ -23,10 +23,12 @@ import org.hibernate.boot.model.relational.internal.SqlStringGenerationContextIm
 import org.hibernate.boot.pipeline.internal.source.MappingSources;
 import org.hibernate.orm.test.boot.MetadataBuildingTestHelper;
 import org.hibernate.testing.orm.junit.BaseUnitTest;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.util.ServiceRegistryUtil;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hibernate.orm.test.namingstrategy.ImplicitNamingStrategyMatrixTest.quoted;
 
 /// Characterizes existing constraint lifecycle boundaries before FK/UK migration.
 /// Includes HHH-20916 regressions for boot-time column uniqueness naming. Other
@@ -34,6 +36,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 ///
 /// @author Steve Ebersole
 @BaseUnitTest
+@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
 class ConstraintNamingCharacterizationTest {
 	@Test
 	void foreignKeyTargetingInlineViewIsNamedButNotExported() {
@@ -190,7 +193,7 @@ class ConstraintNamingCharacterizationTest {
 						}
 					} );
 			final var table = (org.hibernate.mapping.NamedTable) metadata.getEntityBinding( BasicUnique.class.getName() ).getTable();
-			assertThat( table.getUniqueKeys().keySet() ).containsExactly( "\"p_chosen\"" );
+			assertThat( table.getUniqueKeys().keySet() ).containsExactly( quoted( metadata, "p_chosen" ) );
 			final var database = metadata.getDatabase();
 			final var context = SqlStringGenerationContextImpl.forTests( database.getJdbcEnvironment() );
 			for ( int i = 0; i < 2; i++ ) {
@@ -198,7 +201,7 @@ class ConstraintNamingCharacterizationTest {
 			}
 			assertThat( implicitCalls ).containsExactly( "basic_unique" );
 			assertThat( physicalCalls ).containsExactly( "chosen" );
-			assertThat( table.getUniqueKeys().keySet() ).containsExactly( "\"p_chosen\"" );
+			assertThat( table.getUniqueKeys().keySet() ).containsExactly( quoted( metadata, "p_chosen" ) );
 		}
 	}
 

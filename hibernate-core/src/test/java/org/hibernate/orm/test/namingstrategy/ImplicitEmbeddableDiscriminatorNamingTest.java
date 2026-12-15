@@ -7,6 +7,8 @@ import java.util.List;
 
 import jakarta.persistence.AttributeOverride;
 import jakarta.persistence.Column;
+import jakarta.persistence.CollectionTable;
+import jakarta.persistence.JoinColumn;
 import jakarta.persistence.DiscriminatorColumn;
 import jakarta.persistence.DiscriminatorValue;
 import jakarta.persistence.ElementCollection;
@@ -29,6 +31,7 @@ import org.hibernate.orm.test.boot.MetadataBuildingTestHelper;
 import org.hibernate.relational.naming.spi.LogicalName;
 import org.hibernate.relational.naming.spi.PhysicalName;
 import org.hibernate.testing.orm.junit.BaseUnitTest;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.util.ServiceRegistryUtil;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -45,6 +48,7 @@ import static org.hibernate.boot.model.naming.spi.EmbeddableDiscriminatorColumnN
 ///
 /// @author Steve Ebersole
 @BaseUnitTest
+@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
 class ImplicitEmbeddableDiscriminatorNamingTest {
 	private static MappingSources sources() {
 		return new MappingSources().addManagedClasses( DirectOwner.class, NestedOwner.class,
@@ -241,8 +245,8 @@ class ImplicitEmbeddableDiscriminatorNamingTest {
 	static class IndexedOwner { @Id long id; @Embedded Pet pet; }
 	@Entity static class DirectOwner { @Id long id; @Embedded Pet pet; }
 	@Entity static class NestedOwner { @Id long id; @Embedded Home home; }
-	@Entity static class CollectionOwner { @Id long id; @ElementCollection List<Pet> pets = new ArrayList<>(); }
-	@Entity static class NestedCollectionOwner { @Id long id; @ElementCollection List<Home> homes; }
+	@Entity static class CollectionOwner { @Id long id; @ElementCollection @CollectionTable(name = "disc_pets", joinColumns = @JoinColumn(name = "owner_id")) List<Pet> pets = new ArrayList<>(); }
+	@Entity static class NestedCollectionOwner { @Id long id; @ElementCollection @CollectionTable(name = "disc_homes", joinColumns = @JoinColumn(name = "owner_id")) List<Home> homes; }
 	@Embeddable @DiscriminatorColumn(length = 64) static class DefaultPet { String label; }
 	@Embeddable static class DefaultDog extends DefaultPet {}
 	@Embeddable @DiscriminatorColumn(name = "") static class EmptyPet { String label; }

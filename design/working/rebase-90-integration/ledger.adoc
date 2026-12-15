@@ -292,3 +292,64 @@ one skip, frozen sources. Both adapter cases and all five original ordering
 regressions pass. The sole failure is the old format-1 qualifier fixture, whose
 rebuild requirement is explicitly authorized by the approved format-2 decision.
 Actual PostgreSQL consumer verification remains outstanding.
+
+=== Formula parameter inference investigation - 2026-12-15
+
+An isolated H2 diagnostic against AUX `57df253bd67` confirms the formula
+association has a two-column embedded FK targeting Address. The query parameter
+starts as Address, but `EntityValuedPathInterpretation.getParameterInferenceMapping`
+returns Person for the interpreted `p.address` path. The key-side inverse
+nonaggregated identifier is physically contained by Person, so selecting its
+containing entity as the parameter type loses the association's Address view.
+Evidence: `/tmp/rebase90-formula-parameter-probe-2.log` and
+`/tmp/rebase90-formula-parameter-probe-4.log`. Probe 1 inherited a PostgreSQL
+dialect resource despite using isolated H2 and is not database verification;
+probe 3 failed compilation due internal package names. The corrected probes use
+an explicit H2 dialect. Repository sources were unchanged during diagnostics.
+A localized inference repair remains to be implemented and verified separately.
+
+=== Property-reference cleanup control resolved - 2026-12-15
+
+The frozen main control XML emits only the groupName foreign key for
+PROPREF_USERGROUP; it emits no userId -> PROPREF_PERS.person_userid foreign key.
+The rebased pipeline emits that unique-key FK. Both captured SQL sequences run
+bulk DELETE Person before the queued group/collection removal, so a passing main
+run does not establish correct cleanup under the additional constraint. Evidence:
+`/tmp/rebase90-remaining-main-control-h2-1-results/TEST-org.hibernate.orm.test.propertyref.basic.PropertyRefTest.xml`
+DDL lines 91-98, cleanup 624-637; corresponding checkpoint-3 result fails on the
+userId FK. The bounded correction is to flush the already requested group removal
+before the test's bulk cleanup, retain the stronger FK, and explicitly assert its
+unique-key pairing. This is a fixture adaptation, not an auto-flush redesign.
+
+The isolated formula experiment
+`/tmp/rebase90-formula-parameter-experiment.log` compiles an external copy of the
+path interpretation class against frozen AUX outputs. Preserving the association
+mapping when the rendered result is its own FK part changes inference from Person
+to the Address association and reaches SQL without the conversion error. The
+localized repository implementation is included in focused attempt 5; that
+experiment alone is not reported as regression verification.
+
+=== Formula one-to-one cascade type - 2026-12-15
+
+The extra legacy-queue run of the current implementation has nine formula failures:
+the first cleanup deletes Person before its Address, then subsequent setups
+encounter retained keys. All 240 other cases, including every required composite
+queue case and the property-reference cleanup, pass with frozen sources.
+All-formula one-to-one XML 8 mappings were retained as ManyToOne; XML version 8
+is not represented by LegacyOneToOneXmlAnnotation. A bounded external correction
+materializes an actual OneToOne and passes insertion, the Address parameter
+comparison, and detached cascade removal under the legacy queue. Evidence:
+`/tmp/rebase90-formula-cascade-baseline-probe.log` (fails),
+`/tmp/rebase90-formula-cascade-fixed-probe-2.log` (passes).
+The repository now applies this narrow all-formula case through the existing
+OneToOne materializer. Mixed column/formula legacy rules are unchanged. Existing
+cascade SQL-order and row-count assertions are retained; legacy attempt 2 verifies
+the repair without weakening setup, cleanup or assertions.
+
+`/tmp/rebase90-composite-correspondence-h2-legacy-2-summary.json`: all 249 cases
+pass, no failures/errors/skips, source unchanged. Root formatChecks and normal
+main/test compilation pass. Existing formula cascade SQL-order and row-count
+assertions are unchanged and now pass alongside all required composite cases.
+The separate ordering implementation is committed as c46fb80701c; focused normal
+H2 verification is recorded in its ledger. Final frozen full H2 and actual
+PostgreSQL verification remain outstanding.

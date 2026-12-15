@@ -9543,7 +9543,8 @@
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
-      "disposition": "superseded-by-9.0-duplicate-rejection"
+      "disposition": "legacy-warning-helper-removed; strict-9.0-policy-implementation-exists-on-separate-feature-branch",
+      "verificationCorrection": "Do not claim this base already implements strict rejection; see duplicatePolicyDependency."
     },
     {
       "path": "hibernate-core/src/test/java/org/hibernate/orm/test/batch/DialectDefaultBatchingTest.java",
@@ -10867,6 +10868,71 @@
       },
       "sourceUnchanged": true,
       "fullSuiteRemainingCount": "Not remeasured since the 64-failure checkpoint; do not subtract focused passes and present the result as a measured total."
+    },
+    {
+      "area": "Implicit generator allocation defaults",
+      "issue": "HHH-20497",
+      "commits": [
+        "00365c23b08"
+      ],
+      "originalFailureInvocations": 3,
+      "evidence": "/tmp/rebase90-remaining-localized-batch-1-summary.json",
+      "affectedClass": "SequenceGeneratorIncrementTest",
+      "affectedTotals": {
+        "tests": 26,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "verification": "Complete generator/schema/archive/qualifier neighborhood passes in the 646-case batch; four unrelated inverse join bootstrap failures remain."
+    },
+    {
+      "area": "Any-valued sole natural identifier",
+      "issue": "HHH-20497",
+      "commits": [
+        "713f42e6e38"
+      ],
+      "originalFailureInvocations": 1,
+      "evidence": "/tmp/rebase90-remaining-localized-batch-1-summary.json",
+      "affectedClass": "AnyNaturalIdCacheTest",
+      "affectedTotals": {
+        "tests": 8,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "area": "Inverse associations through secondary-table joins",
+      "issue": "HHH-20497",
+      "commits": [
+        "a35f2b8a109"
+      ],
+      "originalFailureInvocations": 4,
+      "evidence": "/tmp/rebase90-remaining-localized-batch-1-summary.json",
+      "status": "First dispatch has no effect: existing helper excludes ordinary secondary Joins. Helper correction implemented; focused follow-up pending."
     }
-  ]
+  ],
+  "duplicatePolicyDependency": {
+    "issue": "HHH-21416",
+    "policy": "9.0 rejects same-name persistent declarations; 8.x warns. Preserve genuine unannotated property overriding and nonpersistent hidden fields.",
+    "featureBranch": "hidden-field-policy-90",
+    "featureTip": "54fb26da346",
+    "dependencyCommit": "65f95e3ce6c",
+    "implementationCommit": "54fb26da346",
+    "approvedSpecification": "hidden-field-policy-90:design/working/hidden-field-policy/specification.adoc",
+    "approval": "Existing specification explicitly approved 2026-12-11; not a new policy decision.",
+    "baseStatus": "Earlier 8a25f413d43 removed the legacy warning helper but did not import the strict 9.0 implementation. Its claim that strict rejection was already implemented in this base is not established.",
+    "affectedCheckpointFailures": 5,
+    "integrationDirection": "Explicitly authorized 2026-12-15: I think we should integrate the hidden-field-policy-90 branch / PR",
+    "jiraEvidence": "/tmp/rebase90-duplicate-policy-jira-evidence.json",
+    "jiraReadScope": "All available fields for HHH-21416, HHH-21422, HHH-21423, HHH-15874 and HHH-15505; all 23 HHH-15874 comments and the one HHH-21423 comment, both isLast=true. No comments on the other three.",
+    "pullRequest": {
+      "number": 14363,
+      "url": "https://github.com/hibernate/hibernate-orm/pull/14363",
+      "head": "54fb26da346712fbdc663ea74b3d009efd1de181",
+      "base": "wip/9.0",
+      "evidence": "gh pr list --repo hibernate/hibernate-orm --state open --head hidden-field-policy-90 --json number,title,url,headRefName,headRefOid,baseRefName; local branch matches live PR head"
+    }
+  }
 }

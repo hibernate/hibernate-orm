@@ -265,12 +265,14 @@ Legacy tasks preserve historical correspondence scope and add relevant runtime g
 [
   "./gradlew",
   "formatChecks",
-  ":hibernate-core:legacyTest",
+  ":hibernate-core:test",
   "-Pdb=h2",
   "-Ptest.threads=2",
   "--no-build-cache",
   "--continue",
   "--console=plain",
+  "-I",
+  "/tmp/rebase90-legacy-flush-queue.gradle",
   "--tests",
   "org.hibernate.orm.test.foreignkeys.sorting.*",
   "--tests",
@@ -656,12 +658,14 @@ Legacy tasks preserve historical correspondence scope and add relevant runtime g
 [
   "./gradlew",
   "formatChecks",
-  ":hibernate-core:legacyTest",
+  ":hibernate-core:test",
   "-Pdb=pgsql",
   "-Ptest.threads=2",
   "--no-build-cache",
   "--continue",
   "--console=plain",
+  "-I",
+  "/tmp/rebase90-legacy-flush-queue.gradle",
   "--tests",
   "org.hibernate.orm.test.foreignkeys.sorting.*",
   "--tests",
@@ -829,3 +833,26 @@ Legacy tasks preserve historical correspondence scope and add relevant runtime g
 ]
 ----
 
+
+== Final contract checks before integration freeze
+
+* The handoff collector now rejects an incomplete BasicValue resolution with its
+  mapping role instead of treating it as absence of a JSON requirement. This is
+  the specification's existing completion-error contract, not new scope.
+* `/tmp/rebase90-align-combined-h2-5-summary.json`: normal formatting, compilation
+  and 3,008 XML cases pass; 57 intentional skips, zero failures/errors, frozen tree.
+* Four additional named-target bootstrap negatives pass in
+  `/tmp/rebase90-align-fk-negative-h2-1-summary.json`: ambiguous secondary scope,
+  repeated target names, absent target names, and a target split across tables.
+* Initial full H2 and PostgreSQL runs with suffix 1 were deliberately interrupted
+  before completion to include this completion guard. Exit 130 is diagnostic
+  evidence, not a passing gate; no source changes occurred during those runs.
+* Corrected the command example for legacy core coverage: this checkout has no
+  core legacyTest task. Use normal core test with the already established
+  `/tmp/rebase90-legacy-flush-queue.gradle` init script, which sets and logs
+  hibernate.flush.queue.type=legacy. Ant's distinct legacyTest task still exists.
+  The selector and behavioral scope remain unchanged.
+* Final full H2 and PostgreSQL attempts use suffix 2; H2 invocation events have
+  their own suffix-2 path, preserving all earlier evidence. Expected intentional
+  additions relative to checkpoint 6 are now 31 invocations, subject to exact
+  multiset reconciliation.

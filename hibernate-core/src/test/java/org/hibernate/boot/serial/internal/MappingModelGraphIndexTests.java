@@ -13,6 +13,8 @@ import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.util.ServiceRegistryUtil;
 import org.hibernate.type.SqlTypes;
 import org.hibernate.boot.spi.MetadataImplementor;
+import org.hibernate.boot.spi.MetadataBuildingContext;
+import org.hibernate.mapping.BasicValue;
 import org.hibernate.mapping.AppliedMappingPart;
 import org.hibernate.boot.mapping.spi.MappingRole;
 import org.hibernate.metamodel.internal.AttributeUsageHandoff;
@@ -130,6 +132,29 @@ class MappingModelGraphIndexTests {
 				.isInstanceOf( IllegalStateException.class )
 				.hasMessageContaining( "embeddable handoff" )
 				.hasMessageContaining( role.getFullPath() );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
+	void unresolvedBasicValueFailsHandoffValidation(DomainModelScope scope) {
+		final var metadata = scope.getDomainModel();
+		final var property = metadata.getEntityBinding( IndexedEntity.class.getName() ).getProperty( "name" );
+		final var original = property.getValue();
+		final var unresolved = new BasicValue( (MetadataBuildingContext) null );
+		unresolved.setMappingRole( property.getMappingRole() );
+		property.setValue( unresolved );
+		try {
+			final var snapshot = new RuntimeMappingHandoffSnapshot(
+						Map.of(), Set.of(), Map.of(), new JpaStaticMetamodelInjectionSource( List.of() )
+			);
+			assertThatThrownBy( () -> snapshot.resolveAgainst( metadata ) )
+					.isInstanceOf( IllegalStateException.class )
+					.hasMessageContaining( "completed basic value resolution" )
+					.hasMessageContaining( property.getMappingRole().getFullPath() );
+		}
+		finally {
+			property.setValue( original );
+		}
 	}
 
 	@Test

@@ -105,7 +105,12 @@ public final class RuntimeMappingHandoffSnapshot implements RuntimeMappingHandof
 		final var requirements = new LinkedHashMap<MappingRole, FactoryScopedJsonRequirement>();
 		graphIndex.basicValuesByRole().forEach( (role, values) -> {
 			for ( var value : values ) {
-				if ( value.getResolution() instanceof FactoryScopedJsonResolution<?> json ) {
+				final var resolution = value.getResolution();
+				if ( resolution == null ) {
+					throw new IllegalStateException( "Runtime handoff requires a completed basic value resolution for mapping role '"
+							+ role.getFullPath() + "'" );
+				}
+				if ( resolution instanceof FactoryScopedJsonResolution<?> json ) {
 					putUnique( requirements, role, json.factoryScopedJsonRequirement(), "factory-scoped JSON requirement" );
 				}
 			}

@@ -2,6 +2,7 @@ package org.hibernate.boot.mapping.internal.binders;
 
 import org.hibernate.boot.model.naming.internal.ImplicitNamingContextImpl;
 import org.hibernate.boot.model.naming.internal.ImplicitNamingHelper;
+import org.hibernate.boot.model.naming.internal.PhysicalNamingStrategyHelper;
 import org.hibernate.boot.model.naming.spi.DiscriminatorColumnNamingInput;
 import org.hibernate.boot.model.naming.spi.EntityNamingInput;
 
@@ -39,6 +40,7 @@ import org.hibernate.annotations.SQLUpdate;
 import org.hibernate.annotations.SoftDelete;
 import org.hibernate.annotations.SoftDeleteType;
 import org.hibernate.annotations.SqlFragmentAlias;
+import org.hibernate.annotations.Synchronize;
 import org.hibernate.boot.model.convert.internal.ConverterDescriptors;
 import org.hibernate.boot.model.convert.spi.ConverterDescriptor;
 import org.hibernate.boot.model.internal.QueryBinder;
@@ -1469,8 +1471,21 @@ public class EntityTypeBinder extends IdentifiableTypeBinder
 		if ( managedType.getBatchSize() >= 0 ) {
 			typeBinding.setBatchSize( managedType.getBatchSize() );
 		}
-		for ( String synchronizedTableName : managedType.getSynchronizedTableNames() ) {
-			typeBinding.addSynchronizedTable( synchronizedTableName );
+		final var synchronize = managedType.getClassDetails().getDirectAnnotationUsage( Synchronize.class );
+		for ( var synchronizedTableName : managedType.getSynchronizedTableNames() ) {
+			if ( synchronize != null && synchronize.logical() ) {
+				final var environment = getBindingState().getDatabase().getJdbcEnvironment();
+				final var logicalName = environment.getIdentifierHelper().toIdentifier( synchronizedTableName );
+				final var physicalName = PhysicalNamingStrategyHelper.toPhysicalTableName(
+						getBindingContext().getPhysicalNamingStrategy(),
+						logicalName,
+						environment
+				);
+				typeBinding.addSynchronizedTable( physicalName.render( environment.getDialect() ) );
+			}
+			else {
+				typeBinding.addSynchronizedTable( synchronizedTableName );
+			}
 		}
 	}
 

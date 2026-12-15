@@ -63,6 +63,7 @@ import org.hibernate.mapping.KeyValue;
 import org.hibernate.boot.mapping.spi.MappingRole;
 import org.hibernate.mapping.MappedSuperclass;
 import org.hibernate.mapping.PersistentClass;
+import org.hibernate.mapping.ToOne;
 import org.hibernate.mapping.Property;
 import org.hibernate.mapping.RootClass;
 import org.hibernate.mapping.Table;
@@ -350,6 +351,9 @@ public interface BindingState {
 
 	/// Register a foreign-key constraint to create after table keys are bound.
 	void addForeignKeyBinding(ForeignKeyBinding foreignKeyBinding);
+
+	/// Contribute an inverse cascade's creation requirement to its owning FK.
+	void requireForeignKeyConstraint(ToOne value);
 
 	/// Visit foreign-key constraints waiting for late binding.
 	void forEachForeignKeyBinding(java.util.function.Consumer<ForeignKeyBinding> consumer);

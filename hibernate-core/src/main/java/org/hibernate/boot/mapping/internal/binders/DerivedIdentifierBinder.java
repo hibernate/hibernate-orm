@@ -7,7 +7,6 @@ import java.util.Comparator;
 
 import org.hibernate.MappingException;
 import org.hibernate.boot.mapping.internal.context.BindingState;
-import org.hibernate.boot.mapping.internal.materialize.ResolvedForeignKey;
 import org.hibernate.boot.model.internal.DerivedIdentifierGeneratorDescriptor;
 import org.hibernate.internal.util.StringHelper;
 import org.hibernate.mapping.BasicValue;
@@ -145,7 +144,7 @@ class DerivedIdentifierBinder {
 				derivedIdentifierBinding.value(),
 				derivedIdentifierBinding.foreignKeySource(),
 				derivedIdentifierBinding.referenceToPrimaryKey()
-						? ResolvedForeignKey.from(
+						? ForeignKeyResolution.identifier(
 								derivedIdentifierBinding.value(),
 								derivedIdentifierBinding.value().getReferencedEntityName(),
 								SelectableOrderResolver.resolveByTargetOrder(
@@ -156,9 +155,7 @@ class DerivedIdentifierBinder {
 								)
 						)
 						: null,
-				derivedIdentifierBinding.referenceToPrimaryKey()
-						? List.of()
-						: ToOneAttributeBinder.referencedColumnNames( derivedIdentifierBinding.joinColumns() )
+				ToOneAttributeBinder.referencedColumnNames( derivedIdentifierBinding.joinColumns() )
 		) );
 	}
 

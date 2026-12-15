@@ -2,7 +2,6 @@ package org.hibernate.boot.mapping.internal.binders;
 
 import java.util.List;
 
-import org.hibernate.boot.mapping.internal.materialize.ResolvedForeignKey;
 import org.hibernate.boot.mapping.internal.sources.ForeignKeySource;
 import org.hibernate.mapping.PersistentClass;
 import org.hibernate.mapping.ToOne;
@@ -20,7 +19,7 @@ public record ForeignKeyBinding(
 		PersistentClass ownerBinding,
 		ToOne value,
 		ForeignKeySource foreignKeySource,
-		ResolvedForeignKey resolvedForeignKey,
+		ForeignKeyResolution foreignKeyResolution,
 		List<String> referencedColumnNames) {
 	public ForeignKeyBinding {
 		referencedColumnNames = List.copyOf( referencedColumnNames );
@@ -30,8 +29,8 @@ public record ForeignKeyBinding(
 			PersistentClass ownerBinding,
 			ToOne value,
 			ForeignKeySource foreignKeySource,
-			ResolvedForeignKey resolvedForeignKey) {
-		this( ownerBinding, value, foreignKeySource, resolvedForeignKey, List.of() );
+			ForeignKeyResolution foreignKeyResolution) {
+		this( ownerBinding, value, foreignKeySource, foreignKeyResolution, List.of() );
 	}
 
 	public ForeignKeyBinding(

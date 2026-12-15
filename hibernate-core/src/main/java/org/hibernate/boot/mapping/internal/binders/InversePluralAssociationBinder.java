@@ -1,12 +1,13 @@
 package org.hibernate.boot.mapping.internal.binders;
 
+import java.util.concurrent.atomic.AtomicReference;
+
 import org.hibernate.AnnotationException;
 import org.hibernate.MappingException;
 import org.hibernate.annotations.MapKeyFormula;
 import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OnDeleteAction;
 import org.hibernate.boot.mapping.internal.materialize.CollectionKeyMappingMaterializer;
-import org.hibernate.boot.mapping.internal.materialize.ForeignKeyMappingMaterializer;
 import org.hibernate.boot.mapping.internal.sources.CollectionSource;
 import org.hibernate.boot.mapping.internal.sources.ForeignKeySource;
 import org.hibernate.boot.mapping.internal.sources.ToOneSource;
@@ -24,6 +25,7 @@ import org.hibernate.mapping.IndexedCollection;
 import org.hibernate.mapping.Join;
 import org.hibernate.mapping.KeyValue;
 import org.hibernate.mapping.ManyToOne;
+import org.hibernate.mapping.ToOne;
 import org.hibernate.mapping.OneToMany;
 import org.hibernate.mapping.PersistentClass;
 import org.hibernate.mapping.Property;
@@ -143,7 +145,7 @@ class InversePluralAssociationBinder {
 		if ( !isCompatibleMappedByType( inverseBinding.ownerBinding(), owningToOne.getReferencedEntityName() ) ) {
 			throwWrongMappedByType( inverseBinding, owningToOne.getReferencedEntityName() );
 		}
-		applyOnDeleteAction( inverseBinding, owningToOne );
+		applyOnDeleteAction( inverseBinding, targetTypeBinder.getTypeBinding(), owningProperty, owningToOne );
 
 		final Collection inverseCollection = inverseBinding.collection();
 		final Table collectionTable = owningToOne.getColumnContainer().requireTable();
@@ -162,7 +164,9 @@ class InversePluralAssociationBinder {
 		bindInverseOneToManyIndex( inverseBinding, targetTypeBinder, inverseCollection );
 		bindInverseCollectionIdIfNeeded( inverseBinding, inverseCollection );
 		materializePrimaryKeyIfNeeded( inverseCollection );
-		materializeKeyForeignKeyIfNeeded( inverseBinding, inverseCollection, owningToOne );
+		// The mapped-by association owns this physical constraint and completes its
+		// actual target in the FK phase. The inverse collection's identifier-typed
+		// key must not independently replace an explicit secondary-table target.
 	}
 
 	private void bindInverseOneToMany(
@@ -249,11 +253,59 @@ class InversePluralAssociationBinder {
 		return onDelete == null ? null : onDelete.action();
 	}
 
-	private void applyOnDeleteAction(InversePluralAssociationBinding inverseBinding, ManyToOne owningToOne) {
+	private void applyOnDeleteAction(
+			InversePluralAssociationBinding inverseBinding,
+			PersistentClass owningEntity,
+			Property owningProperty,
+			ManyToOne owningToOne
+	) {
 		final OnDeleteAction onDeleteAction = resolveOnDeleteAction( inverseBinding );
 		if ( onDeleteAction != null ) {
 			owningToOne.setOnDeleteAction( onDeleteAction );
+			if ( owningToOne.hasFormula() ) {
+				return;
+			}
+			final var constraintOwner = new AtomicReference<ToOne>();
+			bindingState.forEachForeignKeyBinding( binding -> {
+				if ( binding.value() == owningToOne ) {
+					constraintOwner.set( owningToOne );
+				}
+			} );
+			if ( constraintOwner.get() == null ) {
+				bindingState.forEachAssociationIdentifierBinding( identifier -> {
+					if ( identifier.identifierMapperValue().get() == owningToOne
+							|| identifier.ownerBinding() == owningEntity.getRootClass()
+									&& owningProperty.getMemberDetails() != null
+									&& identifier.property().getMemberDetails() == owningProperty.getMemberDetails()
+									&& sameLocalApplication( identifier.value(), owningToOne ) ) {
+						if ( constraintOwner.get() != null && constraintOwner.get() != identifier.value() ) {
+							throw new MappingException( "Ambiguous owning identifier FK for inverse cascade: " + owningProperty.getMappingRole() );
+						}
+						constraintOwner.set( identifier.value() );
+					}
+				} );
+			}
+			final var owner = constraintOwner.get() == null ? owningToOne : constraintOwner.get();
+			owner.setOnDeleteAction( onDeleteAction );
+			if ( onDeleteAction == OnDeleteAction.CASCADE ) {
+				bindingState.requireForeignKeyConstraint( owner );
+			}
 		}
+	}
+
+	private static boolean sameLocalApplication(ToOne first, ToOne second) {
+		final var table = first.getColumnContainer().requireTable();
+		return table == second.getColumnContainer().requireTable()
+				&& first.getReferencedEntityName().equals( second.getReferencedEntityName() )
+				&& first.getColumns().size() == second.getColumns().size()
+				&& first.getColumns().stream().allMatch( column -> {
+					final var canonical = table.getColumn( column );
+					return canonical != null && second.getColumns().stream().anyMatch( other -> table.getColumn( other ) == canonical );
+				} )
+				&& second.getColumns().stream().allMatch( column -> {
+					final var canonical = table.getColumn( column );
+					return canonical != null && first.getColumns().stream().anyMatch( other -> table.getColumn( other ) == canonical );
+				} );
 	}
 
 	private boolean isNoConstraint(Property owningProperty, ManyToOne owningElement) {
@@ -671,21 +723,11 @@ class InversePluralAssociationBinder {
 	private void materializeKeyForeignKeyIfNeeded(
 			InversePluralAssociationBinding inverseBinding,
 			Collection inverseCollection) {
-		materializeKeyForeignKeyIfNeeded( inverseBinding, inverseCollection, null );
-	}
-
-	private void materializeKeyForeignKeyIfNeeded(
-			InversePluralAssociationBinding inverseBinding,
-			Collection inverseCollection,
-			ManyToOne mappedByToOne) {
 		if ( inverseCollection.getKey().hasFormula() ) {
 			return;
 		}
-		if ( mappedByToOne != null && !samePrimaryTable( inverseBinding.ownerBinding(), mappedByToOne ) ) {
-			return;
-		}
 		if ( inverseCollection.getReferencedPropertyName() == null ) {
-			ForeignKeyMappingMaterializer.materializeForeignKey(
+			ForeignKeyTargetResolver.materializeForeignKey(
 					inverseCollection.getKey(),
 					inverseBinding.ownerBinding(),
 					inverseCollection.getRole()
@@ -695,18 +737,13 @@ class InversePluralAssociationBinder {
 			final Property referencedProperty = inverseBinding.ownerBinding().getReferencedProperty(
 					inverseCollection.getReferencedPropertyName()
 			);
-			ForeignKeyMappingMaterializer.materializeForeignKey(
+			ForeignKeyTargetResolver.materializeForeignKey(
 					inverseCollection.getKey(),
 					inverseBinding.ownerBinding(),
 					inverseCollection.getRole(),
 					referencedProperty.getValue().getConstraintColumns()
 			);
 		}
-	}
-
-	private boolean samePrimaryTable(PersistentClass ownerBinding, ManyToOne mappedByToOne) {
-		final PersistentClass referencedBinding = bindingState.getEntityBinding( mappedByToOne.getReferencedEntityName() );
-		return referencedBinding == null || ownerBinding.getTable() == referencedBinding.getTable();
 	}
 
 	private static String describeType(ClassDetails classDetails) {

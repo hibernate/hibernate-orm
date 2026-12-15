@@ -68,6 +68,7 @@ import static org.hibernate.internal.util.collections.ArrayHelper.toStringArray;
 import static org.hibernate.internal.util.collections.CollectionHelper.linkedMapOfSize;
 import static org.hibernate.metamodel.mapping.internal.MappingModelCreationHelper.buildEncapsulatedCompositeIdentifierMapping;
 import static org.hibernate.metamodel.mapping.internal.MappingModelCreationHelper.buildNonEncapsulatedCompositeIdentifierMapping;
+import static org.hibernate.sql.ast.spi.query.from.RestrictedTableReference.primaryTableOf;
 
 /**
  * An {@link EntityPersister} implementing the normalized
@@ -1282,14 +1283,14 @@ public class JoinedSubclassEntityPersister extends AbstractEntityPersister {
 		if ( needsTreatDiscriminator ) {
 			if ( tableReferenceJoins.isEmpty() ) {
 				// We need to apply the discriminator predicate to the primary table reference itself
-				final var tableReference = (NamedTableReference) tableGroup.getPrimaryTableReference();
+				final var tableReference = primaryTableOf( tableGroup );
 				tableReference.setPruningPredicate( getPrunedDiscriminatorPredicate( entityNameUses, metamodel ) );
 			}
 			else {
 				// We have to apply the discriminator condition to the root table reference join
 				boolean applied = applyDiscriminatorPredicate(
 						tableReferenceJoins.get( 0 ),
-						(NamedTableReference) tableGroup.getPrimaryTableReference(),
+						primaryTableOf( tableGroup ),
 						entityNameUses,
 						metamodel
 				);

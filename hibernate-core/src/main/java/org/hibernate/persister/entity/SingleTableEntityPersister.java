@@ -27,7 +27,6 @@ import org.hibernate.metamodel.spi.RuntimeModelCreationContext;
 import org.hibernate.persister.filter.FilterAliasGenerator;
 import org.hibernate.persister.filter.internal.DynamicFilterAliasGenerator;
 import org.hibernate.persister.state.spi.StateManagement;
-import org.hibernate.sql.ast.spi.query.from.NamedTableReference;
 import org.hibernate.sql.ast.spi.query.from.TableGroup;
 import org.hibernate.sql.ast.spi.model.builder.MutationGroupBuilder;
 import org.hibernate.sql.ast.spi.model.builder.TableDeleteBuilder;
@@ -43,6 +42,7 @@ import static org.hibernate.internal.util.collections.ArrayHelper.toBooleanArray
 import static org.hibernate.internal.util.collections.ArrayHelper.toIntArray;
 import static org.hibernate.internal.util.collections.ArrayHelper.toStringArray;
 import static org.hibernate.internal.util.collections.CollectionHelper.toSmallMap;
+import static org.hibernate.sql.ast.spi.query.from.RestrictedTableReference.primaryTableOf;
 
 /**
  * The default implementation of the {@link EntityPersister} interface.
@@ -582,7 +582,7 @@ public class SingleTableEntityPersister extends AbstractEntityPersister {
 		if ( needsDiscriminator() || !entityNameUses.isEmpty() ) {// The following optimization is to add the discriminator filter fragment for all treated entity names
 			final var mappingMetamodel = getFactory().getMappingMetamodel();
 			if ( containsTreatUse( entityNameUses, mappingMetamodel ) ) {
-				final var tableReference = (NamedTableReference) tableGroup.getPrimaryTableReference();
+				final var tableReference = primaryTableOf( tableGroup );
 				tableReference.setPruningPredicate( getPrunedDiscriminatorPredicate( entityNameUses, mappingMetamodel ) );
 			}
 			// Otherwise, if we only have FILTER uses, we don't have to do anything here because

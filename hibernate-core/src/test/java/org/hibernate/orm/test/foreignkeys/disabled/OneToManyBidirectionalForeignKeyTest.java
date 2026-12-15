@@ -1,7 +1,11 @@
 package org.hibernate.orm.test.foreignkeys.disabled;
 
 import jakarta.persistence.CascadeType;
+import jakarta.persistence.AssociationOverride;
 import jakarta.persistence.ConstraintMode;
+import jakarta.persistence.Embeddable;
+import jakarta.persistence.Embedded;
+import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;
 import jakarta.persistence.ForeignKey;
 import jakarta.persistence.Id;
@@ -15,10 +19,12 @@ import org.hibernate.boot.registry.StandardServiceRegistry;
 import org.hibernate.mapping.Table;
 import org.hibernate.orm.test.boot.MetadataBuildingTestHelper;
 import org.hibernate.testing.orm.junit.JiraKey;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.util.ServiceRegistryUtil;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
+import java.io.Serializable;
 import java.util.Collection;
 import java.util.stream.StreamSupport;
 
@@ -55,6 +61,65 @@ public class OneToManyBidirectionalForeignKeyTest {
 		return StreamSupport.stream( metadata.getDatabase().getNamespaces().spliterator(), false )
 				.flatMap( namespace -> namespace.getTables().stream() ).filter( t -> t.getName().equals( tableName ) )
 				.findFirst().orElse( null );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
+	void inverseCascadeSelectsTheIdentifierApplication() {
+		try ( var registry = ServiceRegistryUtil.serviceRegistry() ) {
+			final var metadata = MetadataBuildingTestHelper.buildMetadata(
+					registry,
+					ReusedCascadeOwner.class,
+					ReusedCascadeRow.class,
+					ReusedCascadeId.class,
+					ReusedCascadeLink.class
+			);
+			final var table = metadata.getEntityBinding( ReusedCascadeRow.class.getName() ).getTable();
+			assertThat( table.getForeignKeyCollection() ).singleElement().satisfies( key -> {
+				assertThat( key.getColumns() ).extracting( org.hibernate.mapping.Column::getName ).containsExactly( "left_owner" );
+				assertThat( key.getOnDeleteAction() ).isEqualTo( OnDeleteAction.CASCADE );
+			} );
+		}
+	}
+
+	@Entity(name = "ReusedCascadeOwner")
+	static class ReusedCascadeOwner {
+		@Id
+		Long id;
+		@OneToMany(mappedBy = "id.left.owner")
+		@OnDelete(action = OnDeleteAction.CASCADE)
+		Collection<ReusedCascadeRow> rows;
+	}
+
+	@Entity(name = "ReusedCascadeRow")
+	static class ReusedCascadeRow {
+		@EmbeddedId
+		ReusedCascadeId id;
+	}
+
+	@Embeddable
+	static class ReusedCascadeId implements Serializable {
+		@Embedded
+		@AssociationOverride(
+				name = "owner",
+				joinColumns = @JoinColumn(name = "left_owner"),
+				foreignKey = @ForeignKey(value = ConstraintMode.NO_CONSTRAINT)
+		)
+		ReusedCascadeLink left;
+		@Embedded
+		@AssociationOverride(
+				name = "owner",
+				joinColumns = @JoinColumn(name = "right_owner"),
+				foreignKey = @ForeignKey(value = ConstraintMode.NO_CONSTRAINT)
+		)
+		ReusedCascadeLink right;
+	}
+
+	@Embeddable
+	static class ReusedCascadeLink implements Serializable {
+		@ManyToOne
+		@JoinColumn(foreignKey = @ForeignKey(value = ConstraintMode.NO_CONSTRAINT))
+		ReusedCascadeOwner owner;
 	}
 
 	@Entity

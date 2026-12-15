@@ -32,7 +32,6 @@ import org.hibernate.annotations.PropertyRef;
 import org.hibernate.boot.model.relational.Database;
 import org.hibernate.relational.naming.spi.LogicalName;
 import org.hibernate.boot.model.source.spi.AttributePath;
-import org.hibernate.boot.mapping.internal.materialize.ResolvedForeignKey;
 import org.hibernate.boot.mapping.internal.materialize.ToOneMaterializationHelper;
 import org.hibernate.boot.mapping.internal.sources.ColumnSource;
 import org.hibernate.boot.mapping.internal.sources.ForeignKeySource;
@@ -424,7 +423,7 @@ class ToOneAttributeBinder {
 		}
 		if ( mapsId == null && !optional ) {
 			bindingState.addForeignKeyBinding( new ForeignKeyBinding( ownerBinding, value, source.valueForeignKeySource( null ),
-					ResolvedForeignKey.from( value, target.entityName(), SelectableOrderResolver.resolveByTargetOrder(
+					ForeignKeyResolution.identifier( value, target.entityName(), SelectableOrderResolver.resolveByTargetOrder(
 							ownerBinding.getIdentifier().getColumns(), target.identifierColumns(), ownerClassName + "." + propertyName ) ) ) );
 		}
 		return value;
@@ -514,7 +513,7 @@ class ToOneAttributeBinder {
 		);
 		final PropertyRef propertyRef = source.propertyRef();
 		final boolean referenceToPrimaryKey = propertyRef == null
-				&& referencesPrimaryKeySources( valueJoinColumns, target, bindingState.getDatabase(), bindingState.getRelationalModelCorrespondences().columnNames() );
+				&& referencesPrimaryKeySources( valueJoinColumns, target, bindingState.getDatabase(), bindingState.getRelationalModelCorrespondences().columnNames(), ownerClassName + "." + propertyName );
 		final List<Column> referencedPropertyColumns = List.of();
 		final MapsId mapsId = member.getDirectAnnotationUsage( MapsId.class );
 		value.setPropertyName( source.implicitNamingPath().getFullPath() );
@@ -652,7 +651,7 @@ class ToOneAttributeBinder {
 							referenceToPrimaryKey,
 							ownerClassName + "." + propertyName
 					),
-					referenceToPrimaryKey || propertyRef != null
+					propertyRef != null
 							? List.of()
 							: referencedColumnNamesSources( valueJoinColumns )
 			) );
@@ -733,7 +732,7 @@ class ToOneAttributeBinder {
 		return !member.hasDirectAnnotationUsage( Nonnull.class );
 	}
 
-	private static ResolvedForeignKey resolvePrimaryKeyForeignKey(
+	private static ForeignKeyResolution resolvePrimaryKeyForeignKey(
 			ManyToOne value,
 			List<Column> targetIdentifierColumns,
 			boolean referenceToPrimaryKey,
@@ -741,7 +740,7 @@ class ToOneAttributeBinder {
 		if ( !referenceToPrimaryKey || !value.isConstrained() ) {
 			return null;
 		}
-		return ResolvedForeignKey.from(
+		return ForeignKeyResolution.identifier(
 				value,
 				value.getReferencedEntityName(),
 				SelectableOrderResolver.resolveByTargetOrder(
@@ -1156,7 +1155,18 @@ class ToOneAttributeBinder {
 			List<JoinColumnOrFormulaSource> joinColumns,
 			TargetEntityBinding target,
 			Database database,
-			ColumnNameCorrespondence columnNames) {
+			ColumnNameCorrespondence columnNames,
+			String sourceRole) {
+		final var named = ForeignKeyTargetResolver.findNamedTarget(
+				target.typeBinder().getTypeBinding(),
+				joinColumns.stream().map( join -> database.toLogicalName( join.referencedColumnName() ) ).toList(),
+				columnNames,
+				sourceRole
+		);
+		if ( named != null ) {
+			return ForeignKeyTargetResolver.isIdentifierTarget( target.typeBinder().getTypeBinding(), named );
+		}
+
 		return referencesPrimaryKeySources( joinColumns, target.identifierColumns(), database, columnNames )
 			|| referencesSecondaryTablePrimaryKeySources( joinColumns, target, database );
 	}

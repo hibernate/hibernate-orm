@@ -101,6 +101,65 @@ public class CompositeKeyOrderingArchiveTest {
 		}
 	}
 
+	@ParameterizedTest(name = "joined-unique-{0}-{1}")
+	@MethodSource("ordersAndQueues")
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
+	void joinedUniqueTargetSurvivesIndependentRestores(String order, String queue) {
+		for ( var xml : List.of( false, true ) ) {
+			try ( var registry = registry( order, queue ) ) {
+				final Metadata original;
+				if ( xml ) {
+					original = MetadataBuildingTestHelper.buildMetadata( registry, new MappingSources().addMappingResource(
+							"org/hibernate/orm/test/foreignkeys/sorting/JoinedForeignKeyTarget.orm.xml"
+					) );
+				}
+				else {
+					original = MetadataBuildingTestHelper.buildMetadata(
+							registry, JoinedForeignKeyTargetTest.Root.class, JoinedForeignKeyTargetTest.Child.class, JoinedForeignKeyTargetTest.Owner.class
+					);
+				}
+				final var bytes = new ByteArrayOutputStream();
+				MetadataSerialization.serialize( original ).writeTo( bytes );
+				try ( var factory = SessionFactoryUtil.buildSessionFactory( original ) ) {
+					verifyJoinedUniqueTarget( original, factory );
+				}
+				for ( int i = 0; i < 2; i++ ) {
+					final var restored = MetadataSerialization.read( new ByteArrayInputStream( bytes.toByteArray() ) ).restore( registry );
+					try ( var factory = restored.buildSessionFactory() ) {
+						verifyJoinedUniqueTarget( restored.getMetadata(), factory );
+					}
+				}
+			}
+		}
+	}
+
+	private static void verifyJoinedUniqueTarget(Metadata metadata, SessionFactory factory) {
+		final var child = metadata.getEntityBinding( JoinedForeignKeyTargetTest.Child.class.getName() );
+		final var owner = metadata.getEntityBinding( JoinedForeignKeyTargetTest.Owner.class.getName() );
+		final var target = child.getProperty( "alternate" ).getColumns().get( 0 );
+		final var key = owner.getTable().getForeignKeyCollection().stream()
+				.filter( foreignKey -> foreignKey.getColumns().get( 0 ).getName().equals( "local_ref" ) )
+				.findFirst().orElseThrow();
+		assertThat( key.getReferencedTable() ).isSameAs( child.getTable() );
+		assertThat( key.getResolvedColumnMappings().mappings().get( 0 ).referencedColumn() ).isSameAs( target );
+		assertThat( key.isReferenceToPrimaryKey() ).isFalse();
+		factory.inTransaction( session -> {
+			final var entity = new JoinedForeignKeyTargetTest.Child();
+			entity.id = 10L;
+			entity.alternate = 91L;
+			session.persist( entity );
+			final var association = new JoinedForeignKeyTargetTest.Owner();
+			association.id = 1L;
+			association.reference = entity;
+			association.identifierReference = entity;
+			session.persist( association );
+		} );
+		factory.inTransaction( session -> {
+			assertThat( session.createNativeQuery( "select local_ref from fk_target_owner where id=1", Long.class ).getSingleResult() ).isEqualTo( 91L );
+			assertThat( session.find( JoinedForeignKeyTargetTest.Owner.class, 1L ).reference.id ).isEqualTo( 10L );
+		} );
+	}
+
 	@ParameterizedTest(name = "xml-{0}-{1}")
 	@MethodSource("ordersAndQueues")
 	@Jira("https://hibernate.atlassian.net/browse/HHH-20497")

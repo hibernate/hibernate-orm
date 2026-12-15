@@ -7,6 +7,9 @@ import java.util.List;
 
 import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OnDeleteAction;
+import org.hibernate.orm.test.boot.MetadataBuildingTestHelper;
+import org.hibernate.testing.orm.junit.Jira;
+import org.hibernate.testing.util.ServiceRegistryUtil;
 
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.EntityManagerFactoryScope;
@@ -49,6 +52,20 @@ public class EntityGraphAttributeNodesTest {
 					entityManager.persist( human );
 				}
 		);
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
+	public void associationIdentifierRetainsItsInverseCascade() {
+		try ( var registry = ServiceRegistryUtil.serviceRegistry() ) {
+			final var metadata = MetadataBuildingTestHelper.buildMetadata( registry, Human.class, House.class, Address.class );
+			final var house = metadata.getEntityBinding( House.class.getName() );
+			final var key = house.getTable().getForeignKeyCollection().stream()
+					.filter( candidate -> candidate.getColumns().stream().anyMatch( column -> column.getName().equals( "human_fk" ) ) )
+					.findFirst().orElseThrow();
+			assertThat( key.isCreationEnabled() ).isTrue();
+			assertThat( key.getOnDeleteAction() ).isEqualTo( OnDeleteAction.CASCADE );
+		}
 	}
 
 	@Test

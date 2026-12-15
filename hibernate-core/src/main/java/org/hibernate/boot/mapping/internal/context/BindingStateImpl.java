@@ -36,6 +36,7 @@ import org.hibernate.boot.mapping.internal.binders.ComponentBindingPhase;
 import org.hibernate.boot.mapping.internal.binders.DerivedIdentifierBinding;
 import org.hibernate.boot.mapping.internal.binders.EntityTypeBinder;
 import org.hibernate.boot.mapping.internal.binders.ForeignKeyBinding;
+import org.hibernate.boot.mapping.internal.sources.ForeignKeySource;
 import org.hibernate.boot.mapping.internal.binders.IdentifierBinding;
 import org.hibernate.boot.mapping.internal.binders.IdentifiableTypeBinder;
 import org.hibernate.boot.mapping.internal.binders.InversePluralAssociationBinding;
@@ -77,6 +78,7 @@ import org.hibernate.mapping.KeyValue;
 import org.hibernate.boot.mapping.spi.MappingRole;
 import org.hibernate.mapping.MappedSuperclass;
 import org.hibernate.mapping.PersistentClass;
+import org.hibernate.mapping.ToOne;
 import org.hibernate.mapping.Property;
 import org.hibernate.mapping.RootClass;
 import org.hibernate.mapping.Table;
@@ -767,6 +769,28 @@ public class BindingStateImpl implements BindingState {
 	@Override
 	public void addForeignKeyBinding(ForeignKeyBinding foreignKeyBinding) {
 		foreignKeyBindings.add( foreignKeyBinding );
+	}
+
+	@Override
+	public void requireForeignKeyConstraint(ToOne value) {
+		for ( int i = 0; i < foreignKeyBindings.size(); i++ ) {
+			final var binding = foreignKeyBindings.get( i );
+			if ( binding.value() == value ) {
+				foreignKeyBindings.set(
+						i,
+						new ForeignKeyBinding(
+								binding.ownerBinding(),
+								value,
+								ForeignKeySource.required( binding.foreignKeySource() ),
+								binding.foreignKeyResolution(),
+								binding.referencedColumnNames()
+						)
+				);
+				return;
+			}
+		}
+		throw new IllegalStateException( "Missing owning FK binding for inverse cascade: "
+				+ value.getMappingRole() + " -> " + value.getReferencedEntityName() );
 	}
 
 	@Override

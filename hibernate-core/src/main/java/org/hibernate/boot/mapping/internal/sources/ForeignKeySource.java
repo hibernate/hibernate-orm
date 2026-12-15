@@ -29,6 +29,15 @@ public interface ForeignKeySource {
 		return new NoConstraintForeignKeySource();
 	}
 
+	/// Preserve source customization while an inverse cascade requires creation.
+	static ForeignKeySource required(ForeignKeySource source) {
+		return new RequiredConstraintForeignKeySource(
+				source == null ? null : source.name(),
+				source == null ? null : source.definition(),
+				source == null ? null : source.options()
+		);
+	}
+
 	static ForeignKeySource from(ForeignKey foreignKey) {
 		return foreignKey == null ? null : new JpaForeignKeySource( foreignKey );
 	}
@@ -163,6 +172,17 @@ public interface ForeignKeySource {
 		@Override
 		public String options() {
 			return foreignKey.options();
+		}
+	}
+
+	record RequiredConstraintForeignKeySource(
+			String name,
+			String definition,
+			String options
+	) implements ForeignKeySource {
+		@Override
+		public ConstraintMode constraintMode() {
+			return ConstraintMode.CONSTRAINT;
 		}
 	}
 

@@ -45,6 +45,10 @@ final class JoinColumnNaming {
 	}
 
 	static boolean requiresDeferred(EntityTypeBinder target, List<String> localNames, List<String> referencedNames, BindingState state) {
+		if ( referencedNames.stream().anyMatch( name -> name != null && !name.isEmpty() ) ) {
+			return true;
+		}
+
 		if ( !localNames.isEmpty() && localNames.stream().allMatch( name -> name != null && !name.isEmpty() ) ) {
 			return false;
 		}

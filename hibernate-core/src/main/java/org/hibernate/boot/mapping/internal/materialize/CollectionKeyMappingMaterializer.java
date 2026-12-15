@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.function.Function;
 
 import org.hibernate.MappingException;
+import org.hibernate.boot.mapping.internal.binders.ForeignKeyTargetResolver;
 import org.hibernate.boot.spi.MetadataBuildingContext;
 import org.hibernate.mapping.Column;
 import org.hibernate.mapping.Collection;
@@ -53,7 +54,7 @@ public final class CollectionKeyMappingMaterializer {
 					collection.getRole() + ".element",
 					entityBindingResolver
 			);
-			ForeignKeyMappingMaterializer.materializeForeignKey(
+			ForeignKeyTargetResolver.materializeForeignKey(
 					collection.getKey(),
 					collection.getOwner(),
 					collection.getRole() + ".key"
@@ -62,7 +63,7 @@ public final class CollectionKeyMappingMaterializer {
 		else {
 			final var property = collection.getOwner().getProperty( collection.getReferencedPropertyName() );
 			assert property != null;
-			ForeignKeyMappingMaterializer.materializeForeignKey(
+			ForeignKeyTargetResolver.materializeForeignKey(
 					collection.getKey(),
 					collection.getOwner(),
 					collection.getRole() + ".key",
@@ -88,7 +89,7 @@ public final class CollectionKeyMappingMaterializer {
 		if ( value instanceof ToOne toOne ) {
 			final PersistentClass referencedEntity = entityBindingResolver.apply( toOne.getReferencedEntityName() );
 			if ( referencedEntity != null ) {
-				ForeignKeyMappingMaterializer.materializeForeignKey( toOne, referencedEntity, sourceRole );
+				ForeignKeyTargetResolver.materializeForeignKey( toOne, referencedEntity, sourceRole );
 			}
 		}
 	}

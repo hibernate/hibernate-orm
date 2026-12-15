@@ -11676,8 +11676,8 @@
       "proposal": "design/working/rebase-architecture-alignment/proposal.adoc",
       "directionAcceptance": "Explicitly accepted by Steve on 2026-12-15",
       "specification": "design/working/rebase-architecture-alignment/specification.adoc",
-      "specificationApproval": "Pending",
-      "implementationStatus": "Not started; push remains on hold"
+      "specificationApproval": "Explicitly approved by Steve on 2026-12-15, including verification scope",
+      "implementationStatus": "In progress under approved specification; push remains on hold"
     },
     "scope": "Risk-based architecture review; prior functional gates retained as historical evidence, with new bounded metadata counterexamples."
   }

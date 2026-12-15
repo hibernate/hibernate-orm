@@ -9,7 +9,6 @@ import org.hibernate.MappingException;
 import org.hibernate.boot.model.relational.Database;
 import org.hibernate.boot.mapping.internal.model.IdentifierAttributeBinding;
 import org.hibernate.boot.mapping.internal.materialize.PrimaryTableKeyMappingMaterializer;
-import org.hibernate.boot.mapping.internal.materialize.ResolvedForeignKey;
 import org.hibernate.boot.mapping.internal.view.EntityIdentifierBindingView;
 import org.hibernate.boot.mapping.internal.context.BindingOptions;
 import org.hibernate.boot.mapping.internal.context.BindingOptionsImpl;
@@ -198,7 +197,7 @@ class AssociationIdentifierBinder {
 				associationIdentifierBinding.value(),
 				associationIdentifierBinding.foreignKeySource(),
 				targetColumns.referenceToPrimaryKey()
-						? ResolvedForeignKey.from(
+						? ForeignKeyResolution.identifier(
 										associationIdentifierBinding.value(),
 										associationIdentifierBinding.value().getReferencedEntityName(),
 								selectableOrderResolution

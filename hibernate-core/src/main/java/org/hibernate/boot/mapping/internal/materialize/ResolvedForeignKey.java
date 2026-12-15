@@ -1,5 +1,7 @@
 package org.hibernate.boot.mapping.internal.materialize;
 
+import java.util.Objects;
+
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 import org.hibernate.annotations.OnDeleteAction;
@@ -24,8 +26,7 @@ import org.hibernate.mapping.Table;
 /// 		{@code null} when none were declared.
 /// @param onDeleteAction The configured ON DELETE action, or {@code null}.
 /// @param selectableOrder The resolved local-to-target column correspondence.
-/// @param referencedTable The referenced table, when the FK targets a
-/// 		non-primary table of the referenced entity.
+/// @param referencedTable The actual table containing the canonical target columns.
 ///
 /// @since 9.0
 /// @author Steve Ebersole
@@ -37,19 +38,18 @@ public record ResolvedForeignKey(
 		@Nullable String foreignKeyOptions,
 		@Nullable OnDeleteAction onDeleteAction,
 		@Nonnull SelectableOrderResolution selectableOrder,
-		@Nullable Table referencedTable) {
-	public static ResolvedForeignKey from(
-			SimpleValue value,
-			@Nonnull String referencedEntityName,
-			@Nonnull SelectableOrderResolution selectableOrder) {
-		return from( value, referencedEntityName, selectableOrder, null );
+		@Nonnull Table referencedTable) {
+	public ResolvedForeignKey {
+		Objects.requireNonNull( table, "Foreign key table" );
+		Objects.requireNonNull( referencedTable, "Foreign key target table" );
+		Objects.requireNonNull( selectableOrder, "Foreign key correspondence" );
 	}
 
 	public static ResolvedForeignKey from(
 			SimpleValue value,
 			@Nonnull String referencedEntityName,
 			@Nonnull SelectableOrderResolution selectableOrder,
-			@Nullable Table referencedTable) {
+			@Nonnull Table referencedTable) {
 		return new ResolvedForeignKey(
 				value.getColumnContainer().requireTable(),
 				value.getForeignKeyName(),

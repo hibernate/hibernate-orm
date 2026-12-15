@@ -5,10 +5,10 @@
 
 Date:: 2026-12-15
 Issue:: HHH-20497
-Status:: Working specification; awaiting Steve's implementation approval
+Status:: Approved specification; implementation in progress
 Direction acceptance:: Steve explicitly accepted proposal.adoc and requested this specification on 2026-12-15
-Specification approval:: Not yet granted
-Implementation approval:: Not yet granted for this work
+Specification approval:: Steve explicitly approved this specification and verification scope on 2026-12-15
+Implementation approval:: Granted by Steve on 2026-12-15
 Implementation acceptance:: Not requested
 Branch:: codex/rebase-90-independent
 Source baseline:: 023d2682cd0; production sources unchanged from d265b410254

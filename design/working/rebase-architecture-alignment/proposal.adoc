@@ -7,8 +7,8 @@ Date:: 2026-12-15
 Issue:: HHH-20497
 Status:: Direction accepted; working specification prepared
 Direction acceptance:: Steve explicitly accepted the proposed direction on 2026-12-15
-Specification approval:: Working specification prepared; not yet granted
-Implementation approval:: Not granted for this work
+Specification approval:: Steve explicitly approved the working specification and verification scope on 2026-12-15
+Implementation approval:: Granted by Steve on 2026-12-15
 Branch:: codex/rebase-90-independent
 Proposal baseline:: e2cd96f1b88
 Review:: ../rebase-90-integration/architecture-review.adoc

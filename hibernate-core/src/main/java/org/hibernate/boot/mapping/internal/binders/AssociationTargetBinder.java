@@ -92,10 +92,17 @@ class AssociationTargetBinder {
 			throw new MappingException( "Duplicate target column references " + referencedColumnNames + " - " + associationTargetBinding.role() );
 		}
 		final PersistentClass targetBinding = associationTargetBinding.targetTypeBinder().getTypeBinding();
+		final var namedTarget = ForeignKeyTargetResolver.findNamedTarget(
+				targetBinding, referencedColumnNames,
+				entityBinder.getBindingState().getRelationalModelCorrespondences().columnNames(),
+				associationTargetBinding.role()
+		);
+
 		for ( Property property : referenceableProperties( targetBinding ) ) {
 			if ( property.getValue() instanceof SimpleValue simpleValue
 					&& !( property.getValue() instanceof ToOne )
-					&& columnNamesMatch( simpleValue.getColumns(), referencedColumnNames ) ) {
+					&& columnNamesMatch( simpleValue.getColumns(), referencedColumnNames )
+					&& ( namedTarget == null || ForeignKeyTargetResolver.sameColumns( simpleValue.getColumns(), namedTarget.columns() ) ) ) {
 				materializeUniqueKey( simpleValue, associationTargetBinding.role() );
 				return property;
 			}
@@ -132,12 +139,7 @@ class AssociationTargetBinder {
 	}
 
 	private List<Property> referenceableProperties(PersistentClass targetBinding) {
-		final ArrayList<Property> properties = new ArrayList<>();
-		if ( targetBinding.getIdentifierProperty() != null ) {
-			properties.add( targetBinding.getIdentifierProperty() );
-		}
-		properties.addAll( targetBinding.getReferenceableProperties() );
-		return properties;
+		return ForeignKeyTargetResolver.referenceableProperties( targetBinding );
 	}
 
 	private Property resolveSecondaryTableKeyProperty(

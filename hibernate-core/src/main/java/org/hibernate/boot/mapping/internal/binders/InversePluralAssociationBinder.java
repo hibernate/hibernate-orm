@@ -6,7 +6,6 @@ import org.hibernate.annotations.MapKeyFormula;
 import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OnDeleteAction;
 import org.hibernate.boot.mapping.internal.materialize.CollectionKeyMappingMaterializer;
-import org.hibernate.boot.mapping.internal.materialize.ForeignKeyMappingMaterializer;
 import org.hibernate.boot.mapping.internal.sources.CollectionSource;
 import org.hibernate.boot.mapping.internal.sources.ForeignKeySource;
 import org.hibernate.boot.mapping.internal.sources.ToOneSource;
@@ -685,7 +684,7 @@ class InversePluralAssociationBinder {
 			return;
 		}
 		if ( inverseCollection.getReferencedPropertyName() == null ) {
-			ForeignKeyMappingMaterializer.materializeForeignKey(
+			ForeignKeyTargetResolver.materializeForeignKey(
 					inverseCollection.getKey(),
 					inverseBinding.ownerBinding(),
 					inverseCollection.getRole()
@@ -695,7 +694,7 @@ class InversePluralAssociationBinder {
 			final Property referencedProperty = inverseBinding.ownerBinding().getReferencedProperty(
 					inverseCollection.getReferencedPropertyName()
 			);
-			ForeignKeyMappingMaterializer.materializeForeignKey(
+			ForeignKeyTargetResolver.materializeForeignKey(
 					inverseCollection.getKey(),
 					inverseBinding.ownerBinding(),
 					inverseCollection.getRole(),

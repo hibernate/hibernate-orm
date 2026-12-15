@@ -1,7 +1,5 @@
 package org.hibernate.boot.mapping.internal.binders;
 
-import org.hibernate.boot.mapping.internal.materialize.ForeignKeyMappingMaterializer;
-import org.hibernate.boot.mapping.internal.materialize.ResolvedForeignKey;
 import org.hibernate.boot.mapping.internal.sources.ForeignKeySource;
 import org.hibernate.internal.util.StringHelper;
 import org.hibernate.mapping.ForeignKey;
@@ -51,7 +49,7 @@ class ForeignKeyBinder {
 			return;
 		}
 		final ForeignKey resolvedForeignKey = createResolvedForeignKey(
-				applyLateOnDeleteAction( foreignKeyBinding.resolvedForeignKey(), value ),
+				foreignKeyBinding.foreignKeyResolution(),
 				value.getReferencedEntityName()
 		);
 		if ( resolvedForeignKey != null ) {
@@ -65,7 +63,7 @@ class ForeignKeyBinder {
 					.getEntityBinding( value.getReferencedEntityName() );
 			foreignKey = referencedEntity == null
 					? null
-					: ForeignKeyMappingMaterializer.materializeForeignKey(
+					: ForeignKeyTargetResolver.materializeForeignKey(
 							value,
 							referencedEntity,
 							foreignKeyBinding.ownerBinding().getEntityName() + "." + value.getColumnContainer().requireTable().getName()
@@ -113,15 +111,15 @@ class ForeignKeyBinder {
 		}
 		final String sourceRole = foreignKeyBinding.ownerBinding().getEntityName() + "." + manyToOne.getColumnContainer().requireTable().getName();
 		if ( foreignKeyBinding.referencedColumnNames().isEmpty() ) {
-			return ForeignKeyMappingMaterializer.materializeForeignKey( manyToOne, referencedEntity, sourceRole );
+			return ForeignKeyTargetResolver.materializeForeignKey( manyToOne, referencedEntity, sourceRole );
 		}
 		final org.hibernate.mapping.Property referencedProperty =
 				referencedEntity.getReferencedProperty( manyToOne.getReferencedPropertyName() );
 		if ( referencedProperty == null ) {
-			return ForeignKeyMappingMaterializer.materializeForeignKey( manyToOne, referencedEntity, sourceRole );
+			return ForeignKeyTargetResolver.materializeForeignKey( manyToOne, referencedEntity, sourceRole );
 		}
-		return ForeignKeyMappingMaterializer.materializeForeignKey(
-				ResolvedForeignKey.from(
+		return ForeignKeyTargetResolver.materializeForeignKey(
+				ForeignKeyResolution.columns(
 						manyToOne,
 						manyToOne.getReferencedEntityName(),
 						SelectableOrderResolver.resolveByReferencedNames(
@@ -132,7 +130,7 @@ class ForeignKeyBinder {
 								sourceRole,
 							entityBinder.getBindingState().getRelationalModelCorrespondences().columnNames()
 						),
-						referencedProperty.getValue().getColumnContainer().requireTable()
+						ForeignKeyTargetResolver.targetTable( referencedEntity, referencedProperty.getColumns() )
 				),
 				referencedEntity
 		);
@@ -146,7 +144,7 @@ class ForeignKeyBinder {
 			return;
 		}
 		final ForeignKey resolvedForeignKey = createResolvedForeignKey(
-				tableForeignKeyBinding.resolvedForeignKey(),
+				tableForeignKeyBinding.foreignKeyResolution(),
 				tableForeignKeyBinding.referencedEntityName()
 		);
 		if ( resolvedForeignKey != null ) {
@@ -157,7 +155,7 @@ class ForeignKeyBinder {
 				.getEntityBinding( tableForeignKeyBinding.referencedEntityName() );
 		final ForeignKey foreignKey = referencedEntity == null
 				? null
-				: ForeignKeyMappingMaterializer.materializeForeignKey(
+				: ForeignKeyTargetResolver.materializeForeignKey(
 						tableForeignKeyBinding.key(),
 						referencedEntity,
 						tableForeignKeyBinding.ownerBinding().getEntityName()
@@ -166,7 +164,7 @@ class ForeignKeyBinder {
 		applyForeignKeySource( foreignKey, tableForeignKeyBinding.foreignKeySource() );
 	}
 
-	private ForeignKey createResolvedForeignKey(ResolvedForeignKey resolvedForeignKey, String referencedEntityName) {
+	private ForeignKey createResolvedForeignKey(ForeignKeyResolution resolvedForeignKey, String referencedEntityName) {
 		if ( resolvedForeignKey == null ) {
 			return null;
 		}
@@ -175,25 +173,7 @@ class ForeignKeyBinder {
 		if ( referencedEntity == null ) {
 			return null;
 		}
-		return ForeignKeyMappingMaterializer.materializeForeignKey( resolvedForeignKey, referencedEntity );
-	}
-
-	private ResolvedForeignKey applyLateOnDeleteAction(ResolvedForeignKey resolvedForeignKey, ToOne value) {
-		if ( resolvedForeignKey == null
-				|| resolvedForeignKey.onDeleteAction() != null
-				|| value.getOnDeleteAction() == null ) {
-			return resolvedForeignKey;
-		}
-		return new ResolvedForeignKey(
-				resolvedForeignKey.table(),
-				resolvedForeignKey.foreignKeyName(),
-				resolvedForeignKey.referencedEntityName(),
-				resolvedForeignKey.foreignKeyDefinition(),
-				resolvedForeignKey.foreignKeyOptions(),
-				value.getOnDeleteAction(),
-				resolvedForeignKey.selectableOrder(),
-				resolvedForeignKey.referencedTable()
-		);
+		return ForeignKeyTargetResolver.materializeForeignKey( resolvedForeignKey, referencedEntity );
 	}
 
 	private void applyForeignKeySource(ForeignKey foreignKey, ForeignKeySource foreignKeySource) {

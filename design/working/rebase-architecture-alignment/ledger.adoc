@@ -5,10 +5,10 @@
 
 Date:: 2026-12-15
 Issue:: HHH-20497
-Status:: Working specification prepared; awaiting implementation approval
+Status:: Approved specification; implementation in progress
 Direction acceptance:: Steve explicitly accepted the direction and requested the working specification on 2026-12-15
-Specification approval:: Not yet granted
-Implementation approval:: Not granted for this work
+Specification approval:: Explicitly granted by Steve on 2026-12-15, including verification scope
+Implementation approval:: Explicitly granted by Steve on 2026-12-15
 Branch:: codex/rebase-90-independent
 Baseline:: e2cd96f1b88
 
@@ -19,11 +19,10 @@ with a design proposal aligned with the original 9.0 direction. All four are now
 required scope, including F4, which the review initially classified as optional
 lower-priority lifecycle debt.
 
-The authorized current stage is working-specification development. No
-implementation, build or test run has been performed for this stage. Prior
+The authorized current stage is implementation and the full specified verification.
+No implementation verification result is claimed yet. Prior
 functional reports and the review's bounded diagnostics remain historical
-evidence with their recorded limits. Specification approval has not been inferred
-from direction acceptance.
+evidence with their recorded limits. Approval is Steve's explicit instruction to proceed.
 
 == Sources inspected and reused
 
@@ -95,7 +94,7 @@ initialization; pure getter/store. Preserve explicit mutation and additional-bat
 local/default application without implicitly renaming the established namespace.
 |===
 
-Pending compatibility amendments are explicitly specified, not approved:
+Approved compatibility amendments are explicitly specified:
 archive format 2 to 3 (also rejecting format 1), settings record constructor,
 early-readiness diagnostics, and corrected explicit FK target behavior.
 No old approved document or gate was weakened. The working specification defines
@@ -105,8 +104,55 @@ evidence, not new verification results.
 
 == Remaining work
 
-. Obtain Steve's explicit approval of specification.adoc and its verification.
 . Implement and verify all four findings, then obtain implementation acceptance.
 . Retain working documents until the SDD completion conditions are satisfied.
 
 No source code was changed and no push or user-branch replacement was performed.
+
+== Implementation checkpoint: FK producer boundary
+
+Steve explicitly approved the working specification and full verification scope.
+All work remains on codex/rebase-90-independent, with no push/replacement.
+
+The FK slice separates pending ForeignKeyResolution requests from mandatory-target
+ResolvedForeignKey products. Producer adapters now own canonicalization and
+semantic identifier projection; the strict materializer no longer searches
+hierarchies or compares identifier names across tables. Named target resolution
+uses table scope before identifier classification, and explicit-name completion
+uses the existing deferred join-column phase. A new JoinedForeignKeyTargetTest
+checks the reproduced collision, direct canonical-input validation, distinct
+primary/unique values, native constraint enforcement and ORM writes/loads.
+
+Verification in progress, not complete:
+
+* /tmp/rebase90-align-compile-1.log stopped at the sandbox's Gradle-cache lock;
+  it did not compile. Approved compilation was retried with cache access.
+* /tmp/rebase90-align-compile-2.log exposed one adapter arity migration error;
+  corrected identifier versus explicit-column factory selection.
+* /tmp/rebase90-align-fk-h2-1.log has passed normal core main compilation and is
+  compiling test sources. No test result is claimed yet.
+
+Settings/namespace and JSON implementation scripts have been prepared under /tmp
+but have not been applied while this build is running. They are not source or
+verification evidence. The reusable /tmp/rebase90-align-run.py will capture exact
+commands, HEAD/diff/untracked hashes, fresh XML and failure details for subsequent
+runs; no approved verification obligation has been reduced.
+
+
+The expanded annotated/XML FK batch at /tmp/rebase90-align-fk-h2-2-summary.json
+ran 218 cases with six failures: four local-column alias inputs still reached
+strict materialization, a denormalized property reference retained its declaration
+table, and a duplicate-reference diagnostic omitted the source role. Producer
+adapters now canonicalize aliases and select the concrete denormalized view;
+diagnostics retain the role. Iteration 3 stopped at compilation on one missed
+role argument; no test pass is claimed for it. Iteration 4 completes normal main
+and test compilation, root formatting and all 218 cases with zero failures,
+errors or skips, with unchanged sources. Evidence:
+/tmp/rebase90-align-fk-h2-4-summary.json, -results and .log.
+
+This is an FK checkpoint, not completion of all specified verification. Explicit
+named identifier-table completion and dedicated original/two-restored collision
+coverage remain follow-ups. All F2-F4 implementation and the integrated matrix,
+actual database/queue gates and final H2 reconciliation remain required.
+Local podman inventory confirms postgres, mysql, mariadb, mssql and oracle are
+running on their established ports; no container was restarted.

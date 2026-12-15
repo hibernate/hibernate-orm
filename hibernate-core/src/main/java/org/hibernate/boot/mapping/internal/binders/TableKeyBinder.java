@@ -24,7 +24,6 @@ import org.hibernate.boot.model.source.spi.AttributePath;
 import org.hibernate.boot.mapping.internal.materialize.CollectionKeyMappingMaterializer;
 import org.hibernate.boot.mapping.internal.materialize.DependentTableKeyMappingMaterializer;
 import org.hibernate.boot.mapping.internal.materialize.IndexMappingMaterializer;
-import org.hibernate.boot.mapping.internal.materialize.ResolvedForeignKey;
 import org.hibernate.boot.mapping.internal.materialize.ResolvedIndex;
 import org.hibernate.boot.mapping.internal.materialize.ResolvedUniqueKey;
 import org.hibernate.boot.mapping.internal.materialize.UniqueKeyMappingMaterializer;
@@ -421,12 +420,12 @@ public class TableKeyBinder {
 		return entityIdentifierBinding;
 	}
 
-	private ResolvedForeignKey resolveTableForeignKey(
+	private ForeignKeyResolution resolveTableForeignKey(
 			DependantValue key,
 			String referencedEntityName,
 			IdentifierBinding entityIdentifierBinding,
 			String sourceRole) {
-		return ResolvedForeignKey.from(
+		return ForeignKeyResolution.identifier(
 				key,
 				referencedEntityName,
 				SelectableOrderResolver.resolveByTargetOrder(
@@ -437,21 +436,22 @@ public class TableKeyBinder {
 		);
 	}
 
-	private ResolvedForeignKey resolveTableForeignKey(
+	private ForeignKeyResolution resolveTableForeignKey(
 			DependantValue key,
 			String referencedEntityName,
 			String sourceRole) {
 		if ( key.getWrappedValue() instanceof SortableValue sortableValue ) {
 			sortableValue.sortProperties( bindingState::getEntityBinding );
 		}
-		return ResolvedForeignKey.from(
+		return ForeignKeyResolution.columns(
 				key,
 				referencedEntityName,
 				SelectableOrderResolver.resolveByTargetOrder(
 						key.getColumns(),
 						key.getWrappedValue().getColumns(),
 						sourceRole
-				)
+				),
+				key.getWrappedValue().getColumnContainer().requireTable()
 		);
 	}
 
@@ -887,8 +887,12 @@ public class TableKeyBinder {
 			List<JoinColumn> joinColumns,
 			String sourceRole) {
 		final List<LogicalName> referencedColumnNames = referencedColumnNames( joinColumns );
+		final var namedTarget = ForeignKeyTargetResolver.findNamedTarget(
+				ownerBinding, referencedColumnNames, bindingState.getRelationalModelCorrespondences().columnNames(), sourceRole
+		);
 		if ( referencedColumnNames.isEmpty()
-				|| columnNamesReferenceSameColumns( ownerBinding.getIdentifier().getColumns(), referencedColumnNames ) ) {
+				|| namedTarget != null && ForeignKeyTargetResolver.isIdentifierTarget( ownerBinding, namedTarget )
+				|| namedTarget == null && columnNamesReferenceSameColumns( ownerBinding.getIdentifier().getColumns(), referencedColumnNames ) ) {
 			return null;
 		}
 		if ( referencesJoinedSubclassKey( ownerBinding, joinColumns ) ) {
@@ -933,12 +937,7 @@ public class TableKeyBinder {
 	}
 
 	private List<Property> referenceableProperties(PersistentClass ownerBinding) {
-		final ArrayList<Property> properties = new ArrayList<>();
-		if ( ownerBinding.getIdentifierProperty() != null ) {
-			properties.add( ownerBinding.getIdentifierProperty() );
-		}
-		properties.addAll( ownerBinding.getReferenceableProperties() );
-		return properties;
+		return ForeignKeyTargetResolver.referenceableProperties( ownerBinding );
 	}
 
 	private List<Property> resolveReferencedProperties(

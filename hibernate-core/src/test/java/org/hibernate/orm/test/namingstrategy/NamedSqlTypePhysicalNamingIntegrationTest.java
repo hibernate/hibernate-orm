@@ -4,6 +4,22 @@ import jakarta.annotation.Nonnull;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.util.Arrays;
+import org.hibernate.boot.model.naming.Identifier;
+import org.hibernate.boot.model.relational.QualifiedTableName;
+import org.hibernate.boot.model.relational.internal.SqlStringGenerationContextImpl;
+import org.hibernate.boot.pipeline.internal.source.MappingSources;
+import org.hibernate.boot.pipeline.internal.source.XmlMappingSource;
+import org.hibernate.boot.serial.MetadataSerialization;
+import org.hibernate.cfg.AvailableSettings;
+import org.hibernate.engine.config.spi.ConfigurationService;
+import org.hibernate.mapping.BasicValue;
+import org.hibernate.orm.test.boot.MetadataBuildingTestHelper;
+import org.hibernate.testing.orm.junit.Jira;
+import org.hibernate.testing.util.ServiceRegistryUtil;
+import org.hibernate.type.descriptor.jdbc.SqlTypedJdbcType;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.boot.model.naming.PhysicalNamingStrategyStandardImpl;
 import org.hibernate.boot.model.naming.spi.PhysicalNamingContext;
@@ -61,19 +77,70 @@ class NamedSqlTypePhysicalNamingIntegrationTest {
 		}
 	}
 
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
+	void xmlGlobalDefaultsQualifyNamedTypesAndSurviveArchiveRestoration() throws Exception {
+		final var naming = new Naming();
+		try ( var registry = ServiceRegistryUtil.serviceRegistryBuilder()
+				.applySetting( AvailableSettings.PHYSICAL_NAMING_STRATEGY, naming )
+				.applySetting( AvailableSettings.HBM2DDL_AUTO, "none" )
+				.applySetting( AvailableSettings.METADATA_SERIALIZATION_ENABLED, true ).build() ) {
+			final var metadata = MetadataBuildingTestHelper.buildMetadata(
+					registry,
+					new MappingSources().addManagedClass( Sample.class ).addXmlMappingSource( XmlMappingSource.fromResource(
+							"org/hibernate/orm/test/mapping/qualifier-archive-global.orm.xml"
+					) )
+			);
+			final var environment = metadata.getDatabase().getJdbcEnvironment();
+			final var support = environment.getNameQualifierSupport();
+			final var expected = environment.getQualifiedObjectNameFormatter().format(
+					new QualifiedTableName(
+							support.supportsCatalogs() ? Identifier.toIdentifier( "archive_global_catalog" ) : null,
+							support.supportsSchemas() ? Identifier.toIdentifier( "archive_global_schema" ) : null,
+							Identifier.toIdentifier( "`p_State`" )
+					),
+					metadata.getDatabase().getDialect()
+			);
+			final var value = (BasicValue) metadata.getEntityBinding( Sample.class.getName() ).getProperty( "state" ).getValue();
+			assertThat( ((SqlTypedJdbcType) value.resolve().getJdbcType()).getSqlTypeName() ).isEqualTo( expected );
+			assertThat( value.getColumns().get( 0 ).getSqlType( metadata ) ).isEqualTo( expected );
+			final var context = SqlStringGenerationContextImpl.fromConfigurationMap(
+					environment,
+					metadata.getDatabase(),
+					registry.requireService( ConfigurationService.class ).getSettings()
+			);
+			assertThat( metadata.getDatabase().getAuxiliaryDatabaseObjects().stream()
+					.flatMap( object -> Arrays.stream( object.sqlCreateStrings( context ) ) ).toList() )
+					.anySatisfy( sql -> assertThat( sql ).contains( expected ) );
+			final int calls = naming.calls;
+			final var bytes = new ByteArrayOutputStream();
+			MetadataSerialization.serialize( metadata ).writeTo( bytes );
+			final var restored = MetadataSerialization.read( new ByteArrayInputStream( bytes.toByteArray() ) )
+					.restore( registry ).getMetadata();
+			final var restoredValue = (BasicValue) restored.getEntityBinding( Sample.class.getName() ).getProperty( "state" ).getValue();
+			assertThat( ((SqlTypedJdbcType) restoredValue.resolve().getJdbcType()).getSqlTypeName() ).isEqualTo( expected );
+			assertThat( restoredValue.getColumns().get( 0 ).getSqlType( restored ) ).isEqualTo( expected );
+			assertThat( naming.calls ).isEqualTo( calls );
+		}
+	}
+
 	public static class Naming extends PhysicalNamingStrategyStandardImpl {
+		private int calls;
 		@Override @Nonnull
 		public PhysicalName toPhysicalEnumName(@Nonnull LogicalName name, @Nonnull PhysicalNamingContext context) {
+			calls++;
 			return context.getPhysicalNameFactory().create( "p_" + name.getText(), true );
 		}
 
 		@Override @Nonnull
 		public PhysicalName toPhysicalArrayName(@Nonnull LogicalName name, @Nonnull PhysicalNamingContext context) {
+			calls++;
 			return context.getPhysicalNameFactory().create( "p_" + name.getText(), true );
 		}
 
 		@Override @Nonnull
 		public PhysicalName toPhysicalStructName(@Nonnull LogicalName name, @Nonnull PhysicalNamingContext context) {
+			calls++;
 			return context.getPhysicalNameFactory().create( "p_" + name.getText(), true );
 		}
 	}

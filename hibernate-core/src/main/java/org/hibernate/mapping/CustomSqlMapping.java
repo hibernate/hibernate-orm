@@ -1,5 +1,7 @@
 package org.hibernate.mapping;
 
+import java.io.Serial;
+import java.io.Serializable;
 import java.util.function.Supplier;
 
 import org.hibernate.jdbc.Expectation;
@@ -14,7 +16,7 @@ import static org.hibernate.internal.util.ReflectHelper.getDefaultSupplier;
 public record CustomSqlMapping(
 		String sql,
 		boolean callable,
-		Supplier<? extends Expectation> expectation) {
+		Supplier<? extends Expectation> expectation) implements Serializable {
 
 	public static CustomSqlMapping customSqlMapping(
 			String sql,
@@ -32,8 +34,29 @@ public record CustomSqlMapping(
 			Class<? extends Expectation> expectationClass,
 			boolean defaultToNone) {
 		if ( expectationClass == Expectation.class ) {
-			return defaultToNone ? Expectation.None::new : null;
+			return defaultToNone ? new ExpectationSupplier( Expectation.None.class ) : null;
 		}
-		return getDefaultSupplier( expectationClass );
+		return new ExpectationSupplier( expectationClass );
+	}
+
+	private static final class ExpectationSupplier implements Supplier<Expectation>, Serializable {
+		@Serial
+		private static final long serialVersionUID = 1L;
+
+		private final Class<? extends Expectation> expectationClass;
+		private transient Supplier<? extends Expectation> delegate;
+
+		private ExpectationSupplier(Class<? extends Expectation> expectationClass) {
+			this.expectationClass = expectationClass;
+			delegate = getDefaultSupplier( expectationClass );
+		}
+
+		@Override
+		public Expectation get() {
+			if ( delegate == null ) {
+				delegate = getDefaultSupplier( expectationClass );
+			}
+			return delegate.get();
+		}
 	}
 }

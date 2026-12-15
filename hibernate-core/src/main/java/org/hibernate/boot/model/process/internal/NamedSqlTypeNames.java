@@ -24,6 +24,7 @@ import org.hibernate.boot.model.relational.QualifiedNameImpl;
 import org.hibernate.boot.model.relational.QualifiedNameParser;
 import org.hibernate.boot.model.relational.internal.SqlStringGenerationContextImpl;
 import org.hibernate.boot.pipeline.internal.MappingResolutionOptions;
+import org.hibernate.boot.spi.GlobalMappingDefaults;
 import org.hibernate.engine.config.spi.ConfigurationService;
 import org.hibernate.relational.naming.spi.LogicalName;
 import org.hibernate.type.descriptor.converter.spi.BasicValueConverter;
@@ -42,15 +43,12 @@ public final class NamedSqlTypeNames implements Serializable {
 	private transient Database database;
 	private transient ImplicitNamingStrategy strategy;
 	private transient ImplicitNamingContext context;
-	private transient LogicalName defaultCatalog;
-	private transient LogicalName defaultSchema;
+	private transient GlobalMappingDefaults defaults;
 
 	public void attach(Database database, MappingResolutionOptions options) {
 		this.database = database;
 		strategy = options.getImplicitNamingStrategy();
-		final var defaults = options.getMappingDefaults();
-		defaultCatalog = logical( Identifier.toIdentifier( defaults.getImplicitCatalogName() ) );
-		defaultSchema = logical( Identifier.toIdentifier( defaults.getImplicitSchemaName() ) );
+		defaults = options.getMappingDefaults();
 		context = new ImplicitNamingContextImpl( new ImplicitNamingDefaults() {
 			@Override public boolean isDefaultQuoteIdentifiers() { return defaults.shouldImplicitlyQuoteIdentifiers(); }
 			@Override public String getDefaultIdColumnName() { return defaults.getImplicitIdColumnName(); }
@@ -118,8 +116,10 @@ public final class NamedSqlTypeNames implements Serializable {
 		final var namespace = database.getDefaultNamespace();
 		return new NamedSqlTypeNamingInput( kind,
 				pair( logical == null ? new LogicalName( object.getText(), object.isQuoted(), true ) : logical, object ),
-				qualifier( namespace.getName().catalog() == null ? defaultCatalog : namespace.getName().catalog(), qualified.getCatalogName() ),
-				qualifier( namespace.getName().schema() == null ? defaultSchema : namespace.getName().schema(), qualified.getSchemaName() ) );
+				qualifier( namespace.getName().catalog() == null
+						? logical( Identifier.toIdentifier( defaults.getImplicitCatalogName() ) ) : namespace.getName().catalog(), qualified.getCatalogName() ),
+				qualifier( namespace.getName().schema() == null
+						? logical( Identifier.toIdentifier( defaults.getImplicitSchemaName() ) ) : namespace.getName().schema(), qualified.getSchemaName() ) );
 	}
 
 	public NamedSqlTypeNamingInput structDependency(String declaredName) {

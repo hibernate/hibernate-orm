@@ -2,11 +2,34 @@ package org.hibernate.orm.test.namingstrategy;
 
 import jakarta.annotation.Nonnull;
 
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.SequenceGenerator;
+import jakarta.persistence.FetchType;
 
+import org.hibernate.boot.internal.BootstrapContextImpl;
+import org.hibernate.boot.internal.SessionFactoryOptionsCollector;
+import org.hibernate.boot.pipeline.internal.MappingResolutionOptionsImpl;
+import org.hibernate.boot.pipeline.internal.MappingResolutionPipeline;
+import org.hibernate.boot.pipeline.internal.MappingCustomizations;
+import org.hibernate.boot.pipeline.internal.FunctionRegistryCustomizations;
+import org.hibernate.boot.pipeline.internal.FunctionRegistryCoordinator;
+import org.hibernate.boot.pipeline.internal.ResolvedMappingImplementor;
+import org.hibernate.boot.pipeline.internal.SessionFactoryPipeline;
+import org.hibernate.boot.pipeline.internal.settings.SettingsResolver;
+import org.hibernate.boot.pipeline.internal.source.XmlMappingSource;
+import org.hibernate.boot.model.naming.Identifier;
+import org.hibernate.boot.model.relational.QualifiedTableName;
+import org.hibernate.cfg.AvailableSettings;
+import org.hibernate.engine.config.spi.ConfigurationService;
+import org.hibernate.id.enhanced.SequenceStyleGenerator;
+import org.hibernate.persister.entity.AbstractEntityPersister;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.MappingException;
 import org.hibernate.boot.model.naming.ImplicitNamingStrategyJpaCompliantImpl;
 import org.hibernate.boot.model.naming.PhysicalNamingStrategySnakeCaseImpl;
@@ -110,6 +133,132 @@ class PhysicalNamingStrategyContractTest {
 					registry, new MappingSources().addManagedClass( CustomerRecord.class ),
 					ImplicitNamingStrategyJpaCompliantImpl.INSTANCE, strategy );
 		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
+	void implicitOptionsOverrideXmlWithoutQualifyingObjectsOrIndependentGenerators() {
+		try ( var registry = ServiceRegistryUtil.serviceRegistryBuilder()
+				.applySetting( AvailableSettings.DEFAULT_CATALOG, "runtime_catalog" )
+				.applySetting( AvailableSettings.DEFAULT_SCHEMA, "runtime_schema" )
+				.applySetting( AvailableSettings.HBM2DDL_AUTO, "none" ).build() ) {
+			final var options = new MappingResolutionOptionsImpl( registry );
+			final var types = options.getTypeConfiguration();
+			options.applyImplicitCatalogName( "builder_catalog" );
+			options.applyImplicitSchemaName( "builder_schema" );
+			final var settings = registry.requireService( ConfigurationService.class ).getSettings();
+			final var bootstrapSettings = SettingsResolver.resolveBootstrapSettings( settings, false );
+			final var sources = new MappingSources().addManagedClasses( CustomerRecord.class, ScopedGeneratorRecord.class )
+					.addXmlMappingSource( XmlMappingSource.fromResource(
+							"org/hibernate/orm/test/mapping/qualifier-archive-global.orm.xml"
+					) );
+			final var resolved = MappingResolutionPipeline.resolve(
+					bootstrapSettings,
+					SettingsResolver.resolveMappingSettings( bootstrapSettings, FetchType.EAGER ),
+					sources,
+					MappingCustomizations.NONE,
+					FunctionRegistryCustomizations.NONE,
+					new BootstrapContextImpl( registry, types ),
+					options
+			);
+			FunctionRegistryCoordinator.populate(
+					resolved.metadata().getFunctionRegistry(),
+					FunctionRegistryCustomizations.NONE,
+					registry,
+					types
+			);
+			final var metadata = new ResolvedMappingImplementor( resolved );
+			final var implicit = metadata.getDatabase().getPhysicalImplicitNamespaceName();
+			assertThat( implicit.catalog().getText() ).isEqualTo( "builder_catalog" );
+			assertThat( implicit.schema().getText() ).isEqualTo( "builder_schema" );
+			final var unqualified = metadata.getEntityBinding( CustomerRecord.class.getName() ).getTable();
+			assertThat( unqualified.getCatalog() ).isNull();
+			assertThat( unqualified.getSchema() ).isNull();
+			final var explicit = metadata.getEntityBinding( ScopedGeneratorRecord.class.getName() ).getTable();
+			assertThat( explicit.getCatalog() ).isEqualTo( "builder_catalog" );
+			assertThat( explicit.getSchema() ).isEqualTo( "builder_schema" );
+			try ( var factory = SessionFactoryPipeline.build( metadata, new SessionFactoryOptionsCollector() ) ) {
+				final var environment = factory.getJdbcServices().getJdbcEnvironment();
+				final var support = environment.getNameQualifierSupport();
+				final var context = factory.getSqlStringGenerationContext();
+				assertThat( context.getDefaultCatalog() )
+						.isEqualTo( support.supportsCatalogs() ? Identifier.toIdentifier( "runtime_catalog" ) : null );
+				assertThat( context.getDefaultSchema() )
+						.isEqualTo( support.supportsSchemas() ? Identifier.toIdentifier( "runtime_schema" ) : null );
+				final var fixed = environment.getQualifiedObjectNameFormatter().format(
+						new QualifiedTableName(
+								support.supportsCatalogs() ? Identifier.toIdentifier( "builder_catalog" ) : null,
+								support.supportsSchemas() ? Identifier.toIdentifier( "builder_schema" ) : null,
+								Identifier.toIdentifier( "scoped_generator_record" )
+						),
+						factory.getJdbcServices().getDialect()
+				);
+				assertThat( ((AbstractEntityPersister) factory.getMappingMetamodel()
+						.getEntityDescriptor( ScopedGeneratorRecord.class )).getTableName() ).isEqualTo( fixed );
+				final var generator = (SequenceStyleGenerator) factory.getMappingMetamodel()
+						.getEntityDescriptor( ScopedGeneratorRecord.class ).getGenerator();
+				assertThat( generator.getDatabaseStructure().getPhysicalName().catalogName() ).isNull();
+				assertThat( generator.getDatabaseStructure().getPhysicalName().schemaName() ).isNull();
+				final var expectedSequence = environment.getQualifiedObjectNameFormatter().format(
+						new QualifiedTableName(
+								support.supportsCatalogs() ? Identifier.toIdentifier( "runtime_catalog" ) : null,
+								support.supportsSchemas() ? Identifier.toIdentifier( "runtime_schema" ) : null,
+								Identifier.toIdentifier( "scoped_generator_record_seq" )
+						),
+						factory.getJdbcServices().getDialect()
+				);
+				assertThat( generator.getDatabaseStructure().getAllSqlForTests() )
+						.isNotEmpty().allSatisfy( sql -> assertThat( sql ).contains( expectedSequence ) );
+			}
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
+	void strategySuppliedNullInputSchemaRemainsFixedUnderRuntimeDefaults() {
+		try ( var registry = ServiceRegistryUtil.serviceRegistryBuilder()
+				.applySetting( AvailableSettings.DEFAULT_SCHEMA, "runtime_schema" )
+				.applySetting( AvailableSettings.HBM2DDL_AUTO, "none" ).build() ) {
+			final var strategy = new PhysicalNamingStrategyStandardImpl() {
+				@Override
+				public PhysicalName toPhysicalSchemaName(LogicalName name, PhysicalNamingContext context) {
+					if ( name != null ) {
+						assertThat( name.getText() ).isNotEqualTo( "runtime_schema" );
+					}
+					return name == null ? context.getPhysicalNameFactory().create( "strategy_schema", true )
+							: super.toPhysicalSchemaName( name, context );
+				}
+			};
+			final var metadata = MetadataBuildingTestHelper.buildMetadataWithPhysicalNaming(
+					registry,
+					new MappingSources().addManagedClass( CustomerRecord.class ),
+					strategy
+			);
+			assertThat( metadata.getEntityBinding( CustomerRecord.class.getName() ).getTable().getSchema() )
+					.isEqualTo( "strategy_schema" );
+			try ( var factory = SessionFactoryPipeline.build( metadata, new SessionFactoryOptionsCollector() ) ) {
+				final var environment = factory.getJdbcServices().getJdbcEnvironment();
+				final var expected = environment.getQualifiedObjectNameFormatter().format(
+						new QualifiedTableName(
+								null,
+								Identifier.toIdentifier( "`strategy_schema`" ),
+								Identifier.toIdentifier( "CustomerRecord" )
+						),
+						factory.getJdbcServices().getDialect()
+				);
+				assertThat( ((AbstractEntityPersister) factory.getMappingMetamodel().getEntityDescriptor( CustomerRecord.class ))
+						.getTableName() ).isEqualTo( expected );
+			}
+		}
+	}
+
+	@Entity(name = "ScopedGeneratorRecord")
+	@Table(name = "scoped_generator_record", catalog = "builder_catalog", schema = "builder_schema")
+	static class ScopedGeneratorRecord {
+		@Id
+		@GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "scoped_generator_record")
+		@SequenceGenerator(name = "scoped_generator_record", sequenceName = "scoped_generator_record_seq")
+		Long id;
 	}
 
 	private static JdbcEnvironment environment() {

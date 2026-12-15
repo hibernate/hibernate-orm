@@ -42,7 +42,6 @@ import org.hibernate.mapping.PreparedGenerator;
 import org.hibernate.mapping.Property;
 import org.hibernate.mapping.RootClass;
 import org.hibernate.mapping.SimpleValue;
-import org.hibernate.mapping.Table;
 import org.hibernate.mapping.Value;
 import org.hibernate.models.spi.AnnotationTarget;
 import org.hibernate.models.spi.MemberDetails;
@@ -57,6 +56,7 @@ import org.hibernate.service.ServiceRegistry;
 import org.hibernate.type.ComponentType;
 import org.hibernate.type.Type;
 
+import java.io.Serial;
 import java.lang.annotation.Annotation;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Member;
@@ -188,7 +188,7 @@ public class GeneratorBinder {
 			MetadataBuildingContext context) {
 		final Map<String,Object> configuration = new HashMap<>();
 		configuration.put( GENERATOR_NAME, generatorName );
-		applyTableDetails( identifierValue, configuration, context );
+		applyTableDetails( identifierValue, configuration );
 		if ( identifierValue.getColumnSpan() == 1 ) {
 			configuration.put( PersistentIdentifierGenerator.PK, identifierValue.getColumns().get(0).getQuotedName() );
 		}
@@ -197,76 +197,8 @@ public class GeneratorBinder {
 
 	private static void applyTableDetails(
 			Value value,
-			Map<String, Object> configuration,
-			MetadataBuildingContext context) {
-		final Table table = value.getColumnContainer().requireTable();
-		configuration.put( PersistentIdentifierGenerator.TABLE, table.getQuotedName() );
-		final String catalog = implicitNamespaceCatalog( table.getCatalog(), context )
-				? defaultCatalog( context )
-				: table.getCatalog();
-		if ( isNotEmpty( catalog ) ) {
-			configuration.put( PersistentIdentifierGenerator.CATALOG, catalog );
-		}
-		final String schema = implicitNamespaceSchema( table.getSchema(), context )
-				? defaultSchema( context )
-				: table.getSchema();
-		if ( isNotEmpty( schema ) ) {
-			configuration.put( PersistentIdentifierGenerator.SCHEMA, schema );
-		}
-	}
-
-	private static boolean implicitNamespaceCatalog(String catalog, MetadataBuildingContext context) {
-		if ( !isNotEmpty( catalog ) ) {
-			return true;
-		}
-		final String defaultCatalog = defaultCatalog( context );
-		if ( isNotEmpty( defaultCatalog ) && catalog.equalsIgnoreCase( defaultCatalog ) ) {
-			return true;
-		}
-		final var implicitCatalog = context.getMetadataCollector()
-				.getDatabase()
-				.getPhysicalImplicitNamespaceName()
-				.catalog();
-		return implicitCatalog != null && catalog.equals( implicitCatalog.getText() );
-	}
-
-	private static boolean implicitNamespaceSchema(String schema, MetadataBuildingContext context) {
-		if ( !isNotEmpty( schema ) ) {
-			return true;
-		}
-		final String defaultSchema = defaultSchema( context );
-		if ( isNotEmpty( defaultSchema ) && schema.equalsIgnoreCase( defaultSchema ) ) {
-			return true;
-		}
-		final var implicitSchema = context.getMetadataCollector()
-				.getDatabase()
-				.getPhysicalImplicitNamespaceName()
-				.schema();
-		return implicitSchema != null && schema.equals( implicitSchema.getText() );
-	}
-
-	private static String defaultCatalog(MetadataBuildingContext context) {
-		final String mappingDefault = context
-				.getBuildingPlan()
-				.getMappingDefaults()
-				.getImplicitCatalogName();
-		return isNotEmpty( mappingDefault )
-				? mappingDefault
-				: context.getMetadataCollector()
-						.getPersistenceUnitMetadata()
-						.getDefaultCatalog();
-	}
-
-	private static String defaultSchema(MetadataBuildingContext context) {
-		final String mappingDefault = context
-				.getBuildingPlan()
-				.getMappingDefaults()
-				.getImplicitSchemaName();
-		return isNotEmpty( mappingDefault )
-				? mappingDefault
-				: context.getMetadataCollector()
-						.getPersistenceUnitMetadata()
-						.getDefaultSchema();
+			Map<String, Object> configuration) {
+		configuration.put( PersistentIdentifierGenerator.TABLE, value.getColumnContainer().requireTable().getQuotedName() );
 	}
 
 	private static IdentifierGeneratorRegistration determineImpliedGenerator(
@@ -450,7 +382,9 @@ public class GeneratorBinder {
 			GeneratorCreationContext creationContext,
 			Class<? extends Generator> generatorClass,
 			MemberDetails memberDetails,
-			Class<A> annotationType) {
+			Class<A> annotationType,
+			boolean forBoot
+	) {
 		final var managedBean = instantiateGeneratorAsManagedBean(
 				annotation,
 				beanContainer,
@@ -461,7 +395,14 @@ public class GeneratorBinder {
 		);
 		final var generator = managedBean.getBeanInstance();
 		callInitialize( annotation, creationContext, generator );
-		callConfigure( creationContext, generator, emptyMap() );
+		callConfigure( creationContext, generator, emptyMap(), forBoot );
+		if ( forBoot && generator instanceof Configurable configurable ) {
+			return new PreparedGenerator<>( managedBean, sqlContext -> {
+				configurable.initialize( sqlContext );
+				checkIdGeneratorTiming( annotationType, generator );
+				GeneratorTypeHelper.checkGeneratorGeneratedType( generator, creationContext );
+			} );
+		}
 		return new PreparedGenerator<>( managedBean );
 	}
 
@@ -493,6 +434,9 @@ public class GeneratorBinder {
 	}
 
 	private static class IdentifierGeneratorCreator<A extends Annotation> implements GeneratorDescriptor {
+		@Serial
+		private static final long serialVersionUID = -7251201479351639212L;
+
 		private final GeneratorAnnotationSnapshot annotationSnapshot;
 		private final String annotationTypeName;
 		private final String generatorClassName;
@@ -526,6 +470,19 @@ public class GeneratorBinder {
 		@Override
 		@SuppressWarnings("unchecked")
 		public PreparedGenerator<?> prepareGenerator(GeneratorCreationContext creationContext) {
+			return prepareGenerator( creationContext, false );
+		}
+
+		@Override
+		public PreparedGenerator<?> prepareGeneratorForBoot(GeneratorCreationContext creationContext) {
+			return prepareGenerator( creationContext, true );
+		}
+
+		@SuppressWarnings("unchecked")
+		private PreparedGenerator<?> prepareGenerator(
+				GeneratorCreationContext creationContext,
+				boolean forBoot
+		) {
 			final MemberDetails contextMember = creationContext.getMemberDetails();
 			final var idAttributeMember =
 					contextMember != null || creationContext.getProperty() == null
@@ -560,7 +517,8 @@ public class GeneratorBinder {
 					creationContext,
 					resolvedGeneratorClass,
 					idAttributeMember,
-					resolvedAnnotationType
+					resolvedAnnotationType,
+					forBoot
 			);
 			final var generator = preparedGenerator.getGenerator();
 			checkIdGeneratorTiming( resolvedAnnotationType, generator );
@@ -864,7 +822,9 @@ public class GeneratorBinder {
 	private static void callConfigure(
 			GeneratorCreationContext creationContext,
 			Generator generator,
-			Map<String, Object> configuration) {
+			Map<String, Object> configuration,
+			boolean forBoot
+	) {
 		if ( generator instanceof Configurable configurable ) {
 			final var parameters = collectParameters(
 					creationContext,
@@ -877,7 +837,7 @@ public class GeneratorBinder {
 		if ( generator instanceof ExportableProducer exportableProducer ) {
 			exportableProducer.registerExportables( creationContext.getDatabase() );
 		}
-		if ( generator instanceof Configurable configurable ) {
+		if ( !forBoot && generator instanceof Configurable configurable ) {
 			configurable.initialize( creationContext.getSqlStringGenerationContext() );
 		}
 	}
@@ -914,7 +874,7 @@ public class GeneratorBinder {
 			KeyValue idValue,
 			MetadataBuildingContext context) {
 		final Map<String,Object> configuration = new HashMap<>();
-		applyTableDetails( idValue, configuration, context );
+		applyTableDetails( idValue, configuration );
 		if ( idValue.getColumnSpan() == 1 ) {
 			configuration.put( PersistentIdentifierGenerator.PK, idValue.getColumns().get(0).getName() );
 		}
@@ -973,6 +933,9 @@ public class GeneratorBinder {
 	}
 
 	private static final class LegacyGeneratorDescriptor implements GeneratorDescriptor {
+		@Serial
+		private static final long serialVersionUID = 345024310015937622L;
+
 		private final String generatorClassName;
 		private final Map<String, Object> configuration;
 		private transient Class<? extends Generator> generatorClass;
@@ -993,14 +956,21 @@ public class GeneratorBinder {
 
 		@Override
 		public PreparedGenerator<?> prepareGenerator(GeneratorCreationContext creationContext) {
+			return prepareGenerator( getGeneratorClass( creationContext ), creationContext, false );
+		}
+
+		@Override
+		public PreparedGenerator<?> prepareGeneratorForBoot(GeneratorCreationContext creationContext) {
 			final Class<? extends Generator> resolvedGeneratorClass =
 					getGeneratorClass( creationContext );
-			return prepareGenerator( resolvedGeneratorClass, creationContext );
+			return prepareGenerator( resolvedGeneratorClass, creationContext, true );
 		}
 
 		private <G extends Generator> PreparedGenerator<G> prepareGenerator(
 				Class<G> resolvedGeneratorClass,
-				GeneratorCreationContext creationContext) {
+				GeneratorCreationContext creationContext,
+				boolean forBoot
+		) {
 			final ManagedBean<G> managedBean = Helper.getManagedBean(
 					beanContainer( creationContext ),
 					resolvedGeneratorClass,
@@ -1011,11 +981,11 @@ public class GeneratorBinder {
 			final Generator generator = managedBean.getBeanInstance();
 			// In this compatibility path there is no generator annotation,
 			// and therefore no initialize() callback.
-			callConfigure( creationContext, generator, configuration );
+			callConfigure( creationContext, generator, configuration, forBoot );
 			if ( generator.requiresIdentityColumn() ) {
 				((SimpleValue) creationContext.getValue()).setColumnToIdentity();
 			}
-			return new PreparedGenerator<>( managedBean );
+			return forBoot ? PreparedGenerator.forBoot( managedBean ) : new PreparedGenerator<>( managedBean );
 		}
 
 		@Override
@@ -1174,7 +1144,8 @@ public class GeneratorBinder {
 			PropertyAccessStrategyResolver propertyAccessStrategyResolver) {
 		if ( identifierValue instanceof Component component
 				&& component.getCustomIdGeneratorCreator().isAssigned() ) {
-			return PreparedGenerator.fromGenerator( buildIdentifierGenerator(
+			final var children = new ArrayList<PreparedGenerator<?>>();
+			final var generator = buildIdentifierGenerator(
 					serviceRegistry.requireService( PropertyAccessorService.class ),
 					component,
 					dialect,
@@ -1182,11 +1153,14 @@ public class GeneratorBinder {
 					defaults,
 					database,
 					serviceRegistry,
-					propertyAccessStrategyResolver
-			) );
+					propertyAccessStrategyResolver,
+					children
+			);
+			return PreparedGenerator.fromGenerator( generator, sqlContext ->
+					children.forEach( child -> child.initialize( sqlContext ) ) );
 		}
 		if ( identifierValue instanceof SimpleValue simpleValue ) {
-			return prepareIdentifierGenerator( simpleValue, rootClass, property, defaults, database, serviceRegistry );
+			return prepareIdentifierGenerator( simpleValue, rootClass, property, defaults, database, serviceRegistry, true );
 		}
 		throw new MappingException( "Identifier value is not a SimpleValue: " + identifierValue );
 	}
@@ -1210,6 +1184,18 @@ public class GeneratorBinder {
 			GeneratorSettings defaults,
 			Database database,
 			ServiceRegistry serviceRegistry) {
+		return prepareIdentifierGenerator( identifierValue, rootClass, property, defaults, database, serviceRegistry, false );
+	}
+
+	private static PreparedGenerator<?> prepareIdentifierGenerator(
+			SimpleValue identifierValue,
+			RootClass rootClass,
+			Property property,
+			GeneratorSettings defaults,
+			Database database,
+			ServiceRegistry serviceRegistry,
+			boolean forBoot
+	) {
 		final var generatorDescriptor = identifierValue.getCustomIdGeneratorCreator();
 		if ( generatorDescriptor == null ) {
 			return null;
@@ -1223,11 +1209,19 @@ public class GeneratorBinder {
 				database,
 				serviceRegistry
 		);
-		final var preparedGenerator = generatorDescriptor.prepareGenerator( context );
+		final var preparedGenerator = forBoot
+				? generatorDescriptor.prepareGeneratorForBoot( context )
+				: generatorDescriptor.prepareGenerator( context );
 		final var generator = preparedGenerator.getGenerator();
 		GeneratorTypeHelper.checkGeneratorGeneratedType( generator, context );
 		if ( generator.allowAssignedIdentifiers() && identifierValue.getNullValue() == null ) {
 			identifierValue.setNullValueUndefined();
+		}
+		if ( forBoot ) {
+			return new PreparedGenerator<>( preparedGenerator.managedBean(), sqlContext -> {
+				preparedGenerator.initialize( sqlContext );
+				GeneratorTypeHelper.checkGeneratorGeneratedType( generator, context );
+			} );
 		}
 		return preparedGenerator;
 	}
@@ -1353,6 +1347,30 @@ public class GeneratorBinder {
 			Database database,
 			ServiceRegistry serviceRegistry,
 			PropertyAccessStrategyResolver propertyAccessStrategyResolver) {
+		return buildIdentifierGenerator(
+				propertyAccessorService,
+				component,
+				dialect,
+				rootClass,
+				defaults,
+				database,
+				serviceRegistry,
+				propertyAccessStrategyResolver,
+				null
+		);
+	}
+
+	private static Generator buildIdentifierGenerator(
+			PropertyAccessorService propertyAccessorService,
+			Component component,
+			Dialect dialect,
+			RootClass rootClass,
+			GeneratorSettings defaults,
+			Database database,
+			ServiceRegistry serviceRegistry,
+			PropertyAccessStrategyResolver propertyAccessStrategyResolver,
+			List<PreparedGenerator<?>> bootChildren
+	) {
 		component.requireShapeComplete();
 		final var properties = component.getProperties();
 		final List<Generator> generators = new ArrayList<>( properties.size() );
@@ -1376,7 +1394,8 @@ public class GeneratorBinder {
 							i,
 							database,
 							serviceRegistry,
-							propertyAccessStrategyResolver
+							propertyAccessStrategyResolver,
+							bootChildren
 					);
 			generators.add( propertyGenerator );
 
@@ -1457,14 +1476,27 @@ public class GeneratorBinder {
 			int propertyIndex,
 			Database database,
 			ServiceRegistry serviceRegistry,
-			PropertyAccessStrategyResolver propertyAccessStrategyResolver) {
+			PropertyAccessStrategyResolver propertyAccessStrategyResolver,
+			List<PreparedGenerator<?>> bootChildren
+	) {
 		final var value = property.getValue();
 		if ( value instanceof SimpleValue simpleValue ) {
 			if ( !simpleValue.getCustomIdGeneratorCreator().isAssigned() ) {
 				// skip any 'assigned' generators, they would have been
 				// handled by the StandardGenerationContextLocator
-				final var propertyGenerator =
-						createIdentifierGenerator( simpleValue, rootClass, property, defaults, database, serviceRegistry );
+				final var prepared = prepareIdentifierGenerator(
+						simpleValue,
+						rootClass,
+						property,
+						defaults,
+						database,
+						serviceRegistry,
+						bootChildren != null
+				);
+				if ( bootChildren != null ) {
+					bootChildren.add( prepared );
+				}
+				final var propertyGenerator = prepared.getGenerator();
 				if ( propertyGenerator instanceof BeforeExecutionGenerator beforeExecutionGenerator ) {
 					generationPlans.add( new Component.ValueGenerationPlan(
 							beforeExecutionGenerator,

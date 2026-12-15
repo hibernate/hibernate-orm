@@ -14,6 +14,8 @@ import org.hibernate.testing.util.uuid.IdGeneratorCreationContext;
 
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.DomainModelScope;
+import org.hibernate.testing.orm.junit.Jira;
+import org.hibernate.testing.orm.junit.RequiresDialect;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
@@ -28,6 +30,7 @@ import jakarta.persistence.Id;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+@RequiresDialect(H2Dialect.class)
 @SuppressWarnings("JUnitMalformedDeclaration")
 @ServiceRegistry(settings = @Setting(
 		name = AvailableSettings.DIALECT,
@@ -42,6 +45,7 @@ public class NativeGeneratorUuidDialectTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
 	void test(DomainModelScope domainModelScope, SessionFactoryScope scope) {
 		scope.inTransaction( session -> session.persist( new NativeEntity() ) );
 

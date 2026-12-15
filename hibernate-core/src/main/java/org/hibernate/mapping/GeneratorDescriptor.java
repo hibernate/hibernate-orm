@@ -22,13 +22,13 @@ import org.hibernate.generator.OnExecutionGenerator;
 ///    [#applyRelationalModel(GeneratorCreationContext)] applies any known
 ///    mapping semantics which do not require a live instance.
 /// 3. If [#requiresBootPreparation(GeneratorCreationContext)] is `true`,
-///    [#prepareGenerator(GeneratorCreationContext)] creates and prepares the
+///    [#prepareGeneratorForBoot(GeneratorCreationContext)] creates and prepares the
 ///    live generator. Exportable generators are therefore available while
 ///    schema objects are being collected.
 /// 4. The resulting [PreparedGenerator] is retained only in transient
 ///    construction state and consumed by SessionFactory construction. The
 ///    exact generator instance used during export is handed to the runtime
-///    model.
+///    model, completing pending SQL initialization with the factory context.
 /// 5. If boot preparation is unnecessary, preparation is deferred until
 ///    SessionFactory construction.
 ///
@@ -37,7 +37,7 @@ import org.hibernate.generator.OnExecutionGenerator;
 /// Descriptors which cannot expose it are treated conservatively as requiring
 /// boot preparation.
 ///
-/// Preparation is responsible for the complete one-time setup of the live
+/// Complete preparation is responsible for the one-time setup of the live
 /// generator. Where the corresponding contracts apply, the expected callback
 /// order is:
 ///
@@ -46,6 +46,9 @@ import org.hibernate.generator.OnExecutionGenerator;
 /// 3. call `Configurable.configure()`,
 /// 4. call `ExportableProducer.registerExportables()`, and
 /// 5. call `Configurable.initialize()`.
+///
+/// Framework boot preparation retains step 5 for the factory handoff. Direct
+/// complete-preparation entry points perform all applicable steps before returning.
 ///
 /// Implementations which obtain generators through the managed-bean registry
 /// must override [#prepareGenerator(GeneratorCreationContext)] so the
@@ -88,6 +91,14 @@ public interface GeneratorDescriptor extends Serializable {
 	/// @return the prepared generator and its construction-scoped reference
 	default PreparedGenerator<? extends Generator> prepareGenerator(GeneratorCreationContext context) {
 		return PreparedGenerator.fromGenerator( createGenerator( context ) );
+	}
+
+	/// Prepare a generator for relational finalization, optionally retaining its
+	/// final SQL initialization for factory handoff. Framework descriptors
+	/// override this entry point; opaque descriptors retain their existing
+	/// complete-preparation behavior unless they explicitly participate.
+	default PreparedGenerator<? extends Generator> prepareGeneratorForBoot(GeneratorCreationContext context) {
+		return prepareGenerator( context );
 	}
 
 	/// The effective runtime generator class, or `null` when a

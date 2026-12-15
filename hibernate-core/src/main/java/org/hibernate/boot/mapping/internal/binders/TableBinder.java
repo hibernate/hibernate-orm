@@ -207,12 +207,10 @@ public class TableBinder {
 		final Identifier logicalName = determineLogicalName( type, tableSource );
 		final Identifier logicalSchemaName = resolveDatabaseIdentifier(
 				tableSource == null ? null : tableSource.schema(),
-				bindingOptions.getDefaultSchemaName(),
 				QuotedIdentifierTarget.SCHEMA_NAME
 		);
 		final Identifier logicalCatalogName = resolveDatabaseIdentifier(
 				tableSource == null ? null : tableSource.catalog(),
-				bindingOptions.getDefaultCatalogName(),
 				QuotedIdentifierTarget.CATALOG_NAME
 		);
 		final boolean explicitTableName = tableSource != null && tableSource.nonEmptyName() != null;
@@ -266,12 +264,10 @@ public class TableBinder {
 		final Identifier logicalName = determineLogicalName( type, tableSource );
 		final Identifier logicalSchemaName = resolveDatabaseIdentifier(
 				tableSource == null ? null : tableSource.schema(),
-				bindingOptions.getDefaultSchemaName(),
 				QuotedIdentifierTarget.SCHEMA_NAME
 		);
 		final Identifier logicalCatalogName = resolveDatabaseIdentifier(
 				tableSource == null ? null : tableSource.catalog(),
-				bindingOptions.getDefaultCatalogName(),
 				QuotedIdentifierTarget.CATALOG_NAME
 		);
 
@@ -310,8 +306,8 @@ public class TableBinder {
 
 	private TableReference bindImplicitPhysicalTable(EntityTypeMetadataImpl type, boolean isPrimary, View viewAnn) {
 		final Identifier logicalName = determineLogicalName( type, null );
-		final Identifier logicalSchemaName = bindingOptions.getDefaultSchemaName();
-		final Identifier logicalCatalogName = bindingOptions.getDefaultCatalogName();
+		final Identifier logicalSchemaName = null;
+		final Identifier logicalCatalogName = null;
 
 		final Table binding = bindingState.getOrCreateTable(
 				renderNamespaceName( logicalSchemaName ),
@@ -355,12 +351,10 @@ public class TableBinder {
 		final Identifier logicalName = determineLogicalName( type, tableSource );
 		final Identifier logicalSchemaName = resolveDatabaseIdentifier(
 				tableSource.schema(),
-				bindingOptions.getDefaultSchemaName(),
 				QuotedIdentifierTarget.SCHEMA_NAME
 		);
 		final Identifier logicalCatalogName = resolveDatabaseIdentifier(
 				tableSource.catalog(),
-				bindingOptions.getDefaultCatalogName(),
 				QuotedIdentifierTarget.CATALOG_NAME
 		);
 
@@ -499,12 +493,10 @@ public class TableBinder {
 			boolean isAbstract) {
 		final Identifier logicalSchemaName = resolveDatabaseIdentifier(
 				tableSource == null ? null : tableSource.schema(),
-				bindingOptions.getDefaultSchemaName(),
 				QuotedIdentifierTarget.SCHEMA_NAME
 		);
 		final Identifier logicalCatalogName = resolveDatabaseIdentifier(
 				tableSource == null ? null : tableSource.catalog(),
-				bindingOptions.getDefaultCatalogName(),
 				QuotedIdentifierTarget.CATALOG_NAME
 		);
 
@@ -618,12 +610,10 @@ public class TableBinder {
 		final Identifier logicalName = determineLogicalName( entityBinder.getManagedType(), tableSource );
 		final Identifier schemaName = resolveDatabaseIdentifier(
 				tableSource.schema(),
-				bindingOptions.getDefaultSchemaName(),
 				QuotedIdentifierTarget.SCHEMA_NAME
 		);
 		final Identifier catalogName = resolveDatabaseIdentifier(
 				tableSource.catalog(),
-				bindingOptions.getDefaultCatalogName(),
 				QuotedIdentifierTarget.CATALOG_NAME
 		);
 
@@ -698,14 +688,9 @@ public class TableBinder {
 
 	private Identifier resolveDatabaseIdentifier(
 			String explicit,
-			Identifier fallback,
 			QuotedIdentifierTarget target) {
 		if ( StringHelper.isNotEmpty( explicit ) ) {
 			return BindingHelper.toIdentifier( explicit, target, bindingOptions, jdbcEnvironment, true );
-		}
-
-		if ( fallback != null ) {
-			return fallback;
 		}
 
 		return null;

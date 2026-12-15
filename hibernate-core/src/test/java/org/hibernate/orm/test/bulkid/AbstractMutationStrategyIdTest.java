@@ -11,6 +11,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Inheritance;
 import jakarta.persistence.InheritanceType;
 import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.PrimaryKeyJoinColumn;
 import jakarta.persistence.SecondaryTable;
 import jakarta.persistence.criteria.CriteriaBuilder;
@@ -18,8 +19,10 @@ import jakarta.persistence.criteria.CriteriaUpdate;
 import jakarta.persistence.criteria.Root;
 import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OnDeleteAction;
+import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.Jira;
+import org.hibernate.testing.orm.junit.RequiresDialectFeature;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.junit.jupiter.api.AfterEach;
@@ -42,6 +45,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 				AbstractMutationStrategyIdTest.Person.class,
 				AbstractMutationStrategyIdTest.Doctor.class,
 				AbstractMutationStrategyIdTest.Engineer.class,
+				AbstractMutationStrategyIdTest.Badge.class,
 				AbstractMutationStrategyIdTest.Clinic.class,
 				AbstractMutationStrategyIdTest.Shop.class,
 				AbstractMutationStrategyIdTest.Stall.class,
@@ -161,6 +165,33 @@ public abstract class AbstractMutationStrategyIdTest {
 					.setParameter( "employed", false )
 					.executeUpdate();
 			assertThat( updateCount ).isEqualTo( entityCount() );
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-17945")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsCascadeDeleteCheck.class)
+	public void testDeleteWithCascadingForeignKey(SessionFactoryScope scope) {
+		final int engineerId = entityCount() + 1;
+		scope.inTransaction( session -> {
+			final var badge = new Badge();
+			badge.id = 1;
+			badge.engineer = session.getReference( Engineer.class, engineerId );
+			session.persist( badge );
+		} );
+
+		// Deleting the Engineer row cascades to Badge before the Person row is deleted.
+		scope.inTransaction( session -> {
+			final int deleted = session.createMutationQuery(
+					"""
+					delete from Person p
+					where exists (select 1 from Badge b where b.engineer.id = p.id)
+					"""
+			).executeUpdate();
+			assertThat( deleted ).isEqualTo( 1 );
+			assertThat( session.createSelectionQuery( "select p.id from Person p", Integer.class )
+					.getResultList() ).hasSize( 2 * entityCount() - 1 ).doesNotContain( engineerId );
+			assertThat( session.createSelectionQuery( "from Badge", Badge.class ).getResultList() ).isEmpty();
 		} );
 	}
 
@@ -393,6 +424,16 @@ public abstract class AbstractMutationStrategyIdTest {
 		}
 	}
 	//end::batch-bulk-hql-temp-table-sub-classes-example[]
+
+	@Entity(name = "Badge")
+	public static class Badge {
+		@Id
+		private int id;
+
+		@ManyToOne
+		@OnDelete(action = OnDeleteAction.CASCADE)
+		private Engineer engineer;
+	}
 
 	@Entity(name = "Clinic")
 	@SecondaryTable(name = "ClinicAddress", pkJoinColumns = @PrimaryKeyJoinColumn(name = "clinic_id"))

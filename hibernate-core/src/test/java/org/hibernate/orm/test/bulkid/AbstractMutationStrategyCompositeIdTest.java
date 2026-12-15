@@ -245,6 +245,26 @@ public abstract class AbstractMutationStrategyCompositeIdTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-17945")
+	public void testDeleteFromPersonWithSubclassSubquery(SessionFactoryScope scope) {
+		final int deleted = scope.fromTransaction( session -> session.createMutationQuery(
+				"""
+				delete from Person p
+				where exists (
+					select 1 from Engineer e
+					where e.id = p.id and e.companyName = p.companyName
+				)
+				"""
+		).executeUpdate() );
+		assertThat( deleted ).isEqualTo( entityCount() );
+
+		scope.inTransaction( session -> {
+			final var survivors = session.createSelectionQuery( "from Person", Person.class ).getResultList();
+			assertThat( survivors ).hasSize( entityCount() ).hasOnlyElementsOfType( Doctor.class );
+		} );
+	}
+
+	@Test
 	public void testDeleteFromEngineer(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			int updateCount = session.createMutationQuery( "delete from Engineer where fellow = :fellow" )

@@ -22,15 +22,18 @@ import org.hibernate.orm.test.boot.MetadataBuildingTestHelper;
 import org.hibernate.relational.naming.spi.LogicalName;
 import org.hibernate.relational.naming.spi.PhysicalName;
 import org.hibernate.testing.orm.junit.BaseUnitTest;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.util.ServiceRegistryUtil;
 import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hibernate.orm.test.namingstrategy.ImplicitNamingStrategyMatrixTest.quoted;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /// Verifies typed FK dependencies, explicit bypass, and paired composite references.
 ///
 /// @author Steve Ebersole
 @BaseUnitTest
+@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
 class ImplicitForeignKeyNamingTest {
 	@Test
 	void exposesBothNamingStagesAndActualColumnPairs() {
@@ -75,7 +78,7 @@ class ImplicitForeignKeyNamingTest {
 					.satisfies( name -> assertThat( name.getText() ).isEqualTo( "declared" ) );
 			assertThat( metadata.getEntityBinding( Owner.class.getName() ).getTable().getForeignKeyCollection() )
 					.extracting( org.hibernate.mapping.ForeignKey::getName )
-					.containsExactlyInAnyOrder( "\"fk_pk_reference\"", "\"fk_alternate_reference\"", "fk_declared" );
+					.containsExactlyInAnyOrder( quoted( metadata, "fk_pk_reference" ), quoted( metadata, "fk_alternate_reference" ), "fk_declared" );
 			assertThatThrownBy( () -> pk.columns().clear() ).isInstanceOf( UnsupportedOperationException.class );
 		}
 	}

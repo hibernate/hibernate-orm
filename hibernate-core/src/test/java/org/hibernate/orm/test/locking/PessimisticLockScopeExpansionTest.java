@@ -23,6 +23,7 @@ import org.hibernate.Session;
 import org.hibernate.Timeouts;
 import org.hibernate.annotations.NaturalId;
 import org.hibernate.collection.spi.PersistentCollection;
+import org.hibernate.dialect.MySQLDialect;
 import org.hibernate.dialect.SQLServerDialect;
 import org.hibernate.dialect.lock.internal.LockingSqlRewriterSupport;
 import org.hibernate.dialect.lock.internal.PessimisticEntityLockException;
@@ -336,6 +337,7 @@ class PessimisticLockScopeExpansionTest {
 
 	@Test
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsWait.class)
+	@SkipForDialect(dialectClass = MySQLDialect.class, reason = "The blocker update re-checks the foreign key and waits for the root row lock held by the session")
 	void collectionAcquisitionTimeoutRetainsRootModeAndManagedState(SessionFactoryScope scope) {
 		try ( var session = scope.getSessionFactory().openSession(); var blocker = scope.getSessionFactory().openSession() ) {
 			final var transaction = session.beginTransaction();

@@ -23,6 +23,7 @@ import java.sql.Connection;
 import static org.hibernate.Timeouts.NO_WAIT_MILLI;
 import static org.hibernate.Timeouts.SKIP_LOCKED_MILLI;
 import static org.hibernate.Timeouts.WAIT_FOREVER_MILLI;
+import static org.hibernate.dialect.lock.spi.LockTimeoutType.CONNECTION;
 import static org.hibernate.dialect.lock.spi.LockTimeoutType.NONE;
 import static org.hibernate.dialect.lock.spi.LockTimeoutType.QUERY;
 
@@ -103,9 +104,7 @@ public class MySQLLockingSupport implements LockingSupport, LockingSupport.Metad
 			case SKIP_LOCKED_MILLI, NO_WAIT_MILLI -> laterThanVersion8 ? QUERY : NONE;
 			case WAIT_FOREVER_MILLI -> NONE;
 			// For MySQL real lock timeouts need to be applied on the Connection
-			//default -> CONNECTION;
-			// todo (db-locking) : however, I have not yet integrated that stuff - so report NONE
-			default -> NONE;
+			default -> CONNECTION;
 		};
 	}
 

@@ -71,6 +71,11 @@ class InversePluralAssociationBinder {
 		}
 
 		final Property owningProperty = resolveMappedByProperty( inverseBinding, targetTypeBinder );
+		if ( owningProperty.getValue() instanceof ManyToOne
+				&& findAssociationJoinContainingProperty( targetTypeBinder, owningProperty ) != null ) {
+			bindInverseOneToMany( inverseBinding );
+			return;
+		}
 		if ( !( owningProperty.getValue() instanceof Collection owningCollection ) ) {
 			throw new MappingException(
 					"Inverse plural association mappedBy did not name a collection-valued owning attribute - "

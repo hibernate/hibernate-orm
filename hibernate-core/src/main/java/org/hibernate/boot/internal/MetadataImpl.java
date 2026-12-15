@@ -511,12 +511,19 @@ public class MetadataImpl implements MetadataImplementor, Serializable {
 	}
 
 	/**
-	 * The Java classes of the entities, mapped superclasses, and embeddables of this model.
+	 * The Java classes of the entities, mapped superclasses, and embeddables of this model,
+	 * leaving out any which cannot be loaded.
 	 */
 	private Set<Class<?>> collectJavaClasses() {
 		final var classes = new HashSet<Class<?>>();
 		for ( var entityBinding : getEntityBindings() ) {
-			addIfNotNull( classes, entityBinding.getMappedClass() );
+			try {
+				addIfNotNull( classes, entityBinding.getMappedClass() );
+			}
+			catch (MappingException e) {
+				// A class which cannot be loaded is not in use, enhanced or not.
+				// Tooling builds a model from mappings alone, without the classes.
+			}
 		}
 		if ( mappedSuperclassMap != null ) {
 			for ( var mappedSuperclass : mappedSuperclassMap.values() ) {
@@ -524,7 +531,13 @@ public class MetadataImpl implements MetadataImplementor, Serializable {
 			}
 		}
 		for ( var composite : composites ) {
-			addIfNotNull( classes, composite.getComponentClass() );
+			try {
+				addIfNotNull( classes, composite.getComponentClass() );
+			}
+			catch (MappingException e) {
+				// as for an entity class which cannot be loaded, though validation
+				// of the attributes normally refuses such an embeddable before this
+			}
 		}
 		return classes;
 	}

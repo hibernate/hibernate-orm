@@ -175,7 +175,7 @@ public class IdentifierBinder {
 			EntityTypeMetadataImpl type) {
 		final var attribute = aggregatedKeyMapping.getAttribute();
 		return attribute.getMember().hasDirectAnnotationUsage( Target.class )
-				? attribute.getValue().getType()
+				? attribute.getAttributeType()
 				: attribute.resolveAttributeType( type.getClassDetails() );
 	}
 

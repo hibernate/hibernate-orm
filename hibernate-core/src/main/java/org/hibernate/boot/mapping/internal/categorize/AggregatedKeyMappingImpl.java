@@ -10,7 +10,7 @@ import org.hibernate.models.spi.ClassDetails;
 public record AggregatedKeyMappingImpl(AttributeMetadataImplementor attribute) implements AggregatedKeyMapping {
 	@Override
 	public ClassDetails getKeyType() {
-		return attribute.getValue().getType().determineRawClass();
+		return attribute.getAttributeType().determineRawClass();
 	}
 
 	@Override

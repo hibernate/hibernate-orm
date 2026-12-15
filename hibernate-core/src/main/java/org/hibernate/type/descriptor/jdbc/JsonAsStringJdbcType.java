@@ -1,5 +1,7 @@
 package org.hibernate.type.descriptor.jdbc;
 
+import org.hibernate.metamodel.mapping.JdbcMapping;
+
 import java.sql.CallableStatement;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -21,6 +23,13 @@ import org.hibernate.type.descriptor.sql.spi.DdlTypeRegistry;
  * @author Christian Beikov
  */
 public class JsonAsStringJdbcType extends JsonJdbcType implements AdjustableJdbcType {
+
+	@Override
+	public JdbcMapping getRawJsonStringMapping() {
+		return getClass() == JsonAsStringJdbcType.class && getEmbeddableMappingType() == null
+				? createRawJsonStringMapping() : null;
+	}
+
 	/**
 	 * Singleton access
 	 */

@@ -70,6 +70,11 @@ public class BasicValue extends SimpleValue {
 	private String explicitCustomTypeName;
 
 	private SourceJavaType implicitSourceJavaType;
+	private BasicValue relationalDeclaration;
+	private String genericStorageHierarchyName;
+	private String registeredCustomTypeDomainName;
+	private boolean sharedRelationalDeclaration;
+	private boolean abstractGenericApplication;
 
 	private EnumType enumerationStyle;
 	@SuppressWarnings("deprecation")
@@ -152,6 +157,11 @@ public class BasicValue extends SimpleValue {
 		this.explicitCustomType = original.explicitCustomType;
 		this.explicitCustomTypeName = original.explicitCustomTypeName;
 		this.implicitSourceJavaType = original.implicitSourceJavaType;
+		this.relationalDeclaration = original.relationalDeclaration;
+		this.genericStorageHierarchyName = original.genericStorageHierarchyName;
+		this.registeredCustomTypeDomainName = original.registeredCustomTypeDomainName;
+		this.sharedRelationalDeclaration = original.sharedRelationalDeclaration;
+		this.abstractGenericApplication = original.abstractGenericApplication;
 		this.enumerationStyle = original.enumerationStyle;
 		this.temporalPrecision = original.temporalPrecision;
 		this.timeZoneStorageType = original.timeZoneStorageType;
@@ -333,6 +343,49 @@ public class BasicValue extends SimpleValue {
 		return requireResolution().getLegacyResolvedBasicType();
 	}
 
+	@Internal
+	public BasicValue getRelationalDeclaration() {
+		return relationalDeclaration;
+	}
+
+	@Internal
+	public void setRelationalDeclaration(BasicValue declaration, String hierarchyName) {
+		if ( declaration == this ) {
+			throw new MappingException( "A basic value cannot use itself as its relational declaration" );
+		}
+		relationalDeclaration = declaration;
+		if ( declaration != null ) {
+			sharedRelationalDeclaration = false;
+			if ( declaration.genericStorageHierarchyName != null
+					&& !declaration.genericStorageHierarchyName.equals( hierarchyName ) ) {
+				throw new MappingException( "Generic relational declaration is shared across entity hierarchies '"
+						+ declaration.genericStorageHierarchyName + "' and '" + hierarchyName + "'" );
+			}
+			declaration.genericStorageHierarchyName = hierarchyName;
+			declaration.sharedRelationalDeclaration = true;
+		}
+	}
+
+	@Internal
+	public String getGenericStorageHierarchyName() {
+		return genericStorageHierarchyName;
+	}
+
+	@Internal
+	public boolean isSharedRelationalDeclaration() {
+		return sharedRelationalDeclaration;
+	}
+
+	@Internal
+	public boolean isAbstractGenericApplication() {
+		return abstractGenericApplication;
+	}
+
+	@Internal
+	public void setAbstractGenericApplication(boolean abstractGenericApplication) {
+		this.abstractGenericApplication = abstractGenericApplication;
+	}
+
 	public Resolution<?> getResolution() {
 		return resolution;
 	}
@@ -512,7 +565,8 @@ public class BasicValue extends SimpleValue {
 		this.explicitTypeName = typeName;
 	}
 
-	String getExplicitTypeName() {
+	@Internal
+	public String getExplicitTypeName() {
 		return explicitTypeName;
 	}
 
@@ -532,9 +586,32 @@ public class BasicValue extends SimpleValue {
 				throw new UnsupportedOperationException( "Unsupported attempt to set an explicit-custom-type when value is already resolved" );
 			}
 			else {
+				this.registeredCustomTypeDomainName = null;
 				this.explicitCustomType = explicitCustomType;
 				this.explicitCustomTypeName = explicitCustomType.getName();
 			}
+		}
+	}
+
+	@Internal
+	public void setRegisteredCustomType(Class<?> domainClass, Class<? extends UserType<?>> userTypeClass) {
+		setExplicitCustomType( userTypeClass );
+		registeredCustomTypeDomainName = domainClass.getName();
+	}
+
+	@Internal
+	public String getRegisteredCustomTypeDomainName() {
+		return registeredCustomTypeDomainName;
+	}
+
+	@Internal
+	public void clearRegisteredCustomType() {
+		if ( registeredCustomTypeDomainName != null ) {
+			explicitCustomType = null;
+			explicitCustomTypeName = null;
+			explicitLocalTypeParams = null;
+			setTypeParameters( Map.of() );
+			registeredCustomTypeDomainName = null;
 		}
 	}
 

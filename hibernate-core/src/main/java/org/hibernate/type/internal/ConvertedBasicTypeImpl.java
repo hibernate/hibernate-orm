@@ -34,6 +34,7 @@ import org.hibernate.type.descriptor.java.JavaType;
 import org.hibernate.type.descriptor.java.MutabilityPlan;
 import org.hibernate.type.descriptor.jdbc.JdbcLiteralFormatter;
 import org.hibernate.type.descriptor.jdbc.JdbcType;
+import org.hibernate.metamodel.mapping.JdbcMapping;
 import org.hibernate.type.MappingContext;
 
 /**
@@ -54,6 +55,22 @@ public class ConvertedBasicTypeImpl<J> implements ConvertedBasicType<J>,
 	private final ValueBinder<J> jdbcValueBinder;
 	private final ValueExtractor<J> jdbcValueExtractor;
 	private final JdbcLiteralFormatter<J> jdbcLiteralFormatter;
+
+	@SuppressWarnings("unchecked")
+	protected ConvertedBasicTypeImpl(
+			String name,
+			JdbcMapping storage,
+			BasicValueConverter<J, ?> converter
+	) {
+		this.name = name;
+		this.description = name;
+		this.converter = converter;
+		this.jdbcType = storage.getJdbcType();
+		this.sqlTypes = new int[] { jdbcType.getDdlTypeCode() };
+		this.jdbcValueBinder = storage.getJdbcValueBinder();
+		this.jdbcValueExtractor = (ValueExtractor<J>) storage.getJdbcValueExtractor();
+		this.jdbcLiteralFormatter = storage.getJdbcLiteralFormatter();
+	}
 
 	public ConvertedBasicTypeImpl(
 			String name,

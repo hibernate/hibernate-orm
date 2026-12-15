@@ -1,8 +1,11 @@
 package org.hibernate.boot.mapping.internal.materialize;
 
 import java.util.Map;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Properties;
 
+import org.hibernate.MappingException;
 import org.hibernate.annotations.SoftDeleteType;
 import org.hibernate.boot.mapping.internal.materialize.BasicValueResolutionBuilder.BasicValueRole;
 import org.hibernate.boot.mapping.internal.context.MappingResolutionServices;
@@ -34,6 +37,10 @@ import org.hibernate.usertype.UserType;
 /// @author Steve Ebersole
 public class BasicValueResolutionDetails {
 	private final BasicValue value;
+	private BasicValueResolutionDetails relationalDetails;
+	private BasicValueResolutionDetails inferredStorageDetails;
+	private final List<BasicValueResolutionDetails> genericApplications = new ArrayList<>();
+	private boolean resolving;
 	private final BasicValueSource source;
 	private final BasicValueRole role;
 	private final String ownerName;
@@ -68,6 +75,29 @@ public class BasicValueResolutionDetails {
 
 	public static BasicValueResolutionDetails create(BasicValue value, BasicValueSource source) {
 		return new BasicValueResolutionDetails( value, source );
+	}
+
+	public BasicValueResolutionDetails copyForDeclaration(
+			BasicValue declaration,
+			BasicValueSource declarationSource
+	) {
+		final var copy = new BasicValueResolutionDetails( declaration, declarationSource );
+		if ( typeParameters != null ) {
+			copy.typeParameters = new Properties();
+			copy.typeParameters.putAll( typeParameters );
+		}
+		copy.explicitTypeName = explicitTypeName;
+		copy.attributeConverterDescriptor = attributeConverterDescriptor;
+		copy.timeZoneStorageType = timeZoneStorageType;
+		copy.enumerationStyle = enumerationStyle;
+		copy.temporalPrecision = temporalPrecision;
+		copy.explicitJavaType = explicitJavaType;
+		copy.explicitJdbcType = explicitJdbcType;
+		copy.explicitMutabilityPlan = explicitMutabilityPlan;
+		copy.jdbcTypeCode = jdbcTypeCode;
+		copy.attributeImmutable = attributeImmutable;
+		copy.attributeMutabilityPlanClass = attributeMutabilityPlanClass;
+		return copy;
 	}
 
 	@SuppressWarnings("unchecked")
@@ -173,6 +203,41 @@ public class BasicValueResolutionDetails {
 					e
 			);
 		}
+	}
+
+	public BasicValueResolutionDetails relationalDetails() {
+		return relationalDetails;
+	}
+
+	public void setRelationalDetails(BasicValueResolutionDetails details) {
+		relationalDetails = details;
+		if ( details != null ) {
+			details.genericApplications.add( this );
+		}
+	}
+
+	public List<BasicValueResolutionDetails> genericApplications() {
+		return genericApplications;
+	}
+
+	public BasicValueResolutionDetails inferredStorageDetails() {
+		return inferredStorageDetails;
+	}
+
+	public void setInferredStorageDetails(BasicValueResolutionDetails details) {
+		inferredStorageDetails = details;
+	}
+
+	public void beginResolution() {
+		if ( resolving ) {
+			throw new MappingException( "Cyclic generic relational mapping for '"
+					+ ownerName + "." + propertyName + "'" );
+		}
+		resolving = true;
+	}
+
+	public void endResolution() {
+		resolving = false;
 	}
 
 	public BasicValue value() {
@@ -312,7 +377,7 @@ public class BasicValueResolutionDetails {
 	}
 
 	public String getOwnerName() {
-		return ownerName;
+		return value.getOwnerName() == null ? ownerName : value.getOwnerName();
 	}
 
 	public String getPropertyName() {

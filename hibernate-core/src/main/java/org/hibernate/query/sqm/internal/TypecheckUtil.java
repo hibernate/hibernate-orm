@@ -27,6 +27,7 @@ import org.hibernate.query.sqm.tree.spi.expression.SqmExpressionHelper;
 import org.hibernate.query.sqm.tree.spi.expression.SqmLiteralNull;
 import org.hibernate.type.BasicPluralType;
 import org.hibernate.type.ConvertedBasicType;
+import org.hibernate.type.internal.SharedGenericBasicType;
 import org.hibernate.type.QueryParameterJavaObjectType;
 import org.hibernate.type.descriptor.jdbc.JdbcType;
 
@@ -180,6 +181,13 @@ public class TypecheckUtil {
 		// JDBC types can vary between databases, however it's the only
 		// decent approach which allows comparison between literals and
 		// enums, user-defined types, etc.
+
+		if ( lhsDomainType instanceof SharedGenericBasicType<?> leftGeneric
+				&& leftGeneric.acceptsDomainJavaType( rhsType.getExpressibleJavaType().getJavaTypeClass() )
+				|| rhsDomainType instanceof SharedGenericBasicType<?> rightGeneric
+						&& rightGeneric.acceptsDomainJavaType( lhsType.getExpressibleJavaType().getJavaTypeClass() ) ) {
+			return true;
+		}
 
 		if ( lhsDomainType instanceof JdbcMapping lhsMapping && rhsDomainType instanceof JdbcMapping rhsMapping
 				&& areJdbcMappingsComparable( lhsMapping, rhsMapping, bindingContext ) ) {
@@ -347,6 +355,10 @@ public class TypecheckUtil {
 
 		final var lhsDomainType = targetType.getSqmType();
 		final var rhsDomainType = expressionType.getSqmType();
+		if ( lhsDomainType instanceof SharedGenericBasicType<?> generic
+				&& generic.acceptsDomainJavaType( expressionType.getExpressibleJavaType().getJavaTypeClass() ) ) {
+			return true;
+		}
 		if ( lhsDomainType instanceof JdbcMapping lhsMapping && rhsDomainType instanceof JdbcMapping rhsMapping ) {
 			final var lhsJdbcType = lhsMapping.getJdbcType();
 			final var rhsJdbcType = rhsMapping.getJdbcType();

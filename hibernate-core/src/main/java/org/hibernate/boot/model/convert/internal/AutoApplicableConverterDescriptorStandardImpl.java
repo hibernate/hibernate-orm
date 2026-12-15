@@ -5,6 +5,7 @@ import java.util.Collection;
 import java.util.Map;
 
 import org.hibernate.HibernateException;
+import org.hibernate.Internal;
 import org.hibernate.boot.model.convert.spi.AutoApplicableConverterDescriptor;
 import org.hibernate.boot.model.convert.spi.ConverterDescriptor;
 import org.hibernate.boot.spi.MetadataBuildingContext;
@@ -38,7 +39,11 @@ public class AutoApplicableConverterDescriptorStandardImpl implements AutoApplic
 			MemberDetails memberDetails,
 			MetadataBuildingContext context) {
 		// TODO: arrays, etc
-		final var attributeType = actualMemberType( memberDetails );
+		return getAutoAppliedConverterDescriptorForType( actualMemberType( memberDetails ) );
+	}
+
+	@Internal
+	public ConverterDescriptor<?, ?> getAutoAppliedConverterDescriptorForType(Type attributeType) {
 		return isAssignableFrom( linkedConverterDescriptor.getDomainValueResolvedType(),
 						canonicalizePrimitive( attributeType ) )
 				? linkedConverterDescriptor

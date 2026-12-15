@@ -65,6 +65,9 @@ import org.hibernate.jpa.boot.spi.ListenerCallbackDefinition;
 import org.hibernate.jpa.event.spi.CallbackType;
 import org.hibernate.metamodel.UnsupportedMappingException;
 import org.hibernate.mapping.BasicValue;
+import org.hibernate.boot.mapping.internal.materialize.BasicValueResolutionDetails;
+import org.hibernate.boot.model.convert.internal.AttributeConverterManager;
+import org.hibernate.internal.util.GenericsHelper;
 import org.hibernate.mapping.CheckConstraint;
 import org.hibernate.mapping.Column;
 import org.hibernate.mapping.Component;
@@ -475,19 +478,31 @@ public class EntityTypeBinder extends IdentifiableTypeBinder
 	}
 
 	private void addGenericProperties() {
-		if ( !isConcreteEntity() ) {
-			return;
-		}
-
 		var superEntity = binding.getSuperPersistentClass();
 		while ( superEntity != null ) {
-			for ( Property declaredProperty : superEntity.getDeclaredProperties() ) {
-				if ( declaredProperty.isGeneric() ) {
+			for ( Property declaredProperty : superEntity.getAllProperties() ) {
+				final boolean genericBasic = isSharedGenericBasic( declaredProperty );
+				if ( ( declaredProperty.isGeneric() && isConcreteEntity() ) || genericBasic ) {
 					addGenericPropertySpecialization( declaredProperty );
 				}
 			}
 			superEntity = superEntity.getSuperPersistentClass();
 		}
+	}
+
+	private boolean isSharedGenericBasic(Property property) {
+		final var member = property.getMemberDetails();
+		if ( !( property.getValue() instanceof BasicValue basic )
+				|| basic.getColumnSpan() != 1 || basic.isVersion() || basic.hasFormula()
+				|| member == null || !typeUsesTypeVariable( member.getType() ) ) {
+			return false;
+		}
+		for ( var entity = binding; entity != null; entity = entity.getSuperPersistentClass() ) {
+			if ( basic.getColumnContainer() == entity.getTable() ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	private boolean isConcreteEntity() {
@@ -499,7 +514,11 @@ public class EntityTypeBinder extends IdentifiableTypeBinder
 			return;
 		}
 
-		final AttributeMetadataImplementor attribute = findDeclaringSuperEntityAttribute( declaredProperty.getName() );
+		final boolean sharedGeneric = isSharedGenericBasic( declaredProperty );
+		final AttributeMetadataImplementor attribute = findDeclaringSuperEntityAttribute(
+				declaredProperty.getName(),
+				sharedGeneric
+		);
 		if ( attribute == null ) {
 			return;
 		}
@@ -509,25 +528,75 @@ public class EntityTypeBinder extends IdentifiableTypeBinder
 				MappingRole.entity( binding.getEntityName() ).appendAttribute( declaredProperty.getName() );
 		final var value = copyValueForApplication( declaredProperty.getValue(), mappingRole );
 		applyResolvedGenericType( value, resolvedType );
-		if ( value instanceof BasicValue basicValue && declaredProperty.getValue() instanceof BasicValue originalBasicValue ) {
-			copyBasicValueDetails( basicValue, originalBasicValue );
-			getBindingState().addAttributeValueResolution(
-					AttributeBindingPhase.valueResolution(
-								basicValue,
-								BasicValueSource.attribute( attribute.getMember(), resolvedType, getBindingContext() ),
-								getBindingState().getMetadataBuildingContext(),
-								getBindingState().getMetadataBuildingContext().getServiceComponents(),
-								getBindingState().getMappingResolutionState()
-						)
-			);
-		}
-		final Property actualProperty = declaredProperty.copyForApplication(
-				mappingRole,
-				value
-		);
+		final Property actualProperty = declaredProperty.copyForApplication( mappingRole, value );
 		actualProperty.setGeneric( false );
 		actualProperty.setGenericSpecialization( true );
 		actualProperty.setReturnedClassName( resolvedType.getName() );
+		if ( value instanceof BasicValue basicValue && declaredProperty.getValue() instanceof BasicValue originalBasicValue ) {
+			copyBasicValueDetails( basicValue, originalBasicValue );
+			if ( sharedGeneric ) {
+				final var declaration = originalBasicValue.getRelationalDeclaration() == null
+						? originalBasicValue : originalBasicValue.getRelationalDeclaration();
+				if ( originalBasicValue.getRelationalDeclaration() == null ) {
+					declaration.setAbstractGenericApplication(
+							Boolean.TRUE.equals( declaredProperty.getPersistentClass().isAbstract() )
+					);
+				}
+				basicValue.setRelationalDeclaration( declaration, binding.getRootClass().getEntityName() );
+				basicValue.setAbstractGenericApplication( !isConcreteEntity() );
+			}
+			basicValue.setTypeUsingReflection(
+					binding.getClassName(),
+					declaredProperty.getName(),
+					getBindingState().getMetadataBuildingContext().getServiceComponents().getClassLoaderService()
+			);
+			final var source = BasicValueSource.attribute( attribute.getMember(), resolvedType, getBindingContext() );
+			basicValue.setImplicitSourceJavaType( source.sourceJavaType() );
+			final var details = BasicValueResolutionDetails.create( basicValue, source );
+			if ( sharedGeneric && source.conversion() == null
+					&& ( details.getExplicitCustomType() == null || basicValue.getRegisteredCustomTypeDomainName() != null )
+					&& details.getExplicitTypeName() == null
+					&& getBindingState().getMetadataBuildingContext().getMetadataCollector().getConverterRegistry()
+							.getAttributeConverterAutoApplyHandler() instanceof AttributeConverterManager converters ) {
+				final var converter = converters.findAutoApplyConverterForAttribute(
+						attribute.getMember(),
+						GenericsHelper.actualInheritedMemberType(
+								getManagedType().getClassDetails().toJavaClass(),
+								attribute.getMember().toJavaMember()
+						),
+						getBindingState().getMetadataBuildingContext()
+				);
+				if ( converter != null ) {
+					basicValue.clearRegisteredCustomType();
+					details.setAttributeConverterDescriptor( converter );
+				}
+			}
+			if ( basicValue.getRelationalDeclaration() != null ) {
+				details.setRelationalDetails(
+						getBindingState().getBasicValueResolutionDetails( basicValue.getRelationalDeclaration() )
+				);
+			}
+			if ( sharedGeneric && details.getAttributeConverterDescriptor() == null && details.getExplicitTypeName() == null
+					&& ( basicValue.getExplicitCustomType() == null || basicValue.getRegisteredCustomTypeDomainName() != null ) ) {
+				BasicValueSourceBinder.bindCustomType(
+						source,
+						actualProperty,
+						basicValue,
+						getOptions(),
+						getBindingState(),
+						getBindingContext()
+				);
+			}
+			getBindingState().addBasicValueResolutionDetails( details );
+			getBindingState().addAttributeValueResolution(
+					AttributeBindingPhase.valueResolution(
+							details,
+							getBindingState().getMetadataBuildingContext().getServiceComponents(),
+							getBindingState().getMappingResolutionState(),
+							getBindingState().getMetadataBuildingContext()
+					)
+			);
+		}
 		binding.addProperty( actualProperty );
 	}
 
@@ -563,11 +632,14 @@ public class EntityTypeBinder extends IdentifiableTypeBinder
 		return false;
 	}
 
-	private AttributeMetadataImplementor findDeclaringSuperEntityAttribute(String propertyName) {
+	private AttributeMetadataImplementor findDeclaringSuperEntityAttribute(
+			String propertyName,
+			boolean includeMappedSuperclasses
+	) {
 		AbstractIdentifiableTypeMetadata superType = getManagedType().getSuperType();
 		while ( superType != null ) {
 			final AttributeMetadataImplementor attribute = superType.findAttribute( propertyName );
-			if ( attribute != null && superType.getManagedTypeKind() == AbstractManagedTypeMetadata.Kind.ENTITY ) {
+			if ( attribute != null && ( includeMappedSuperclasses || superType instanceof EntityTypeMetadataImpl ) ) {
 				return attribute;
 			}
 			superType = superType.getSuperType();

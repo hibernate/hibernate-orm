@@ -136,6 +136,11 @@ public final class CollectionEntry implements Serializable {
 		}
 	}
 
+	/// Would the given collection be considered dirty if the session were flushed?
+	public boolean isDirty(PersistentCollection<?> collection) {
+		return collection.isDirty() || forceDirty( collection );
+	}
+
 	/**
 	 * Determine if the collection is "really" dirty, by checking dirtiness
 	 * of the collection elements, if necessary

@@ -1,15 +1,12 @@
 package org.hibernate.event.internal;
 
-import jakarta.annotation.Nullable;
 import org.hibernate.AssertionFailure;
-import org.hibernate.collection.spi.PersistentCollection;
 import org.hibernate.engine.spi.EntityEntry;
 import org.hibernate.engine.spi.EntityHolder;
 import org.hibernate.engine.spi.Status;
 import org.hibernate.event.spi.DirtyCheckEvent;
 import org.hibernate.event.spi.DirtyCheckEventListener;
 import org.hibernate.event.spi.EventSource;
-import org.hibernate.persister.collection.CollectionPersister;
 import jakarta.annotation.Nonnull;
 
 /**
@@ -50,7 +47,7 @@ public class DefaultDirtyCheckEventListener implements DirtyCheckEventListener {
 		if ( entriesByCollection != null ) {
 			// Collections loaded by element getters must also be checked.
 			for ( var entry : entriesByCollection.entrySet() ) {
-				if ( isCollectionDirty( entry.getKey(), entry.getValue().getLoadedPersister() ) ) {
+				if ( entry.getValue().isDirty( entry.getKey() ) ) {
 					event.setDirty( true );
 					return;
 				}
@@ -94,17 +91,5 @@ public class DefaultDirtyCheckEventListener implements DirtyCheckEventListener {
 		else {
 			return false;
 		}
-	}
-
-	private static boolean isCollectionDirty(
-			@Nonnull PersistentCollection<?> collection,
-			@Nullable CollectionPersister loadedPersister) {
-		return collection.isDirty()
-			|| collection.wasInitialized()
-				&& loadedPersister != null
-				&& loadedPersister.isMutable() //optimization
-//				&& !loadedPersister.isInverse() // even if it's inverse, could still result in a cache update
-				&& ( collection.isDirectlyAccessible() || loadedPersister.getElementType().isMutable() ) //optimization
-				&& !collection.equalsSnapshot( loadedPersister );
 	}
 }

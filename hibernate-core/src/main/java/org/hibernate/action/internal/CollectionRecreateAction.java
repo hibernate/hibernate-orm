@@ -79,13 +79,16 @@ public final class CollectionRecreateAction extends CollectionAction {
 		final var session = getSession();
 		final var persister = getPersister();
 		final Object key = getKey();
-		assert key != null;
+		final boolean skipRecreation = key == null && collection.wasInitialized() && collection.empty();
+		assert key != null || skipRecreation;
 		final var eventMonitor = session.getEventMonitor();
 		final var event = eventMonitor.beginCollectionRecreateEvent();
 		boolean success = false;
 		try {
 			getValidCollectionMutationInterpretation();
-			persister.recreate( collection, key, session );
+			if ( !skipRecreation ) {
+				persister.recreate( collection, key, session );
+			}
 			success = true;
 		}
 		finally {
@@ -93,7 +96,9 @@ public final class CollectionRecreateAction extends CollectionAction {
 		}
 
 		session.getPersistenceContextInternal().getCollectionEntry( collection ).afterAction( collection );
-		evict();
+		if ( !skipRecreation ) {
+			evict();
+		}
 		postRecreate();
 		final Runnable recordStatistics = () -> {
 			final var statistics = session.getFactory().getStatistics();

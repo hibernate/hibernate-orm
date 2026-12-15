@@ -79,8 +79,11 @@ import static org.mockito.Mockito.verify;
  *
  * @author Steve Ebersole
  */
+@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
 @ServiceRegistry(settings = {
 		@Setting(name = JdbcSettings.URL, value = "jdbc:h2:mem:session-factory-producer;DB_CLOSE_DELAY=-1"),
+		@Setting(name = JdbcSettings.DRIVER, value = "org.h2.Driver"),
+		@Setting(name = JdbcSettings.DIALECT, value = "org.hibernate.dialect.H2Dialect"),
 		@Setting(name = JdbcSettings.USER, value = "sa"),
 		@Setting(name = JdbcSettings.PASS, value = ""),
 		@Setting(name = DriverManagerConnectionProvider.INIT_SQL, value = "")
@@ -203,6 +206,8 @@ class SessionFactoryProducerTests {
 	@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
 	@ServiceRegistry(settings = {
 			@Setting(name = JdbcSettings.URL, value = "jdbc:h2:mem:session-factory-producer;DB_CLOSE_DELAY=-1"),
+			@Setting(name = JdbcSettings.DRIVER, value = "org.h2.Driver"),
+			@Setting(name = JdbcSettings.DIALECT, value = "org.hibernate.dialect.H2Dialect"),
 			@Setting(name = JdbcSettings.USER, value = "sa"),
 			@Setting(name = JdbcSettings.PASS, value = ""),
 			@Setting(name = DriverManagerConnectionProvider.INIT_SQL, value = ""),
@@ -230,6 +235,8 @@ class SessionFactoryProducerTests {
 	@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
 	@ServiceRegistry(settings = {
 			@Setting(name = JdbcSettings.URL, value = "jdbc:h2:mem:session-factory-producer;DB_CLOSE_DELAY=-1"),
+			@Setting(name = JdbcSettings.DRIVER, value = "org.h2.Driver"),
+			@Setting(name = JdbcSettings.DIALECT, value = "org.hibernate.dialect.H2Dialect"),
 			@Setting(name = JdbcSettings.USER, value = "sa"),
 			@Setting(name = JdbcSettings.PASS, value = ""),
 			@Setting(name = DriverManagerConnectionProvider.INIT_SQL, value = ""),
@@ -350,6 +357,8 @@ class SessionFactoryProducerTests {
 	@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
 	@ServiceRegistry(settings = {
 			@Setting(name = JdbcSettings.URL, value = "jdbc:h2:mem:prepared-sql-context;DB_CLOSE_DELAY=-1"),
+			@Setting(name = JdbcSettings.DRIVER, value = "org.h2.Driver"),
+			@Setting(name = JdbcSettings.DIALECT, value = "org.hibernate.dialect.H2Dialect"),
 			@Setting(name = JdbcSettings.USER, value = "sa"),
 			@Setting(name = JdbcSettings.PASS, value = ""),
 			@Setting(name = DriverManagerConnectionProvider.INIT_SQL, value = ""),

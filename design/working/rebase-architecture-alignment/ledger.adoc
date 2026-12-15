@@ -920,3 +920,32 @@ Legacy tasks preserve historical correspondence scope and add relevant runtime g
 * This completes the existing F1 projection/canonical-alias contract. It adds no
   new test invocation or compatibility policy. Required integrated gates include
   the strengthened existing methods; no passing full gate is claimed yet.
+
+== Cross-profile producer fixture and final execution manifests
+
+* PostgreSQL attempt 3 completed 3,194 XML cases with 12 failures, all in the
+  embedded-H2 SessionFactoryProducerTests. It inherited PostgreSQL's driver and
+  dialect despite overriding its URL. INIT_SQL was already isolated.
+* Explicitly isolate H2 driver and dialect in all four fixture registry scopes,
+  preserving the assertions and test discovery. This is fixture isolation; it
+  does not convert the actual PostgreSQL regressions into H2 claims.
+* The actual PostgreSQL array gates passed on attempt 3: IntegerArrayTest (6),
+  StringArrayTest (6), BasicArrayMappingTests (1), zero failures/skips. They rerun
+  in the complete corrected PostgreSQL selection. No final gate is yet claimed.
+* Final frozen attempts use exact argv manifests
+  `/tmp/rebase90-align-full-h2-4-command.json` and
+  `/tmp/rebase90-align-postgresql-4-command.json`. The former uses its suffix-4
+  event script; the latter expands its suffix-3 selection with foreignkeys.*
+  and ondelete.* under org.hibernate.orm.test. All previously retained selectors
+  and normal compilation/formatting remain. Expected new H2 invocations remain 31.
+* Before first execution, both legacy and all four remaining database manifests
+  add the exact regression selector
+  org.hibernate.orm.test.foreignkeys.disabled.OneToManyBidirectionalForeignKeyTest.
+  Their other selectors and profile/thread/port/init-script flags are unchanged.
+* Deduplicate Ant execution: the all-module H2 manifest retains normal all-module
+  compilation, processor's four test tasks and Maven tests. Normal Ant test (which
+  depends on its legacyTest) runs once in the unchanged approved reverse-engineering
+  and Ant command, alongside the MySQL pipeline fixture follow-up. Ant explicitly
+  uses embedded H2 and ignores the selected database. No behavioral gate is removed.
+* These exact /tmp manifests supersede older command examples where stated.
+  All attempts preserve separate logs, frozen source manifests and XML copies.

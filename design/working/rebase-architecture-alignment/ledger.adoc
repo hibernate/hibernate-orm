@@ -5,9 +5,9 @@
 
 Date:: 2026-12-15
 Issue:: HHH-20497
-Status:: Proposal prepared; awaiting direction acceptance
-Direction acceptance:: Not yet granted
-Specification approval:: Not requested
+Status:: Working specification prepared; awaiting implementation approval
+Direction acceptance:: Steve explicitly accepted the direction and requested the working specification on 2026-12-15
+Specification approval:: Not yet granted
 Implementation approval:: Not granted for this work
 Branch:: codex/rebase-90-independent
 Baseline:: e2cd96f1b88
@@ -19,11 +19,11 @@ with a design proposal aligned with the original 9.0 direction. All four are now
 required scope, including F4, which the review initially classified as optional
 lower-priority lifecycle debt.
 
-The authorized current stage is proposal development. No working specification,
+The authorized current stage is working-specification development. No
 implementation, build or test run has been performed for this stage. Prior
 functional reports and the review's bounded diagnostics remain historical
-evidence with their recorded limits. Direction acceptance and specification
-approval have not been inferred from the request to address the findings.
+evidence with their recorded limits. Specification approval has not been inferred
+from direction acceptance.
 
 == Sources inspected and reused
 
@@ -53,13 +53,59 @@ approval have not been inferred from the request to address the findings.
   decisions already stored in current format-2 caches. Exact version/API and
   compatibility effects require the working specification and its approval.
 
+== Working-specification investigation
+
+Source remains 023d2682cd0, with production unchanged from d265b410254.
+No diagnostic compilation or test was needed to settle the phase contracts.
+
+[cols="1,2,2",options="header"]
+|===
+|Finding |Inspected evidence |Specification decision
+|F1
+|ToOneAttributeBinder referencesPrimaryKeySources tests identifier names first;
+AssociationTargetBinder starts with identifier properties; TableKeyBinder has
+similar owner-key classification. AssociationIdentifierBinder,
+DerivedIdentifierBinder and PluralAssociationAttributeBinder also produce FKs.
+ResolvedForeignKey currently permits a null target; materializer searches owners
+and projects joined IDs by name equality.
+|Resolve named targets in table scope before ID classification; migrate every
+producer to mandatory actual-table/canonical pairs. Materializer only validates.
+|F2
+|BasicValueResolutionBuilder.jsonGenericResolution knows the conversion mode.
+RuntimeMappingHandoffSnapshot and MappingModelGraphIndex provide role assembly.
+MappingResolutionDetailsCollector is opt-in. Archive restoration rebuilds recipes
+before resolving the handoff. Plan builder is the only in-tree plan constructor;
+complete producers bypass it, while compatibility constructors use it.
+|Record explicit resolution data independently of archive capture; freeze/validate
+requirements in the handoff. Validate final options at the start of default plan
+preparation; preserve complete producer replacement.
+|F3
+|MappingPreferences already resolves array preferences; native builder snapshots
+them. Record constructor callers are resolver, withSessionFactoryObservers and
+SessionFactoryOptionsCollector.applyTo. Adapter currently queries the registry.
+|Add scalar, migrate all three sites, preserve snapshot/copy semantics and native
+parity. Document public record source/binary constructor incompatibility.
+|F4
+|Categorization preprocesses XML and applies defaults before forcing the getter.
+Pipeline binds only after categorization returns; additional batches reuse the
+Database. Direct constructors, adjustDefaultNamespace and physical setter are
+separate existing operations. SQL context is the implicit-name consumer.
+|Initial pipeline completion after categorization/before binding; direct explicit
+initialization; pure getter/store. Preserve explicit mutation and additional-batch
+local/default application without implicitly renaming the established namespace.
+|===
+
+Pending compatibility amendments are explicitly specified, not approved:
+archive format 2 to 3 (also rejecting format 1), settings record constructor,
+early-readiness diagnostics, and corrected explicit FK target behavior.
+No old approved document or gate was weakened. The working specification defines
+all four behavioral matrices, required database/queue/module checks and final
+invocation reconciliation. Historical commands and result limitations remain
+evidence, not new verification results.
+
 == Remaining work
 
-. Obtain Steve's explicit direction acceptance of proposal.adoc.
-. Investigate and settle its producer, factory-replacement, settings, defaults
-  and archive questions in the working specification.
-. Define exact behavior/APIs, compatibility, verification and acceptance criteria;
-  obtain explicit specification approval before implementation.
+. Obtain Steve's explicit approval of specification.adoc and its verification.
 . Implement and verify all four findings, then obtain implementation acceptance.
 . Retain working documents until the SDD completion conditions are satisfied.
 

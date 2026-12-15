@@ -534,3 +534,10 @@ scope alongside F1-F3. The proposal and stage ledger are in
 ../rebase-architecture-alignment/. Direction acceptance is pending; no working
 specification, implementation or new verification execution is approved by this
 proposal stage. Push and implementation acceptance remain on hold.
+
+Steve subsequently accepted the proposed direction and requested the working
+specification for all four findings. The specification is prepared in
+../rebase-architecture-alignment/specification.adoc; specification approval is
+pending. It explicitly proposes archive format 3, a settings-record constructor
+change, completed FK targets, JSON preparation requirements and namespace
+readiness. No implementation or new test execution occurred at this stage.

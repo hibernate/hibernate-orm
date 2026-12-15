@@ -43,7 +43,7 @@ import org.hibernate.type.spi.TypeConfiguration;
 /// @author Steve Ebersole
 public final class MetadataArchiveImpl implements MetadataArchive {
 	static final int MAGIC = 0x484f524d; // HORM
-	static final int FORMAT_VERSION = 2;
+	static final int FORMAT_VERSION = 3;
 	static final int MAX_PAYLOAD_SIZE = 256 * 1024 * 1024;
 	static final String ORM_VERSION = Version.getVersionString();
 
@@ -210,7 +210,8 @@ public final class MetadataArchiveImpl implements MetadataArchive {
 			}
 			final int version = input.readInt();
 			if ( version != FORMAT_VERSION ) {
-				throw new InvalidObjectException( "Unsupported ORM metadata archive format version: " + version );
+				throw new InvalidObjectException( "Unsupported ORM metadata archive format version: " + version
+						+ "; expected " + FORMAT_VERSION + ". Rebuild the archive from mapping sources" );
 			}
 			final String producerVersion = input.readUTF();
 			if ( !ORM_VERSION.equals( producerVersion ) ) {

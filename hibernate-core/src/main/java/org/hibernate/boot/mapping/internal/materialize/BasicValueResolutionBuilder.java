@@ -384,13 +384,13 @@ public final class BasicValueResolutionBuilder {
 				converter,
 				mutability
 		);
-		return new InferredBasicValueResolution(
+		return new FactoryScopedJsonResolution(
 				type,
 				domain,
-				converter.getRelationalJavaType(),
 				descriptor,
 				type,
-				mutability
+				mutability,
+				details.getOwnerName() + "." + details.getPropertyName() + genericStorageContext( details )
 		);
 	}
 

@@ -25,6 +25,15 @@ import jakarta.persistence.Embeddable;
 import jakarta.persistence.Embedded;
 
 import org.hibernate.annotations.IdGeneratorType;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.MappingException;
+import org.hibernate.type.SqlTypes;
+import org.hibernate.type.format.FormatMapper;
+import org.hibernate.type.descriptor.WrapperOptions;
+import org.hibernate.type.descriptor.java.JavaType;
+import org.hibernate.testing.orm.junit.SessionFactoryUtil;
+import jakarta.persistence.Inheritance;
+import jakarta.persistence.InheritanceType;
 import org.hibernate.annotations.GenericGenerator;
 import org.hibernate.boot.model.relational.Database;
 import org.hibernate.boot.model.relational.ExportableProducer;
@@ -562,6 +571,57 @@ class GeneratorDescriptorTests {
 				factory.inTransaction( session -> session.remove( session.find( ManagedHandoffEntity.class, entity.id ) ) );
 			}
 		}
+	}
+
+	@Test
+	@Order(15)
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
+	void jsonCapabilityFailurePrecedesFinalGeneratorInitialization() {
+		ManagedHandoffGenerator.reset();
+		final var mapper = new FormatMapper() {
+			@Override
+			public <T> T fromString(CharSequence text, JavaType<T> type, WrapperOptions options) {
+				throw new AssertionError( "No JSON conversion during preparation" );
+			}
+
+			@Override
+			public <T> String toString(T value, JavaType<T> type, WrapperOptions options) {
+				throw new AssertionError( "No JSON conversion during preparation" );
+			}
+		};
+		try ( var registry = ServiceRegistryUtil.serviceRegistryBuilder().disableAutoClose()
+				.applySetting( AvailableSettings.JSON_FORMAT_MAPPER, mapper )
+				.applySetting( AvailableSettings.HBM2DDL_AUTO, "create-drop" ).build() ) {
+			final var metadata = MetadataBuildingTestHelper.buildMetadata(
+					registry,
+					ManagedHandoffEntity.class,
+					FailureJsonRoot.class,
+					FailureJsonText.class
+			);
+			assertThat( ManagedHandoffGenerator.constructions ).isEqualTo( 1 );
+			assertThat( ManagedHandoffGenerator.configurations ).isEqualTo( 1 );
+			assertThat( ManagedHandoffGenerator.registrations ).isEqualTo( 1 );
+			assertThat( ManagedHandoffGenerator.initializations ).isZero();
+			assertThatThrownBy( () -> SessionFactoryUtil.buildSessionFactory( metadata ) )
+					.isInstanceOf( MappingException.class ).hasMessageContaining( "factory-scoped" );
+			assertThat( ManagedHandoffGenerator.constructions ).isEqualTo( 1 );
+			assertThat( ManagedHandoffGenerator.configurations ).isEqualTo( 1 );
+			assertThat( ManagedHandoffGenerator.registrations ).isEqualTo( 1 );
+			assertThat( ManagedHandoffGenerator.initializations ).isZero();
+		}
+	}
+
+	@Entity(name = "FailureJsonRoot")
+	@Inheritance(strategy = InheritanceType.SINGLE_TABLE)
+	static class FailureJsonRoot<T> {
+		@Id
+		Long id;
+		@JdbcTypeCode(SqlTypes.JSON)
+		T payload;
+	}
+
+	@Entity(name = "FailureJsonText")
+	static class FailureJsonText extends FailureJsonRoot<String> {
 	}
 
 	@Entity(name = "ManagedHandoffEntity")

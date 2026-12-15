@@ -10437,7 +10437,7 @@
   "reviewedHead": "abd75588e8cf7019a6a942759f502b7a4b078b6c",
   "verificationLimit": "Full-core H2 now measures 64 failures at frozen ae63407d87f, all matching both saved independently rebased snapshots. This does not prove each failure predates original wip/9.0. Larger-rebase failure repair, original provenance where needed, and preserved port-review obligations remain. No whole-branch green claim; qualifier/generator implementation accepted 2026-12-15.",
   "portReviewRevision": "e53962fa4d4a88f84d80deb103624540527236a7",
-  "verificationStatus": "Qualifier/default-scope and generator handoff implementation and required verification complete; Steve accepted the implementation 2026-12-15. Root formatting and all configured Java module main/test compilation passed; supported JDK 21 Gradle-plugin functional-source compilation evidence retained. All 132 unchanged qualifier cases pass on H2, PostgreSQL, MySQL, MariaDB and Oracle; SQL Server passes 120 with twelve existing eligible skips. Expanded lifecycle/category/archive/failure/metadata-only/naming cases and actual-profile portable/reset/resync checks pass after localized native fixture corrections. Frozen full-core H2: 33340 XML entries, 33301 actual invocations, 64 failures, zero errors, 1846 XML skips/1813 actual. All 64 failures match both earlier independently rebased snapshots, none unmatched. All 33276 earlier invocations remain; 25 added (24 pass, one eligible skip), none removed. Same 39 XML synthetic markers; no missing failure events. Prior two full-suite-only JTA failures did not recur, but remain causally unattributed. Full rebase remains non-green with 64 tracked failures and preserved port-review/original-provenance obligations; no push or replacement of wip/9.0.",
+  "verificationStatus": "Completed frozen full H2 checkpoint at a8ca252d794: 33448 actual invocations, 27 failures, 1813 skips; all 27 failures exactly match the prior 64-failure checkpoint and both earlier snapshots. No unmatched new failure. Invocation changes accounted for in checkpoint. Hidden-field PR #14363 integrated under approved specification; processor 326, Maven 29, Ant enhancement one, Gradle enhancement two cases pass; PostgreSQL follow-up 168 cases with four eligible skips passes. Full-core green remains outstanding, as do the remaining 27 rebase failures and separately retained Ant legacy reverse-engineering failure. No push or original branch replacement.",
   "restorationCorrections": [
     {
       "path": "hibernate-core/src/test/java/org/hibernate/orm/test/cfg/CfgFilePropertyTest.java",
@@ -10780,6 +10780,226 @@
     ]
   },
   "fullCoreCheckpoint": {
+    "evidence": "/tmp/rebase90-hidden-field-full-h2-2-summary.json",
+    "runtimeRevision": "a8ca252d7944ccf24be844a6b870523d3dbee900",
+    "sourceUnchanged": true,
+    "xmlTotals": {
+      "tests": 33487,
+      "failures": 27,
+      "errors": 0,
+      "skipped": 1846
+    },
+    "actualInvocations": 33448,
+    "actualSuccessful": 31608,
+    "actualFailures": 27,
+    "actualSkipped": 1813,
+    "discovery": {
+      "baselineInvocations": 33301,
+      "retainedInvocations": 33288,
+      "addedInvocations": 160,
+      "removedInvocations": 13,
+      "evidence": "/tmp/rebase90-hidden-field-full-h2-2-count-reconciliation.json",
+      "removedExplanation": "Five bootstrap initializationError markers now replaced by 70 passing methods; five warning tests and three pre-9.0 override tests retained under approved rejection contract with changed fixture parameters. Feature adds counterexamples and runtime coverage. No unexplained lost invocation.",
+      "xmlExtraMarkers": {
+        "skippedTemplateContainers": 33,
+        "successfulZeroInvocationMarkers": 6
+      },
+      "missingEvents": 0
+    },
+    "failureComparison": {
+      "baselineEvidence": "/tmp/rebase90-qualifier-full-h2-1-summary.json",
+      "baselineFailures": 64,
+      "currentFailures": 27,
+      "exactNormalizedMatches": 27,
+      "unmatchedCurrentFailures": 0,
+      "evidence": "/tmp/rebase90-hidden-field-full-h2-2-failure-comparison-qualifier64.json",
+      "earlierSnapshotMatches": 27,
+      "earlierSnapshotEvidence": [
+        "/tmp/rebase90-hidden-field-full-h2-2-failure-comparison-normalized.json",
+        "/tmp/rebase90-hidden-field-full-h2-2-failure-comparison-source3.json"
+      ],
+      "provenanceLimit": "Matches earlier independently rebased snapshots; does not establish that all remaining failures predate original wip/9.0."
+    },
+    "remainingFailureClasses": {
+      "org.hibernate.orm.test.keymanytoone.unidir.ondelete.KeyManyToOneCascadeDeleteTest": 1,
+      "org.hibernate.orm.test.onetoone.formula.conversion.HbmFormulaVerificationTest": 2,
+      "org.hibernate.orm.test.mapping.embeddable.FlattenedEmbeddableAggregateFlagsTest": 3,
+      "org.hibernate.orm.test.propertyref.partial.PartialComponentPropertyRefTest": 1,
+      "org.hibernate.orm.test.mapping.identifier.PartitionKeyUpsertSqlTest": 3,
+      "org.hibernate.orm.test.columntransformer.IdClassColumnTransformerSelfJoinTest": 1,
+      "org.hibernate.orm.test.propertyref.basic.PropertyRefTest": 1,
+      "org.hibernate.orm.test.columntransformer.JoinedColumnTransformerTest": 1,
+      "org.hibernate.orm.test.immutable.ImmutableTest": 2,
+      "org.hibernate.orm.test.propertyref.inheritence.discrim.SubclassPropertyRefTest": 1,
+      "org.hibernate.orm.test.collection.map.NullableMapKeyJoinTest": 2,
+      "org.hibernate.orm.test.collection.map.inverse.InverseMapEmbeddableKeyTest": 2,
+      "org.hibernate.orm.test.onetoone.formula.OneToOneFormulaTest": 2,
+      "org.hibernate.orm.test.query.hql.HqlDetachedCollectionCompositeIdTest": 3,
+      "org.hibernate.orm.test.collection.map.inverse.InverseMapEmbeddableKeyLegacyTest": 2
+    },
+    "jtaLimit": "The two full-run-only JTA failures in source-3 do not recur here and passed prior isolated controls. Their previous cause remains unattributed; no JTA fix is claimed."
+  },
+  "remainingFailureRepairs": [
+    {
+      "area": "Synchronized table physical naming",
+      "issue": "HHH-20497",
+      "originalFailureInvocations": 2,
+      "classification": "Source-proven original 9.0 omission: original 9587bbe69c29 copies literal names, fixed main maps logical names and bypasses physical names.",
+      "evidence": "/tmp/rebase90-synchronized-table-naming-1-summary.json",
+      "totals": {
+        "tests": 31,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 1
+      },
+      "sourceUnchanged": true,
+      "fullSuiteRemainingCount": "Not remeasured since the 64-failure checkpoint; do not subtract focused passes and present the result as a measured total."
+    },
+    {
+      "area": "Implicit generator allocation defaults",
+      "issue": "HHH-20497",
+      "commits": [
+        "00365c23b08"
+      ],
+      "originalFailureInvocations": 3,
+      "evidence": "/tmp/rebase90-remaining-localized-batch-1-summary.json",
+      "affectedClass": "SequenceGeneratorIncrementTest",
+      "affectedTotals": {
+        "tests": 26,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "verification": "Complete generator/schema/archive/qualifier neighborhood passes in the 646-case batch; four unrelated inverse join bootstrap failures remain."
+    },
+    {
+      "area": "Any-valued sole natural identifier",
+      "issue": "HHH-20497",
+      "commits": [
+        "713f42e6e38"
+      ],
+      "originalFailureInvocations": 1,
+      "evidence": "/tmp/rebase90-remaining-localized-batch-1-summary.json",
+      "affectedClass": "AnyNaturalIdCacheTest",
+      "affectedTotals": {
+        "tests": 8,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "area": "Inverse associations through secondary-table joins",
+      "issue": "HHH-20497",
+      "commits": [
+        "a35f2b8a109",
+        "a69bbb54893"
+      ],
+      "originalFailureInvocations": 4,
+      "evidence": "/tmp/rebase90-remaining-localized-batch-1-summary.json",
+      "status": "Verified: all 62 previously blocked association methods pass on H2 and PostgreSQL.",
+      "followupH2": "/tmp/rebase90-hidden-field-integration-1-summary.json",
+      "followupPostgreSQL": "/tmp/rebase90-remaining-localized-postgresql-2-summary.json",
+      "pgTotals": {
+        "tests": 157,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 1
+      }
+    }
+  ],
+  "duplicatePolicyDependency": {
+    "issue": "HHH-21416",
+    "policy": "9.0 rejects same-name persistent declarations; 8.x warns. Preserve genuine unannotated property overriding and nonpersistent hidden fields.",
+    "featureBranch": "hidden-field-policy-90",
+    "featureTip": "54fb26da346",
+    "dependencyCommit": "65f95e3ce6c",
+    "implementationCommit": "54fb26da346",
+    "approvedSpecification": "hidden-field-policy-90:design/working/hidden-field-policy/specification.adoc",
+    "approval": "Existing specification explicitly approved 2026-12-11; not a new policy decision.",
+    "baseStatus": "Earlier 8a25f413d43 removed the legacy warning helper but did not import the strict 9.0 implementation. Its claim that strict rejection was already implemented in this base is not established.",
+    "affectedCheckpointFailures": 5,
+    "integrationDirection": "Explicitly authorized 2026-12-15: I think we should integrate the hidden-field-policy-90 branch / PR",
+    "jiraEvidence": "/tmp/rebase90-duplicate-policy-jira-evidence.json",
+    "jiraReadScope": "All available fields for HHH-21416, HHH-21422, HHH-21423, HHH-15874 and HHH-15505; all 23 HHH-15874 comments and the one HHH-21423 comment, both isLast=true. No comments on the other three.",
+    "pullRequest": {
+      "number": 14363,
+      "url": "https://github.com/hibernate/hibernate-orm/pull/14363",
+      "head": "54fb26da346712fbdc663ea74b3d009efd1de181",
+      "base": "wip/9.0",
+      "evidence": "gh pr list --repo hibernate/hibernate-orm --state open --head hidden-field-policy-90 --json number,title,url,headRefName,headRefOid,baseRefName; local branch matches live PR head"
+    },
+    "currentStatus": "PR #14363 integrated locally via six cherry-picks; nine imported warning cases retained/adapted, initial 1857-case core scope passes strict cases. Getter ambiguity and sibling-property ancestry follow-ups committed; full H2/PG verification pending.",
+    "integrationCommits": {
+      "b88c1e76f60": "315e17c4502",
+      "78619a66565": "e000f2dc818",
+      "cb10d362335": "0140952dfd0",
+      "595795aeaae": "ab7a1a5ebca",
+      "65f95e3ce6c": "53450f1f701",
+      "54fb26da346": "c09a7c463f9"
+    },
+    "adaptationCommit": "3c941b4f2fb",
+    "contractCorrection": "bb84bfcedb9 requires declaring-class ancestry before treating sibling embeddable getters as overrides; same approved behavior, no policy amendment."
+  },
+  "hiddenFieldVerification": {
+    "firstIntegration": "/tmp/rebase90-hidden-field-integration-1-summary.json",
+    "core": {
+      "tests": 1857,
+      "failures": 2,
+      "errors": 0,
+      "skipped": 7,
+      "failuresDetail": "Both existing GetAndIsVariantGetterTest ambiguity cases; subsequent localized fix pending verification."
+    },
+    "processor": {
+      "test": 166,
+      "jakartaDataTest": 66,
+      "integrationTest": 25,
+      "dataIntegrationTest": 69,
+      "failures": 0,
+      "skipped": 0,
+      "extraTaskEvidence": "/tmp/rebase90-hidden-field-integration-1-extra-task-summary.json"
+    },
+    "maven": {
+      "tests": 29,
+      "failures": 0,
+      "skipped": 0
+    },
+    "antEnhancement": {
+      "evidence": "/tmp/rebase90-hidden-field-ant-enhancement-1-summary.json",
+      "tests": 1,
+      "failures": 0,
+      "skipped": 0
+    },
+    "gradleEnhancement": {
+      "evidence": "/tmp/rebase90-hidden-field-gradle21-2-summary.json",
+      "jdk": "21.0.12-tem, explicit installations path",
+      "tests": 2,
+      "failures": 0,
+      "skipped": 0,
+      "firstAttempt": "No tests ran: installed JDK 21 not autodiscovered; explicit path resolves it."
+    },
+    "additionalModuleFailure": {
+      "module": "hibernate-ant:legacyTest",
+      "tests": 12,
+      "failures": 1,
+      "skipped": 2,
+      "case": "testJDBCConfigWithRevEngXml",
+      "classification": "Same case recorded in original feature ledger; no new proven feature regression; retained as a separate module obligation."
+    },
+    "requiredFullCoreGreen": "Outstanding; do not waive the existing approved feature acceptance criterion because other rebase failures exist.",
+    "postgreSQLFollowup": {
+      "evidence": "/tmp/rebase90-remaining-jpa-identifiers-postgresql-2-summary.json",
+      "source": "a8ca252d794 (equivalent AUX ed9bc7b6ae8)",
+      "totals": {
+        "tests": 168,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 4
+      },
+      "scope": "Getter ambiguity, strict sibling-property rejection, explicit XML embedded identifiers, all sixteen direct AbstractJPATest subclasses, generic/archive neighborhood. Full H2 count still pending."
+    }
+  },
+  "previousFullCoreCheckpoint": {
     "evidence": "/tmp/rebase90-qualifier-full-h2-1-summary.json",
     "runtimeRevision": "ae63407d87f8dc90e1ad5415d20c51e15c03ebf1",
     "sourceUnchanged": true,
@@ -10852,87 +11072,5 @@
     },
     "laterSourceChanges": "db17bcc6469 changes only two native-generator fixtures and the ledger; production source is identical. Corrected fixtures pass targeted H2 checks; no full-suite rerun solely for unchanged runtime assurance.",
     "jtaLimit": "The two full-run-only JTA failures in source-3 do not recur here and passed prior isolated controls. Their previous cause remains unattributed; no JTA fix is claimed."
-  },
-  "remainingFailureRepairs": [
-    {
-      "area": "Synchronized table physical naming",
-      "issue": "HHH-20497",
-      "originalFailureInvocations": 2,
-      "classification": "Source-proven original 9.0 omission: original 9587bbe69c29 copies literal names, fixed main maps logical names and bypasses physical names.",
-      "evidence": "/tmp/rebase90-synchronized-table-naming-1-summary.json",
-      "totals": {
-        "tests": 31,
-        "failures": 0,
-        "errors": 0,
-        "skipped": 1
-      },
-      "sourceUnchanged": true,
-      "fullSuiteRemainingCount": "Not remeasured since the 64-failure checkpoint; do not subtract focused passes and present the result as a measured total."
-    },
-    {
-      "area": "Implicit generator allocation defaults",
-      "issue": "HHH-20497",
-      "commits": [
-        "00365c23b08"
-      ],
-      "originalFailureInvocations": 3,
-      "evidence": "/tmp/rebase90-remaining-localized-batch-1-summary.json",
-      "affectedClass": "SequenceGeneratorIncrementTest",
-      "affectedTotals": {
-        "tests": 26,
-        "failures": 0,
-        "errors": 0,
-        "skipped": 0
-      },
-      "verification": "Complete generator/schema/archive/qualifier neighborhood passes in the 646-case batch; four unrelated inverse join bootstrap failures remain."
-    },
-    {
-      "area": "Any-valued sole natural identifier",
-      "issue": "HHH-20497",
-      "commits": [
-        "713f42e6e38"
-      ],
-      "originalFailureInvocations": 1,
-      "evidence": "/tmp/rebase90-remaining-localized-batch-1-summary.json",
-      "affectedClass": "AnyNaturalIdCacheTest",
-      "affectedTotals": {
-        "tests": 8,
-        "failures": 0,
-        "errors": 0,
-        "skipped": 0
-      }
-    },
-    {
-      "area": "Inverse associations through secondary-table joins",
-      "issue": "HHH-20497",
-      "commits": [
-        "a35f2b8a109"
-      ],
-      "originalFailureInvocations": 4,
-      "evidence": "/tmp/rebase90-remaining-localized-batch-1-summary.json",
-      "status": "First dispatch has no effect: existing helper excludes ordinary secondary Joins. Helper correction implemented; focused follow-up pending."
-    }
-  ],
-  "duplicatePolicyDependency": {
-    "issue": "HHH-21416",
-    "policy": "9.0 rejects same-name persistent declarations; 8.x warns. Preserve genuine unannotated property overriding and nonpersistent hidden fields.",
-    "featureBranch": "hidden-field-policy-90",
-    "featureTip": "54fb26da346",
-    "dependencyCommit": "65f95e3ce6c",
-    "implementationCommit": "54fb26da346",
-    "approvedSpecification": "hidden-field-policy-90:design/working/hidden-field-policy/specification.adoc",
-    "approval": "Existing specification explicitly approved 2026-12-11; not a new policy decision.",
-    "baseStatus": "Earlier 8a25f413d43 removed the legacy warning helper but did not import the strict 9.0 implementation. Its claim that strict rejection was already implemented in this base is not established.",
-    "affectedCheckpointFailures": 5,
-    "integrationDirection": "Explicitly authorized 2026-12-15: I think we should integrate the hidden-field-policy-90 branch / PR",
-    "jiraEvidence": "/tmp/rebase90-duplicate-policy-jira-evidence.json",
-    "jiraReadScope": "All available fields for HHH-21416, HHH-21422, HHH-21423, HHH-15874 and HHH-15505; all 23 HHH-15874 comments and the one HHH-21423 comment, both isLast=true. No comments on the other three.",
-    "pullRequest": {
-      "number": 14363,
-      "url": "https://github.com/hibernate/hibernate-orm/pull/14363",
-      "head": "54fb26da346712fbdc663ea74b3d009efd1de181",
-      "base": "wip/9.0",
-      "evidence": "gh pr list --repo hibernate/hibernate-orm --state open --head hidden-field-policy-90 --json number,title,url,headRefName,headRefOid,baseRefName; local branch matches live PR head"
-    }
   }
 }

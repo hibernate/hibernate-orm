@@ -12,15 +12,19 @@ import jakarta.persistence.JoinTable;
 import jakarta.persistence.ManyToMany;
 import jakarta.persistence.MappedSuperclass;
 import jakarta.persistence.OneToMany;
+import jakarta.persistence.SecondaryTable;
 
 import org.hibernate.boot.pipeline.internal.source.MappingSources;
 import org.hibernate.boot.registry.StandardServiceRegistry;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.hibernate.mapping.Column;
+import org.hibernate.mapping.Property;
 import org.hibernate.orm.test.boot.MetadataBuildingTestHelper;
 
 import org.hibernate.testing.orm.junit.BaseUnitTest;
 import org.hibernate.testing.orm.junit.JiraKey;
+import org.hibernate.testing.orm.junit.Jira;
+import org.hibernate.testing.orm.junit.SessionFactoryUtil;
 import org.hibernate.testing.util.ServiceRegistryUtil;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -67,6 +71,49 @@ public class InheritedAttributeOverridingTest {
 						.addManagedClass( C.class )
 						.addManagedClass( D.class )
 		);
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
+	public void overrideThroughIntermediateEntityKeepsOneMapping() {
+		final var metadata = MetadataBuildingTestHelper.buildValidatedMetadata(
+				standardServiceRegistry,
+				new MappingSources()
+						.addManagedClass( C.class )
+						.addManagedClass( OverrideIntermediate.class )
+						.addManagedClass( OverrideLeaf.class )
+		);
+		final var leaf = metadata.getEntityBinding( OverrideLeaf.class.getName() );
+		assertThat( leaf.getProperties() ).extracting( Property::getName ).containsExactly( "detail" );
+		assertThat( leaf.getPropertyClosure() ).extracting( Property::getName ).containsExactly( "name", "detail" );
+		try ( var factory = SessionFactoryUtil.buildSessionFactory( metadata ) ) {
+			assertThat( factory.getMappingMetamodel().getEntityDescriptor( OverrideLeaf.class )
+					.getNumberOfAttributeMappings() ).isEqualTo( 2 );
+		}
+	}
+
+	@Entity(name = "OverrideIntermediate")
+	public static class OverrideIntermediate extends C {
+	}
+
+	@Entity(name = "OverrideLeaf")
+	@SecondaryTable(name = "override_leaf_details")
+	public static class OverrideLeaf extends OverrideIntermediate {
+		private String detail;
+
+		@Override
+		public String getName() {
+			return super.getName();
+		}
+
+		@jakarta.persistence.Column(table = "override_leaf_details")
+		public String getDetail() {
+			return detail;
+		}
+
+		public void setDetail(String detail) {
+			this.detail = detail;
+		}
 	}
 
 	@Test

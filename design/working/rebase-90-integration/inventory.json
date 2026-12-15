@@ -10436,7 +10436,7 @@
   "reviewedHead": "abd75588e8cf7019a6a942759f502b7a4b078b6c",
   "verificationLimit": "Full suite remains failing: 266 established baseline failures plus two full-suite-only JTA failures not attributed to the storage implementation. No other database full suites run. Implementation acceptance and larger-rebase completion remain pending.",
   "portReviewRevision": "e53962fa4d4a88f84d80deb103624540527236a7",
-  "verificationStatus": "Final shared scalar/native-JSON runtime source: root formatChecks/all configured Java main/test compilation passed; broader H2 2731 cases, two established naming failures, ten skips; real PostgreSQL/MySQL/MariaDB/SQL Server each 104 cases passed; Oracle 104 cases, three existing comparison-feature skips. Full core H2 33315 XML entries (33276 actual invocations), 268 failures, 1845 XML skips (1812 actual), no errors. 266 failures match baseline; two full-suite-only JTA failures pass isolated and remain unattributed. Discovery/count reconciliation complete. Larger-rebase and JTA attribution obligations remain in ledgers.",
+  "verificationStatus": "Final shared scalar/native-JSON runtime source: root formatChecks/all configured Java main/test compilation passed; broader H2 2731 cases, two established naming failures, ten skips; real PostgreSQL/MySQL/MariaDB/SQL Server each 104 cases passed; Oracle 104 cases, three existing comparison-feature skips. Full core H2 33315 XML entries (33276 actual invocations), 268 failures, 1845 XML skips (1812 actual), no errors. 266 failures match baseline; two full-suite-only JTA failures pass isolated and remain unattributed. Discovery/count reconciliation complete. Larger-rebase and JTA attribution obligations remain in ledgers. Follow-up dynamic-ID repair and ancestor traversal: 47 targeted cases passed; broader 545 cases, two bulk primitive-column nullability failures, 13 skips; all 106 AST/loading cases pass. Full-core rerun after these repairs is not yet run; the prior 268-failure snapshot remains a reference, not a current failure total.",
   "restorationCorrections": [
     {
       "path": "hibernate-core/src/test/java/org/hibernate/orm/test/cfg/CfgFilePropertyTest.java",
@@ -10458,6 +10458,32 @@
       "independentReplayCommit": "46b45edc272",
       "disposition": "approved common relational representation with specialized Java types implemented and verified; Steve implementation acceptance pending; larger-rebase/JTA attribution obligations retained",
       "evidence": "ff7704cc94e removes the main inherited JDBC handoff during resolver migration. This is a confirmed behavior difference, not proof of accidental intent. Original-tip and cross-database diagnostics confirm inconsistent DDL/binding."
+    },
+    {
+      "area": "dynamic nonaggregated composite identifier bootstrap",
+      "sourceKey": "HHH-20497",
+      "introducedByOriginalCommit": "de6cb7c344a",
+      "independentReplayCommit": "281ef28e0f6",
+      "disposition": "original-tip failure confirmed; localized repair committed and seven dynamic cases pass including persist/load",
+      "evidence": [
+        "/tmp/rebase90-virtual-id-original-summary.json",
+        "/tmp/rebase90-virtual-id-after-4-summary.json"
+      ],
+      "compatibility": "Preserve native dynamic-map IDs without inventing a Java IdClass or duplicating ordinary ID attributes; retained mapping-count assertions and added persist/load coverage.",
+      "repairCommit": "797b1cdf5e7"
+    },
+    {
+      "area": "ordinary inherited property override through an intermediate entity",
+      "sourceKey": "HHH-20497",
+      "introducedByOriginalCommit": "36723a1bd94",
+      "disposition": "original-tip fetch-index assertion confirmed; whole-ancestor binding check verified by 47 targeted cases and 545 broader cases, with only two newly exposed bulk SQL-nullability failures",
+      "evidence": [
+        "/tmp/rebase90-fetch-index-original-3-summary.json",
+        "/tmp/rebase90-virtual-id-after-3-summary.json",
+        "/tmp/rebase90-virtual-id-after-5-summary.json",
+        "/tmp/rebase90-inherited-override-broad-1-summary.json"
+      ],
+      "compatibility": "Restore whole-supertype lookup already used by main; preserve separate shared-generic specialization. Withdrawn index-only workaround is not retained."
     }
   ],
   "genericMappingDesign": {

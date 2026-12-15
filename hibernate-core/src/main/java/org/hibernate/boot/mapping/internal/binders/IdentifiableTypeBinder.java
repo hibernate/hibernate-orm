@@ -621,14 +621,16 @@ public abstract class IdentifiableTypeBinder extends ManagedTypeBinder {
 	private boolean overridesSuperAttribute(
 			AbstractIdentifiableTypeMetadata sourceType,
 			AttributeMetadataImplementor attributeMetadata) {
-		final var sourceSuperType = sourceType.getSuperType();
-		if ( sourceSuperType == null || sourceSuperType.findAttribute( attributeMetadata.getName() ) == null ) {
-			return false;
+		for ( var sourceSuperType = sourceType.getSuperType(); sourceSuperType != null;
+				sourceSuperType = sourceSuperType.getSuperType() ) {
+			if ( sourceSuperType.findAttribute( attributeMetadata.getName() ) != null ) {
+				return attributeMetadata.getMember()
+						.getDeclaringType()
+						.getClassName()
+						.equals( sourceType.getClassDetails().getClassName() );
+			}
 		}
-		return attributeMetadata.getMember()
-				.getDeclaringType()
-				.getClassName()
-				.equals( sourceType.getClassDetails().getClassName() );
+		return false;
 	}
 
 	protected PersistentClass resolveAttributeOwnerBinding() {

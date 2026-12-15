@@ -1220,6 +1220,46 @@ superclass must account for the new hiding field.  Code which worked around
 the previous raw or `Object` result should remove the workaround and use the
 specialized metamodel type.
 
+[[generic-basic-relational-representation]]
+=== Shared relational representation of generic basic attributes
+
+An inherited generic basic attribute keeps the Java type resolved for each
+entity application, while sharing one relational mapping within the entity
+hierarchy. The shared mapping includes its JDBC type, converter or codec, and
+null conversion rules. A mapped-superclass declaration reused by unrelated
+entity hierarchies has a separate storage choice in each hierarchy's root
+usage context.
+
+For example, `Base<T extends Serializable>` with `String` and `Integer`
+subclasses uses the declaration's existing Java serialization representation.
+The subclasses still expose `String` and `Integer` Java types. Polymorphic
+scalar reads and parameters use the common encoding, so the string `"42"` and
+the integer `42` remain distinct values.
+
+Existing binary column contents require attention when upgrading. Earlier
+specialized string mappings could write UTF-8 bytes directly to binary columns.
+For example, `"42"` was stored as `34 32`, while Java serialization produces
+`AC ED 00 05 74 00 02 34 32`. These formats are incompatible even though the
+column's SQL type may stay the same. Hibernate does not automatically rewrite
+the data or guess between formats while reading it.
+
+Migrate affected values using their known previous mapping and concrete type,
+or provide an explicit common converter or `UserType` which preserves the
+existing encoding and supports every application in the storage group.
+Include audit/history data in that assessment. Binary column lengths describe
+encoded bytes, including serialization overhead, rather than a number of
+characters in a specialized string value. Regenerate persisted metadata archives
+when rebuilding mappings for this change; archives retain the producer's
+resolved mapping recipes.
+
+Specialized query parameters and assignments retain their Java type checks.
+A bulk update of a root with `String` and `Integer` applications cannot assign
+a non-null string to the whole hierarchy. Such assignments fail before
+mutation SQL; updates targeting a compatible concrete application remain
+valid. Encoded storage also requires an appropriate SQL transformation for
+operations such as character length or numeric arithmetic. A specialized Java
+type alone does not make those operations available on serialized data.
+
 
 [[jdbc-resource-release-autocommit]]
 === JDBC resource release in autocommit mode
@@ -1425,3 +1465,10 @@ Drop the previous constraints if you do not need them.
 == Changes in Dependencies
 
 This section describes changes to dependencies used by Hibernate ORM.
+
+
+=== Generic native JSON views
+
+Generic native JSON attributes retain their subclass-specific Java views while sharing one JSON document representation. In particular, a String specialization continues to represent an already-encoded JSON document; it is not quoted as an ordinary Object-valued Java String. An Object-valued polymorphic scalar interprets that document as Object (for example, a Map for an object document), while a concrete String scalar returns document text. No stored-data rewrite or tagged format is introduced.
+
+Custom JSON descriptors participating in these shared mappings must explicitly implement the raw-document mapping capability. Custom FormatMapper implementations must declare support for conversions using factory-scoped WrapperOptions without an active session. Unsupported configurations fail during factory construction before schema export. Ordinary JSON attributes outside shared generic mappings are unaffected. Polymorphic bulk assignments which would produce different documents under different Java views reject before SQL; assign through a compatible concrete target instead.

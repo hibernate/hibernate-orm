@@ -1,0 +1,33 @@
+= Native JSON specialization amendment proposal
+:toc: left
+
+== Metadata
+Date:: 2026-12-14
+Issue:: HHH-20641
+Status:: Direction accepted on 2026-12-14; working amendment in development
+Specification approval:: The original shared-representation specification remains approved. This JSON amendment is not approved for implementation.
+Evidence:: Frozen-source broader run, /tmp/rebase90-shared-storage-broad-1-summary.json; 2,697 cases, four failures and ten skips.
+
+== Problem and constraints
+The existing SingleTableAndGenericsTest declares B<T> with @JdbcTypeCode(JSON), A with Map<?,?> and C with String. Its entity and subclass scalar reads passed in the saved pre-change full H2 run. The shared-storage implementation currently rejects its different native Java codecs during bootstrap.
+
+AbstractJsonFormatMapper intentionally treats String as an already-encoded JSON document. Map and other Java values use the configured JSON format mapper. Consequently, using the unresolved Object declaration's JSON serializer for a String application can change a raw JSON document into a JSON string containing that document. This is an encoding/semantic choice, not just a JDBC type-code comparison. The existing test checks Java reads; actual stored-value comparisons are still required before making compatibility claims.
+
+The approved specification requires one complete relational representation, specialized Java types, authoritative explicit mappings, data compatibility evidence, and no unrelated coercions or new encoding/cache protocol. Its canonical B -> R wording does not expressly settle the native JSON raw-document String view. Resolve that boundary explicitly instead of silently excluding JSON, changing its format, or allowing unrelated native encodings.
+
+The other new broader failure is independent: replacing inherited basic properties by removing and appending them changed state-slot order around a collection. The authorized repair replaces specializations in place and retains inherited state positions. The two SynchronizeTableNamingTest failures already exist in the saved baseline.
+
+== Recommended direction
+Preserve existing explicit native JSON semantics while making the common JDBC representation the raw JSON document string. All applications use the same selected JSON JDBC descriptor and configured format-mapper contract. Domain views encode/decode through that contract with their specialized Java type; String remains the raw-document view, and Map remains a mapped JSON value. Root Object scalar interpretation remains its ordinary JSON interpretation.
+
+This does not add a tagged JSON format or automatically rewrite rows. Verify raw JSON null versus SQL NULL, Map/String entity and scalar reads, root/subclass parameters and literals, mutation type checks, native JSON operations, dirty checking/caches and independent archive restores. Compare stored values against fixed main and original 9.0, then run real database profiles.
+
+A working amendment must define how the raw-document carrier is obtained without dropping dialect behavior, mapper configuration, explicit converters, UserTypes or custom JDBC endpoints. Customizations whose compatibility cannot be established must fail with a contextual MappingException; class/code equality is insufficient. Resolve those internal API and eligibility details before implementation.
+
+== Alternatives and tradeoffs
+. Preserve the ordinary Object declaration's JSON codec for every application. This most literally follows canonical B -> R composition, but String values become JSON strings rather than raw JSON documents. It requires explicit compatibility/migration treatment and may reject domain shapes which the Object decoder cannot reconstruct. Do not implement it silently just to make bootstrap succeed.
+. Keep native JSON outside this scalar repair and preserve its existing specialization path. This minimizes immediate compatibility risk, but narrows the approved scope and leaves its common-carrier/root-query contract separate. It requires an explicit scope amendment.
+. Preserve raw-document JSON views under the recommended common-carrier direction. This best retains existing mappings and data, but needs a JSON-specific domain bridge and a precise contract for customized/dialect JDBC endpoints.
+
+== Next stage and approval
+Steve accepted the recommended direction: "Preserve existing JSON views with a common raw-JSON JDBC carrier; develop the working amendment (recommended)". The working amendment must be explicitly approved before implementing JSON behavior or changing its compatibility contract. Continue authorized scalar/state-slot implementation and verification independently while this question is pending.

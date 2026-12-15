@@ -48,6 +48,7 @@ import org.hibernate.query.sqm.internal.MultiTableUpdateQueryPlan;
 import org.hibernate.query.sqm.internal.SimpleDeleteQueryPlan;
 import org.hibernate.query.sqm.internal.SimpleNonSelectQueryPlan;
 import org.hibernate.query.sqm.internal.SqmUtil;
+import org.hibernate.query.sqm.internal.SharedGenericMutationValidator;
 import org.hibernate.query.sqm.spi.InterpretationsKeySource;
 import org.hibernate.query.sqm.spi.SqmStatementAccess;
 import org.hibernate.query.sqm.tree.spi.AbstractSqmDmlStatement;
@@ -225,6 +226,9 @@ public class MutationQueryImpl<T>
 
 	private int doExecute() {
 		try {
+			if ( sqm instanceof SqmUpdateStatement<?> update ) {
+				SharedGenericMutationValidator.validate( update, domainParameterXref, parameterBindings, getSession() );
+			}
 			return resolveNonSelectQueryPlan().executeUpdate( this );
 		}
 		finally {

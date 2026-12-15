@@ -358,6 +358,48 @@ properties, runtime JPA metamodel types, and static metamodel fields.  Never
 infer semantic identity from the copied property's declaring object or list
 position.
 
+==== Specialized domain types and shared relational storage
+
+An inherited generic basic attribute has two type decisions. Its application
+uses the Java type resolved in that entity's context. Its storage uses the
+declaration's complete relational mapping within that entity hierarchy. For
+example, applications of `Base<T extends Serializable>` may expose `String`
+and `Integer` while both use the declaration's serialization mapping. A mapped
+superclass consumed by unrelated entity roots has a separate storage group in
+each hierarchy; a root which already binds `T` to `String` may use native string
+storage.
+
+`BasicValue.relationalDeclaration` retains this correspondence in the mapping
+graph. Prepared value resolution completes the canonical declaration before
+adapting an application. The application keeps its domain `JavaType` and
+mutability plan, while its converter and `SharedGenericBasicType` delegate the
+canonical codec and JDBC endpoints. Copying only a JDBC descriptor is
+insufficient: a binary descriptor may unwrap a string as UTF-8 or serialize a
+serializable value, depending on the Java descriptor passed to it.
+
+The root declaration remains available for polymorphic scalar queries.
+Specializations replace inherited application mappings at the same state
+position, while retaining distinct fetch keys within the hierarchy. They do
+not add a second state slot for the inherited attribute. Mutation validation
+checks every potentially affected concrete
+application before executing SQL; a row predicate is not proof of a narrower
+mutation plan. Java specialization also does not supply SQL operations for an
+encoded representation: decoding-dependent arithmetic and functions require
+an explicit SQL transformation.
+
+A declaration introduced by a mapped superclass between entity levels owns
+its canonical storage recipe without adding an attribute to the entity ancestor.
+Registered user types retain their registration-domain provenance with the
+mapping graph. Inference may recognize that common definition and matching
+configuration even when each resolution has a separate UserType JDBC adapter;
+matching only a class or SQL type code is insufficient. A consumer-only
+registration must not become the mapped superclass declaration's storage choice.
+
+Archive recipes reconstruct the declaration/application dependency inside each
+restored graph before resolving dependent values. Do not retain another
+product's live type instance or rebuild a subtype's unrelated native JDBC
+mapping during restoration.
+
 === Embeddables
 
 Embeddable type metadata describes the declared embeddable type.  An
@@ -1048,3 +1090,16 @@ Before completing a broad bootstrap change, run the focused tests first and
 then the complete `hibernate-core` test suite.  Also run documentation link
 checks and `git diff --check`; stale design links are often evidence that an
 old architectural path still survives in comments or tests.
+
+
+=== Shared generic native JSON views
+
+An inherited native JSON basic declaration shares one resolved JSON JDBC descriptor and a raw document String mapping across its applications. Each application's converter uses the configured FormatMapper with that application's resolved JavaType, preserving Map/DTO views and raw-document String views. A polymorphic Object scalar interprets the document as Object; a concrete String scalar returns document text. SQL NULL and the JSON document `null` remain distinct at the JDBC boundary.
+
+JsonJdbcType.getRawJsonStringMapping() is an internal opt-in contract. Built-in implementations opt in by exact class, retaining their resolved descriptor instance and driver endpoints. Custom descriptors must explicitly provide correct raw endpoints; inheriting a descriptor or matching a type code does not prove compatibility. FormatMapper.supportsFactoryScopedConversions() defaults to false. AbstractJsonFormatMapper supports the capability because its final conversions require no session-specific options. Custom mappers must opt in only when factory-scoped conversion is safe. Shared JSON capability validation precedes schema-export observers; ordinary native JSON mappings retain their prior contract.
+
+Bulk assignments validate both Java-domain acceptance and agreement of document encodings across all possible concrete applications. A Java String may be acceptable to both Object and String views while encoding differently. Such an assignment rejects before mutation SQL. Native JSON document functions continue to use the shared descriptor without requiring Java DTO decoding. Archive restores reconstruct these choices from the existing declaration/application graph and recipes; no live endpoint or mapper instance is added to the archive protocol.
+
+Shared generic query parameters retain their declared Java binding type separately from inferred SQL contexts. Each JDBC occurrence uses its target application's converter and the original Java value, including collection expansions and reused plans. This prevents an Object JSON view and a raw-document String view from overwriting each other's interpretation. Rebinding clears execution-derived occurrence state.
+
+For affected parameters, query-result cache keys compose the actual per-occurrence relational JDBC values using the existing JavaType cache-key machinery. Ordinary occurrences of the same parameter contribute their own values as well. Thus Java Integer 42 and String "42" remain distinct when their JSON documents differ, even if an ordinary String occurrence coerces both to the same text. Captured bindings are transient execution state; the existing variable-length parameter memento and entity-cache entry formats are retained.

@@ -10434,9 +10434,9 @@
   "additionalContractRiskCount": 33,
   "inventoryStatus": "All overlap and imported-contract candidates classified; behavioral verification incomplete",
   "reviewedHead": "abd75588e8cf7019a6a942759f502b7a4b078b6c",
-  "verificationLimit": "No post-rebase test execution. Core formatChecks passed. Main compilation stops at the unported encryption binder import; later javac phases have not established that this is the only remaining error.",
+  "verificationLimit": "Full suite remains failing: 266 established baseline failures plus two full-suite-only JTA failures not attributed to the storage implementation. No other database full suites run. Implementation acceptance and larger-rebase completion remain pending.",
   "portReviewRevision": "e53962fa4d4a88f84d80deb103624540527236a7",
-  "verificationStatus": "Full H2 at source tree 36725771742: XML 33248 tests, 267 failures, 1845 skipped, 35 failing suites. Root style and configured module compilation pass. Five-database binding/temporal evidence and affected fixture reruns are in the ledgers. Generic TABLE_PER_CLASS gap reproduced on original tip; intentional subclass-specialization direction accepted, working specification not approved. Discovery/count reconciliation and remaining failure attribution are incomplete.",
+  "verificationStatus": "Final shared scalar/native-JSON runtime source: root formatChecks/all configured Java main/test compilation passed; broader H2 2731 cases, two established naming failures, ten skips; real PostgreSQL/MySQL/MariaDB/SQL Server each 104 cases passed; Oracle 104 cases, three existing comparison-feature skips. Full core H2 33315 XML entries (33276 actual invocations), 268 failures, 1845 XML skips (1812 actual), no errors. 266 failures match baseline; two full-suite-only JTA failures pass isolated and remain unattributed. Discovery/count reconciliation complete. Larger-rebase and JTA attribution obligations remain in ledgers.",
   "restorationCorrections": [
     {
       "path": "hibernate-core/src/test/java/org/hibernate/orm/test/cfg/CfgFilePropertyTest.java",
@@ -10456,7 +10456,7 @@
       "preservedByOriginalCommit": "36723a1bd94",
       "removedByOriginalCommit": "ff7704cc94e",
       "independentReplayCommit": "46b45edc272",
-      "disposition": "confirmed DDL/runtime mapping gap; shared relational representation and specialized domain Java type direction accepted; revised specification awaits approval",
+      "disposition": "approved common relational representation with specialized Java types implemented and verified; Steve implementation acceptance pending; larger-rebase/JTA attribution obligations retained",
       "evidence": "ff7704cc94e removes the main inherited JDBC handoff during resolver migration. This is a confirmed behavior difference, not proof of accidental intent. Original-tip and cross-database diagnostics confirm inconsistent DDL/binding."
     }
   ],
@@ -10464,7 +10464,17 @@
     "direction": "shared relational representation with subclass-specialized domain Java types",
     "directionAccepted": "2026-12-14",
     "specification": "design/working/rebase-generic-table-columns/specification.adoc",
-    "specificationApproval": "not given",
-    "implementation": "not started"
+    "specificationApproval": "Explicitly approved 2026-12-14: I approve the revised specification. Proceed with implementation.",
+    "implementation": "implemented and required verification executed with recorded full-suite integration failures; Steve implementation acceptance pending",
+    "jsonAmendment": "design/working/rebase-generic-table-columns/json-amendment-specification.adoc",
+    "jsonAmendmentApproval": "Explicitly approved 2026-12-14: I approve the JSON amendment. Proceed with implementation and the required verification.",
+    "evidence": [
+      "/tmp/rebase90-shared-json-broad-2-summary.json",
+      "/tmp/rebase90-shared-json-source3-db-matrix-summary.json",
+      "/tmp/rebase90-shared-json-full-h2-3-summary.json",
+      "/tmp/rebase90-shared-json-full-h2-3-failure-comparison-normalized.json",
+      "/tmp/rebase90-shared-json-full-h2-3-count-reconciliation.json",
+      "/tmp/rebase90-shared-json-transactions-1-summary.json"
+    ]
   }
 }

@@ -20,6 +20,7 @@ import org.hibernate.query.sqm.tree.spi.SqmCopyContext;
 import org.hibernate.type.BasicPluralType;
 import org.hibernate.type.descriptor.java.BasicJavaType;
 import org.hibernate.type.descriptor.java.JavaType;
+import org.hibernate.type.internal.SharedGenericBasicType;
 
 import static jakarta.persistence.metamodel.Type.PersistenceType.BASIC;
 import static java.util.Arrays.asList;
@@ -177,6 +178,12 @@ public class SqmBasicValuedSimplePath<T>
 
 	// ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 	// SqmPath
+
+	@Override
+	public @Nonnull SqmBindableType<T> getNodeType() {
+		final var resolved = getResolvedModel().getPathType();
+		return resolved instanceof SharedGenericBasicType<?> ? resolved : super.getNodeType();
+	}
 
 	@Override
 	public @Nonnull BasicJavaType<T> getJavaTypeDescriptor() {

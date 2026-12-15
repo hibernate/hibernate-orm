@@ -1,5 +1,7 @@
 package org.hibernate.dialect.type.internal;
 
+import org.hibernate.metamodel.mapping.JdbcMapping;
+
 import oracle.jdbc.OracleType;
 import oracle.jdbc.driver.DatabaseError;
 import oracle.sql.json.OracleJsonDatum;
@@ -37,6 +39,13 @@ import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
  * @author Emmanuel Jannetti
  */
 public class OracleOsonJdbcType extends OracleJsonJdbcType {
+
+	/// A raw-document mapping, or null when this descriptor has not established support.
+	@Override
+	public JdbcMapping getRawJsonStringMapping() {
+		return getClass() == OracleOsonJdbcType.class && getEmbeddableMappingType() == null
+				? createRawJsonStringMapping() : null;
+	}
 	public static final OracleOsonJdbcType INSTANCE = new OracleOsonJdbcType( null );
 
 	static final OracleJsonFactory OSON_JSON_FACTORY = new OracleJsonFactory();

@@ -13,6 +13,7 @@ import java.util.stream.Collectors;
 import jakarta.persistence.AttributeConverter;
 import org.hibernate.AnnotationException;
 import org.hibernate.HibernateException;
+import org.hibernate.Internal;
 import org.hibernate.boot.model.convert.spi.AutoApplicableConverterDescriptor;
 import org.hibernate.boot.model.convert.spi.ConverterAutoApplyHandler;
 import org.hibernate.boot.model.convert.spi.ConverterDescriptor;
@@ -145,6 +146,39 @@ public class AttributeConverterManager implements ConverterAutoApplyHandler {
 				(autoApplyDescriptor) ->
 						autoApplyDescriptor.getAutoAppliedConverterDescriptorForAttribute( attributeMember, context )
 		);
+	}
+
+	private ConverterDescriptor<?,?> locateMatchingConverter(
+			MemberDetails memberDetails,
+			Type resolvedType,
+			MetadataBuildingContext context
+	) {
+		if ( registeredConversionsByDomainType != null ) {
+			final var registration = registeredConversionsByDomainType.get( resolvedType );
+			if ( registration != null ) {
+				return registration.isAutoApply() ? registration.getConverterDescriptor() : null;
+			}
+		}
+		final List<ConverterDescriptor<?, ?>> matches = new ArrayList<>();
+		for ( var descriptor : converterDescriptors() ) {
+			final var autoApply = descriptor.getAutoApplyDescriptor();
+			final var match = autoApply instanceof AutoApplicableConverterDescriptorStandardImpl standard
+					? standard.getAutoAppliedConverterDescriptorForType( resolvedType )
+					: autoApply.getAutoAppliedConverterDescriptorForAttribute( memberDetails, context );
+			if ( match != null ) {
+				matches.add( descriptor );
+			}
+		}
+		return pickUniqueMatch( memberDetails, ConversionSite.ATTRIBUTE, matches );
+	}
+
+	@Internal
+	public ConverterDescriptor<?, ?> findAutoApplyConverterForAttribute(
+			MemberDetails member,
+			Type resolvedType,
+			MetadataBuildingContext context
+	) {
+		return locateMatchingConverter( member, resolvedType, context );
 	}
 
 	private ConverterDescriptor<?,?> locateMatchingConverter(

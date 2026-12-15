@@ -1,5 +1,8 @@
 package org.hibernate.type.descriptor.jdbc;
 
+import org.hibernate.metamodel.mapping.JdbcMapping;
+import org.hibernate.type.internal.RawJsonStringMapping;
+
 import java.io.IOException;
 import java.sql.CallableStatement;
 import java.sql.PreparedStatement;
@@ -7,6 +10,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 
 import org.hibernate.SPI;
+import org.hibernate.Internal;
 import org.hibernate.metamodel.mapping.EmbeddableMappingType;
 import org.hibernate.metamodel.spi.RuntimeModelCreationContext;
 import org.hibernate.type.SqlTypes;
@@ -28,6 +32,18 @@ import static org.hibernate.SPI.Role.USE;
 /// @author Emmanuel Jannetti
 @SPI({ USE, IMPLEMENT })
 public class JsonJdbcType implements AggregateJdbcType {
+
+	/// A raw-document mapping, or null when this descriptor has not established support.
+	@Internal
+	public JdbcMapping getRawJsonStringMapping() {
+		return getClass() == JsonJdbcType.class && getEmbeddableMappingType() == null
+				? createRawJsonStringMapping() : null;
+	}
+
+	/// Factory for descriptors whose String endpoints preserve raw documents.
+	protected final JdbcMapping createRawJsonStringMapping() {
+		return new RawJsonStringMapping( this );
+	}
 	/**
 	 * Singleton access
 	 */

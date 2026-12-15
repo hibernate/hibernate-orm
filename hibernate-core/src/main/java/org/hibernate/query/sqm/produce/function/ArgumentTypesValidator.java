@@ -8,6 +8,8 @@ import org.hibernate.Internal;
 import org.hibernate.metamodel.MappingMetamodel;
 import org.hibernate.metamodel.mapping.JdbcMapping;
 import org.hibernate.metamodel.mapping.JdbcMappingContainer;
+import org.hibernate.query.SemanticException;
+import org.hibernate.type.internal.SharedGenericBasicType;
 import org.hibernate.query.sqm.tuple.spi.TupleType;
 import org.hibernate.type.BindingContext;
 import org.hibernate.query.sqm.tree.spi.SqmTypedNode;
@@ -209,6 +211,14 @@ public class ArgumentTypesValidator implements ArgumentsValidator {
 							: types[types.length - 1];
 			if ( parameterType != null ) {
 				final var mapping = expressionType.getJdbcMapping( i );
+				if ( mapping instanceof SharedGenericBasicType<?> generic && generic.requiresSqlDecoding()
+						&& ( parameterType != FunctionParameterType.ANY && parameterType != COMPARABLE
+								&& parameterType != FunctionParameterType.JSON && parameterType != FunctionParameterType.IMPLICIT_JSON
+								|| functionName.equalsIgnoreCase( "concat" ) )
+						&& !SharedGenericBasicType.hasSqlReadTransformation( expressionType ) ) {
+					throw new SemanticException( "Function '" + functionName
+							+ "' on a specialized generic value requires a SQL decoding expression" );
+				}
 				checkArgumentType(
 						paramNumber,
 						functionName,

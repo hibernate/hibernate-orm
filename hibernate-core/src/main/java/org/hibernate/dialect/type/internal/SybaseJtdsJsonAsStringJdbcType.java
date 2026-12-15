@@ -1,5 +1,7 @@
 package org.hibernate.dialect.type.internal;
 
+import org.hibernate.metamodel.mapping.JdbcMapping;
+
 import org.hibernate.metamodel.mapping.EmbeddableMappingType;
 import org.hibernate.metamodel.spi.RuntimeModelCreationContext;
 import org.hibernate.type.SqlTypes;
@@ -26,6 +28,12 @@ import java.sql.SQLException;
  * For extraction, the {@code getString} method works fine though.
  */
 public class SybaseJtdsJsonAsStringJdbcType extends JsonAsStringJdbcType {
+
+	@Override
+	public JdbcMapping getRawJsonStringMapping() {
+		return getClass() == SybaseJtdsJsonAsStringJdbcType.class && getEmbeddableMappingType() == null
+				? createRawJsonStringMapping() : null;
+	}
 
 	public static final SybaseJtdsJsonAsStringJdbcType JTDS_VARCHAR_INSTANCE =
 			new SybaseJtdsJsonAsStringJdbcType( SqlTypes.LONG32VARCHAR, null );

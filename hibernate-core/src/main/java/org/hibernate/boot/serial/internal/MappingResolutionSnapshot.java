@@ -3,6 +3,8 @@ package org.hibernate.boot.serial.internal;
 import java.io.Serial;
 import java.io.Serializable;
 import java.util.LinkedHashMap;
+import java.util.IdentityHashMap;
+import org.hibernate.mapping.BasicValue;
 import java.util.Map;
 
 import org.hibernate.boot.mapping.internal.context.MappingResolutionServices;
@@ -56,6 +58,7 @@ public final class MappingResolutionSnapshot implements Serializable {
 						+ role + "'" );
 			}
 		}
+		final Map<BasicValue, BasicValueResolutionDetails> inputs = new IdentityHashMap<>();
 		for ( var entry : basicValueRecipes.entrySet() ) {
 			final var roleValues = values.get( entry.getKey() );
 			if ( roleValues == null ) {
@@ -70,7 +73,7 @@ public final class MappingResolutionSnapshot implements Serializable {
 							entry.getValue(),
 							services
 					);
-					BasicValueResolutionBuilder.applyResolution( details, services, state );
+					inputs.put( value, details );
 				}
 				catch (RuntimeException e) {
 					throw new IllegalStateException(
@@ -81,5 +84,12 @@ public final class MappingResolutionSnapshot implements Serializable {
 				}
 			}
 		}
+		inputs.forEach( (value, details) -> {
+			if ( value.getRelationalDeclaration() != null ) {
+				details.setRelationalDetails( inputs.get( value.getRelationalDeclaration() ) );
+			}
+		} );
+		inputs.values().forEach( details -> BasicValueResolutionBuilder.applyResolution( details, services, state ) );
+
 	}
 }

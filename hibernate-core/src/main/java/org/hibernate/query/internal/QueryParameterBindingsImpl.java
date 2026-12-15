@@ -287,6 +287,10 @@ public class QueryParameterBindingsImpl implements QueryParameterBindings {
 			final var queryParameter = entry.getKey();
 			final var binding = entry.getValue();
 			assert binding.isBound() : "Found unbound query parameter while generating cache key";
+			if ( binding instanceof QueryParameterBindingImpl<?> standard
+					&& standard.addSharedGenericCacheKey( mutableCacheKey, session ) ) {
+				continue;
+			}
 			final var mappingType = determineMappingType( binding, queryParameter, typeConfiguration );
 			if ( binding.isMultiValued() ) {
 				for ( Object bindValue : binding.getBindValues() ) {

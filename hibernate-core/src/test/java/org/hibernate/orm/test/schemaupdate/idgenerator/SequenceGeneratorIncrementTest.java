@@ -19,12 +19,15 @@ import org.hibernate.tool.schema.TargetType;
 
 import org.hibernate.testing.ServiceRegistryBuilder;
 import org.hibernate.testing.orm.junit.BaseUnitTest;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.RequiresDialectFeature;
 import org.hibernate.testing.util.ServiceRegistryUtil;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -196,6 +199,48 @@ public class SequenceGeneratorIncrementTest {
 
 		final String fileContent = new String( Files.readAllBytes( output.toPath() ) );
 		assertThat( fileContent, containsString( "increment by 1" ) );
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {
+			"legacy",
+			"single",
+			"org.hibernate.id.enhanced.LegacyNamingStrategy",
+			"org.hibernate.id.enhanced.SingleNamingStrategy"
+	})
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
+	void implicitSequenceUsesLegacyAllocationDefault(String namingStrategy) throws Exception {
+		buildMetadata( TestEntity.class, namingStrategy );
+		createSchema();
+		assertThat( Files.readString( output.toPath() ), containsString( "increment by 1" ) );
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {
+			"legacy",
+			"single",
+			"org.hibernate.id.enhanced.LegacyNamingStrategy",
+			"org.hibernate.id.enhanced.SingleNamingStrategy"
+	})
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
+	void implicitAutoUsesLegacyAllocationDefault(String namingStrategy) throws Exception {
+		buildMetadata( TestEntity2.class, namingStrategy );
+		createSchema();
+		assertThat( Files.readString( output.toPath() ), containsString( "increment by 1" ) );
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = {
+			"legacy",
+			"single",
+			"org.hibernate.id.enhanced.LegacyNamingStrategy",
+			"org.hibernate.id.enhanced.SingleNamingStrategy"
+	})
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
+	void declaredSequenceKeepsJpaDefaultAllocation(String namingStrategy) throws Exception {
+		buildMetadata( TestEntity3.class, namingStrategy );
+		createSchema();
+		assertThat( Files.readString( output.toPath() ), containsString( "increment by 50" ) );
 	}
 
 	private void buildMetadata(Class annotatedClass) {

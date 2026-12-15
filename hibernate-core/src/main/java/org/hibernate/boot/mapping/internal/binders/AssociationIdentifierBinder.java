@@ -151,6 +151,7 @@ class AssociationIdentifierBinder {
 					bindingState
 			);
 			associationIdentifierBinding.ownerBinding().getTable().addColumn( column );
+			associationIdentifierBinding.value().getColumnContainer().addColumn( column );
 			ColumnBinder.registerColumnNameBinding(
 					associationIdentifierBinding.ownerBinding().getTable(),
 					ColumnBinder.logicalColumnName(
@@ -249,6 +250,9 @@ class AssociationIdentifierBinder {
 
 		for ( Column column : associationIdentifierBinding.value().getColumns() ) {
 			attribute.addSelectableName( column.getName() );
+			bindingState.getIdentifierBinding( associationIdentifierBinding.ownerType().getHierarchy().getRoot() )
+					.originalColumnsByAttribute().computeIfAbsent( attribute.attributeName(), ignored -> new ArrayList<>() )
+					.add( column );
 		}
 	}
 

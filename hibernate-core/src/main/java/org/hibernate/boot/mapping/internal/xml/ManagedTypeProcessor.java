@@ -1,6 +1,7 @@
 package org.hibernate.boot.mapping.internal.xml;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 import org.hibernate.MappingException;
@@ -19,6 +20,8 @@ import org.hibernate.boot.jaxb.mapping.spi.JaxbPersistentAttribute;
 import org.hibernate.boot.models.HibernateAnnotations;
 import org.hibernate.boot.models.JpaAnnotations;
 import org.hibernate.boot.models.XmlAnnotations;
+import org.hibernate.boot.internal.XmlAttributeOrder;
+import org.hibernate.boot.models.annotations.internal.AttributeOrderXmlAnnotation;
 import org.hibernate.boot.models.annotations.internal.AccessJpaAnnotation;
 import org.hibernate.boot.models.annotations.internal.AttributeAccessorAnnotation;
 import org.hibernate.boot.models.annotations.internal.CacheAnnotation;
@@ -579,6 +582,28 @@ public class ManagedTypeProcessor {
 		return fieldsMatch ? AccessType.FIELD : AccessType.PROPERTY;
 	}
 
+	private static void applyAttributeOrder(
+			MutableClassDetails classDetails,
+			JaxbAttributesContainer attributes,
+			XmlDocumentContext context
+	) {
+		final var existing = classDetails.getDirectAnnotationUsage( XmlAttributeOrder.class );
+		final var names = new ArrayList<String>();
+		if ( existing != null ) {
+			names.addAll( Arrays.asList( existing.value() ) );
+		}
+		final var order = (AttributeOrderXmlAnnotation) classDetails.applyAnnotationUsage(
+				XmlAnnotations.ATTRIBUTE_ORDER,
+				context.getModelsContext()
+		);
+		for ( var attribute : xmlPersistentAttributes( attributes ) ) {
+			if ( !names.contains( attribute.getName() ) ) {
+				names.add( attribute.getName() );
+			}
+		}
+		order.value( names.toArray( String[]::new ) );
+	}
+
 	private static List<JaxbPersistentAttribute> xmlPersistentAttributes(JaxbAttributesContainer attributes) {
 		final ArrayList<JaxbPersistentAttribute> result = new ArrayList<>();
 		result.addAll( attributes.getBasicAttributes() );
@@ -787,6 +812,7 @@ public class ManagedTypeProcessor {
 		}
 
 		if ( jaxbEmbeddable.getAttributes() != null ) {
+			applyAttributeOrder( classDetails, jaxbEmbeddable.getAttributes(), xmlDocumentContext );
 			AttributeProcessor.processAttributes(
 					jaxbEmbeddable.getAttributes(),
 					classDetails,
@@ -829,6 +855,7 @@ public class ManagedTypeProcessor {
 
 			final var attributes = jaxbEmbeddable.getAttributes();
 			if ( attributes != null ) {
+				applyAttributeOrder( classDetails, attributes, xmlDocumentContext );
 				AttributeProcessor.processAttributes(
 						attributes,
 						classDetails,

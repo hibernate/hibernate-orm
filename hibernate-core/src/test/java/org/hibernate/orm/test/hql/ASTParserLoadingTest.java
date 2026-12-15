@@ -1030,7 +1030,17 @@ public class ASTParserLoadingTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
 	public void testRowValueConstructorSyntaxInInList(SessionFactoryScope scope) {
+		final var table = scope.getMetadataImplementor().getEntityBinding( LineItem.class.getName() ).getTable();
+		final var orderKeys = table.getForeignKeyCollection().stream()
+				.filter( key -> Order.class.getName().equals( key.getReferencedEntityName() ) ).toList();
+		assertThat( orderKeys.size() ).isEqualTo( 1 );
+		final var pairs = orderKeys.get( 0 ).getResolvedColumnMappings().mappings();
+		assertThat( pairs.size() ).isEqualTo( 2 );
+		for ( var pair : pairs ) {
+			assertThat( pair.column().getName() ).isEqualTo( pair.referencedColumn().getName() );
+		}
 		scope.inTransaction(
 				session -> {
 					Product product = new Product();

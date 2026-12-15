@@ -191,7 +191,9 @@ public class TableKeyBinder {
 					resolveTableForeignKey(
 							key,
 							entityBinder.getTypeBinding().getEntityName(),
-							entityBinder.getTypeBinding().getEntityName() + "." + join.getTable().getName()
+							entityBinder.getTypeBinding().getEntityName() + "." + join.getTable().getName(),
+							associationTableBinding != null ? associationTableBinding.joinColumns()
+									: secondaryTable == null ? List.of() : secondaryTable.primaryKeyJoinColumns()
 					)
 			) );
 		}
@@ -243,7 +245,8 @@ public class TableKeyBinder {
 					resolveTableForeignKey(
 						key,
 						entityBinder.getTypeBinding().getEntityName(),
-						collectionTableBinding.collection().getRole()
+						collectionTableBinding.collection().getRole(),
+						collectionTableBinding.joinColumns()
 					)
 			) );
 		}
@@ -439,18 +442,26 @@ public class TableKeyBinder {
 	private ForeignKeyResolution resolveTableForeignKey(
 			DependantValue key,
 			String referencedEntityName,
-			String sourceRole) {
+			String sourceRole,
+			List<JoinColumn> joinColumns) {
 		if ( key.getWrappedValue() instanceof SortableValue sortableValue ) {
 			sortableValue.sortProperties( bindingState::getEntityBinding );
+		}
+		final var order = SelectableOrderResolver.resolveByTargetOrder(
+				key.getColumns(),
+				key.getWrappedValue().getColumns(),
+				sourceRole
+		);
+		final var referencedEntity = bindingState.getEntityBinding( referencedEntityName );
+		if ( key.getWrappedValue() == referencedEntity.getIdentifier()
+				&& ( referencedColumnNames( joinColumns ).isEmpty()
+						|| referencesJoinedSubclassKey( referencedEntity, joinColumns ) ) ) {
+			return ForeignKeyResolution.identifier( key, referencedEntityName, order );
 		}
 		return ForeignKeyResolution.columns(
 				key,
 				referencedEntityName,
-				SelectableOrderResolver.resolveByTargetOrder(
-						key.getColumns(),
-						key.getWrappedValue().getColumns(),
-						sourceRole
-				),
+				order,
 				key.getWrappedValue().getColumnContainer().requireTable()
 		);
 	}

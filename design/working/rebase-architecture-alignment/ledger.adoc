@@ -949,3 +949,37 @@ Legacy tasks preserve historical correspondence scope and add relevant runtime g
   uses embedded H2 and ignores the selected database. No behavioral gate is removed.
 * These exact /tmp manifests supersede older command examples where stated.
   All attempts preserve separate logs, frozen source manifests and XML copies.
+
+== Complete H2 checkpoint 4 and coherent remaining repairs
+
+* Frozen full H2 attempt 4 completes: 33,547 XML cases, two failures, 1,846 skips;
+  Gradle events contain 33,508 invocations (the expected baseline plus 31).
+  `/tmp/rebase90-align-full-h2-4-summary.json` and its events/results preserve all
+  evidence. The two failures are not waived and this is not a passing full gate.
+* EntityGraphAttributeNodesTest uses an association-valued identifier's mapper
+  alias for mappedBy. Resolve the owning FK value through the already retained
+  AssociationIdentifierBinding.identifierMapperValue identity, then apply cascade
+  and the required-constraint source to that actual producer. No name matching,
+  hierarchy search, new phase or duplicate inverse materialization. Add a direct
+  metadata assertion that this association-ID FK retains CASCADE and creation.
+* AnimalJoinedInheritanceBindingTest exposes owner keys still classified as
+  explicit wrapped-root columns. TableKeyBinder now retains the implicit identifier
+  meaning for collection/secondary keys, and recognizes explicitly named joined
+  keys through its existing correspondence. Explicit root/property targets stay
+  explicit. The strict materializer does not repair the selection.
+* PostgreSQL default attempt 4 passes 3,232 XML cases (77 skips), and its legacy
+  attempt 1 passes 1,152 (4 skips), both zero failures/errors and source unchanged.
+  These remain historical evidence before this producer-family completion.
+* MySQL attempt 1 completes 1,449 XML cases, 18 failures, 16 skips. One is the
+  same Animal joined-key defect; 16 are unchanged naming tests asserting H2's
+  double-quote rendering; one runtime fixture exceeds MySQL's identifier limit.
+* Make those assertions dialect-portable using Dialect.quote for independently
+  specified text. Preserve exact quoted flags, text, pairing, DDL, restoration and
+  callback counts; H2/PostgreSQL expected strings remain identical. Give the two
+  runtime collection fixtures short table/local-key names, preserving the behavior
+  of the discriminator naming test. No skips or assertions are removed.
+* Targeted pre-full gates are combined H2 attempt 8 (all previous selectors plus
+  the existing Animal and EntityGraph regressions) and full expanded MySQL attempt 2
+  (all prior selectors plus EntityGraph). Both use normal compilation/formatting.
+  The one new metadata assertion adds one intentional full-core invocation: the
+  final expected delta is now 32, subject to exact reconciliation.

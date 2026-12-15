@@ -23,6 +23,7 @@ import org.hibernate.mapping.IndexedCollection;
 import org.hibernate.mapping.Join;
 import org.hibernate.mapping.KeyValue;
 import org.hibernate.mapping.ManyToOne;
+import org.hibernate.mapping.ToOne;
 import org.hibernate.mapping.OneToMany;
 import org.hibernate.mapping.PersistentClass;
 import org.hibernate.mapping.Property;
@@ -254,8 +255,15 @@ class InversePluralAssociationBinder {
 		final OnDeleteAction onDeleteAction = resolveOnDeleteAction( inverseBinding );
 		if ( onDeleteAction != null ) {
 			owningToOne.setOnDeleteAction( onDeleteAction );
+			final var constraintOwner = new AtomicReference<ToOne>( owningToOne );
+			bindingState.forEachAssociationIdentifierBinding( identifier -> {
+				if ( identifier.identifierMapperValue().get() == owningToOne ) {
+					constraintOwner.set( identifier.value() );
+				}
+			} );
+			constraintOwner.get().setOnDeleteAction( onDeleteAction );
 			if ( onDeleteAction == OnDeleteAction.CASCADE ) {
-				bindingState.requireForeignKeyConstraint( owningToOne );
+				bindingState.requireForeignKeyConstraint( constraintOwner.get() );
 			}
 		}
 	}

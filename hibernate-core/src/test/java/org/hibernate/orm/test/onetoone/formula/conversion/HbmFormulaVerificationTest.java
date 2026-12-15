@@ -6,6 +6,7 @@ import org.hibernate.orm.test.onetoone.formula.OneToOneFormulaTest;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.hibernate.cfg.Environment;
 import org.hibernate.testing.jdbc.SQLStatementInspector;
+import org.hibernate.testing.orm.junit.Jira;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -57,6 +58,7 @@ public class HbmFormulaVerificationTest extends OneToOneFormulaTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
 	public void testCascadeInsertAndDeleteWithoutLoading() {
 		Person p = new Person();
 		p.setName( "Cascade ordering" );

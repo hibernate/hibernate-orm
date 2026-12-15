@@ -1132,6 +1132,7 @@ public class IdentifierMappingMaterializer {
 				: bindAssociationIdentifierTable( type, typeBinding, table, idAttribute.getName(), joinTable );
 
 		final ManyToOne manyToOne = new ManyToOne( state.getMetadataBuildingContext(), valueTable );
+		ToOneMaterializationHelper.applyOnDelete( source.member(), manyToOne );
 		manyToOne.setReferencedEntityName( targetTypeBinder.getTypeBinding().getEntityName() );
 		manyToOne.setReferenceToPrimaryKey( true );
 		manyToOne.setTypeName( targetTypeBinder.getTypeBinding().getEntityName() );

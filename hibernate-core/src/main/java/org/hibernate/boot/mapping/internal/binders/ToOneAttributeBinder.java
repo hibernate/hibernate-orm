@@ -28,7 +28,6 @@ import org.hibernate.AnnotationException;
 import org.hibernate.annotations.FetchProfileOverride;
 import org.hibernate.annotations.NotFound;
 import org.hibernate.annotations.NotFoundAction;
-import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.PropertyRef;
 import org.hibernate.boot.model.relational.Database;
 import org.hibernate.relational.naming.spi.LogicalName;
@@ -78,6 +77,7 @@ import jakarta.persistence.PrimaryKeyJoinColumns;
 import jakarta.persistence.SecondaryTable;
 
 import static org.hibernate.boot.BootLogging.BOOT_LOGGER;
+import static org.hibernate.boot.mapping.internal.materialize.ToOneMaterializationHelper.applyOnDelete;
 
 /// Binds to-one attributes and association values.
 ///
@@ -834,13 +834,6 @@ class ToOneAttributeBinder {
 			) );
 		}
 		return value;
-	}
-
-	private static void applyOnDelete(MemberDetails member, org.hibernate.mapping.SimpleValue value) {
-		final OnDelete onDelete = member.getDirectAnnotationUsage( OnDelete.class );
-		if ( onDelete != null ) {
-			value.setOnDeleteAction( onDelete.action() );
-		}
 	}
 
 	private static void applyNotFound(ToOneSource source, ManyToOne value) {

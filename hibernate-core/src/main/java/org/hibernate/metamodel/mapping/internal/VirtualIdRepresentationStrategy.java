@@ -35,13 +35,13 @@ public class VirtualIdRepresentationStrategy implements EmbeddableRepresentation
 			@Nonnull Component bootDescriptor,
 			@Nonnull RuntimeModelCreationContext creationContext) {
 		this.entityMappingType = entityMappingType;
-		if ( bootDescriptor.getComponentClassName() != null
-				&& isAbstractClass( bootDescriptor.getComponentClass() ) ) {
+		final var componentClass = bootDescriptor.getComponentClass();
+		if ( componentClass != null && isAbstractClass( componentClass ) ) {
 			instantiator = new EmbeddableInstantiatorProxied(
-					bootDescriptor.getComponentClass(),
+					componentClass,
 					() -> virtualIdEmbeddable,
 					creationContext.getServiceRegistry().requireService( ProxyFactoryFactory.class )
-							.buildBasicProxyFactory( bootDescriptor.getComponentClass() )
+							.buildBasicProxyFactory( componentClass )
 
 			);
 		}

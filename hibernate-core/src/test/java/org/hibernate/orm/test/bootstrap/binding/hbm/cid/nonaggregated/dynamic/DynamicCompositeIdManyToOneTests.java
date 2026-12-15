@@ -9,6 +9,7 @@ import org.hibernate.metamodel.mapping.internal.ToOneAttributeMapping;
 import org.hibernate.persister.entity.EntityPersister;
 
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
@@ -28,11 +29,12 @@ import static org.hamcrest.MatcherAssert.assertThat;
  *
  * @author Steve Ebersole
  */
+@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
 @SuppressWarnings("JUnitMalformedDeclaration")
 @ServiceRegistry(
 		settings = @Setting( name = AvailableSettings.HBM2DDL_AUTO, value = "create-drop" )
 )
-@DomainModel( xmlMappings = "org/hibernate/orm/test/bootstrap/binding/hbm/cid/nonaggregated/dynamic/DynamicCompositeIdManyToOne.xml")
+@DomainModel( xmlMappings = "org/hibernate/orm/test/bootstrap/binding/hbm/cid/nonaggregated/dynamic/DynamicCompositeIdManyToOne.orm.xml")
 @SessionFactory
 public class DynamicCompositeIdManyToOneTests {
 	@Test

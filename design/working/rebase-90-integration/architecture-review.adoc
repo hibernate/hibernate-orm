@@ -1,0 +1,234 @@
+= Independent 9.0 Rebase Architecture Review
+:toc: left
+
+== Metadata
+
+Date:: 2026-12-15
+Issue:: HHH-20497
+Artifact:: Architecture review and investigation record
+Reviewed head:: 0b3ab6f534a79ec25b7febf6933f70965d43c9ea
+Original 9.0 tip:: 9587bbe69c29f177e3f4647af5f078f9f4a73461
+Replay boundary:: d6cc12439dc
+Frozen main target:: 683835d00c5
+Status:: Findings recorded; hold push and implementation acceptance
+Implementation changes during review:: None
+
+== Assessment
+
+The principal 9.0 direction survives the rebase: the supported bootstrap entry
+points still converge, the categorized/binding/materialization products remain,
+removed staged builders and broad extension contexts remain removed, and value
+resolution is still external to BasicValue. However, passing the functional
+verification did not establish architectural alignment. This review finds one
+reproduced correspondence defect, two architectural alignment issues, and one
+lower-priority lifecycle cleanup. The previous green checkpoints remain valid
+historical results; the new counterexample reopens implementation readiness.
+
+== Authority and review standard
+
+This review uses the original direction independently of the rebase-fix specs:
+
+* https://hibernate.atlassian.net/browse/HHH-20497[HHH-20497]: explicit phased
+  boot-model building, one code path for supported entry points, and decomposition
+  of SessionFactoryImpl construction work.
+* Foundational commit 46b45edc272: keep org.hibernate.mapping objects as simple
+  mutable containers, with resolution performed externally and injected.
+* The contributor guide at original tip 9587bbe69c29: declaration/usage/application
+  ownership, narrow handoffs, explicit dependencies, and resolved settings rather
+  than recovering broad configuration maps in later consumers.
+* https://hibernate.atlassian.net/browse/HHH-17941[HHH-17941] and
+  https://hibernate.atlassian.net/browse/HHH-16116[HHH-16116]: categorized ClassDetails
+  feed phased binding and materialization.
+* https://hibernate.atlassian.net/browse/HHH-21427[HHH-21427],
+  https://hibernate.atlassian.net/browse/HHH-21431[HHH-21431],
+  https://hibernate.atlassian.net/browse/HHH-21432[HHH-21432], and
+  https://hibernate.atlassian.net/browse/HHH-21433[HHH-21433]: removed builders,
+  focused contexts/contributors, and no arbitrary second-pass collector callback.
+* https://hibernate.atlassian.net/browse/HHH-20731[HHH-20731]: one live generator
+  across export and runtime, including managed-bean identity.
+* The original naming direction and explicit rebase approvals preserve typed name
+  handling, subclass-specialized Java views, common relational representations,
+  documented extension boundaries, and independent archive restoration.
+
+All available fields were retrieved for these eight Jira issues. All comments
+were read: HHH-16116 has two, HHH-17941 one, the other six zero. All have zero
+attachments. Relevant linked issues above were followed. The older general
+mapping-model/type-system notes were treated as historical background, not as
+current 9.0 implementation requirements.
+
+== Findings
+
+=== F1 - P1: resolved FK targets are reinterpreted by column name
+
+Location:: hibernate-core/src/main/java/org/hibernate/boot/mapping/internal/materialize/ForeignKeyMappingMaterializer.java:143-201
+Introduced projection:: c46fb80701c; table-owner search subsequently changed in 4704b263112
+Status:: Reproduced correctness defect; push blocker
+
+The materializer accepts a ResolvedForeignKey with explicit local/target pairs,
+but infers its target again. The joined-identifier projection compares columns
+with containsAll/indexOf. Column.equals compares physical names, without table
+identity (Column.java:267-272). Therefore a canonical unique column in a subclass
+can be mistaken for an identically named identifier column in the superclass.
+The materializer then replaces the supplied target with the subclass primary key.
+
+The metadata-only counterexample uses joined inheritance:
+
+[source,text]
+----
+ReviewRoot:  id -> shared_name (primary key)
+ReviewChild: inherited id -> child_id (primary key)
+             alternate -> shared_name (different column, unique, child table)
+ReviewOwner: reference/local_ref -> ReviewChild.shared_name
+
+Expected resolved target: ReviewChild.shared_name (unique-key reference)
+Actual resolved target:   ReviewChild.child_id    (primary-key reference)
+----
+
+Both a direct correctly resolved input and an annotated ManyToOne/JoinColumn
+mapping demonstrate the incorrect target. A bounded control substitutes only the
+materializer implementation from the parent of c46fb80701c; the same direct
+resolved input preserves the unique-key column. This control isolates that
+materializer regression; it is not a whole-original-branch baseline run.
+
+Evidence:
+
+* /tmp/RebaseArchitectureForeignKeyProbe.java
+* /tmp/rebase90-architecture-fk-probe-1.log - fails target-identity assertion
+* /tmp/RebaseArchitectureForeignKeyMappingProbe.java
+* /tmp/rebase90-architecture-fk-mapping-probe-1.log - annotated mapping targets child_id
+* /tmp/rebase90-architecture-fk-control-1.log - old materializer preserves shared_name
+
+The probes use compiled current core classes, Temurin 25, Models 2, explicit
+H2 dialect with JDBC metadata access disabled, and no SessionFactory or database
+DML. They are bounded diagnostics, not a replacement database test result.
+
+Recommended follow-up: make binding/target resolution produce the actual
+referenced table and table-local column pairs. Materialization should validate
+and retain them. Preserve the necessary joined-id projection through an explicit
+resolved relationship; do not infer cross-table identity from equal names. Cover
+both resolved-input and annotated mapping paths, DDL, distinct identifier/unique
+values, ordering and archive restoration. The approved correspondence contract
+already requires this behavior.
+
+=== F2 - P2: shared-JSON discovery moved into SessionFactoryImpl
+
+Location:: hibernate-core/src/main/java/org/hibernate/internal/SessionFactoryImpl.java:364-373
+Introduced by:: 0dfccc154ae
+Status:: Architectural alignment issue; no separate runtime failure claimed
+
+The constructor now walks every boot entity and property closure, recognizes
+BasicValue and a concrete SharedGenericJsonConverter implementation, and calls
+its mapper-capability validation. The required validation itself is correct and
+approved: reject unsupported factory-scoped mappers before factory exposure or
+schema export. Its placement adds feature-specific boot-model interpretation
+back into the class HHH-20497 explicitly set out to decompose.
+
+Recommended follow-up: resolve the shared-JSON requirement into an appropriate
+handoff and execute its factory-options validation during explicit construction
+plan/pipeline preparation. The constructor should consume prepared requirements
+rather than rediscover this mapping feature. Preserve the approved validation
+timing, error context, configured mapper and restoration behavior.
+
+=== F3 - P2: the new array option bypasses resolved settings
+
+Location:: hibernate-core/src/main/java/org/hibernate/boot/pipeline/internal/SessionFactoryOptionsAdapter.java:161-162
+Introduced by:: 0bec6c47c8c
+Status:: Architectural alignment issue; no separate runtime failure claimed
+
+The new getter calls ConfigurationHelper.getPreferredSqlTypeCodeForArray using
+the live service registry at getter time. The Boolean and Duration preferences
+are already resolved into typed fields by SessionFactorySettingsResolver and
+projected by this same adapter. The newly demonstrated array consumer should
+likewise receive a resolved input. The original guide explicitly says not to
+recover a broad settings map in a later consumer, and the settings record says
+to add focused values when a concrete consumer requires them.
+
+The adapter already contains other raw-map compatibility fallbacks. This finding
+concerns the new addition and does not attribute all existing fallback debt to
+the rebase.
+
+Recommended follow-up: resolve the array preference at the appropriate settings
+boundary and project that value through the compatibility options view. Retain
+the default and explicit override behavior, including the real PostgreSQL array
+consumer. Broader cleanup of unrelated existing fallbacks is separately scoped.
+
+=== F4 - P3: namespace finalization is hidden behind a getter
+
+Locations:: hibernate-core/src/main/java/org/hibernate/boot/model/relational/Database.java:234-244,315-317; hibernate-core/src/main/java/org/hibernate/boot/mapping/internal/categorize/DomainModelCategorizer.java:75-78
+Introduced by:: c6988b2e45e
+Status:: Lower-priority lifecycle clarity issue; no new failing qualifier case claimed
+
+Deferring namespace naming until XML defaults have been merged is correct. The
+implementation makes getPhysicalImplicitNamespaceName perform that work on first
+read, forces that getter from categorization, and also calls it from writeObject
+as a serialization fallback. That leaves a naming/lifecycle dependency hidden in
+observation and serialization rather than expressed as an explicit operation.
+
+The ordinary path currently forces the getter immediately after XML defaults are
+applied, which explains the successful qualifier and naming-count verification.
+This review does not claim that ordinary serialization currently reruns naming.
+
+Recommended follow-up: explicitly finalize the namespace after effective XML
+mapping defaults are ready, at an appropriate preparation/materialization boundary.
+Getters and archive writing should consume or validate the completed result.
+Preserve the accepted global-default versus explicit/document qualifier behavior.
+This does not require a new global physical-name resolution phase.
+
+== Adjustments consistent with the accepted direction
+
+[cols="1,3",options="header"]
+|===
+|Area |Assessment
+|External temporal binder support
+|The late hook has one documented entity-scoped boundary, closed registration,
+restricted visibility, and no collector/service-registry escape hatch. This fits
+the focused binder boundary allowed by HHH-21432.
+|Encryption and natural identifiers
+|Internal encryption follows the original TenantId precedent. Constraints flow
+through explicit materializers and existing typed naming/uniqueness handling.
+|State-management finalizers
+|The queue drains newly registered internal work without catching and retrying
+failed bindings. It is not, by itself, restoration of the removed try/retry
+SecondPass architecture. Late constraint patching remains compatibility-stage
+debt rather than a requirement to recreate the whole state-management model now.
+|Generators
+|The approved deferred final SQL initialization retains one managed instance,
+early export registration and one initialization. Transient prepared products
+remain separate from serialized descriptors. Keep this approved behavior.
+|Generic storage and specialized Java types
+|The common codec with application-specific Java views preserves the intentional
+9.0 specialization direction. The resolution remains external and runtime types
+carry the relational/domain split. F2 concerns construction placement, not a
+reason to restore main's old typing wholesale.
+|Composite correspondence and archives
+|Explicit retained pairs, immutable pairing snapshots and format-2 rejection of
+incomplete old archives fit the direction. F1 is a defect in producing/preserving
+the resolved target, not an objection to retaining the correspondence product.
+|XML/test ports and compatibility facades
+|XML facts are prepared into the Models source view. Removed HBM/cfg.xml/builder
+entry points remain removed; restored tests use supported APIs and ORM XML.
+|Hidden-field policy and runtime compatibility fixes
+|The accepted feature rejects duplicate persistent declarations at categorization
+and preserves declaration-specific field access. The legacy empty-null-key guard
+is localized action execution/lifecycle compatibility, not boot resolution work.
+|===
+
+== Scope and evidence limits
+
+The post-replay production footprint contains 172 changed main Java files. Review
+was risk-based: foundational contracts and commit groups were screened, with
+code-path deep dives into stage coordination, extension contexts, state management,
+constraint/identifier materialization, generic resolution/JSON handoff, generator
+lifecycle, settings/default namespaces, archives and tooling adaptation. Imported
+hidden-field policy is assessed against its existing approved contract. This is
+not a new exhaustive correctness audit of every runtime/query/enhancement line.
+
+The prior full H2, database, legacy, module, compiler and formatting reports were
+reused as functional evidence. No full suite was rerun for this review. Three
+bounded metadata diagnostics establish F1. No implementation was modified and
+no push, user-branch replacement or external message was performed.
+
+Current push/implementation-acceptance readiness is blocked by F1. F2 and F3
+should be resolved as architectural alignment work before pushing; F4 may be
+tracked separately if explicitly accepted as lifecycle debt. Any substantial
+implementation/API or phase redesign follows the repository SDD workflow.

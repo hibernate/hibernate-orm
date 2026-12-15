@@ -10433,11 +10433,11 @@
   ],
   "mainChangedFileCount": 2740,
   "additionalContractRiskCount": 33,
-  "inventoryStatus": "All 364 overlap/imported-contract candidates classified; tip ports and required verification complete; implementation acceptance pending",
+  "inventoryStatus": "All 364 overlap/imported-contract candidates classified; functional gates recorded; architecture review reopens implementation readiness",
   "reviewedHead": "abd75588e8cf7019a6a942759f502b7a4b078b6c",
   "verificationLimit": "Verification covers the approved scope and recorded affected neighborhoods, not every test of every ORM module or the entire core suite on every database. Historical failures and source-attribution limits remain in their recorded checkpoints. Repeated factory construction from one live metadata product remains the separately accepted existing limitation; independent archive restores are verified.",
   "portReviewRevision": "e53962fa4d4a88f84d80deb103624540527236a7",
-  "verificationStatus": "Full-core H2 checkpoint 6 is green and invocation-reconciled: 33477 invocations, zero failures, 1813 skips. Required PostgreSQL and other four database follow-ups pass; legacy queue checks pass on H2 and PostgreSQL. The previously recorded Ant legacy failure is repaired and normal module verification passes. Implementation acceptance remains pending. No push or user branch replacement.",
+  "verificationStatus": "Full-core H2 checkpoint 6 is green and invocation-reconciled: 33477 invocations, zero failures, 1813 skips. Required PostgreSQL and other four database follow-ups pass; legacy queue checks pass on H2 and PostgreSQL. The previously recorded Ant legacy failure is repaired and normal module verification passes. Implementation acceptance remains pending. No push or user branch replacement. Architecture review of 0b3ab6f534a subsequently reproduces F1; hold push and implementation acceptance pending review findings.",
   "restorationCorrections": [
     {
       "path": "hibernate-core/src/test/java/org/hibernate/orm/test/cfg/CfgFilePropertyTest.java",
@@ -11638,5 +11638,39 @@
       }
     ],
     "limit": "Historical timing/order failure causes remain unattributed. Final full runs pass; no causal transaction repair is claimed."
+  },
+  "architectureReview": {
+    "reviewedHead": "0b3ab6f534a79ec25b7febf6933f70965d43c9ea",
+    "report": "design/working/rebase-90-integration/architecture-review.adoc",
+    "status": "Hold push and implementation acceptance: one confirmed correspondence regression, two architectural alignment findings, one lower-priority lifecycle finding",
+    "findings": [
+      {
+        "id": "F1",
+        "priority": "P1",
+        "area": "Resolved FK target reinterpreted by equal column names",
+        "evidence": [
+          "/tmp/rebase90-architecture-fk-probe-1.log",
+          "/tmp/rebase90-architecture-fk-mapping-probe-1.log",
+          "/tmp/rebase90-architecture-fk-control-1.log"
+        ]
+      },
+      {
+        "id": "F2",
+        "priority": "P2",
+        "area": "Shared-JSON boot-model discovery in SessionFactoryImpl constructor"
+      },
+      {
+        "id": "F3",
+        "priority": "P2",
+        "area": "Array JDBC preference interpreted by compatibility getter instead of resolved settings"
+      },
+      {
+        "id": "F4",
+        "priority": "P3",
+        "area": "Implicit namespace finalization in getter and serialization fallback"
+      }
+    ],
+    "implementationChanges": false,
+    "scope": "Risk-based architecture review; prior functional gates retained as historical evidence, with new bounded metadata counterexamples."
   }
 }

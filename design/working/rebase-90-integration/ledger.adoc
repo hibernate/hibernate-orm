@@ -505,3 +505,23 @@ This is not a claim that every ORM module or every complete database suite ran.
 Steve's implementation acceptance remains pending for the unfinished SDD work;
 retain its working documents until that acceptance. Existing qualifier/generator
 acceptance and completed cleanup remain recorded in their earlier section.
+
+
+== Architecture review reopened readiness, 2026-12-15
+
+Steve requested review against the accepted 9.0 direction before pushing. The
+risk-based review at 0b3ab6f534a is in architecture-review.adoc. It uses original
+Jira/design/commit authority as well as the approved rebase contracts. F1 is a
+newly reproduced target-correspondence defect: name-only comparison projects a
+subclass unique column to its joined primary key. Current direct and annotated
+metadata diagnostics fail; a control of the pre-c46 materializer preserves the
+correctly resolved input. This is a materializer-only control, not a whole-original
+branch baseline. F2/F3 concern new constructor discovery and late settings lookup;
+F4 is lower-priority namespace lifecycle debt. All findings have exact source
+locations and introducing commits in the report.
+
+The prior green functional reports remain accurate for their tested cases, but
+they do not establish that the new counterexample or architectural boundaries
+are correct. Hold push and implementation acceptance. No implementation change
+was made during this review; substantial follow-up design follows SDD. No remote
+or user branch was changed.

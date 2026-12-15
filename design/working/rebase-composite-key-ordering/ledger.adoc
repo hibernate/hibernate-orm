@@ -5,7 +5,7 @@
 
 Date:: 2026-12-15
 Issue:: HHH-20497
-Status:: Implementation and required verification complete; Steve acceptance pending
+Status:: Architecture review reproduced a correspondence defect; implementation acceptance blocked
 Direction acceptance:: Steve explicitly accepted on 2026-12-15 through the asynchronous proposal question
 Specification approval:: Steve explicitly approved on 2026-12-15, including format 2 and verification
 Implementation acceptance:: Pending
@@ -317,3 +317,16 @@ is in design/bootstrap-pipeline-guide.adoc and migration-guide.adoc.
 
 Implementation acceptance remains pending. No temporary SDD documents are removed
 and no user branch or remote is updated before Steve's acceptance/authorization.
+
+
+=== Architecture review counterexample
+
+Review at 0b3ab6f534a reproduces a violation of the approved table-local target
+correspondence contract. ForeignKeyMappingMaterializer uses name-only Column
+comparison to recognize a root identifier and can replace a correctly resolved
+subclass unique-key target with its joined primary key. The direct input and an
+annotated mapping reproduce this; the materializer-only pre-c46 control preserves
+the direct target. See ../rebase-90-integration/architecture-review.adoc, F1, and
+its three diagnostic evidence paths. Existing green reports remain historical
+evidence; this counterexample blocks implementation acceptance. No fix has been
+implemented as part of the review.

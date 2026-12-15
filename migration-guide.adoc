@@ -52,9 +52,10 @@ and a compatible mapping environment.  Service-loaded function contributors
 are replayed during restoration, while instance-only customizations without a
 declarative representation make the mapping ineligible for serialization.
 
-Metadata archives now use format 2 to retain resolved foreign-key column
-correspondences through physical ordering and restoration. Rebuild existing
-format-1 archives before using this version; the reader rejects the old format.
+Metadata archives now use format 3, retaining resolved foreign-key column
+correspondences and explicit shared-JSON factory requirements. Rebuild format-1
+and format-2 archives from mapping sources; the reader rejects both versions.
+Format-2 products may contain an incorrectly resolved joined-hierarchy FK target.
 Mapped identifier values and entity-data encodings retain their existing formats.
 
 
@@ -144,6 +145,27 @@ Factories and independent metadata-archive restores may supply different default
 qualifiers without rewriting mapped object names. Existing accepted archives keep
 their stored physical names; rebuild older products which embedded global names
 into objects to obtain the corrected fallback behavior.
+
+==== Resolved settings and namespace readiness
+
+`ResolvedSessionFactorySettings` now includes `preferredSqlTypeCodeForArray`.
+Direct SPI constructor callers must supply the resolved value and recompile.
+The compatibility options getter and settings copies retain this snapshot;
+changing configuration after resolution does not change it.
+
+Internal callers using `Database.createForMappingResolution()` must explicitly
+initialize its implicit namespace after effective source defaults are ready.
+Physical-name getters and serialization no longer perform that work. Direct
+`Database` constructors initialize from their prepared inputs. Explicit namespace
+adjustment and already-physical tooling setters remain supported.
+
+==== Foreign-key targets in joined hierarchies
+
+Explicit referenced columns resolve in the target table scope before ancestor
+identifier matching. A subclass unique column remains distinct from an equally
+named ancestor identifier. Inspect schemas created with the previous erroneous
+interpretation: rebuild incorrect constraints and correct stored association key
+values where necessary. Hibernate does not automatically migrate those values.
 
 ==== Removed staged bootstrap APIs
 

@@ -518,7 +518,8 @@ foreign-key creation/index key remain independent of mutable presentation order.
 Constraints without resolved correspondence state keep the legacy ordering path.
 
 The correspondence state belongs to the serialized mapping graph. Metadata
-archives use format 2; a format-1 cache must be rebuilt. Restoration preserves
+archives use format 3; format-1 and format-2 caches must be rebuilt from mapping
+sources. Format-2 products may retain an incorrect FK target. Restoration preserves
 the pairs without repeating mapping binders or naming callbacks.
 
 == Materialization And The Mutable Boot Model
@@ -1193,3 +1194,39 @@ Bulk assignments validate both Java-domain acceptance and agreement of document 
 Shared generic query parameters retain their declared Java binding type separately from inferred SQL contexts. Each JDBC occurrence uses its target application's converter and the original Java value, including collection expansions and reused plans. This prevents an Object JSON view and a raw-document String view from overwriting each other's interpretation. Rebinding clears execution-derived occurrence state.
 
 For affected parameters, query-result cache keys compose the actual per-occurrence relational JDBC values using the existing JavaType cache-key machinery. Ordinary occurrences of the same parameter contribute their own values as well. Thus Java Integer 42 and String "42" remain distinct when their JSON documents differ, even if an ordinary String occurrence coerces both to the same text. Captured bindings are transient execution state; the existing variable-length parameter memento and entity-cache entry formats are retained.
+
+
+== Completed Products At The Rebase Alignment Boundaries
+
+Foreign-key binding retains semantic requests until target properties and table
+keys are available. Producers select the actual referenced table and canonical
+local/target pairs; the materializer validates membership and one-to-one pairing
+without searching the hierarchy or interpreting equal names across tables.
+Named columns resolve in the nearest applicable table scope before ancestor
+identifier matching. Identifier projection uses the dependent key's known
+correspondence, independently of physical primary-key ordering.
+
+Basic-value resolution records shared-JSON conversion requirements as data.
+The immutable runtime handoff indexes them by MappingRole and validates them
+against rebuilt resolutions during archive restoration. Default factory-plan
+preparation checks the final configured FormatMapper before construction work.
+SessionFactoryImpl does not discover these features by scanning boot properties.
+Complete SessionFactoryProducer replacements retain their construction ownership;
+producers delegating to an ORM plan supply their owned resolved handoff and receive
+its validation. The construction request does not expose a new bootstrap context
+or handoff capability.
+
+SessionFactorySettingsResolver snapshots the array JDBC preference into
+ResolvedSessionFactorySettings. Compatibility options and copy operations project
+the scalar; they do not interpret live configuration again. The record's canonical
+constructor has changed, so direct SPI consumers must update and rebuild.
+
+The mapping pipeline explicitly initializes implicit catalog/schema physical names
+after initial categorization applies source defaults and before binding starts.
+Manual internal pipeline drivers must perform the same transition. Category-only
+work does not initialize names. Direct Database constructors use prepared defaults;
+getters and serialization observe completed state. Additional batches do not reopen
+initial namespace naming. Existing explicit adjustDefaultNamespace and physical-name
+setters remain mutations, and restoration attaches stored snapshots without naming
+callbacks. Generator configuration/export registration and final SQL initialization
+retain their separate approved boundaries.

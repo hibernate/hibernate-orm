@@ -20,7 +20,7 @@ required scope, including F4, which the review initially classified as optional
 lower-priority lifecycle debt.
 
 The authorized current stage is implementation and the full specified verification.
-No implementation verification result is claimed yet. Prior
+Verification results are recorded below; overall completion is not claimed. Prior
 functional reports and the review's bounded diagnostics remain historical
 evidence with their recorded limits. Approval is Steve's explicit instruction to proceed.
 
@@ -156,3 +156,60 @@ coverage remain follow-ups. All F2-F4 implementation and the integrated matrix,
 actual database/queue gates and final H2 reconciliation remain required.
 Local podman inventory confirms postgres, mysql, mariadb, mssql and oracle are
 running on their established ports; no container was restarted.
+
+
+== All four slices implemented; integrated verification in progress
+
+Production/test checkpoints:
+
+* F1: d23acf1dcce, f6edb538511 and 92fa23edfc6 - pending requests become
+  canonical actual-table products; named identifier/secondary targets and
+  annotation/XML independent restores; strict duplicate-pair validation.
+* F3: 3ad460ec999 - typed array preference and both copy paths.
+* F4: 287f26e101f - explicit initial namespace transition, pure observation,
+  direct/tooling behavior, additional XML and explicit contributor mutation.
+* F2/archive: a67278ea3d1 - resolution-owned JSON requirements, default-plan
+  validation, complete/delegating producer boundary, and archive format 3.
+
+The initial combined compile stopped on a test-only INIT_SQL constant (the
+correct owner is DriverManagerConnectionProvider). The next compile stopped on
+an options-builder test constructor requiring its existing third mapping-options
+argument. Both were corrected without changing production behavior. A bounded
+javac diagnostic using the current Gradle classpath lacked uncompiled test-helper
+classes after the failed normal compilation; it is not verification evidence.
+Normal main/test compilation subsequently passed with the regression execution.
+
+/tmp/rebase90-align-combined-h2-2-summary.json ran 3004 XML cases, six failures,
+57 skips, unchanged sources. Three failures were a manual binding test driver
+which needed the explicit post-categorization namespace transition. One real
+format-1 fixture expected the previous shorter rejection diagnostic. The new
+namespace test incorrectly counted only implicit naming during adjustment;
+the existing operation also names its returned qualified Namespace, so its
+preserved total is three. The delegating producer fixture incorrectly handed a
+raw request Metadata to a compatibility constructor which requires an owned
+resolved handoff. The corrected fixture supplies its owned handoff to the
+existing ORM plan builder; no producer SPI capability was added.
+
+Iteration 3 passes all 3004 cases, zero failures/errors, 57 skips, unchanged
+sources. Added explicit malformed canonical-pair rejection and capability-failure
+ordering against the existing managed-generator fixture. Iteration 4 passes
+normal compilation, root formatting and all 3007 XML cases, zero failures/errors,
+57 skips, unchanged sources. The generator test retains one construction,
+configuration and export registration and zero final SQL initializations on
+unsupported JSON capability. Evidence:
+/tmp/rebase90-align-combined-h2-{3,4}-summary.json, corresponding logs and result
+snapshots. These source changes were committed unchanged in the checkpoints above.
+
+Maintained architecture/migration documentation records archive rebuilds,
+settings constructor compatibility, corrected FK/schema/data implications and
+explicit namespace ownership. Temporary SDD documents remain because Steve's
+implementation acceptance and the remaining required verification are pending.
+
+Remaining gates: actual PostgreSQL corrective/array scope; H2/PostgreSQL legacy
+queue scope; all six generic/JSON/qualifier/naming/generator profiles and retained
+four-profile late-binding selections; all-module/toolchain compilation and
+Ant/reverse-engineering/module checks; final frozen full-core H2 with invocation
+multiset reconciliation against checkpoint 6 (33477 baseline invocations).
+Expected added test invocations are recorded by actual discovery, not waived by
+count-only comparisons. No assertion was removed, failure marked expected or
+required gate skipped to obtain a pass. No push or user branch was replaced.

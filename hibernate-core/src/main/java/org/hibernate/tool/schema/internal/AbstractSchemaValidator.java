@@ -1,6 +1,7 @@
 package org.hibernate.tool.schema.internal;
 
 import org.hibernate.boot.Metadata;
+import org.hibernate.boot.model.naming.Identifier;
 import org.hibernate.boot.model.relational.Namespace;
 import org.hibernate.boot.model.relational.Sequence;
 import org.hibernate.boot.model.relational.internal.SqlStringGenerationContextImpl;
@@ -22,6 +23,9 @@ import org.hibernate.tool.schema.spi.SchemaManagementException;
 import org.hibernate.tool.schema.spi.SchemaValidator;
 import org.hibernate.type.descriptor.JdbcTypeNameMapper;
 
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Objects;
 
 import static java.util.Locale.ROOT;
@@ -256,7 +260,8 @@ public abstract class AbstractSchemaValidator implements SchemaValidator {
 			}
 
 			var name = metadata.getDatabase().toIdentifier( rawName );
-			final IndexInformation ukInfo = tableInformation.getIndex( name );
+			final IndexInformation ukInfo =
+					findUniqueIndex( tableInformation, name, columnNames( uk.getColumns() ) );
 
 			if ( ukInfo == null ) {
 				throw new SchemaManagementException(
@@ -269,21 +274,10 @@ public abstract class AbstractSchemaValidator implements SchemaValidator {
 				);
 			}
 
-			var matches = true;
+			// the order of the columns does not affect uniqueness
 			assert uk.getColumns().size() == uk.getColumnSpan();
-			if ( uk.getColumnSpan() != ukInfo.getIndexedColumns().size() ) {
-				matches = false;
-			}
-			else {
-				for ( int i = 0; i < uk.getColumns().size(); i++ ) {
-					final Column column = uk.getColumns().get( i );
-					final ColumnInformation columnInfo = ukInfo.getIndexedColumns().get( i );
-					if ( columnInfo == null || !column.getName().equalsIgnoreCase( columnInfo.getColumnIdentifier().getText() ) ) {
-						matches = false;
-						break;
-					}
-				}
-			}
+			final boolean matches =
+					sorted( columnNames( uk.getColumns() ) ).equals( sorted( indexedColumnNames( ukInfo ) ) );
 
 			if ( !matches ) {
 				throw new SchemaManagementException(
@@ -295,7 +289,62 @@ public abstract class AbstractSchemaValidator implements SchemaValidator {
 						)
 				);
 			}
+			else if ( Boolean.FALSE.equals( ukInfo.isUnique() ) ) {
+				throw new SchemaManagementException(
+						String.format(
+								ROOT,
+								"Unique-key mismatch - `%s` on table `%s` is not unique",
+								name.render( dialect ),
+								tableInformation.getName().render()
+						)
+				);
+			}
 		} );
+	}
+
+	/**
+	 * Find the index backing a unique key: by the name of the constraint, or, since
+	 * some databases name the index differently, by its columns, in any order.
+	 */
+	private static IndexInformation findUniqueIndex(
+			TableInformation tableInformation,
+			Identifier name,
+			List<String> columnNames) {
+		final var namedIndex = tableInformation.getIndex( name );
+		if ( namedIndex != null ) {
+			return namedIndex;
+		}
+		for ( var index : tableInformation.getIndexes() ) {
+			if ( !Boolean.FALSE.equals( index.isUnique() )
+					&& sorted( columnNames ).equals( sorted( indexedColumnNames( index ) ) ) ) {
+				return index;
+			}
+		}
+		return null;
+	}
+
+	private static List<String> indexedColumnNames(IndexInformation index) {
+		final var columnNames = new ArrayList<String>();
+		for ( var columnInformation : index.getIndexedColumns() ) {
+			columnNames.add( columnInformation == null
+					? null
+					: normalize( columnInformation.getColumnIdentifier().getText() ) );
+		}
+		return columnNames;
+	}
+
+	private static List<String> columnNames(List<Column> columns) {
+		return columns.stream().map( Column::getName ).map( AbstractSchemaValidator::normalize ).toList();
+	}
+
+	private static String normalize(String name) {
+		return name.toLowerCase( ROOT );
+	}
+
+	private static List<String> sorted(List<String> columnNames) {
+		final var sorted = new ArrayList<>( columnNames );
+		sorted.sort( Comparator.nullsFirst( Comparator.naturalOrder() ) );
+		return sorted;
 	}
 
 	protected void validateSequence(Sequence sequence, SequenceInformation sequenceInformation) {

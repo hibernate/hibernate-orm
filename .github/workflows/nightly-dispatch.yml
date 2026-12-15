@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 env:
-  NIGHTLY_BRANCHES: "main 8.0 7.4 7.2 7.1"
+  NIGHTLY_BRANCHES: "main 8.0 7.4 7.2 7.1 6.6"
 
 permissions: {}
 

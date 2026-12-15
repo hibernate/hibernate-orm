@@ -10434,9 +10434,9 @@
   "additionalContractRiskCount": 33,
   "inventoryStatus": "All overlap and imported-contract candidates classified; behavioral verification incomplete",
   "reviewedHead": "abd75588e8cf7019a6a942759f502b7a4b078b6c",
-  "verificationLimit": "Full-core H2 now measures 64 failures at frozen ae63407d87f, all matching both saved independently rebased snapshots. This does not prove each failure predates original wip/9.0. Larger-rebase failure repair, original provenance where needed, and preserved port-review obligations remain. No whole-branch green claim; qualifier/generator SDD acceptance pending.",
+  "verificationLimit": "Full-core H2 now measures 64 failures at frozen ae63407d87f, all matching both saved independently rebased snapshots. This does not prove each failure predates original wip/9.0. Larger-rebase failure repair, original provenance where needed, and preserved port-review obligations remain. No whole-branch green claim; qualifier/generator implementation accepted 2026-12-15.",
   "portReviewRevision": "e53962fa4d4a88f84d80deb103624540527236a7",
-  "verificationStatus": "Qualifier/default-scope and generator handoff implementation and required verification complete; Steve implementation acceptance pending. Root formatting and all configured Java module main/test compilation passed; supported JDK 21 Gradle-plugin functional-source compilation evidence retained. All 132 unchanged qualifier cases pass on H2, PostgreSQL, MySQL, MariaDB and Oracle; SQL Server passes 120 with twelve existing eligible skips. Expanded lifecycle/category/archive/failure/metadata-only/naming cases and actual-profile portable/reset/resync checks pass after localized native fixture corrections. Frozen full-core H2: 33340 XML entries, 33301 actual invocations, 64 failures, zero errors, 1846 XML skips/1813 actual. All 64 failures match both earlier independently rebased snapshots, none unmatched. All 33276 earlier invocations remain; 25 added (24 pass, one eligible skip), none removed. Same 39 XML synthetic markers; no missing failure events. Prior two full-suite-only JTA failures did not recur, but remain causally unattributed. Full rebase remains non-green with 64 tracked failures and preserved port-review/original-provenance obligations; no push or replacement of wip/9.0.",
+  "verificationStatus": "Qualifier/default-scope and generator handoff implementation and required verification complete; Steve accepted the implementation 2026-12-15. Root formatting and all configured Java module main/test compilation passed; supported JDK 21 Gradle-plugin functional-source compilation evidence retained. All 132 unchanged qualifier cases pass on H2, PostgreSQL, MySQL, MariaDB and Oracle; SQL Server passes 120 with twelve existing eligible skips. Expanded lifecycle/category/archive/failure/metadata-only/naming cases and actual-profile portable/reset/resync checks pass after localized native fixture corrections. Frozen full-core H2: 33340 XML entries, 33301 actual invocations, 64 failures, zero errors, 1846 XML skips/1813 actual. All 64 failures match both earlier independently rebased snapshots, none unmatched. All 33276 earlier invocations remain; 25 added (24 pass, one eligible skip), none removed. Same 39 XML synthetic markers; no missing failure events. Prior two full-suite-only JTA failures did not recur, but remain causally unattributed. Full rebase remains non-green with 64 tracked failures and preserved port-review/original-provenance obligations; no push or replacement of wip/9.0.",
   "restorationCorrections": [
     {
       "path": "hibernate-core/src/test/java/org/hibernate/orm/test/cfg/CfgFilePropertyTest.java",
@@ -10519,12 +10519,9 @@
   "currentRepairHead": "db17bcc6469",
   "defaultQualifierDesign": {
     "issue": "HHH-20497",
-    "proposal": "design/working/rebase-default-qualifiers/proposal.adoc",
-    "ledger": "design/working/rebase-default-qualifiers/ledger.adoc",
     "direction": "retain global catalog/schema defaults as SQL-generation fallbacks while preserving explicit and document-scoped qualifiers",
     "directionAcceptance": "Explicitly accepted 2026-12-15: Accept direction and develop working specification",
-    "specification": "design/working/rebase-default-qualifiers/specification.adoc",
-    "implementation": "Implemented and required verification complete; c6988b2e45e with fixture follow-ups ae63407d87f and db17bcc6469. Steve implementation acceptance pending; temporary SDD documents retained.",
+    "implementation": "Implemented and required verification complete; c6988b2e45e with fixture follow-ups ae63407d87f and db17bcc6469. Steve accepted the implementation 2026-12-15; temporary SDD documents retained.",
     "evidenceRevision": "2c5786ff258ed08adc1cddc5da1ef51da4612945",
     "evidence": "/tmp/rebase90-catalog-schema-before-summary.json",
     "totals": {
@@ -10571,11 +10568,9 @@
       "/tmp/rebase90-qualifier-additional-main-control-2-summary.json"
     ],
     "generatorAmendment": {
-      "proposal": "design/working/rebase-default-qualifiers/generator-amendment-proposal.adoc",
-      "specification": "design/working/rebase-default-qualifiers/generator-amendment-specification.adoc",
       "directionAcceptance": "Explicitly accepted 2026-12-15: Accept direction and develop the working amendment",
       "specificationApproval": "Explicitly approved 2026-12-15: Approve the working amendment and implement its verification",
-      "implementation": "Implemented and required verification complete: early annotation/configuration/export registration, exact managed reference, one-time factory SQL initialization, direct/opaque compatibility, all three consumers, composite children, component owner context, archive/negative/metadata-only checks. Steve implementation acceptance pending.",
+      "implementation": "Implemented and required verification complete: early annotation/configuration/export registration, exact managed reference, one-time factory SQL initialization, direct/opaque compatibility, all three consumers, composite children, component owner context, archive/negative/metadata-only checks. Steve accepted the implementation 2026-12-15.",
       "cause": "Metadata-time prepared generators cache SQL before late factory defaults are available; runtime consumes their already-initialized instances.",
       "firstVerifiedHandoff": {
         "evidence": "/tmp/rebase90-generator-handoff-after-2-summary.json",
@@ -10585,7 +10580,8 @@
         "skipped": 1,
         "all132QualifierCasesPass": true,
         "sourceUnchanged": true
-      }
+      },
+      "implementationAcceptance": "Steve explicitly accepted 2026-12-15: I accept the implementation."
     },
     "unaffectedNamingEvidence": {
       "evidence": "/tmp/rebase90-qualifier-unaffected-naming-1-summary.json",
@@ -10763,7 +10759,24 @@
       "actualDatabaseEnvironment": "/tmp/rebase90-shared-storage-database-environment.json",
       "threads": "2 except Oracle 1",
       "sourceTreeEquivalence": "Primary db17bcc6469 and auxiliary a3b1444171f match exactly before final documentation updates; production unchanged from full-suite ae63407d87f."
-    }
+    },
+    "implementationAcceptance": "Steve explicitly accepted 2026-12-15: I accept the implementation.",
+    "completed": true,
+    "retiredTemporaryDocuments": {
+      "paths": [
+        "design/working/rebase-default-qualifiers/proposal.adoc",
+        "design/working/rebase-default-qualifiers/specification.adoc",
+        "design/working/rebase-default-qualifiers/ledger.adoc",
+        "design/working/rebase-default-qualifiers/generator-amendment-proposal.adoc",
+        "design/working/rebase-default-qualifiers/generator-amendment-specification.adoc"
+      ],
+      "lastRetainedRevision": "4df6b74dccb",
+      "reason": "Implementation explicitly accepted after required verification; lasting rules retained in design/bootstrap-pipeline-guide.adoc and migration-guide.adoc."
+    },
+    "lastingDocumentation": [
+      "design/bootstrap-pipeline-guide.adoc",
+      "migration-guide.adoc"
+    ]
   },
   "fullCoreCheckpoint": {
     "evidence": "/tmp/rebase90-qualifier-full-h2-1-summary.json",

@@ -566,6 +566,14 @@ public class AttributeBinder {
 			BasicValueIntent selectableIntent,
 			Property property,
 			org.hibernate.mapping.Column column) {
+		applyColumnTransformer( selectableIntent, property.getName(), column );
+	}
+
+	public static void applyColumnTransformer(
+			BasicValueIntent selectableIntent,
+			String propertyName,
+			org.hibernate.mapping.Column column
+	) {
 		final String targetColumnName = selectableIntent.columnTransformerName();
 		if ( targetColumnName != null
 				&& !targetColumnName.isBlank()
@@ -578,7 +586,7 @@ public class AttributeBinder {
 				&& !writeExpression.isBlank()
 				&& org.hibernate.internal.util.StringHelper.count( writeExpression, '?' ) != 1 ) {
 			throw new AnnotationException(
-					"Write expression in '@ColumnTransformer' for property '" + property.getName()
+					"Write expression in '@ColumnTransformer' for property '" + propertyName
 							+ "' and column '" + column.getName() + "' must contain exactly one placeholder character ('?')"
 			);
 		}

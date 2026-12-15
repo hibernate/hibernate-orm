@@ -29,6 +29,7 @@ import org.hibernate.boot.mapping.internal.binders.IdentifierBinding;
 import org.hibernate.boot.mapping.internal.binders.ModelBinders;
 import org.hibernate.boot.mapping.internal.context.EntityIdentifierHandoff;
 import org.hibernate.boot.mapping.internal.model.IdentifierAttributeBinding;
+import org.hibernate.boot.mapping.internal.model.BasicValueIntent;
 import org.hibernate.boot.mapping.internal.model.EntityIdentifierBinding;
 import org.hibernate.boot.mapping.internal.sources.BasicValueSource;
 import org.hibernate.boot.mapping.internal.sources.ColumnSource;
@@ -74,6 +75,7 @@ import jakarta.persistence.Transient;
 import jakarta.annotation.Nullable;
 
 import static org.hibernate.boot.mapping.internal.binders.GenericComponentHelper.handleGenericComponentProperty;
+import static org.hibernate.boot.mapping.internal.binders.AttributeBinder.applyColumnTransformer;
 import static org.hibernate.boot.models.internal.DialectOverrideAnnotationHelper.getOverridableAnnotation;
 
 /// Transitional materialization boundary for entity identifiers.
@@ -1437,6 +1439,11 @@ public class IdentifierMappingMaterializer {
 				state
 		);
 		applyIdentifierColumnDefault( member, column );
+		applyColumnTransformer(
+				BasicValueIntent.fromAttribute( member, state, context ),
+				member.resolveAttributeName(),
+				column
+		);
 		basicValue.addColumn( column, columnAnn == null || columnAnn.insertable(), false );
 		for ( BasicValue additionalValue : additionalValues ) {
 			additionalValue.addColumn( column, true, true );

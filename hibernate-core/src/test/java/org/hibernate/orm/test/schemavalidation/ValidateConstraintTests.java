@@ -4,6 +4,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Index;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import org.hibernate.annotations.NaturalId;
 import org.hibernate.boot.Metadata;
 import org.hibernate.boot.MetadataSources;
@@ -34,6 +35,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.fail;
 import static org.hibernate.cfg.SchemaToolingSettings.INDEX_VALIDATION;
 import static org.hibernate.cfg.SchemaToolingSettings.UNIQUE_KEY_VALIDATION;
@@ -194,6 +196,68 @@ public class ValidateConstraintTests implements ServiceRegistryProducer {
 		validateSchema( schema, schemaTooling, registry );
 	}
 
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21460")
+	void testValidationOfUniqueKeyCreatedByHibernate(ServiceRegistryScope registryScope) {
+		final var registry = (ServiceRegistryImplementor) registryScope.getRegistry();
+		final var schema = buildSchema( registryScope, Person6.class );
+		final var schemaTooling = new HibernateSchemaManagementTool();
+		schemaTooling.injectServices( registry );
+
+		createSchema( schema, schemaTooling, registry );
+		schemaToDrop = schema;
+
+		// the database may name the index backing the unique key differently than the constraint
+		validateSchema( schema, schemaTooling, registry );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21460")
+	void testValidationOfUniqueKeyWithReorderedColumns(ServiceRegistryScope registryScope) {
+		final var registry = (ServiceRegistryImplementor) registryScope.getRegistry();
+		final var schema = buildSchema( registryScope, Person8.class );
+		final var schemaTooling = new HibernateSchemaManagementTool();
+		schemaTooling.injectServices( registry );
+
+		createSchema( schema, schemaTooling, registry );
+		schemaToDrop = schema;
+
+		// the order of the columns does not affect uniqueness
+		validateSchema( buildSchema( registryScope, Person9.class ), schemaTooling, registry );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21460")
+	void testValidationOfUniqueKeyRequiresUniqueIndex(ServiceRegistryScope registryScope) {
+		final var registry = (ServiceRegistryImplementor) registryScope.getRegistry();
+		final var schema = buildSchema( registryScope, Person7.class );
+		final var schemaTooling = new HibernateSchemaManagementTool();
+		schemaTooling.injectServices( registry );
+
+		createSchema( schema, schemaTooling, registry );
+		schemaToDrop = schema;
+
+		// a plain index with the name of the unique key does not enforce uniqueness
+		try {
+			validateSchema( buildSchema( registryScope, Person8.class ), schemaTooling, registry );
+			if ( validationType == ConstraintValidationType.ALL ) {
+				fail( "Expecting an exception" );
+			}
+		}
+		catch (SchemaManagementException expected) {
+			if ( validationType == ConstraintValidationType.NONE ) {
+				fail( "Not expecting an exception" );
+			}
+			assertThat( expected.getMessage() ).contains( "is not unique" );
+		}
+	}
+
+	private static Metadata buildSchema(ServiceRegistryScope registryScope, Class<?> person) {
+		return new MetadataSources( registryScope.getRegistry() )
+				.addAnnotatedClasses( Gender.class, person )
+				.buildMetadata();
+	}
+
 	private void validateSchema(
 			Metadata schema,
 			HibernateSchemaManagementTool schemaTooling,
@@ -316,6 +380,54 @@ public class ValidateConstraintTests implements ServiceRegistryProducer {
 		@Id
 		private Integer id;
 		@NaturalId
+		private String ssn;
+		private String name;
+		private Gender gender;
+		private Instant dob;
+	}
+
+	@Entity(name="Person6")
+	@Table(name="persons",
+			uniqueConstraints = @UniqueConstraint(columnNames = {"ssn", "name"}))
+	public static class Person6 {
+		@Id
+		private Integer id;
+		private String ssn;
+		private String name;
+		private Gender gender;
+		private Instant dob;
+	}
+
+	@Entity(name="Person7")
+	@Table(name="persons",
+			indexes = @Index(name = "person_ssn_name_uk", columnList = "ssn, name"))
+	public static class Person7 {
+		@Id
+		private Integer id;
+		private String ssn;
+		private String name;
+		private Gender gender;
+		private Instant dob;
+	}
+
+	@Entity(name="Person8")
+	@Table(name="persons",
+			uniqueConstraints = @UniqueConstraint(name = "person_ssn_name_uk", columnNames = {"ssn", "name"}))
+	public static class Person8 {
+		@Id
+		private Integer id;
+		private String ssn;
+		private String name;
+		private Gender gender;
+		private Instant dob;
+	}
+
+	@Entity(name="Person9")
+	@Table(name="persons",
+			uniqueConstraints = @UniqueConstraint(name = "person_ssn_name_uk", columnNames = {"name", "ssn"}))
+	public static class Person9 {
+		@Id
+		private Integer id;
 		private String ssn;
 		private String name;
 		private Gender gender;

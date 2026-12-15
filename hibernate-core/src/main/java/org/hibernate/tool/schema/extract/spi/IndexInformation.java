@@ -3,6 +3,7 @@ package org.hibernate.tool.schema.extract.spi;
 import java.util.List;
 
 import jakarta.annotation.Nonnull;
+import jakarta.annotation.Nullable;
 import org.hibernate.boot.model.naming.Identifier;
 
 /**
@@ -27,4 +28,16 @@ public interface IndexInformation {
 	 * @return The columns
 	 */
 	@Nonnull List<ColumnInformation> getIndexedColumns();
+
+	/**
+	 * Whether this index enforces uniqueness.
+	 *
+	 * @return {@code true} if the index is unique, {@code false} if it is not,
+	 *         or {@code null} if this is not known.
+	 *
+	 * @since 8.1
+	 */
+	default @Nullable Boolean isUnique() {
+		return null;
+	}
 }

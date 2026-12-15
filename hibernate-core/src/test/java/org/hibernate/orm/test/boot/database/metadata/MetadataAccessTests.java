@@ -9,6 +9,8 @@ import java.lang.reflect.Field;
 import java.util.Map;
 import java.util.stream.Stream;
 
+import jakarta.annotation.Nonnull;
+
 import org.hibernate.HibernateException;
 import org.hibernate.boot.registry.StandardServiceInitiator;
 import org.hibernate.boot.registry.StandardServiceRegistry;
@@ -44,7 +46,6 @@ import org.hibernate.testing.orm.junit.DialectContext;
 import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.RequiresDialect;
 import org.hibernate.testing.orm.logger.LoggerInspectionExtension;
-import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
@@ -287,13 +288,16 @@ public class MetadataAccessTests {
 	private static class CapturingDialectFactory extends DialectFactoryImpl {
 		static class Initiator implements StandardServiceInitiator<DialectFactory> {
 			@Override
-			public @NonNull Class<DialectFactory> getServiceInitiated() {
+			@Nonnull
+			public Class<DialectFactory> getServiceInitiated() {
 				return DialectFactory.class;
 			}
 
 			@Override
-			public DialectFactory initiateService(@NonNull Map<String, Object> configurationValues,
-												@NonNull ServiceRegistryImplementor registry) {
+			public DialectFactory initiateService(
+					@Nonnull Map<String, Object> configurationValues,
+					@Nonnull ServiceRegistryImplementor registry
+			) {
 				return new CapturingDialectFactory();
 			}
 		}

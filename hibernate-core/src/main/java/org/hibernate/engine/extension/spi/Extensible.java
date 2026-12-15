@@ -15,7 +15,7 @@ import org.hibernate.Incubating;
 public interface Extensible {
 	/// Return the extension of the given type, or null if it is absent.
 	@Nullable
-	<E extends Extension> E getExtension(Class<E> extension);
+	<E extends Extension> E getExtension(@Nonnull Class<E> extension);
 
 	/// Return the extension of the given type, creating it if absent.
 	/// Session factory extensions must be installed during integration,
@@ -24,5 +24,5 @@ public interface Extensible {
 	/// @throws IllegalStateException if the extension is absent and
 	///         session factory integration is complete
 	@Nonnull
-	<E extends Extension> E getOrCreateExtension(Class<E> extension, Supplier<? extends E> creator);
+	<E extends Extension> E getOrCreateExtension(@Nonnull Class<E> extension, @Nonnull Supplier<? extends E> creator);
 }

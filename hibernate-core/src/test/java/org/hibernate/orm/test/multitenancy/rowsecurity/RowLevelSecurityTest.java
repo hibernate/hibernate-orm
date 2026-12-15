@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.stream.Stream;
 
+import jakarta.annotation.Nonnull;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
@@ -33,7 +34,6 @@ import org.hibernate.testing.orm.junit.BaseUnitTest;
 import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.util.ServiceRegistryUtil;
 
-import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -527,13 +527,15 @@ class RowLevelSecurityTest {
 	}
 
 	public static class TenantCredentialsMapperImpl implements TenantCredentialsMapper<String> {
-		@Override @NonNull
-		public String user(@NonNull String tenantIdentifier) {
+		@Override
+		@Nonnull
+		public String user(@Nonnull String tenantIdentifier) {
 			return tenantIdentifier;
 		}
 
-		@Override @NonNull
-		public String password(@NonNull String tenantIdentifier) {
+		@Override
+		@Nonnull
+		public String password(@Nonnull String tenantIdentifier) {
 			return tenantIdentifier;
 		}
 	}

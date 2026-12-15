@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.TimeZone;
 import java.util.function.Consumer;
 
+import jakarta.annotation.Nonnull;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
@@ -31,7 +32,6 @@ import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.hibernate.testing.orm.junit.Setting;
-import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -173,7 +173,8 @@ class EncryptedTenantTest {
 			}
 
 			@Override
-			public byte @NonNull [] getKey(String tenant, int version) {
+			@Nonnull
+			public byte[] getKey(String tenant, int version) {
 				if ( version == 1 ) {
 					return Base64.getDecoder().decode( EncryptedAttributeTest.KEY );
 				}

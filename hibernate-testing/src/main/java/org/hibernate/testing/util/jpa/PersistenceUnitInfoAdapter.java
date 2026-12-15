@@ -1,5 +1,6 @@
 package org.hibernate.testing.util.jpa;
 
+import jakarta.annotation.Nonnull;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.SharedCacheMode;
 import jakarta.persistence.ValidationMode;
@@ -13,7 +14,6 @@ import java.util.List;
 import java.util.Properties;
 
 import org.hibernate.jpa.HibernatePersistenceProvider;
-import org.jspecify.annotations.NonNull;
 
 public class PersistenceUnitInfoAdapter implements PersistenceUnitInfo {
 	private final Properties properties;
@@ -82,12 +82,14 @@ public class PersistenceUnitInfoAdapter implements PersistenceUnitInfo {
 	}
 
 	@Override
-	public @NonNull List<String> getManagedPackageDescriptors() {
+	@Nonnull
+	public List<String> getManagedPackageDescriptors() {
 		return Collections.emptyList();
 	}
 
 	@Override
-	public @NonNull List<String> getManagedModuleDescriptors() {
+	@Nonnull
+	public List<String> getManagedModuleDescriptors() {
 		return Collections.emptyList();
 	}
 
@@ -97,12 +99,14 @@ public class PersistenceUnitInfoAdapter implements PersistenceUnitInfo {
 	}
 
 	@Override
-	public @NonNull List<String> getAllPackageDescriptors() {
+	@Nonnull
+	public List<String> getAllPackageDescriptors() {
 		return Collections.emptyList();
 	}
 
 	@Override
-	public @NonNull List<String> getAllModuleDescriptors() {
+	@Nonnull
+	public List<String> getAllModuleDescriptors() {
 		return Collections.emptyList();
 	}
 

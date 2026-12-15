@@ -1,5 +1,6 @@
 package org.hibernate.orm.test.bootstrap.scanning;
 
+import jakarta.annotation.Nonnull;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.PersistenceUnitTransactionType;
 import jakarta.persistence.SharedCacheMode;
@@ -15,7 +16,6 @@ import org.hibernate.boot.scan.spi.ScanningResult;
 import org.hibernate.internal.util.collections.CollectionHelper;
 import org.hibernate.jpa.boot.internal.ParsedPersistenceXmlDescriptor;
 import org.hibernate.scan.jandex.IndexBuildingScanner;
-import org.jspecify.annotations.NonNull;
 
 import javax.sql.DataSource;
 import java.io.InputStream;
@@ -126,12 +126,14 @@ public class ScannedPersistenceUnitInfo implements PersistenceUnitInfo {
 	}
 
 	@Override
-	public @NonNull List<String> getManagedPackageDescriptors() {
+	@Nonnull
+	public List<String> getManagedPackageDescriptors() {
 		return descriptor.getManagedPackageDescriptors();
 	}
 
 	@Override
-	public @NonNull List<String> getManagedModuleDescriptors() {
+	@Nonnull
+	public List<String> getManagedModuleDescriptors() {
 		return descriptor.getManagedModuleDescriptors();
 	}
 
@@ -141,12 +143,14 @@ public class ScannedPersistenceUnitInfo implements PersistenceUnitInfo {
 	}
 
 	@Override
-	public @NonNull List<String> getAllPackageDescriptors() {
+	@Nonnull
+	public List<String> getAllPackageDescriptors() {
 		return combine( getManagedPackageDescriptors(), scanningResult.discoveredPackages() );
 	}
 
 	@Override
-	public @NonNull List<String> getAllModuleDescriptors() {
+	@Nonnull
+	public List<String> getAllModuleDescriptors() {
 		return combine( getManagedModuleDescriptors(), scanningResult.discoveredModules() );
 	}
 

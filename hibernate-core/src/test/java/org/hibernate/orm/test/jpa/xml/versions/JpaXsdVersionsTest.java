@@ -1,5 +1,6 @@
 package org.hibernate.orm.test.jpa.xml.versions;
 
+import jakarta.annotation.Nonnull;
 import jakarta.persistence.EntityManagerFactory;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.PersistenceException;
@@ -16,7 +17,6 @@ import org.hibernate.orm.test.jpa.pack.defaultpar.Lighter;
 import org.hibernate.orm.test.jpa.pack.defaultpar_1_0.Lighter1;
 import org.hibernate.testing.util.ServiceRegistryUtil;
 
-import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
@@ -147,12 +147,14 @@ public class JpaXsdVersionsTest {
 		}
 
 		@Override
-		public @NonNull List<String> getManagedPackageDescriptors() {
+		@Nonnull
+		public List<String> getManagedPackageDescriptors() {
 			return emptyList();
 		}
 
 		@Override
-		public @NonNull List<String> getManagedModuleDescriptors() {
+		@Nonnull
+		public List<String> getManagedModuleDescriptors() {
 			return emptyList();
 		}
 
@@ -162,12 +164,14 @@ public class JpaXsdVersionsTest {
 		}
 
 		@Override
-		public @NonNull List<String> getAllPackageDescriptors() {
+		@Nonnull
+		public List<String> getAllPackageDescriptors() {
 			return emptyList();
 		}
 
 		@Override
-		public @NonNull List<String> getAllModuleDescriptors() {
+		@Nonnull
+		public List<String> getAllModuleDescriptors() {
 			return emptyList();
 		}
 

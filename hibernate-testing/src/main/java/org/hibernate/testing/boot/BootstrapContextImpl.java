@@ -1,5 +1,6 @@
 package org.hibernate.testing.boot;
 
+import jakarta.annotation.Nonnull;
 import org.hibernate.boot.CacheRegionDefinition;
 import org.hibernate.boot.archive.spi.ArchiveDescriptorFactory;
 import org.hibernate.boot.internal.MetadataBuilderImpl;
@@ -62,12 +63,12 @@ public class BootstrapContextImpl implements BootstrapContext, AutoCloseable {
 	}
 
 	@Override
-	public <E extends Extension> E getExtension(Class<E> extension) {
+	public <E extends Extension> E getExtension(@Nonnull Class<E> extension) {
 		return delegate.getExtension( extension );
 	}
 
 	@Override
-	public <E extends Extension> E getOrCreateExtension(Class<E> extension, Supplier<? extends E> creator) {
+	public <E extends Extension> @Nonnull E getOrCreateExtension(@Nonnull Class<E> extension, @Nonnull Supplier<? extends E> creator) {
 		return delegate.getOrCreateExtension( extension, creator );
 	}
 

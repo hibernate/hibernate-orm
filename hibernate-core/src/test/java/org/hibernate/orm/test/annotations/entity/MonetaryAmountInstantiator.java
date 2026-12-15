@@ -3,16 +3,17 @@ package org.hibernate.orm.test.annotations.entity;
 import java.math.BigDecimal;
 import java.util.Currency;
 
+import jakarta.annotation.Nonnull;
+
 import org.hibernate.metamodel.spi.EmbeddableInstantiator;
 import org.hibernate.metamodel.spi.ValueAccess;
-import org.jspecify.annotations.NonNull;
 
 /**
  * @author Steve Ebersole
  */
 public class MonetaryAmountInstantiator implements EmbeddableInstantiator {
 	@Override
-	public Object instantiate(@NonNull ValueAccess valueAccess) {
+	public Object instantiate(@Nonnull ValueAccess valueAccess) {
 		final BigDecimal amount = valueAccess.getValue(0, BigDecimal.class);
 		final Currency currency = valueAccess.getValue(1, Currency.class);
 
@@ -29,7 +30,7 @@ public class MonetaryAmountInstantiator implements EmbeddableInstantiator {
 	}
 
 	@Override
-	public boolean isSameClass(@NonNull Object object) {
+	public boolean isSameClass(@Nonnull Object object) {
 		return MonetaryAmount.class.equals( object.getClass() );
 	}
 }

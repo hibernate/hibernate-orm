@@ -1,8 +1,9 @@
 package org.hibernate.orm.test.mapping.embeddable.strategy.instantiator.intf2;
 
+import jakarta.annotation.Nonnull;
+
 import org.hibernate.metamodel.spi.EmbeddableInstantiator;
 import org.hibernate.metamodel.spi.ValueAccess;
-import org.jspecify.annotations.NonNull;
 
 /**
  * @author Steve Ebersole
@@ -11,7 +12,7 @@ public class NameInstantiator implements EmbeddableInstantiator {
 	public static int callCount = 0;
 
 	@Override
-	public Object instantiate(@NonNull ValueAccess valueAccess) {
+	public Object instantiate(@Nonnull ValueAccess valueAccess) {
 		callCount++;
 		// alphabetical
 		final String first = valueAccess.getValue( 0, String.class );
@@ -25,7 +26,7 @@ public class NameInstantiator implements EmbeddableInstantiator {
 	}
 
 	@Override
-	public boolean isSameClass(@NonNull Object object) {
+	public boolean isSameClass(@Nonnull Object object) {
 		return object.getClass().equals( Name.class );
 	}
 }

@@ -15,6 +15,7 @@ import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
+import jakarta.annotation.Nonnull;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
@@ -53,7 +54,6 @@ import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.hibernate.testing.orm.junit.Setting;
-import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -802,7 +802,8 @@ class EncryptedKeyRotationTest {
 			}
 
 			@Override
-			public byte @NonNull [] getKey(String tenantIdentifier, int version) {
+			@Nonnull
+			public byte[] getKey(String tenantIdentifier, int version) {
 				assertThat( tenantIdentifier ).isNull();
 				return switch ( version ) {
 					case 1 -> Base64.getDecoder().decode( KEY );

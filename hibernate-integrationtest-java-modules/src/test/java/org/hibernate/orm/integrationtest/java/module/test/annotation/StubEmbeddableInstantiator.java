@@ -1,12 +1,13 @@
 package org.hibernate.orm.integrationtest.java.module.test.annotation;
 
+import jakarta.annotation.Nonnull;
+
 import org.hibernate.metamodel.spi.EmbeddableInstantiator;
 import org.hibernate.metamodel.spi.ValueAccess;
-import org.jspecify.annotations.NonNull;
 
 public class StubEmbeddableInstantiator implements EmbeddableInstantiator {
 	@Override
-	public Object instantiate(@NonNull ValueAccess valueAccess) {
+	public Object instantiate(@Nonnull ValueAccess valueAccess) {
 		throw new UnsupportedOperationException();
 	}
 
@@ -16,7 +17,7 @@ public class StubEmbeddableInstantiator implements EmbeddableInstantiator {
 	}
 
 	@Override
-	public boolean isSameClass(@NonNull Object object) {
+	public boolean isSameClass(@Nonnull Object object) {
 		return StubEmbeddable.class.equals( object.getClass() );
 	}
 }

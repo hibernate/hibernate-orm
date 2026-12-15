@@ -12,6 +12,7 @@ import jakarta.persistence.Version;
 
 import org.hibernate.Locking;
 import org.hibernate.dialect.lock.spi.RowLockStrategy;
+import org.hibernate.dialect.sql.ast.spi.CteSupport;
 import org.hibernate.dialect.sql.ast.spi.SqlAstTranslationRequest;
 import org.hibernate.engine.spi.SessionImplementor;
 import org.hibernate.query.SelectionQuery;
@@ -69,13 +70,25 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 @Tag("db-locking")
 @RequiresDialectFeature(feature = DialectFeatureChecks.SupportsSkipLocked.class)
 class LockingDecisionAcquisitionTest {
-	// The CTE is recursive so that it is rendered as a `with` clause everywhere:
+	// The CTE is recursive where possible so that it is rendered as a `with` clause:
 	// H2 inlines every non-recursive CTE, which would bypass the path under test.
-	// It yields the single id 1.
-	private static final String CTE =
+	// Databases like HANA support only non-recursive CTEs, but do not inline them.
+	// Both variants yield the single id 1.
+	private static final String RECURSIVE_CTE =
 			"with ids as (select 1 as id union all select c.id + 1 as id from ids c where c.id < 1) ";
-	private static final String CTE_QUERY =
-			CTE + "select i from AcquisitionItem i where i.id in (select c.id from ids c)";
+	private static final String NON_RECURSIVE_CTE =
+			"with ids as (select 1 as id) ";
+
+	private static String cte(SessionFactoryScope scope) {
+		final var dialect = scope.getSessionFactory().getJdbcServices().getDialect();
+		return dialect.getCteSupport().supports( CteSupport.RecursiveFeature.RECURSIVE )
+				? RECURSIVE_CTE
+				: NON_RECURSIVE_CTE;
+	}
+
+	private static String cteQuery(SessionFactoryScope scope) {
+		return cte( scope ) + "select i from AcquisitionItem i where i.id in (select c.id from ids c)";
+	}
 
 	@BeforeEach
 	void prepare(SessionFactoryScope scope) {
@@ -109,7 +122,7 @@ class LockingDecisionAcquisitionTest {
 	void cteQueryLocksTheSelectedRows(SessionFactoryScope scope) {
 		FollowOnLockingTestSupport.requireAcquisition( scope );
 		inReader( scope, reader -> {
-			final var query = reader.createQuery( CTE_QUERY, Item.class ).setLockMode( PESSIMISTIC_WRITE );
+			final var query = reader.createQuery( cteQuery( scope ), Item.class ).setLockMode( PESSIMISTIC_WRITE );
 			assertThat( translate( reader, query ).getSqlString() ).as( "CTE rendered, not inlined" ).startsWith( "with " );
 			assertThat( query.getResultList() ).hasSize( 1 );
 			assertItemProtection( scope, 1, true );
@@ -127,7 +140,7 @@ class LockingDecisionAcquisitionTest {
 				"Database cannot restrict a locking clause to selected tables" );
 		inReader( scope, reader -> {
 			final var query = reader.createQuery(
-							CTE + "select i from AcquisitionItem i join i.owner o "
+							cte( scope ) + "select i from AcquisitionItem i join i.owner o "
 									+ "where i.id in (select c.id from ids c)", Item.class )
 					.setLockMode( PESSIMISTIC_WRITE );
 			assertThat( query.getResultList() ).hasSize( 1 );
@@ -144,7 +157,7 @@ class LockingDecisionAcquisitionTest {
 	void cteQueryWithForcedFollowOnLocksTheSelectedRows(SessionFactoryScope scope) {
 		FollowOnLockingTestSupport.requireAcquisition( scope );
 		inReader( scope, reader -> {
-			final var query = reader.createQuery( CTE_QUERY, Item.class )
+			final var query = reader.createQuery( cteQuery( scope ), Item.class )
 					.setLockMode( PESSIMISTIC_WRITE ).setFollowOnStrategy( Locking.FollowOn.FORCE );
 			assertThat( query.getResultList() ).hasSize( 1 );
 			assertItemProtection( scope, 1, true );

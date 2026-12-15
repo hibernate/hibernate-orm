@@ -85,7 +85,7 @@ public class JdbcCoordinatorTest {
 		currentBatchField.setAccessible( true );
 		currentBatchField.set( jdbcCoordinator, currentBatch );
 
-		doThrow( IllegalStateException.class ).when( currentBatch ).release();
+		doThrow( new IllegalStateException() ).when( currentBatch ).release();
 
 		try {
 			jdbcCoordinator.close();

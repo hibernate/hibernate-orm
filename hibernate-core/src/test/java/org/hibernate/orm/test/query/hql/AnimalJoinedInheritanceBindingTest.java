@@ -27,12 +27,11 @@ import static org.hamcrest.Matchers.sameInstance;
  */
 @DomainModel( standardModels = StandardDomainModel.ANIMAL )
 public class AnimalJoinedInheritanceBindingTest {
-	private static final org.hibernate.relational.naming.spi.PhysicalName.Factory COLUMN_NAMES =
-			new org.hibernate.relational.naming.spi.PhysicalName.Factory(
-					(text, quoted) -> quoted ? text : text.toUpperCase( java.util.Locale.ROOT ) );
-
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
 	public void humanEmbeddedNameUsesHumanJoinedTable(DomainModelScope scope) {
+		final var columnNames = scope.getDomainModel().getDatabase().getJdbcEnvironment()
+				.getIdentifierHelper().getPhysicalNameFactory();
 		final PersistentClass humanBinding = scope.getDomainModel().getEntityBinding( Human.class.getName() );
 		final PersistentClass mammalBinding = scope.getDomainModel().getEntityBinding( Mammal.class.getName() );
 
@@ -60,7 +59,7 @@ public class AnimalJoinedInheritanceBindingTest {
 						.toList(),
 				containsInAnyOrder( "mammal_id_fk", "birthdate", "pregnant", "mammal_fk", "name" )
 		);
-		final Column mapKeyColumn = mammalBinding.getTable().getColumn( MappingTableHelper.columnName( "name", COLUMN_NAMES )  );
+		final Column mapKeyColumn = mammalBinding.getTable().getColumn( MappingTableHelper.columnName( "name", columnNames )  );
 		assertThat( mapKeyColumn, notNullValue() );
 		assertThat( mapKeyColumn.isNullable(), is( true ) );
 	}

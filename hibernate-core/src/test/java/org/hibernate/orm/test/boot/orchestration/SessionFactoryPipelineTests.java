@@ -1,11 +1,12 @@
 package org.hibernate.orm.test.boot.orchestration;
 
-import org.hibernate.boot.pipeline.internal.source.ConfigurationMappingProcessor;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.util.Map;
 
+import org.hibernate.boot.pipeline.internal.source.ConfigurationMappingProcessor;
 import org.hibernate.boot.serial.MetadataSerialization;
+import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.hibernate.boot.pipeline.internal.source.MappingSources;
 import org.hibernate.boot.pipeline.internal.source.ContributionDiscoveryContext;
 import org.hibernate.boot.pipeline.internal.MappingResolutionPipeline;
@@ -19,10 +20,13 @@ import org.hibernate.boot.pipeline.internal.settings.SettingsResolver;
 import org.hibernate.cfg.JdbcSettings;
 import org.hibernate.cfg.MappingSettings;
 import org.hibernate.dialect.H2Dialect;
+import org.hibernate.engine.jdbc.env.spi.JdbcEnvironment;
+import org.hibernate.engine.jdbc.connections.internal.DriverManagerConnectionProvider;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.jpa.HibernatePersistenceConfiguration;
 import org.hibernate.orm.test.boot.MetadataBuildingTestHelper;
 import org.hibernate.orm.test.boot.models.source.SimpleEntity;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.ServiceRegistryScope;
 import org.hibernate.testing.orm.junit.Setting;
@@ -44,26 +48,37 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @ServiceRegistry
 public class SessionFactoryPipelineTests {
 	@Test
-	void persistenceConfigurationProducesMetadataArchive(ServiceRegistryScope registryScope) {
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
+	void persistenceConfigurationProducesMetadataArchive() {
 		final var archive = MetadataSerialization.serialize(
 				new HibernatePersistenceConfiguration( "archive-producer" )
 						.property( JdbcSettings.DIALECT, H2Dialect.class )
+						.property( JdbcSettings.ALLOW_METADATA_ON_BOOT, false )
 						.property( MappingSettings.METADATA_SERIALIZATION_ENABLED, true )
 						.managedClass( SimpleEntity.class )
 		);
 		final var output = new ByteArrayOutputStream();
 		archive.writeTo( output );
 
-		final var restored = MetadataSerialization
-				.read( new ByteArrayInputStream( output.toByteArray() ) )
-				.restore( registryScope.getRegistry() );
+		try (var registry = new StandardServiceRegistryBuilder()
+				.applySetting( JdbcSettings.DIALECT, H2Dialect.class )
+				.applySetting( JdbcSettings.ALLOW_METADATA_ON_BOOT, false )
+				.build()) {
+			final var restored = MetadataSerialization
+					.read( new ByteArrayInputStream( output.toByteArray() ) )
+					.restore( registry );
 
-		assertThat( restored.getMetadata().getEntityBinding( SimpleEntity.class.getName() ) ).isNotNull();
+			assertThat( restored.getMetadata().getEntityBinding( SimpleEntity.class.getName() ) ).isNotNull();
+		}
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
 	void hibernatePersistenceConfigurationBuildsSessionFactory() {
 		try (var sessionFactory = new HibernatePersistenceConfiguration( "test" )
+				.property( DriverManagerConnectionProvider.INIT_SQL, "" )
+				.property( JdbcSettings.DRIVER, "org.h2.Driver" )
+				.property( JdbcSettings.DIALECT, H2Dialect.class )
 				.property( JdbcSettings.URL, "jdbc:h2:mem:hibernate-persistence-configuration;DB_CLOSE_DELAY=-1" )
 				.property( JdbcSettings.USER, "sa" )
 				.property( JdbcSettings.PASS, "" )
@@ -76,8 +91,12 @@ public class SessionFactoryPipelineTests {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
 	void hibernatePersistenceConfigurationExportsSchema() {
 		new HibernatePersistenceConfiguration( "test" )
+				.property( DriverManagerConnectionProvider.INIT_SQL, "" )
+				.property( JdbcSettings.DRIVER, "org.h2.Driver" )
+				.property( JdbcSettings.DIALECT, H2Dialect.class )
 				.property( JdbcSettings.URL, "jdbc:h2:mem:hibernate-persistence-configuration-schema;DB_CLOSE_DELAY=-1" )
 				.property( JdbcSettings.USER, "sa" )
 				.property( JdbcSettings.PASS, "" )
@@ -87,6 +106,7 @@ public class SessionFactoryPipelineTests {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
 	void sessionFactoryBuildTargetIsDefined(ServiceRegistryScope registryScope) {
 		final var persistenceConfiguration = new HibernatePersistenceConfiguration( "test" )
 				.property( MappingSettings.DEFAULT_CATALOG, "pipeline_catalog" )
@@ -117,15 +137,30 @@ public class SessionFactoryPipelineTests {
 			assertThat( sessionFactory.getRuntimeMetamodels()
 					.getMappingMetamodel()
 					.getEntityDescriptor( SimpleEntity.class ) ).isNotNull();
-			assertThat( sessionFactory.getSqlStringGenerationContext().getDefaultCatalog().getText() )
-					.isEqualTo( "pipeline_catalog" );
-			assertThat( sessionFactory.getSqlStringGenerationContext().getDefaultSchema().getText() )
-					.isEqualTo( "pipeline_schema" );
+			final var qualifierSupport = registryScope.getRegistry().requireService( JdbcEnvironment.class )
+					.getNameQualifierSupport();
+			final var sqlContext = sessionFactory.getSqlStringGenerationContext();
+			if ( qualifierSupport.supportsCatalogs() ) {
+				assertThat( sqlContext.getDefaultCatalog().getText() ).isEqualTo( "pipeline_catalog" );
+			}
+			else {
+				assertThat( sqlContext.getDefaultCatalog() ).isNull();
+			}
+			if ( qualifierSupport.supportsSchemas() ) {
+				assertThat( sqlContext.getDefaultSchema().getText() ).isEqualTo( "pipeline_schema" );
+			}
+			else {
+				assertThat( sqlContext.getDefaultSchema() ).isNull();
+			}
 		}
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
 	@ServiceRegistry(settings = {
+			@Setting(name = DriverManagerConnectionProvider.INIT_SQL, value = ""),
+			@Setting(name = JdbcSettings.DRIVER, value = "org.h2.Driver"),
+			@Setting(name = JdbcSettings.DIALECT, value = "org.hibernate.dialect.H2Dialect"),
 			@Setting(name = JdbcSettings.URL, value = "jdbc:h2:mem:session-factory-smoke;DB_CLOSE_DELAY=-1"),
 			@Setting(name = JdbcSettings.USER, value = "sa"),
 			@Setting(name = JdbcSettings.PASS, value = "")
@@ -187,7 +222,11 @@ public class SessionFactoryPipelineTests {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
 	@ServiceRegistry(settings = {
+			@Setting(name = DriverManagerConnectionProvider.INIT_SQL, value = ""),
+			@Setting(name = JdbcSettings.DRIVER, value = "org.h2.Driver"),
+			@Setting(name = JdbcSettings.DIALECT, value = "org.hibernate.dialect.H2Dialect"),
 			@Setting(name = JdbcSettings.URL, value = "jdbc:h2:mem:native-metadata-session-factory;DB_CLOSE_DELAY=-1"),
 			@Setting(name = JdbcSettings.USER, value = "sa"),
 			@Setting(name = JdbcSettings.PASS, value = "")

@@ -1,0 +1,821 @@
+package org.hibernate.orm.test.schemavalidation;
+
+import java.math.BigDecimal;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.ForeignKey;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Index;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.SequenceGenerator;
+import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
+import org.hibernate.annotations.Immutable;
+import org.hibernate.boot.Metadata;
+import org.hibernate.boot.MetadataSources;
+import org.hibernate.engine.config.spi.ConfigurationService;
+import org.hibernate.engine.jdbc.env.spi.JdbcEnvironment;
+import org.hibernate.service.spi.ServiceRegistryImplementor;
+import org.hibernate.testing.jdbc.JdbcUtils;
+import org.hibernate.testing.orm.junit.DialectFeatureChecks;
+import org.hibernate.testing.orm.junit.Jira;
+import org.hibernate.testing.orm.junit.RequiresDialectFeature;
+import org.hibernate.testing.orm.junit.ServiceRegistry;
+import org.hibernate.testing.orm.junit.ServiceRegistryScope;
+import org.hibernate.tool.schema.Action;
+import org.hibernate.tool.schema.JdbcMetadataAccessStrategy;
+import org.hibernate.tool.schema.NullabilityValidation;
+import org.hibernate.tool.schema.internal.HibernateSchemaManagementTool;
+import org.hibernate.tool.schema.spi.CommandAcceptanceException;
+import org.hibernate.tool.schema.spi.ContributableMatcher;
+import org.hibernate.tool.schema.spi.ExceptionHandler;
+import org.hibernate.tool.schema.spi.ExecutionOptions;
+import org.hibernate.tool.schema.spi.SchemaManagementToolCoordinator;
+import org.hibernate.tool.schema.spi.SchemaValidationException;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
+import org.junit.jupiter.params.ParameterizedClass;
+import org.junit.jupiter.params.provider.EnumSource;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.fail;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
+import static org.hibernate.cfg.SchemaToolingSettings.FOREIGN_KEY_VALIDATION;
+import static org.hibernate.cfg.SchemaToolingSettings.HBM2DDL_JDBC_METADATA_EXTRACTOR_STRATEGY;
+import static org.hibernate.cfg.SchemaToolingSettings.INDEX_VALIDATION;
+import static org.hibernate.cfg.SchemaToolingSettings.LENGTH_VALIDATION;
+import static org.hibernate.cfg.SchemaToolingSettings.NULLABILITY_VALIDATION;
+import static org.hibernate.cfg.SchemaToolingSettings.PRIMARY_KEY_VALIDATION;
+import static org.hibernate.cfg.SchemaToolingSettings.UNIQUE_KEY_VALIDATION;
+import static org.hibernate.cfg.SchemaToolingSettings.UNMAPPED_OBJECT_VALIDATION;
+
+/// Tests that schema validation reports every difference between the existing schema
+/// and the mapped schema, and the checks which are enabled separately.
+/// Runs with both strategies for reading JDBC metadata, since they load tables,
+/// columns, and indexes differently.
+@ParameterizedClass
+@EnumSource(JdbcMetadataAccessStrategy.class)
+@TestInstance(TestInstance.Lifecycle.PER_METHOD)
+@ServiceRegistry
+public class SchemaValidationProblemsTest {
+
+	private final JdbcMetadataAccessStrategy strategy;
+	private HibernateSchemaManagementTool tool;
+	private Metadata existingModel;
+	private Metadata changedModel;
+	private Metadata codeIndexModel;
+	private Metadata codeUniqueKeyModel;
+	private Metadata codeSameNameUniqueKeyModel;
+	private Metadata keyedBeforeModel;
+	private Metadata keyedAfterModel;
+	private Metadata sequencedBeforeModel;
+	private Metadata sequencedAfterModel;
+	private Metadata pairModel;
+	private Metadata pairReorderedModel;
+	private Metadata pairUnknownColumnModel;
+	private Metadata viewModel;
+	private Metadata unconstrainedItemModel;
+	private Metadata constrainedItemModel;
+	private Metadata otherSchemaOwnerModel;
+
+	public SchemaValidationProblemsTest(JdbcMetadataAccessStrategy strategy) {
+		this.strategy = strategy;
+	}
+
+	@BeforeEach
+	void createExistingSchema(ServiceRegistryScope scope) {
+		final var registry = (ServiceRegistryImplementor) scope.getRegistry();
+		tool = new HibernateSchemaManagementTool();
+		tool.injectServices( registry );
+		existingModel = new MetadataSources( registry )
+				.addAnnotatedClasses( Owner.class, ExistingItem.class )
+				.buildMetadata();
+		changedModel = new MetadataSources( registry )
+				.addAnnotatedClasses( Owner.class, ChangedItem.class, MissingEntity.class )
+				.buildMetadata();
+		codeIndexModel = new MetadataSources( registry )
+				.addAnnotatedClass( CodeWithIndex.class )
+				.buildMetadata();
+		codeUniqueKeyModel = new MetadataSources( registry )
+				.addAnnotatedClass( CodeWithUniqueKey.class )
+				.buildMetadata();
+		codeSameNameUniqueKeyModel = new MetadataSources( registry )
+				.addAnnotatedClass( CodeWithSameNameUniqueKey.class )
+				.buildMetadata();
+		keyedBeforeModel = new MetadataSources( registry )
+				.addAnnotatedClass( KeyedBefore.class )
+				.buildMetadata();
+		keyedAfterModel = new MetadataSources( registry )
+				.addAnnotatedClass( KeyedAfter.class )
+				.buildMetadata();
+		sequencedBeforeModel = new MetadataSources( registry )
+				.addAnnotatedClass( SequencedBefore.class )
+				.buildMetadata();
+		sequencedAfterModel = new MetadataSources( registry )
+				.addAnnotatedClasses( SequencedAfter.class, OtherSequenced.class )
+				.buildMetadata();
+		pairModel = new MetadataSources( registry )
+				.addAnnotatedClass( Pair.class )
+				.buildMetadata();
+		pairReorderedModel = new MetadataSources( registry )
+				.addAnnotatedClass( PairReordered.class )
+				.buildMetadata();
+		pairUnknownColumnModel = new MetadataSources( registry )
+				.addAnnotatedClass( PairUnknownColumn.class )
+				.buildMetadata();
+		viewModel = new MetadataSources( registry )
+				.addAnnotatedClasses( Owner.class, ItemView.class )
+				.buildMetadata();
+		unconstrainedItemModel = new MetadataSources( registry )
+				.addAnnotatedClasses( FkOwner.class, UnconstrainedItem.class )
+				.buildMetadata();
+		constrainedItemModel = new MetadataSources( registry )
+				.addAnnotatedClasses( FkOwner.class, ConstrainedItem.class )
+				.buildMetadata();
+		otherSchemaOwnerModel = new MetadataSources( registry )
+				.addAnnotatedClass( OtherSchemaOwner.class )
+				.buildMetadata();
+		dropAll( registry );
+		perform( Action.CREATE_ONLY, existingModel, registry, false );
+	}
+
+	@AfterEach
+	void dropSchema(ServiceRegistryScope scope) {
+		dropAll( (ServiceRegistryImplementor) scope.getRegistry() );
+	}
+
+	private void dropAll(ServiceRegistryImplementor registry) {
+		execute( registry, true, "drop view fsv_item_view" );
+		for ( var model : List.of( changedModel, codeUniqueKeyModel, keyedAfterModel, sequencedAfterModel, pairModel,
+				constrainedItemModel, otherSchemaOwnerModel ) ) {
+			perform( Action.DROP, model, registry, true );
+		}
+		execute( registry, true, "drop schema fsv_other" );
+	}
+
+	/// Executes SQL which the mappings cannot express, such as a view, or a foreign key
+	/// which differs from the mapped one.
+	private static void execute(ServiceRegistryImplementor registry, boolean ignoreErrors, String... statements) {
+		JdbcUtils.withConnection( registry, connection -> {
+			for ( var sql : statements ) {
+				try ( var statement = connection.createStatement() ) {
+					statement.execute( sql );
+				}
+				catch (java.sql.SQLException e) {
+					if ( !ignoreErrors ) {
+						throw e;
+					}
+				}
+			}
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-12208")
+	void validationReportsAllDifferences(ServiceRegistryScope scope) {
+		final var registry = (ServiceRegistryImplementor) scope.getRegistry();
+		try {
+			perform( Action.VALIDATE, changedModel, registry, false );
+			fail( "Expecting a SchemaValidationException" );
+		}
+		catch (SchemaValidationException e) {
+			final var problems = e.getProblems();
+			assertThat( problems ).anyMatch( p -> p.contains( "missing table" ) && p.contains( "fsv_missing" ) );
+			assertThat( problems ).anyMatch( p -> p.contains( "missing column [added]" ) );
+			assertThat( problems ).anyMatch( p -> p.contains( "wrong column type" ) && p.contains( "[code]" ) );
+			// the optional checks are disabled by default
+			assertThat( problems ).noneMatch( p -> p.contains( "Missing index" ) );
+			assertThat( problems ).noneMatch( p -> p.contains( "missing foreign key" ) );
+			assertThat( problems ).noneMatch( p -> p.contains( "wrong column size" ) );
+			assertThat( problems ).noneMatch( p -> p.contains( "wrong nullability" ) );
+			assertThat( e.getMessage() ).startsWith( "Schema validation found " + problems.size() + " problems:" );
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-12208")
+	void validationReportsIndexesAndForeignKeysWhenEnabled(ServiceRegistryScope scope) {
+		final var registry = (ServiceRegistryImplementor) scope.getRegistry();
+		final var settings = Map.<String, Object>of( INDEX_VALIDATION, "all", FOREIGN_KEY_VALIDATION, true );
+		try {
+			performWithSettings( Action.VALIDATE, changedModel, registry, settings, false );
+			fail( "Expecting a SchemaValidationException" );
+		}
+		catch (SchemaValidationException e) {
+			final var problems = e.getProblems();
+			assertThat( problems ).anyMatch( p -> p.contains( "Missing index" ) );
+			final var dialect = registry.requireService( JdbcEnvironment.class ).getDialect();
+			if ( dialect.getForeignKeySupport().supportsAlterTableConstraints() ) {
+				assertThat( problems ).anyMatch( p -> p.contains( "missing foreign key" ) );
+			}
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-12208")
+	void validationReportsUnexpectedDatabaseObjects(ServiceRegistryScope scope) {
+		final var registry = (ServiceRegistryImplementor) scope.getRegistry();
+		perform( Action.DROP, existingModel, registry, true );
+		perform( Action.CREATE_ONLY, changedModel, registry, false );
+		try {
+			performWithSettings( Action.VALIDATE, existingModel, registry, settings( UNMAPPED_OBJECT_VALIDATION, true ), false );
+			fail( "Expecting a SchemaValidationException" );
+		}
+		catch (SchemaValidationException e) {
+			final var problems = e.getProblems().stream().map( p -> p.toLowerCase( Locale.ROOT ) ).toList();
+			assertThat( problems ).anyMatch( p -> p.contains( "unexpected column [added]" ) );
+			assertThat( problems ).anyMatch( p -> p.contains( "unexpected index [item_name_idx]" ) );
+			final var dialect = registry.requireService( JdbcEnvironment.class ).getDialect();
+			if ( dialect.getForeignKeySupport().supportsAlterTableConstraints() ) {
+				// the referenced table is not qualified, since it is in the schema of the referencing table
+				assertThat( problems ).anyMatch( p -> p.contains( "unexpected foreign key" )
+						&& p.contains( "in table [fsv_item] referencing table [fsv_owner]" ) );
+			}
+			// unmapped tables are not reported
+			assertThat( problems ).noneMatch( p -> p.contains( "fsv_missing" ) );
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-12208")
+	void unmappedObjectsAreNotReportedByDefault(ServiceRegistryScope scope) {
+		final var registry = (ServiceRegistryImplementor) scope.getRegistry();
+		perform( Action.DROP, existingModel, registry, true );
+		perform( Action.CREATE_ONLY, changedModel, registry, false );
+		try {
+			perform( Action.VALIDATE, existingModel, registry, false );
+			fail( "Expecting a SchemaValidationException" );
+		}
+		catch (SchemaValidationException e) {
+			// the column types still differ, but nothing unmapped is reported
+			assertThat( e.getProblems() ).noneMatch( p -> p.contains( "unexpected" ) );
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-12208")
+	void lengthValidationReportsColumnSize(ServiceRegistryScope scope) {
+		final var registry = (ServiceRegistryImplementor) scope.getRegistry();
+		try {
+			performWithSettings( Action.VALIDATE, changedModel, registry, settings( LENGTH_VALIDATION, true ), false );
+			fail( "Expecting a SchemaValidationException" );
+		}
+		catch (SchemaValidationException e) {
+			assertThat( e.getProblems() ).anyMatch( p -> p.contains( "wrong column size" ) && p.contains( "[name]" ) );
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-12208")
+	void nullabilityValidationReportsOnlyTheConfiguredDirection(ServiceRegistryScope scope) {
+		final var registry = (ServiceRegistryImplementor) scope.getRegistry();
+		// the existing schema has a nullable [description] which the changed mapping declares not null
+		assertThat( nullabilityProblems( changedModel, registry, NullabilityValidation.MAPPING ) )
+				.anyMatch( p -> p.contains( "[description]" ) && p.contains( "found [null], but expecting [not null]" ) );
+		assertThat( nullabilityProblems( changedModel, registry, NullabilityValidation.DATABASE ) )
+				.noneMatch( p -> p.contains( "[description]" ) );
+
+		// the other way round: [description] is not null in the database, but nullable in the mapping
+		perform( Action.DROP, existingModel, registry, true );
+		perform( Action.CREATE_ONLY, changedModel, registry, false );
+		assertThat( nullabilityProblems( existingModel, registry, NullabilityValidation.DATABASE ) )
+				.anyMatch( p -> p.contains( "[description]" ) && p.contains( "found [not null], but expecting [null]" ) );
+		assertThat( nullabilityProblems( existingModel, registry, NullabilityValidation.MAPPING ) )
+				.noneMatch( p -> p.contains( "[description]" ) );
+		assertThat( nullabilityProblems( existingModel, registry, NullabilityValidation.BOTH ) )
+				.anyMatch( p -> p.contains( "[description]" ) );
+	}
+
+	private List<String> nullabilityProblems(
+			Metadata metadata,
+			ServiceRegistryImplementor registry,
+			NullabilityValidation nullabilityValidation) {
+		try {
+			performWithSettings(
+					Action.VALIDATE,
+					metadata,
+					registry,
+					settings( NULLABILITY_VALIDATION, nullabilityValidation ),
+					false
+			);
+			return List.of();
+		}
+		catch (SchemaValidationException e) {
+			return e.getProblems().stream().filter( p -> p.contains( "wrong nullability" ) ).toList();
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-12208")
+	void singleDifferenceIsReportedByItsOwnMessage(ServiceRegistryScope scope) {
+		final var registry = (ServiceRegistryImplementor) scope.getRegistry();
+		execute( registry, false, "drop table fsv_owner" );
+		try {
+			perform( Action.VALIDATE, existingModel, registry, false );
+			fail( "Expecting a SchemaValidationException" );
+		}
+		catch (SchemaValidationException e) {
+			// a single difference is reported just as before validation reported all of them
+			assertThat( e.getProblems() ).singleElement()
+					.satisfies( p -> assertThat( p ).contains( "missing table" ) );
+			assertThat( e.getMessage() ).isEqualTo( e.getProblems().get( 0 ) );
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-12208")
+	void validationPassesForMatchingSchema(ServiceRegistryScope scope) {
+		final var registry = (ServiceRegistryImplementor) scope.getRegistry();
+		assertThatCode( () -> performWithSettings( Action.VALIDATE, existingModel, registry, allChecks(), false ) )
+				.doesNotThrowAnyException();
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-12208")
+	void validationPassesForMatchingSchemaWithConstraints(ServiceRegistryScope scope) {
+		final var registry = (ServiceRegistryImplementor) scope.getRegistry();
+		perform( Action.DROP, existingModel, registry, true );
+		perform( Action.CREATE_ONLY, changedModel, registry, false );
+		assertThatCode( () -> performWithSettings( Action.VALIDATE, changedModel, registry, allChecks(), false ) )
+				.doesNotThrowAnyException();
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-12208")
+	void plainIndexDoesNotSatisfyUniqueKey(ServiceRegistryScope scope) {
+		final var registry = (ServiceRegistryImplementor) scope.getRegistry();
+		perform( Action.CREATE_ONLY, codeIndexModel, registry, false );
+		try {
+			performWithSettings( Action.VALIDATE, codeUniqueKeyModel, registry, settings( UNIQUE_KEY_VALIDATION, "all" ), false );
+			fail( "Expecting a SchemaValidationException" );
+		}
+		catch (SchemaValidationException e) {
+			final var problems = e.getProblems().stream().map( p -> p.toLowerCase( Locale.ROOT ) ).toList();
+			assertThat( problems ).anyMatch( p -> p.contains( "missing unique constraint named `fsv_code_uk`" ) );
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-12208")
+	void plainIndexWithUniqueKeyNameIsReported(ServiceRegistryScope scope) {
+		final var registry = (ServiceRegistryImplementor) scope.getRegistry();
+		perform( Action.CREATE_ONLY, codeIndexModel, registry, false );
+		final var settings = Map.<String, Object>of( UNIQUE_KEY_VALIDATION, "all" );
+		assertThatThrownBy( () -> performWithSettings( Action.VALIDATE, codeSameNameUniqueKeyModel, registry, settings, false ) )
+				.isInstanceOf( SchemaValidationException.class )
+				.hasMessageContainingAll( "Unique-key mismatch", "is not unique" );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-12208")
+	void validationReportsUnexpectedUniqueIndex(ServiceRegistryScope scope) {
+		final var registry = (ServiceRegistryImplementor) scope.getRegistry();
+		perform( Action.CREATE_ONLY, codeUniqueKeyModel, registry, false );
+		try {
+			performWithSettings( Action.VALIDATE, codeIndexModel, registry, settings( UNMAPPED_OBJECT_VALIDATION, true ), false );
+			fail( "Expecting a SchemaValidationException" );
+		}
+		catch (SchemaValidationException e) {
+			final var problems = e.getProblems().stream().map( p -> p.toLowerCase( Locale.ROOT ) ).toList();
+			assertThat( problems ).anyMatch( p -> p.contains( "unexpected unique index" ) && p.contains( "[code]" ) );
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-12208")
+	void validationReportsPrimaryKeyAndPrecisionDifferences(ServiceRegistryScope scope) {
+		final var registry = (ServiceRegistryImplementor) scope.getRegistry();
+		perform( Action.CREATE_ONLY, keyedBeforeModel, registry, false );
+		try {
+			final var settings = Map.<String, Object>of( PRIMARY_KEY_VALIDATION, true, LENGTH_VALIDATION, true );
+			performWithSettings( Action.VALIDATE, keyedAfterModel, registry, settings, false );
+			fail( "Expecting a SchemaValidationException" );
+		}
+		catch (SchemaValidationException e) {
+			final var problems = e.getProblems().stream().map( p -> p.toLowerCase( Locale.ROOT ) ).toList();
+			assertThat( problems ).anyMatch( p -> p.contains( "primary key mismatch" )
+					&& p.contains( "found columns [id]" ) && p.contains( "expecting [alt_id]" ) );
+			assertThat( problems ).anyMatch( p -> p.contains( "wrong column size" ) && p.contains( "[amount]" ) );
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-12208")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsSequences.class)
+	void validationReportsSequenceDifferences(ServiceRegistryScope scope) {
+		final var registry = (ServiceRegistryImplementor) scope.getRegistry();
+		perform( Action.CREATE_ONLY, sequencedBeforeModel, registry, false );
+		try {
+			perform( Action.VALIDATE, sequencedAfterModel, registry, false );
+			fail( "Expecting a SchemaValidationException" );
+		}
+		catch (SchemaValidationException e) {
+			final var problems = e.getProblems().stream().map( p -> p.toLowerCase( Locale.ROOT ) ).toList();
+			assertThat( problems ).anyMatch( p -> p.contains( "missing sequence [fsv_other_seq]" ) );
+			assertThat( problems ).anyMatch( p -> p.contains( "sequence [fsv_seq] defined inconsistent increment-size" )
+					&& p.contains( "found [50] but expecting [10]" ) );
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-12208")
+	void validationIgnoresColumnOrderOfUniqueKeys(ServiceRegistryScope scope) {
+		final var registry = (ServiceRegistryImplementor) scope.getRegistry();
+		perform( Action.CREATE_ONLY, pairModel, registry, false );
+		assertThatCode( () -> performWithSettings( Action.VALIDATE, pairReorderedModel, registry, allChecks(), false ) )
+				.doesNotThrowAnyException();
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-12208")
+	void validationReportsUniqueKeyOnUnknownColumn(ServiceRegistryScope scope) {
+		final var registry = (ServiceRegistryImplementor) scope.getRegistry();
+		perform( Action.CREATE_ONLY, pairModel, registry, false );
+		try {
+			performWithSettings( Action.VALIDATE, pairUnknownColumnModel, registry, settings( UNIQUE_KEY_VALIDATION, "all" ), false );
+			fail( "Expecting a SchemaValidationException" );
+		}
+		catch (SchemaValidationException e) {
+			assertThat( e.getProblems() )
+					.anyMatch( p -> p.contains( "refers to columns [pairfirst]" ) )
+					.noneMatch( p -> p.contains( "Missing unique constraint" ) );
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-12208")
+	void validationPassesForEntityMappedToView(ServiceRegistryScope scope) {
+		final var registry = (ServiceRegistryImplementor) scope.getRegistry();
+		// a view has no primary key or foreign keys, and does not declare the nullability of its columns
+		execute( registry, false, "create view fsv_item_view as select id, owner_id from fsv_item" );
+		assertThatCode( () -> performWithSettings( Action.VALIDATE, viewModel, registry, allChecks(), false ) )
+				.doesNotThrowAnyException();
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-12208")
+	void validationMatchesForeignKeyByDefinitionNotName(ServiceRegistryScope scope) {
+		final var registry = (ServiceRegistryImplementor) scope.getRegistry();
+		assumeForeignKeysAlterable( registry );
+		perform( Action.CREATE_ONLY, unconstrainedItemModel, registry, false );
+		execute( registry, false,
+				"alter table fsv_fk_item add constraint fsv_fk_item_other_name foreign key (owner_id) references fsv_fk_owner (id)" );
+		assertThat( foreignKeyProblems( registry ) ).isEmpty();
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-12208")
+	void validationReportsForeignKeyWithMappedNameButOtherDefinition(ServiceRegistryScope scope) {
+		final var registry = (ServiceRegistryImplementor) scope.getRegistry();
+		assumeForeignKeysAlterable( registry );
+		perform( Action.CREATE_ONLY, unconstrainedItemModel, registry, false );
+		execute( registry, false,
+				"alter table fsv_fk_item add constraint fsv_fk_item_owner_fk foreign key (other_owner_id) references fsv_fk_owner (id)" );
+		assertThat( foreignKeyProblems( registry ) )
+				.singleElement()
+				.satisfies( p -> assertThat( p.toLowerCase( Locale.ROOT ) ).contains(
+						"wrong definition of foreign key [fsv_fk_item_owner_fk]",
+						"found columns [other_owner_id -> id]",
+						"expecting columns [owner_id -> id]"
+				) );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-12208")
+	void validationReportsForeignKeyReferencingOtherColumn(ServiceRegistryScope scope) {
+		final var registry = (ServiceRegistryImplementor) scope.getRegistry();
+		assumeForeignKeysAlterable( registry );
+		perform( Action.CREATE_ONLY, unconstrainedItemModel, registry, false );
+		execute( registry, false,
+				"alter table fsv_fk_item add constraint fsv_fk_item_alt_fk foreign key (owner_id) references fsv_fk_owner (alt_id)" );
+		assertThat( foreignKeyProblems( registry ) )
+				.singleElement()
+				.satisfies( p -> assertThat( p.toLowerCase( Locale.ROOT ) ).contains(
+						"missing foreign key [fsv_fk_item_owner_fk]" ) );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-12208")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportSchemaCreation.class)
+	void validationReportsForeignKeyReferencingTableInOtherSchema(ServiceRegistryScope scope) {
+		final var registry = (ServiceRegistryImplementor) scope.getRegistry();
+		assumeForeignKeysAlterable( registry );
+		execute( registry, false, "create schema fsv_other" );
+		perform( Action.CREATE_ONLY, otherSchemaOwnerModel, registry, false );
+		perform( Action.CREATE_ONLY, unconstrainedItemModel, registry, false );
+		execute( registry, false,
+				"alter table fsv_fk_item add constraint fsv_fk_item_other_fk foreign key (owner_id) references fsv_other.fsv_fk_owner (id)" );
+		assertThat( foreignKeyProblems( registry ) )
+				.singleElement()
+				.satisfies( p -> assertThat( p.toLowerCase( Locale.ROOT ) ).contains(
+						"missing foreign key [fsv_fk_item_owner_fk]" ) );
+	}
+
+	private static void assumeForeignKeysAlterable(ServiceRegistryImplementor registry) {
+		assumeTrue( registry.requireService( JdbcEnvironment.class ).getDialect()
+				.getForeignKeySupport().supportsAlterTableConstraints() );
+	}
+
+	private List<String> foreignKeyProblems(ServiceRegistryImplementor registry) {
+		try {
+			performWithSettings( Action.VALIDATE, constrainedItemModel, registry, settings( FOREIGN_KEY_VALIDATION, true ), false );
+			return List.of();
+		}
+		catch (SchemaValidationException e) {
+			return e.getProblems().stream().filter( p -> p.contains( "foreign key" ) ).toList();
+		}
+	}
+
+	private static Map<String, Object> settings(String setting, Object value) {
+		return Map.of( setting, value );
+	}
+
+	private static Map<String, Object> allChecks() {
+		return Map.of(
+				INDEX_VALIDATION, "all",
+				UNIQUE_KEY_VALIDATION, "all",
+				PRIMARY_KEY_VALIDATION, true,
+				FOREIGN_KEY_VALIDATION, true,
+				NULLABILITY_VALIDATION, NullabilityValidation.BOTH,
+				LENGTH_VALIDATION, true,
+				UNMAPPED_OBJECT_VALIDATION, true
+		);
+	}
+
+	private void perform(
+			Action action,
+			Metadata metadata,
+			ServiceRegistryImplementor registry,
+			boolean ignoreErrors) {
+		performWithSettings( action, metadata, registry, Map.of(), ignoreErrors );
+	}
+
+	private void performWithSettings(
+			Action action,
+			Metadata metadata,
+			ServiceRegistryImplementor registry,
+			Map<String, Object> extraSettings,
+			boolean ignoreErrors) {
+		final var settings = new HashMap<>( registry.requireService( ConfigurationService.class ).getSettings() );
+		settings.put( HBM2DDL_JDBC_METADATA_EXTRACTOR_STRATEGY, strategy );
+		settings.putAll( extraSettings );
+		SchemaManagementToolCoordinator.performDatabaseAction(
+				action,
+				metadata,
+				tool,
+				registry,
+				new Options( settings, ignoreErrors ),
+				ContributableMatcher.ALL
+		);
+	}
+
+	@Entity(name = "Owner")
+	@Table(name = "fsv_owner")
+	public static class Owner {
+		@Id
+		private Long id;
+	}
+
+	@Entity(name = "ExistingItem")
+	@Table(name = "fsv_item")
+	public static class ExistingItem {
+		@Id
+		private Long id;
+		@Column(name = "code")
+		private Integer code;
+		@Column(name = "name", length = 255)
+		private String name;
+		@Column(name = "description")
+		private String description;
+		@Column(name = "owner_id")
+		private Long ownerId;
+	}
+
+	@Entity(name = "ChangedItem")
+	@Table(name = "fsv_item", indexes = @Index(name = "item_name_idx", columnList = "name"))
+	public static class ChangedItem {
+		@Id
+		private Long id;
+		@Column(name = "code")
+		private String code;
+		@Column(name = "name", length = 100)
+		private String name;
+		@Column(name = "description", nullable = false)
+		private String description;
+		@ManyToOne
+		@JoinColumn(name = "owner_id")
+		private Owner owner;
+		@Column(name = "added", unique = true)
+		private String added;
+	}
+
+	@Entity(name = "CodeWithIndex")
+	@Table(name = "fsv_code", indexes = @Index(name = "fsv_code_key", columnList = "code"))
+	public static class CodeWithIndex {
+		@Id
+		private Long id;
+		@Column(name = "code")
+		private String code;
+	}
+
+	@Entity(name = "CodeWithUniqueKey")
+	@Table(name = "fsv_code", uniqueConstraints = @UniqueConstraint(name = "fsv_code_uk", columnNames = "code"))
+	public static class CodeWithUniqueKey {
+		@Id
+		private Long id;
+		@Column(name = "code")
+		private String code;
+	}
+
+	@Entity(name = "CodeWithSameNameUniqueKey")
+	@Table(name = "fsv_code", uniqueConstraints = @UniqueConstraint(name = "fsv_code_key", columnNames = "code"))
+	public static class CodeWithSameNameUniqueKey {
+		@Id
+		private Long id;
+		@Column(name = "code")
+		private String code;
+	}
+
+	@Entity(name = "KeyedBefore")
+	@Table(name = "fsv_keyed")
+	public static class KeyedBefore {
+		@Id
+		@Column(name = "id")
+		private Long id;
+		@Column(name = "alt_id")
+		private Long altId;
+		@Column(name = "amount", precision = 10, scale = 2)
+		private BigDecimal amount;
+	}
+
+	@Entity(name = "KeyedAfter")
+	@Table(name = "fsv_keyed")
+	public static class KeyedAfter {
+		@Id
+		@Column(name = "alt_id")
+		private Long altId;
+		@Column(name = "id")
+		private Long id;
+		@Column(name = "amount", precision = 12, scale = 4)
+		private BigDecimal amount;
+	}
+
+	@Entity(name = "SequencedBefore")
+	@Table(name = "fsv_sequenced")
+	public static class SequencedBefore {
+		@Id
+		@GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "fsv_gen")
+		@SequenceGenerator(name = "fsv_gen", sequenceName = "fsv_seq", allocationSize = 50)
+		private Long id;
+	}
+
+	@Entity(name = "SequencedAfter")
+	@Table(name = "fsv_sequenced")
+	public static class SequencedAfter {
+		@Id
+		@GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "fsv_gen")
+		@SequenceGenerator(name = "fsv_gen", sequenceName = "fsv_seq", allocationSize = 10)
+		private Long id;
+	}
+
+	@Entity(name = "OtherSequenced")
+	@Table(name = "fsv_other_sequenced")
+	public static class OtherSequenced {
+		@Id
+		@GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "fsv_other_gen")
+		@SequenceGenerator(name = "fsv_other_gen", sequenceName = "fsv_other_seq")
+		private Long id;
+	}
+
+	@Entity(name = "Pair")
+	@Table(name = "fsv_pair",
+			uniqueConstraints = @UniqueConstraint(name = "fsv_pair_uk", columnNames = {"pair_first", "pair_second"}))
+	public static class Pair {
+		@Id
+		private Long id;
+		@Column(name = "pair_first")
+		private String first;
+		@Column(name = "pair_second")
+		private String second;
+	}
+
+	@Entity(name = "PairReordered")
+	@Table(name = "fsv_pair",
+			uniqueConstraints = @UniqueConstraint(name = "fsv_pair_reordered_uk", columnNames = {"pair_second", "pair_first"}))
+	public static class PairReordered {
+		@Id
+		private Long id;
+		@Column(name = "pair_first")
+		private String first;
+		@Column(name = "pair_second")
+		private String second;
+	}
+
+	@Entity(name = "PairUnknownColumn")
+	@Table(name = "fsv_pair",
+			uniqueConstraints = @UniqueConstraint(name = "fsv_pair_uk", columnNames = {"pairfirst", "pair_second"}))
+	public static class PairUnknownColumn {
+		@Id
+		private Long id;
+		@Column(name = "pair_first")
+		private String first;
+		@Column(name = "pair_second")
+		private String second;
+	}
+
+	/// An entity mapped to a view, which has neither a primary key nor a foreign key.
+	@Entity(name = "ItemView")
+	@Table(name = "fsv_item_view")
+	@Immutable
+	public static class ItemView {
+		@Id
+		private Long id;
+		@ManyToOne
+		@JoinColumn(name = "owner_id")
+		private Owner owner;
+	}
+
+	@Entity(name = "FkOwner")
+	@Table(name = "fsv_fk_owner")
+	public static class FkOwner {
+		@Id
+		private Long id;
+		@Column(name = "alt_id", unique = true, nullable = false)
+		private Long altId;
+	}
+
+	/// Creates the referencing table without a foreign key, which each test adds by hand.
+	@Entity(name = "UnconstrainedItem")
+	@Table(name = "fsv_fk_item")
+	public static class UnconstrainedItem {
+		@Id
+		private Long id;
+		@Column(name = "owner_id")
+		private Long ownerId;
+		@Column(name = "other_owner_id")
+		private Long otherOwnerId;
+	}
+
+	@Entity(name = "ConstrainedItem")
+	@Table(name = "fsv_fk_item")
+	public static class ConstrainedItem {
+		@Id
+		private Long id;
+		@ManyToOne
+		@JoinColumn(name = "owner_id", foreignKey = @ForeignKey(name = "fsv_fk_item_owner_fk"))
+		private FkOwner owner;
+		@Column(name = "other_owner_id")
+		private Long otherOwnerId;
+	}
+
+	@Entity(name = "OtherSchemaOwner")
+	@Table(name = "fsv_fk_owner", schema = "fsv_other")
+	public static class OtherSchemaOwner {
+		@Id
+		private Long id;
+	}
+
+	@Entity(name = "MissingEntity")
+	@Table(name = "fsv_missing")
+	public static class MissingEntity {
+		@Id
+		private Long id;
+	}
+
+	private record Options(Map<String, Object> settings, boolean ignoreErrors)
+			implements ExecutionOptions, ExceptionHandler {
+		@Override
+		public void handleException(CommandAcceptanceException exception) {
+			if ( !ignoreErrors ) {
+				throw exception;
+			}
+		}
+
+		@Override
+		public Map<String, Object> getConfigurationValues() {
+			return settings;
+		}
+
+		@Override
+		public boolean shouldManageNamespaces() {
+			return false;
+		}
+
+		@Override
+		public ExceptionHandler getExceptionHandler() {
+			return this;
+		}
+	}
+}

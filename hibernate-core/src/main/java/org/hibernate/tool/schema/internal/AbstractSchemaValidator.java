@@ -2,16 +2,20 @@ package org.hibernate.tool.schema.internal;
 
 import org.hibernate.boot.Metadata;
 import org.hibernate.boot.model.relational.Namespace;
+import org.hibernate.boot.model.relational.QualifiedTableName;
 import org.hibernate.boot.model.relational.Sequence;
 import org.hibernate.boot.model.relational.internal.SqlStringGenerationContextImpl;
 import org.hibernate.dialect.Dialect;
 import org.hibernate.engine.jdbc.env.spi.JdbcEnvironment;
 import org.hibernate.internal.util.StringHelper;
 import org.hibernate.mapping.Column;
+import org.hibernate.mapping.ForeignKey;
 import org.hibernate.mapping.Selectable;
 import org.hibernate.mapping.Table;
+import org.hibernate.tool.schema.NullabilityValidation;
 import org.hibernate.tool.schema.extract.spi.ColumnInformation;
 import org.hibernate.tool.schema.extract.spi.DatabaseInformation;
+import org.hibernate.tool.schema.extract.spi.ForeignKeyInformation;
 import org.hibernate.tool.schema.extract.spi.IndexInformation;
 import org.hibernate.tool.schema.extract.spi.SequenceInformation;
 import org.hibernate.tool.schema.extract.spi.TableInformation;
@@ -19,18 +23,31 @@ import org.hibernate.tool.schema.spi.ContributableMatcher;
 import org.hibernate.tool.schema.spi.ExecutionOptions;
 import org.hibernate.tool.schema.spi.SchemaFilter;
 import org.hibernate.tool.schema.spi.SchemaManagementException;
+import org.hibernate.tool.schema.spi.SchemaValidationException;
 import org.hibernate.tool.schema.spi.SchemaValidator;
 import org.hibernate.type.descriptor.JdbcTypeNameMapper;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 import static java.util.Locale.ROOT;
 import static org.hibernate.boot.model.naming.Identifier.toIdentifier;
+import static org.hibernate.internal.util.config.ConfigurationHelper.getBoolean;
+import static org.hibernate.cfg.SchemaToolingSettings.FOREIGN_KEY_VALIDATION;
 import static org.hibernate.cfg.SchemaToolingSettings.INDEX_VALIDATION;
+import static org.hibernate.cfg.SchemaToolingSettings.LENGTH_VALIDATION;
+import static org.hibernate.cfg.SchemaToolingSettings.PRIMARY_KEY_VALIDATION;
+import static org.hibernate.cfg.SchemaToolingSettings.UNMAPPED_OBJECT_VALIDATION;
 import static org.hibernate.cfg.SchemaToolingSettings.UNIQUE_KEY_VALIDATION;
+import static org.hibernate.tool.schema.internal.ColumnDefinitions.hasMatchingLength;
 import static org.hibernate.tool.schema.internal.ColumnDefinitions.hasMatchingType;
 import static org.hibernate.tool.schema.internal.Helper.buildDatabaseInformation;
 import static org.hibernate.tool.schema.internal.SchemaManagementLogging.SCHEMA_LOGGER;
@@ -43,6 +60,28 @@ import static org.hibernate.tool.schema.internal.SchemaManagementLogging.SCHEMA_
 public abstract class AbstractSchemaValidator implements SchemaValidator {
 	protected HibernateSchemaManagementTool tool;
 	protected SchemaFilter schemaFilter;
+
+	/**
+	 * The problems found by the current validation run, all reported together at its end,
+	 * or {@code null} outside a validation run.
+	 */
+	private List<String> problems;
+
+	/**
+	 * The optional checks enabled for the current validation run.
+	 */
+	private NullabilityValidation nullabilityValidation = NullabilityValidation.NONE;
+	private boolean lengthValidation;
+	private boolean primaryKeyValidation;
+	private boolean foreignKeyValidation;
+	private boolean unmappedObjectValidation;
+
+	/**
+	 * The existing schema being validated, and the tables referenced by mapped foreign
+	 * keys, looked up by their mapped names, for the current validation run.
+	 */
+	private DatabaseInformation databaseInformation;
+	private final Map<QualifiedTableName, TableInformation> referencedTables = new HashMap<>();
 
 	public AbstractSchemaValidator(
 			HibernateSchemaManagementTool tool,
@@ -86,6 +125,38 @@ public abstract class AbstractSchemaValidator implements SchemaValidator {
 			ExecutionOptions options,
 			ContributableMatcher contributableInclusionFilter,
 			Dialect dialect) {
+		final var configurationValues = options.getConfigurationValues();
+		nullabilityValidation = NullabilityValidation.interpret( configurationValues );
+		lengthValidation = getBoolean( LENGTH_VALIDATION, configurationValues, false );
+		primaryKeyValidation = getBoolean( PRIMARY_KEY_VALIDATION, configurationValues, false );
+		foreignKeyValidation = getBoolean( FOREIGN_KEY_VALIDATION, configurationValues, false );
+		unmappedObjectValidation = getBoolean( UNMAPPED_OBJECT_VALIDATION, configurationValues, false );
+		problems = new ArrayList<>();
+		this.databaseInformation = databaseInformation;
+		try {
+			validateNamespaces( metadata, databaseInformation, options, contributableInclusionFilter, dialect );
+			if ( !problems.isEmpty() ) {
+				throw new SchemaValidationException( problems );
+			}
+		}
+		finally {
+			problems = null;
+			nullabilityValidation = NullabilityValidation.NONE;
+			lengthValidation = false;
+			primaryKeyValidation = false;
+			foreignKeyValidation = false;
+			unmappedObjectValidation = false;
+			this.databaseInformation = null;
+			referencedTables.clear();
+		}
+	}
+
+	private void validateNamespaces(
+			Metadata metadata,
+			DatabaseInformation databaseInformation,
+			ExecutionOptions options,
+			ContributableMatcher contributableInclusionFilter,
+			Dialect dialect) {
 		final var namespaces = metadata.getDatabase().getNamespaces();
 		for ( var namespace : namespaces ) {
 			if ( schemaFilter.includeNamespace( namespace ) ) {
@@ -105,6 +176,20 @@ public abstract class AbstractSchemaValidator implements SchemaValidator {
 		}
 	}
 
+	/**
+	 * Report a difference between the existing schema and the mapped schema. Validation
+	 * continues, and every difference found is reported together once it has finished.
+	 *
+	 * @throws SchemaManagementException if called outside a validation run, for example
+	 * by a subclass validating a single table
+	 */
+	protected void reportProblem(String message) {
+		if ( problems == null ) {
+			throw new SchemaManagementException( message );
+		}
+		problems.add( message );
+	}
+
 	protected abstract void validateTables(
 			Metadata metadata,
 			DatabaseInformation databaseInformation,
@@ -119,12 +204,13 @@ public abstract class AbstractSchemaValidator implements SchemaValidator {
 			ExecutionOptions options,
 			Dialect dialect) {
 		if ( tableInformation == null ) {
-			throw new SchemaManagementException(
+			reportProblem(
 					String.format(
 							"Schema validation: missing table [%s]",
 							table.getQualifiedTableName().toString()
 					)
 			);
+			return;
 		}
 
 		for ( var column : table.getColumns() ) {
@@ -132,7 +218,7 @@ public abstract class AbstractSchemaValidator implements SchemaValidator {
 					//QUESTION: should this use metadata.getDatabase().toIdentifier( column.getQuotedName() )
 					tableInformation.getColumn( toIdentifier( column.getQuotedName() ) );
 			if ( existingColumn == null ) {
-				throw new SchemaManagementException(
+				reportProblem(
 						String.format(
 								"Schema validation: missing column [%s] in table [%s]",
 								column.getName(),
@@ -140,11 +226,33 @@ public abstract class AbstractSchemaValidator implements SchemaValidator {
 						)
 				);
 			}
-			validateColumnType( table, column, existingColumn, metadata, dialect );
+			else {
+				validateColumnType( table, column, existingColumn, metadata, dialect );
+				if ( lengthValidation ) {
+					validateColumnLength( table, column, existingColumn, metadata, dialect );
+				}
+				// a view does not declare the nullability of its columns
+				if ( nullabilityValidation != NullabilityValidation.NONE && isPhysicalTable( table, tableInformation ) ) {
+					validateColumnNullability( table, column, existingColumn );
+				}
+			}
 		}
 
+		if ( isPhysicalTable( table, tableInformation ) ) {
+			if ( primaryKeyValidation ) {
+				validatePrimaryKey( table, tableInformation );
+			}
+			if ( foreignKeyValidation ) {
+				validateForeignKeys( table, tableInformation, dialect );
+			}
+		}
 		validateIndexes( table, tableInformation, metadata, options, dialect );
 		validateUniqueKeys( table, tableInformation, metadata, options, dialect );
+		if ( unmappedObjectValidation ) {
+			validateUnexpectedColumns( table, tableInformation );
+			validateUnexpectedIndexes( table, tableInformation, metadata, options );
+			validateUnexpectedForeignKeys( table, tableInformation, dialect );
+		}
 	}
 
 	protected void validateColumnType(
@@ -154,7 +262,7 @@ public abstract class AbstractSchemaValidator implements SchemaValidator {
 			Metadata metadata,
 			Dialect dialect) {
 		if ( !hasMatchingType( column, columnInformation, metadata, dialect ) ) {
-			throw new SchemaManagementException(
+			reportProblem(
 					String.format(
 							"Schema validation: wrong column type encountered in column [%s] in " +
 									"table [%s]; found [%s (Types#%s)], but expecting [%s (Types#%s)]",
@@ -169,126 +277,441 @@ public abstract class AbstractSchemaValidator implements SchemaValidator {
 		}
 	}
 
-	private void validateIndexes(
+	protected void validateColumnLength(
 			Table table,
-			TableInformation tableInformation,
+			Column column,
+			ColumnInformation columnInformation,
 			Metadata metadata,
-			ExecutionOptions options,
 			Dialect dialect) {
-		var validationType = ConstraintValidationType.interpret( INDEX_VALIDATION, options.getConfigurationValues() );
-
-		table.getIndexes().forEach((rawName,index) -> {
-			assert StringHelper.isNotEmpty( rawName );
-			assert Objects.equals( rawName, index.getName() );
-			if ( validationType == ConstraintValidationType.NONE ) {
-				return;
-			}
-			else if ( validationType == ConstraintValidationType.NAMED ) {
-				if ( rawName.startsWith( "IDX" ) ) {
-					// this is not a great check as the user could very well
-					// have explicitly chosen a name that starts with this as well,
-					// but...
-					return;
-				}
-			}
-
-			var name = metadata.getDatabase().toIdentifier( rawName );
-			final IndexInformation indexInformation = tableInformation.getIndex( name );
-
-			if ( indexInformation == null ) {
-				throw new SchemaManagementException(
-						String.format(
-								ROOT,
-								"Missing index named `%s` on table `%s`",
-								name.render( dialect ),
-								tableInformation.getName().render()
-						)
-				);
-			}
-
-			var indicesMatch = true;
-			assert index.getSelectables().size() == index.getColumnSpan();
-			if ( index.getColumnSpan() != indexInformation.getIndexedColumns().size() ) {
-				indicesMatch = false;
-			}
-			else {
-				for ( int i = 0; i < index.getSelectables().size(); i++ ) {
-					final Selectable column = index.getSelectables().get( i );
-					final ColumnInformation columnInfo = indexInformation.getIndexedColumns().get( i );
-					if ( !isIndexedColumn( column, columnInfo, tableInformation ) ) {
-						indicesMatch = false;
-						break;
-					}
-				}
-			}
-
-			if ( !indicesMatch ) {
-				throw new SchemaManagementException(
-						String.format(
-								ROOT,
-								"Index mismatch - `%s` on table `%s`",
-								name.render( dialect ),
-								tableInformation.getName().render()
-						)
-				);
-			}
-		} );
+		if ( hasMatchingType( column, columnInformation, metadata, dialect )
+				&& !hasMatchingLength( column, columnInformation, metadata, dialect ) ) {
+			reportProblem(
+					String.format(
+							"Schema validation: wrong column size encountered in column [%s] in " +
+									"table [%s]; found [%s(%s,%s)], but expecting [%s]",
+							column.getName(),
+							table.getQualifiedTableName(),
+							String.valueOf( columnInformation.getTypeName() ).toLowerCase( ROOT ),
+							columnInformation.getColumnSize(),
+							columnInformation.getDecimalDigits(),
+							column.getSqlType( metadata ).toLowerCase( ROOT )
+					)
+			);
+		}
 	}
 
-	private void validateUniqueKeys(
+	protected void validateColumnNullability(
+			Table table,
+			Column column,
+			ColumnInformation columnInformation) {
+		final Boolean existingNullable = columnInformation.getNullable();
+		if ( existingNullable != null && existingNullable != column.isNullable()
+				&& ( column.isNullable()
+						? nullabilityValidation.validatesDatabaseConstraints()
+						: nullabilityValidation.validatesMappingConstraints() ) ) {
+			reportProblem(
+					String.format(
+							"Schema validation: wrong nullability encountered in column [%s] in " +
+									"table [%s]; found [%s], but expecting [%s]",
+							column.getName(),
+							table.getQualifiedTableName(),
+							existingNullable ? "null" : "not null",
+							column.isNullable() ? "null" : "not null"
+					)
+			);
+		}
+	}
+
+	protected void validatePrimaryKey(Table table, TableInformation tableInformation) {
+		final var primaryKey = table.getPrimaryKey();
+		if ( primaryKey == null || primaryKey.getColumns().isEmpty() ) {
+			return;
+		}
+		final var expectedColumns = primaryKey.getColumns().stream()
+				.map( column -> column.getName().toLowerCase( ROOT ) )
+				.sorted()
+				.toList();
+		final var existingPrimaryKey = tableInformation.getPrimaryKey();
+		if ( existingPrimaryKey == null ) {
+			reportProblem(
+					String.format(
+							"Schema validation: missing primary key on columns %s in table [%s]",
+							expectedColumns,
+							table.getQualifiedTableName()
+					)
+			);
+			return;
+		}
+		final var existingColumns = new ArrayList<String>();
+		for ( var columnInformation : existingPrimaryKey.getColumns() ) {
+			existingColumns.add( columnInformation.getColumnIdentifier().getText().toLowerCase( ROOT ) );
+		}
+		existingColumns.sort( null );
+		if ( !expectedColumns.equals( existingColumns ) ) {
+			reportProblem(
+					String.format(
+							"Schema validation: primary key mismatch in table [%s]; found columns %s, " +
+									"but expecting %s",
+							table.getQualifiedTableName(),
+							existingColumns,
+							expectedColumns
+					)
+			);
+		}
+	}
+
+	/**
+	 * Whether the table is a table in the database, and not a view mapped as an entity,
+	 * which has no primary key or foreign keys of its own.
+	 */
+	private static boolean isPhysicalTable(Table table, TableInformation tableInformation) {
+		return !table.isView() && tableInformation.isPhysicalTable();
+	}
+
+	protected void validateForeignKeys(Table table, TableInformation tableInformation, Dialect dialect) {
+		if ( !dialect.getForeignKeySupport().supportsAlterTableConstraints() ) {
+			return;
+		}
+		for ( var foreignKey : table.getForeignKeyCollection() ) {
+			if ( isValidatedForeignKey( foreignKey )
+					&& !hasMatchingForeignKey( foreignKey, tableInformation ) ) {
+				final var namedForeignKey = foreignKey.getName() == null
+						? null
+						: tableInformation.getForeignKey( toIdentifier( foreignKey.getName() ) );
+				if ( namedForeignKey == null ) {
+					reportProblem(
+							String.format(
+									"Schema validation: missing foreign key [%s] on columns %s in table [%s] " +
+											"referencing table [%s]",
+									foreignKey.getName(),
+									foreignKey.getColumns().stream().map( Column::getName ).toList(),
+									table.getQualifiedTableName(),
+									foreignKey.getReferencedTable().getQualifiedTableName()
+							)
+					);
+				}
+				else {
+					reportProblem(
+							String.format(
+									"Schema validation: wrong definition of foreign key [%s] in table [%s]; " +
+											"found %s, but expecting %s",
+									foreignKey.getName(),
+									table.getQualifiedTableName(),
+									describe( namedForeignKey, tableInformation ),
+									describe( foreignKey )
+							)
+					);
+				}
+			}
+		}
+	}
+
+	/**
+	 * Whether a mapped foreign key is expected to exist in the database: a view, which
+	 * has no foreign keys, can neither reference another table nor be referenced.
+	 */
+	private boolean isValidatedForeignKey(ForeignKey foreignKey) {
+		if ( !foreignKey.isPhysicalConstraint()
+				|| !foreignKey.isCreationEnabled()
+				|| foreignKey.getColumns().isEmpty() ) {
+			return false;
+		}
+		final var referencedTable = foreignKey.getReferencedTable();
+		if ( referencedTable.isView() ) {
+			return false;
+		}
+		final var referencedTableInformation = referencedTableInformation( foreignKey );
+		return referencedTableInformation == null || referencedTableInformation.isPhysicalTable();
+	}
+
+	private boolean hasMatchingForeignKey(ForeignKey foreignKey, TableInformation tableInformation) {
+		for ( var foreignKeyInformation : tableInformation.getForeignKeys() ) {
+			if ( matches( foreignKey, foreignKeyInformation ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Whether the existing foreign key has the definition of the mapped foreign key: each
+	 * of the same columns references the same column of the same table, in the same catalog
+	 * and schema. Its name does not matter, so that a foreign key named like the mapped one,
+	 * but defined differently, does not match.
+	 */
+	private boolean matches(ForeignKey foreignKey, ForeignKeyInformation foreignKeyInformation) {
+		final var referencedTableInformation = referencedTableInformation( foreignKey );
+		if ( referencedTableInformation == null ) {
+			// the referenced table does not exist, so no foreign key can reference it
+			return false;
+		}
+		final var existingReferences = new HashSet<ColumnReference>();
+		var count = 0;
+		for ( var mapping : foreignKeyInformation.getColumnReferenceMappings() ) {
+			final var referencingColumn = mapping.getReferencingColumnMetadata();
+			final var referencedColumn = mapping.getReferencedColumnMetadata();
+			if ( referencingColumn == null || referencedColumn == null
+					|| !referencedTableInformation.getName()
+							.equals( referencedColumn.getContainingTableInformation().getName() ) ) {
+				return false;
+			}
+			existingReferences.add( new ColumnReference(
+					normalize( referencingColumn.getColumnIdentifier().getText() ),
+					normalize( referencedColumn.getColumnIdentifier().getText() )
+			) );
+			count++;
+		}
+		final var expectedReferences = columnReferences( foreignKey );
+		return count == expectedReferences.size()
+			&& existingReferences.equals( new HashSet<>( expectedReferences ) );
+	}
+
+	/**
+	 * A column of a foreign key, and the column it references.
+	 */
+	private record ColumnReference(String referencingColumn, String referencedColumn) {
+		@Override
+		public String toString() {
+			return referencingColumn + " -> " + referencedColumn;
+		}
+	}
+
+	private static List<ColumnReference> columnReferences(ForeignKey foreignKey) {
+		final var referencedPrimaryKey = foreignKey.getReferencedTable().getPrimaryKey();
+		final List<Column> referencedColumns;
+		if ( !foreignKey.isReferenceToPrimaryKey() ) {
+			referencedColumns = foreignKey.getReferencedColumns();
+		}
+		else if ( referencedPrimaryKey != null ) {
+			referencedColumns = referencedPrimaryKey.getColumns();
+		}
+		else {
+			referencedColumns = List.of();
+		}
+		final var columns = foreignKey.getColumns();
+		final var references = new ArrayList<ColumnReference>( columns.size() );
+		for ( int i = 0; i < columns.size(); i++ ) {
+			references.add( new ColumnReference(
+					normalize( columns.get( i ).getName() ),
+					i < referencedColumns.size() ? normalize( referencedColumns.get( i ).getName() ) : null
+			) );
+		}
+		return references;
+	}
+
+	/**
+	 * The existing table referenced by a mapped foreign key, looked up by its mapped name,
+	 * so that the default catalog and schema apply, or {@code null} if it does not exist.
+	 */
+	private TableInformation referencedTableInformation(ForeignKey foreignKey) {
+		final var name = foreignKey.getReferencedTable().getQualifiedTableName();
+		if ( !referencedTables.containsKey( name ) ) {
+			referencedTables.put( name, databaseInformation.getTableInformation( name ) );
+		}
+		return referencedTables.get( name );
+	}
+
+	private static String describe(ForeignKey foreignKey) {
+		return String.format(
+				"columns %s referencing table [%s]",
+				columnReferences( foreignKey ),
+				foreignKey.getReferencedTable().getQualifiedTableName()
+		);
+	}
+
+	private static String describe(ForeignKeyInformation foreignKeyInformation, TableInformation tableInformation) {
+		final var references = new ArrayList<ColumnReference>();
+		String referencedTable = null;
+		for ( var mapping : foreignKeyInformation.getColumnReferenceMappings() ) {
+			final var referencedColumn = mapping.getReferencedColumnMetadata();
+			references.add( new ColumnReference(
+					mapping.getReferencingColumnMetadata().getColumnIdentifier().getText(),
+					referencedColumn.getColumnIdentifier().getText()
+			) );
+			referencedTable = referencedTableName(
+					referencedColumn.getContainingTableInformation().getName(),
+					tableInformation.getName()
+			);
+		}
+		return String.format( "columns %s referencing table [%s]", references, referencedTable );
+	}
+
+	/**
+	 * Report columns which exist in the database table, but are not mapped.
+	 */
+	protected void validateUnexpectedColumns(Table table, TableInformation tableInformation) {
+		final var mappedColumns = Collections.newSetFromMap( new IdentityHashMap<ColumnInformation, Boolean>() );
+		for ( var column : table.getColumns() ) {
+			final var existingColumn = tableInformation.getColumn( toIdentifier( column.getQuotedName() ) );
+			if ( existingColumn != null ) {
+				mappedColumns.add( existingColumn );
+			}
+		}
+		for ( var existingColumn : tableInformation.getColumns() ) {
+			if ( !mappedColumns.contains( existingColumn ) ) {
+				reportProblem(
+						String.format(
+								"Schema validation: unexpected column [%s] in table [%s]",
+								existingColumn.getColumnIdentifier().getText(),
+								table.getQualifiedTableName()
+						)
+				);
+			}
+		}
+	}
+
+	/**
+	 * Report indexes and unique constraints which exist in the database table, but are
+	 * not mapped. An index is considered mapped if it has the name of a mapped index or
+	 * unique key, or if it covers the same columns as a mapped index, unique key, primary
+	 * key, or foreign key, since databases often create such indexes implicitly.
+	 */
+	protected void validateUnexpectedIndexes(
 			Table table,
 			TableInformation tableInformation,
 			Metadata metadata,
-			ExecutionOptions options,
-			Dialect dialect) {
-		var validationType = ConstraintValidationType.interpret( UNIQUE_KEY_VALIDATION, options.getConfigurationValues() );
-
-		table.getUniqueKeys().forEach( (rawName, uk) -> {
-			assert StringHelper.isNotEmpty( rawName );
-			assert Objects.equals( rawName, uk.getName() );
-			if ( validationType == ConstraintValidationType.NONE ) {
-				return;
+			ExecutionOptions options) {
+		final var database = metadata.getDatabase();
+		final var namedIndexes = Collections.newSetFromMap( new IdentityHashMap<IndexInformation, Boolean>() );
+		// column lists covered by mapped objects which are unique, and by any mapped objects
+		final var uniqueColumnLists = new HashSet<List<String>>();
+		final var mappedColumnLists = new HashSet<List<String>>();
+		for ( var index : table.getIndexes().values() ) {
+			addIfNotNull( namedIndexes, tableInformation.getIndex( database.toIdentifier( index.getName() ) ) );
+			final var columns = new ArrayList<String>();
+			for ( var selectable : index.getSelectables() ) {
+				columns.add( selectable instanceof Column column
+						? columnName( tableInformation.getColumn( toIdentifier( column.getQuotedName() ) ) )
+						: selectable.getText() );
 			}
-			else if ( validationType == ConstraintValidationType.NAMED ) {
-				if ( rawName.startsWith( "UK" ) ) {
-					// this is not a great check as the user could very well
-					// have explicitly chosen a name that starts with this as well,
-					// but...
-					return;
+			mappedColumnLists.add( columns );
+			if ( index.isUnique() ) {
+				uniqueColumnLists.add( columns );
+			}
+		}
+		for ( var uniqueKey : table.getUniqueKeys().values() ) {
+			addIfNotNull( namedIndexes, tableInformation.getIndex( database.toIdentifier( uniqueKey.getName() ) ) );
+			uniqueColumnLists.add( columnNames( uniqueKey.getColumns(), tableInformation ) );
+		}
+		for ( var column : table.getColumns() ) {
+			// single-column unique keys are not added to the table as UniqueKeys
+			if ( column.isUnique() ) {
+				if ( column.getUniqueKeyName() != null ) {
+					addIfNotNull(
+							namedIndexes,
+							tableInformation.getIndex( database.toIdentifier( column.getUniqueKeyName() ) )
+					);
+				}
+				uniqueColumnLists.add( columnNames( List.of( column ), tableInformation ) );
+			}
+		}
+		final var primaryKey = table.getPrimaryKey();
+		if ( primaryKey != null ) {
+			uniqueColumnLists.add( columnNames( primaryKey.getColumns(), tableInformation ) );
+		}
+		for ( var foreignKey : table.getForeignKeyCollection() ) {
+			mappedColumnLists.add( columnNames( foreignKey.getColumns(), tableInformation ) );
+		}
+		mappedColumnLists.addAll( uniqueColumnLists );
+		// an implicitly created index may list the same columns in a different order
+		final var uniqueColumnSets = sortedLists( uniqueColumnLists );
+		final var mappedColumnSets = sortedLists( mappedColumnLists );
+
+		for ( var existingIndex : tableInformation.getIndexes() ) {
+			if ( !namedIndexes.contains( existingIndex ) ) {
+				final var existingColumns = indexedColumnNames( existingIndex );
+				if ( existingColumns.contains( null ) ) {
+					// the JDBC metadata of an index on an expression names no column for the
+					// expression, so its columns cannot be compared with those of a mapped object
+					reportProblem(
+							String.format(
+									"Schema validation: unexpected expression index [%s] in table [%s]",
+									existingIndex.getIndexIdentifier().getText(),
+									table.getQualifiedTableName()
+							)
+					);
+				}
+				else if ( !mappedColumnSets.contains( sorted( existingColumns ) ) ) {
+					reportProblem(
+							String.format(
+									"Schema validation: unexpected index [%s] on columns %s in table [%s]",
+									existingIndex.getIndexIdentifier().getText(),
+									existingColumns,
+									table.getQualifiedTableName()
+							)
+					);
+				}
+				else if ( Boolean.TRUE.equals( existingIndex.isUnique() )
+						&& !uniqueColumnSets.contains( sorted( existingColumns ) ) ) {
+					reportProblem(
+							String.format(
+									"Schema validation: unexpected unique index [%s] on columns %s in table [%s]",
+									existingIndex.getIndexIdentifier().getText(),
+									existingColumns,
+									table.getQualifiedTableName()
+							)
+					);
 				}
 			}
+		}
+	}
 
-			final var name = metadata.getDatabase().toIdentifier( rawName );
-			final var unknownColumns = unknownColumnNames( table, uk.getColumns() );
-			if ( !unknownColumns.isEmpty() ) {
-				throw new SchemaManagementException(
+	/**
+	 * Report foreign keys which exist in the database table, but are not mapped.
+	 */
+	protected void validateUnexpectedForeignKeys(Table table, TableInformation tableInformation, Dialect dialect) {
+		if ( !dialect.getForeignKeySupport().supportsAlterTableConstraints() ) {
+			return;
+		}
+		for ( var existingForeignKey : tableInformation.getForeignKeys() ) {
+			var mapped = false;
+			for ( var foreignKey : table.getForeignKeyCollection() ) {
+				if ( isValidatedForeignKey( foreignKey )
+						&& ( matches( foreignKey, existingForeignKey )
+								// a foreign key with the mapped name, but another definition,
+								// is reported as wrong by foreign key validation already
+								|| foreignKeyValidation && isPhysicalTable( table, tableInformation )
+										&& foreignKey.getName() != null
+										&& toIdentifier( foreignKey.getName() )
+												.equals( existingForeignKey.getForeignKeyIdentifier() ) ) ) {
+					mapped = true;
+					break;
+				}
+			}
+			if ( !mapped ) {
+				final var existingColumns = new ArrayList<String>();
+				String referencedTable = null;
+				for ( var mapping : existingForeignKey.getColumnReferenceMappings() ) {
+					existingColumns.add( mapping.getReferencingColumnMetadata().getColumnIdentifier().getText() );
+					referencedTable = referencedTableName(
+							mapping.getReferencedColumnMetadata().getContainingTableInformation().getName(),
+							tableInformation.getName()
+					);
+				}
+				reportProblem(
 						String.format(
-								ROOT,
-								"Unique-key mismatch - `%s` on table `%s` refers to columns %s, which are not " +
-										"columns of the table; @UniqueConstraint(columnNames) must name the " +
-										"physical columns",
-								name.render( dialect ),
-								tableInformation.getName().render(),
-								unknownColumns
+								"Schema validation: unexpected foreign key [%s] on columns %s in table [%s] " +
+										"referencing table [%s]",
+								existingForeignKey.getForeignKeyIdentifier().getText(),
+								existingColumns,
+								table.getQualifiedTableName(),
+								referencedTable
 						)
 				);
 			}
+		}
+	}
 
-			// the order of the columns does not affect uniqueness
-			assert uk.getColumns().size() == uk.getColumnSpan();
-			final var columnNames = sorted( columnNames( uk.getColumns(), tableInformation ) );
-			final var namedIndex = tableInformation.getIndex( name );
-			if ( !hasBackingIndex( tableInformation, namedIndex, columnNames ) ) {
-				throw new SchemaManagementException(
-						uniqueKeyMismatch(
-								namedIndex,
-								columnNames,
-								name.render( dialect ),
-								tableInformation.getName().render()
-						)
-				);
-			}
-		} );
+	/**
+	 * The name of a table referenced by an existing foreign key, qualified only if it is
+	 * in another catalog or schema than the referencing table. The names read from the
+	 * database are always qualified, unlike the names of mapped tables in other messages.
+	 */
+	private static String referencedTableName(QualifiedTableName referenced, QualifiedTableName referencing) {
+		return Objects.equals( referenced.getCatalogName(), referencing.getCatalogName() )
+				&& Objects.equals( referenced.getSchemaName(), referencing.getSchemaName() )
+				? referenced.getTableName().render()
+				: referenced.render();
 	}
 
 	/**
@@ -374,6 +797,20 @@ public abstract class AbstractSchemaValidator implements SchemaValidator {
 		return columnNames;
 	}
 
+	private static String columnName(ColumnInformation columnInformation) {
+		return columnInformation == null ? null : columnInformation.getColumnIdentifier().getText();
+	}
+
+	private static <T> void addIfNotNull(Set<T> set, T element) {
+		if ( element != null ) {
+			set.add( element );
+		}
+	}
+
+	private static String normalize(String name) {
+		return name.toLowerCase( ROOT );
+	}
+
 	/**
 	 * The columns of a unique key which are not columns of its table, for example because
 	 * {@code @UniqueConstraint(columnNames)} names a column other than by its physical name.
@@ -388,14 +825,177 @@ public abstract class AbstractSchemaValidator implements SchemaValidator {
 		return unknownColumnNames;
 	}
 
-	private static String columnName(ColumnInformation columnInformation) {
-		return columnInformation == null ? null : columnInformation.getColumnIdentifier().getText();
-	}
-
 	private static List<String> sorted(List<String> columnNames) {
 		final var sorted = new ArrayList<>( columnNames );
 		sorted.sort( Comparator.nullsFirst( Comparator.naturalOrder() ) );
 		return sorted;
+	}
+
+	private static Set<List<String>> sortedLists(Set<List<String>> columnLists) {
+		final var sortedLists = new HashSet<List<String>>();
+		for ( var columnList : columnLists ) {
+			sortedLists.add( sorted( columnList ) );
+		}
+		return sortedLists;
+	}
+
+	private static List<String> columnNames(List<Column> columns) {
+		return columns.stream().map( Column::getName ).map( AbstractSchemaValidator::normalize ).toList();
+	}
+
+	private ConstraintValidationType constraintValidationType(String settingName, ExecutionOptions options) {
+		return ConstraintValidationType.interpret( settingName, options.getConfigurationValues() );
+	}
+
+	private void validateIndexes(
+			Table table,
+			TableInformation tableInformation,
+			Metadata metadata,
+			ExecutionOptions options,
+			Dialect dialect) {
+		var validationType = constraintValidationType( INDEX_VALIDATION, options );
+
+		table.getIndexes().forEach((rawName,index) -> {
+			assert StringHelper.isNotEmpty( rawName );
+			assert Objects.equals( rawName, index.getName() );
+			if ( validationType == ConstraintValidationType.NONE ) {
+				return;
+			}
+			else if ( validationType == ConstraintValidationType.NAMED ) {
+				if ( rawName.startsWith( "IDX" ) ) {
+					// this is not a great check as the user could very well
+					// have explicitly chosen a name that starts with this as well,
+					// but...
+					return;
+				}
+			}
+
+			var name = metadata.getDatabase().toIdentifier( rawName );
+			final IndexInformation indexInformation = tableInformation.getIndex( name );
+
+			if ( indexInformation == null ) {
+				reportProblem(
+						String.format(
+								ROOT,
+								"Missing index named `%s` on table `%s`",
+								name.render( dialect ),
+								tableInformation.getName().render()
+						)
+				);
+				return;
+			}
+
+			var indicesMatch = true;
+			assert index.getSelectables().size() == index.getColumnSpan();
+			if ( index.getColumnSpan() != indexInformation.getIndexedColumns().size() ) {
+				indicesMatch = false;
+			}
+			else {
+				for ( int i = 0; i < index.getSelectables().size(); i++ ) {
+					final Selectable column = index.getSelectables().get( i );
+					final ColumnInformation columnInfo = indexInformation.getIndexedColumns().get( i );
+					if ( !isIndexedColumn( column, columnInfo, tableInformation ) ) {
+						indicesMatch = false;
+						break;
+					}
+				}
+			}
+
+			if ( !indicesMatch ) {
+				reportProblem(
+						String.format(
+								ROOT,
+								"Index mismatch - `%s` on table `%s`",
+								name.render( dialect ),
+								tableInformation.getName().render()
+						)
+				);
+			}
+			else if ( hasWrongUniqueness( index.isUnique(), indexInformation ) ) {
+				reportProblem(
+						String.format(
+								ROOT,
+								"Index mismatch - `%s` on table `%s` is %s, but expecting %s",
+								name.render( dialect ),
+								tableInformation.getName().render(),
+								index.isUnique() ? "not unique" : "unique",
+								index.isUnique() ? "unique" : "not unique"
+						)
+				);
+			}
+		} );
+	}
+
+	/**
+	 * Whether the uniqueness of an existing index differs from the mapped uniqueness.
+	 * A missing unique constraint is always reported; an unmapped one only if
+	 * {@value org.hibernate.cfg.SchemaToolingSettings#UNMAPPED_OBJECT_VALIDATION} is enabled.
+	 */
+	private boolean hasWrongUniqueness(boolean expectedUnique, IndexInformation indexInformation) {
+		final Boolean existingUnique = indexInformation.isUnique();
+		if ( existingUnique == null || existingUnique == expectedUnique ) {
+			return false;
+		}
+		else {
+			return expectedUnique || unmappedObjectValidation;
+		}
+	}
+
+	private void validateUniqueKeys(
+			Table table,
+			TableInformation tableInformation,
+			Metadata metadata,
+			ExecutionOptions options,
+			Dialect dialect) {
+		var validationType = constraintValidationType( UNIQUE_KEY_VALIDATION, options );
+
+		table.getUniqueKeys().forEach( (rawName, uk) -> {
+			assert StringHelper.isNotEmpty( rawName );
+			assert Objects.equals( rawName, uk.getName() );
+			if ( validationType == ConstraintValidationType.NONE ) {
+				return;
+			}
+			else if ( validationType == ConstraintValidationType.NAMED ) {
+				if ( rawName.startsWith( "UK" ) ) {
+					// this is not a great check as the user could very well
+					// have explicitly chosen a name that starts with this as well,
+					// but...
+					return;
+				}
+			}
+
+			final var name = metadata.getDatabase().toIdentifier( rawName );
+			final var unknownColumns = unknownColumnNames( table, uk.getColumns() );
+			if ( !unknownColumns.isEmpty() ) {
+				reportProblem(
+						String.format(
+								ROOT,
+								"Unique-key mismatch - `%s` on table `%s` refers to columns %s, which are not " +
+										"columns of the table; @UniqueConstraint(columnNames) must name the " +
+										"physical columns",
+								name.render( dialect ),
+								tableInformation.getName().render(),
+								unknownColumns
+						)
+				);
+				return;
+			}
+
+			// the order of the columns does not affect uniqueness
+			assert uk.getColumns().size() == uk.getColumnSpan();
+			final var columnNames = sorted( columnNames( uk.getColumns(), tableInformation ) );
+			final var namedIndex = tableInformation.getIndex( name );
+			if ( !hasBackingIndex( tableInformation, namedIndex, columnNames ) ) {
+				reportProblem(
+						uniqueKeyMismatch(
+								namedIndex,
+								columnNames,
+								name.render( dialect ),
+								tableInformation.getName().render()
+						)
+				);
+			}
+		} );
 	}
 
 	/**
@@ -424,15 +1024,16 @@ public abstract class AbstractSchemaValidator implements SchemaValidator {
 
 	protected void validateSequence(Sequence sequence, SequenceInformation sequenceInformation) {
 		if ( sequenceInformation == null ) {
-			throw new SchemaManagementException(
+			reportProblem(
 					String.format( "Schema validation: missing sequence [%s]", sequence.getName() )
 			);
+			return;
 		}
 
 		final Number incrementValue = sequenceInformation.getIncrementValue();
 		if ( incrementValue != null && incrementValue.intValue() > 0
 				&& sequence.getIncrementSize() != incrementValue.intValue() ) {
-			throw new SchemaManagementException(
+			reportProblem(
 					String.format(
 							"Schema validation: sequence [%s] defined inconsistent increment-size; found [%s] but expecting [%s]",
 							sequence.getName(),

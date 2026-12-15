@@ -243,7 +243,7 @@ public class HierarchyMetadataCollector {
 			return new AggregatedKeyMappingImpl( attribute );
 		}
 
-		if ( attribute.getNature() == AttributeNature.TO_ONE ) {
+		if ( attribute.getNature() == AttributeNature.TO_ONE || attribute.getNature() == AttributeNature.ANY ) {
 			return new NonAggregatedKeyMappingImpl( List.of( attribute ), null );
 		}
 

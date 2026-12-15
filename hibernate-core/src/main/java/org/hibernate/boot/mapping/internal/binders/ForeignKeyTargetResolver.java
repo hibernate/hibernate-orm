@@ -124,7 +124,14 @@ public final class ForeignKeyTargetResolver {
 	public static ForeignKey materializeForeignKey(
 			ForeignKeyResolution request,
 			PersistentClass referencedEntity) {
-		return ForeignKeyMappingMaterializer.materializeForeignKey( request.resolve( referencedEntity ), referencedEntity );
+		if ( referencedEntity.getRootClass().isAuxiliaryColumnInPrimaryKey() || request.selectableOrder().isEmpty() ) {
+			return null;
+		}
+		final var completed = request.resolve( referencedEntity );
+		if ( request.value() instanceof ToOne toOne ) {
+			toOne.setForeignKeyColumnMappings( completed.selectableOrder().foreignKeyColumnMappings() );
+		}
+		return ForeignKeyMappingMaterializer.materializeForeignKey( completed, referencedEntity );
 	}
 
 	public static ForeignKey materializeForeignKey(
@@ -139,7 +146,7 @@ public final class ForeignKeyTargetResolver {
 			return entity.getTable();
 		}
 		final var table = columns.get( 0 ).getValue().getColumnContainer().requireTable();
-		if ( columns.stream().anyMatch( column -> table.getColumn( column ) != column ) ) {
+		if ( columns.stream().anyMatch( column -> table.getColumn( column ) == null ) ) {
 			throw new MappingException( "Foreign key target columns span tables for " + entity.getEntityName() );
 		}
 		return table;

@@ -202,7 +202,8 @@ class AssociationIdentifierBinder {
 										associationIdentifierBinding.value().getReferencedEntityName(),
 								selectableOrderResolution
 						)
-							: null
+							: null,
+				ToOneAttributeBinder.referencedColumnNames( associationIdentifierBinding.joinColumns() )
 			) );
 		return true;
 	}

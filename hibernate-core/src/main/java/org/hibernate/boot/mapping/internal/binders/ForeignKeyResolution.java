@@ -7,6 +7,7 @@ import org.hibernate.boot.mapping.internal.materialize.ResolvedForeignKey;
 import org.hibernate.mapping.Column;
 import org.hibernate.mapping.DependantValue;
 import org.hibernate.mapping.PersistentClass;
+import org.hibernate.mapping.KeyValue;
 import org.hibernate.mapping.SimpleValue;
 import org.hibernate.mapping.Table;
 
@@ -35,9 +36,12 @@ public record ForeignKeyResolution(
 	}
 
 	public ResolvedForeignKey resolve(PersistentClass entity) {
-		final var target = referencedTable == null ? entity.getTable() : referencedTable;
+		return resolve( entity, referencedTable == null ? entity.getTable() : referencedTable );
+	}
+
+	public ResolvedForeignKey resolve(PersistentClass entity, Table target) {
 		final var projection = new IdentityHashMap<Column, Column>();
-		if ( referencedTable == null && entity.getKey() instanceof DependantValue key ) {
+		if ( referencedTable == null && identifierKey( entity, target ) instanceof DependantValue key ) {
 			// Dependent value columns retain the wrapped key's semantic order,
 			// independently of physical PrimaryKey presentation ordering.
 			final var source = key.getWrappedValue().getColumns();
@@ -58,6 +62,20 @@ public record ForeignKeyResolution(
 						pair.sourceRole()
 				) ).toList() );
 		return ResolvedForeignKey.from( value, referencedEntityName, pairs, target );
+	}
+
+	private static KeyValue identifierKey(PersistentClass entity, Table target) {
+		for ( var scope = entity; scope != null; scope = scope.getSuperclass() ) {
+			if ( scope.getTable() == target ) {
+				return scope.getKey();
+			}
+			for ( var join : scope.getJoins() ) {
+				if ( join.getTable() == target ) {
+					return join.getKey();
+				}
+			}
+		}
+		throw new MappingException( "Identifier target table '" + target.getName() + "' is not mapped by " + entity.getEntityName() );
 	}
 
 	private static Column canonical(Table table, Column column, String role) {

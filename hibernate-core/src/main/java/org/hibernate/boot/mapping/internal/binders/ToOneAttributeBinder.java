@@ -651,7 +651,7 @@ class ToOneAttributeBinder {
 							referenceToPrimaryKey,
 							ownerClassName + "." + propertyName
 					),
-					referenceToPrimaryKey || propertyRef != null
+					propertyRef != null
 							? List.of()
 							: referencedColumnNamesSources( valueJoinColumns )
 			) );

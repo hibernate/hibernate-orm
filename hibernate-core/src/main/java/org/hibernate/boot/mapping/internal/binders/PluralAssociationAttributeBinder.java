@@ -773,9 +773,7 @@ class PluralAssociationAttributeBinder {
 										)
 								)
 								: null,
-						referenceToPrimaryKey
-								? List.of()
-								: ToOneAttributeBinder.referencedColumnNames( inverseJoinColumns )
+						ToOneAttributeBinder.referencedColumnNames( inverseJoinColumns )
 				) );
 			}
 		};

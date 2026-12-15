@@ -155,9 +155,7 @@ class DerivedIdentifierBinder {
 								)
 						)
 						: null,
-				derivedIdentifierBinding.referenceToPrimaryKey()
-						? List.of()
-						: ToOneAttributeBinder.referencedColumnNames( derivedIdentifierBinding.joinColumns() )
+				ToOneAttributeBinder.referencedColumnNames( derivedIdentifierBinding.joinColumns() )
 		) );
 	}
 

@@ -5,11 +5,13 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
 
+import jakarta.persistence.Column;
 import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.SecondaryTable;
 import jakarta.persistence.Table;
 
 import org.hibernate.FlushMode;
@@ -19,13 +21,17 @@ import org.hibernate.boot.MetadataSources;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.hibernate.cfg.AvailableSettings;
 import org.hibernate.dialect.H2Dialect;
+import org.hibernate.query.sqm.mutation.internal.temptable.GlobalTemporaryTableMutationStrategy;
+import org.hibernate.query.sqm.mutation.internal.temptable.PersistentTableMutationStrategy;
 import org.hibernate.testing.jta.TestingJtaBootstrap;
 import org.hibernate.testing.jta.TestingJtaPlatformImpl;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.RequiresDialect;
 
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -190,6 +196,52 @@ class FactoryClosedBeforeCompletionTest {
 			}
 			StandardServiceRegistryBuilder.destroy( registry );
 		}
+	}
+
+	@ParameterizedTest
+	@ValueSource(classes = { GlobalTemporaryTableMutationStrategy.class, PersistentTableMutationStrategy.class })
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21463")
+	void droppingIdTableDoesNotCommitPendingInsert(Class<?> strategy) throws Exception {
+		final var url = "jdbc:h2:mem:factory_close_" + strategy.getSimpleName();
+		final var builder = new StandardServiceRegistryBuilder()
+				.applySetting( AvailableSettings.URL, url )
+				.applySetting( AvailableSettings.USER, "sa" )
+				.applySetting( AvailableSettings.PASS, "" )
+				.applySetting( AvailableSettings.HBM2DDL_AUTO, "create" )
+				.applySetting( AvailableSettings.QUERY_MULTI_TABLE_MUTATION_STRATEGY, strategy.getName() )
+				.applySetting( GlobalTemporaryTableMutationStrategy.DROP_ID_TABLES, true )
+				.applySetting( PersistentTableMutationStrategy.DROP_ID_TABLES, true );
+		TestingJtaBootstrap.prepare( builder );
+		final var tm = TestingJtaPlatformImpl.INSTANCE.getTransactionManager();
+		try ( var verification = DriverManager.getConnection( url, "sa", "" );
+				var registry = builder.build();
+				var factory = new MetadataSources( registry ).addAnnotatedClass( MultiTableItem.class )
+						.buildMetadata().buildSessionFactory() ) {
+			tm.begin();
+			try ( var session = factory.openSession() ) {
+				session.persist( new MultiTableItem() );
+				session.flush();
+				factory.close();
+			}
+			finally {
+				tm.rollback();
+			}
+			try ( var statement = verification.createStatement();
+					var rows = statement.executeQuery( "select count(*) from shutdown_multi_item" ) ) {
+				assertTrue( rows.next() );
+				assertEquals( 0, rows.getInt( 1 ) );
+			}
+		}
+	}
+
+	@Entity(name = "ShutdownMultiTableItem")
+	@Table(name = "shutdown_multi_item")
+	@SecondaryTable(name = "shutdown_item_details")
+	static class MultiTableItem {
+		@Id
+		Long id = 1L;
+		@Column(table = "shutdown_item_details")
+		String detail = "detail";
 	}
 
 	@Entity(name = "ShutdownItem")

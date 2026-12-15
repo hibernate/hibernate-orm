@@ -300,7 +300,17 @@ public class StateManagementBindingPhase {
 	}
 
 	private static void applySingleTableTemporalCollectionKey(Collection collection, BindingState bindingState) {
-		if ( collection.isPrimaryKeyDisabled() || !collection.isAuxiliaryColumnInPrimaryKey() ) {
+		if ( collection.isPrimaryKeyDisabled() ) {
+			// Table keys are bound before collection temporal state. Discard only
+			// synthesized membership keys when temporal partitioning suppresses them.
+			collection.getCollectionTable().setPrimaryKey( null );
+			bindingState.getRelationalModelCorrespondences().uniqueKeyCandidates().removeIf(
+					key -> key.table() == collection.getCollectionTable()
+							&& !key.explicit() && collection.getRole().equals( key.sourceRole() )
+			);
+			return;
+		}
+		if ( !collection.isAuxiliaryColumnInPrimaryKey() ) {
 			return;
 		}
 

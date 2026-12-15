@@ -14,6 +14,8 @@ import org.hibernate.cfg.StateManagementSettings;
 import org.hibernate.dialect.MariaDBDialect;
 import org.hibernate.dialect.SpannerPostgreSQLDialect;
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.DomainModelScope;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
@@ -37,10 +39,33 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @DomainModel(annotatedClasses =
 		{TemporalEntityPartitionedTest.TemporalEntity3.class,
 		TemporalEntityPartitionedTest.TemporalChild3.class})
-@ServiceRegistry(settings = @Setting(name = StateManagementSettings.TEMPORAL_TABLE_STRATEGY, value = "SINGLE_TABLE"))
+@ServiceRegistry(settings = {
+		@Setting(name = StateManagementSettings.TEMPORAL_TABLE_STRATEGY, value = "SINGLE_TABLE"),
+		@Setting(name = "hibernate.hbm2ddl.halt_on_error", value = "true")
+})
 @SkipForDialect( dialectClass = SpannerPostgreSQLDialect.class, reason = "Spanner doesn't support PARTITION BY")
 @SkipForDialect(dialectClass = MariaDBDialect.class, majorVersion = 10, minorVersion = 11, versionMatchMode = VersionMatchMode.OLDER, reason = "See https://jira.mariadb.org/browse/MDEV-39230")
 class TemporalEntityPartitionedTest {
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
+	void collectionKeysRespectTemporalSuppression(DomainModelScope scope) {
+		int checked = 0;
+		for ( var collection : scope.getDomainModel().getCollectionBindings() ) {
+			if ( collection.getRole().endsWith( ".strings" ) || collection.getRole().endsWith( ".friends" ) ) {
+				checked++;
+				final var table = collection.getCollectionTable();
+				if ( collection.isPrimaryKeyDisabled() ) {
+					assertNull( table.getPrimaryKey() );
+					assertTrue( table.getUniqueKeys().isEmpty() );
+				}
+				else {
+					assertTrue( table.hasPrimaryKey() || !table.getUniqueKeys().isEmpty() );
+				}
+			}
+		}
+		assertEquals( 2, checked );
+	}
 
 	@Test void test(SessionFactoryScope scope) {
 		scope.getSessionFactory().inTransaction(

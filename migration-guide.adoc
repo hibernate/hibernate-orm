@@ -103,6 +103,15 @@ For `DERIVED_TABLE`, the rewritten SQL already applies the page and the plan mus
 The protected pagination helpers in `SelectionQueryImpl` have been removed.
 Integrations which implement their own query execution, including Hibernate Reactive, must adapt their plans to the translation outcome instead of predicting collection fetches before translation.
 
+[[index-uniqueness-spi]]
+=== Uniqueness of extracted indexes
+
+`IndexInformation.isUnique()` has been added, so that schema validation can verify that the index backing a unique key is unique.
+It is a default method which returns `null`, meaning that the uniqueness of the index is unknown, in which case validation does not check it.
+
+Subclasses of `AbstractInformationExtractorImpl` which supply their own index result set should include a `NON_UNIQUE` column, as returned by `DatabaseMetaData.getIndexInfo()`.
+If the column is absent, the uniqueness of the extracted indexes is unknown.
+
 [[legacy-sybase-forced-follow-on-locking]]
 === Forced follow-on locking with legacy Sybase dialects
 
@@ -194,6 +203,15 @@ Both predicates allow the database to use indexes on the key columns.
 
 The identifier must be assigned or generated before the insert executes.
 Hibernate rejects the mapping at startup if the database generates the identifier during the insert, for example, with `GenerationType.IDENTITY`.
+
+[[unique-key-validation]]
+=== Validation of unique keys
+
+When `hibernate.tooling.schema.unique_key_validation` is enabled, a mapped unique key must now be backed by a unique index or constraint.
+Previously, a non-unique index with the name of the unique key satisfied validation.
+
+A unique key whose backing index has a different name, as on H2, is now found by its columns, so it is no longer reported as missing.
+The columns of a unique key are compared regardless of their order, since the order does not affect uniqueness.
 
 [[parenthesized-query-pagination]]
 === Pagination of parenthesized queries

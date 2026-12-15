@@ -1,5 +1,9 @@
 package org.hibernate.boot.pipeline.internal;
 
+import java.util.Comparator;
+
+import org.hibernate.MappingException;
+
 import org.hibernate.boot.beanvalidation.BeanValidationPlan;
 import org.hibernate.boot.pipeline.spi.ResolvedSessionFactorySettings;
 import org.hibernate.boot.pipeline.spi.SessionFactoryConstructionIdentity;
@@ -54,6 +58,14 @@ public final class SessionFactoryConstructionPlanBuilder {
 			SessionFactoryRuntimeComponents suppliedRuntimeComponents) {
 		final var metadata = state.metadata();
 		final var options = state.options();
+		final var requirements = state.runtimeMappingHandoff().factoryScopedJsonRequirements();
+		if ( !requirements.isEmpty() && !options.getJsonFormatMapper().supportsFactoryScopedConversions() ) {
+			final var requirement = requirements.entrySet().stream()
+					.sorted( Comparator.comparing( entry -> entry.getKey().getFullPath() ) )
+					.findFirst().orElseThrow();
+			throw new MappingException( "JSON mapper does not support factory-scoped conversions for "
+					+ requirement.getValue().context() + " (" + requirement.getKey().getFullPath() + ")" );
+		}
 		final var standardServiceComponents = StandardServiceComponentsBuilder.build( options );
 		final var beanValidationPlan = BeanValidationPlan.prepare(
 				metadata,

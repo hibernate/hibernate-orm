@@ -13,6 +13,8 @@ import org.hibernate.boot.mapping.internal.model.EntityIdentifierBinding;
 import org.hibernate.boot.spi.MetadataImplementor;
 import org.hibernate.boot.mapping.spi.MappingRole;
 import org.hibernate.metamodel.internal.AttributeUsageHandoff;
+import org.hibernate.metamodel.internal.FactoryScopedJsonRequirement;
+import org.hibernate.boot.mapping.internal.materialize.FactoryScopedJsonResolution;
 import org.hibernate.metamodel.internal.RuntimeMappingHandoff;
 import org.hibernate.models.spi.MemberDetails;
 
@@ -34,14 +36,17 @@ public final class RuntimeMappingHandoffSnapshot implements RuntimeMappingHandof
 
 	private final Map<MappingRole, AttributeUsageHandoff> attributes;
 	private final Set<MappingRole> embeddableRoles;
+	private final Map<MappingRole, FactoryScopedJsonRequirement> factoryScopedJsonRequirements;
 	private final JpaStaticMetamodelInjectionSource staticMetamodelInjectionSource;
 
 	RuntimeMappingHandoffSnapshot(
 			Map<MappingRole, AttributeUsageHandoff> attributes,
 			Set<MappingRole> embeddableRoles,
+			Map<MappingRole, FactoryScopedJsonRequirement> factoryScopedJsonRequirements,
 			JpaStaticMetamodelInjectionSource staticMetamodelInjectionSource) {
 		this.attributes = Map.copyOf( new LinkedHashMap<>( attributes ) );
 		this.embeddableRoles = Set.copyOf( embeddableRoles );
+		this.factoryScopedJsonRequirements = Map.copyOf( factoryScopedJsonRequirements );
 		this.staticMetamodelInjectionSource = staticMetamodelInjectionSource;
 	}
 
@@ -61,6 +66,7 @@ public final class RuntimeMappingHandoffSnapshot implements RuntimeMappingHandof
 						.stream()
 						.map( appliedMapping -> appliedMapping.role() )
 						.collect( java.util.stream.Collectors.toUnmodifiableSet() ),
+				collectJsonRequirements( MappingModelGraphIndex.from( metadata ) ),
 				bootBindingModel.staticMetamodelInjectionSource()
 		);
 		return result.resolveAgainst( metadata );
@@ -82,7 +88,34 @@ public final class RuntimeMappingHandoffSnapshot implements RuntimeMappingHandof
 				);
 			}
 		}
+		final var rebuiltRequirements = collectJsonRequirements( graphIndex );
+		if ( !factoryScopedJsonRequirements.equals( rebuiltRequirements ) ) {
+			throw new IllegalStateException( "Archived factory-scoped JSON requirements do not match rebuilt mapping roles: stored "
+					+ factoryScopedJsonRequirements + "; rebuilt " + rebuiltRequirements );
+		}
 		return this;
+	}
+
+	@Override
+	public Map<MappingRole, FactoryScopedJsonRequirement> factoryScopedJsonRequirements() {
+		return factoryScopedJsonRequirements;
+	}
+
+	private static Map<MappingRole, FactoryScopedJsonRequirement> collectJsonRequirements(MappingModelGraphIndex graphIndex) {
+		final var requirements = new LinkedHashMap<MappingRole, FactoryScopedJsonRequirement>();
+		graphIndex.basicValuesByRole().forEach( (role, values) -> {
+			for ( var value : values ) {
+				final var resolution = value.getResolution();
+				if ( resolution == null ) {
+					throw new IllegalStateException( "Runtime handoff requires a completed basic value resolution for mapping role '"
+							+ role.getFullPath() + "'" );
+				}
+				if ( resolution instanceof FactoryScopedJsonResolution<?> json ) {
+					putUnique( requirements, role, json.factoryScopedJsonRequirement(), "factory-scoped JSON requirement" );
+				}
+			}
+		} );
+		return Map.copyOf( requirements );
 	}
 
 	@Override

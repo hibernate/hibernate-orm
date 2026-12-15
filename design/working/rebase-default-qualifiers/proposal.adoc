@@ -4,8 +4,10 @@
 == Metadata
 Date:: 2026-12-15
 Issue:: HHH-20497 (bootstrap integration)
-Status:: Design proposal; direction acceptance pending
-Specification approval:: Not requested; no working specification yet
+Status:: Direction explicitly accepted; working specification prepared
+Direction acceptance:: Steve explicitly selected "Accept direction and develop working specification" on 2026-12-15.
+Specification:: specification.adoc
+Specification approval:: Pending; no naming implementation started
 Implementation:: Not started for this naming change
 Branch:: codex/rebase-90-independent
 Evidence revision:: 2c5786ff258ed08adc1cddc5da1ef51da4612945
@@ -71,4 +73,4 @@ The working specification should retain all 132 existing cases, including their 
 Use actual database profiles for relevant supported schema/catalog behavior, with feature eligibility recorded. Preserve the completed inheritance/dynamic-ID/nullability evidence when its source assumptions remain valid. Required style/compilation, affected-suite and eventual full-core H2 verification remain part of the larger rebase; this proposal does not waive them or declare its unrelated failures resolved.
 
 == Acceptance requested
-Accept the fallback direction before developing the working specification. Implementation requires subsequent explicit specification approval under Steve's supplied SDD instructions.
+Steve accepted the fallback direction on 2026-12-15 and requested the working specification. Implementation requires subsequent explicit specification approval under Steve's supplied SDD instructions.

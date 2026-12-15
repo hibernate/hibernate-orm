@@ -78,7 +78,13 @@ public class BasicValueMappingMaterializer {
 
 		final var selectable = processSelectable( attributeBinding, property, basicValue, primaryTable, bindingOptions, bindingState, bindingContext );
 		final var column = selectable.column();
-		applyBasicOptionality( member, attributeBinding.resolvedType(), property, column );
+		applyBasicOptionality(
+				member,
+				attributeBinding.resolvedType(),
+				property,
+				column,
+				attributeBinding.basicValueIntent().columnSource() != null
+		);
 		applyBasicFetch( member, property );
 		property.setLob( member.hasDirectAnnotationUsage( Lob.class ) );
 
@@ -238,7 +244,14 @@ public class BasicValueMappingMaterializer {
 				bindingOptions,
 				bindingState
 		);
-		applyComponentMemberOptionality( member, componentMember.type(), property, column, nullableByDefault );
+		applyComponentMemberOptionality(
+				member,
+				componentMember.type(),
+				property,
+				column,
+				nullableByDefault,
+				basicValueIntent.columnSource() != null
+		);
 		final var resolutionInput = BasicValueSourceBinder.bindBasicValue(
 				BasicValueSource.embeddableMember( member, componentMember.type(), basicValueIntent.conversion() ),
 				property,
@@ -536,7 +549,13 @@ public class BasicValueMappingMaterializer {
 		final boolean optionalByType = member.getType().getTypeKind() != TypeDetails.Kind.PRIMITIVE;
 		final boolean optionalByBasic = basic == null || basic.optional();
 		final boolean optionalByColumn = column == null || column.isNullable();
-		applyOptionality( property, column, optionalByType && optionalByBasic && optionalByColumn && allowsNull( member ) );
+		final boolean optionalByDeclaration = optionalByBasic && allowsNull( member );
+		applyOptionality(
+				property,
+				column,
+				optionalByType && optionalByColumn && optionalByDeclaration,
+				optionalByDeclaration && ( optionalByType || member.hasDirectAnnotationUsage( jakarta.persistence.Column.class ) )
+		);
 	}
 
 	private static void applyBasicFetch(MemberDetails member, Property property) {
@@ -544,12 +563,24 @@ public class BasicValueMappingMaterializer {
 		property.setLazy( basic != null && basic.fetch() == FetchType.LAZY );
 	}
 
-	private static void applyBasicOptionality(MemberDetails member, TypeDetails memberType, Property property, Column column) {
+	private static void applyBasicOptionality(
+			MemberDetails member,
+			TypeDetails memberType,
+			Property property,
+			Column column,
+			boolean hasExplicitColumn
+	) {
 		final Basic basic = member.getDirectAnnotationUsage( Basic.class );
 		final boolean optionalByType = memberType.getTypeKind() != TypeDetails.Kind.PRIMITIVE;
 		final boolean optionalByBasic = basic == null || basic.optional();
 		final boolean optionalByColumn = column == null || column.isNullable();
-		applyOptionality( property, column, optionalByType && optionalByBasic && optionalByColumn && allowsNull( member ) );
+		final boolean optionalByDeclaration = optionalByBasic && allowsNull( member );
+		applyOptionality(
+				property,
+				column,
+				optionalByType && optionalByColumn && optionalByDeclaration,
+				optionalByDeclaration && ( optionalByType || hasExplicitColumn )
+		);
 	}
 
 	private static void applyComponentMemberOptionality(
@@ -557,21 +588,35 @@ public class BasicValueMappingMaterializer {
 			TypeDetails memberType,
 			Property property,
 			Column column,
-			boolean nullableByDefault) {
+			boolean nullableByDefault,
+			boolean hasExplicitColumn
+	) {
 		final Basic basic = member.getDirectAnnotationUsage( Basic.class );
 		final boolean optionalByType = nullableByDefault || memberType.getTypeKind() != TypeDetails.Kind.PRIMITIVE;
 		final boolean optionalByBasic = basic == null || basic.optional();
 		final boolean optionalByColumn = column == null || column.isNullable();
-		applyOptionality( property, column, optionalByType && optionalByBasic && optionalByColumn && allowsNull( member ) );
+		final boolean optionalByDeclaration = optionalByBasic && allowsNull( member );
+		applyOptionality(
+				property,
+				column,
+				optionalByType && optionalByColumn && optionalByDeclaration,
+				optionalByDeclaration && ( optionalByType || hasExplicitColumn )
+		);
 	}
 
 	private static boolean allowsNull(MemberDetails member) {
 		return !member.hasDirectAnnotationUsage( Nonnull.class );
 	}
 
-	private static void applyOptionality(Property property, Column column, boolean optional) {
+	private static void applyOptionality(
+			Property property,
+			Column column,
+			boolean optional,
+			boolean nullableColumn
+	) {
 		property.setOptional( optional );
-		if ( !optional && column != null ) {
+		// Explicit column nullability is independent of primitive Java optionality.
+		if ( !nullableColumn && column != null ) {
 			column.setNullable( false );
 		}
 	}

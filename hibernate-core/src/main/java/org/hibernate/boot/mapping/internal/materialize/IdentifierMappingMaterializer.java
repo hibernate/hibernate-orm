@@ -530,7 +530,7 @@ public class IdentifierMappingMaterializer {
 								typeBinding
 						);
 				final Property rootProperty = createProperty( idAttribute.getName(), basicValue, member );
-				if ( !hasIdClass ) {
+				if ( !hasIdClass && type.getClassDetails().isRealClass() ) {
 					rootProperty.setInsertable( false );
 					rootProperty.setUpdatable( false );
 					typeBinding.addProperty( rootProperty );
@@ -611,7 +611,7 @@ public class IdentifierMappingMaterializer {
 				);
 				final Property rootProperty = createProperty( idAttribute.getName(), toOne, member );
 				applyToOneIdentifierPropertyOptions( idAttribute, type, rootProperty, associationMember );
-				if ( !hasIdClass ) {
+				if ( !hasIdClass && type.getClassDetails().isRealClass() ) {
 					rootProperty.setInsertable( false );
 					rootProperty.setUpdatable( false );
 					typeBinding.addProperty( rootProperty );

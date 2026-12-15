@@ -4,6 +4,8 @@ import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 
+import jakarta.annotation.Nullable;
+
 import org.hibernate.Internal;
 import org.hibernate.MappingException;
 import org.hibernate.annotations.OnDeleteAction;
@@ -24,9 +26,43 @@ public class ForeignKey extends Constraint {
 	private OnDeleteAction onDeleteAction;
 	private final List<Column> referencedColumns = new ArrayList<>();
 	private boolean creationEnabled = true;
+	private @Nullable ForeignKeyColumnMappings resolvedColumnMappings;
 
 	public ForeignKey(Table table) {
 		super( table );
+	}
+
+	@Internal
+	public @Nullable ForeignKeyColumnMappings getResolvedColumnMappings() {
+		return resolvedColumnMappings;
+	}
+
+	@Internal
+	public void setResolvedColumnMappings(ForeignKeyColumnMappings mappings) {
+		validateResolvedColumnMappings( mappings );
+		if ( resolvedColumnMappings != null
+				&& ( !resolvedColumnMappings.mappings().containsAll( mappings.mappings() )
+				|| !mappings.mappings().containsAll( resolvedColumnMappings.mappings() ) ) ) {
+			throw new MappingException( "Conflicting resolved column pairs for foreign key on table '"
+					+ getTable().getName() + "'" );
+		}
+		resolvedColumnMappings = mappings;
+	}
+
+	private void validateResolvedColumnMappings(ForeignKeyColumnMappings mappings) {
+		final var localColumns = mappings.mappings().stream().map( ForeignKeyColumnMapping::column ).toList();
+		if ( localColumns.size() != getColumnSpan()
+				|| !localColumns.containsAll( getColumns() )
+				|| !getColumns().containsAll( localColumns )
+				|| referencedTable == null
+				|| mappings.mappings().stream().anyMatch( mapping -> mapping.referencedColumn() == null
+						|| getTable().getColumn( mapping.column() ) != mapping.column()
+						|| referencedTable.getColumn( mapping.referencedColumn() ) != mapping.referencedColumn() )
+				|| mappings.mappings().stream().map( ForeignKeyColumnMapping::referencedColumn ).distinct().count()
+						!= mappings.mappings().size() ) {
+			throw new MappingException( "Resolved column pairs do not match foreign key on table '"
+					+ getTable().getName() + "'" );
+		}
 	}
 
 	@Override
@@ -77,11 +113,33 @@ public class ForeignKey extends Constraint {
 	 * Furthermore it aligns the length of the underlying tables columns.
 	 */
 	public void alignColumns() {
+		if ( resolvedColumnMappings != null ) {
+			validateResolvedColumnMappings( resolvedColumnMappings );
+		}
 		if ( isReferenceToPrimaryKey() ) {
 			final int columnSpan = getColumnSpan();
 			final var primaryKey = referencedTable.getPrimaryKey();
 			if ( primaryKey.getColumnSpan() != columnSpan ) {
 				throw new MappingException( unalignedColumnsMessage( primaryKey ) );
+			}
+			if ( resolvedColumnMappings != null ) {
+				final var orderedColumns = new ArrayList<Column>( columnSpan );
+				for ( var targetColumn : primaryKey.getColumns() ) {
+					Column localColumn = null;
+					for ( var mapping : resolvedColumnMappings.mappings() ) {
+						if ( targetColumn == mapping.referencedColumn() ) {
+							localColumn = mapping.column();
+							break;
+						}
+					}
+					if ( localColumn == null || orderedColumns.contains( localColumn ) ) {
+						throw new MappingException( "Resolved foreign key on table '" + getTable().getName()
+								+ "' no longer matches referenced primary key '" + referencedTable.getName() + "'" );
+					}
+					orderedColumns.add( localColumn );
+				}
+				getColumns().clear();
+				getColumns().addAll( orderedColumns );
 			}
 
 			//TODO: shouldn't this happen even for non-PK references?

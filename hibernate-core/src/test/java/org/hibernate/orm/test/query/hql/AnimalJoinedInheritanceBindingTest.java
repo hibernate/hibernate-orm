@@ -12,6 +12,7 @@ import org.hibernate.testing.orm.domain.animal.Human;
 import org.hibernate.testing.orm.domain.animal.Mammal;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.DomainModelScope;
+import org.hibernate.testing.orm.junit.Jira;
 import org.junit.jupiter.api.Test;
 
 import static org.hamcrest.MatcherAssert.assertThat;
@@ -19,6 +20,7 @@ import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
+import static org.hamcrest.Matchers.sameInstance;
 
 /**
  * @author Steve Ebersole
@@ -62,4 +64,28 @@ public class AnimalJoinedInheritanceBindingTest {
 		assertThat( mapKeyColumn, notNullValue() );
 		assertThat( mapKeyColumn.isNullable(), is( true ) );
 	}
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
+	public void foreignKeysReferenceTheHumanTableKey(DomainModelScope scope) {
+		final var metadata = scope.getDomainModel();
+		final var human = metadata.getEntityBinding( Human.class.getName() );
+		int references = 0;
+		for ( var namespace : metadata.getDatabase().getNamespaces() ) {
+			for ( var table : namespace.getTables() ) {
+				for ( var foreignKey : table.getForeignKeyCollection() ) {
+					if ( Human.class.getName().equals( foreignKey.getReferencedEntityName() )
+							&& foreignKey.isReferenceToPrimaryKey() ) {
+						references++;
+						assertThat( foreignKey.getReferencedTable(), sameInstance( human.getTable() ) );
+						assertThat( foreignKey.getResolvedColumnMappings(), notNullValue() );
+						for ( var pair : foreignKey.getResolvedColumnMappings().mappings() ) {
+							assertThat( pair.referencedColumn(), sameInstance( human.getKey().getColumns().get( 0 ) ) );
+						}
+					}
+				}
+			}
+		}
+		assertThat( references > 0, is( true ) );
+	}
+
 }

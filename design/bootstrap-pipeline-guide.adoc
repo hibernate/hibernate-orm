@@ -497,6 +497,29 @@ Every pending category needs:
 * diagnostics using source and mapping roles; and
 * archive-safe final output.
 
+=== Identifier positions and foreign-key correspondences
+
+The materialized identifier handoff retains selected column identities in attribute-position
+order while association and derived identifier contributions finish. Positional
+join declarations use that original plan and are then aligned with the completed
+runtime key order. Physical primary-key ordering is a separate operation and must
+not reinterpret those source positions or change Java identifier values.
+Explicit XML embeddable attribute positions are retained as neutral source facts;
+getter encounter order must not replace those declarations. The horizontal
+identifier model keeps attribute roles and names, while column identities remain
+at the materialization boundary.
+
+Resolved foreign keys retain complete `ForeignKeyColumnMappings`, including
+referenced columns for primary-key references. Physical ordering projects their
+local columns onto the target key's current order using those pairs. It does not
+replay an earlier primary-key permutation. The retained pairs and the immutable
+foreign-key creation/index key remain independent of mutable presentation order.
+Constraints without resolved correspondence state keep the legacy ordering path.
+
+The correspondence state belongs to the serialized mapping graph. Metadata
+archives use format 2; a format-1 cache must be rebuilt. Restoration preserves
+the pairs without repeating mapping binders or naming callbacks.
+
 == Materialization And The Mutable Boot Model
 
 Materializers create `PersistentClass`, `MappedSuperclass`, `Component`,

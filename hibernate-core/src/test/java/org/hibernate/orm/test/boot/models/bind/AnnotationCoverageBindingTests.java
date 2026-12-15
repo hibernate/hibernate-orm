@@ -130,6 +130,7 @@ import org.hibernate.mapping.SimpleValue;
 import org.hibernate.id.enhanced.SequenceStyleGenerator;
 import org.hibernate.orm.test.idgen.GeneratorSettingsImpl;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.ServiceRegistryScope;
 import org.hibernate.testing.orm.junit.Setting;
 import org.hibernate.testing.util.uuid.IdGeneratorCreationContext;
@@ -456,6 +457,7 @@ public class AnnotationCoverageBindingTests {
 			name = JdbcSettings.DIALECT,
 			value = "org.hibernate.orm.test.boot.models.bind.AnnotationCoverageBindingTests$StructAggregateDialect"
 	))
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
 	void testStructAggregateAssociationMemberDoesNotRegisterOwnerTableColumn(ServiceRegistryScope scope) {
 		checkDomainModel(
 				(context) -> {
@@ -472,6 +474,7 @@ public class AnnotationCoverageBindingTests {
 							.extracting( org.hibernate.mapping.Column::getName )
 							.contains( "publisher_info" )
 							.doesNotContain( "name", "favorite_publisher_id" );
+					assertThat( entityBinding.getTable().getForeignKeyCollection() ).isEmpty();
 				},
 				scope.getRegistry(),
 				StructAggregateAssociationEntity.class,

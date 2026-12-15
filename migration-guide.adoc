@@ -52,6 +52,11 @@ and a compatible mapping environment.  Service-loaded function contributors
 are replayed during restoration, while instance-only customizations without a
 declarative representation make the mapping ineligible for serialization.
 
+Metadata archives now use format 2 to retain resolved foreign-key column
+correspondences through physical ordering and restoration. Rebuild existing
+format-1 archives before using this version; the reader rejects the old format.
+Mapped identifier values and entity-data encodings retain their existing formats.
+
 
 // ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 // API changes

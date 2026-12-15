@@ -96,6 +96,7 @@ import org.hibernate.boot.Metadata;
 import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.boot.spi.MetadataImplementor;
 import org.hibernate.boot.serial.MetadataSerialization;
+import org.hibernate.boot.serial.MetadataSerializationException;
 import org.hibernate.boot.internal.MetadataImpl;
 import org.hibernate.boot.serial.internal.MappingModelGraphIndex;
 import org.hibernate.boot.serial.internal.MappingResolutionEnvironmentFingerprint;
@@ -200,19 +201,12 @@ class BootModelSerializationTest {
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
 	@RequiresDialect(H2Dialect.class)
-	void preFallbackArchiveRetainsStoredQualifiers(DomainModelScope scope) throws Exception {
+	void preFallbackArchiveRequiresRebuild() throws Exception {
 		try ( var input = getClass().getResourceAsStream( "qualifier-pre-fallback.bin" ) ) {
 			assertThat( input ).isNotNull();
-			final var restored = MetadataSerialization.read( input )
-					.restore( scope.getDomainModel().getMappingResolutionOptions().getServiceRegistry() );
-			for ( var type : List.of( QualifierArchiveDefault.class, QualifierArchiveExplicit.class ) ) {
-				final var table = restored.getMetadata().getEntityBinding( type.getName() ).getTable();
-				assertThat( table.getCatalog() ).isEqualTo( "archive_global_catalog" );
-				assertThat( table.getSchema() ).isEqualTo( "archive_global_schema" );
-			}
-			final var table = restored.getMetadata().getEntityBinding( QualifierArchiveDocument.class.getName() ).getTable();
-			assertThat( table.getCatalog() ).isEqualTo( "archive_document_catalog" );
-			assertThat( table.getSchema() ).isEqualTo( "archive_document_schema" );
+			assertThatThrownBy( () -> MetadataSerialization.read( input ) )
+					.isInstanceOf( MetadataSerializationException.class )
+					.hasRootCauseMessage( "Unsupported ORM metadata archive format version: 1" );
 		}
 	}
 

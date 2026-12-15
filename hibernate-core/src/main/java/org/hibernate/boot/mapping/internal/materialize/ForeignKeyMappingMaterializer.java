@@ -17,6 +17,7 @@ import org.hibernate.mapping.PersistentClass;
 import org.hibernate.mapping.Property;
 import org.hibernate.mapping.SimpleValue;
 import org.hibernate.mapping.ToOne;
+import org.hibernate.mapping.Table;
 
 /// Explicit materializer for physical foreign-key constraints.
 ///
@@ -120,41 +121,86 @@ public final class ForeignKeyMappingMaterializer {
 			return null;
 		}
 
+		final var referencedTable = foreignKey.referencedTable() == null
+				? referencedEntity.getTable()
+				: foreignKey.referencedTable();
+		final var resolvedMappings = resolvedColumnMappings( foreignKey, referencedEntity, referencedTable );
 		final ForeignKey mappingForeignKey = foreignKey.table().createForeignKey(
 				foreignKey.foreignKeyName(),
-				foreignKeyColumnMappings( foreignKey, referencedEntity ),
+				foreignKeyColumnMappings( resolvedMappings, referencedTable ),
 				foreignKey.referencedEntityName(),
 				foreignKey.foreignKeyDefinition(),
 				foreignKey.foreignKeyOptions()
 		);
 		mappingForeignKey.setOnDeleteAction( foreignKey.onDeleteAction() );
-		if ( foreignKey.referencedTable() != null ) {
-			mappingForeignKey.setReferencedTable( foreignKey.referencedTable() );
+		if ( mappingForeignKey.getReferencedTable() != null
+				&& mappingForeignKey.getReferencedTable() != referencedTable ) {
+			throw new MappingException( "Conflicting referenced tables for foreign key on '"
+					+ foreignKey.table().getName() + "'" );
 		}
+		mappingForeignKey.setReferencedTable( referencedTable );
+		mappingForeignKey.setResolvedColumnMappings( resolvedMappings );
+		mappingForeignKey.alignColumns();
 		return mappingForeignKey;
 	}
 
-	private static ForeignKeyColumnMappings foreignKeyColumnMappings(
+	private static ForeignKeyColumnMappings resolvedColumnMappings(
 			ResolvedForeignKey foreignKey,
-			PersistentClass referencedEntity) {
-		final SelectableOrderResolution selectableOrder = foreignKey.selectableOrder();
-		return new ForeignKeyColumnMappings(
-				selectableOrder.correspondences().stream()
-						.map( (correspondence) -> new ForeignKeyColumnMapping(
-								correspondence.localColumn(),
-								referencesPrimaryKey( selectableOrder, referencedEntity )
-										? null
+			PersistentClass referencedEntity,
+			Table referencedTable
+	) {
+		final var identifierColumns = referencedEntity.getIdentifier().getColumns();
+		final var tableKeyColumns = referencedEntity.getKey().getColumns();
+		final var referencedColumns = foreignKey.selectableOrder().referencedColumns();
+		final boolean projectJoinedIdentifier = referencedTable == referencedEntity.getTable()
+				&& referencedEntity.getKey() != referencedEntity.getIdentifier()
+				&& tableKeyColumns.size() == identifierColumns.size()
+				&& referencedColumns.size() == identifierColumns.size()
+				&& referencedColumns.containsAll( identifierColumns )
+				&& identifierColumns.containsAll( referencedColumns );
+		return new ForeignKeyColumnMappings( foreignKey.selectableOrder().correspondences().stream()
+				.map( correspondence -> new ForeignKeyColumnMapping(
+						canonicalColumn( foreignKey.table(), correspondence.localColumn() ),
+						canonicalColumn(
+								referencedTable,
+								projectJoinedIdentifier
+										? tableKeyColumns.get( identifierColumns.indexOf( correspondence.referencedColumn() ) )
 										: correspondence.referencedColumn()
-						) )
-						.toList()
-		);
+						)
+				) ).toList() );
+	}
+
+	private static ForeignKeyColumnMappings foreignKeyColumnMappings(
+			ForeignKeyColumnMappings resolvedMappings,
+			Table referencedTable
+	) {
+		final var primaryKeyReference = referencesPrimaryKey( resolvedMappings, referencedTable );
+		return new ForeignKeyColumnMappings( resolvedMappings.mappings().stream()
+				.map( mapping -> new ForeignKeyColumnMapping(
+						mapping.column(),
+						primaryKeyReference ? null : mapping.referencedColumn()
+				) ).toList() );
+	}
+
+	private static Column canonicalColumn(Table table, Column column) {
+		final var canonical = table.getColumn( column );
+		if ( canonical == null ) {
+			throw new MappingException( "Foreign key column '" + column.getName()
+					+ "' is not registered in table '" + table.getName() + "'" );
+		}
+		return canonical;
 	}
 
 	private static boolean referencesPrimaryKey(
-			SelectableOrderResolution selectableOrder,
-			PersistentClass referencedEntity) {
-		final var primaryKey = referencedEntity.getTable().getPrimaryKey();
-		return primaryKey != null && primaryKey.getColumns().equals( selectableOrder.referencedColumns() );
+			ForeignKeyColumnMappings resolvedMappings,
+			Table referencedTable
+	) {
+		final var primaryKey = referencedTable.getPrimaryKey();
+		final var referencedColumns = resolvedMappings.mappings().stream().map( ForeignKeyColumnMapping::referencedColumn ).toList();
+		return primaryKey != null
+				&& primaryKey.getColumnSpan() == referencedColumns.size()
+				&& primaryKey.getColumns().containsAll( referencedColumns )
+				&& referencedColumns.containsAll( primaryKey.getColumns() );
 	}
 
 	public static ForeignKey materializeForeignKey(ToOne value, PersistentClass referencedEntity, String sourceRole) {

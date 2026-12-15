@@ -13,9 +13,9 @@ Implementation acceptance:: Pending
 == Scope and decisions
 
 Investigate identifier/foreign-key correspondence across mapping resolution,
-physical ordering and factory construction. The proposed direction preserves
-pairings and current identifier representation rules. No architectural change has been implemented. Direction acceptance is explicit;
-specification and implementation approval remain pending.
+physical ordering and factory construction. The approved direction preserves
+pairings and current identifier representation rules. Implementation is in progress
+under the explicit specification approval recorded below; verification and Steve's implementation acceptance remain outstanding.
 
 The map default compatibility correction, unnamed composite-id proxy flag, array
 option adapter gap, and property-reference cleanup control remain independent
@@ -39,7 +39,7 @@ integration work. Their code, evidence and progress belong to
   at `683835d00c5` passes 42 cases in the five affected classes, no failures,
   errors or skips, unchanged source.
 
-== Remaining work
+== Investigation plan before approval
 
 . Direction accepted explicitly on 2026-12-15; develop the working specification.
 . Incorporate the frozen-main control and trace identifier values to columns.
@@ -80,3 +80,153 @@ on 2026-12-15. The question expressly included retained FK correspondence state
 and metadata archive format 1 -> 2 with metadata cache rebuild. This authorizes
 implementation and all specified verification; no repeated approval of that
 scope is needed. Implementation acceptance remains pending.
+
+== Initial implementation prepared
+
+IdentifierAttributeBinding now retains selected Column identities alongside its
+existing names; materializer/association contributions populate them in binding
+attribute order. IdentifierColumnOrder aligns positional joins to the completed
+runtime order. Table-key and owning to-one paths consume that plan only for
+unnamed, non-formula positional references; named-reference validation remains
+unchanged.
+
+ForeignKey retains immutable complete ForeignKeyColumnMappings. The materializer
+recognizes complete PK column sets independent of presentation order, preserves
+the immutable creation key, and aligns physical FK columns through retained
+pairs. MetadataImpl orders resolved keys using those pairs instead of replaying
+PrimaryKey.originalOrder, and validates retained state. Legacy constraints retain
+their old path. Archive format is 2 and migration/contributor guidance is updated.
+
+Verification additions: native key rows in HqlDetachedCollectionCompositeIdTest;
+CompositeKeyOrderingArchiveTest covers standard/identity/reverse strategies,
+both action queues, original plus two independent restores, repeated ordering,
+quoted target columns, explicit FK name retention and native/ORM IO. A separate
+bare/pre-inspected path avoids serialization introspection masking a lifecycle
+problem. Existing MetadataArchiveFormatTests now explicitly reject format 1.
+The localized array adapter default/JSON tests are included in the same batch.
+No verification result or implementation acceptance is claimed yet.
+
+=== First verification and negative coverage
+
+`/tmp/rebase90-composite-correspondence-h2-1-summary.json`: 476 cases, one
+failure, one skip, frozen sources. All five original ordering regressions and
+all ten new original/restored/custom-order/queue cases passed. The sole failure
+was the retained format-1 qualifier fixture expecting compatibility; its test
+now explicitly verifies the approved format-2 rebuild requirement. Existing
+current-format qualifier and exact callback tests passed unchanged.
+
+The broadened second attempt completed main compilation and formatting but failed
+test compilation on two newly added negative-test expressions: the Column
+constructor requires PhysicalName and the project release API lacks List.removeFirst.
+No tests ran, and it is not counted as verification. Both expressions were corrected.
+Additional negative coverage checks immutable creation keys after ordering,
+conflicting pairs, same-name noncanonical columns, and a current-format archive
+with a changed referenced key span. Complete pairs are normalized to canonical
+columns of the actual local/target tables and checked on handoff.
+
+=== Materialization boundary checks
+
+Broadened H2 attempt 3 ran 1163 cases with five failures and 37 eligible skips;
+source unchanged. All immediate regressions and archive negatives pass. The new
+canonical checks exposed three association-id join-table registration cases and
+one aggregate-member physical FK. The architectural leakage test also caught
+Column exposure on the horizontal IdentifierAttributeBinding contract.
+
+Original column identities now live on the existing materialized IdentifierBinding
+handoff, keyed by neutral semantic attribute roles; horizontal contracts are
+unchanged. Association identifier contributions update that same live plan.
+Association-id columns are registered with their actual value table as well as
+the existing root-id table. Aggregate member to-ones explicitly disable physical
+FK creation, and the FK binder honors that existing flag before using a resolved
+constraint. Existing structural tests gain table-registration/absence assertions;
+the architectural test remains unchanged. These are implementation choices within
+the approved ownership and physical-correspondence contract, with no new public SPI.
+
+Attempt 4 failed main compilation because the aggregate-member FK-disable check
+was inserted into two additional one-to-one methods lacking that parameter.
+No tests ran. The check is now scoped only to the owning to-one materialization
+method accepting registerTableColumns. Attempt 5 includes the same broadened
+ordering coverage, the neutral horizontal-contract test, all HQL/query HQL and
+property-reference fixtures, and the separately tracked localized formula repair.
+Original positions are matched by column identity, not Column name equality.
+The original-baseline control worktree was restored to
+codex/rebase-90-original-verification after the frozen-main comparison completed.
+
+Attempt 5: 2870 cases, 14 failures, 190 skips, frozen sources. Both formula
+runtime regressions now pass. Nine failures were joined-inheritance bootstrap
+markers: a root identifier column named id was being treated as a Human table
+column instead of projected to Human's actual joined-table key. Resolved pairs
+now project complete root identifier references through the joined runtime key
+before canonicalization and PK classification. The existing Animal joined model
+gains a direct canonical-pair assertion.
+
+The broad early FK-enabled guard also suppressed explicit non-primary constraints;
+it was removed. Aggregate members instead do not register pending physical FKs,
+while existing explicit resolved constraints retain their behavior. Three new
+test assertions were accidentally inserted into similarly named override fixtures;
+they are now confined to the identifier join-table regression they describe.
+The fourth remaining failure was the new property-reference FK assertion, also
+caused by the overbroad guard. No required assertion was relaxed.
+
+Edited main and test sources passed isolated compiler preflights against the
+compiled checkout before attempt 6. These preflights are diagnostics, not a
+substitute for normal Gradle compilation or regression verification.
+
+=== XML source positions and independent archive coverage
+
+Attempt 6: 3228 cases, one failure, 191 skips, frozen sources. All previously
+tracked failures pass. The remaining AST row-value constructor case revealed a
+lost XML declaration order: the complete AST mapping set exposes a different
+getter encounter order than the reduced four-file CID model. Stored owner and
+line-item values were correct, but the retained FK pairs were reversed before
+physical ordering. Evidence:
+`/tmp/rebase90-composite-position-probe.log`,
+`/tmp/rebase90-composite-position-full-model-probe.log`.
+
+XML embeddable declaration positions now enter the existing selected-attribute
+plan as a neutral string annotation in the source model, using the established
+XML annotation descriptor mechanism. Complete declarations order the semantic
+identifier attributes; partial declarations do not displace unlisted attributes.
+Overlays preserve already recorded positions and append newly declared roles.
+Mapping-model Column identities remain on the materialized identifier handoff.
+No callback, public binder SPI, Java identifier representation or JDBC encoding
+changes. This is source-fact capture within the approved positional contract.
+The full-model diagnostic now preserves pairs before/after ordering and factory
+construction: `/tmp/rebase90-composite-position-full-model-fixed.log`.
+
+The new XML matrix verifies standard/identity/reverse ordering and both queues,
+with one original factory and two independent restores per case, native owner
+and dependent values, ORM loads, and preserved XML positions. A diagnostic first
+caught missing required fixture address/description values; the data now follows
+the existing ordered-list identifier contract. A second diagnostic exposed the
+existing TargetXmlAnnotation copy constructors rejecting archive restoration;
+they now copy their stored string values. All six XML diagnostic cases complete
+in `/tmp/rebase90-composite-xml-archive-probe-3.log`. These are diagnostics;
+normal Gradle attempt 7 remains required before claiming regression verification.
+The first XML test preflights caught assertion overload and boot-context API
+mistakes before another full Gradle compilation. Final source/test preflights pass.
+
+=== Broad H2 verification and legacy queue coverage
+
+Normal Gradle attempt 7 passed root formatChecks and configured compilation:
+`/tmp/rebase90-composite-correspondence-h2-7-summary.json`, 3234 cases, zero
+failures/errors, 191 eligible skips. All immediate regressions, both formula
+parameter failures, the property-reference cleanup, XML source positions,
+original/two-restored archive matrices, invalid-reference checks and the broad
+identifier/query/naming/temporal/binder neighborhoods pass. Source-manifest
+comparison is false solely because Spotless removed the unused LineItem import
+from the new archive test before compilation. Re-inserting exactly that one
+import reproduces the before hash. No behavioral code or HEAD changed during
+that run. Final frozen full-core verification remains required.
+
+`/tmp/rebase90-composite-correspondence-h2-legacy-1-summary.json`: 249 cases,
+nine failures, no skips, source unchanged. All 240 non-formula cases pass,
+including all five immediate regressions, all 18 new ordering/archive cases,
+all 106 AST tests, and the property-reference fixture. The extra formula classes
+fail at the first legacy cascade cleanup, then later setup encounters its retained
+rows. This is separate integration work and does not justify altering the cascade
+assertions or waiving the required composite queue checks. Isolated diagnosis
+shows all-formula one-to-one XML 8 values are materialized as ManyToOne. A bounded
+external correction yields OneToOne and passes legacy insert, parameter query and
+cascade delete: `/tmp/rebase90-formula-cascade-fixed-probe-2.log`. No such source
+change is included in the ordering implementation commit.

@@ -18,6 +18,7 @@ import org.hibernate.mapping.Property;
 import org.hibernate.mapping.SimpleValue;
 import org.hibernate.mapping.ToOne;
 import org.hibernate.mapping.Table;
+import org.hibernate.mapping.DenormalizedTable;
 
 /// Explicit materializer for physical foreign-key constraints.
 ///
@@ -65,9 +66,6 @@ public final class ForeignKeyMappingMaterializer {
 					),
 					referencedClass
 			);
-			if ( foreignKey != null ) {
-				foreignKey.setReferencedTable( property.getValue().getColumnContainer().requireTable() );
-			}
 			return foreignKey;
 		}
 
@@ -121,9 +119,7 @@ public final class ForeignKeyMappingMaterializer {
 			return null;
 		}
 
-		final var referencedTable = foreignKey.referencedTable() == null
-				? referencedEntity.getTable()
-				: foreignKey.referencedTable();
+		final var referencedTable = referencedTable( foreignKey, referencedEntity );
 		final var resolvedMappings = resolvedColumnMappings( foreignKey, referencedEntity, referencedTable );
 		final ForeignKey mappingForeignKey = foreignKey.table().createForeignKey(
 				foreignKey.foreignKeyName(),
@@ -142,6 +138,42 @@ public final class ForeignKeyMappingMaterializer {
 		mappingForeignKey.setResolvedColumnMappings( resolvedMappings );
 		mappingForeignKey.alignColumns();
 		return mappingForeignKey;
+	}
+
+	private static Table referencedTable(ResolvedForeignKey foreignKey, PersistentClass referencedEntity) {
+		final var columns = foreignKey.selectableOrder().referencedColumns();
+		final var entityTable = referencedEntity.getTable();
+		if ( entityTable instanceof DenormalizedTable && ownsColumns( entityTable, columns ) ) {
+			return entityTable;
+		}
+		final var explicitTable = foreignKey.referencedTable();
+		if ( explicitTable != null && ownsColumns( explicitTable, columns ) ) {
+			return explicitTable;
+		}
+		final var identifier = referencedEntity.getIdentifier().getColumns();
+		if ( ownsColumns( entityTable, columns )
+				|| referencedEntity.getKey() != referencedEntity.getIdentifier()
+						&& referencedEntity.getKey().getColumns().size() == identifier.size()
+						&& columns.size() == identifier.size()
+						&& columns.containsAll( identifier ) && identifier.containsAll( columns ) ) {
+			return entityTable;
+		}
+		for ( var owner = referencedEntity; owner != null; owner = owner.getSuperclass() ) {
+			if ( ownsColumns( owner.getTable(), columns ) ) {
+				return owner.getTable();
+			}
+			for ( var join : owner.getJoins() ) {
+				if ( ownsColumns( join.getTable(), columns ) ) {
+					return join.getTable();
+				}
+			}
+		}
+		return explicitTable == null ? entityTable : explicitTable;
+	}
+
+	private static boolean ownsColumns(Table table, List<Column> columns) {
+		return columns.stream().allMatch( column -> table.getColumn( column ) == column
+				|| column.getValue() == null && table.getColumn( column ) != null );
 	}
 
 	private static ForeignKeyColumnMappings resolvedColumnMappings(

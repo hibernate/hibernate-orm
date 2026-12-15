@@ -230,3 +230,52 @@ shows all-formula one-to-one XML 8 values are materialized as ManyToOne. A bound
 external correction yields OneToOne and passes legacy insert, parameter query and
 cascade delete: `/tmp/rebase90-formula-cascade-fixed-probe-2.log`. No such source
 change is included in the ordering implementation commit.
+
+
+=== Frozen full-core checkpoint 4 and corrective verification
+
+At f3c1e27e0d5 the frozen H2 run completed with 33492 XML cases, seven
+failures, zero errors, and 1846 skipped cases. The invocation ledger reconciles
+33453 actual invocations (31633 successes, seven failures, 1813 skips) plus 39
+XML non-invocation markers. Every prior checkpoint-3 failure is resolved, but
+all seven current failures are regressions. Five bootstrap failures suppress 22
+previously executed test methods; a green gate has not been established.
+Evidence: /tmp/rebase90-hidden-field-full-h2-4-summary.json,
+/tmp/rebase90-hidden-field-full-h2-4-count-reconciliation.json, and
+/tmp/rebase90-hidden-field-full-h2-4-failure-comparison-full3.json.
+
+Corrective work preserves canonical ownership of inherited columns rather than
+forcing every target to its subclass table. Concrete table-per-class copies
+remain concrete-table targets. The XML source annotation preserves declarations,
+but complete XML identifiers select main-compatible canonical attribute order;
+raw XML element order does not define unnamed join positions. SellCarTest
+exposes that distinction with num/name XML declarations and name/num join values.
+A six-case archive matrix adds native-value and ORM verification for that model.
+The all-formula one-to-one conversion retains the existing ManyToOne path for
+explicit NotFound policy, preserving its established exception behavior.
+
+The frozen actual PostgreSQL run at equivalent AUX tree 29e44c17970 completed
+5058 cases, 20 failures, zero errors, and 254 skips. Immediate composite cases,
+archive matrices, and the real natural-id array consumer pass. Failures comprise
+11 premature tenant RLS SQL-type requests, eight database-specific fixture
+assumptions, and the previously open partitioned temporal collection case.
+Evidence: /tmp/rebase90-composite-correspondence-postgresql-1-summary.json.
+Tenant SQL DDL generation is moved into the existing state-management finalizer;
+early tenant type validation and filter contribution remain in place. Fixture
+repairs retain strict archive fingerprints, actual-dialect naming, qualifier
+capabilities, and explicit auxiliary-object dialect scope. The partitioned
+collection issue remains under investigation; no failing case is waived.
+
+
+=== Focused corrective run and archive marker restoration
+
+/tmp/rebase90-composite-corrections-h2-1-summary.json records normal formatting,
+main/test compilation, and 232 tests with unchanged sources: all seven original
+full-core regressions pass; six newly added archive cases fail on restoration.
+The new model exercises XML's Abstract marker. Its mutable annotation usage lacked
+the map constructor required by ModelsArchiveImpl; the standard copy/map marker
+constructors now preserve that attribute-free usage. No archive validation is
+relaxed. /tmp/rebase90-composite-archive-probe-4.log verifies all 24 ordering/archive
+cases after this correction, including the six new original/two-restored XML
+cases. Source/test preflight 2 passes. This diagnostic does not replace the normal
+full-core verification now required for the final source tree.

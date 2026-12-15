@@ -34,6 +34,9 @@ import org.hibernate.orm.test.boot.MetadataBuildingTestHelper;
 import org.hibernate.orm.test.cid.Customer;
 import org.hibernate.orm.test.cid.Order;
 import org.hibernate.orm.test.cid.Product;
+import org.hibernate.orm.test.unionsubclass.alias.CarBuyer;
+import org.hibernate.orm.test.unionsubclass.alias.PersonID;
+import org.hibernate.orm.test.unionsubclass.alias.Seller;
 import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.SessionFactoryUtil;
 import org.hibernate.testing.util.ServiceRegistryUtil;
@@ -123,6 +126,79 @@ public class CompositeKeyOrderingArchiveTest {
 				}
 			}
 		}
+	}
+
+	@ParameterizedTest(name = "xml-canonical-{0}-{1}")
+	@MethodSource("ordersAndQueues")
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
+	void noncanonicalXmlDeclarationsSurviveIndependentRestores(String order, String queue) {
+		try ( var registry = registry( order, queue ) ) {
+			final var metadata = MetadataBuildingHelper.buildMetadata(
+					registry,
+					new MappingSources().addMappingResource(
+							"org/hibernate/orm/test/unionsubclass/alias/mapping.orm.xml"
+					)
+			);
+			assertNoncanonicalXmlDeclaration( metadata );
+			final var bytes = new ByteArrayOutputStream();
+			MetadataSerialization.serialize( metadata ).writeTo( bytes );
+			try ( var factory = SessionFactoryUtil.buildSessionFactory( metadata ) ) {
+				verifySellerIo( factory );
+			}
+			for ( int i = 0; i < 2; i++ ) {
+				final var restored = MetadataSerialization.read( new ByteArrayInputStream( bytes.toByteArray() ) )
+						.restore( registry );
+				assertNoncanonicalXmlDeclaration( restored.getMetadata() );
+				try ( var factory = restored.buildSessionFactory() ) {
+					verifySellerIo( factory );
+				}
+			}
+		}
+	}
+
+	private static void assertNoncanonicalXmlDeclaration(Metadata metadata) {
+		final var declaration = ((MetadataImplementor) metadata).getTypeConfiguration().getMetadataBuildingContext()
+				.getBootstrapContext().getModelsContext()
+				.getClassDetailsRegistry().resolveClassDetails( PersonID.class.getName() )
+				.getDirectAnnotationUsage( XmlAttributeOrder.class );
+		assertThat( declaration ).isNotNull();
+		assertThat( declaration.value() ).containsExactly( "num", "name" );
+		assertThat( metadata.getEntityBinding( Seller.class.getName() ).getIdentifier().getColumns() )
+				.extracting( Column::getName ).containsExactly( "TXT_OID", "NR_RZBK" );
+	}
+
+	private static void verifySellerIo(SessionFactory factory) {
+		factory.inTransaction( session -> {
+			final var seller = new Seller();
+			seller.setId( personId( "seller", 100L ) );
+			final var buyer = new CarBuyer();
+			buyer.setId( personId( "buyer", 100L ) );
+			buyer.setSeller( seller );
+			buyer.setSellerName( "seller" );
+			seller.getBuyers().add( buyer );
+			session.persist( seller );
+		} );
+		factory.inTransaction( session -> {
+			final var seller = session.createNativeQuery( "select TXT_OID, NR_RZBK from Seller", Object[].class )
+					.getSingleResult();
+			assertThat( seller[0] ).isEqualTo( "seller" );
+			assertThat( ((Number) seller[1]).longValue() ).isEqualTo( 100L );
+			final var buyer = session.createNativeQuery(
+					"select TXT_OID, NR_RZBK, TXT_OID_TESTB from CarBuyer",
+					Object[].class
+			).getSingleResult();
+			assertThat( buyer[0] ).isEqualTo( "buyer" );
+			assertThat( ((Number) buyer[1]).longValue() ).isEqualTo( 100L );
+			assertThat( buyer[2] ).isEqualTo( "seller" );
+			assertThat( session.find( Seller.class, personId( "seller", 100L ) ).getBuyers() ).hasSize( 1 );
+		} );
+	}
+
+	private static PersonID personId(String name, long number) {
+		final var id = new PersonID();
+		id.setName( name );
+		id.setNum( number );
+		return id;
 	}
 
 	private static void assertXmlPositions(Metadata metadata) {

@@ -504,8 +504,9 @@ order while association and derived identifier contributions finish. Positional
 join declarations use that original plan and are then aligned with the completed
 runtime key order. Physical primary-key ordering is a separate operation and must
 not reinterpret those source positions or change Java identifier values.
-Explicit XML embeddable attribute positions are retained as neutral source facts;
-getter encounter order must not replace those declarations. The horizontal
+XML embeddable declarations are retained as neutral source facts. Complete ORM
+XML identifiers select main's canonical property order for positional references,
+independently of getter encounter order or the ordering of XML elements. The horizontal
 identifier model keeps attribute roles and names, while column identities remain
 at the materialization boundary.
 

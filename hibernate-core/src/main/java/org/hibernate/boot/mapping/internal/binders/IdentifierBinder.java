@@ -675,7 +675,7 @@ public class IdentifierBinder {
 			if ( attributeNames.size() == entityIdentifierBinding.attributes().size()
 					&& entityIdentifierBinding.attributes().stream()
 							.allMatch( attribute -> attributeNames.contains( attribute.attributeName() ) ) ) {
-				entityIdentifierBinding.reorderAttributes( attributeNames );
+				entityIdentifierBinding.reorderAttributes( attributeNames.stream().sorted().toList() );
 			}
 		}
 		return entityIdentifierBinding;

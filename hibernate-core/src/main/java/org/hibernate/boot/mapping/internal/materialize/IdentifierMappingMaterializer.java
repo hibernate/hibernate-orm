@@ -4,6 +4,8 @@ import org.hibernate.boot.model.naming.internal.ImplicitNamingHelper;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.LinkedHashMap;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 
@@ -93,6 +95,7 @@ import static org.hibernate.boot.models.internal.DialectOverrideAnnotationHelper
 /// @since 9.0
 /// @author Steve Ebersole
 public class IdentifierMappingMaterializer {
+	private final Map<String, List<Column>> originalColumnsByAttribute = new LinkedHashMap<>();
 	private final ModelBinders modelBinders;
 	private final BindingState state;
 	private final BindingOptions options;
@@ -146,7 +149,7 @@ public class IdentifierMappingMaterializer {
 				idValue
 		);
 		deferAttributeBinders( idAttributeMember, typeBinding, idProperty );
-		addSelectableName( binding, idAttribute.getName(), column.getName() );
+		addSelectableColumn( binding, idAttribute.getName(), column );
 
 		return materializeEntityIdentifierBinding(
 				typeMetadata,
@@ -299,7 +302,7 @@ public class IdentifierMappingMaterializer {
 					idClassValue
 			);
 			columns.add( column );
-			addSelectableName( binding, idAttribute.getName(), column.getName() );
+			addSelectableColumn( binding, idAttribute.getName(), column );
 		}
 
 		return materializeEntityIdentifierBinding(
@@ -359,7 +362,7 @@ public class IdentifierMappingMaterializer {
 						idClassValue
 				);
 				columns.add( column );
-				addSelectableName( binding, idAttribute.getName(), column.getName() );
+				addSelectableColumn( binding, idAttribute.getName(), column );
 			}
 			else if ( idAttribute.getNature() == AttributeNature.EMBEDDED ) {
 				final Component idClassComponent = createEmbeddedIdClassComponent(
@@ -385,7 +388,7 @@ public class IdentifierMappingMaterializer {
 
 				for ( Column column : idClassComponent.getColumns() ) {
 					columns.add( column );
-					addSelectableName( binding, idAttribute.getName(), column.getName() );
+					addSelectableColumn( binding, idAttribute.getName(), column );
 				}
 			}
 		}
@@ -573,7 +576,7 @@ public class IdentifierMappingMaterializer {
 								basicValue
 						);
 				columns.add( column );
-				addSelectableName( binding, idAttribute.getName(), column.getName() );
+				addSelectableColumn( binding, idAttribute.getName(), column );
 			}
 			else if ( idAttribute.getNature() == AttributeNature.EMBEDDED ) {
 				if ( !hasIdClass || wholeDerivedIdClass ) {
@@ -691,7 +694,8 @@ public class IdentifierMappingMaterializer {
 				identifierValue,
 				identifierProperty,
 				table,
-				columns
+				columns,
+				originalColumnsByAttribute
 		);
 		state.addEntityIdentifierHandoff( new EntityIdentifierHandoff( view, identifierBinding ) );
 		return identifierBinding;
@@ -826,7 +830,7 @@ public class IdentifierMappingMaterializer {
 				idClassValue
 		);
 		columns.add( column );
-		addSelectableName( binding, idAttribute.getName(), column.getName() );
+		addSelectableColumn( binding, idAttribute.getName(), column );
 	}
 
 	private void materializeEmbeddedIdClassAttribute(
@@ -862,7 +866,7 @@ public class IdentifierMappingMaterializer {
 
 		for ( Column column : idClassComponent.getColumns() ) {
 			columns.add( column );
-			addSelectableName( binding, idAttribute.getName(), column.getName() );
+			addSelectableColumn( binding, idAttribute.getName(), column );
 		}
 	}
 
@@ -1292,18 +1296,20 @@ public class IdentifierMappingMaterializer {
 			}
 			final Property property = idValue.getProperty( componentMember.attributeName() );
 			for ( Column column : property.getValue().getColumns() ) {
-				addSelectableName( binding, componentMember.attributeName(), column.getName() );
+				addSelectableColumn( binding, componentMember.attributeName(), column );
 			}
 		}
 	}
 
-	private void addSelectableName(
+	private void addSelectableColumn(
 			EntityIdentifierBinding binding,
 			String attributeName,
-			String selectableName) {
+			Column column
+	) {
 		final IdentifierAttributeBinding attribute = binding.getAttribute( attributeName );
 		if ( attribute != null ) {
-			attribute.addSelectableName( selectableName );
+			attribute.addSelectableName( column.getName() );
+			originalColumnsByAttribute.computeIfAbsent( attributeName, ignored -> new ArrayList<>() ).add( column );
 		}
 	}
 

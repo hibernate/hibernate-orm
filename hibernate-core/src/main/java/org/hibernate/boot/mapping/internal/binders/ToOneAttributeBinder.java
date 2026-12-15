@@ -476,6 +476,9 @@ class ToOneAttributeBinder {
 		);
 		value.setReferencedEntityName( target.entityName() );
 		value.setTypeName( target.entityName() );
+		if ( !registerTableColumns ) {
+			value.disableForeignKey();
+		}
 		final var completedValue = new AtomicReference<ToOne>( value );
 		final Runnable completion = () -> {
 			final ToOne completed = completeToOne( source, ownerType, ownerBinding, ownerClassName,
@@ -638,7 +641,7 @@ class ToOneAttributeBinder {
 					ownerClassName + "." + propertyName
 			) );
 		}
-		if ( associationTable instanceof Table && mapsId == null && !unconstrainedSharedIdentifierOneToOne ) {
+		if ( registerTableColumns && associationTable instanceof Table && mapsId == null && !unconstrainedSharedIdentifierOneToOne ) {
 			bindingState.addForeignKeyBinding( new ForeignKeyBinding(
 					ownerBinding,
 					value,
@@ -934,9 +937,20 @@ class ToOneAttributeBinder {
 			);
 		}
 
+		final var positionalJoinColumns = referenceToPrimaryKey && joinColumnAnns.stream().noneMatch(
+				join -> join.formula() != null || StringHelper.isNotEmpty( join.referencedColumnName() )
+		)
+				? IdentifierColumnOrder.orderPositionalJoins(
+						joinColumnAnns,
+						targetColumns,
+						target.entityIdentifierBinding(),
+						bindingState,
+						sourceRole
+				)
+				: joinColumnAnns;
 		final List<JoinColumnOrFormulaSource> orderedJoinColumns = referenceToPrimaryKey
 				? orderJoinColumnSources(
-						joinColumnAnns,
+						positionalJoinColumns,
 						targetColumns,
 						database,
 						source.ownerClassName(),

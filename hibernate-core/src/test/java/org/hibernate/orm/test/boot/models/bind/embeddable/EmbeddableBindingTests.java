@@ -34,6 +34,7 @@ import org.hibernate.annotations.Formula;
 import org.hibernate.boot.models.AttributeNature;
 import org.hibernate.metamodel.CollectionClassification;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.ServiceRegistryScope;
 import org.junit.jupiter.api.Test;
 
@@ -384,6 +385,7 @@ public class EmbeddableBindingTests {
 
 	@Test
 	@ServiceRegistry
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
 	void testEmbeddedIdentifierAssociationWithJoinTable(ServiceRegistryScope scope) {
 		BindingTestingHelper.checkDomainModel(
 				(context) -> {
@@ -398,6 +400,9 @@ public class EmbeddableBindingTests {
 							.extracting( org.hibernate.mapping.Column::getName )
 							.containsExactly( "owner_country_id" );
 					assertThat( country.getColumnContainer() ).isSameAs( join.getTable() );
+					assertThat( join.getTable().getColumns() )
+							.extracting( org.hibernate.mapping.Column::getName )
+							.contains( "country_id", "owner_country_id" );
 					assertThat( country.getColumns() )
 							.extracting( org.hibernate.mapping.Column::getName )
 							.containsExactly( "country_id" );

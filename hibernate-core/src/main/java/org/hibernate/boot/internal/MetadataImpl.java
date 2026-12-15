@@ -475,6 +475,11 @@ public class MetadataImpl implements MetadataImplementor, Serializable {
 	private void handleForeignKeys(Table table, ColumnOrderingStrategy columnOrderingStrategy) {
 		for ( var foreignKey : table.getForeignKeyCollection() ) {
 			final var columns = foreignKey.getColumns();
+			if ( foreignKey.getResolvedColumnMappings() != null && foreignKey.isReferenceToPrimaryKey() ) {
+				handlePrimaryKey( foreignKey.getReferencedTable(), columnOrderingStrategy );
+				foreignKey.alignColumns();
+				continue;
+			}
 			if ( columns.size() > 1 ) {
 				if ( foreignKey.getReferencedColumns().isEmpty() ) {
 					final var targetPrimaryKey =
@@ -569,6 +574,16 @@ public class MetadataImpl implements MetadataImplementor, Serializable {
 			collectionBinding.validate( this );
 			validateFilters( collectionBinding.getFilters(), "Collection", collectionBinding.getRole() );
 			validateFilters( collectionBinding.getManyToManyFilters(), "Collection", collectionBinding.getRole() );
+		}
+
+		for ( var namespace : database.getNamespaces() ) {
+			for ( var table : namespace.getTables() ) {
+				for ( var foreignKey : table.getForeignKeyCollection() ) {
+					if ( foreignKey.getResolvedColumnMappings() != null ) {
+						foreignKey.alignColumns();
+					}
+				}
+			}
 		}
 
 		final var javaClasses = collectJavaClasses();

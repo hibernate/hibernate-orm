@@ -485,13 +485,11 @@ public class TableKeyBinder {
 		key.setNullable( false );
 		key.setUpdateable( false );
 		final List<Column> targetColumns = dependentTableTargetColumns( entityIdentifierBinding );
-		final var orderedJoinColumns = ToOneAttributeBinder.orderJoinColumns(
+		final var orderedJoinColumns = orderIdentifierJoinColumns(
 				joinColumns,
 				targetColumns,
-				bindingState.getDatabase(),
-				entityBinder.getManagedType().getClassDetails().getClassName(),
-				table.getName(),
-			bindingState.getRelationalModelCorrespondences().columnNames()
+				entityIdentifierBinding,
+				table.getName()
 		);
 		for ( int i = 0; i < targetColumns.size(); i++ ) {
 			final Column identifierColumn = targetColumns.get( i );
@@ -581,13 +579,11 @@ public class TableKeyBinder {
 		key.setUpdateable( false );
 
 		final List<Column> targetColumns = targetIdentifierColumns( entityIdentifierBinding );
-		final var orderedJoinColumns = ToOneAttributeBinder.orderJoinColumns(
+		final var orderedJoinColumns = orderIdentifierJoinColumns(
 				associationTableBinding.joinColumns(),
 				targetColumns,
-				bindingState.getDatabase(),
-				entityBinder.getManagedType().getClassDetails().getClassName(),
-				associationTableBinding.join().getTable().getName(),
-			bindingState.getRelationalModelCorrespondences().columnNames()
+				entityIdentifierBinding,
+				associationTableBinding.join().getTable().getName()
 		);
 		for ( int i = 0; i < targetColumns.size(); i++ ) {
 			final Column identifierColumn = targetColumns.get( i );
@@ -641,8 +637,20 @@ public class TableKeyBinder {
 		key.setUpdateable( collectionKeyUpdatable( collectionTableBinding.joinColumns() ) );
 
 		final List<Column> targetColumns = collectionTableTargetColumns( collectionTableBinding, entityIdentifierBinding );
+		final var sourceJoinColumns = collectionTableBinding.joinColumnOrFormulas();
+		final var positionalJoinColumns = sourceJoinColumns.stream().noneMatch(
+				join -> join.formula() != null || StringHelper.isNotEmpty( join.referencedColumnName() )
+		)
+				? IdentifierColumnOrder.orderPositionalJoins(
+						sourceJoinColumns,
+						targetColumns,
+						entityIdentifierBinding,
+						bindingState,
+						collectionTableBinding.collection().getRole()
+				)
+				: sourceJoinColumns;
 		final var orderedJoinColumns = ToOneAttributeBinder.orderJoinColumnSources(
-				collectionTableBinding.joinColumnOrFormulas(),
+				positionalJoinColumns,
 				targetColumns,
 				bindingState.getDatabase(),
 				entityBinder.getManagedType().getClassDetails().getClassName(),
@@ -686,6 +694,25 @@ public class TableKeyBinder {
 		key.setSorted( true );
 		applyCollectionKeyNullabilityAndMutability( collectionTableBinding, key );
 		return key;
+	}
+
+	private List<JoinColumn> orderIdentifierJoinColumns(
+			List<JoinColumn> joins,
+			List<Column> targetColumns,
+			IdentifierBinding identifier,
+			String role
+	) {
+		final var positionalJoins = joins.stream().noneMatch( join -> StringHelper.isNotEmpty( join.referencedColumnName() ) )
+				? IdentifierColumnOrder.orderPositionalJoins( joins, targetColumns, identifier, bindingState, role )
+				: joins;
+		return ToOneAttributeBinder.orderJoinColumns(
+				positionalJoins,
+				targetColumns,
+				bindingState.getDatabase(),
+				entityBinder.getManagedType().getClassDetails().getClassName(),
+				role,
+				bindingState.getRelationalModelCorrespondences().columnNames()
+		);
 	}
 
 	private void applyCollectionKeyNullabilityAndMutability(CollectionTableBinding collectionTableBinding, DependantValue key) {

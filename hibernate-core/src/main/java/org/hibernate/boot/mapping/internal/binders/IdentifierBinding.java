@@ -1,6 +1,7 @@
 package org.hibernate.boot.mapping.internal.binders;
 
 import java.util.List;
+import java.util.Map;
 
 import org.hibernate.boot.mapping.internal.categorize.EntityTypeMetadataImpl;
 import org.hibernate.boot.mapping.internal.categorize.KeyMapping;
@@ -23,6 +24,11 @@ import org.hibernate.mapping.Table;
 /// association-valued `IdClass` attributes contribute their columns after the
 /// initial identifier component is created.
 ///
+/// [#originalColumnsByAttribute()] preserves the column identities contributed
+/// for each semantic attribute before runtime component ordering. It belongs at
+/// this materialization boundary; horizontal binding contracts retain neutral
+/// selectable names and do not expose mapping-model columns.
+///
 /// @since 9.0
 /// @author Steve Ebersole
 public record IdentifierBinding(
@@ -32,5 +38,7 @@ public record IdentifierBinding(
 		KeyValue value,
 		Property property,
 		Table table,
-		List<Column> columns) {
+		List<Column> columns,
+		Map<String, List<Column>> originalColumnsByAttribute
+) {
 }

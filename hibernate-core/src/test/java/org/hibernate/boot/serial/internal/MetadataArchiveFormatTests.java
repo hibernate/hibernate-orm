@@ -10,6 +10,7 @@ import org.hibernate.models.serial.spi.ModelsArchive;
 import org.hibernate.models.serial.spi.ModelsArchives;
 
 import org.hibernate.testing.orm.junit.ServiceRegistry;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.ServiceRegistryScope;
 import org.junit.jupiter.api.Test;
 
@@ -51,6 +52,16 @@ class MetadataArchiveFormatTests {
 						0
 				),
 				"format version"
+		);
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
+	void previousConstraintOrderingFormatIsRejected() throws Exception {
+		assertThat( MetadataArchiveImpl.FORMAT_VERSION ).isEqualTo( 2 );
+		assertInvalidArchive(
+				archive( MetadataArchiveImpl.MAGIC, 1, MetadataArchiveImpl.ORM_VERSION, modelsArchive(), 0 ),
+				"format version: 1"
 		);
 	}
 

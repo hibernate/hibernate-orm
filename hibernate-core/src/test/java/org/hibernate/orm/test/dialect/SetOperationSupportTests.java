@@ -5,6 +5,7 @@ import java.util.List;
 import org.hibernate.dialect.DatabaseVersion;
 import org.hibernate.dialect.Dialect;
 import org.hibernate.dialect.H2Dialect;
+import org.hibernate.dialect.HANADialect;
 import org.hibernate.dialect.MariaDBDialect;
 import org.hibernate.dialect.MySQLDialect;
 import org.hibernate.dialect.OracleDialect;
@@ -103,6 +104,7 @@ public class SetOperationSupportTests {
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21378")
 	@Jira("https://hibernate.atlassian.net/browse/HHH-16588")
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21467")
 	void maintainedProfilesMatchTheAuditedGrammarMatrix() {
 		assertProfile( new Dialect( DatabaseVersion.make( 1 ) ) {
 		}.getSetOperationSupport(), SetOperator.values() );
@@ -148,6 +150,16 @@ public class SetOperationSupportTests {
 		final SQLServerDialect sqlServer = new SQLServerDialect();
 		assertProfile( sqlServer.getSetOperationSupport(), UNION, UNION_ALL, INTERSECT, EXCEPT );
 		assertCapabilities( sqlServer.getSetOperationSupport(), UNION_IN_SUBQUERY, DUPLICATE_SELECT_ITEMS );
+
+		// HANA rejects INTERSECT ALL and EXCEPT ALL with a syntax error.
+		final HANADialect hana = new HANADialect();
+		assertProfile( hana.getSetOperationSupport(), UNION, UNION_ALL, INTERSECT, EXCEPT );
+		assertCapabilities(
+				hana.getSetOperationSupport(),
+				UNION_IN_SUBQUERY,
+				DUPLICATE_SELECT_ITEMS,
+				SIMPLE_QUERY_GROUPING
+		);
 
 		// Hibernate retains its established ASE INTERSECT and UNION-subquery restrictions.
 		final SybaseASEDialect sybase = new SybaseASEDialect();

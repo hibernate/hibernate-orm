@@ -109,6 +109,7 @@ import org.hibernate.procedure.spi.CallableStatementSupport;
 import org.hibernate.procedure.spi.CallableStatementSupports;
 import org.hibernate.query.common.TemporalUnit;
 import org.hibernate.query.sqm.CastType;
+import org.hibernate.query.sqm.SetOperator;
 import org.hibernate.dialect.temporaltype.spi.IntervalType;
 import org.hibernate.query.sqm.produce.function.FunctionParameterType;
 import org.hibernate.service.ServiceRegistry;
@@ -118,6 +119,7 @@ import org.hibernate.dialect.sql.ast.spi.SqlAstTranslatorFactory;
 import org.hibernate.sql.spi.SqlAppender;
 import org.hibernate.dialect.sql.ast.spi.StandardSqlAstTranslatorFactory;
 import org.hibernate.dialect.sql.ast.spi.SqlAstTranslationRequest;
+import org.hibernate.dialect.sql.ast.spi.SetOperationSupport;
 import org.hibernate.sql.ast.spi.Statement;
 import org.hibernate.sql.exec.spi.JdbcOperation;
 import org.hibernate.tool.schema.extract.spi.SequenceInformationExtractor;
@@ -1964,6 +1966,15 @@ public class HANADialect extends Dialect implements CurrentTemporalSupport, Temp
 		return RowValueSupport.builder( super.getRowValueSupport() )
 				.feature( RowValueSupport.Feature.ORDERING_COMPARISON, false )
 				.feature( RowValueSupport.Feature.QUANTIFIED_COMPARISON, false )
+				.build();
+	}
+
+	@Override
+	public SetOperationSupport getSetOperationSupport() {
+		// HANA only supports the distinct variants of intersect and except
+		return SetOperationSupport.builder( super.getSetOperationSupport() )
+				.operator( SetOperator.INTERSECT_ALL, false )
+				.operator( SetOperator.EXCEPT_ALL, false )
 				.build();
 	}
 

@@ -5,6 +5,7 @@ import org.hibernate.dialect.Dialect;
 import org.hibernate.dialect.sql.ast.spi.SetOperationSupport;
 import org.hibernate.query.sqm.SetOperator;
 
+import org.hibernate.testing.orm.junit.Jira;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -111,6 +112,14 @@ public class SetOperationSupportTest {
 		// restrictions; EXCEPT requires ASE 16.0 SP03.
 		assertProfile( new SybaseASELegacyDialect(), UNION, UNION_ALL );
 		assertCapabilities( new SybaseASELegacyDialect(), DUPLICATE_SELECT_ITEMS, SIMPLE_QUERY_GROUPING );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21467")
+	void hanaSupportsAllOnlyForUnion() {
+		final HANALegacyDialect hana = new HANALegacyDialect();
+		assertProfile( hana, UNION, UNION_ALL, INTERSECT, EXCEPT );
+		assertCapabilities( hana, UNION_IN_SUBQUERY, DUPLICATE_SELECT_ITEMS, SIMPLE_QUERY_GROUPING );
 	}
 
 	@Test

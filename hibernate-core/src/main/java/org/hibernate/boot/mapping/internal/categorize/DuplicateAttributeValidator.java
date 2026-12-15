@@ -78,6 +78,13 @@ public final class DuplicateAttributeValidator {
 				|| !subMember.getName().equals( superMember.getName() ) ) {
 			return false;
 		}
+		var ancestor = subMember.getDeclaringType().getSuperClass();
+		while ( ancestor != null && !ancestor.getName().equals( superMember.getDeclaringType().getName() ) ) {
+			ancestor = ancestor.getSuperClass();
+		}
+		if ( ancestor == null ) {
+			return false;
+		}
 		final var superVisibility = superMember.getVisibility();
 		if ( superVisibility == PRIVATE ) {
 			return false;

@@ -84,6 +84,20 @@ public class DuplicateEmbeddableAttributeTest {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21416")
+	void siblingPropertyAccessorsAreDistinct(ServiceRegistryScope scope) {
+		final var message = bootFailure( scope, Animal.class, PropertyCat.class, PropertyDog.class, AnimalHolder.class );
+		assertThat( message ).contains( "named 'sound'", PropertyCat.class.getName() + ".getSound", PropertyDog.class.getName() + ".getSound" );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21416")
+	void siblingPropertyAccessorsInElementCollectionAreDistinct(ServiceRegistryScope scope) {
+		final var message = bootFailure( scope, Animal.class, PropertyCat.class, PropertyDog.class, AnimalsHolder.class );
+		assertThat( message ).contains( "named 'sound'", PropertyCat.class.getName() + ".getSound", PropertyDog.class.getName() + ".getSound" );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21416")
 	void overriddenAccessorIsOneAttribute(ServiceRegistryScope scope) {
 		final var sources = new MappingSources().addManagedClasses(
 				PropertyBase.class,
@@ -212,6 +226,34 @@ public class DuplicateEmbeddableAttributeTest {
 	@Embeddable
 	public static class Dog extends Animal {
 		String sound;
+	}
+
+	@Embeddable
+	@Access(AccessType.PROPERTY)
+	public static class PropertyCat extends Animal {
+		private String sound;
+
+		public String getSound() {
+			return sound;
+		}
+
+		public void setSound(String sound) {
+			this.sound = sound;
+		}
+	}
+
+	@Embeddable
+	@Access(AccessType.PROPERTY)
+	public static class PropertyDog extends Animal {
+		private String sound;
+
+		public String getSound() {
+			return sound;
+		}
+
+		public void setSound(String sound) {
+			this.sound = sound;
+		}
 	}
 
 	@Entity(name = "AnimalHolder")

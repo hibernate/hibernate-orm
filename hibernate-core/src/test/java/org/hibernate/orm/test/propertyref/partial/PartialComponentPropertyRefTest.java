@@ -1,11 +1,15 @@
 package org.hibernate.orm.test.propertyref.partial;
 
 import org.hibernate.Hibernate;
+import org.hibernate.mapping.ManyToOne;
 
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.DomainModelScope;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.BeforeAll;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -19,8 +23,16 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @DomainModel( xmlMappings = "org/hibernate/orm/test/propertyref/partial/Mapping.orm.xml" )
 @SessionFactory
 public class PartialComponentPropertyRefTest {
+	@BeforeAll
+	void verifyNestedPropertyReference(DomainModelScope scope) {
+		final var account = scope.getDomainModel().getEntityBinding( Account.class.getName() );
+		final var owner = (ManyToOne) account.getProperty( "owner" ).getValue();
+		assertEquals( "identity.ssn", owner.getReferencedPropertyName() );
+		assertFalse( owner.isReferenceToPrimaryKey() );
+	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
 	public void testComponentPropertyRef(SessionFactoryScope scope) {
 		scope.inTransaction( (s) -> {
 			Person p = new Person();

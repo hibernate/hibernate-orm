@@ -1318,12 +1318,13 @@ tidb_5_4() {
         echo "Waiting for TiDB to start..."
         sleep 3
     done
-    $CONTAINER_CLI run -it --rm --network tidb_network docker.io/mysql:8.2.0 mysql -htidb -P4000 -uroot -e "create database hibernate_orm_test; create user 'hibernate_orm_test' identified by 'hibernate_orm_test'; grant all on hibernate_orm_test.* to 'hibernate_orm_test';"
     if [ "$n" -ge 5 ]; then
-      echo "TiDB failed to start and configure after 15 seconds"
-    else
-      echo "TiDB successfully started"
+      echo "TiDB failed to start after 15 seconds" >&2
+      return 1
     fi
+    # The SQL is passed with -e, so this also works on CI runners without a terminal.
+    $CONTAINER_CLI run --rm --network tidb_network docker.io/mysql:8.2.0 mysql -htidb -P4000 -uroot -e "create database hibernate_orm_test; create user 'hibernate_orm_test' identified by 'hibernate_orm_test'; grant all on hibernate_orm_test.* to 'hibernate_orm_test';" || return 1
+    echo "TiDB successfully started"
 }
 
 informix() {

@@ -27,5 +27,7 @@ else
 fi
 
 if [ "$containerName" != '' ]; then
-  $CONTAINER_CLI inspect --format='{{index .RepoDigests 0}}' $($CONTAINER_CLI inspect --format='{{.Config.Image}}' $containerName)
+  image=$($CONTAINER_CLI inspect --format='{{.Config.Image}}' "$containerName")
+  # Locally built images have no RepoDigests, so fall back to the image reference
+  $CONTAINER_CLI inspect --format='{{if .RepoDigests}}{{index .RepoDigests 0}}{{else}}'"$image"'{{end}}' "$image"
 fi

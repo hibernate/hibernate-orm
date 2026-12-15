@@ -1,5 +1,6 @@
 package org.hibernate.type.descriptor.converter.internal;
 
+import java.io.Serializable;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.OffsetTime;
@@ -10,7 +11,10 @@ import java.time.ZonedDateTime;
 import jakarta.persistence.AttributeConverter;
 
 import org.hibernate.Internal;
+import org.hibernate.SharedSessionContract;
 import org.hibernate.TemporalPreservationException;
+import org.hibernate.type.descriptor.java.ImmutableMutabilityPlan;
+import org.hibernate.type.descriptor.java.MutabilityPlan;
 
 import static org.hibernate.cfg.MappingSettings.TEMPORAL_PRESERVATION;
 
@@ -53,6 +57,70 @@ public abstract sealed class TimeZoneAdjustmentConverter<T> implements Attribute
 		}
 		else {
 			throw new IllegalArgumentException( "No conversion to zone '" + zone + "' for " + javaClass.getName() );
+		}
+	}
+
+	/// Keeps immutable source values and domain cache payloads unchanged, while
+	/// applying the declared read zone when a cached value is assembled.
+	public MutabilityPlan<T> getMutabilityPlan() {
+		return getMutabilityPlan( ImmutableMutabilityPlan.instance() );
+	}
+
+	/// Keeps the delegate's copying and cache payload while adjusting assembled values.
+	public MutabilityPlan<T> getMutabilityPlan(MutabilityPlan<T> delegate) {
+		final var kind = this instanceof ForOffsetTime ? Kind.TIME
+				: this instanceof ForOffsetDateTime ? Kind.OFFSET_DATETIME : Kind.ZONED_DATETIME;
+		return new AdjustedPlan<>( delegate, kind, zone );
+	}
+
+	private enum Kind {
+		TIME( OffsetTime.class ), OFFSET_DATETIME( OffsetDateTime.class ), ZONED_DATETIME( ZonedDateTime.class );
+
+		private final Class<?> javaType;
+
+		Kind(Class<?> javaType) {
+			this.javaType = javaType;
+		}
+	}
+
+	private static final class AdjustedPlan<T> implements MutabilityPlan<T> {
+		private static final long serialVersionUID = 1L;
+		private final MutabilityPlan<T> delegate;
+		private final Kind kind;
+		private final ZoneId zone;
+		private transient volatile TimeZoneAdjustmentConverter<T> reader;
+
+		private AdjustedPlan(MutabilityPlan<T> delegate, Kind kind, ZoneId zone) {
+			this.delegate = delegate;
+			this.kind = kind;
+			this.zone = zone;
+		}
+
+		@Override
+		public boolean isMutable() {
+			return delegate.isMutable();
+		}
+
+		@Override
+		public T deepCopy(T value) {
+			return delegate.deepCopy( value );
+		}
+
+		@Override
+		public Serializable disassemble(T value, SharedSessionContract session) {
+			return delegate.disassemble( value, session );
+		}
+
+		@Override
+		@SuppressWarnings("unchecked")
+		public T assemble(Serializable cached, SharedSessionContract session) {
+			final var value = delegate.assemble( cached, session );
+			var converter = reader;
+			if ( converter == null ) {
+				converter = (TimeZoneAdjustmentConverter<T>) forClass( kind.javaType, zone, false, "cache assembly" );
+				reader = converter;
+			}
+			return converter.convertToEntityAttribute( value );
 		}
 	}
 

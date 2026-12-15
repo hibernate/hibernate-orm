@@ -11,6 +11,7 @@ import jakarta.persistence.Entity;
 
 import org.hibernate.annotations.CollectionId;
 import org.hibernate.annotations.TargetEmbeddable;
+import org.hibernate.boot.internal.Target;
 import org.hibernate.boot.model.IdentifierGeneratorRegistration;
 import org.hibernate.boot.mapping.internal.sources.CollectionSource;
 import org.hibernate.boot.mapping.spi.ValueMetadata;
@@ -71,32 +72,29 @@ final class AttributeMetadataResolver {
 		}
 
 		final TargetEmbeddable targetEmbeddable = member.getDirectAnnotationUsage( TargetEmbeddable.class );
-		final ClassDetails embeddableClass = targetEmbeddable == null
-				? memberType.determineRawClass()
-				: context.getClassDetailsRegistry().resolveClassDetails( targetEmbeddable.value().getName() );
+		final var xmlTarget = member.getDirectAnnotationUsage( Target.class );
+		final String targetTypeName = xmlTarget != null
+				? xmlTarget.value()
+				: targetEmbeddable == null ? null : targetEmbeddable.value().getName();
+		final TypeDetails embeddedType = targetTypeName == null
+				? memberType
+				: TypeDetails.classType( context.getClassDetailsRegistry().resolveClassDetails( targetTypeName ) );
+		final ClassDetails embeddableClass = embeddedType.determineRawClass();
 		final EmbeddableTypeMetadataImpl embeddableType = context.findEmbeddableType( embeddableClass );
 		if ( embeddableType == null ) {
 			return new SingularAttributeMetadataImpl(
 					member.resolveAttributeName(),
 					member,
-					new ValueMetadataImpl(
-							targetEmbeddable == null
-									? memberType
-									: TypeDetails.classType( embeddableClass ),
-							ValueNature.EMBEDDED
-					)
+					new ValueMetadataImpl( embeddedType, ValueNature.EMBEDDED )
 			);
 		}
 		final EmbeddableUsageMetadataImpl usage = ( (EmbeddableTypeMetadataImpl) embeddableType ).resolveUsage(
 				member,
-				targetEmbeddable == null ? memberType : TypeDetails.classType( embeddableClass ),
+				embeddedType,
 				effectiveAccessType,
 				context,
 				embeddableResolutionPath
 		);
-		final TypeDetails embeddedType = targetEmbeddable == null
-				? memberType
-				: TypeDetails.classType( embeddableClass );
 		return new EmbeddedAttributeMetadataImpl(
 				member.resolveAttributeName(),
 				member,

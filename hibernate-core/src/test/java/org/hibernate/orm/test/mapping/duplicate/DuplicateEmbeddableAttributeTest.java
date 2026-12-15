@@ -85,15 +85,35 @@ public class DuplicateEmbeddableAttributeTest {
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21416")
 	void siblingPropertyAccessorsAreDistinct(ServiceRegistryScope scope) {
-		final var message = bootFailure( scope, Animal.class, PropertyCat.class, PropertyDog.class, AnimalHolder.class );
-		assertThat( message ).contains( "named 'sound'", PropertyCat.class.getName() + ".getSound", PropertyDog.class.getName() + ".getSound" );
+		final var message = bootFailure(
+				scope,
+				Animal.class,
+				PropertyCat.class,
+				PropertyDog.class,
+				AnimalHolder.class
+		);
+		assertThat( message ).contains(
+				"named 'sound'",
+				PropertyCat.class.getName() + ".getSound",
+				PropertyDog.class.getName() + ".getSound"
+		);
 	}
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21416")
 	void siblingPropertyAccessorsInElementCollectionAreDistinct(ServiceRegistryScope scope) {
-		final var message = bootFailure( scope, Animal.class, PropertyCat.class, PropertyDog.class, AnimalsHolder.class );
-		assertThat( message ).contains( "named 'sound'", PropertyCat.class.getName() + ".getSound", PropertyDog.class.getName() + ".getSound" );
+		final var message = bootFailure(
+				scope,
+				Animal.class,
+				PropertyCat.class,
+				PropertyDog.class,
+				AnimalsHolder.class
+		);
+		assertThat( message ).contains(
+				"named 'sound'",
+				PropertyCat.class.getName() + ".getSound",
+				PropertyDog.class.getName() + ".getSound"
+		);
 	}
 
 	@Test

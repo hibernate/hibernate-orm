@@ -10,6 +10,7 @@ import java.util.Set;
 
 import org.hibernate.boot.spi.JpaOrmXmlPersistenceUnitDefaultAware;
 import org.hibernate.MappingException;
+import org.hibernate.boot.internal.Target;
 import org.hibernate.annotations.TargetEmbeddable;
 import org.hibernate.boot.mapping.internal.context.RootMappingDefaults;
 import org.hibernate.boot.pipeline.internal.source.PreparedMappingSources;
@@ -308,9 +309,13 @@ public class DomainModelCategorizer {
 		final TargetEmbeddable targetEmbeddable = applyMemberEmbeddingAnnotations
 				? member.getDirectAnnotationUsage( TargetEmbeddable.class )
 				: null;
-		final ClassDetails embeddableType = targetEmbeddable == null
+		final var xmlTarget = applyMemberEmbeddingAnnotations ? member.getDirectAnnotationUsage( Target.class ) : null;
+		final String targetTypeName = xmlTarget != null
+				? xmlTarget.value()
+				: targetEmbeddable == null ? null : targetEmbeddable.value().getName();
+		final ClassDetails embeddableType = targetTypeName == null
 				? memberType.determineRawClass()
-				: modelCategorizationCollector.resolveClassDetails( targetEmbeddable.value().getName() );
+				: modelCategorizationCollector.resolveClassDetails( targetTypeName );
 		final boolean explicitEmbedded = applyMemberEmbeddingAnnotations
 				&& ( member.hasDirectAnnotationUsage( Embedded.class )
 						|| member.hasDirectAnnotationUsage( EmbeddedId.class )

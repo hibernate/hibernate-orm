@@ -1,5 +1,7 @@
 package org.hibernate.boot.mapping.internal.binders;
 
+import org.hibernate.boot.internal.Target;
+
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -165,16 +167,16 @@ public class IdentifierBinder {
 	private ClassDetails resolveAggregatedIdentifierKeyType(
 			AggregatedKeyMapping aggregatedKeyMapping,
 			EntityTypeMetadataImpl type) {
-		return aggregatedKeyMapping.getAttribute()
-				.resolveAttributeType( type.getClassDetails() )
-				.determineRawClass();
+		return resolveAggregatedIdentifierType( aggregatedKeyMapping, type ).determineRawClass();
 	}
 
 	private TypeDetails resolveAggregatedIdentifierType(
 			AggregatedKeyMapping aggregatedKeyMapping,
 			EntityTypeMetadataImpl type) {
-		return aggregatedKeyMapping.getAttribute()
-				.resolveAttributeType( type.getClassDetails() );
+		final var attribute = aggregatedKeyMapping.getAttribute();
+		return attribute.getMember().hasDirectAnnotationUsage( Target.class )
+				? attribute.getAttributeType()
+				: attribute.resolveAttributeType( type.getClassDetails() );
 	}
 
 	private IdentifierBinding bindNonAggregatedIdentifier(

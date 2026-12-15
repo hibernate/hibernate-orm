@@ -15,7 +15,7 @@ import org.hibernate.HibernateException;
 /// The [cause][#getCause()] is the exception to which the underlying
 /// [java.sql.SQLException] was converted.
 ///
-/// @since 8.1
+/// @since 8.0
 ///
 /// @author Steve Ebersole
 public class BatchExecutionException extends HibernateException {

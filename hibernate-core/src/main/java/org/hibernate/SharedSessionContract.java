@@ -545,9 +545,9 @@ public interface SharedSessionContract extends EntityHandler, AutoCloseable, Ser
 	 *
 	 * @see Batch
 	 *
-	 * @since 8.1
+	 * @since 8.0
 	 */
-	@Incubating(since = "8.1")
+	@Incubating(since = "8.0")
 	@Nonnull
 	Batch createBatch(@Nonnull String hqlString, Batch.Option... options);
 
@@ -572,9 +572,9 @@ public interface SharedSessionContract extends EntityHandler, AutoCloseable, Ser
 	 *
 	 * @see Batch
 	 *
-	 * @since 8.1
+	 * @since 8.0
 	 */
-	@Incubating(since = "8.1")
+	@Incubating(since = "8.0")
 	@Nonnull
 	Batch createBatch(@Nonnull CriteriaStatement<?> criteriaStatement, Batch.Option... options);
 

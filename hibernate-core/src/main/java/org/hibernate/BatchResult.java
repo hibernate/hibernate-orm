@@ -8,10 +8,10 @@ import java.util.OptionalLong;
 ///
 /// @see Batch#execute()
 ///
-/// @since 8.1
+/// @since 8.0
 ///
 /// @author Steve Ebersole
-@Incubating(since = "8.1")
+@Incubating(since = "8.0")
 public interface BatchResult {
 	/// The number of rows which were added to the batch and sent to the
 	/// database.

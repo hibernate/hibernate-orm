@@ -1,10 +1,13 @@
 package org.hibernate.orm.test.foreignkeys.sorting;
 
+import java.util.List;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.OneToMany;
 import jakarta.persistence.PrimaryKeyJoinColumn;
 import jakarta.persistence.SecondaryTable;
 import jakarta.persistence.Table;
@@ -35,6 +38,7 @@ class SecondaryForeignKeyTargetTest {
 		final var target = metadata.getEntityBinding( Target.class.getName() );
 		final var secondary = target.getJoins().get( 0 );
 		final var owner = metadata.getEntityBinding( Owner.class.getName() );
+		assertThat( owner.getTable().getForeignKeyCollection() ).hasSize( 1 );
 		final var key = owner.getTable().getForeignKeyCollection().iterator().next();
 		assertThat( key.getReferencedTable() ).isSameAs( secondary.getTable() );
 		assertThat( key.getResolvedColumnMappings().mappings().get( 0 ).referencedColumn() )
@@ -51,6 +55,7 @@ class SecondaryForeignKeyTargetTest {
 		} );
 		factories.inTransaction( session -> {
 			assertThat( session.find( Owner.class, 1L ).target.payload ).isEqualTo( "secondary-row" );
+			assertThat( session.find( Target.class, 10L ).owners ).hasSize( 1 );
 			session.createNativeMutationQuery( "insert into fk_secondary_root (root_id) values (11)" ).executeUpdate();
 		} );
 		assertThatThrownBy( () -> factories.inTransaction( session -> session.createNativeMutationQuery(
@@ -72,6 +77,8 @@ class SecondaryForeignKeyTargetTest {
 		Long id;
 		@Column(table = "fk_secondary_details")
 		String payload;
+		@OneToMany(mappedBy = "target")
+		List<Owner> owners;
 	}
 
 	@Entity(name = "SecondaryOwner")

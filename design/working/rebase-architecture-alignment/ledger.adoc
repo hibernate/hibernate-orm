@@ -856,3 +856,33 @@ Legacy tasks preserve historical correspondence scope and add relevant runtime g
   their own suffix-2 path, preserving all earlier evidence. Expected intentional
   additions relative to checkpoint 6 are now 31 invocations, subject to exact
   multiset reconciliation.
+
+== Inverse-association producer correction
+
+* Full H2 attempt 2 exposed AlternativeToRepeatedTableTest initialization failure:
+  inverse mappedBy collection key creation had already installed a primary-table
+  FK before the owning to-one completed its explicit secondary-table target.
+  The strict materializer correctly rejected those conflicting completed targets.
+* Strengthened SecondaryForeignKeyTargetTest with an inverse collection, an exact
+  single-constraint assertion and inverse loading. Both it and the existing
+  AlternativeToRepeatedTableTest fail before the repair (2/2), frozen-source
+  evidence `/tmp/rebase90-align-inverse-secondary-h2-before-summary.json`.
+* The owning to-one now solely creates its physical constraint in the existing FK
+  phase. Removed inverse one-to-many duplicate creation and its table heuristic;
+  no new phase, retained state, hierarchy inference or weaker validation.
+  Inverse basic/any and many-to-many paths retain their existing treatment.
+* Normal formatting/compilation and 3,189 XML cases pass, zero failures/errors,
+  57 intentional skips, source unchanged:
+  `/tmp/rebase90-align-combined-h2-6-summary.json`. This adds existing collection
+  event coverage and the repeated-table regression to the alignment selection.
+* Full H2/PostgreSQL attempts 2 and their queued follower were stopped to repair
+  this measured conflict. Their interrupted runs are not passing gates.
+* Exact final attempt argv: `/tmp/rebase90-align-full-h2-3-command.json` and
+  `/tmp/rebase90-align-postgresql-3-command.json`. Full H2 uses the suffix-3 event
+  script and output. PostgreSQL adds AlternativeToRepeatedTableTest and
+  `org.hibernate.orm.test.event.collection.*` to its prior complete selection.
+* Before their first execution, all five non-H2 database and both legacy manifests
+  also add the exact selector
+  `org.hibernate.orm.test.inheritance.repeatedtable.AlternativeToRepeatedTableTest`.
+  All preceding selectors, flags, profiles and legacy init-script behavior remain
+  as recorded above. These are verification expansions within approved scope.

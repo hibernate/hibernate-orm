@@ -161,7 +161,9 @@ class InversePluralAssociationBinder {
 		bindInverseOneToManyIndex( inverseBinding, targetTypeBinder, inverseCollection );
 		bindInverseCollectionIdIfNeeded( inverseBinding, inverseCollection );
 		materializePrimaryKeyIfNeeded( inverseCollection );
-		materializeKeyForeignKeyIfNeeded( inverseBinding, inverseCollection, owningToOne );
+		// The mapped-by association owns this physical constraint and completes its
+		// actual target in the FK phase. The inverse collection's identifier-typed
+		// key must not independently replace an explicit secondary-table target.
 	}
 
 	private void bindInverseOneToMany(
@@ -670,17 +672,7 @@ class InversePluralAssociationBinder {
 	private void materializeKeyForeignKeyIfNeeded(
 			InversePluralAssociationBinding inverseBinding,
 			Collection inverseCollection) {
-		materializeKeyForeignKeyIfNeeded( inverseBinding, inverseCollection, null );
-	}
-
-	private void materializeKeyForeignKeyIfNeeded(
-			InversePluralAssociationBinding inverseBinding,
-			Collection inverseCollection,
-			ManyToOne mappedByToOne) {
 		if ( inverseCollection.getKey().hasFormula() ) {
-			return;
-		}
-		if ( mappedByToOne != null && !samePrimaryTable( inverseBinding.ownerBinding(), mappedByToOne ) ) {
 			return;
 		}
 		if ( inverseCollection.getReferencedPropertyName() == null ) {
@@ -701,11 +693,6 @@ class InversePluralAssociationBinder {
 					referencedProperty.getValue().getConstraintColumns()
 			);
 		}
-	}
-
-	private boolean samePrimaryTable(PersistentClass ownerBinding, ManyToOne mappedByToOne) {
-		final PersistentClass referencedBinding = bindingState.getEntityBinding( mappedByToOne.getReferencedEntityName() );
-		return referencedBinding == null || ownerBinding.getTable() == referencedBinding.getTable();
 	}
 
 	private static String describeType(ClassDetails classDetails) {

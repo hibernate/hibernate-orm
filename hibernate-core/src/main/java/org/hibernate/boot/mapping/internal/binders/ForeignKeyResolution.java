@@ -19,11 +19,13 @@ public record ForeignKeyResolution(
 		SimpleValue value,
 		String referencedEntityName,
 		SelectableOrderResolution selectableOrder,
-		Table referencedTable) {
+		Table referencedTable
+) {
 	public static ForeignKeyResolution identifier(
 			SimpleValue value,
 			String referencedEntityName,
-			SelectableOrderResolution selectableOrder) {
+			SelectableOrderResolution selectableOrder
+	) {
 		return new ForeignKeyResolution( value, referencedEntityName, selectableOrder, null );
 	}
 
@@ -31,7 +33,8 @@ public record ForeignKeyResolution(
 			SimpleValue value,
 			String referencedEntityName,
 			SelectableOrderResolution selectableOrder,
-			Table referencedTable) {
+			Table referencedTable
+	) {
 		return new ForeignKeyResolution( value, referencedEntityName, selectableOrder, referencedTable );
 	}
 

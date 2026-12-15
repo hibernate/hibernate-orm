@@ -1,5 +1,9 @@
 package org.hibernate.boot.mapping.internal.materialize;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
+
 import org.hibernate.MappingException;
 import org.hibernate.mapping.Column;
 import org.hibernate.mapping.ForeignKey;
@@ -43,11 +47,20 @@ public final class ForeignKeyMappingMaterializer {
 	}
 
 	private static ForeignKeyColumnMappings resolvedColumnMappings(ResolvedForeignKey foreignKey) {
-		return new ForeignKeyColumnMappings( foreignKey.selectableOrder().correspondences().stream()
-				.map( correspondence -> new ForeignKeyColumnMapping(
-						canonicalColumn( foreignKey.table(), correspondence.localColumn(), correspondence.sourceRole() ),
-						canonicalColumn( foreignKey.referencedTable(), correspondence.referencedColumn(), correspondence.sourceRole() )
-				) ).toList() );
+		final var localColumns = Collections.newSetFromMap( new IdentityHashMap<Column, Boolean>() );
+		final var targetColumns = Collections.newSetFromMap( new IdentityHashMap<Column, Boolean>() );
+		final var mappings = new ArrayList<ForeignKeyColumnMapping>();
+		for ( var correspondence : foreignKey.selectableOrder().correspondences() ) {
+			final var local = canonicalColumn( foreignKey.table(), correspondence.localColumn(), correspondence.sourceRole() );
+			final var target = canonicalColumn( foreignKey.referencedTable(), correspondence.referencedColumn(), correspondence.sourceRole() );
+			if ( !localColumns.add( local ) || !targetColumns.add( target ) ) {
+				throw new MappingException( "Duplicate foreign key correspondence from '"
+						+ foreignKey.table().getName() + "' to '" + foreignKey.referencedTable().getName()
+						+ "' - " + correspondence.sourceRole() );
+			}
+			mappings.add( new ForeignKeyColumnMapping( local, target ) );
+		}
+		return new ForeignKeyColumnMappings( mappings );
 	}
 
 	private static ForeignKeyColumnMappings foreignKeyColumnMappings(
@@ -79,7 +92,8 @@ public final class ForeignKeyMappingMaterializer {
 		final var referencedColumns = resolvedMappings.mappings().stream().map( ForeignKeyColumnMapping::referencedColumn ).toList();
 		return primaryKey != null
 				&& primaryKey.getColumnSpan() == referencedColumns.size()
-				&& referencedColumns.stream().allMatch( column -> primaryKey.getColumns().stream().anyMatch( key -> key == column ) );
+				&& referencedColumns.stream().allMatch( column -> primaryKey.getColumns().stream().anyMatch( key -> key == column ) )
+				&& primaryKey.getColumns().stream().allMatch( key -> referencedColumns.stream().anyMatch( column -> column == key ) );
 	}
 
 }

@@ -32,7 +32,8 @@ public final class ForeignKeyTargetResolver {
 			PersistentClass entity,
 			List<LogicalName> names,
 			ColumnNameCorrespondence correspondence,
-			String sourceRole) {
+			String sourceRole
+	) {
 		if ( names.isEmpty() || names.stream().anyMatch( name -> name == null || name.getText().isEmpty() ) ) {
 			return null;
 		}
@@ -62,7 +63,8 @@ public final class ForeignKeyTargetResolver {
 			Table table,
 			List<LogicalName> names,
 			ColumnNameCorrespondence correspondence,
-			String sourceRole) {
+			String sourceRole
+	) {
 		final var columns = new ArrayList<Column>( names.size() );
 		for ( var name : names ) {
 			Column selected = null;
@@ -123,7 +125,8 @@ public final class ForeignKeyTargetResolver {
 
 	public static ForeignKey materializeForeignKey(
 			ForeignKeyResolution request,
-			PersistentClass referencedEntity) {
+			PersistentClass referencedEntity
+	) {
 		if ( referencedEntity.getRootClass().isAuxiliaryColumnInPrimaryKey() || request.selectableOrder().isEmpty() ) {
 			return null;
 		}
@@ -136,7 +139,8 @@ public final class ForeignKeyTargetResolver {
 
 	public static ForeignKey materializeForeignKey(
 			ResolvedForeignKey resolved,
-			PersistentClass referencedEntity) {
+			PersistentClass referencedEntity
+	) {
 		return ForeignKeyMappingMaterializer.materializeForeignKey( resolved, referencedEntity );
 	}
 
@@ -155,7 +159,8 @@ public final class ForeignKeyTargetResolver {
 	public static ForeignKey materializeForeignKey(
 			ManyToOne value,
 			PersistentClass referencedClass,
-			String sourceRole) {
+			String sourceRole
+	) {
 		if ( value.getReferencedPropertyName() == null ) {
 			return null;
 		}
@@ -193,7 +198,8 @@ public final class ForeignKeyTargetResolver {
 	public static ForeignKey materializeForeignKey(
 			KeyValue key,
 			PersistentClass referencedEntity,
-			String sourceRole) {
+			String sourceRole
+	) {
 		if ( key instanceof SimpleValue simpleValue ) {
 			if ( !simpleValue.isConstrained() ) {
 				return null;
@@ -214,7 +220,8 @@ public final class ForeignKeyTargetResolver {
 			KeyValue key,
 			PersistentClass referencedEntity,
 			String sourceRole,
-			List<Column> referencedColumns) {
+			List<Column> referencedColumns
+	) {
 		if ( key instanceof SimpleValue simpleValue ) {
 			if ( !simpleValue.isConstrained() ) {
 				return null;
@@ -253,7 +260,8 @@ public final class ForeignKeyTargetResolver {
 	private static SelectableOrderResolution columnMappings(
 			SimpleValue value,
 			List<Column> referencedColumns,
-			String sourceRole) {
+			String sourceRole
+	) {
 		final var localColumns = value.getConstraintColumns();
 		if ( localColumns.size() != referencedColumns.size() ) {
 			throw new MappingException(

@@ -96,6 +96,33 @@ class JoinedForeignKeyTargetTest {
 	}
 
 	@Test
+	void rejectsDuplicateCanonicalTargets(DomainModelScope scope) {
+		final var metadata = scope.getDomainModel();
+		final var child = metadata.getEntityBinding( Child.class.getName() );
+		final var owner = metadata.getEntityBinding( Owner.class.getName() );
+		final var first = owner.getProperty( "reference" ).getColumns().get( 0 );
+		final var second = owner.getProperty( "identifierReference" ).getColumns().get( 0 );
+		final var target = child.getKey().getColumns().get( 0 );
+		final var pairs = new SelectableOrderResolution( List.of(
+				new SelectableCorrespondence( first, target, 0, 0, "Owner.duplicate" ),
+				new SelectableCorrespondence( second, target, 1, 0, "Owner.duplicate" )
+		) );
+		assertThatThrownBy( () -> ForeignKeyMappingMaterializer.materializeForeignKey(
+				new ResolvedForeignKey(
+						owner.getTable(),
+						"FK_duplicate_target",
+						child.getEntityName(),
+						null,
+						null,
+						null,
+						pairs,
+						child.getTable()
+				),
+				child
+		) ).isInstanceOf( MappingException.class ).hasMessageContaining( "Duplicate" ).hasMessageContaining( "Owner.duplicate" );
+	}
+
+	@Test
 	void writesAndLoadsByUniqueValue(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			final var child = new Child();

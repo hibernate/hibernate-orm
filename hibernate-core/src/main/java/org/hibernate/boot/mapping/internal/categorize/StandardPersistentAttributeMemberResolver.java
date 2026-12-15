@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
 
+import org.hibernate.MappingException;
 import org.hibernate.models.spi.ClassDetails;
 import org.hibernate.models.spi.FieldDetails;
 import org.hibernate.models.spi.MemberDetails;
@@ -54,8 +55,16 @@ public class StandardPersistentAttributeMemberResolver extends AbstractPersisten
 				processingContext
 		);
 
+		final var getterMethods = new LinkedHashMap<String, MethodDetails>();
+		results.forEach( (name, member) -> {
+			if ( member instanceof MethodDetails method ) {
+				getterMethods.put( name, method );
+			}
+		} );
+
 		processClassLevelAccess(
 				results::containsKey,
+				getterMethods,
 				results::put,
 				transientFieldChecker,
 				transientMethodChecker,
@@ -115,6 +124,7 @@ public class StandardPersistentAttributeMemberResolver extends AbstractPersisten
 
 	private void processClassLevelAccess(
 			Function<String,Boolean> alreadyProcessedChecker,
+			LinkedHashMap<String, MethodDetails> getterMethods,
 			BiConsumer<String, MemberDetails> memberConsumer,
 			Function<FieldDetails,Boolean> transientFieldChecker,
 			Function<MethodDetails,Boolean> transientMethodChecker,
@@ -152,16 +162,22 @@ public class StandardPersistentAttributeMemberResolver extends AbstractPersisten
 					continue;
 				}
 
+				if ( transientMethodChecker.apply( methodDetails ) ) {
+					continue;
+				}
 				final String attributeName = methodDetails.resolveAttributeName();
+				final var previous = getterMethods.get( attributeName );
+				if ( previous != null && previous != methodDetails ) {
+					throw new MappingException(
+							"Ambiguous persistent property methods declared by '" + classDetails.getName()
+									+ "': '" + previous.getName() + "' and '" + methodDetails.getName()
+									+ "' (mark one '@Transient')"
+					);
+				}
 				if ( alreadyProcessedChecker.apply( attributeName ) ) {
 					continue;
 				}
-
-				if ( transientMethodChecker.apply( methodDetails ) ) {
-					// the method is @Transient
-					continue;
-				}
-
+				getterMethods.put( attributeName, methodDetails );
 				memberConsumer.accept( attributeName, methodDetails );
 			}
 		}

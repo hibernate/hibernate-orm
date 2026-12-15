@@ -15,11 +15,11 @@ public class TargetXmlAnnotation implements Target {
 	}
 
 	public TargetXmlAnnotation(Target annotation, ModelsContext modelContext) {
-		throw new UnsupportedOperationException( "Should only ever be sourced from XML" );
+		value = annotation.value();
 	}
 
 	public TargetXmlAnnotation(Map<String, Object> attributeValues, ModelsContext modelContext) {
-		throw new UnsupportedOperationException( "Should only ever be sourced from XML" );
+		value = (String) attributeValues.get( "value" );
 	}
 
 	@Override

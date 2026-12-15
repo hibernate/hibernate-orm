@@ -1,5 +1,7 @@
 package org.hibernate.dialect.type.internal;
 
+import org.hibernate.metamodel.mapping.JdbcMapping;
+
 import java.nio.charset.StandardCharsets;
 import java.sql.CallableStatement;
 import java.sql.PreparedStatement;
@@ -19,6 +21,13 @@ import org.hibernate.type.descriptor.jdbc.JsonJdbcType;
  * H2 requires binding JSON via {@code setBytes} methods.
  */
 public class H2JsonJdbcType extends JsonJdbcType {
+
+	@Override
+	public JdbcMapping getRawJsonStringMapping() {
+		return getClass() == H2JsonJdbcType.class && getEmbeddableMappingType() == null
+				? createRawJsonStringMapping() : null;
+	}
+
 	/**
 	 * Singleton access
 	 */

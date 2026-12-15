@@ -1,5 +1,7 @@
 package org.hibernate.type.descriptor.jdbc;
 
+import org.hibernate.metamodel.mapping.JdbcMapping;
+
 import java.nio.charset.StandardCharsets;
 import java.sql.CallableStatement;
 import java.sql.PreparedStatement;
@@ -25,6 +27,13 @@ import org.hibernate.type.descriptor.java.PrimitiveByteArrayJavaType;
  * @author Christian Beikov
  */
 public class OracleJsonBlobJdbcType extends JsonJdbcType {
+
+	@Override
+	public JdbcMapping getRawJsonStringMapping() {
+		return getClass() == OracleJsonBlobJdbcType.class && getEmbeddableMappingType() == null
+				? createRawJsonStringMapping() : null;
+	}
+
 	/**
 	 * Singleton access
 	 */

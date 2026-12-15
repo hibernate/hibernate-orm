@@ -1,5 +1,7 @@
 package org.hibernate.dialect.type.internal;
 
+import org.hibernate.metamodel.mapping.JdbcMapping;
+
 import org.hibernate.metamodel.mapping.EmbeddableMappingType;
 import org.hibernate.metamodel.spi.RuntimeModelCreationContext;
 import org.hibernate.type.SqlTypes;
@@ -15,6 +17,13 @@ import java.sql.PreparedStatement;
 import java.sql.SQLException;
 
 public class SpannerJsonJdbcType extends JsonJdbcType {
+
+	@Override
+	public JdbcMapping getRawJsonStringMapping() {
+		return getClass() == SpannerJsonJdbcType.class && getEmbeddableMappingType() == null
+				? createRawJsonStringMapping() : null;
+	}
+
 	private static final int VENDOR_TYPE_NUMBER = 100011;
 
 	public static final SpannerJsonJdbcType INSTANCE = new SpannerJsonJdbcType( null );

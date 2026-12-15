@@ -1,5 +1,7 @@
 package org.hibernate.dialect.type.internal;
 
+import org.hibernate.metamodel.mapping.JdbcMapping;
+
 import jakarta.annotation.Nullable;
 import org.hibernate.dialect.Dialect;
 import org.hibernate.engine.jdbc.Size;
@@ -13,6 +15,13 @@ import org.hibernate.type.descriptor.jdbc.JsonJdbcType;
  * @author Christian Beikov
  */
 public class MariaDBCastingJsonJdbcType extends JsonJdbcType {
+
+	@Override
+	public JdbcMapping getRawJsonStringMapping() {
+		return getClass() == MariaDBCastingJsonJdbcType.class && getEmbeddableMappingType() == null
+				? createRawJsonStringMapping() : null;
+	}
+
 	/**
 	 * Singleton access
 	 */

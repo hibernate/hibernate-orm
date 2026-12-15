@@ -1,7 +1,10 @@
 package org.hibernate.boot.mapping.internal.binders;
 
+import java.util.Map;
+
 import org.hibernate.MappingException;
 import org.hibernate.PropertyNotFoundException;
+import org.hibernate.boot.model.convert.internal.AttributeConverterManager;
 import org.hibernate.boot.mapping.internal.context.BindingContext;
 import org.hibernate.boot.mapping.internal.context.BindingOptions;
 import org.hibernate.boot.mapping.internal.context.BindingState;
@@ -380,6 +383,7 @@ public class MappedSuperTypeBinder extends IdentifiableTypeBinder
 			binding.addDeclaredProperty( property.copyForDeclarationView() );
 		}
 		addGenericDeclaredPropertyIfNeeded( property );
+		shareGenericRelationalDeclaration( property, entityBinding, secondaryTableJoin );
 		if ( secondaryTableJoin == null ) {
 			entityBinding.addMappedSuperclassProperty( property );
 		}
@@ -387,6 +391,92 @@ public class MappedSuperTypeBinder extends IdentifiableTypeBinder
 			secondaryTableJoin.addMappedSuperclassProperty( property );
 		}
 		return true;
+	}
+
+	private void shareGenericRelationalDeclaration(
+			Property property,
+			PersistentClass entityBinding,
+			Join secondaryTableJoin
+	) {
+		final var attribute = getManagedType().findAttribute( property.getName() );
+		if ( getSuperEntityBinder() == null || secondaryTableJoin != null
+				|| !isUnresolvedGenericAttribute( attribute )
+				|| !( property.getValue() instanceof BasicValue application )
+				|| application.getColumnSpan() != 1 || application.isVersion() || application.hasFormula() ) {
+			return;
+		}
+		// An entity ancestor fixes the hierarchy for this mapped-superclass
+		// declaration. Its siblings share this declaration, without introducing
+		// a persistent attribute on the entity ancestor itself.
+		for ( var declarationProperty : binding.getDeclaredProperties() ) {
+			if ( property.getName().equals( declarationProperty.getName() ) ) {
+				var declaration = (BasicValue) declarationProperty.getValue();
+				if ( getBindingState().getBasicValueResolutionDetails( declaration ) == null ) {
+					declaration = application.copy();
+					declaration.setAbstractGenericApplication( true );
+					final boolean registered = declaration.getRegisteredCustomTypeDomainName() != null;
+					declaration.clearRegisteredCustomType();
+					declaration.setTypeUsingReflection(
+							getManagedType().getClassDetails().getName(),
+							property.getName(),
+							getBindingState().getMetadataBuildingContext().getServiceComponents().getClassLoaderService()
+					);
+					final var source = BasicValueSource.attribute(
+							attribute.getMember(),
+							attribute.getMember().getType(),
+							getBindingContext()
+					);
+					declaration.setImplicitSourceJavaType( source.sourceJavaType() );
+					final var details = getBindingState().getBasicValueResolutionDetails( application )
+							.copyForDeclaration( declaration, source );
+					if ( source.conversion() == null && details.getExplicitCustomType() == null
+							&& details.getExplicitTypeName() == null
+							&& getBindingState().getMetadataBuildingContext().getMetadataCollector().getConverterRegistry()
+									.getAttributeConverterAutoApplyHandler() instanceof AttributeConverterManager converters ) {
+						final var converter = converters.findAutoApplyConverterForAttribute(
+								attribute.getMember(),
+								source.rawJavaType(),
+								getBindingState().getMetadataBuildingContext()
+						);
+						declaration.setJpaAttributeConverterDescriptor( converter );
+						details.setAttributeConverterDescriptor( converter );
+					}
+					if ( registered ) {
+						details.setTypeParameters( Map.of() );
+					}
+					if ( details.getAttributeConverterDescriptor() == null && details.getExplicitTypeName() == null
+							&& declaration.getExplicitCustomType() == null ) {
+						BasicValueSourceBinder.bindCustomType(
+								source,
+								declarationProperty,
+								declaration,
+								getOptions(),
+								getBindingState(),
+								getBindingContext()
+						);
+					}
+					declarationProperty.setValue( declaration );
+					getBindingState().addBasicValueResolutionDetails( details );
+					getBindingState().addAttributeValueResolution( AttributeBindingPhase.valueResolution(
+							details,
+							getBindingState().getMetadataBuildingContext().getServiceComponents(),
+							getBindingState().getMappingResolutionState(),
+							getBindingState().getMetadataBuildingContext()
+					) );
+				}
+				application.setTypeUsingReflection(
+						entityBinding.getClassName(),
+						property.getName(),
+						getBindingState().getMetadataBuildingContext().getServiceComponents().getClassLoaderService()
+				);
+				application.setRelationalDeclaration( declaration, entityBinding.getRootClass().getEntityName() );
+				application.setAbstractGenericApplication( Boolean.TRUE.equals( entityBinding.isAbstract() ) );
+				getBindingState().getBasicValueResolutionDetails( application ).setRelationalDetails(
+						getBindingState().getBasicValueResolutionDetails( declaration )
+				);
+				return;
+			}
+		}
 	}
 
 	private void addGenericDeclaredPropertyIfNeeded(Property property) {

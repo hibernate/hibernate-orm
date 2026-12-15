@@ -35,6 +35,7 @@ import org.hibernate.metamodel.MappingMetamodel;
 import org.hibernate.metamodel.mapping.AssociationKey;
 import org.hibernate.metamodel.mapping.BasicEntityIdentifierMapping;
 import org.hibernate.metamodel.mapping.BasicValuedMapping;
+import org.hibernate.type.internal.SharedGenericBasicType;
 import org.hibernate.metamodel.mapping.Bindable;
 import org.hibernate.metamodel.mapping.CollectionPart;
 import org.hibernate.metamodel.mapping.DiscriminatedAssociationModelPart;
@@ -200,6 +201,7 @@ import org.hibernate.query.sqm.tree.spi.expression.SqmFieldLiteral;
 import org.hibernate.query.sqm.tree.spi.expression.SqmFormat;
 import org.hibernate.query.sqm.tree.spi.expression.SqmFunction;
 import org.hibernate.query.sqm.tree.spi.expression.SqmHqlNumericLiteral;
+import org.hibernate.query.internal.QueryParameterBindingImpl;
 import org.hibernate.query.sqm.tree.spi.expression.SqmJpaCriteriaParameterWrapper;
 import org.hibernate.query.sqm.tree.spi.expression.SqmLiteral;
 import org.hibernate.query.sqm.tree.spi.expression.SqmLiteralEmbeddableType;
@@ -6652,6 +6654,9 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 						? determineCurrentExpressible( literal )
 						: inferredType;
 		if ( mappingModelExpressible instanceof BasicValuedMapping basicValuedMapping ) {
+			if ( basicValuedMapping.getJdbcMapping() instanceof SharedGenericBasicType<?> generic ) {
+				return new QueryLiteral<>( generic.convertToRelationalValue( null ), basicValuedMapping );
+			}
 			return new QueryLiteral<>( null, basicValuedMapping );
 		}
 		else {
@@ -7091,6 +7096,12 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 //		LOG.tracef( "Determining mapping-model type for SqmParameter: %s", sqmParameter );
 		final var queryParameter = parameterMapping.getQueryParameter( sqmParameter );
 		final var binding = domainParameterBindings.getBinding( queryParameter );
+		final var inferredValueMapping = getInferredValueMapping();
+		if ( inferredValueMapping instanceof BasicValuedMapping basic
+				&& basic.getJdbcMapping() instanceof SharedGenericBasicType<?> generic ) {
+			QueryParameterBindingImpl.validateGenericBinding( binding, generic );
+			return resolveInferredValueMappingForParameter( inferredValueMapping );
+		}
 		final boolean bindingTypeExplicit = binding.getExplicitTemporalPrecision() != null;
 		BindableType<?> paramType = binding.getBindType();
 		if ( paramType == null ) {
@@ -7491,6 +7502,17 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 
 	@Override
 	public Expression visitFunction(SqmFunction<?> sqmFunction) {
+		if ( sqmFunction.getFunctionName().equalsIgnoreCase( "concat" ) ) {
+			for ( var argument : sqmFunction.getArguments() ) {
+				if ( argument instanceof SqmExpression<?> expression
+						&& determineValueMapping( expression ) instanceof BasicValuedMapping basic
+						&& basic.getJdbcMapping() instanceof SharedGenericBasicType<?> generic
+						&& ( generic.getJdbcType().isBinary()
+							|| generic.requiresSqlDecoding() && !SharedGenericBasicType.hasSqlReadTransformation( basic ) ) ) {
+					throw new SemanticException( "Concatenation of a specialized generic value requires a SQL decoding expression" );
+				}
+			}
+		}
 		final boolean oldInNestedContext = inNestedContext;
 		inNestedContext = true;
 		final var oldFunctionImpliedResultTypeAccess = functionImpliedResultTypeAccess;
@@ -7652,9 +7674,12 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 
 	@Override
 	public Object visitUnaryOperationExpression(SqmUnaryOperation<?> expression) {
+		validateGenericArithmetic( determineValueMapping( expression.getOperand() ) );
+		final var operand = toSqlExpression( visitWithRequiredResult( expression.getOperand() ) );
+		validateGenericArithmetic( operand.getExpressionType() );
 		return new UnaryOperation(
 				interpret( expression.getOperation() ),
-				toSqlExpression( visitWithRequiredResult( expression.getOperand() ) ),
+				operand,
 				getExpressionType( expression )
 		);
 	}
@@ -7676,6 +7701,8 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 		inferrableTypeAccessStack.push( () -> determineValueMapping( leftOperand, fromClauseIndex ) );
 		final var rightOperandType = determineValueMapping( rightOperand );
 		inferrableTypeAccessStack.pop();
+		validateGenericArithmetic( leftOperandType );
+		validateGenericArithmetic( rightOperandType );
 
 		final boolean durationToRight = isDuration( rightOperand.getNodeType() );
 		final var temporalTypeToLeft = getSqlTemporalType( leftOperandType );
@@ -7703,6 +7730,8 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 			inferrableTypeAccessStack.push( () -> determineValueMapping( leftOperand, fromClauseIndex ) );
 			final var rhs = toSqlExpression( visitWithRequiredResult( rightOperand ) );
 			inferrableTypeAccessStack.pop();
+			validateGenericArithmetic( lhs.getExpressionType() );
+			validateGenericArithmetic( rhs.getExpressionType() );
 
 			if ( durationToRight && appliedByUnit != null ) {
 				return new BinaryArithmeticExpression(
@@ -7722,6 +7751,15 @@ public abstract class BaseSqmToSqlAstConverter<T extends Statement> extends Base
 						getExpressionType( expression )
 				);
 			}
+		}
+	}
+
+	private static void validateGenericArithmetic(JdbcMappingContainer operand) {
+		if ( operand != null && operand.getJdbcTypeCount() == 1
+				&& operand.getSingleJdbcMapping() instanceof SharedGenericBasicType<?> generic
+				&& ( !generic.getJdbcType().isNumber()
+						|| generic.requiresSqlDecoding() && !SharedGenericBasicType.hasSqlReadTransformation( operand ) ) ) {
+			throw new SemanticException( "Arithmetic on a specialized generic value requires a SQL decoding expression" );
 		}
 	}
 

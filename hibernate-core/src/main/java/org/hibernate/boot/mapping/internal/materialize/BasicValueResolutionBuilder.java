@@ -4,6 +4,7 @@ import java.lang.annotation.Annotation;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Type;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Properties;
 import java.util.function.Consumer;
 
@@ -74,6 +75,16 @@ import org.hibernate.type.descriptor.jdbc.JdbcType;
 import org.hibernate.type.descriptor.jdbc.JdbcTypeIndicators;
 import org.hibernate.type.internal.BasicTypeImpl;
 import org.hibernate.type.internal.ConvertedBasicTypeImpl;
+import org.hibernate.type.internal.SharedGenericBasicType;
+import org.hibernate.type.internal.SharedGenericJsonConverter;
+import org.hibernate.type.internal.SharedGenericJsonObjectMutabilityPlan;
+import org.hibernate.type.descriptor.jdbc.JsonJdbcType;
+import org.hibernate.type.descriptor.java.StringJavaType;
+import org.hibernate.type.descriptor.java.ObjectJavaType;
+import org.hibernate.type.descriptor.java.MutableMutabilityPlan;
+import org.hibernate.type.descriptor.java.spi.UnknownBasicJavaType;
+import org.hibernate.type.SqlTypes;
+import org.hibernate.type.internal.UserTypeJdbcTypeAdapter;
 import org.hibernate.type.spi.TypeConfigurationAware;
 import org.hibernate.type.spi.TypeConfiguration;
 import org.hibernate.usertype.AnnotationBasedUserType;
@@ -112,12 +123,356 @@ public final class BasicValueResolutionBuilder {
 			details.value().applyResolution( details.value().getResolution(), state );
 			return;
 		}
-		state.captureResolutionDetails( details );
-		final BasicValue.Resolution<?> resolution = buildResolution( details, services, state );
-		if ( resolution == null ) {
-			throw new IllegalStateException( "Unable to resolve BasicValue: " + details.value() );
+		details.beginResolution();
+		try {
+			final var declaration = details.value().getRelationalDeclaration();
+			if ( declaration != null && declaration.getResolution() == null ) {
+				if ( details.relationalDetails() == null ) {
+					throw new MappingException( "Missing generic relational declaration resolution for '"
+							+ details.getOwnerName() + "." + details.getPropertyName() + "'" );
+				}
+				applyResolution( details.relationalDetails(), services, state );
+			}
+			state.captureResolutionDetails( details );
+			final BasicValue.Resolution<?> resolution = declaration == null
+					? declarationResolution( details, services, state )
+					: sharedGenericResolution( details, services, state );
+			if ( resolution == null ) {
+				throw new IllegalStateException( "Unable to resolve BasicValue: " + details.value() );
+			}
+			details.value().applyResolution( resolution, state );
 		}
-		details.value().applyResolution( resolution, state );
+		finally {
+			details.endResolution();
+		}
+	}
+
+	private static BasicValue.Resolution<?> declarationResolution(
+			BasicValueResolutionDetails details,
+			MappingResolutionServices services,
+			MappingResolutionState state
+	) {
+		final var domain = determineReflectedJavaType( details, services, state );
+		if ( !details.genericApplications().isEmpty() && needsInferredGenericStorage( details, domain, services, state ) ) {
+			if ( !details.value().isAbstractGenericApplication() ) {
+				throw new MappingException( "Concrete generic declaration has no usable common relational mapping"
+						+ genericStorageContext( details ) );
+			}
+			BasicValue.Resolution<?> common = null;
+			BasicValueResolutionDetails commonDetails = null;
+			for ( var application : details.genericApplications() ) {
+				if ( application.value().isAbstractGenericApplication() ) {
+					continue;
+				}
+				if ( needsInferredGenericStorage(
+						application,
+						determineReflectedJavaType( application, services, state ),
+						services,
+						state
+				) ) {
+					throw new MappingException( "Concrete generic application '" + application.getOwnerName() + "."
+							+ application.getPropertyName() + "' has no usable common relational mapping"
+							+ genericStorageContext( details ) );
+				}
+				final var candidate = buildResolution( application, services, state );
+				if ( common != null && !sameInferredGenericStorage( common, commonDetails, candidate, application ) ) {
+					throw new MappingException( "Generic declaration '" + details.getOwnerName() + "."
+							+ details.getPropertyName() + "' has no unambiguous common relational mapping; application '"
+							+ application.getOwnerName() + "." + application.getPropertyName() + "' differs"
+							+ genericStorageContext( details ) );
+				}
+				common = candidate;
+				commonDetails = application;
+			}
+			if ( common == null ) {
+				throw new MappingException( "Generic declaration '" + details.getOwnerName() + "."
+						+ details.getPropertyName() + "' has no concrete common relational mapping" + genericStorageContext( details ) );
+			}
+			details.setInferredStorageDetails( commonDetails );
+			return adaptedGenericResolution( details, common, domain, services, state );
+		}
+		final var resolution = buildResolution( details, services, state );
+		return details.genericApplications().isEmpty() ? resolution
+				: adaptedGenericResolution( details, resolution, resolution.getDomainJavaType(), services, state );
+	}
+
+	private static boolean needsInferredGenericStorage(
+			BasicValueResolutionDetails details,
+			JavaType<?> domain,
+			MappingResolutionServices services,
+			MappingResolutionState state
+	) {
+		// A JDBC descriptor alone does not provide Object with a codec. A
+		// converter, custom Java type or registered type can provide that codec.
+		return domain != null && domain.getJavaTypeClass() == Object.class
+				&& !isNativeJson( details, services, state )
+				&& details.getAttributeConverterDescriptor() == null
+				&& details.getExplicitCustomType() == null
+				&& details.getExplicitTypeName() == null
+				&& details.role().determineExplicitJavaType( details, services, state ) == null
+				&& !( domain instanceof BasicJavaType<?> basic
+						&& state.typeDefinitionRegistry().resolveAutoApplied( basic ) != null );
+	}
+
+	private static boolean isNativeJson(
+			BasicValueResolutionDetails details,
+			MappingResolutionServices services,
+			MappingResolutionState state
+	) {
+		final var domain = determineReflectedJavaType( details, services, state );
+		return !( domain instanceof BasicJavaType<?> basic
+				&& state.typeDefinitionRegistry().resolveAutoApplied( basic ) != null )
+				&& details.getAttributeConverterDescriptor() == null
+				&& details.getExplicitCustomType() == null && details.getExplicitTypeName() == null
+				&& ( Objects.equals( details.getConfiguredJdbcTypeCode(), SqlTypes.JSON )
+						|| details.role().determineExplicitJdbcType( details, services, state ) instanceof JsonJdbcType );
+	}
+
+	private static String genericStorageContext(BasicValueResolutionDetails details) {
+		final var canonical = details.relationalDetails() == null ? details : details.relationalDetails();
+		final var member = canonical.member();
+		final var declaration = member == null ? canonical.getOwnerName() : member.getDeclaringType().getName();
+		final var value = canonical.value().getRelationalDeclaration() == null
+				? canonical.value() : canonical.value().getRelationalDeclaration();
+		return " (declaration '" + declaration + "." + canonical.getPropertyName() + "', hierarchy '"
+				+ value.getGenericStorageHierarchyName() + "')";
+	}
+
+	private static boolean sameInferredGenericStorage(
+			BasicValue.Resolution<?> first,
+			BasicValueResolutionDetails firstDetails,
+			BasicValue.Resolution<?> second,
+			BasicValueResolutionDetails secondDetails
+	) {
+		return first.getJdbcMapping() == second.getJdbcMapping()
+				|| firstDetails.value().getRegisteredCustomTypeDomainName() != null
+						&& Objects.equals(
+								firstDetails.value().getRegisteredCustomTypeDomainName(),
+								secondDetails.value().getRegisteredCustomTypeDomainName()
+						)
+						&& firstDetails.getExplicitCustomType() == secondDetails.getExplicitCustomType()
+						&& ( first.getJdbcType() == second.getJdbcType()
+								|| first.getJdbcType().getClass() == UserTypeJdbcTypeAdapter.class
+										&& second.getJdbcType().getClass() == UserTypeJdbcTypeAdapter.class
+										&& first.getJdbcType().getJdbcTypeCode() == second.getJdbcType().getJdbcTypeCode()
+										&& first.getJdbcType().getDefaultSqlTypeCode() == second.getJdbcType().getDefaultSqlTypeCode()
+										&& first.getJdbcType().getDdlTypeCode() == second.getJdbcType().getDdlTypeCode()
+										&& first.getJdbcMapping().getJdbcJavaType().getJavaTypeClass()
+												== second.getJdbcMapping().getJdbcJavaType().getJavaTypeClass() )
+						&& firstDetails.explicitJdbcType() == secondDetails.explicitJdbcType()
+						&& Objects.equals( firstDetails.value().getExplicitTypeParams(), secondDetails.value().getExplicitTypeParams() )
+						&& Objects.equals( firstDetails.value().getTypeParameters(), secondDetails.value().getTypeParameters() )
+						&& Objects.equals( firstDetails.getTypeParameters(), secondDetails.getTypeParameters() )
+				|| firstDetails.getAttributeConverterDescriptor() != null
+						&& sameGenericConverter( firstDetails.getAttributeConverterDescriptor(), secondDetails.getAttributeConverterDescriptor() )
+						&& first.getJdbcType() == second.getJdbcType()
+						&& first.getJdbcMapping().getJdbcJavaType() == second.getJdbcMapping().getJdbcJavaType()
+						&& firstDetails.explicitJdbcType() == secondDetails.explicitJdbcType()
+						&& Objects.equals( firstDetails.getTypeParameters(), secondDetails.getTypeParameters() );
+	}
+
+	@SuppressWarnings({ "rawtypes", "unchecked" })
+	private static BasicValue.Resolution<?> sharedGenericResolution(
+			BasicValueResolutionDetails details,
+			MappingResolutionServices services,
+			MappingResolutionState state) {
+		final var declaration = details.value().getRelationalDeclaration();
+		final var storage = declaration.requireResolution();
+		final var domain = determineReflectedJavaType( details, services, state );
+		if ( domain == null ) {
+			throw new MappingException( "Missing specialized Java type for '" + details.getOwnerName()
+					+ "." + details.getPropertyName() + "'" );
+		}
+		final var explicitDomain = details.role().determineExplicitJavaType( details, services, state );
+		final JavaType domainType = explicitDomain != null
+				&& explicitDomain.getJavaTypeClass() == domain.getJavaTypeClass() ? explicitDomain : domain;
+		validateGenericStorage( details, storage, domainType, services );
+		if ( details.getExplicitCustomType() == null && details.getExplicitTypeName() == null
+				&& details.getAttributeConverterDescriptor() == null && domainType instanceof BasicJavaType<?> basicDomain ) {
+			final var applicationDefinition = state.typeDefinitionRegistry().resolveAutoApplied( basicDomain );
+			final var inferredOrigin = details.relationalDetails().inferredStorageDetails();
+			final var storageDomain = inferredOrigin == null ? storage.getDomainJavaType()
+					: determineReflectedJavaType( inferredOrigin, services, state );
+			final var declarationDefinition = storageDomain instanceof BasicJavaType<?> basicDeclaration
+					? state.typeDefinitionRegistry().resolveAutoApplied( basicDeclaration ) : null;
+			if ( applicationDefinition != null && applicationDefinition != declarationDefinition ) {
+				throw new MappingException( "Generic application '" + details.getOwnerName() + "." + details.getPropertyName()
+						+ "' has a conflicting auto-applied custom type" + genericStorageContext( details ) );
+			}
+		}
+		return adaptedGenericResolution( details, storage, domainType, services, state );
+	}
+
+	@SuppressWarnings({ "rawtypes", "unchecked" })
+	private static BasicValue.Resolution<?> adaptedGenericResolution(
+			BasicValueResolutionDetails details,
+			BasicValue.Resolution<?> storage,
+			JavaType domainType,
+			MappingResolutionServices services,
+			MappingResolutionState state
+	) {
+		if ( storage.getJdbcMapping().getValueConverter() instanceof SharedGenericJsonConverter<?> json ) {
+			return jsonGenericResolution( details, storage, domainType, json.getDomainJavaType(), services, state );
+		}
+		if ( storage.getJdbcMapping().getValueConverter() == null
+				&& !( storage.getJdbcMapping() instanceof CustomType<?> )
+				&& storage.getJdbcType() instanceof JsonJdbcType
+				&& isNativeJson( details, services, state ) ) {
+			return jsonGenericResolution( details, storage, domainType, storage.getDomainJavaType(), services, state );
+		}
+		final var converter = new SharedGenericValueConverter(
+				details.getOwnerName() + "." + details.getPropertyName(),
+				domainType,
+				storage
+		);
+		final var mutability = details.role().determineExplicitMutabilityPlan( details, services, state );
+		final var type = new SharedGenericBasicType(
+				"generic:" + details.getOwnerName() + "." + details.getPropertyName(),
+				storage.getJdbcMapping(),
+				converter,
+				mutability
+		);
+		return new InferredBasicValueResolution(
+				type,
+				domainType,
+				converter.getRelationalJavaType(),
+				storage.getJdbcType(),
+				type,
+				mutability
+		);
+	}
+
+	@SuppressWarnings({ "rawtypes", "unchecked" })
+	private static BasicValue.Resolution<?> jsonGenericResolution(
+			BasicValueResolutionDetails details,
+			BasicValue.Resolution<?> storage,
+			JavaType domain,
+			JavaType<?> bound,
+			MappingResolutionServices services,
+			MappingResolutionState state
+	) {
+		final var descriptor = (JsonJdbcType) storage.getJdbcType();
+		final var raw = storage.getJdbcMapping() instanceof SharedGenericBasicType<?> shared
+				? shared.getStorageMapping() : descriptor.getRawJsonStringMapping();
+		if ( raw == null || raw.getJdbcType() != descriptor
+				|| raw.getJavaTypeDescriptor() != StringJavaType.INSTANCE
+				|| raw.getJdbcJavaType() != StringJavaType.INSTANCE
+				|| raw.getValueConverter() != null ) {
+			throw new MappingException( "Unsupported raw JSON descriptor for application '"
+					+ details.getOwnerName() + "." + details.getPropertyName() + "'" + genericStorageContext( details ) );
+		}
+		final var converter = new SharedGenericJsonConverter(
+				details.getOwnerName() + "." + details.getPropertyName() + genericStorageContext( details ),
+				domain,
+				bound,
+				services.getTypeConfiguration()
+		);
+		var mutability = details.role().determineExplicitMutabilityPlan( details, services, state );
+		if ( mutability == null && domain == ObjectJavaType.INSTANCE ) {
+			mutability = new SharedGenericJsonObjectMutabilityPlan( services.getTypeConfiguration() );
+		}
+		else if ( mutability == null && domain instanceof UnknownBasicJavaType<?>
+				&& domain.getMutabilityPlan() == MutableMutabilityPlan.INSTANCE
+				&& details.role().determineExplicitJavaType( details, services, state ) == null ) {
+			// The registry fallback has no copy/cache implementation for this JSON
+			// view. Retain its Java equality descriptor and use the existing JSON plan.
+			mutability = new JsonJavaType<>( domain.getJavaType(), null, services.getTypeConfiguration() );
+		}
+		final var type = new SharedGenericBasicType(
+				"generic-json:" + details.getOwnerName() + "." + details.getPropertyName(),
+				raw,
+				converter,
+				mutability
+		);
+		return new InferredBasicValueResolution(
+				type,
+				domain,
+				converter.getRelationalJavaType(),
+				descriptor,
+				type,
+				mutability
+		);
+	}
+
+	private static void validateGenericStorage(
+			BasicValueResolutionDetails details,
+			BasicValue.Resolution<?> storage,
+			JavaType<?> domain,
+			MappingResolutionServices services
+	) {
+		final var canonical = details.relationalDetails();
+		final var value = details.value();
+		final var role = details.getOwnerName() + "." + details.getPropertyName();
+		if ( !storage.getDomainJavaType().getJavaTypeClass().isAssignableFrom( domain.getJavaTypeClass() ) ) {
+			throw new MappingException( "Generic application '" + role + "' with Java type " + domain.getTypeName()
+					+ " is outside the canonical storage domain " + storage.getDomainJavaType().getTypeName()
+					+ genericStorageContext( details ) );
+		}
+		final var codecDomain = storage.getJdbcMapping().getValueConverter() instanceof SharedGenericJsonConverter<?> json
+				? json.getDomainJavaType().getJavaTypeClass()
+				: SharedGenericBasicType.storageInputType( storage.getJdbcMapping() );
+		if ( !value.isAbstractGenericApplication() && !codecDomain.isAssignableFrom( domain.getJavaTypeClass() ) ) {
+			throw new MappingException( "Generic application '" + role + "' with Java type " + domain.getTypeName()
+					+ " is outside the canonical converter domain " + codecDomain.getTypeName() + genericStorageContext( details ) );
+		}
+		if ( canonical == null ) {
+			throw new MappingException( "Missing canonical generic storage recipe for '" + role + "'" );
+		}
+		final var origin = canonical.inferredStorageDetails() == null ? canonical : canonical.inferredStorageDetails();
+		final var originValue = origin.value();
+		// A copied declaration retains its configured descriptors. A newly supplied
+		// descriptor is not proven equivalent merely by its class or SQL type code.
+		if ( details.explicitJdbcType() != null && details.explicitJdbcType() != origin.explicitJdbcType()
+						&& details.explicitJdbcType() != storage.getJdbcType()
+				|| value.getExplicitTypeName() != null && details.source().type() != null
+						&& !value.getExplicitTypeName().equals( details.source().type().getName() )
+						&& !value.getExplicitTypeName().equals( originValue.getExplicitTypeName() )
+				|| !compatibleGenericJdbcCode(
+						details.getConfiguredJdbcTypeCode(),
+						origin.getConfiguredJdbcTypeCode(),
+						storage.getJdbcType(),
+						services
+				)
+				|| !compatibleGenericJdbcCode(
+						value.getExplicitJdbcTypeCode(),
+						originValue.getExplicitJdbcTypeCode(),
+						storage.getJdbcType(),
+						services
+				)
+				|| details.getAttributeConverterDescriptor() != null
+						&& !sameGenericConverter(
+								details.getAttributeConverterDescriptor(),
+								origin.getAttributeConverterDescriptor()
+						)
+				|| details.getExplicitCustomType() != originValue.getExplicitCustomType()
+				|| !Objects.equals( value.getRegisteredCustomTypeDomainName(), originValue.getRegisteredCustomTypeDomainName() )
+				|| !Objects.equals( value.getExplicitTypeParams(), originValue.getExplicitTypeParams() ) ) {
+			throw new MappingException( "Generic application '" + role
+					+ "' has a conflicting explicit relational mapping for declaration '"
+					+ canonical.getOwnerName() + "." + canonical.getPropertyName() + "'" + genericStorageContext( details ) );
+		}
+	}
+
+	private static boolean compatibleGenericJdbcCode(
+			Integer requested,
+			Integer inherited,
+			JdbcType storage,
+			MappingResolutionServices services
+	) {
+		return requested == null || requested.equals( inherited )
+				|| services.getTypeConfiguration().getJdbcTypeRegistry().getDescriptor( requested ) == storage;
+	}
+
+	private static boolean sameGenericConverter(ConverterDescriptor<?, ?> application, ConverterDescriptor<?, ?> canonical) {
+		return application == canonical
+				|| canonical != null
+						&& ConverterDescriptors.usesManagedBeanRegistry( application )
+						&& ConverterDescriptors.usesManagedBeanRegistry( canonical )
+						&& !ConverterDescriptors.usesProvidedInstance( application )
+						&& !ConverterDescriptors.usesProvidedInstance( canonical )
+						&& application.getAttributeConverterClass() == canonical.getAttributeConverterClass()
+						&& Objects.equals( application.getDomainValueResolvedType(), canonical.getDomainValueResolvedType() )
+						&& Objects.equals( application.getRelationalValueResolvedType(), canonical.getRelationalValueResolvedType() );
 	}
 
 	private static BasicValue.Resolution<?> buildResolution(
@@ -853,6 +1208,11 @@ public final class BasicValueResolutionBuilder {
 				MappingResolutionState state) {
 			if ( details.explicitJdbcType() != null ) {
 				return details.explicitJdbcType();
+			}
+			if ( details.getConfiguredJdbcTypeCode() != null ) {
+				final var registry = services.getTypeConfiguration().getJdbcTypeRegistry();
+				return registry.getConstructor( details.getConfiguredJdbcTypeCode() ) == null
+						? registry.getDescriptor( details.getConfiguredJdbcTypeCode() ) : null;
 			}
 
 			final var member = details.member();

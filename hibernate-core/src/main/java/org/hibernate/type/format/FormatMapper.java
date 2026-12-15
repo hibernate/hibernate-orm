@@ -30,6 +30,13 @@ import static org.hibernate.SPI.Role.USE;
 @SPI({ USE, IMPLEMENT, SUPPLY })
 public interface FormatMapper {
 
+	/// Whether conversions support factory-scoped options without an active session.
+	/// Shared generic JSON views require this capability; ordinary mappings do not.
+	default boolean supportsFactoryScopedConversions() {
+		return false;
+	}
+
+
 	/**
 	 * Deserializes an object from the character sequence.
 	 */

@@ -237,6 +237,8 @@ import org.hibernate.sql.results.internal.SqlSelectionImpl;
 import org.hibernate.type.AnyType;
 import org.hibernate.type.AssociationType;
 import org.hibernate.type.BasicType;
+import org.hibernate.metamodel.mapping.BasicValuedMapping;
+import org.hibernate.type.internal.SharedGenericBasicType;
 import org.hibernate.type.CollectionType;
 import org.hibernate.type.ComponentType;
 import org.hibernate.type.CompositeType;
@@ -6073,15 +6075,18 @@ public abstract class AbstractEntityPersister
 		int stateArrayPosition = getStateArrayInitialPosition( creationProcess );
 		int fetchableIndex = getFetchableIndexOffset();
 		for ( var property : allPropertyClosure ) {
-			if ( !property.isGeneric() ) {
+			if ( !property.isGeneric()
+					|| property.getValue() instanceof BasicValue basic && basic.isSharedRelationalDeclaration() ) {
 				final String attributeName = property.getName();
-				if ( superMappingType == null
-					|| superMappingType.findAttributeMapping( property.getName() ) == null ) {
+				final var inherited = superMappingType == null ? null : superMappingType.findAttributeMapping( attributeName );
+				final boolean specialized = property.isGenericSpecialization()
+						&& property.getValue() instanceof BasicValue basic && basic.getRelationalDeclaration() != null;
+				if ( inherited == null || specialized ) {
 					mappingsBuilder.put(
 							attributeName,
 							generateNonIdAttributeMapping(
 									property,
-									stateArrayPosition++,
+									inherited == null ? stateArrayPosition++ : inherited.getStateArrayPosition(),
 									determineFetchableIndex( bootEntityDescriptor, property, fetchableIndex++ ),
 									creationProcess
 							)
@@ -7180,10 +7185,15 @@ public abstract class AbstractEntityPersister
 				+ (superMappingType == null ? 0 : superMappingType.getAttributeMappings().size() );
 		final var builder = new ImmutableAttributeMappingList.Builder( sizeHint );
 		if ( superMappingType != null ) {
-			superMappingType.forEachAttributeMapping( builder::add );
+			superMappingType.forEachAttributeMapping( inherited -> {
+				final var specialized = declaredAttributeMappings.get( inherited.getAttributeName() );
+				builder.add( specialized == null ? inherited : specialized );
+			} );
 		}
 		for ( var attributeMapping : declaredAttributeMappings.valueIterator() ) {
-			builder.add( attributeMapping );
+			if ( superMappingType == null || superMappingType.findAttributeMapping( attributeMapping.getAttributeName() ) == null ) {
+				builder.add( attributeMapping );
+			}
 		}
 		attributeMappings = builder.build();
 
@@ -7228,6 +7238,12 @@ public abstract class AbstractEntityPersister
 
 		final var declaredAttribute = declaredAttributeMappings.get( name );
 		if ( declaredAttribute != null ) {
+			if ( treatTargetType != null && treatTargetType != this
+					&& treatTargetType.isTypeOrSuperType( this )
+					&& declaredAttribute instanceof BasicValuedMapping basic
+					&& basic.getJdbcMapping() instanceof SharedGenericBasicType<?> ) {
+				return treatTargetType.findSubPart( name, treatTargetType );
+			}
 			return declaredAttribute;
 		}
 

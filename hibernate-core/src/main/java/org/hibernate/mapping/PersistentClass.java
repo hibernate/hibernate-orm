@@ -793,13 +793,13 @@ public abstract sealed class PersistentClass
 	public int getPropertyClosureSpan() {
 		int span = 0;
 		for ( Property property : properties ) {
-			if ( !property.isGeneric() ) {
+			if ( isRuntimeProperty( property ) ) {
 				span += 1;
 			}
 		}
 		for ( var join : joins ) {
 			for ( Property property : join.getProperties() ) {
-				if ( !property.isGeneric() ) {
+				if ( isRuntimeProperty( property ) ) {
 					span += 1;
 				}
 			}
@@ -842,18 +842,23 @@ public abstract sealed class PersistentClass
 	public List<Property> getProperties() {
 		final ArrayList<Property> list = new ArrayList<>();
 		for ( Property property : properties ) {
-			if ( !property.isGeneric() ) {
+			if ( isRuntimeProperty( property ) ) {
 				list.add( property );
 			}
 		}
 		for ( var join : joins ) {
 			for ( Property property : join.getProperties() ) {
-				if ( !property.isGeneric() ) {
+				if ( isRuntimeProperty( property ) ) {
 					list.add( property );
 				}
 			}
 		}
 		return list;
+	}
+
+	private static boolean isRuntimeProperty(Property property) {
+		return !property.isGeneric()
+				|| property.getValue() instanceof BasicValue basic && basic.isSharedRelationalDeclaration();
 	}
 
 	public List<Property> getAllProperties() {

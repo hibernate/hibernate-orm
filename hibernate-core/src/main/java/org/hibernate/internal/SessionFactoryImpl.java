@@ -130,6 +130,8 @@ import org.hibernate.stat.spi.StatisticsImplementor;
 import org.hibernate.stat.spi.StatisticsFactory;
 import org.hibernate.type.descriptor.java.JavaType;
 import org.hibernate.type.spi.TypeConfiguration;
+import org.hibernate.mapping.BasicValue;
+import org.hibernate.type.internal.SharedGenericJsonConverter;
 
 import javax.naming.Reference;
 import javax.naming.StringRefAddr;
@@ -358,6 +360,16 @@ public class SessionFactoryImpl extends AbstractExtensible implements SessionFac
 		final var integratorLifecycle = constructionPlan.integratorLifecycle();
 		observerChain.addObserver( integratorLifecycle );
 		try {
+			for ( var entity : bootMetamodel.getEntityBindings() ) {
+				for ( var property : entity.getPropertyClosure() ) {
+					if ( property.getValue() instanceof BasicValue basic
+							&& basic.getResolution() != null
+							&& basic.requireResolution().getJdbcMapping().getValueConverter()
+									instanceof SharedGenericJsonConverter<?> json ) {
+						json.validateFactory( options );
+					}
+				}
+			}
 			constructionPlan.beanValidationPlan().activateCallbacks( this );
 			integratorLifecycle.integrate();
 			freezeExtensions();

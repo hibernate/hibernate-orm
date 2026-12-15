@@ -131,7 +131,25 @@ public sealed class Subclass extends PersistentClass
 
 	@Override
 	public List<Property> getPropertyClosure() {
-		return new JoinedList<>( getSuperclass().getPropertyClosure(), getProperties() );
+		final var inherited = new ArrayList<>( getSuperclass().getPropertyClosure() );
+		final var local = new ArrayList<>( getProperties() );
+		for ( int i = 0; i < inherited.size(); i++ ) {
+			final var property = inherited.get( i );
+			if ( property.isGeneric()
+					|| property.getValue() instanceof BasicValue basic
+							&& ( basic.isSharedRelationalDeclaration() || basic.getRelationalDeclaration() != null ) ) {
+				for ( int j = 0; j < local.size(); j++ ) {
+					final var specialization = local.get( j );
+					if ( specialization.isGenericSpecialization() && specialization.getName().equals( property.getName() ) ) {
+						// Runtime mappings reuse the inherited state position, so the
+						// boot property closure must retain that same position too.
+						inherited.set( i, local.remove( j ) );
+						break;
+					}
+				}
+			}
+		}
+		return new JoinedList<>( inherited, local );
 	}
 
 	@Override
@@ -234,7 +252,7 @@ public sealed class Subclass extends PersistentClass
 
 	@Override
 	public int getPropertyClosureSpan() {
-		return getSuperclass().getPropertyClosureSpan() + super.getPropertyClosureSpan();
+		return getPropertyClosure().size();
 	}
 
 	@Override

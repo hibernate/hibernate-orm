@@ -11,6 +11,7 @@ import org.hibernate.boot.registry.classloading.spi.ClassLoaderService;
 import org.hibernate.boot.registry.classloading.spi.ClassLoadingException;
 import org.hibernate.boot.spi.MetadataImplementor;
 import org.hibernate.mapping.Component;
+import org.hibernate.mapping.BasicValue;
 import org.hibernate.mapping.IdentifiableTypeClass;
 import org.hibernate.mapping.MappedSuperclass;
 import org.hibernate.mapping.PersistentClass;
@@ -472,10 +473,11 @@ public class MetadataContext {
 								// skip the version property, it was already handled previously.
 								&& !isVersion( persistentClass, property )
 								// Skip generic properties since they may only be declared on abstract classes
-								&& !mappedSuperclassHandoffResolver.isConcreteGenericAttribute(
+								&& ( property.getValue() instanceof BasicValue basic && basic.isSharedRelationalDeclaration()
+										|| !mappedSuperclassHandoffResolver.isConcreteGenericAttribute(
 										persistentClass,
 										property
-								) ) {
+								) ) ) {
 							buildAttribute( property, jpaMapping );
 						}
 					}

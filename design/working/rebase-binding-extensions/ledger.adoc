@@ -4,10 +4,10 @@
 == Metadata
 Date: 2026-12-14
 Issues: HHH-21358, HHH-21361
-Status: Implementation in progress
+Status: Implementation and required verification complete; Steve acceptance pending
 Direction acceptance: Explicitly accepted by Steve on 2026-12-14 (reply: "yes")
 Specification approval: Explicitly approved by Steve on 2026-12-14 (reply: "I approve")
-Implementation acceptance: Not requested
+Implementation acceptance: Pending after verified integration
 Source revision: d089784fcf3d4ac545a8987cdb6611eaddb26949
 Branch: codex/rebase-90-independent
 
@@ -132,3 +132,24 @@ Steve clarified the deliberate direction of resolving generic attributes from su
 
 == Shared representation direction accepted
 Steve explicitly accepted the common relational representation/subclass-specialized Java type approach on 2026-12-14 and requested a revised working specification. design/working/rebase-generic-table-columns/specification.adoc now defines that contract and supersedes the independent concrete-storage draft. Canonical conversion/encoding, root scalar/predicate behavior, bulk assignment validation, data-format compatibility, caches and archives are explicit. This is direction acceptance only: specification approval and implementation remain outstanding. No production source or test model changed during the revision.
+
+
+== Final required verification complete, 2026-12-15
+
+The integration's final full H2 checkpoint 6 is green and discovery-reconciled:
+33516 XML entries, zero failures/errors, 1846 skips; 33477 actual invocations,
+zero failed, 1813 skipped. All required named restored/binder tests execute;
+inventory.json records their individual counts. Actual PostgreSQL corrective
+coverage passes 2284 cases; the affected four-profile binding/encryption/temporal/
+RLS matrix passes its eligible selections, with the MySQL H2-fixture correction
+verified in the complete six-case bootstrap follow-up. Earlier unchanged required
+encryption, Oracle/MySQL lifecycle, original/two-independent-restores, generator
+and module/toolchain gates retain their original evidence. The former PostgreSQL
+partitioned-collection and shared generic representation gaps are resolved.
+
+Exact final scope, source revisions, database profiles, existing skips and reports
+are recorded in ../rebase-90-integration/ledger.adoc and inventory.json. Historical
+failed checkpoints above remain history rather than current outstanding gates.
+The previously failing Ant legacy case also passes after its localized named
+UserType adapter repair. Implementation acceptance remains pending; retain these
+working documents under Steve's SDD instructions.

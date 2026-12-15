@@ -5,7 +5,7 @@
 
 Date:: 2026-12-15
 Issue:: HHH-20497
-Status:: Approved specification; implementation in progress
+Status:: Implementation and required verification complete; Steve acceptance pending
 Direction acceptance:: Steve explicitly accepted on 2026-12-15 through the asynchronous proposal question
 Specification approval:: Steve explicitly approved on 2026-12-15, including format 2 and verification
 Implementation acceptance:: Pending
@@ -14,8 +14,9 @@ Implementation acceptance:: Pending
 
 Investigate identifier/foreign-key correspondence across mapping resolution,
 physical ordering and factory construction. The approved direction preserves
-pairings and current identifier representation rules. Implementation is in progress
-under the explicit specification approval recorded below; verification and Steve's implementation acceptance remain outstanding.
+pairings and current identifier representation rules. Implementation and required
+verification are complete under the explicit approval recorded below. Steve's
+implementation acceptance remains outstanding.
 
 The map default compatibility correction, unnamed composite-id proxy flag, array
 option adapter gap, and property-reference cleanup control remain independent
@@ -279,3 +280,40 @@ relaxed. /tmp/rebase90-composite-archive-probe-4.log verifies all 24 ordering/ar
 cases after this correction, including the six new original/two-restored XML
 cases. Source/test preflight 2 passes. This diagnostic does not replace the normal
 full-core verification now required for the final source tree.
+
+
+=== Final corrective source snapshot
+
+PRIMARY c4b94520d4b and AUX e16d2086194 have identical tracked trees; the five
+corrective commits were transferred with cherry-pick -x. The normal full-core H2
+checkpoint 5 and focused actual PostgreSQL corrective batch run with frozen
+sources. Root formatting and configured compilation are included. No claim of
+final verification is made until their reports and invocations are reconciled.
+The existing binding contract also requires the affected row-security, temporal
+and encryption regressions on MySQL, MariaDB, SQL Server and Oracle. The changed
+late SQL rendering justifies that follow-up; prior unrelated successful module
+checks will be retained rather than repeated solely for reassurance.
+
+
+=== Required verification complete
+
+The final source and limits are summarized in ../rebase-90-integration/ledger.adoc.
+Full H2 checkpoint 6 passes 33516 XML cases with zero failures/errors and 1846
+existing skips. The 33477 invocation multiset is identical to green checkpoint 5;
+all 22 previously suppressed methods remain present and no event is missing.
+The source/working-diff snapshot is frozen and verified before/after. Actual
+PostgreSQL corrective scope passes 2284 cases, including all required archive,
+identifier, native-value and naming checks. Final legacy verification passes 497
+H2 cases and 308 PostgreSQL cases (one existing PostgreSQL skip). Both queue
+variants of the original/two-independent-restores matrices pass. Existing binder,
+generator, qualifier and shared-representation callback assertions remain intact.
+
+Evidence: /tmp/rebase90-hidden-field-full-h2-6-{summary.json,count-reconciliation.json},
+/tmp/rebase90-composite-corrections-postgresql-1-summary.json, and
+/tmp/rebase90-composite-corrections-{h2,postgresql}-legacy-2-summary.json.
+The approved old-format boundary remains strict: format-1 caches must be rebuilt;
+current-format malformed correspondence/span tests pass. Maintained documentation
+is in design/bootstrap-pipeline-guide.adoc and migration-guide.adoc.
+
+Implementation acceptance remains pending. No temporary SDD documents are removed
+and no user branch or remote is updated before Steve's acceptance/authorization.

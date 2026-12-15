@@ -174,8 +174,8 @@ The retained correspondence state changes the serialized metadata graph.
 Increment the existing metadata archive format from `1` to `2` and retain strict
 format/version validation. Format-1 metadata caches must be rebuilt; do not
 silently load a cache whose foreign keys lack the required ordering state.
-This is a compatibility decision explicitly included in this specification's
-approval request, not an already approved implementation detail.
+Steve explicitly approved this compatibility decision with this specification
+on 2026-12-15.
 
 The new state must be data-only and reference the canonical columns already in
 the mapping graph. Do not serialize a new live service, factory, registry or

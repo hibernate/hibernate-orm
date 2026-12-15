@@ -4,7 +4,7 @@
 == Metadata
 Date: 2026-12-14
 Issue: HHH-20641 (integration trigger)
-Status: Implementation verified with recorded integration failures; Steve acceptance pending
+Status: Implementation and required verification complete; Steve acceptance pending
 Direction acceptance: Original concrete-specialization direction accepted, then shared-representation direction explicitly accepted on 2026-12-14 ("Yes, let's go with that approach. Revise the working specification to preserve a common relational representation while retaining subclass-specialized Java types.")
 Specification approval: Steve explicitly approved on 2026-12-14 ("I approve the revised specification. Proceed with implementation.")
 Implementation acceptance: Pending after final verification
@@ -13,7 +13,7 @@ Branch: codex/rebase-90-independent
 == Scope and decisions
 The approved revised specification supersedes the original concrete-column-only proposal recorded in the historical entries below. Preserve subclass-specialized Java domain types while choosing one complete relational representation per declaration/hierarchy. Native JSON applications share raw document String storage while retaining Map/DTO/Object/raw-String Java views under the approved JSON amendment. Other canonical codecs retain the parent specification's complete-codec/provenance rules and explicit migration requirements.
 The approved binding/archive callback contract remains unchanged, including an original factory and two independent archive restores. Repeated factory construction from the same live Metadata product remains a separately recorded existing limitation.
-All implementation and required verification are authorized. Final-source full H2 verification, final evidence/inventory updates and Steve's implementation acceptance remain outstanding. Do not remove temporary SDD documents before that acceptance. Historical proposal-stage and iteration entries below are retained as evidence, not current authorization limits.
+All implementation and required verification are complete. Steve's implementation acceptance remains outstanding. Do not remove temporary SDD documents before that acceptance. Historical proposal-stage and iteration entries below are retained as evidence, not current authorization limits.
 
 == Evidence inspected
 * PostgreSQL matrix at c31bcd6c75b: AuditTablePerClassFindTest fails inserting VARCHAR into current FindUnionSub.payload declared BYTEA, before audit writes.
@@ -201,3 +201,22 @@ Final-source full core H2 completed with unchanged runtime/test source: 33,315 X
 Of 268 failures, 243 match the original 267-failure baseline after normalization of object identity strings and H2 internal table map IDs. Another 23 ASTParserLoadingTest failures retain the same bootstrap-NPE cases but use the JVM's abbreviated/circular-reference exception text. Thus 266 failures match established baseline failures; ConstrainedOneToOneTests.testPropertyRefJoin no longer fails. Exact invocation multisets preserve duplicate parameterized cases. Evidence: /tmp/rebase90-shared-json-full-h2-3-failure-comparison-normalized.json.
 Two additional full-suite failures remain explicitly unattributed: TransactionTimeoutTest.testH2 and JtaWithStatementsBatchTest.testUnableToReleaseStatementMessageIsNotLogged. Both passed in the isolated two-class H2 batch; both failed in source-2 and source-3 full runs. This is not a passing full-suite gate. The timeout test completes its 10-second native sleep but observes JTA STATUS_ACTIVE (0), rather than the expected rolled-back/rolling-back/marked-rollback status. Its finally-block assertion precedes rollback, so failure skips transaction cleanup. The subsequent batch failure reports an already-associated transaction on the same Gradle Test Executor 11; this supports a cascading leaked-transaction diagnosis, but does not establish why the timeout was missed. Isolated logs show the reaper acting at two seconds; full-run logs do not. The timeout test has no mapped entity model or parameterized query, and no new shared-generic mapping path is exercised by that test. No transaction code, test assertions or timeout limits were changed to hide these results. Further full-suite/JTA attribution is a retained integration obligation, not a claimed storage fix.
 Maintained bootstrap documentation now explains declared Java binding types, per-occurrence relational query-cache key contributions and transient capture. Migration documentation retains the proven historical UTF-8/Java-serialization difference and explicit migration requirement; existing native JSON documents/views are preserved. Root style/all configured Java compilation and all five real database profiles are complete on the final runtime source. Steve's implementation acceptance is pending; temporary SDD documents remain, and the larger rebase is not declared complete or green. No remote branch was changed.
+
+
+== Final integration green gate, 2026-12-15
+
+Final full H2 checkpoint 6 passes all 33516 XML cases with zero failures/errors;
+33477 actual invocations reconcile with 39 established XML-only markers. No test
+is lost and all 22 methods formerly blocked by intermediate bootstrap regressions
+execute again. The approved shared scalar/JSON and archive cases pass in this
+full run. The final actual PostgreSQL corrective batch passes 2284 cases, and
+previous unchanged five-database shared-representation/JSON gates retain their
+recorded source/environment evidence. Both previously unattributed full-run JTA
+cases now pass; no causal JTA repair is claimed. The integration's remaining core
+failures and partitioned temporal collection gap are resolved separately.
+
+Evidence and exact verification limits are in ../rebase-90-integration/ledger.adoc,
+/tmp/rebase90-hidden-field-full-h2-6-summary.json and its count-reconciliation.json,
+and /tmp/rebase90-composite-corrections-postgresql-1-summary.json. Steve's
+implementation acceptance is the remaining SDD stage; retain the working
+specification and approved JSON amendment until that acceptance.

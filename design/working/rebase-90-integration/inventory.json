@@ -728,7 +728,7 @@
       "sourceCommits": [
         "80e18cd1ca9dc9dee57eb1c7ea6eadd769ad4ac3 HHH-21366 Protect history and audit tables with row-level security"
       ],
-      "currentBlob": "d9d7b4220e192f8ffe3b0b4178141b1ae14e4e3c",
+      "currentBlob": "23b10a480c75a86db8f3dcb379f924ddc269cde1",
       "textualMainAdditionReview": {
         "missingNormalizedLines": 4,
         "sample": [
@@ -793,8 +793,8 @@
           "1f1dd32ebf22266866ced4525bb8ce2606a306d5"
         ]
       },
-      "verification": "Focused H2 checks passed; full-suite and five-database gates pending. See binding ledger for exact runs and approved archive-reuse amendment.",
-      "disposition": "ported-at-tip-verification-in-progress",
+      "verification": "Approved binder/archive lifecycle, encryption and temporal gates complete. Full H2 checkpoint 6 plus actual PostgreSQL corrective batch, prior five-profile required matrix and affected late-binding four-profile follow-up retained with exact source/environment evidence. See binding and integration ledgers.",
+      "disposition": "ported-at-tip-verified",
       "note": "Direction accepted by Steve on 2026-12-14. The working specification is awaiting explicit implementation approval; encryption/external bitemporal binding has not been implemented.",
       "portNotes": "Encryption observer ported to SessionFactoryObserverFactory; legacy builder stays deleted."
     },
@@ -936,8 +936,8 @@
           "1f1dd32ebf22266866ced4525bb8ce2606a306d5"
         ]
       },
-      "verification": "Focused H2 checks passed; full-suite and five-database gates pending. See binding ledger for exact runs and approved archive-reuse amendment.",
-      "disposition": "ported-at-tip-verification-in-progress",
+      "verification": "Approved binder/archive lifecycle, encryption and temporal gates complete. Full H2 checkpoint 6 plus actual PostgreSQL corrective batch, prior five-profile required matrix and affected late-binding four-profile follow-up retained with exact source/environment evidence. See binding and integration ledgers.",
+      "disposition": "ported-at-tip-verified",
       "note": "Direction accepted by Steve on 2026-12-14. The working specification is awaiting explicit implementation approval; encryption/external bitemporal binding has not been implemented.",
       "portNotes": "Built-in encryption is internal CustomMappingBinder work after user attribute binders; legacy helper stays deleted."
     },
@@ -1105,8 +1105,8 @@
           "1f1dd32ebf22266866ced4525bb8ce2606a306d5"
         ]
       },
-      "verification": "Focused H2 checks passed; full-suite and five-database gates pending. See binding ledger for exact runs and approved archive-reuse amendment.",
-      "disposition": "ported-at-tip-verification-in-progress",
+      "verification": "Approved binder/archive lifecycle, encryption and temporal gates complete. Full H2 checkpoint 6 plus actual PostgreSQL corrective batch, prior five-profile required matrix and affected late-binding four-profile follow-up retained with exact source/environment evidence. See binding and integration ledgers.",
+      "disposition": "ported-at-tip-verified",
       "note": "Direction accepted by Steve on 2026-12-14. The working specification is awaiting explicit implementation approval; encryption/external bitemporal binding has not been implemented.",
       "portNotes": "Natural-id constraints ported to NaturalIdMappingMaterializer and shared typed unique finalization; legacy binder stays deleted."
     },
@@ -1450,7 +1450,7 @@
       "sourceCommits": [
         "b0c1ce71d7b87389b5551b7b38ae9164ff33c13b HHH-21307 Track a change to a field an embeddable subclass inherits"
       ],
-      "currentBlob": "07f29f6545c392b94814cf7f5c372f53eef1a2c6",
+      "currentBlob": "567b806a422f9324d11e203f042683bf32dd40ad",
       "textualMainAdditionReview": {
         "missingNormalizedLines": 0,
         "sample": []
@@ -2226,7 +2226,7 @@
       "sourceCommits": [
         "5fe13ed7aa394d69513dd5c41e331434d0c733e4 HHH-21280 Add the partition key of a secondary table to its own primary key"
       ],
-      "currentBlob": "a11a7159601fbc1cd76e2ce080f9bce58ebaceaa",
+      "currentBlob": "58fefa3631f8f1602771557a9bea64e90b6e0771",
       "textualMainAdditionReview": {
         "missingNormalizedLines": 2,
         "sample": [
@@ -2341,7 +2341,7 @@
       "sourceCommits": [
         "40893619c2f44f800b1c933b7518b855a1517148 HHH-14399 Generate bulk writers that skip deferred collection setters"
       ],
-      "currentBlob": "509fe6f3623cce5448aaf00d8ef18121677d5463",
+      "currentBlob": "29382fad1e8caba59416f27520a650a5bfb422b2",
       "textualMainAdditionReview": {
         "missingNormalizedLines": 0,
         "sample": []
@@ -2364,7 +2364,7 @@
       "sourceCommits": [
         "40893619c2f44f800b1c933b7518b855a1517148 HHH-14399 Generate bulk writers that skip deferred collection setters"
       ],
-      "currentBlob": "68ddc07101f7bf1bec408279e02fc44beb732b19",
+      "currentBlob": "7eb48af56dd2f15ce252ffbb3b7bdff40aedf6de",
       "textualMainAdditionReview": {
         "missingNormalizedLines": 0,
         "sample": []
@@ -2387,7 +2387,7 @@
       "sourceCommits": [
         "40893619c2f44f800b1c933b7518b855a1517148 HHH-14399 Generate bulk writers that skip deferred collection setters"
       ],
-      "currentBlob": "8b44a331f15aa065d9a796acc936a501983508b9",
+      "currentBlob": "93010a97036e883b759bf3b992a4689893642640",
       "textualMainAdditionReview": {
         "missingNormalizedLines": 0,
         "sample": []
@@ -2978,7 +2978,7 @@
         "3d7770e6ac5312df557a3c3bbc97850bdcb212fe HHH-21218 Read audit revisions and current state at their own changesets",
         "4bf70eeca383295d697041f31c31b998d80b064a HHH-21223 Count collection rows and return zero for empty indexed lists (#14085)"
       ],
-      "currentBlob": "5b5d7173887606116e5725a7442393025e112ab9",
+      "currentBlob": "fbb74cd8346eed511e4e4aeded971b5602120f49",
       "textualMainAdditionReview": {
         "missingNormalizedLines": 0,
         "sample": []
@@ -3032,7 +3032,7 @@
         "3d7770e6ac5312df557a3c3bbc97850bdcb212fe HHH-21218 Read audit revisions and current state at their own changesets",
         "0cabf2bcd0b2062fac3da191470f1e4556660f6a HHH-21218 Read historical snapshots with their own keys, caches and lazy state"
       ],
-      "currentBlob": "b08fd788b4f3d60527ce1e3cbf13017f14b93e61",
+      "currentBlob": "a7d7aff0f4c07774a6d4559db7448aefc0323853",
       "textualMainAdditionReview": {
         "missingNormalizedLines": 1,
         "sample": [
@@ -3086,7 +3086,7 @@
         "dc8c1dd00924aa482e58a890322d7d622cf8349c HHH-21305 Allow updates to an embeddable with a property generated only on insert",
         "20c3c47f819a405f1600cb2dae86b555837d7d66 HHH-21220 Apply Java and SQL update generators together regardless of property order"
       ],
-      "currentBlob": "07af81cdf17024e7c9c5cbc6d8abe2df0b4b29f4",
+      "currentBlob": "4408292f07696d785ded2180c6fb4071a92dc546",
       "textualMainAdditionReview": {
         "missingNormalizedLines": 0,
         "sample": []
@@ -3300,7 +3300,7 @@
         "3d7770e6ac5312df557a3c3bbc97850bdcb212fe HHH-21218 Read audit revisions and current state at their own changesets",
         "df3bd3e474eb8f55d0d86dd366b011617d0ff0a1 HHH-21225 Resolve filtered to-one insert targets to their foreign keys (#14088)"
       ],
-      "currentBlob": "9605f8cff0bc238ba055c7a5e045932f8ce08dac",
+      "currentBlob": "d547d16d8260956a656d4f4ede1f1486be2d0c22",
       "textualMainAdditionReview": {
         "missingNormalizedLines": 4,
         "sample": [
@@ -5267,7 +5267,7 @@
       "sourceCommits": [
         "7a20da4232c7cf35af9bbfe813312d0077e4f6b0 HHH-20589 Continue switching tests using hbm.xml to use mapping.xml"
       ],
-      "currentBlob": "dd9c488cd2b77f060491245bb27b9e25e9c207d0",
+      "currentBlob": "2911e665f10953fbe36e42cd23e64e96d8f89286",
       "textualMainAdditionReview": {
         "missingNormalizedLines": 0,
         "sample": []
@@ -5902,7 +5902,7 @@
       "sourceCommits": [
         "7a20da4232c7cf35af9bbfe813312d0077e4f6b0 HHH-20589 Continue switching tests using hbm.xml to use mapping.xml"
       ],
-      "currentBlob": "951db239508f04f3c40972b633a48aa1474d690f",
+      "currentBlob": "567cf377cf922f56562ac6b5b52008caae26e098",
       "textualMainAdditionReview": {
         "missingNormalizedLines": 1,
         "sample": [
@@ -6026,7 +6026,7 @@
       "sourceCommits": [
         "7a20da4232c7cf35af9bbfe813312d0077e4f6b0 HHH-20589 Continue switching tests using hbm.xml to use mapping.xml"
       ],
-      "currentBlob": "df4ce9dd93906d97fea28a901460fd2a3696932d",
+      "currentBlob": "27f27a04e5d25b18d85d84bfc5073df1761a33d3",
       "textualMainAdditionReview": {
         "missingNormalizedLines": 1,
         "sample": [
@@ -6302,7 +6302,7 @@
       "sourceCommits": [
         "7a20da4232c7cf35af9bbfe813312d0077e4f6b0 HHH-20589 Continue switching tests using hbm.xml to use mapping.xml"
       ],
-      "currentBlob": "32a625f9ba3154fc9484f6d711d5b845d72ef82c",
+      "currentBlob": "11d412133e4e4f155f2bb887e9d36c7dc2af3c7f",
       "textualMainAdditionReview": {
         "missingNormalizedLines": 1,
         "sample": [
@@ -9303,7 +9303,7 @@
         "3673e5fe008db7779595e3022a855e779307ba57 HHH-21235 Reject custom SQL on a mappedBy collection",
         "7da75827bd2a7763219802310509a7c66251ef1c HHH-21232 Reject custom SQL for temporal and audited entities and collections"
       ],
-      "currentBlob": "8b4b869e24bbf141bcaf7953ff8b49a2325f98d2",
+      "currentBlob": "42a06fb29042503b5d6d3d91f3ec512eacaea40c",
       "textualMainAdditionReview": {
         "missingNormalizedLines": 0,
         "sample": []
@@ -9449,7 +9449,7 @@
         "a4b38e60c15fd1b153e53044ebafdb06156ae5bd HHH-20771 Include query selection types in constructor mismatch errors",
         "6c92774383d4de051fab8b02e1144ad8d2c4733e HHH-21287 Reuse a single CDI event for Jakarta Data lifecycle callbacks (#14051)"
       ],
-      "currentBlob": "387fc59fb4a178eaa5a2c38d24c36846f250772c",
+      "currentBlob": "5765e0f78f04658ff54076e228d0bf216f162acf",
       "textualMainAdditionReview": {
         "missingNormalizedLines": 0,
         "sample": []
@@ -9522,8 +9522,8 @@
           "7f365f989a422dd9b2a786ddf2da526e4778be2b"
         ]
       },
-      "verification": "Focused H2 checks passed; full-suite and five-database gates pending. See binding ledger for exact runs and approved archive-reuse amendment.",
-      "disposition": "ported-at-tip-verification-in-progress",
+      "verification": "Approved binder/archive lifecycle, encryption and temporal gates complete. Full H2 checkpoint 6 plus actual PostgreSQL corrective batch, prior five-profile required matrix and affected late-binding four-profile follow-up retained with exact source/environment evidence. See binding and integration ledgers.",
+      "disposition": "ported-at-tip-verified",
       "note": "Direction accepted by Steve on 2026-12-14. The working specification is awaiting explicit implementation approval; encryption/external bitemporal binding has not been implemented.",
       "portNotes": "Internal encryption uses effective prepared metadata and destination BasicValue customization."
     },
@@ -9957,8 +9957,8 @@
           "7f365f989a422dd9b2a786ddf2da526e4778be2b"
         ]
       },
-      "verification": "Focused H2 checks passed; full-suite and five-database gates pending. See binding ledger for exact runs and approved archive-reuse amendment.",
-      "disposition": "ported-at-tip-verification-in-progress",
+      "verification": "Approved binder/archive lifecycle, encryption and temporal gates complete. Full H2 checkpoint 6 plus actual PostgreSQL corrective batch, prior five-profile required matrix and affected late-binding four-profile follow-up retained with exact source/environment evidence. See binding and integration ledgers.",
+      "disposition": "ported-at-tip-verified",
       "note": "Original assertions retained; unsupported APIs adapted where identified. Compilation/runtime remain pending.",
       "portNotes": "Added physical naming, quoting/collision, mixed natural-id and effective user/custom type regressions."
     },
@@ -10377,8 +10377,8 @@
           "bea36bd8a7a6f9fd1da69e2183d5e8f0df2d7df0"
         ]
       },
-      "verification": "Focused H2 checks passed; full-suite and five-database gates pending. See binding ledger for exact runs and approved archive-reuse amendment.",
-      "disposition": "ported-at-tip-verification-in-progress",
+      "verification": "Approved binder/archive lifecycle, encryption and temporal gates complete. Full H2 checkpoint 6 plus actual PostgreSQL corrective batch, prior five-profile required matrix and affected late-binding four-profile follow-up retained with exact source/environment evidence. See binding and integration ledgers.",
+      "disposition": "ported-at-tip-verified",
       "note": "Direction accepted by Steve on 2026-12-14. The working specification is awaiting explicit implementation approval; encryption/external bitemporal binding has not been implemented.",
       "portNotes": "External binder uses resolved strategy and scoped completed-mapping context; standard temporal meta-annotation binding supplies columns."
     },
@@ -10410,8 +10410,8 @@
           "bea36bd8a7a6f9fd1da69e2183d5e8f0df2d7df0"
         ]
       },
-      "verification": "Focused H2 checks passed; full-suite and five-database gates pending. See binding ledger for exact runs and approved archive-reuse amendment.",
-      "disposition": "ported-at-tip-verification-in-progress",
+      "verification": "Approved binder/archive lifecycle, encryption and temporal gates complete. Full H2 checkpoint 6 plus actual PostgreSQL corrective batch, prior five-profile required matrix and affected late-binding four-profile follow-up retained with exact source/environment evidence. See binding and integration ledgers.",
+      "disposition": "ported-at-tip-verified",
       "note": "Direction accepted by Steve on 2026-12-14. The working specification is awaiting explicit implementation approval; encryption/external bitemporal binding has not been implemented.",
       "portNotes": "Retained validation diagnostics; checks direct AnnotationException per existing 9.0 dispatch contract."
     },
@@ -10433,11 +10433,11 @@
   ],
   "mainChangedFileCount": 2740,
   "additionalContractRiskCount": 33,
-  "inventoryStatus": "All overlap and imported-contract candidates classified; behavioral verification incomplete",
+  "inventoryStatus": "All 364 overlap/imported-contract candidates classified; tip ports and required verification complete; implementation acceptance pending",
   "reviewedHead": "abd75588e8cf7019a6a942759f502b7a4b078b6c",
-  "verificationLimit": "Frozen full-core H2 checkpoint 4 resolves the preceding 11 failures but introduces seven regressions, including five bootstrap failures suppressing 22 methods. Corrective verification is in progress. Actual PostgreSQL at the equivalent source tree measures 20 failures in 5058 XML cases. No whole-branch green claim; qualifier/generator implementation accepted 2026-12-15.",
+  "verificationLimit": "Verification covers the approved scope and recorded affected neighborhoods, not every test of every ORM module or the entire core suite on every database. Historical failures and source-attribution limits remain in their recorded checkpoints. Repeated factory construction from one live metadata product remains the separately accepted existing limitation; independent archive restores are verified.",
   "portReviewRevision": "e53962fa4d4a88f84d80deb103624540527236a7",
-  "verificationStatus": "Last completed frozen full H2 checkpoint at 7fdb5ca8d31: 33448 invocations, 11 failures, 1813 skips. Ten match earlier failures; one new inverse basic-key default compatibility regression is being corrected without changing its assertion. Focused unnamed-composite proxy verification, PostgreSQL map/partition checks and frozen-main remaining-failure control are underway. Required full-core green and implementation acceptance remain outstanding. No push or user branch replacement.",
+  "verificationStatus": "Full-core H2 checkpoint 6 is green and invocation-reconciled: 33477 invocations, zero failures, 1813 skips. Required PostgreSQL and other four database follow-ups pass; legacy queue checks pass on H2 and PostgreSQL. The previously recorded Ant legacy failure is repaired and normal module verification passes. Implementation acceptance remains pending. No push or user branch replacement.",
   "restorationCorrections": [
     {
       "path": "hibernate-core/src/test/java/org/hibernate/orm/test/cfg/CfgFilePropertyTest.java",
@@ -10457,7 +10457,7 @@
       "preservedByOriginalCommit": "36723a1bd94",
       "removedByOriginalCommit": "ff7704cc94e",
       "independentReplayCommit": "46b45edc272",
-      "disposition": "approved common relational representation with specialized Java types implemented and verified; Steve implementation acceptance pending; larger-rebase/JTA attribution obligations retained",
+      "disposition": "Approved common relational representation with specialized Java views implemented and verified, including full-core green checkpoint 6. Steve implementation acceptance pending. Historical transaction failure causes remain unattributed; their cases pass in the final full runs, and no causal JTA repair is claimed.",
       "evidence": "ff7704cc94e removes the main inherited JDBC handoff during resolver migration. This is a confirmed behavior difference, not proof of accidental intent. Original-tip and cross-database diagnostics confirm inconsistent DDL/binding."
     },
     {
@@ -10505,7 +10505,7 @@
     "directionAccepted": "2026-12-14",
     "specification": "design/working/rebase-generic-table-columns/specification.adoc",
     "specificationApproval": "Explicitly approved 2026-12-14: I approve the revised specification. Proceed with implementation.",
-    "implementation": "implemented and required verification executed with recorded full-suite integration failures; Steve implementation acceptance pending",
+    "implementation": "Implemented; required verification complete, including the final reconciled full-core green gate. Steve implementation acceptance pending.",
     "jsonAmendment": "design/working/rebase-generic-table-columns/json-amendment-specification.adoc",
     "jsonAmendmentApproval": "Explicitly approved 2026-12-14: I approve the JSON amendment. Proceed with implementation and the required verification.",
     "evidence": [
@@ -10514,15 +10514,17 @@
       "/tmp/rebase90-shared-json-full-h2-3-summary.json",
       "/tmp/rebase90-shared-json-full-h2-3-failure-comparison-normalized.json",
       "/tmp/rebase90-shared-json-full-h2-3-count-reconciliation.json",
-      "/tmp/rebase90-shared-json-transactions-1-summary.json"
+      "/tmp/rebase90-shared-json-transactions-1-summary.json",
+      "/tmp/rebase90-hidden-field-full-h2-6-summary.json",
+      "/tmp/rebase90-hidden-field-full-h2-6-count-reconciliation.json"
     ]
   },
-  "currentRepairHead": "f3c1e27e0d57c263d19e976e64285472ab9c1e89",
+  "currentRepairHead": "d265b410254230fd460a0ba6cef506240acc16eb",
   "defaultQualifierDesign": {
     "issue": "HHH-20497",
     "direction": "retain global catalog/schema defaults as SQL-generation fallbacks while preserving explicit and document-scoped qualifiers",
     "directionAcceptance": "Explicitly accepted 2026-12-15: Accept direction and develop working specification",
-    "implementation": "Implemented and required verification complete; c6988b2e45e with fixture follow-ups ae63407d87f and db17bcc6469. Steve accepted the implementation 2026-12-15; temporary SDD documents retained.",
+    "implementation": "Implemented and accepted 2026-12-15. Required verification complete; completed temporary SDD documents removed as recorded in the integration ledger. Lasting bootstrap and migration documentation retained.",
     "evidenceRevision": "2c5786ff258ed08adc1cddc5da1ef51da4612945",
     "evidence": "/tmp/rebase90-catalog-schema-before-summary.json",
     "totals": {
@@ -10543,7 +10545,7 @@
       },
       "sourceUnchanged": true
     },
-    "archiveBoundary": "Accepted existing-format older archives retain stored physical qualifiers; corrected fallback semantics apply to newly resolved products/archives, with no automatic scope retagging.",
+    "archiveBoundary": "The subsequently approved composite-key format-2 boundary supersedes format-1 loading. Existing format-1 metadata caches must be rebuilt. Current-format qualifier behavior and independent restores remain verified.",
     "prechangeArchive": {
       "path": "hibernate-core/src/test/resources/org/hibernate/orm/test/mapping/qualifier-pre-fallback.bin",
       "sha256": "b782e18473034cacb44f933fee54658641b61eb78894c194bf07b5d35cf366f0",
@@ -10777,49 +10779,52 @@
     "lastingDocumentation": [
       "design/bootstrap-pipeline-guide.adoc",
       "migration-guide.adoc"
-    ]
+    ],
+    "previousArchiveBoundary": "Accepted existing-format older archives retain stored physical qualifiers; corrected fallback semantics apply to newly resolved products/archives, with no automatic scope retagging.",
+    "currentFormatEvidence": "/tmp/rebase90-hidden-field-full-h2-6-summary.json"
   },
   "fullCoreCheckpoint": {
-    "evidence": "/tmp/rebase90-hidden-field-full-h2-4-summary.json",
-    "runtimeRevision": "f3c1e27e0d57c263d19e976e64285472ab9c1e89",
+    "evidence": "/tmp/rebase90-hidden-field-full-h2-6-summary.json",
+    "runtimeRevision": "3a9c0d028bb61bdc83403609f695412117bb96df",
+    "runtimeWorkingFiles": {
+      "hibernate-core/src/test/java/org/hibernate/orm/test/boot/orchestration/SessionFactoryPipelineTests.java": "c9d66ee5bc5de2a9341f02a5669662fefddfa5f94fe91120296bcbe9b8ed49df"
+    },
+    "runtimePatchEvidence": "/tmp/rebase90-hidden-field-full-h2-6-runtime-source.json",
     "sourceUnchanged": true,
     "xmlTotals": {
-      "tests": 33492,
-      "failures": 7,
+      "tests": 33516,
+      "failures": 0,
       "errors": 0,
       "skipped": 1846
     },
-    "actualInvocations": 33453,
-    "actualSuccessful": 31633,
-    "actualFailures": 7,
+    "actualInvocations": 33477,
+    "actualSuccessful": 31664,
+    "actualFailures": 0,
     "actualSkipped": 1813,
     "discovery": {
-      "baselineInvocations": 33448,
-      "retainedInvocations": 33425,
-      "addedInvocations": 28,
-      "removedInvocations": 23,
-      "evidence": "/tmp/rebase90-hidden-field-full-h2-4-count-reconciliation.json",
-      "explanation": "22 added ordering/array tests plus one renamed archive fixture and five new bootstrap markers replace 22 suppressed methods and the old archive fixture. Bootstrap regressions must be repaired; this is not a lossless green gate.",
-      "missingEvents": 0
+      "baselineInvocations": 33477,
+      "retainedInvocations": 33477,
+      "addedInvocations": 0,
+      "removedInvocations": 0,
+      "evidence": "/tmp/rebase90-hidden-field-full-h2-6-count-reconciliation.json",
+      "explanation": "Exactly the same invocation multiset as green checkpoint 5. All 22 formerly blocked methods still run. Thirty-three skipped template markers and six successful non-invocation markers explain the 39 extra XML entries.",
+      "missingEvents": 0,
+      "restoredPreviouslySuppressedMethods": {
+        "expected": 22,
+        "restored": 22,
+        "missing": []
+      }
     },
     "failureComparison": {
-      "baselineEvidence": "/tmp/rebase90-hidden-field-full-h2-3-results",
+      "baselineEvidence": "/tmp/rebase90-hidden-field-full-h2-3-summary.json",
       "baselineFailures": 11,
-      "currentFailures": 7,
+      "currentFailures": 0,
       "exactNormalizedMatches": 0,
-      "evidence": "/tmp/rebase90-hidden-field-full-h2-4-failure-comparison-full3.json",
-      "explanation": "All 11 previous failures resolved; all seven current failures are newly introduced regressions under corrective verification."
+      "evidence": "/tmp/rebase90-hidden-field-full-h2-6-failure-comparison-full3.json",
+      "explanation": "No failures remain from the original 64-failure repair checkpoint or the subsequent intermediate checkpoints."
     },
-    "remainingFailureClasses": {
-      "org.hibernate.orm.test.annotations.refcolnames.subclass.RefToJoinedSuperclassTest": 1,
-      "org.hibernate.orm.test.annotations.refcolnames.superclass.ReferencedUnionSuperclassColumnTest": 1,
-      "org.hibernate.orm.test.annotations.refcolnames.superclass.ReferencedJoinedSuperclassColumnTest": 1,
-      "org.hibernate.orm.test.mapping.inheritance.joined.JoinedInheritanceSameAttributeNameTest": 1,
-      "org.hibernate.orm.test.annotations.manytomany.ManyToManyTest": 1,
-      "org.hibernate.orm.test.unionsubclass.alias.SellCarTest": 1,
-      "org.hibernate.orm.test.mapping.joinformula.FormulaOneToOneReviewTest": 1
-    },
-    "provenanceLimit": "Seven regressions at this checkpoint; no whole-branch green claim."
+    "remainingFailureClasses": {},
+    "provenanceLimit": "Core runtime/test source equals final d265b410254. The only later production delta is the independently verified reverse-engineering BasicValueBinder adapter; core tests do not call that package. H2 fixture INIT_SQL change was captured and frozen, then committed unchanged as 051651bbc54."
   },
   "remainingFailureRepairs": [
     {
@@ -10835,7 +10840,9 @@
         "skipped": 1
       },
       "sourceUnchanged": true,
-      "fullSuiteRemainingCount": "Not remeasured since the 64-failure checkpoint; do not subtract focused passes and present the result as a measured total."
+      "fullSuiteRemainingCount": "Superseded by measured full-core green checkpoint 6, with zero failures and complete invocation reconciliation.",
+      "historicalFocusedOnlyRemainingCountNote": "Not remeasured since the 64-failure checkpoint; do not subtract focused passes and present the result as a measured total.",
+      "finalFullCoreEvidence": "/tmp/rebase90-hidden-field-full-h2-6-summary.json"
     },
     {
       "area": "Implicit generator allocation defaults",
@@ -10852,7 +10859,8 @@
         "errors": 0,
         "skipped": 0
       },
-      "verification": "Complete generator/schema/archive/qualifier neighborhood passes in the 646-case batch; four unrelated inverse join bootstrap failures remain."
+      "verification": "Complete generator/schema/archive/qualifier neighborhood passes in the 646-case batch; four unrelated inverse join bootstrap failures remain.",
+      "finalFullCoreEvidence": "/tmp/rebase90-hidden-field-full-h2-6-summary.json"
     },
     {
       "area": "Any-valued sole natural identifier",
@@ -10868,7 +10876,8 @@
         "failures": 0,
         "errors": 0,
         "skipped": 0
-      }
+      },
+      "finalFullCoreEvidence": "/tmp/rebase90-hidden-field-full-h2-6-summary.json"
     },
     {
       "area": "Inverse associations through secondary-table joins",
@@ -10887,7 +10896,8 @@
         "failures": 0,
         "errors": 0,
         "skipped": 1
-      }
+      },
+      "finalFullCoreEvidence": "/tmp/rebase90-hidden-field-full-h2-6-summary.json"
     },
     {
       "area": "Explicit nested property reference path",
@@ -10913,7 +10923,8 @@
         },
         "sourceUnchanged": true,
         "profile": "pgsql, supported alias of postgresql in local.databases.gradle"
-      }
+      },
+      "finalFullCoreEvidence": "/tmp/rebase90-hidden-field-full-h2-6-summary.json"
     },
     {
       "area": "Aggregate column insert/update flags",
@@ -10938,7 +10949,8 @@
         },
         "sourceUnchanged": true,
         "profile": "pgsql, supported alias of postgresql in local.databases.gradle"
-      }
+      },
+      "finalFullCoreEvidence": "/tmp/rebase90-hidden-field-full-h2-6-summary.json"
     },
     {
       "area": "Identifier column transformer binding",
@@ -10951,7 +10963,8 @@
         "skipped": 3
       },
       "sourceUnchanged": true,
-      "verification": "Affected self-join and joined id-class transformer regressions and subclass property-reference runtime pass. Only the three existing PartitionKeyUpsertSqlTest failures remain in this batch. No whole-suite count inferred."
+      "verification": "Affected self-join and joined id-class transformer regressions and subclass property-reference runtime pass. Only the three existing PartitionKeyUpsertSqlTest failures remain in this batch. No whole-suite count inferred.",
+      "finalFullCoreEvidence": "/tmp/rebase90-hidden-field-full-h2-6-summary.json"
     },
     {
       "area": "Explicit uniqueness in discriminator property-reference fixture",
@@ -10964,7 +10977,8 @@
         "skipped": 3
       },
       "sourceUnchanged": true,
-      "verification": "Affected self-join and joined id-class transformer regressions and subclass property-reference runtime pass. Only the three existing PartitionKeyUpsertSqlTest failures remain in this batch. No whole-suite count inferred."
+      "verification": "Affected self-join and joined id-class transformer regressions and subclass property-reference runtime pass. Only the three existing PartitionKeyUpsertSqlTest failures remain in this batch. No whole-suite count inferred.",
+      "finalFullCoreEvidence": "/tmp/rebase90-hidden-field-full-h2-6-summary.json"
     },
     {
       "area": "Identifier association delete action",
@@ -10980,7 +10994,8 @@
         "skipped": 10
       },
       "sourceUnchanged": true,
-      "verification": "All affected regressions and the map/key/on-delete/partition mutation neighborhoods pass; core format and normal compilation pass. Actual PostgreSQL and next full H2 checkpoint pending."
+      "verification": "All affected regressions and the map/key/on-delete/partition mutation neighborhoods pass; core format and normal compilation pass. Actual PostgreSQL and next full H2 checkpoint pending.",
+      "finalFullCoreEvidence": "/tmp/rebase90-hidden-field-full-h2-6-summary.json"
     },
     {
       "area": "Inverse embeddable map-key storage and nullability",
@@ -10996,7 +11011,8 @@
         "skipped": 10
       },
       "sourceUnchanged": true,
-      "verification": "All affected regressions and the map/key/on-delete/partition mutation neighborhoods pass; core format and normal compilation pass. Actual PostgreSQL and next full H2 checkpoint pending."
+      "verification": "All affected regressions and the map/key/on-delete/partition mutation neighborhoods pass; core format and normal compilation pass. Actual PostgreSQL and next full H2 checkpoint pending.",
+      "finalFullCoreEvidence": "/tmp/rebase90-hidden-field-full-h2-6-summary.json"
     },
     {
       "area": "Property-derived entity map-key precedence",
@@ -11012,7 +11028,8 @@
         "skipped": 10
       },
       "sourceUnchanged": true,
-      "verification": "All affected regressions and the map/key/on-delete/partition mutation neighborhoods pass; core format and normal compilation pass. Actual PostgreSQL and next full H2 checkpoint pending."
+      "verification": "All affected regressions and the map/key/on-delete/partition mutation neighborhoods pass; core format and normal compilation pass. Actual PostgreSQL and next full H2 checkpoint pending.",
+      "finalFullCoreEvidence": "/tmp/rebase90-hidden-field-full-h2-6-summary.json"
     },
     {
       "area": "Primary-table partition key completion",
@@ -11028,7 +11045,8 @@
         "skipped": 10
       },
       "sourceUnchanged": true,
-      "verification": "All affected regressions and the map/key/on-delete/partition mutation neighborhoods pass; core format and normal compilation pass. Actual PostgreSQL and next full H2 checkpoint pending."
+      "verification": "All affected regressions and the map/key/on-delete/partition mutation neighborhoods pass; core format and normal compilation pass. Actual PostgreSQL and next full H2 checkpoint pending.",
+      "finalFullCoreEvidence": "/tmp/rebase90-hidden-field-full-h2-6-summary.json"
     }
   ],
   "duplicatePolicyDependency": {
@@ -11071,7 +11089,7 @@
       "failures": 2,
       "errors": 0,
       "skipped": 7,
-      "failuresDetail": "Both existing GetAndIsVariantGetterTest ambiguity cases; subsequent localized fix pending verification."
+      "failuresDetail": "Historical first integration had the two existing getter-ambiguity failures. Subsequent localized getter repair is verified; final full-core checkpoint 6 has zero failures."
     },
     "processor": {
       "test": 166,
@@ -11102,14 +11120,19 @@
       "firstAttempt": "No tests ran: installed JDK 21 not autodiscovered; explicit path resolves it."
     },
     "additionalModuleFailure": {
-      "module": "hibernate-ant:legacyTest",
-      "tests": 12,
-      "failures": 1,
-      "skipped": 2,
+      "status": "Resolved",
       "case": "testJDBCConfigWithRevEngXml",
-      "classification": "Same case recorded in original feature ledger; no new proven feature regression; retained as a separate module obligation."
+      "repairCommit": "d265b410254",
+      "evidence": "/tmp/rebase90-final-bootstrap-ant-1-summary.json",
+      "totals": {
+        "tests": 12,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 2
+      },
+      "classification": "Explicit named UserType resolution missing from the reverse-engineering adapter; existing Boolean and domain-type source assertions retained."
     },
-    "requiredFullCoreGreen": "Outstanding; do not waive the existing approved feature acceptance criterion because other rebase failures exist.",
+    "requiredFullCoreGreen": "Satisfied by frozen green checkpoints 5 and 6, with reconciled invocation discovery. Implementation acceptance pending.",
     "postgreSQLFollowup": {
       "evidence": "/tmp/rebase90-remaining-jpa-identifiers-postgresql-2-summary.json",
       "source": "a8ca252d794 (equivalent AUX ed9bc7b6ae8)",
@@ -11122,13 +11145,55 @@
       "scope": "Getter ambiguity, strict sibling-property rejection, explicit XML embedded identifiers, all sixteen direct AbstractJPATest subclasses, generic/archive neighborhood. Full H2 count still pending."
     },
     "completedFullCoreCheckpoint": {
-      "evidence": "/tmp/rebase90-hidden-field-full-h2-3-summary.json",
-      "revision": "7fdb5ca8d31",
-      "actualInvocations": 33448,
-      "failures": 11,
-      "skipped": 1813,
-      "newFailuresAgainstPreviousCheckpoint": 1,
-      "status": "Required full-core green gate outstanding. One new map fallback regression under correction; ten existing failures remain."
+      "evidence": "/tmp/rebase90-hidden-field-full-h2-6-summary.json",
+      "runtimeRevision": "3a9c0d028bb61bdc83403609f695412117bb96df",
+      "runtimeWorkingFiles": {
+        "hibernate-core/src/test/java/org/hibernate/orm/test/boot/orchestration/SessionFactoryPipelineTests.java": "c9d66ee5bc5de2a9341f02a5669662fefddfa5f94fe91120296bcbe9b8ed49df"
+      },
+      "runtimePatchEvidence": "/tmp/rebase90-hidden-field-full-h2-6-runtime-source.json",
+      "sourceUnchanged": true,
+      "xmlTotals": {
+        "tests": 33516,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 1846
+      },
+      "actualInvocations": 33477,
+      "actualSuccessful": 31664,
+      "actualFailures": 0,
+      "actualSkipped": 1813,
+      "discovery": {
+        "baselineInvocations": 33477,
+        "retainedInvocations": 33477,
+        "addedInvocations": 0,
+        "removedInvocations": 0,
+        "evidence": "/tmp/rebase90-hidden-field-full-h2-6-count-reconciliation.json",
+        "explanation": "Exactly the same invocation multiset as green checkpoint 5. All 22 formerly blocked methods still run. Thirty-three skipped template markers and six successful non-invocation markers explain the 39 extra XML entries.",
+        "missingEvents": 0,
+        "restoredPreviouslySuppressedMethods": {
+          "expected": 22,
+          "restored": 22,
+          "missing": []
+        }
+      },
+      "failureComparison": {
+        "baselineEvidence": "/tmp/rebase90-hidden-field-full-h2-3-summary.json",
+        "baselineFailures": 11,
+        "currentFailures": 0,
+        "exactNormalizedMatches": 0,
+        "evidence": "/tmp/rebase90-hidden-field-full-h2-6-failure-comparison-full3.json",
+        "explanation": "No failures remain from the original 64-failure repair checkpoint or the subsequent intermediate checkpoints."
+      },
+      "remainingFailureClasses": {},
+      "provenanceLimit": "Core runtime/test source equals final d265b410254. The only later production delta is the independently verified reverse-engineering BasicValueBinder adapter; core tests do not call that package. H2 fixture INIT_SQL change was captured and frozen, then committed unchanged as 051651bbc54."
+    },
+    "historicalAdditionalModuleFailure": {
+      "module": "hibernate-ant:legacyTest",
+      "tests": 12,
+      "failures": 1,
+      "skipped": 2,
+      "case": "testJDBCConfigWithRevEngXml",
+      "classification": "Same case recorded in original feature ledger; no new proven feature regression; retained as a separate module obligation."
     }
   },
   "previousFullCoreCheckpoint": {
@@ -11311,6 +11376,267 @@
         "org.hibernate.orm.test.query.hql.HqlDetachedCollectionCompositeIdTest": 3
       },
       "provenanceLimit": "Ten existing failures match the preceding rebased checkpoint; one newly introduced compatibility regression is explicitly tracked, not treated as preexisting."
+    },
+    {
+      "evidence": "/tmp/rebase90-hidden-field-full-h2-4-summary.json",
+      "runtimeRevision": "f3c1e27e0d57c263d19e976e64285472ab9c1e89",
+      "sourceUnchanged": true,
+      "xmlTotals": {
+        "tests": 33492,
+        "failures": 7,
+        "errors": 0,
+        "skipped": 1846
+      },
+      "actualInvocations": 33453,
+      "actualSuccessful": 31633,
+      "actualFailures": 7,
+      "actualSkipped": 1813,
+      "discovery": {
+        "baselineInvocations": 33448,
+        "retainedInvocations": 33425,
+        "addedInvocations": 28,
+        "removedInvocations": 23,
+        "evidence": "/tmp/rebase90-hidden-field-full-h2-4-count-reconciliation.json",
+        "explanation": "22 added ordering/array tests plus one renamed archive fixture and five new bootstrap markers replace 22 suppressed methods and the old archive fixture. Bootstrap regressions must be repaired; this is not a lossless green gate.",
+        "missingEvents": 0
+      },
+      "failureComparison": {
+        "baselineEvidence": "/tmp/rebase90-hidden-field-full-h2-3-results",
+        "baselineFailures": 11,
+        "currentFailures": 7,
+        "exactNormalizedMatches": 0,
+        "evidence": "/tmp/rebase90-hidden-field-full-h2-4-failure-comparison-full3.json",
+        "explanation": "All 11 previous failures resolved; all seven current failures are newly introduced regressions under corrective verification."
+      },
+      "remainingFailureClasses": {
+        "org.hibernate.orm.test.annotations.refcolnames.subclass.RefToJoinedSuperclassTest": 1,
+        "org.hibernate.orm.test.annotations.refcolnames.superclass.ReferencedUnionSuperclassColumnTest": 1,
+        "org.hibernate.orm.test.annotations.refcolnames.superclass.ReferencedJoinedSuperclassColumnTest": 1,
+        "org.hibernate.orm.test.mapping.inheritance.joined.JoinedInheritanceSameAttributeNameTest": 1,
+        "org.hibernate.orm.test.annotations.manytomany.ManyToManyTest": 1,
+        "org.hibernate.orm.test.unionsubclass.alias.SellCarTest": 1,
+        "org.hibernate.orm.test.mapping.joinformula.FormulaOneToOneReviewTest": 1
+      },
+      "provenanceLimit": "Seven regressions at this checkpoint; no whole-branch green claim."
+    },
+    {
+      "evidence": "/tmp/rebase90-hidden-field-full-h2-5-summary.json",
+      "runtimeRevision": "c4b94520d4b00e253945aded07d1f995f7de46d3",
+      "sourceUnchanged": true,
+      "xmlTotals": {
+        "tests": 33516,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 1846
+      },
+      "actualInvocations": 33477,
+      "actualSuccessful": 31664,
+      "actualFailures": 0,
+      "actualSkipped": 1813,
+      "discovery": {
+        "baselineInvocations": 33453,
+        "retainedInvocations": 33447,
+        "addedInvocations": 30,
+        "removedInvocations": 6,
+        "evidence": "/tmp/rebase90-hidden-field-full-h2-5-count-reconciliation.json",
+        "explanation": "All 22 blocked methods restored; five bootstrap markers removed. Six XML archive cases and one temporal metadata case added; one bootstrap fixture method signature changed. No missing events.",
+        "missingEvents": 0,
+        "restoredPreviouslySuppressedMethods": {
+          "expected": 22,
+          "restored": 22,
+          "missing": []
+        }
+      },
+      "failureComparison": {
+        "baselineEvidence": "/tmp/rebase90-hidden-field-full-h2-3-summary.json",
+        "baselineFailures": 11,
+        "currentFailures": 0,
+        "exactNormalizedMatches": 0,
+        "evidence": "/tmp/rebase90-hidden-field-full-h2-5-failure-comparison-full3.json",
+        "explanation": "All 11 checkpoint-3 failures and all seven checkpoint-4 regressions resolved."
+      },
+      "remainingFailureClasses": {},
+      "provenanceLimit": "Full-core H2 is green at this recorded revision. Later localized legacy compatibility repairs require the running checkpoint 6; no unmeasured whole-suite total is substituted."
     }
-  ]
+  ],
+  "lateBindingDatabaseFollowup": {
+    "evidence": "/tmp/rebase90-late-binding-matrix-summary.json",
+    "profiles": [
+      {
+        "profile": "mysql",
+        "revision": "e16d2086194b9efe7d015d2b26e81cbb7239887a",
+        "totals": {
+          "tests": 594,
+          "failures": 4,
+          "errors": 0,
+          "skipped": 11
+        },
+        "sourceUnchanged": true
+      },
+      {
+        "profile": "mariadb",
+        "revision": "e16d2086194b9efe7d015d2b26e81cbb7239887a",
+        "totals": {
+          "tests": 594,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 14
+        },
+        "sourceUnchanged": true
+      },
+      {
+        "profile": "mssql",
+        "revision": "e16d2086194b9efe7d015d2b26e81cbb7239887a",
+        "totals": {
+          "tests": 594,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 14
+        },
+        "sourceUnchanged": true
+      },
+      {
+        "profile": "oracle",
+        "revision": "e16d2086194b9efe7d015d2b26e81cbb7239887a",
+        "totals": {
+          "tests": 594,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 12
+        },
+        "sourceUnchanged": true
+      }
+    ],
+    "limit": "MySQL initially had four H2 bootstrap fixture failures caused by inherited AES INIT_SQL. Its encrypted/temporal/RLS checks passed. The complete six-case bootstrap class now passes under the MySQL profile; evidence /tmp/rebase90-final-bootstrap-ant-1-summary.json. Other three profiles pass all 594 cases with existing skips. Later legacy-only corrections preserve all previously passing non-null-key and non-formula paths and pass final H2/PostgreSQL legacy checks."
+  },
+  "finalLegacyVerification": [
+    {
+      "evidence": "/tmp/rebase90-composite-corrections-h2-legacy-2-summary.json",
+      "profile": "h2",
+      "revision": "051651bbc5401582dbc4fb3b9b8dfd64e4e44df0",
+      "totals": {
+        "tests": 497,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "sourceUnchanged": true
+    },
+    {
+      "evidence": "/tmp/rebase90-composite-corrections-postgresql-legacy-2-summary.json",
+      "profile": "pgsql",
+      "revision": "fbbddce6be55ca96095e1466ec1ff6bf294419db",
+      "totals": {
+        "tests": 308,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 1
+      },
+      "sourceUnchanged": true
+    }
+  ],
+  "finalModuleVerification": {
+    "evidence": "/tmp/rebase90-final-bootstrap-ant-1-summary.json",
+    "revision": "4c4894f88d4 (tracked tree identical to primary d265b410254)",
+    "sourceUnchanged": true,
+    "tasks": {
+      "hibernate-reveng:test": {
+        "tests": 29,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "hibernate-ant:test": {
+        "tests": 248,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "hibernate-ant:legacyTest": {
+        "tests": 12,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 2
+      },
+      "hibernate-core:SessionFactoryPipelineTests": {
+        "tests": 6,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    "databaseScope": "Gradle mysql profile for bootstrap fixtures; Ant legacy resources explicitly select embedded H2; reverse-engineering selected tests are unit tests. Existing toolchain/environment records retained."
+  },
+  "compositeKeyOrdering": {
+    "specification": "design/working/rebase-composite-key-ordering/specification.adoc",
+    "approval": "Explicitly approved 2026-12-15, including metadata archive format 2",
+    "implementation": "Implemented and required verification complete; Steve implementation acceptance pending",
+    "format": 2,
+    "oldCachePolicy": "Rebuild format-1 metadata caches",
+    "fullCoreEvidence": "/tmp/rebase90-hidden-field-full-h2-6-summary.json",
+    "legacyEvidence": [
+      "/tmp/rebase90-composite-corrections-h2-legacy-2-summary.json",
+      "/tmp/rebase90-composite-corrections-postgresql-legacy-2-summary.json"
+    ]
+  },
+  "criticalPortCoverage": [
+    {
+      "name": "org.hibernate.orm.test.jpa.boot.JpaSettingsAssemblyTest",
+      "tests": "14",
+      "failures": "0",
+      "errors": "0",
+      "skipped": "0"
+    },
+    {
+      "name": "org.hibernate.orm.test.idgen.mixed.MixedTypeEmbeddableGeneratorsTest2",
+      "tests": "1",
+      "failures": "0",
+      "errors": "0",
+      "skipped": "0"
+    },
+    {
+      "name": "org.hibernate.orm.test.ondelete.toone.hbm.ToOneOnDeleteHbmTest",
+      "tests": "1",
+      "failures": "0",
+      "errors": "0",
+      "skipped": "0"
+    },
+    {
+      "name": "org.hibernate.orm.test.mapping.attributebinder.BinderContextContractTests",
+      "tests": "9",
+      "failures": "0",
+      "errors": "0",
+      "skipped": "0"
+    },
+    {
+      "name": "org.hibernate.temporal.TablePerClassHistoryTest",
+      "tests": "3",
+      "failures": "0",
+      "errors": "0",
+      "skipped": "0"
+    },
+    {
+      "name": "org.hibernate.temporal.TemporalOneToManyTablePerClassHistoryTest",
+      "tests": "2",
+      "failures": "0",
+      "errors": "0",
+      "skipped": "0"
+    }
+  ],
+  "historicalTransactionFollowup": {
+    "evidence": "/tmp/rebase90-hidden-field-full-h2-6-summary.json",
+    "cases": [
+      {
+        "suite": "org.hibernate.orm.test.jpa.transaction.TransactionTimeoutTest",
+        "case": "testH2(EntityManagerFactoryScope)",
+        "status": "passed"
+      },
+      {
+        "suite": "org.hibernate.orm.test.jpa.transaction.batch.JtaWithStatementsBatchTest",
+        "case": "testUnableToReleaseStatementMessageIsNotLogged(EntityManagerFactoryScope)",
+        "status": "passed"
+      }
+    ],
+    "limit": "Historical timing/order failure causes remain unattributed. Final full runs pass; no causal transaction repair is claimed."
+  }
 }

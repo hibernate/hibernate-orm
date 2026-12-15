@@ -3,7 +3,7 @@
 
 == Metadata
 Date: 2026-12-14
-Status: Rebase replay complete; tip ports and verification in progress
+Status: Rebase replay, inventory, tip ports and required verification complete; implementation acceptance pending
 Branch: codex/rebase-90-independent
 Authorization: Steve requested option (1): finish the independent rebase, maintain a complete inventory of dropped main changes, and port them as separate commits.
 Original tip: 9587bbe69c29f177e3f4647af5f078f9f4a73461
@@ -380,3 +380,128 @@ explicit user constraints are retained. TemporalEntityPartitionedTest now verifi
 both collection key shapes against the model's suppression flag, retains all
 history/runtime assertions, and uses strict schema DDL failure handling. Normal
 H2 and PostgreSQL verification of this final source tree remain required.
+
+
+=== Full-core green checkpoint 5 and expanded legacy controls
+
+Frozen PRIMARY c4b94520d4b passes root formatting, configured compilation, and
+33516 XML cases: zero failures/errors and 1846 skips. The reconciled event count
+is 33477 invocations, 31664 successes and 1813 skips. Exactly 39 non-invocation
+XML markers explain the difference; no event is missing. All 22 previously
+suppressed methods returned. Evidence: /tmp/rebase90-hidden-field-full-h2-5-*
+(summary, results, events and count-reconciliation). All 11 checkpoint-3 failures
+and all seven checkpoint-4 regressions are resolved.
+
+Equivalent AUX e16d2086194 passes actual PostgreSQL: 2284 cases, zero failures/
+errors, 77 eligible skips, unchanged sources. Every previously measured PG
+failure is covered and resolved. /tmp/rebase90-composite-corrections-postgresql-1-*
+contains the exact scope and evidence.
+
+Expanded legacy runs each execute 308 cases (H2 zero skips, PostgreSQL one).
+All approved immediate composite regressions and ordering/archive cases pass;
+two additional collection failures are exposed on both databases. A control
+using preserved frozen-main 683835d00c5 compiled artifacts and main's Models
+1.3.5 dependency passes both methods under main's normal schema handling:
+/tmp/rebase90-main-legacy-control-3.log. Attempt 1 used incompatible Models 2
+and proves nothing; attempt 2 enabled strict DDL and was blocked by main's own
+incorrect inherited name FK, while the formula method passed.
+
+Localized compatibility repairs preserve the existing contracts. Formula-only
+collection keys are read-only, matching main CollectionBinder; mixed physical/
+formula keys retain their existing write flags. An initialized empty collection
+with a null property-ref key does not require collection DML or cache eviction;
+CollectionRecreateAction still completes interpretation validation, events,
+entry state and statistics. Nonempty and uninitialized null-key paths retain
+their existing assertion and execution path. The existing main test's composite
+synthetic key hides this nullable scalar-key difference. Bounded existing-test
+diagnostics pass: /tmp/rebase90-formula-readonly-probe-1.log and
+/tmp/rebase90-null-empty-collection-probe-1.log. No queue SPI or metadata key type
+is changed. Normal final-source verification remains required.
+
+The cross-database follow-up initially finds four H2-specific bootstrap fixture
+failures on MySQL: its session AES init_sql leaked into explicitly selected H2
+connections. Those fixtures now explicitly clear INIT_SQL as well as selecting
+the H2 driver/dialect. MariaDB passes all 594 cases with 14 skips unchanged;
+MySQL's other 590 cases, including encryption/temporal/RLS, pass. Exact profile
+evidence is in /tmp/rebase90-late-binding-matrix-summary.json. The MySQL fixture
+follow-up, remaining profiles, and final legacy/full H2 verification are pending.
+
+
+=== Ant reverse-engineering named UserType follow-up
+
+The previously reported Ant legacy failure is a production adapter omission:
+BasicValueBinder applies an explicit resolution only for registered BasicTypes.
+A fully qualified UserType name therefore reaches the Java exporter unresolved,
+which emits the implementation class rather than its returned domain class.
+The bounded adapter recognizes UserType classes using the existing loader and
+runs the existing BasicValueResolutionBuilder/TypeDefinition path. Registered
+basic types retain their path; non-UserType names and legacy aliases retain their
+existing fallback. This reuses managed type creation and parameter handling,
+rather than constructing a separate type instance in the exporter.
+
+/tmp/rebase90-reveng-user-type-experiment-2.log passes the existing failing
+Ant test, including its Boolean and Something field assertions. Attempt 1 lacked
+Ant libraries and is not behavior evidence. AUX fbbddce6be5 contains the localized
+adapter; normal focused reverse-engineering plus complete Ant legacy/enhancement
+verification remains required. After verification, transfer this committed change
+to PRIMARY with cherry-pick -x. No source changes are made in PRIMARY while its
+full-core run is frozen.
+
+
+== Final verified local integration, 2026-12-15
+
+Implementation is committed through d265b410254. Its tracked tree is identical
+to the verified AUX 4c4894f88d4 tree (3fb80718ebee18da810454ef714cbb60dea7a761).
+No original/user branch or remote is replaced. All 48 original commits remain
+replayed on frozen main 683835d00c5, with separately reviewable integration ports.
+The inventory classifies all 364 overlap/imported-contract candidates and refreshes
+current blobs without replacing the original semantic-review provenance.
+
+Full H2 checkpoint 6 passes root formatChecks, normal compilation and all 33516
+XML cases, zero failures/errors and 1846 skips. Events reconcile exactly to 33477
+invocations: 31664 successful, zero failed, 1813 skipped. The 39 XML-only markers
+are established template/zero-invocation containers; no event is missing. The
+invocation multiset is identical to green checkpoint 5. All 22 formerly blocked
+methods remain restored. The exact source is 3a9c0d028bb plus the frozen INIT_SQL
+fixture diff, committed unchanged as 051651bbc54 after verification. The source
+supplement and before/after patch hashes confirm no mutation during the run:
+/tmp/rebase90-hidden-field-full-h2-6-runtime-source.{json,patch}.
+
+Actual PostgreSQL corrective scope passes 2284 cases, zero failures/errors and
+77 eligible skips. Final legacy coverage passes 497 H2 cases without skips and
+308 PostgreSQL cases with one existing skip. These include all required immediate
+composite regressions, both-queue original/two-restored archive matrices, inherited
+ownership/XML/NotFound cases, and existing collection event/cache checks on H2.
+Evidence: /tmp/rebase90-composite-corrections-postgresql-1-summary.json and
+/tmp/rebase90-composite-corrections-{h2,postgresql}-legacy-2-summary.json.
+
+The affected four-profile matrix completes 594 cases each: MariaDB and SQL Server
+have 14 existing skips, Oracle 12, and MySQL 11. The first MySQL run's only four
+failures were H2 bootstrap fixtures receiving the profile's AES initialization
+SQL; its encryption/temporal/RLS cases passed. Explicit INIT_SQL isolation now
+passes the complete six-case bootstrap class under the MySQL profile. Evidence:
+/tmp/rebase90-late-binding-matrix-summary.json and
+/tmp/rebase90-final-bootstrap-ant-1-summary.json.
+
+The same final normal build passes root formatting, 29 reverse-engineering unit
+checks, all 248 Ant tests, and all 12 Ant legacy cases with two existing skips.
+Ant legacy test resources explicitly select embedded H2; the build's MySQL profile
+applies to the bootstrap follow-up. The original failing custom-domain source
+assertion from main cce0deb80a0 is retained and passes. The last production delta
+after the full-core run is limited to the reverse-engineering adapter, verified
+by these module tasks; core runtime/test source is unchanged. Core tests do not
+call the reverse-engineering package. The adapter commit was transferred from
+AUX using cherry-pick -x. All other unchanged approved module/toolchain gates
+retain their previously recorded evidence.
+
+Binder lifecycle and generic representation gates, including the amended
+original-factory/two-independent-restores contract, are complete. Both historical
+full-run-only JTA cases pass in the final full runs; their earlier causes remain
+unattributed, and no causal JTA fix is claimed. Repeated construction from one
+live Metadata product remains the separately recorded existing limitation.
+
+There are no measured remaining failures in the approved verification scope.
+This is not a claim that every ORM module or every complete database suite ran.
+Steve's implementation acceptance remains pending for the unfinished SDD work;
+retain its working documents until that acceptance. Existing qualifier/generator
+acceptance and completed cleanup remain recorded in their earlier section.

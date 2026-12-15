@@ -2,6 +2,7 @@ package org.hibernate.boot.mapping.internal.categorize;
 
 import java.lang.annotation.Annotation;
 import java.util.ArrayList;
+import java.util.Map;
 import java.util.UUID;
 
 import jakarta.persistence.GeneratedValue;
@@ -15,12 +16,12 @@ import org.hibernate.annotations.UuidGenerator;
 import org.hibernate.boot.model.IdentifierGeneratorRegistration;
 import org.hibernate.boot.model.internal.GeneratorAnnotationHelper;
 import org.hibernate.boot.model.internal.GeneratorParameters;
-import org.hibernate.boot.models.annotations.internal.SequenceGeneratorJpaAnnotation;
-import org.hibernate.boot.models.annotations.internal.TableGeneratorJpaAnnotation;
 import org.hibernate.generator.Generator;
+import org.hibernate.id.enhanced.SequenceStyleGenerator;
 import org.hibernate.models.spi.AnnotationTarget;
 import org.hibernate.models.spi.MemberDetails;
 
+import static org.hibernate.id.IdentifierGenerator.GENERATOR_NAME;
 import static org.hibernate.boot.models.HibernateAnnotations.UUID_GENERATOR;
 import static org.hibernate.boot.models.JpaAnnotations.SEQUENCE_GENERATOR;
 import static org.hibernate.boot.models.JpaAnnotations.TABLE_GENERATOR;
@@ -198,9 +199,12 @@ final class IdentifierGeneratorResolutionResolver {
 			return uuid( hierarchy, attribute, member, context );
 		}
 
-		final SequenceGenerator implicit =
-				new SequenceGeneratorJpaAnnotation( generatedValue.generator(), context.getModelsContext() );
-		return registered( attribute, sequenceRegistration( registrationName, implicit ), implicit );
+		return implicitGenerator(
+				attribute,
+				registrationName,
+				generatedValue.generator(),
+				IdentifierGeneratorRegistration.Kind.SEQUENCE
+		);
 	}
 
 	private static IdentifierGeneratorResolution.Part resolveSequence(
@@ -230,9 +234,12 @@ final class IdentifierGeneratorResolutionResolver {
 			return registered( attribute, globalRegistration, null );
 		}
 
-		final SequenceGenerator implicit =
-				new SequenceGeneratorJpaAnnotation( generatedValue.generator(), context.getModelsContext() );
-		return registered( attribute, sequenceRegistration( registrationName, implicit ), implicit );
+		return implicitGenerator(
+				attribute,
+				registrationName,
+				generatedValue.generator(),
+				IdentifierGeneratorRegistration.Kind.SEQUENCE
+		);
 	}
 
 	private static IdentifierGeneratorResolution.Part resolveTable(
@@ -262,9 +269,36 @@ final class IdentifierGeneratorResolutionResolver {
 			return registered( attribute, globalRegistration, null );
 		}
 
-		final TableGenerator implicit =
-				new TableGeneratorJpaAnnotation( generatedValue.generator(), context.getModelsContext() );
-		return registered( attribute, tableRegistration( registrationName, implicit ), implicit );
+		return implicitGenerator(
+				attribute,
+				registrationName,
+				generatedValue.generator(),
+				IdentifierGeneratorRegistration.Kind.TABLE
+		);
+	}
+
+	private static IdentifierGeneratorResolution.Part implicitGenerator(
+			AttributeMetadataImplementor attribute,
+			String registrationName,
+			String generatorName,
+			IdentifierGeneratorRegistration.Kind kind
+	) {
+		final Class<? extends Generator> generatorClass = switch ( kind ) {
+			case SEQUENCE -> SequenceStyleGenerator.class;
+			case TABLE -> org.hibernate.id.enhanced.TableGenerator.class;
+			default -> throw new IllegalArgumentException( "Unexpected implicit generator kind: " + kind );
+		};
+		// Keep an absent declaration absent so configuration can apply its naming-strategy defaults.
+		return registered(
+				attribute,
+				new IdentifierGeneratorRegistration(
+						registrationName,
+						kind,
+						generatorClass,
+						Map.of( GENERATOR_NAME, generatorName )
+				),
+				null
+		);
 	}
 
 	private static IdentifierGeneratorRegistration sequenceRegistration(

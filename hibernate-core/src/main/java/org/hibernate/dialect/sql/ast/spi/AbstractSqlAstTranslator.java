@@ -4842,19 +4842,27 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		if ( needsParenthesis ) {
 			appendSql( OPEN_PARENTHESIS );
 		}
-		beforeQueryGroup( queryGroup, currentQueryPart );
+		// A pagination prefix like TOP is rendered on the wrapper, so the order by
+		// must be rendered on the wrapper as well
+		final PaginationRenderingPlan paginationPrefixPlan =
+				renderOrderByAndOffsetFetchClause && !needsRowNumberingWrapper
+						? determinePaginationPrefixPlan( queryGroup )
+						: null;
 		final String queryGroupAlias =
 				wrapQueryPartsIfNecessary(
 						queryGroup,
 						queryPartForRowNumbering,
 						needsRowNumberingWrapper,
-						needsQueryGroupWrapper
+						needsQueryGroupWrapper,
+						paginationPrefixPlan
 				);
 		queryPartStack.push( queryGroup );
 		renderQueryParts( queryGroup );
-		afterQueryGroup( queryGroup, currentQueryPart );
 
-		if ( renderOrderByAndOffsetFetchClause ) {
+		final boolean renderOrderByInsideWrapper = renderOrderByAndOffsetFetchClause
+				&& ( needsRowNumberingWrapper || needsQueryGroupWrapper )
+				&& paginationPrefixPlan == null;
+		if ( renderOrderByInsideWrapper ) {
 			renderOrderBy( queryGroup.getSortSpecifications() );
 			visitOffsetFetchClause( queryGroup );
 		}
@@ -4865,6 +4873,10 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			if ( additionalWherePredicate != null && !additionalWherePredicate.isEmpty() ) {
 				visitWhereClause( null );
 			}
+		}
+		if ( renderOrderByAndOffsetFetchClause && !renderOrderByInsideWrapper ) {
+			renderOrderBy( queryGroup.getSortSpecifications() );
+			visitOffsetFetchClause( queryGroup );
 		}
 		if ( needsParenthesis ) {
 			appendSql( CLOSE_PARENTHESIS );
@@ -4896,7 +4908,8 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			QueryGroup queryGroup,
 			QueryPart queryPartForRowNumbering,
 			boolean needsRowNumberingWrapper,
-			boolean needsQueryGroupWrapper) {
+			boolean needsQueryGroupWrapper,
+			@Nullable PaginationRenderingPlan paginationPrefixPlan) {
 		if ( needsRowNumberingWrapper ) {
 			this.needsSelectAliases = true;
 			final String queryGroupAlias = "grp_" + queryGroupAliasCounter + '_';
@@ -4928,20 +4941,62 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			appendSql( OPEN_PARENTHESIS );
 			return queryGroupAlias;
 		}
-		else if ( needsQueryGroupWrapper ) {
-			// Query group nested inside a query group
+		else if ( needsQueryGroupWrapper || paginationPrefixPlan != null ) {
+			// Query group nested inside a query group, or one whose pagination
+			// is rendered as a prefix of the select list of a wrapper
 			this.needsSelectAliases = true;
 			final String queryGroupAlias = "grp_" + queryGroupAliasCounter + '_';
 			queryGroupAliasCounter++;
 			appendSql( "select " );
+			if ( paginationPrefixPlan != null ) {
+				renderPaginationPrefix( queryGroup, paginationPrefixPlan );
+			}
 			appendSql( queryGroupAlias );
-			appendSql( ".* " );
-			appendSql( " from " );
+			appendSql( ".* from " );
 			appendSql( OPEN_PARENTHESIS );
 			return queryGroupAlias;
 		}
 		else {
 			return null;
+		}
+	}
+
+	/// The plan of the pagination of the given query group, if it orders or
+	/// paginates its rows, and its pagination is rendered as a prefix of the
+	/// select list.
+	private @Nullable PaginationRenderingPlan determinePaginationPrefixPlan(QueryGroup queryGroup) {
+		if ( queryGroup.hasSortSpecifications() || hasLimit( queryGroup ) || hasOffset( queryGroup ) ) {
+			final PaginationRenderingPlan plan = determinePaginationRenderingPlan( queryGroup );
+			if ( plan instanceof PaginationRenderingPlan.Top
+					|| plan instanceof PaginationRenderingPlan.TopStartAt
+					|| plan instanceof PaginationRenderingPlan.FirstSkip
+					|| plan instanceof PaginationRenderingPlan.SkipFirst
+					|| plan instanceof PaginationRenderingPlan.First
+					|| plan instanceof PaginationRenderingPlan.RowsTo ) {
+				return plan;
+			}
+		}
+		return null;
+	}
+
+	private void renderPaginationPrefix(QueryGroup queryGroup, PaginationRenderingPlan plan) {
+		if ( plan instanceof PaginationRenderingPlan.Top top ) {
+			renderTopClause( queryGroup, top.addOffset(), top.parenthesize() );
+		}
+		else if ( plan instanceof PaginationRenderingPlan.TopStartAt ) {
+			renderTopStartAtClause( queryGroup );
+		}
+		else if ( plan instanceof PaginationRenderingPlan.FirstSkip ) {
+			renderFirstSkipClause( queryGroup );
+		}
+		else if ( plan instanceof PaginationRenderingPlan.SkipFirst ) {
+			renderSkipFirstClause( queryGroup );
+		}
+		else if ( plan instanceof PaginationRenderingPlan.First ) {
+			renderFirstClause( queryGroup );
+		}
+		else if ( plan instanceof PaginationRenderingPlan.RowsTo ) {
+			renderRowsToClause( queryGroup );
 		}
 	}
 
@@ -4954,12 +5009,6 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			queryParts.get( i ).accept( this );
 			separator = setOperatorString;
 		}
-	}
-
-	protected void afterQueryGroup(QueryGroup queryGroup, QueryPart currentQueryPart) {
-	}
-
-	protected void beforeQueryGroup(QueryGroup queryGroup, QueryPart currentQueryPart) {
 	}
 
 	private boolean needsParenthesesAroundQueryGroup(
@@ -5553,7 +5602,13 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 				else {
 					appendSql( "exists (select 1 from " );
 					appendSql( getSingleRowTableExpression() );
-					appendSql( " d_ where (" );
+					if ( getDialect().getSingleRowTableSupport().canBeAliased() ) {
+						appendSql( " d_" );
+						if ( getDialect().getSingleRowTableSupport().needsColumnAlias() ) {
+							appendSql( "(c0)" );
+						}
+					}
+					appendSql( " where (" );
 					String separator = NO_SEPARATOR;
 					for ( int i = 0; i < size; i++ ) {
 						appendSql( separator );
@@ -6186,8 +6241,8 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		fetchExpression.accept( this );
 	}
 
-	protected void renderTopClause(QuerySpec querySpec, boolean addOffset, boolean needsParenthesis) {
-		if ( querySpec.isRoot() && hasLimit() ) {
+	protected void renderTopClause(QueryPart queryPart, boolean addOffset, boolean needsParenthesis) {
+		if ( queryPart.isRoot() && hasLimit() ) {
 			renderTopClause(
 					getOffsetParameter(),
 					getLimitParameter(),
@@ -6198,9 +6253,9 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		}
 		else {
 			renderTopClause(
-					querySpec.getOffsetClauseExpression(),
-					querySpec.getFetchClauseExpression(),
-					querySpec.getFetchClauseType(),
+					queryPart.getOffsetClauseExpression(),
+					queryPart.getFetchClauseExpression(),
+					queryPart.getFetchClauseType(),
 					addOffset,
 					needsParenthesis
 			);
@@ -6245,15 +6300,15 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		}
 	}
 
-	protected void renderTopStartAtClause(QuerySpec querySpec) {
-		if ( querySpec.isRoot() && hasLimit() ) {
+	protected void renderTopStartAtClause(QueryPart queryPart) {
+		if ( queryPart.isRoot() && hasLimit() ) {
 			renderTopStartAtClause( getOffsetParameter(), getLimitParameter(), FetchClauseType.ROWS_ONLY );
 		}
 		else {
 			renderTopStartAtClause(
-					querySpec.getOffsetClauseExpression(),
-					querySpec.getFetchClauseExpression(),
-					querySpec.getFetchClauseType()
+					queryPart.getOffsetClauseExpression(),
+					queryPart.getFetchClauseExpression(),
+					queryPart.getFetchClauseType()
 			);
 		}
 	}
@@ -6410,13 +6465,13 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		}
 	}
 
-	protected void renderFirstSkipClause(QuerySpec querySpec) {
-		if ( querySpec.isRoot() && hasLimit() ) {
+	protected void renderFirstSkipClause(QueryPart queryPart) {
+		if ( queryPart.isRoot() && hasLimit() ) {
 			renderFirstSkipClause( getOffsetParameter(), getLimitParameter() );
 		}
 		else {
-			assertRowsOnlyFetchClauseType( querySpec );
-			renderFirstSkipClause( querySpec.getOffsetClauseExpression(), querySpec.getFetchClauseExpression() );
+			assertRowsOnlyFetchClauseType( queryPart );
+			renderFirstSkipClause( queryPart.getOffsetClauseExpression(), queryPart.getFetchClauseExpression() );
 		}
 	}
 
@@ -6438,13 +6493,13 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		}
 	}
 
-	protected void renderSkipFirstClause(QuerySpec querySpec) {
-		if ( querySpec.isRoot() && hasLimit() ) {
+	protected void renderSkipFirstClause(QueryPart queryPart) {
+		if ( queryPart.isRoot() && hasLimit() ) {
 			renderSkipFirstClause( getOffsetParameter(), getLimitParameter() );
 		}
 		else {
-			assertRowsOnlyFetchClauseType( querySpec );
-			renderSkipFirstClause( querySpec.getOffsetClauseExpression(), querySpec.getFetchClauseExpression() );
+			assertRowsOnlyFetchClauseType( queryPart );
+			renderSkipFirstClause( queryPart.getOffsetClauseExpression(), queryPart.getFetchClauseExpression() );
 		}
 	}
 
@@ -6466,13 +6521,13 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		}
 	}
 
-	protected void renderFirstClause(QuerySpec querySpec) {
-		if ( querySpec.isRoot() && hasLimit() ) {
+	protected void renderFirstClause(QueryPart queryPart) {
+		if ( queryPart.isRoot() && hasLimit() ) {
 			renderFirstClause( getOffsetParameter(), getLimitParameter() );
 		}
 		else {
-			assertRowsOnlyFetchClauseType( querySpec );
-			renderFirstClause( querySpec.getOffsetClauseExpression(), querySpec.getFetchClauseExpression() );
+			assertRowsOnlyFetchClauseType( queryPart );
+			renderFirstClause( queryPart.getOffsetClauseExpression(), queryPart.getFetchClauseExpression() );
 		}
 	}
 
@@ -6487,13 +6542,13 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		}
 	}
 
-	protected void renderRowsToClause(QuerySpec querySpec) {
-		if ( querySpec.isRoot() && hasLimit() ) {
+	protected void renderRowsToClause(QueryPart queryPart) {
+		if ( queryPart.isRoot() && hasLimit() ) {
 			renderRowsToClause( getOffsetParameter(), getLimitParameter() );
 		}
 		else {
-			assertRowsOnlyFetchClauseType( querySpec );
-			renderRowsToClause( querySpec.getOffsetClauseExpression(), querySpec.getFetchClauseExpression() );
+			assertRowsOnlyFetchClauseType( queryPart );
+			renderRowsToClause( queryPart.getOffsetClauseExpression(), queryPart.getFetchClauseExpression() );
 		}
 	}
 
@@ -7698,6 +7753,12 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		assert getStatementStack().getCurrent() instanceof UpdateStatement updateStatement
 			&& updateStatement.getTargetTable() == tableGroup.getPrimaryTableReference();
 		appendSql( getSingleRowTableExpression() );
+		if ( getDialect().getSingleRowTableSupport().canBeAliased() ) {
+			appendSql( " d_" );
+			if ( getDialect().getSingleRowTableSupport().needsColumnAlias() ) {
+				appendSql( "(c0)" );
+			}
+		}
 		renderTableReferenceJoins( tableGroup, LockMode.NONE );
 		processNestedTableGroupJoins( tableGroup, null );
 		processTableGroupJoins( tableGroup );
@@ -8486,6 +8547,11 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	private record SetReturningFunctionRenderingRequestImpl(
 			boolean ordinalityRequested,
 			@Nullable String ordinalityColumnName) implements SetReturningFunctionRenderingRequest {
+	}
+
+	/// Whether the current QueryPart requires select list aliases
+	protected final boolean needsSelectAliases() {
+		return needsSelectAliases;
 	}
 
 	protected final void renderQueryPartTableReferenceWithSelectListAliases(

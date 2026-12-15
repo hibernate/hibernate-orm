@@ -5,7 +5,7 @@ import java.sql.SQLException;
 import static org.hibernate.jdbc.spi.JdbcExceptionHelper.extractErrorCode;
 
 import org.hibernate.dialect.identifier.spi.KeywordRegistration;
-
+import org.hibernate.dialect.sql.ast.spi.SingleRowTableSupport;
 import org.hibernate.dialect.temporaltype.spi.CurrentTimestampSelection;
 
 import org.hibernate.dialect.temporaltype.spi.TemporalOperationSupport;
@@ -718,6 +718,13 @@ public class SQLServerLegacyDialect extends AbstractTransactSQLDialect implement
 	public PredicateSupport getPredicateSupport() {
 		return PredicateSupport.builder( super.getPredicateSupport() )
 				.capability( PredicateSupport.Capability.DISTINCT_FROM, getVersion().isSameOrAfter( 16 ) )
+				.build();
+	}
+
+	@Override
+	public SingleRowTableSupport getSingleRowTableSupport() {
+		return SingleRowTableSupport.builder( super.getSingleRowTableSupport() )
+				.needsColumnAlias( true )
 				.build();
 	}
 

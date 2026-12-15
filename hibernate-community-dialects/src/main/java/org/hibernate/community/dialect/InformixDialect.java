@@ -1,5 +1,6 @@
 package org.hibernate.community.dialect;
 
+import org.hibernate.dialect.function.array.DdlTypeHelper;
 import org.hibernate.dialect.function.spi.ExpressionCoercionSupport;
 import org.hibernate.dialect.sql.ast.spi.ArithmeticSupport;
 import org.hibernate.dialect.sql.ast.spi.OptionalTableUpdateOperationRequest;
@@ -56,6 +57,7 @@ import org.hibernate.community.dialect.sequence.InformixSequenceSupport;
 import org.hibernate.community.dialect.unique.InformixUniqueDelegate;
 import org.hibernate.dialect.DatabaseVersion;
 import org.hibernate.dialect.Dialect;
+import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.metamodel.mapping.SqlTypedMapping;
 import org.hibernate.dialect.lob.spi.LobSupport;
 import org.hibernate.dialect.lob.spi.LobSupports;
@@ -83,6 +85,8 @@ import org.hibernate.query.sqm.SetOperator;
 import org.hibernate.dialect.temporaltype.spi.IntervalType;
 import org.hibernate.query.sqm.function.SqmFunctionRegistry;
 import org.hibernate.query.sqm.produce.function.StandardFunctionArgumentTypeResolvers;
+import org.hibernate.sql.ast.spi.model.ColumnValueBinding;
+import org.hibernate.sql.ast.spi.model.OptionalTableUpdate;
 import org.hibernate.sql.spi.mutation.MutationOperation;
 import org.hibernate.type.BasicType;
 import org.hibernate.dialect.lock.spi.LockingSupport;
@@ -546,7 +550,9 @@ public class InformixDialect extends Dialect implements CurrentTemporalSupport, 
 	public MutationOperation createOptionalTableUpdateOperation(
 			OptionalTableUpdateOperationRequest request) {
 		final var optionalTableUpdate = request.update();
-		if ( !optionalTableUpdate.getMutatingTable().isOptional() ) {
+		if ( !optionalTableUpdate.getMutatingTable().isOptional()
+			// Informix does not support text or byte column values in merge statements
+			&& !hasTextOrByteColumns( optionalTableUpdate, request.sessionFactory() ) ) {
 			final var factory = request.sessionFactory();
 			final InformixSqlAstTranslator<?> translator =
 					new InformixSqlAstTranslator<>(
@@ -556,6 +562,21 @@ public class InformixDialect extends Dialect implements CurrentTemporalSupport, 
 		else {
 			return super.createOptionalTableUpdateOperation( request );
 		}
+	}
+
+	private boolean hasTextOrByteColumns(
+			OptionalTableUpdate optionalTableUpdate,
+			SessionFactoryImplementor sessionFactory) {
+		for ( ColumnValueBinding valueBinding : optionalTableUpdate.getValueBindings() ) {
+			final SqlTypedMapping sqlTypedMapping = valueBinding.getValueExpression().getSqlTypedMapping();
+			switch ( DdlTypeHelper.getTypeName( sqlTypedMapping, sessionFactory.getTypeConfiguration() ) ) {
+				case "text":
+				case "byte":
+					return true;
+			}
+		}
+
+		return false;
 	}
 
 	/**

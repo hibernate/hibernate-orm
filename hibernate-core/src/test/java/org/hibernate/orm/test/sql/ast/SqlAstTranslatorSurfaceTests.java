@@ -793,8 +793,6 @@ public class SqlAstTranslatorSurfaceTests {
 		translator.renderQueryGroupBody( queryGroup );
 
 		assertThat( translator.groupOrderByVisited() ).isFalse();
-		assertThat( translator.beforeQueryGroupCount() ).isOne();
-		assertThat( translator.afterQueryGroupCount() ).isOne();
 		assertThat( translator.queryPartStackDepth() ).isZero();
 	}
 
@@ -1751,8 +1749,6 @@ public class SqlAstTranslatorSurfaceTests {
 		private SqlAstNodeRenderingMode selectRenderingMode;
 		private List<SortSpecification> omittedGroupSortSpecifications;
 		private boolean groupOrderByVisited;
-		private int beforeQueryGroupCount;
-		private int afterQueryGroupCount;
 		private boolean failWhileRenderingSelectClause;
 		private int selectClauseStackDepth;
 		private boolean failWhileRenderingPartitionItem;
@@ -1972,14 +1968,6 @@ public class SqlAstTranslatorSurfaceTests {
 			return groupOrderByVisited;
 		}
 
-		private int beforeQueryGroupCount() {
-			return beforeQueryGroupCount;
-		}
-
-		private int afterQueryGroupCount() {
-			return afterQueryGroupCount;
-		}
-
 		private int queryPartStackDepth() {
 			return getQueryPartStack().depth();
 		}
@@ -2196,16 +2184,6 @@ public class SqlAstTranslatorSurfaceTests {
 				groupOrderByVisited = true;
 			}
 			super.renderOrderBy( sortSpecifications );
-		}
-
-		@Override
-		protected void beforeQueryGroup(QueryGroup queryGroup, QueryPart currentQueryPart) {
-			beforeQueryGroupCount++;
-		}
-
-		@Override
-		protected void afterQueryGroup(QueryGroup queryGroup, QueryPart currentQueryPart) {
-			afterQueryGroupCount++;
 		}
 	}
 }

@@ -89,7 +89,9 @@ public class TenantIdBinder {
 		);
 
 		if ( isRowLevelSecurityEnabled( buildingContext ) ) {
-			addRowLevelSecurity( persistentClass, property, buildingContext, bindingState );
+			bindingState.addStateManagementFinalizer(
+					() -> addRowLevelSecurity( persistentClass, property, buildingContext, bindingState )
+			);
 		}
 
 		property.resetUpdateable( false );

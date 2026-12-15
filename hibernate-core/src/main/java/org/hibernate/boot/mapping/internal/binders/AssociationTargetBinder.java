@@ -57,10 +57,11 @@ class AssociationTargetBinder {
 
 	private void bindAssociationTarget(AssociationTargetBinding associationTargetBinding) {
 		final Property property = resolveReferencedProperty( associationTargetBinding );
+		final var referencedPropertyName = associationTargetBinding.value().getReferencedPropertyName();
 		UniquePropertyReferenceBinder.bindUniquePropertyReference(
 				entityBinder.getBindingState(),
 				associationTargetBinding.value(),
-				property.getName()
+				referencedPropertyName == null ? property.getName() : referencedPropertyName
 		);
 	}
 
@@ -79,7 +80,7 @@ class AssociationTargetBinder {
 			if ( associationTargetBinding.propertyReferenceColumns() != null ) {
 				entityBinder.getBindingState().getRelationalModelCorrespondences().uniquePropertyReferences().add(
 						new UniquePropertyReference( property.getValue().getColumnContainer().requireTable(), columns,
-								associationTargetBinding.role(), property.getName() ) );
+								associationTargetBinding.role(), value.getReferencedPropertyName() ) );
 			}
 			else if ( property.getValue() instanceof SimpleValue simpleValue ) {
 				materializeUniqueKey( simpleValue, associationTargetBinding.role() );

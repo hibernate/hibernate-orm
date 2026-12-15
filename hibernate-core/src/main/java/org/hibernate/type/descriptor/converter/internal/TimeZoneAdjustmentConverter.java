@@ -144,8 +144,9 @@ public abstract sealed class TimeZoneAdjustmentConverter<T> implements Attribute
 			throw new TemporalPreservationException(
 					"Cannot write the value '" + value + "' for '" + role + "': with '" + TEMPORAL_PRESERVATION
 					+ "' enabled, the zone of the mapping is declared to be '" + zone + "' by @TimeZoneAdjustment,"
-					+ " and the VALUE policy does not allow the zone or offset of the value to be lost; write"
-					+ " the value in the declared zone, or select the NORMALIZED policy"
+					+ " and the VALUE policy does not allow the zone or offset of the value to be lost"
+					+ mismatchDetail( value ) + "; write the value in the declared zone, or select the"
+					+ " NORMALIZED policy"
 			);
 		}
 		return inZone( value );
@@ -157,6 +158,12 @@ public abstract sealed class TimeZoneAdjustmentConverter<T> implements Attribute
 	}
 
 	abstract boolean isInZone(T value);
+
+	/// More to say of a value which is not in the declared zone, for the
+	/// message of the exception which rejects it.
+	String mismatchDetail(T value) {
+		return "";
+	}
 
 	abstract T inZone(T value);
 
@@ -200,9 +207,17 @@ public abstract sealed class TimeZoneAdjustmentConverter<T> implements Attribute
 
 		@Override
 		boolean isInZone(ZonedDateTime value) {
-			// 'UTC' and 'Z' are different identifiers of the same zone
-			return value.getZone().equals( getZone() )
-				|| value.getZone().normalized().equals( getZone().normalized() );
+			// 'UTC' and 'Z' have the same rules, but are different zones to a ZonedDateTime,
+			// which is equal only to one with the very same zone
+			return value.getZone().equals( getZone() );
+		}
+
+		@Override
+		String mismatchDetail(ZonedDateTime value) {
+			return value.getZone().normalized().equals( getZone().normalized() )
+					? ": '" + value.getZone() + "' and '" + getZone() + "' have the same offset, but are"
+						+ " different zones, and the value would be read back in the declared one"
+					: "";
 		}
 
 		@Override

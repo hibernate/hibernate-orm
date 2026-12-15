@@ -63,6 +63,7 @@ class TemporalPreservationAdjustmentTests {
 
 	private static final ZoneId NEW_YORK = ZoneId.of( "America/New_York" );
 	private static final ZoneId PARIS = ZoneId.of( "Europe/Paris" );
+	private static final ZoneId UTC = ZoneId.of( "UTC" );
 	private static final Instant SUMMER = Instant.parse( "2024-07-01T12:34:56Z" );
 	private static final Instant WINTER = Instant.parse( "2024-01-15T03:04:05Z" );
 
@@ -150,16 +151,37 @@ class TemporalPreservationAdjustmentTests {
 		} );
 	}
 
-	/// `UTC` and `Z` identify the same zone.
+	/// `UTC` and `Z` have the same rules, but a `ZonedDateTime` in one is not
+	/// equal to a `ZonedDateTime` in the other, so the `VALUE` policy takes
+	/// only the declared one.
 	@Test
-	void equivalentIdentifiersOfTheZoneAreAccepted() {
+	void equivalentIdentifierOfTheZoneIsRejectedWithTheValuePolicy() {
 		inFactory( ENABLED, ZonedInUtc.class, factory -> {
-			final var entity = new ZonedInUtc();
+			final var declared = new ZonedInUtc();
+			declared.id = 1;
+			declared.theValue = SUMMER.atZone( UTC );
+			factory.inTransaction( session -> session.persist( declared ) );
+			// read back in the declared zone, and not in the one the driver returned
+			factory.inTransaction( session -> assertThat( session.find( ZonedInUtc.class, 1 ).theValue )
+					.isEqualTo( SUMMER.atZone( UTC ) ) );
+
+			final var equivalent = new ZonedInUtc();
+			equivalent.id = 2;
+			equivalent.theValue = SUMMER.atZone( ZoneOffset.UTC );
+			assertRejected( () -> factory.inTransaction( session -> session.persist( equivalent ) ) );
+			factory.inTransaction( session -> assertThat( session.find( ZonedInUtc.class, 2 ) ).isNull() );
+		} );
+	}
+
+	@Test
+	void equivalentIdentifierOfTheZoneIsConvertedWithTheNormalizedPolicy() {
+		inFactory( ENABLED, NormalizedInUtc.class, factory -> {
+			final var entity = new NormalizedInUtc();
 			entity.id = 1;
 			entity.theValue = SUMMER.atZone( ZoneOffset.UTC );
 			factory.inTransaction( session -> session.persist( entity ) );
-			factory.inTransaction( session -> assertThat( session.find( ZonedInUtc.class, 1 ).theValue.toInstant() )
-					.isEqualTo( SUMMER ) );
+			factory.inTransaction( session -> assertThat( session.find( NormalizedInUtc.class, 1 ).theValue )
+					.isEqualTo( SUMMER.atZone( UTC ) ) );
 		} );
 	}
 
@@ -299,6 +321,16 @@ class TemporalPreservationAdjustmentTests {
 		@Id
 		Integer id;
 		@TimeZoneAdjustment("UTC")
+		ZonedDateTime theValue;
+	}
+
+	@Entity(name = "NormalizedInUtc")
+	@Table(name = "tp_adj_utc_norm")
+	static class NormalizedInUtc {
+		@Id
+		Integer id;
+		@TimeZoneAdjustment("UTC")
+		@TemporalPreservationPolicy(TemporalPreservationPolicy.Type.NORMALIZED)
 		ZonedDateTime theValue;
 	}
 

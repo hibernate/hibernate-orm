@@ -34,6 +34,10 @@ import static java.lang.annotation.RetentionPolicy.RUNTIME;
 /// - with [TemporalPreservationPolicy.Type#NORMALIZED], it is converted to
 ///   the declared zone, keeping its instant.
 ///
+/// For a `ZonedDateTime`, another zone is any zone with a different identifier,
+/// even one with the same offset: a value in `Z` is not in a declared zone of
+/// `UTC`.
+///
 /// The zone of an attribute is taken from the first of the following which
 /// declares one: the field or property itself, the class which declares it,
 /// each superclass of that class in turn, the package of that class, and the

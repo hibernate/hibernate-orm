@@ -463,6 +463,10 @@ The same goes for a value bound to a query parameter which is compared with the 
 `NORMALIZED`:: It is converted to the declared zone, keeping its instant.
 With a declared zone, what is read back under this policy no longer depends on the database.
 
+For a `ZonedDateTime`, another zone is any zone with a different identifier, even one with the same offset.
+A value in `Z` is not in a declared zone of `UTC`: the two are equal as instants, but not as `ZonedDateTime` values.
+Declare the zone which the application writes.
+
 A declared zone also applies to the elements of a collection, where a second column is not available.
 It cannot be combined with `@TimeZoneRepresentation(COLUMN)`, which stores the zone or offset of each value, and the combination is rejected.
 `@TimeZoneAdjustment(TimeZoneAdjustment.NONE)` cancels a zone declared on the class, package or module.

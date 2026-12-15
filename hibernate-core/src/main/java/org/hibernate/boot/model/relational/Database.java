@@ -26,7 +26,6 @@ import org.hibernate.boot.model.process.internal.NamedSqlTypeNames;
 import org.hibernate.boot.model.relational.internal.PersistenceUnitJdbcEnvironment;
 import org.hibernate.boot.model.relational.internal.PhysicalNamespaceSnapshot;
 import org.hibernate.boot.pipeline.internal.MappingResolutionOptions;
-import org.hibernate.boot.spi.GlobalMappingDefaults;
 import org.hibernate.dialect.Dialect;
 import org.hibernate.engine.config.spi.ConfigurationService;
 import org.hibernate.engine.jdbc.env.spi.JdbcEnvironment;
@@ -61,7 +60,8 @@ public class Database implements Serializable {
 	private final NamedSqlTypeNames sqlTypeNames =
 			new NamedSqlTypeNames();
 
-	private transient GlobalMappingDefaults implicitMappingDefaults;
+	private Namespace.LogicalNamespaceName implicitNamespaceInput;
+	private boolean implicitNamespaceInitialized;
 	private transient PhysicalNamespaceName physicalImplicitNamespaceName;
 	private PhysicalNamespaceSnapshot physicalImplicitNamespaceSnapshot;
 	private List<InitCommand> initCommands;
@@ -94,9 +94,11 @@ public class Database implements Serializable {
 
 		// XML preprocessing may still contribute global defaults after Database creation.
 		// Finalize their physical names only after those defaults have been merged.
-		implicitMappingDefaults = buildingOptions.getMappingDefaults();
 		if ( !deferImplicitNamespace ) {
-			getPhysicalImplicitNamespaceName();
+			initializeImplicitNamespace(
+					toLogicalName( buildingOptions.getMappingDefaults().getImplicitCatalogName(), false ),
+					toLogicalName( buildingOptions.getMappingDefaults().getImplicitSchemaName(), false )
+			);
 		}
 	}
 
@@ -123,18 +125,35 @@ public class Database implements Serializable {
 		}
 	}
 
+	/// Complete implicit physical naming after effective source defaults are ready.
+	@Internal
+	public void initializeImplicitNamespace(LogicalName catalog, LogicalName schema) {
+		final var input = new Namespace.LogicalNamespaceName( catalog, schema );
+		if ( implicitNamespaceInitialized ) {
+			if ( !input.equals( implicitNamespaceInput ) ) {
+				throw new IllegalStateException( "Implicit namespace already initialized as "
+						+ implicitNamespaceInput + "; cannot initialize as " + input );
+			}
+			return;
+		}
+		setImplicitNamespaceName( catalog, schema );
+	}
+
 	private void setImplicitNamespaceName(LogicalName catalogName, LogicalName schemaName) {
 		physicalImplicitNamespaceName = new PhysicalNamespaceName(
 				PhysicalNamingStrategyHelper.resolve( catalogName, jdbcEnvironment, physicalNamingStrategy::toPhysicalCatalogName, "catalog", true ),
 				PhysicalNamingStrategyHelper.resolve( schemaName, jdbcEnvironment, physicalNamingStrategy::toPhysicalSchemaName, "schema", true )
 		);
 		physicalImplicitNamespaceSnapshot = PhysicalNamespaceSnapshot.from( physicalImplicitNamespaceName );
+		implicitNamespaceInput = new Namespace.LogicalNamespaceName( catalogName, schemaName );
+		implicitNamespaceInitialized = true;
 	}
 
 	/// Supply already-physical default qualifiers, as used by JDBC reverse engineering.
 	public void setPhysicalImplicitNamespaceName(PhysicalNamespaceName name) {
 		physicalImplicitNamespaceName = Objects.requireNonNull( name );
 		physicalImplicitNamespaceSnapshot = PhysicalNamespaceSnapshot.from( name );
+		implicitNamespaceInitialized = true;
 	}
 
 	private static Dialect determineDialect(MappingResolutionOptions buildingPlan) {
@@ -232,11 +251,8 @@ public class Database implements Serializable {
 	 * @see SqlStringGenerationContext
 	 */
 	public PhysicalNamespaceName getPhysicalImplicitNamespaceName() {
-		if ( physicalImplicitNamespaceName == null && implicitMappingDefaults != null ) {
-			setImplicitNamespaceName(
-					toLogicalName( implicitMappingDefaults.getImplicitCatalogName(), false ),
-					toLogicalName( implicitMappingDefaults.getImplicitSchemaName(), false )
-			);
+		if ( !implicitNamespaceInitialized ) {
+			throw new IllegalStateException( "Database implicit namespace initialization is required before accessing physical names" );
 		}
 		if ( physicalImplicitNamespaceName == null ) {
 			throw new IllegalStateException( "Database services must be reattached before accessing physical names" );

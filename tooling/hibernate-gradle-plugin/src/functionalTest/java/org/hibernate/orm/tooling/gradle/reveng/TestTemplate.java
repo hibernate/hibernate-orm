@@ -59,6 +59,8 @@ public class TestTemplate {
 			runner.withGradleVersion(gradleVersion);
 		}
 		List<String> args = new ArrayList<>(Arrays.asList(gradleCommandLine));
+		args.add("--init-script");
+		args.add(System.getProperty("hibernate.test.mirrorInitScript"));
 		String javaHome = System.getProperty("gradle.test.java.home");
 		if (javaHome != null) {
 			args.add("-Dorg.gradle.java.home=" + javaHome);

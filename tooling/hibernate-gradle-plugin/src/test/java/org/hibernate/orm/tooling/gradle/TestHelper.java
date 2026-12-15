@@ -4,6 +4,9 @@
  */
 package org.hibernate.orm.tooling.gradle;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import org.gradle.testkit.runner.GradleRunner;
 import org.hibernate.engine.spi.Managed;
 
@@ -30,8 +33,12 @@ public class TestHelper {
 		System.out.printf( "Testing ORM Gradle plugin using Gradle version %s\n", MINIMUM_GRADLE_VERSION );
 	}
 
-	public static GradleRunner usingGradleRunner() {
+	public static GradleRunner usingGradleRunner(String... tasks) {
+		final List<String> arguments = new ArrayList<>( List.of( tasks ) );
+		arguments.addAll( List.of( "--stacktrace", "--no-build-cache", "--no-configuration-cache",
+				"--init-script", System.getProperty( "hibernate.test.mirrorInitScript" ) ) );
 		return GradleRunner.create()
+				.withArguments( arguments )
 				.withGradleVersion( MINIMUM_GRADLE_VERSION )
 				.withPluginClasspath()
 				.withDebug( true )

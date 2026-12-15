@@ -749,7 +749,7 @@ public class MetadataContext {
 		// Handle the actual id attributes
 		final var identifierMapper = persistentClass.getIdentifierMapper();
 		final var idClassType =
-				identifierMapper == null || identifierMapper.getComponentClassName() == null
+				identifierMapper == null || identifierMapper.getComponentClass() == null
 						? null  // support for no @IdClass, especially for dynamic models
 						: applyIdClassMetadata( (Component) persistentClass.getIdentifier() );
 		final var id = identifierMapper == null ? compositeId : identifierMapper;

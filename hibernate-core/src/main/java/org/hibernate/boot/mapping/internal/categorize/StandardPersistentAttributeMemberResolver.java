@@ -130,7 +130,8 @@ public class StandardPersistentAttributeMemberResolver extends AbstractPersisten
 			Function<MethodDetails,Boolean> transientMethodChecker,
 			ClassDetails classDetails,
 			AccessType classLevelAccessType,
-			@SuppressWarnings("unused") CategorizationContext processingContext) {
+			@SuppressWarnings("unused") CategorizationContext processingContext
+	) {
 		if ( classLevelAccessType == AccessType.FIELD ) {
 			final List<FieldDetails> fields = classDetails.getFields();
 			for ( int i = 0; i < fields.size(); i++ ) {

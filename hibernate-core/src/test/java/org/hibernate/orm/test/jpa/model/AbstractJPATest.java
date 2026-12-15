@@ -41,7 +41,9 @@ public abstract class AbstractJPATest extends BaseSessionFactoryFunctionalTest {
 	public MetadataImplementor produceModel(StandardServiceRegistry serviceRegistry) {
 		final var sources = new MappingSources();
 		applyMetadataSources( sources );
-		final var configuration = new HashMap<>( serviceRegistry.requireService( ConfigurationService.class ).getSettings() );
+		final var configuration = new HashMap<>(
+				serviceRegistry.requireService( ConfigurationService.class ).getSettings()
+		);
 		final var bootstrap = SettingsResolver.resolveBootstrapSettings( configuration, true );
 		final var metadata = new ResolvedMappingImplementor( MappingResolutionPipeline.resolve(
 				bootstrap,

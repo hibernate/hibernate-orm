@@ -97,7 +97,7 @@ public class ScanningCoordinatorTest {
 
 		when( scanEnvironment.getExplicitlyListedClassNames() ).thenReturn( List.of( "a.b.C" ) );
 
-		when( classLoaderService.classForName( eq( "a.b.C" ) ) ).thenThrow( ClassLoadingException.class );
+		when( classLoaderService.classForName( eq( "a.b.C" ) ) ).thenThrow( new ClassLoadingException( "a.b.C" ) );
 		when( classLoaderService.locateResource( eq( "a/b/c.class" ) ) ).thenReturn( null );
 		when( classLoaderService.locateResource( eq( "a/b/c/package-info.class" ) ) ).thenReturn( null );
 	}

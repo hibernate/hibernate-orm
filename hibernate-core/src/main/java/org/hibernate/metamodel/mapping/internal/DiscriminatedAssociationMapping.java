@@ -58,6 +58,7 @@ import org.hibernate.type.descriptor.java.JavaType;
 import static org.hibernate.metamodel.mapping.internal.MappingModelCreationHelper.getSelectablePath;
 import static org.hibernate.metamodel.mapping.internal.MappingModelCreationHelper.getTableIdentifierExpression;
 import static org.hibernate.query.sqm.ComparisonOperator.EQUAL;
+import static org.hibernate.sql.ast.spi.query.from.RestrictedTableReference.restrictionsOn;
 
 /**
  * Represents the "type" of an any-valued mapping
@@ -457,17 +458,15 @@ public class DiscriminatedAssociationMapping implements MappingType, FetchOption
 		final var concretePath = concreteEntityPath( associationPath, entityMapping );
 		final var joinPredicateCollector = new PredicateCollector();
 
-		final var entityTableGroup = entityMapping.createRootTableGroup(
+		final var entityTableGroup = entityMapping.createJoinedTableGroup(
+				joinType,
 				joinType == SqlAstJoinType.INNER && lhs.canUseInnerJoins(),
 				concretePath,
 				null,
-				null,
-				() -> joinPredicateCollector::applyPredicate,
+				joinPredicateCollector,
 				creationState
 		);
-		joinPredicateCollector.applyPredicate(
-				createAssociationPredicate( lhs, entityTableGroup, entityMapping, valueDetail )
-		);
+		applyAssociationPredicate( lhs, entityTableGroup, entityMapping, valueDetail, joinPredicateCollector );
 
 		applyEntityRestrictions( joinPredicateCollector, entityMapping, entityTableGroup, creationState );
 
@@ -523,11 +522,12 @@ public class DiscriminatedAssociationMapping implements MappingType, FetchOption
 		}
 	}
 
-	private Predicate createAssociationPredicate(
+	private void applyAssociationPredicate(
 			TableGroup lhs,
 			TableGroup entityTableGroup,
 			EntityMappingType entityMappingType,
-			DiscriminatorValueDetails valueDetail) {
+			DiscriminatorValueDetails valueDetail,
+			PredicateCollector predicateCollector) {
 		final var identifierMapping = entityMappingType.getIdentifierMapping();
 		final BasicValuedModelPart identifierPart = identifierMapping.asBasicValuedModelPart();
 		if ( identifierPart == null ) {
@@ -559,7 +559,8 @@ public class DiscriminatedAssociationMapping implements MappingType, FetchOption
 						new ColumnReference( keyTableReference, keyPart )
 				)
 		);
-		return predicate;
+		restrictionsOn( identifierTableReference, entityTableGroup, predicateCollector::applyPredicate )
+				.applyPredicate( predicate );
 	}
 
 	private TableGroup resolveJoinedFetchTableGroup(

@@ -29,6 +29,7 @@ import org.hibernate.query.sqm.mutation.spi.SqmMultiTableMutationStrategy;
 import org.hibernate.spi.NavigablePath;
 import org.hibernate.sql.ast.spi.creation.SqlAliasBase;
 import org.hibernate.sql.ast.spi.creation.SqlAstCreationState;
+import org.hibernate.sql.ast.spi.query.from.SqlAstJoinType;
 import org.hibernate.sql.ast.spi.query.from.TableGroup;
 import org.hibernate.sql.ast.spi.query.from.TableReference;
 import org.hibernate.sql.ast.spi.query.from.TableReferenceJoin;
@@ -656,6 +657,30 @@ public interface EntityMappingType
 				explicitSourceAlias,
 				explicitSqlAliasBase,
 				additionalPredicateCollectorAccess,
+				creationState
+		);
+	}
+
+	/**
+	 * Create the table group of an entity join, a cross join, or a join of an
+	 * {@code @Any} association to this entity. It is like the table group of a
+	 * {@linkplain #createRootTableGroup root}, except that an inner, left, or
+	 * cross join might read the entity through a lateral subquery.
+	 */
+	@Nonnull
+	default TableGroup createJoinedTableGroup(
+			@Nonnull SqlAstJoinType joinType,
+			boolean canUseInnerJoins,
+			@Nonnull NavigablePath navigablePath,
+			@Nullable String explicitSourceAlias,
+			@Nonnull Consumer<Predicate> predicateConsumer,
+			@Nonnull SqlAstCreationState creationState) {
+		return createRootTableGroup(
+				canUseInnerJoins,
+				navigablePath,
+				explicitSourceAlias,
+				null,
+				() -> predicateConsumer,
 				creationState
 		);
 	}

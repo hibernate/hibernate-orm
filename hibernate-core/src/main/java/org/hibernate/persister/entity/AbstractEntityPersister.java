@@ -205,6 +205,7 @@ import org.hibernate.sql.ast.spi.query.expression.Expression;
 import org.hibernate.sql.ast.spi.query.expression.QueryLiteral;
 import org.hibernate.sql.ast.spi.query.from.AuxiliaryTableReference;
 import org.hibernate.sql.ast.spi.query.from.NamedTableReference;
+import org.hibernate.sql.ast.spi.query.from.SqlAstJoinType;
 import org.hibernate.sql.ast.spi.query.from.StandardTableGroup;
 import org.hibernate.sql.ast.spi.query.from.TableGroup;
 import org.hibernate.sql.ast.spi.query.from.TableReference;
@@ -3424,6 +3425,36 @@ public abstract class AbstractEntityPersister
 			@Nullable SqlAliasBase explicitSqlAliasBase,
 			@Nullable Supplier<Consumer<Predicate>> additionalPredicateCollector,
 			@Nonnull SqlAstCreationState creationState) {
+		return createTableGroup( canUseInnerJoins, navigablePath, explicitSourceAlias, explicitSqlAliasBase,
+				additionalPredicateCollector, false, creationState );
+	}
+
+	@Nonnull
+	@Override
+	public TableGroup createJoinedTableGroup(
+			@Nonnull SqlAstJoinType joinType,
+			boolean canUseInnerJoins,
+			@Nonnull NavigablePath navigablePath,
+			@Nullable String explicitSourceAlias,
+			@Nonnull Consumer<Predicate> predicateConsumer,
+			@Nonnull SqlAstCreationState creationState) {
+		final boolean canBeLateral =
+				joinType != SqlAstJoinType.RIGHT && joinType != SqlAstJoinType.FULL
+						// over all changesets, such a join has no restriction
+						&& !creationState.getLoadQueryInfluencers().isAllRevisions();
+		return createTableGroup( canUseInnerJoins, navigablePath, explicitSourceAlias, null,
+				() -> predicateConsumer, canBeLateral, creationState );
+	}
+
+	@Nonnull
+	protected TableGroup createTableGroup(
+			boolean canUseInnerJoins,
+			@Nonnull NavigablePath navigablePath,
+			@Nullable String explicitSourceAlias,
+			@Nullable SqlAliasBase explicitSqlAliasBase,
+			@Nullable Supplier<Consumer<Predicate>> additionalPredicateCollector,
+			boolean canBeLateral,
+			@Nonnull SqlAstCreationState creationState) {
 		final var loadQueryInfluencers = creationState.getLoadQueryInfluencers();
 
 		final var sqlAliasBase = SqlAliasBase.from(
@@ -3455,7 +3486,10 @@ public abstract class AbstractEntityPersister
 				navigablePath,
 				this,
 				explicitSourceAlias,
-				rootTableReference,
+				canBeLateral && auxiliaryMapping != null
+						? auxiliaryMapping.createJoinedTableReference( rootTableReference,
+								getTableName(), this, navigablePath, loadQueryInfluencers )
+						: rootTableReference,
 				true,
 				sqlAliasBase,
 				getRootEntityDescriptor()::containsTableReference,

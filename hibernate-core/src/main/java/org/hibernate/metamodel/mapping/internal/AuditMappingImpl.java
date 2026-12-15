@@ -604,6 +604,8 @@ public class AuditMappingImpl implements AuditMapping {
 			@Nonnull SqlAliasBaseGenerator sqlAliasBaseGenerator,
 			@Nonnull LoadQueryInfluencers loadQueryInfluencers) {
 		if ( hasTemporalPredicate( loadQueryInfluencers )
+				// a lateral subquery already has the restriction
+				&& !( tableGroupJoin.getJoinedGroup().getPrimaryTableReference() instanceof RestrictedTableReference )
 				&& tableGroupJoin.getJoinedGroup().getModelPart() instanceof EntityValuedModelPart entityPart ) {
 			final var entityDescriptor = entityPart.getEntityMappingType();
 			final var persister = entityDescriptor.getEntityPersister();
@@ -630,15 +632,16 @@ public class AuditMappingImpl implements AuditMapping {
 		if ( hasTemporalPredicate( creationState.getLoadQueryInfluencers() ) ) {
 			final String originalTable = entityMappingType.getEntityPersister().getTableName();
 			final var info = resolveInfo( originalTable );
-			predicateCollector.get().accept( createRestriction(
-					entityMappingType.getEntityPersister(),
-					rootTableReference,
-					collectEntityKeySelectables( entityMappingType ),
-					creationState.getSqlAliasBaseGenerator(),
-					info,
-					resolveDefaultUpperBound( info ),
-					false
-			) );
+			restrictionsOn( rootTableReference, tableGroup, predicateCollector.get()::accept )
+					.applyPredicate( createRestriction(
+							entityMappingType.getEntityPersister(),
+							rootTableReference,
+							collectEntityKeySelectables( entityMappingType ),
+							creationState.getSqlAliasBaseGenerator(),
+							info,
+							resolveDefaultUpperBound( info ),
+							false
+					) );
 		}
 	}
 

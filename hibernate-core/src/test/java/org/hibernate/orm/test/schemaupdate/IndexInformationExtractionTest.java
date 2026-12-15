@@ -116,6 +116,9 @@ class IndexInformationExtractionTest {
 			final var metadata = new MetadataSources( registry ).buildMetadata();
 			final var table = new Table( "test", "books" );
 			final var column = new Column( "title" );
+			column.setSqlTypeCode( Types.VARCHAR );
+			column.setSqlType( "varchar(255)" );
+			table.addColumn( column );
 			if ( unique ) {
 				table.getOrCreateUniqueKey( "expression" ).addColumn( column );
 			}
@@ -124,6 +127,15 @@ class IndexInformationExtractionTest {
 			}
 			final var tableInformation = mock( TableInformation.class );
 			when( tableInformation.getName() ).thenReturn( table.getQualifiedTableName() );
+			when( tableInformation.getColumn( any() ) ).thenReturn( new ColumnInformationImpl(
+					tableInformation,
+					Identifier.toIdentifier( "title" ),
+					Types.VARCHAR,
+					"varchar",
+					255,
+					0,
+					true
+			) );
 			when( tableInformation.getIndex( any() ) ).thenReturn( new IndexInformationImpl(
 					Identifier.toIdentifier( "expression" ), Collections.singletonList( null ) ) );
 			final var options = mock( ExecutionOptions.class );
@@ -159,7 +171,11 @@ class IndexInformationExtractionTest {
 				.build() ) {
 			final var metadata = new MetadataSources( registry ).buildMetadata();
 			final var table = new Table( "test", "books" );
-			table.getOrCreateUniqueKey( "uk_title" ).addColumn( new Column( "title" ) );
+			final var column = new Column( "title" );
+			column.setSqlTypeCode( Types.VARCHAR );
+			column.setSqlType( "varchar(255)" );
+			table.addColumn( column );
+			table.getOrCreateUniqueKey( "uk_title" ).addColumn( column );
 			final var tableInformation = mock( TableInformation.class );
 			final var title = new ColumnInformationImpl(
 					tableInformation,

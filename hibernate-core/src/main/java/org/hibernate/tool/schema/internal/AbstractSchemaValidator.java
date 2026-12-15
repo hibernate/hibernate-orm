@@ -258,10 +258,25 @@ public abstract class AbstractSchemaValidator implements SchemaValidator {
 				}
 			}
 
+			final var name = metadata.getDatabase().toIdentifier( rawName );
+			final var unknownColumns = unknownColumnNames( table, uk.getColumns() );
+			if ( !unknownColumns.isEmpty() ) {
+				throw new SchemaManagementException(
+						String.format(
+								ROOT,
+								"Unique-key mismatch - `%s` on table `%s` refers to columns %s, which are not " +
+										"columns of the table; @UniqueConstraint(columnNames) must name the " +
+										"physical columns",
+								name.render( dialect ),
+								tableInformation.getName().render(),
+								unknownColumns
+						)
+				);
+			}
+
 			// the order of the columns does not affect uniqueness
 			assert uk.getColumns().size() == uk.getColumnSpan();
 			final var columnNames = sorted( columnNames( uk.getColumns(), tableInformation ) );
-			final var name = metadata.getDatabase().toIdentifier( rawName );
 			final var namedIndex = tableInformation.getIndex( name );
 			if ( !hasBackingIndex( tableInformation, namedIndex, columnNames ) ) {
 				throw new SchemaManagementException(
@@ -357,6 +372,20 @@ public abstract class AbstractSchemaValidator implements SchemaValidator {
 			columnNames.add( columnName( tableInformation.getColumn( toIdentifier( column.getQuotedName() ) ) ) );
 		}
 		return columnNames;
+	}
+
+	/**
+	 * The columns of a unique key which are not columns of its table, for example because
+	 * {@code @UniqueConstraint(columnNames)} names a column other than by its physical name.
+	 */
+	private static List<String> unknownColumnNames(Table table, List<Column> columns) {
+		final var unknownColumnNames = new ArrayList<String>();
+		for ( var column : columns ) {
+			if ( !table.containsColumn( column ) ) {
+				unknownColumnNames.add( column.getName() );
+			}
+		}
+		return unknownColumnNames;
 	}
 
 	private static String columnName(ColumnInformation columnInformation) {

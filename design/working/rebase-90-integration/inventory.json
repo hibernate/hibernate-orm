@@ -10919,7 +10919,19 @@
       },
       "sourceUnchanged": true,
       "classification": "Source-proven original branch omission at 9587bbe69c29; preserve explicit full property path rather than replacing it with terminal Property.name. Existing runtime lazy/eager/cache regression plus metadata assertion and neighboring uniqueness/collection cases pass.",
-      "firstAttempt": "Sandbox blocked Gradle cache lock before build; null runtime totals."
+      "firstAttempt": "Sandbox blocked Gradle cache lock before build; null runtime totals.",
+      "postgreSQLFollowup": {
+        "evidence": "/tmp/rebase90-aggregate-property-reference-postgresql-1-summary.json",
+        "revision": "88adefffb4d (equivalent primary 2a79bb9f9d5)",
+        "totals": {
+          "tests": 104,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0
+        },
+        "sourceUnchanged": true,
+        "profile": "pgsql, supported alias of postgresql in local.databases.gradle"
+      }
     },
     {
       "area": "Aggregate column insert/update flags",
@@ -10933,7 +10945,44 @@
       },
       "sourceUnchanged": true,
       "classification": "Original 9587bbe69c29 already uses unconditional aggregateValue.addColumn. Preserve existing effective ColumnSource flags in aggregate BasicValue; existing runtime honors them. No runtime strategy/API change.",
-      "requiredFollowup": "Actual PostgreSQL aggregate runtime checks pending."
+      "postgreSQLFollowup": {
+        "evidence": "/tmp/rebase90-aggregate-property-reference-postgresql-1-summary.json",
+        "revision": "88adefffb4d (equivalent primary 2a79bb9f9d5)",
+        "totals": {
+          "tests": 104,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0
+        },
+        "sourceUnchanged": true,
+        "profile": "pgsql, supported alias of postgresql in local.databases.gradle"
+      }
+    },
+    {
+      "area": "Identifier column transformer binding",
+      "issue": "HHH-20354",
+      "evidence": "/tmp/rebase90-id-transformer-property-reference-h2-1-summary.json",
+      "totals": {
+        "tests": 185,
+        "failures": 3,
+        "errors": 0,
+        "skipped": 3
+      },
+      "sourceUnchanged": true,
+      "verification": "Affected self-join and joined id-class transformer regressions and subclass property-reference runtime pass. Only the three existing PartitionKeyUpsertSqlTest failures remain in this batch. No whole-suite count inferred."
+    },
+    {
+      "area": "Explicit uniqueness in discriminator property-reference fixture",
+      "issue": "HHH-20497",
+      "evidence": "/tmp/rebase90-id-transformer-property-reference-h2-1-summary.json",
+      "totals": {
+        "tests": 185,
+        "failures": 3,
+        "errors": 0,
+        "skipped": 3
+      },
+      "sourceUnchanged": true,
+      "verification": "Affected self-join and joined id-class transformer regressions and subclass property-reference runtime pass. Only the three existing PartitionKeyUpsertSqlTest failures remain in this batch. No whole-suite count inferred."
     }
   ],
   "duplicatePolicyDependency": {
@@ -11025,6 +11074,15 @@
         "skipped": 4
       },
       "scope": "Getter ambiguity, strict sibling-property rejection, explicit XML embedded identifiers, all sixteen direct AbstractJPATest subclasses, generic/archive neighborhood. Full H2 count still pending."
+    },
+    "completedFullCoreCheckpoint": {
+      "evidence": "/tmp/rebase90-hidden-field-full-h2-2-summary.json",
+      "revision": "a8ca252d794",
+      "actualInvocations": 33448,
+      "failures": 27,
+      "skipped": 1813,
+      "newFailuresAgainstPreviousCheckpoint": 0,
+      "status": "Required full-core green gate remains outstanding; all 27 failures match prior checkpoint."
     }
   },
   "previousFullCoreCheckpoint": {

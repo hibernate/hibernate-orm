@@ -16,6 +16,7 @@ import org.hibernate.mapping.Table;
 import org.hibernate.relational.naming.spi.LogicalName;
 import org.hibernate.relational.naming.spi.PhysicalName;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.ServiceRegistryScope;
 
 import org.junit.jupiter.api.Test;
@@ -100,6 +101,41 @@ class NamespaceLogicalNamesTest {
 		assertEquals( "p_new", newTable.getName() );
 		assertTrue( newTable.isQuoted() );
 		assertEquals( 4, strategy.calls );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
+	void implicitNamespaceRequiresExplicitCompletion(ServiceRegistryScope scope) {
+		final var options = new MappingResolutionOptionsImpl( scope.getRegistry() );
+		final var strategy = new PrefixStrategy();
+		options.applyPhysicalNamingStrategy( strategy );
+		final var database = Database.createForMappingResolution( options );
+		assertEquals( 0, strategy.calls );
+		assertThrows( IllegalStateException.class, database::getPhysicalImplicitNamespaceName );
+		assertThrows( IllegalStateException.class, () -> SerializationHelper.clone( database ) );
+		assertEquals( 0, strategy.calls );
+		final var schema = name( "source_schema", true, true );
+		database.initializeImplicitNamespace( null, schema );
+		assertEquals( "p_source_schema", database.getPhysicalImplicitNamespaceName().schema().getText() );
+		assertEquals( 1, strategy.calls );
+		database.initializeImplicitNamespace( null, schema );
+		assertSame( database.getPhysicalImplicitNamespaceName(), database.getPhysicalImplicitNamespaceName() );
+		assertThrows( IllegalStateException.class, () -> database.initializeImplicitNamespace( null, name( "other", false, true ) ) );
+		assertEquals( 1, strategy.calls );
+		final var restored = (Database) SerializationHelper.clone( database );
+		assertEquals( 1, strategy.calls );
+		assertThrows( IllegalStateException.class, restored::getPhysicalImplicitNamespaceName );
+		restored.reattach( options );
+		assertEquals( "p_source_schema", restored.getPhysicalImplicitNamespaceName().schema().getText() );
+		assertEquals( 1, strategy.calls );
+		// Explicit adjustment names the implicit default and the returned qualified namespace.
+		database.adjustDefaultNamespace( null, name( "adjusted", false, true ) );
+		assertEquals( "p_adjusted", database.getPhysicalImplicitNamespaceName().schema().getText() );
+		assertEquals( 3, strategy.calls );
+		final var physical = database.getPhysicalImplicitNamespaceName();
+		database.setPhysicalImplicitNamespaceName( physical );
+		assertSame( physical, database.getPhysicalImplicitNamespaceName() );
+		assertEquals( 3, strategy.calls );
 	}
 
 	private static LogicalName name(String text, boolean quoted, boolean explicit) {

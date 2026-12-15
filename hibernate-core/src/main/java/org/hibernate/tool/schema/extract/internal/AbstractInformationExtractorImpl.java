@@ -207,6 +207,9 @@ public abstract class AbstractInformationExtractorImpl implements InformationExt
 	protected String getResultSetIndexNameLabel() {
 		return "INDEX_NAME";
 	}
+	protected String getResultSetIndexNonUniqueLabel() {
+		return "NON_UNIQUE";
+	}
 	protected String getResultSetForeignKeyLabel() {
 		return "FK_NAME";
 	}
@@ -1102,6 +1105,11 @@ public abstract class AbstractInformationExtractorImpl implements InformationExt
 	 *                 column name; <code>null</code> when TYPE is
 	 *                 {@link DatabaseMetaData#tableIndexStatistic}
 	 *             </li>
+	 *             <li>
+	 *                 optionally, column label {@link #getResultSetIndexNonUniqueLabel} -
+	 *                 whether index values can be non-unique; if absent, the
+	 *                 uniqueness of the index is unknown
+	 *             </li>
 	 *         </ul>
 	 *         The ResultSet must be ordered so that the columns for a
 	 *         particular index are in contiguous rows in order of column
@@ -1174,6 +1182,7 @@ public abstract class AbstractInformationExtractorImpl implements InformationExt
 								final Identifier indexIdentifier =
 										toIdentifier( resultSet.getString( getResultSetIndexNameLabel() ) );
 								final var builder = indexInformationBuilder( builders, indexIdentifier );
+								builder.unique( isUniqueIndex( resultSet ) );
 								final Identifier columnIdentifier =
 										toIdentifier( resultSet.getString( getResultSetColumnNameLabel() ) );
 								final var columnInformation =
@@ -1262,7 +1271,8 @@ public abstract class AbstractInformationExtractorImpl implements InformationExt
 				);
 				final Identifier indexIdentifier =
 						toIdentifier( resultSet.getString( getResultSetIndexNameLabel() ) );
-				final var index = getOrCreateIndexInformation( indexesInformation, indexIdentifier, tableInformation );
+				final var index =
+						getOrCreateIndexInformation( resultSet, indexesInformation, indexIdentifier, tableInformation );
 				final Identifier columnIdentifier =
 						toIdentifier( resultSet.getString( getResultSetColumnNameLabel() ) );
 				final var columnInformation =
@@ -1280,7 +1290,22 @@ public abstract class AbstractInformationExtractorImpl implements InformationExt
 		return indexesInformation;
 	}
 
+	/**
+	 * Read whether the index described by the current row is unique, or return
+	 * {@code null} if the result set does not report it.
+	 */
+	private @Nullable Boolean isUniqueIndex(ResultSet resultSet) {
+		try {
+			final boolean nonUnique = resultSet.getBoolean( getResultSetIndexNonUniqueLabel() );
+			return resultSet.wasNull() ? null : !nonUnique;
+		}
+		catch (SQLException e) {
+			return null;
+		}
+	}
+
 	private IndexInformation getOrCreateIndexInformation(
+			ResultSet resultSet,
 			NameSpaceIndexesInformation indexesInformation,
 			Identifier indexIdentifier,
 			TableInformation tableInformation) {
@@ -1293,7 +1318,8 @@ public abstract class AbstractInformationExtractorImpl implements InformationExt
 				}
 			}
 		}
-		final var indexInformation = new IndexInformationImpl( indexIdentifier, new ArrayList<>() );
+		final var indexInformation =
+				new IndexInformationImpl( indexIdentifier, new ArrayList<>(), isUniqueIndex( resultSet ) );
 		indexesInformation.addIndexInformation( tableInformation, indexInformation );
 		return indexInformation;
 	}

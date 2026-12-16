@@ -432,9 +432,7 @@ public class EntityTableMappingImpl implements EntityTableMapping {
 					originalMapping.getScale(),
 					originalMapping.getTemporalPrecision(),
 					originalMapping.isLob(),
-					// keys are never nullable, even when the column is also mapped
-					// as a nullable column, for example by a @ManyToOne @JoinColumn
-					false,
+					originalMapping.isNullable(),
 					originalMapping.isInsertable(),
 					originalMapping.isUpdateable(),
 					originalMapping.isPartitioned(),

@@ -1,7 +1,9 @@
 package org.hibernate.orm.test.annotations.derivedidentities;
 
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;
@@ -23,12 +25,13 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import static jakarta.persistence.CascadeType.ALL;
+import static java.util.stream.Collectors.toMap;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Two entities with a {@code @MapsId} {@code @EmbeddedId} are mapped to the same table, so the
  * {@code @MapsId} column is also the join column of another {@code @ManyToOne}. Updating or
- * deleting one of them must still restrict on that column.
+ * deleting one of them must still restrict on every primary key column.
  */
 @JiraKey("HHH-20382")
 @DomainModel(annotatedClasses = {
@@ -43,9 +46,13 @@ public class MapsIdSharedTableTest {
 	@BeforeEach
 	void createData(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
-			ParentEntityA parent = new ParentEntityA( "id" );
-			parent.addChild( new ChildEntityA( parent ) );
-			session.persist( parent );
+			ParentEntityA a = new ParentEntityA( "A" );
+			a.addChild( new ChildEntityA( a, 1 ) );
+			a.addChild( new ChildEntityA( a, 2 ) );
+			ParentEntityA b = new ParentEntityA( "B" );
+			b.addChild( new ChildEntityA( b, 1 ) );
+			session.persist( a );
+			session.persist( b );
 		} );
 	}
 
@@ -57,28 +64,30 @@ public class MapsIdSharedTableTest {
 	@Test
 	void updateChild(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
-			ParentEntityA parent = session.find( ParentEntityA.class, "id" );
-			parent.getChildren().forEach( child -> child.setFlag( true ) );
+			ParentEntityA parent = session.find( ParentEntityA.class, "A" );
+			parent.getChild( 1 ).setFlag( true );
 		} );
-		scope.inTransaction( session -> {
-			ParentEntityA parent = session.find( ParentEntityA.class, "id" );
-			assertThat( parent.getChildren() ).singleElement()
-					.satisfies( child -> assertThat( child.isFlag() ).isTrue() );
-		} );
+		assertThat( children( scope ) )
+				.containsExactly( Map.entry( "A:1", true ), Map.entry( "A:2", false ), Map.entry( "B:1", false ) );
 	}
 
 	@Test
 	void deleteChild(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
-			ParentEntityA parent = session.find( ParentEntityA.class, "id" );
-			ChildEntityA child = parent.getChildren().iterator().next();
+			ParentEntityA parent = session.find( ParentEntityA.class, "A" );
+			ChildEntityA child = parent.getChild( 1 );
 			parent.getChildren().remove( child );
 			session.remove( child );
 		} );
-		scope.inTransaction( session -> {
-			ParentEntityA parent = session.find( ParentEntityA.class, "id" );
-			assertThat( parent.getChildren() ).isEmpty();
-		} );
+		assertThat( children( scope ).keySet() ).containsExactly( "A:2", "B:1" );
+	}
+
+	private static Map<String, Boolean> children(SessionFactoryScope scope) {
+		return scope.fromTransaction( session ->
+				session.createSelectionQuery( "from ChildEntityA", ChildEntityA.class )
+						.getResultList()
+						.stream()
+						.collect( toMap( ChildEntityA::key, ChildEntityA::isFlag, (x, y) -> x, TreeMap::new ) ) );
 	}
 
 	@Entity(name = "ParentEntityA")
@@ -106,6 +115,13 @@ public class MapsIdSharedTableTest {
 			return children;
 		}
 
+		public ChildEntityA getChild(int childNo) {
+			return children.stream()
+					.filter( child -> child.childId.childNo == childNo )
+					.findFirst()
+					.orElseThrow();
+		}
+
 		public String getId() {
 			return id;
 		}
@@ -128,9 +144,13 @@ public class MapsIdSharedTableTest {
 		public ChildEntityA() {
 		}
 
-		public ChildEntityA(ParentEntityA parent) {
+		public ChildEntityA(ParentEntityA parent, int childNo) {
 			this.parent = parent;
-			this.childId = new ChildId( parent.getId() );
+			this.childId = new ChildId( parent.getId(), childNo );
+		}
+
+		public String key() {
+			return childId.parentId + ":" + childId.childNo;
 		}
 
 		public boolean isFlag() {
@@ -147,11 +167,15 @@ public class MapsIdSharedTableTest {
 		@Column(name = "PARENT_ID", nullable = false)
 		String parentId;
 
+		@Column(name = "CHILD_NO", nullable = false)
+		int childNo;
+
 		public ChildId() {
 		}
 
-		public ChildId(String parentId) {
+		public ChildId(String parentId, int childNo) {
 			this.parentId = parentId;
+			this.childNo = childNo;
 		}
 	}
 

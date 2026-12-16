@@ -1413,6 +1413,7 @@ public class PropertyBinder {
 
 	private boolean shouldForceNotNull(Nullability nullability, boolean optional) {
 		return isId()
+			|| nullability == Nullability.FORCED_NOT_NULL
 			|| !optional && nullability != Nullability.FORCED_NULL;
 	}
 

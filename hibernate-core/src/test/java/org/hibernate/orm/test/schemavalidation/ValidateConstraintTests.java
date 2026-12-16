@@ -359,18 +359,21 @@ public class ValidateConstraintTests implements ServiceRegistryProducer {
 	@SkipForDialect(dialectClass = SpannerPostgreSQLDialect.class,
 			reason = "Spanner column names are case-insensitive, even when quoted")
 	void testValidationOfIndexOnQuotedColumn(ServiceRegistryScope registryScope) {
-		assertQuotedColumnsDistinguished( registryScope, QuotedColumns1.class, QuotedColumns2.class );
+		assertQuotedColumnsDistinguished( registryScope, QuotedColumns1.class, QuotedColumns2.class, "quoted_idx" );
 	}
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21459")
-	// the index backing the unique key must have the name of the constraint
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21460")
+	@RequiresDialect(H2Dialect.class)
+	@RequiresDialect(HSQLDialect.class)
 	@RequiresDialect(PostgreSQLDialect.class)
 	@RequiresDialect(OracleDialect.class)
+	@RequiresDialect(DB2Dialect.class)
 	@SkipForDialect(dialectClass = SpannerPostgreSQLDialect.class,
 			reason = "Spanner column names are case-insensitive, even when quoted")
 	void testValidationOfUniqueKeyOnQuotedColumn(ServiceRegistryScope registryScope) {
-		assertQuotedColumnsDistinguished( registryScope, QuotedColumns3.class, QuotedColumns4.class );
+		assertQuotedColumnsDistinguished( registryScope, QuotedColumns3.class, QuotedColumns4.class, "quoted_uk" );
 	}
 
 	/**
@@ -382,7 +385,8 @@ public class ValidateConstraintTests implements ServiceRegistryProducer {
 	private void assertQuotedColumnsDistinguished(
 			ServiceRegistryScope registryScope,
 			Class<?> created,
-			Class<?> mismatched) {
+			Class<?> mismatched,
+			String constraintName) {
 		final var registry = (ServiceRegistryImplementor) registryScope.getRegistry();
 		final var schema = new MetadataSources( registry ).addAnnotatedClass( created ).buildMetadata();
 		final var schemaTooling = new HibernateSchemaManagementTool();
@@ -393,23 +397,17 @@ public class ValidateConstraintTests implements ServiceRegistryProducer {
 
 		for ( var strategy : JdbcMetadataAccessStrategy.values() ) {
 			validateSchema( schema, schemaTooling, registry, strategy );
-			try {
-				validateSchema(
-						new MetadataSources( registry ).addAnnotatedClass( mismatched ).buildMetadata(),
-						schemaTooling,
-						registry,
-						strategy
-				);
-				if ( validationType == ConstraintValidationType.ALL ) {
-					fail( "Expecting an exception with " + strategy );
-				}
-			}
-			catch (SchemaManagementException expected) {
-				if ( validationType == ConstraintValidationType.NONE ) {
-					fail( "Not expecting an exception with " + strategy );
-				}
-				assertThat( expected.getMessage() ).contains( "mismatch" );
-			}
+			// the index or unique key is explicitly named
+			assertValidation(
+					true,
+					constraintName,
+					() -> validateSchema(
+							new MetadataSources( registry ).addAnnotatedClass( mismatched ).buildMetadata(),
+							schemaTooling,
+							registry,
+							strategy
+					)
+			);
 		}
 	}
 

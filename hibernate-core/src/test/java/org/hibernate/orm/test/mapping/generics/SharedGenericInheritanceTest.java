@@ -10,6 +10,8 @@ import jakarta.persistence.Inheritance;
 import jakarta.persistence.InheritanceType;
 import jakarta.persistence.MappedSuperclass;
 
+import org.hibernate.Batch;
+import org.hibernate.query.QueryArgumentException;
 import org.hibernate.mapping.BasicValue;
 
 import org.hibernate.testing.orm.junit.DomainModel;
@@ -22,6 +24,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /// Covers hierarchy-local storage for reused mapped-superclass declarations,
 /// intermediate generic applications and concrete roots.
@@ -46,11 +49,64 @@ import static org.assertj.core.api.Assertions.assertThat;
 		SharedGenericInheritanceTest.BranchText.class,
 		SharedGenericInheritanceTest.BranchNumber.class
 })
-@SessionFactory
+@SessionFactory(useCollectingStatementObserver = true)
 class SharedGenericInheritanceTest {
 	@AfterEach
 	void cleanup(SessionFactoryScope scope) {
 		scope.dropData();
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21393")
+	void batchRootAssignmentsValidateEveryConcreteApplication(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var observer = scope.getCollectingStatementObserver();
+			for ( var restriction : List.of( "", " where type(g) = SharedSingleText" ) ) {
+				try ( var batch = session.createBatch(
+						"update SharedSingleRoot g set g.payload = :value" + restriction,
+						new Batch.JdbcStatementLimit( 2 )
+				) ) {
+					observer.clear();
+					assertThatThrownBy( () -> batch.add( row -> row.setParameter( "value", "invalid for Number" ) ) )
+							.isInstanceOf( QueryArgumentException.class );
+					assertThat( observer.getSqlQueries() ).isEmpty();
+				}
+			}
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21393")
+	void batchRootLiteralAssignmentsValidateEveryConcreteApplication(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			final var observer = scope.getCollectingStatementObserver();
+			observer.clear();
+			assertThatThrownBy( () -> {
+				try ( var batch = session.createBatch(
+						"update SharedSingleRoot g set g.payload = 'invalid for Number'",
+						new Batch.JdbcStatementLimit( 2 )
+				) ) {
+					batch.add( row -> {} ).execute();
+				}
+			} ).isInstanceOf( RuntimeException.class ).hasMessageContaining( "generic" );
+			assertThat( observer.getSqlQueries() ).isEmpty();
+		} );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21393")
+	void batchRootNullAssignmentsRemainCompatible(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			session.persist( row( new SingleText(), 1L, "text" ) );
+			session.persist( row( new SingleNumber(), 2L, 42 ) );
+		} );
+		scope.inTransaction( session -> {
+			try ( var batch = session.createBatch( "update SharedSingleRoot g set g.payload = :value" ) ) {
+				batch.add( row -> row.setParameter( "value", null ) ).execute();
+			}
+			assertThat( session.find( SingleText.class, 1L ).payload ).isNull();
+			assertThat( session.find( SingleNumber.class, 2L ).payload ).isNull();
+		} );
 	}
 
 	@Test

@@ -10,7 +10,7 @@ Original reviewed head:: 0b3ab6f534a79ec25b7febf6933f70965d43c9ea
 Original 9.0 tip:: 9587bbe69c29f177e3f4647af5f078f9f4a73461
 Replay boundary:: d6cc12439dc
 Frozen main target:: 683835d00c5
-Status:: Original findings remediated; second review has no new alignment findings; Steve acceptance and push pending
+Status:: Original findings remediated; second review complete; implementation accepted; publication authorized
 Implementation changes during review:: None
 
 == Current assessment
@@ -20,8 +20,8 @@ The independent replay and its fixes preserve the original phased bootstrap,
 external resolution, declaration/usage/application ownership, narrow extension
 boundaries and completed-product direction. All four initial findings have been
 addressed. The recorded approved verification remains applicable to unchanged
-production/test inputs. Implementation acceptance and pushing remain Steve's
-separate decisions. The original assessment below is retained as historical
+production/test inputs. Steve subsequently accepted implementation and authorized publication with
+"Do it". The original assessment below is retained as historical
 evidence rather than a description of the repaired revision.
 
 == Initial assessment
@@ -296,7 +296,7 @@ There is no remaining unverified gate within the approved scope.
 == Second architecture review
 
 Review target:: c3a62acc293 (implementation source bd102001707)
-Status:: Complete; no new actionable architecture findings; implementation acceptance remains pending
+Status:: Complete; no new actionable architecture findings; implementation subsequently accepted
 Authority:: Original tip 9587bbe69c29, foundational direction and previously retrieved Jira evidence above
 Comparison boundaries:: Original/replayed branch and post-replay changes from d6cc12439dc
 Implementation changes during this review:: None
@@ -393,3 +393,13 @@ post-replay production footprint and deeper examination of ownership boundaries.
 It is not exhaustive proof of every runtime behavior or every database/module
 combination. The approved verification and its limits are unchanged. Steve's
 implementation acceptance, SDD cleanup and push authorization remain pending.
+
+== Completion
+
+Steve accepted the reviewed implementation and authorized final housekeeping,
+updating wip/9.0 and publishing it by replying "Do it". Earlier pending-status
+statements above describe their historical review stages. Completed temporary
+SDD documents are removed; paths under design/working in this historical report
+refer to their contents at 48cf49c270140539ebd404951c5c3e2e06d24ec4. Use
+`git show REV:PATH` to retrieve them. Maintained verification and provenance are
+in README.adoc, inventory.json and verification.json in this directory.

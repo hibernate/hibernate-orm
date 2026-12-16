@@ -384,9 +384,9 @@ void bind(A annotation, AttributeBindingContext context);
 
 `AttributeBindingContext` provides the read-only categorized domain model and
 the concrete `AttributeApplication`, together with the mutable
-`PersistentClass` and `Property`.  Its
-`getMetadataBuildingContext()` method is a deprecated compatibility escape
-hatch and should not be used by new binders.
+`PersistentClass` and `Property`. Binder contexts do not expose
+`MetadataBuildingContext`; integrations needing an additional capability should
+use a focused SPI rather than depend on internal binding state.
 
 A `TypeBinder` previously implemented separate methods receiving a
 `MetadataBuildingContext` and either `PersistentClass` or `Component`.  It now
@@ -402,6 +402,13 @@ The methods are default methods which report a standard unsupported-placement
 error.  Implement only the entity or embeddable placements supported by the
 custom annotation.  An embeddable binder is invoked for each concrete
 embeddable usage.
+
+An entity binder may inspect the resolved temporal strategy through
+`EntityBindingContext.getTemporalTableStrategy()`. Work requiring completed
+collections and table keys may be registered with `afterMappingBound()` during
+the early entity callback. Its late context exposes only the same entity and
+its hierarchy's collections. Registration closes when the early callback
+returns; factory construction and archive restoration do not replay the callback.
 
 The read-only categorized and declaration/usage/application contracts used by
 these contexts are in `org.hibernate.boot.mapping.spi`.  Do not replace the

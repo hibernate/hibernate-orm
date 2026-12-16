@@ -9303,7 +9303,7 @@
         "3673e5fe008db7779595e3022a855e779307ba57 HHH-21235 Reject custom SQL on a mappedBy collection",
         "7da75827bd2a7763219802310509a7c66251ef1c HHH-21232 Reject custom SQL for temporal and audited entities and collections"
       ],
-      "currentBlob": "225f5cbe479bfb093a070e11218c517bb45bf2dc",
+      "currentBlob": "fdb3259366a68316ca16d80d08c27ffaa1bfeded",
       "textualMainAdditionReview": {
         "missingNormalizedLines": 0,
         "sample": []
@@ -10434,11 +10434,11 @@
   ],
   "mainChangedFileCount": 2740,
   "additionalContractRiskCount": 33,
-  "inventoryStatus": "All 364 overlap/imported-contract candidates retained and classified; all four architecture findings implemented and required verification complete; Steve acceptance pending.",
+  "inventoryStatus": "All 364 candidates retained and classified; rebase/fix-ups verified, reviewed and accepted; completed temporary SDD work retired.",
   "reviewedHead": "abd75588e8cf7019a6a942759f502b7a4b078b6c",
   "verificationLimit": "Verification covers the approved scope and recorded affected neighborhoods, not every test of every ORM module or the entire core suite on every database. Historical failures and source-attribution limits remain in their recorded checkpoints. Repeated factory construction from one live metadata product remains the separately accepted existing limitation; independent archive restores are verified.",
   "portReviewRevision": "e53962fa4d4a88f84d80deb103624540527236a7",
-  "verificationStatus": "Full H2: 33510 invocations, zero failures/errors, 1813 skips; all 33477 prior invocations/statuses retained plus 33 successful additions. Required six-profile default selections, H2/PostgreSQL legacy, module compilation/formatting, processor/Maven, supported-JDK Gradle and reverse-engineering/Ant gates pass. Scope remains the approved matrix, not the full core suite on every database. Implementation acceptance and push pending.",
+  "verificationStatus": "All 11 approved gates pass, including invocation-reconciled full H2, six-profile selections, H2/PostgreSQL legacy and module/toolchain/formatting coverage. Steve accepted the implementation and authorized wip/9.0 publication.",
   "restorationCorrections": [
     {
       "path": "hibernate-core/src/test/java/org/hibernate/orm/test/cfg/CfgFilePropertyTest.java",
@@ -11668,8 +11668,8 @@
   },
   "architectureReview": {
     "reviewedHead": "0b3ab6f534a79ec25b7febf6933f70965d43c9ea",
-    "report": "design/working/rebase-90-integration/architecture-review.adoc",
-    "status": "Original four findings remediated by the approved alignment follow-up; required verification complete; Steve implementation acceptance and push pending.",
+    "report": "design/9.0/rebase-integration/architecture-review.adoc",
+    "status": "All original findings remediated; second review has no new findings; Steve accepted implementation and authorized publication.",
     "findings": [
       {
         "id": "F1",
@@ -11704,12 +11704,12 @@
       "directionAcceptance": "Explicitly accepted by Steve on 2026-12-15",
       "specification": "design/working/rebase-architecture-alignment/specification.adoc",
       "specificationApproval": "Explicitly approved by Steve on 2026-12-15, including verification scope",
-      "implementationStatus": "All four findings implemented through bd102001707; required verification complete; awaiting Steve implementation acceptance. Nothing pushed or substituted for the user branch.",
-      "verificationLedger": "design/working/rebase-architecture-alignment/ledger.adoc",
+      "implementationStatus": "Implemented, required verification complete, second architecture review complete, implementation accepted.",
+      "verificationLedger": "design/9.0/rebase-integration/README.adoc",
       "implementationRevision": "bd10200170744f9a277f4b24413de155cf51b630",
-      "verificationEvidence": "/tmp/rebase90-align-final-evidence.json",
+      "verificationEvidence": "design/9.0/rebase-integration/verification.json",
       "fullCoreReconciliation": "/tmp/rebase90-align-full-h2-6-reconciliation.json",
-      "implementationAcceptance": "Pending Steve",
+      "implementationAcceptance": "Accepted by Steve: \"Do it\", including final housekeeping and publication.",
       "gates": [
         {
           "label": "full-h2-6",
@@ -11850,8 +11850,8 @@
       "reviewedHead": "c3a62acc293",
       "implementationRevision": "bd10200170744f9a277f4b24413de155cf51b630",
       "authority": "Original 9.0 tip 9587bbe69c29, foundational phased-bootstrap direction and previously retrieved issue evidence",
-      "report": "design/working/rebase-90-integration/architecture-review.adoc",
-      "status": "No new actionable architecture findings; Steve implementation acceptance and push pending",
+      "report": "design/9.0/rebase-integration/architecture-review.adoc",
+      "status": "No new actionable architecture findings; implementation accepted and publication authorized.",
       "findings": [],
       "postReplayProductionPathsScreened": 192,
       "replayRangeDiff": {
@@ -11866,5 +11866,15 @@
       "verificationReuse": "All 11 approved gates remain source-applicable; changes since bd102001707 are documentation/records only. No new test execution or production change in this review.",
       "reviewLimit": "Risk-based architecture review and targeted correctness tracing; not an exhaustive audit of all runtime behavior or all module/database combinations."
     }
+  },
+  "completion": {
+    "implementationAcceptance": "Steve accepted the reviewed implementation and authorized cleanup, updating wip/9.0 and publication by replying \"Do it\".",
+    "reviewedRevision": "48cf49c270140539ebd404951c5c3e2e06d24ec4",
+    "verifiedImplementationRevision": "bd10200170744f9a277f4b24413de155cf51b630",
+    "publication": "Authorized; exact leased push and final remote tip checked during publication.",
+    "maintainedRecord": "design/9.0/rebase-integration/README.adoc",
+    "temporaryDocumentHistoryRevision": "48cf49c270140539ebd404951c5c3e2e06d24ec4",
+    "temporaryDocumentHistory": "Completed proposals/specifications/ledgers are removed from the working tree; their original paths below identify historical documents at temporaryDocumentHistoryRevision. Retrieve with git show REV:PATH.",
+    "verification": "design/9.0/rebase-integration/verification.json"
   }
 }

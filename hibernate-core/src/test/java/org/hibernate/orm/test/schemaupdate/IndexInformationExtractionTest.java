@@ -6,6 +6,7 @@ import java.sql.SQLException;
 import java.sql.Types;
 import java.util.HashMap;
 import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 
 import org.hibernate.boot.MetadataSources;
@@ -18,6 +19,7 @@ import org.hibernate.engine.jdbc.env.spi.JdbcEnvironment;
 import org.hibernate.mapping.Column;
 import org.hibernate.mapping.Table;
 import org.hibernate.testing.orm.junit.BaseUnitTest;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.tool.schema.extract.internal.ColumnInformationImpl;
 import org.hibernate.tool.schema.extract.internal.IndexInformationImpl;
@@ -30,6 +32,7 @@ import org.hibernate.tool.schema.internal.GroupedSchemaValidatorImpl;
 import org.hibernate.tool.schema.spi.ExecutionOptions;
 import org.hibernate.tool.schema.spi.SchemaManagementException;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -134,6 +137,62 @@ class IndexInformationExtractionTest {
 			assertThatThrownBy( validator::validate )
 					.isInstanceOf( SchemaManagementException.class )
 					.hasMessageContaining( unique ? "Unique-key mismatch" : "Index mismatch" );
+		}
+	}
+
+	@ParameterizedTest
+	@CsvSource(nullValues = "unknown", value = {
+			// the index with the name of the unique key is assumed unique if this is unknown
+			"uk_title, unknown, true",
+			"uk_title, true, true",
+			"uk_title, false, false",
+			// an index matched by its columns alone must be known to be unique
+			"other_index, unknown, false",
+			"other_index, true, true",
+			"other_index, false, false"
+	})
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21460")
+	void requiresConfirmedUniquenessOfDifferentlyNamedIndex(String indexName, Boolean unique, boolean valid) {
+		try ( var registry = new StandardServiceRegistryBuilder()
+				.applySetting( AvailableSettings.DIALECT, H2Dialect.class )
+				.applySetting( AvailableSettings.ALLOW_METADATA_ON_BOOT, false )
+				.build() ) {
+			final var metadata = new MetadataSources( registry ).buildMetadata();
+			final var table = new Table( "test", "books" );
+			table.getOrCreateUniqueKey( "uk_title" ).addColumn( new Column( "title" ) );
+			final var tableInformation = mock( TableInformation.class );
+			final var index = new IndexInformationImpl(
+					Identifier.toIdentifier( indexName ),
+					List.of( new ColumnInformationImpl(
+							tableInformation,
+							Identifier.toIdentifier( "title" ),
+							Types.VARCHAR,
+							"varchar",
+							255,
+							0,
+							true
+					) ),
+					unique,
+					null
+			);
+			when( tableInformation.getName() ).thenReturn( table.getQualifiedTableName() );
+			when( tableInformation.getIndexes() ).thenReturn( List.of( index ) );
+			when( tableInformation.getIndex( Identifier.toIdentifier( indexName ) ) ).thenReturn( index );
+			final var options = mock( ExecutionOptions.class );
+			when( options.getConfigurationValues() ).thenReturn( Map.of( UNIQUE_KEY_VALIDATION, "all" ) );
+			final var validator = new GroupedSchemaValidatorImpl( null, null ) {
+				void validate() {
+					validateTable( table, tableInformation, metadata, options, new H2Dialect() );
+				}
+			};
+			if ( valid ) {
+				validator.validate();
+			}
+			else {
+				assertThatThrownBy( validator::validate )
+						.isInstanceOf( SchemaManagementException.class )
+						.hasMessageContaining( "uk_title" );
+			}
 		}
 	}
 }

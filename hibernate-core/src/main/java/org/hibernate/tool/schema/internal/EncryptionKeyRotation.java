@@ -44,13 +44,18 @@ import org.hibernate.tool.schema.spi.SchemaManagementException;
 import org.hibernate.type.descriptor.WrapperOptions;
 import org.hibernate.type.descriptor.java.JavaType;
 
-import static java.util.Collections.nCopies;
 import static java.util.stream.Collectors.joining;
+import static org.hibernate.dialect.encryption.internal.NativeEncryptionSupport.MARIADB;
+import static org.hibernate.dialect.encryption.internal.NativeEncryptionSupport.MYSQL;
+import static org.hibernate.dialect.encryption.internal.NativeEncryptionSupport.SQL_SERVER;
+import static org.hibernate.tool.schema.internal.SchemaManagementLogging.SCHEMA_LOGGER;
 
 /// Re-encrypt physical columns directly, including copies in audit and history
 /// tables. Recompute blind indexes without firing entity events or creating revisions.
 final class EncryptionKeyRotation {
 	private static final int BATCH_SIZE = 100;
+	// Amortize the cost of creating, populating, and dropping a temporary table.
+	private static final int BATCHES_BEFORE_BOOKMARKS = 4;
 	private static final Pattern ARGUMENT = Pattern.compile( "\\?(\\d+)" );
 
 	private final Action action;
@@ -429,12 +434,12 @@ final class EncryptionKeyRotation {
 	}
 
 	private final class BatchedUpdate {
+		private final Table table;
 		private final @Nullable ColumnRotation rotation;
-		private final String select;
-		private final String update;
-		private final String matchId;
-		private final String afterId;
-		private final String orderBy;
+		private final String name;
+		private final List<String> ids;
+		private final String restriction;
+		private final String assignments;
 		private final int idSize;
 		private final @Nullable JdbcMapping tenant;
 		private final @Nullable Object id;
@@ -449,92 +454,233 @@ final class EncryptionKeyRotation {
 				@Nullable Object id,
 				@Nullable ColumnRotation rotation
 		) {
+			this.table = table;
 			this.rotation = rotation;
 			this.id = id;
 			this.bindings = bindings;
 			tenant = scope == null ? null : scope.mapping();
 			final var dialect = database.getDialect();
-			final var name = table.getQualifiedName( context );
-			final var primaryKey = table.getPrimaryKey();
-			final var ids = primaryKey.getColumns().stream().map( key -> key.getQuotedName( dialect ) ).toList();
+			name = table.getQualifiedName( context );
+			ids = table.getPrimaryKey().getColumns().stream().map( key -> key.getQuotedName( dialect ) ).toList();
 			idSize = ids.size();
-			orderBy = " order by " + String.join( ",", ids );
-			// Seek past the last batch instead of rescanning all re-encrypted rows.
-			String comparison = ids.get( idSize - 1 ) + ">?";
-			for ( int i = idSize - 2; i >= 0; i-- ) {
-				comparison = ids.get( i ) + ">? or " + ids.get( i ) + "=? and (" + comparison + ")";
+			this.assignments = assignments;
+			this.restriction = scope == null ? restriction : restriction + " and " + scope.restriction();
+		}
+
+		// Select the batch inside the update. Recheck the version and tenant on
+		// the target row, since a writer might have replaced a selected value.
+		private String updateSql(String seek) {
+			final var support = database.getDialect().getEncryptionSupport();
+			final var columns = String.join( ",", ids );
+			final var order = " order by " + columns;
+			final var update = "update " + name + " set " + assignments;
+			final var where = " where " + restriction;
+			if ( support == MYSQL || support == MARIADB ) {
+				return update + where + seek + order + " limit " + BATCH_SIZE;
 			}
-			afterId = " and (" + comparison + ")";
-			matchId = ids.stream().map( key -> key + "=?" ).collect( joining( " and ", "(", ")" ) );
-			if ( scope != null ) {
-				restriction += " and " + scope.restriction();
+			if ( support == SQL_SERVER ) {
+				// SQL Server does not support row constructors in an IN predicate.
+				final var target = table.getQuotedName( database.getDialect() );
+				final var alias = table.getName().equalsIgnoreCase( "batch_" ) ? "page_" : "batch_";
+				final var match = ids.stream().map( key -> alias + "." + key + "=" + target + "." + key )
+						.collect( joining( " and " ) );
+				return update + where + " and exists (select 1 from (select top (" + BATCH_SIZE + ") " + columns
+						+ " from " + name + where + seek + order + ") " + alias + " where " + match + ")";
 			}
-			final var value = rotation == null ? null : rotation.target.column().getQuotedName( dialect );
-			select = "select " + String.join( ",", ids ) + (value == null ? "" : "," + value)
-					+ " from " + name + " where " + restriction;
-			if ( value != null ) {
-				// Don't overwrite a concurrent change made after reading this ciphertext.
-				restriction += " and " + value + "=?";
+			final var key = idSize == 1 ? columns : "(" + columns + ")";
+			return update + where + " and " + key + " in (select " + columns + " from " + name
+					+ where + seek + order + " fetch first " + BATCH_SIZE + " rows only)";
+		}
+
+		private int bindUpdate(PreparedStatement statement) throws SQLException {
+			int position = 1;
+			for ( var key : bindings ) {
+				if ( key instanceof String text ) {
+					statement.setString( position++, text );
+				}
+				else {
+					statement.setBytes( position++, (byte[]) key );
+				}
 			}
-			update = "update " + name + " set " + assignments + " where " + restriction + " and (";
+			if ( tenant != null ) {
+				bindTenant( statement, position++ );
+				final var support = database.getDialect().getEncryptionSupport();
+				if ( support != MYSQL && support != MARIADB ) {
+					bindTenant( statement, position++ );
+				}
+			}
+			return position;
 		}
 
 		void execute(Connection connection, @Nullable Work setup) throws SQLException {
-			final var last = new ArrayList<Object>( idSize );
-			if ( setup == null ) {
-				while ( batch( connection, last ) ) {
-					// Each guarded update commits independently.
-				}
-				verify( connection, last );
-			}
-			else {
+			if ( setup != null ) {
 				// PostgreSQL's tenant setting lasts only for the current transaction.
 				connection.setAutoCommit( false );
-				try {
-					boolean more;
-					do {
-						setup.execute( connection );
-						more = batch( connection, last );
-						if ( !more ) {
-							verify( connection, last );
-						}
-						connection.commit();
-					}
-					while ( more );
+			}
+			try {
+				if ( rotation == null ) {
+					executeDatabase( connection, setup );
 				}
-				catch (SQLException | RuntimeException | Error failure) {
+				else {
+					executeJvm( connection, setup );
+				}
+			}
+			catch (SQLException | RuntimeException | Error failure) {
+				if ( setup != null ) {
 					try {
 						connection.rollback();
 					}
 					catch (SQLException rollback) {
 						failure.addSuppressed( rollback );
 					}
-					throw failure;
 				}
-				finally {
+				throw failure;
+			}
+			finally {
+				if ( setup != null ) {
 					connection.setAutoCommit( true );
 				}
 			}
 		}
 
-		private void verify(Connection connection, List<Object> last) throws SQLException {
-			if ( !last.isEmpty() ) {
-				try ( var statement = connection.prepareStatement( select ) ) {
-					statement.setMaxRows( 1 );
-					bindTenant( statement, 1 );
-					try ( var rows = statement.executeQuery() ) {
-						if ( rows.next() ) {
-							throw new SchemaManagementException( "Key rotation incomplete, check for old writers and retry" );
+		private void executeDatabase(Connection connection, @Nullable Work setup) throws SQLException {
+			// The first batches start at the beginning of the table. On large
+			// tables, seek directly to each subsequent batch using a sparse list
+			// of starting keys, instead of scanning an ever longer prefix.
+			final boolean canSeek = database.getDialect().getLocalTemporaryTableStrategy() != null;
+			try ( var statement = connection.prepareStatement( updateSql( "" ) ) ) {
+				bindUpdate( statement );
+				for ( int batch = 1; ; batch++ ) {
+					if ( setup != null ) {
+						setup.execute( connection );
+					}
+					final int count = statement.executeUpdate();
+					// A concurrent writer may have deleted or replaced some or even
+					// all of the selected rows. A short update need not be the last.
+					final boolean done = count < BATCH_SIZE && !hasRemaining( connection );
+					if ( setup != null ) {
+						connection.commit();
+					}
+					if ( done ) {
+						return;
+					}
+					if ( canSeek && batch == BATCHES_BEFORE_BOOKMARKS ) {
+						try ( var bookmarks = bookmarks( connection, setup ) ) {
+							if ( bookmarks != null ) {
+								executeRemaining( connection, setup, bookmarks );
+								return;
+							}
 						}
 					}
 				}
 			}
 		}
 
-		private boolean batch(Connection connection, List<Object> last) throws SQLException {
+		private @Nullable KeyRotationBookmarks bookmarks(
+				Connection connection,
+				@Nullable Work setup
+		) throws SQLException {
+			try {
+				return new KeyRotationBookmarks( connection, metadata, table, ids );
+			}
+			catch (SQLException e) {
+				// A user without temporary table privileges can still rotate keys.
+				// Only the DDL is optional. Never retry a failed data update here.
+				if ( setup != null ) {
+					connection.rollback();
+				}
+				SCHEMA_LOGGER.debug( "Could not create temporary table for key rotation", e );
+				return null;
+			}
+		}
+
+		private void executeRemaining(
+				Connection connection,
+				@Nullable Work setup,
+				KeyRotationBookmarks bookmarks
+		) throws SQLException {
+			if ( setup != null ) {
+				setup.execute( connection );
+			}
+			final int batches;
+			try ( var insert = connection.prepareStatement( bookmarks.populate( name, restriction, BATCH_SIZE ) ) ) {
+				bindTenant( insert, 1 );
+				batches = insert.executeUpdate();
+			}
+			if ( batches != 0 ) {
+				try ( var update = connection.prepareStatement( updateSql( bookmarks.seek() ) ) ) {
+					final int position = bindUpdate( update );
+					for ( int i = 0; i < batches; i++ ) {
+						if ( i > 0 && setup != null ) {
+							connection.commit();
+							setup.execute( connection );
+						}
+						bookmarks.bind( update, position, 1L + (long) i * BATCH_SIZE );
+						update.executeUpdate();
+					}
+				}
+				verify( connection );
+			}
+			if ( setup != null ) {
+				connection.commit();
+			}
+		}
+
+		private void executeJvm(Connection connection, @Nullable Work setup) throws SQLException {
+			final var value = rotation.target.column().getQuotedName( database.getDialect() );
+			final var columns = String.join( ",", ids );
+			final var select = "select " + columns + "," + value + " from " + name + " where " + restriction;
+			final var matchId = ids.stream().map( key -> key + "=?" ).collect( joining( " and " ) );
+			// Don't overwrite a concurrent change made after reading this ciphertext.
+			final var update = "update " + name + " set " + assignments + " where " + restriction
+					+ " and " + value + "=? and " + matchId;
+			String comparison = ids.get( idSize - 1 ) + ">?";
+			for ( int i = idSize - 2; i >= 0; i-- ) {
+				comparison = ids.get( i ) + ">? or " + ids.get( i ) + "=? and (" + comparison + ")";
+			}
+			final var last = new ArrayList<Object>( idSize );
+			boolean more;
+			do {
+				if ( setup != null ) {
+					setup.execute( connection );
+				}
+				final var query = select + ( last.isEmpty() ? "" : " and (" + comparison + ")" ) + " order by " + columns;
+				more = batch( connection, last, query, update );
+				if ( !more && !last.isEmpty() ) {
+					verify( connection );
+				}
+				if ( setup != null ) {
+					connection.commit();
+				}
+			}
+			while ( more );
+		}
+
+		private void verify(Connection connection) throws SQLException {
+			if ( hasRemaining( connection ) ) {
+				throw new SchemaManagementException( "Key rotation incomplete, check for old writers and retry" );
+			}
+		}
+
+		private boolean hasRemaining(Connection connection) throws SQLException {
+			final var query = "select 1 from " + name + " where " + restriction;
+			try ( var statement = connection.prepareStatement( query ) ) {
+				statement.setMaxRows( 1 );
+				bindTenant( statement, 1 );
+				try ( var rows = statement.executeQuery() ) {
+					return rows.next();
+				}
+			}
+		}
+
+		private boolean batch(
+				Connection connection,
+				List<Object> last,
+				String query,
+				String update
+		) throws SQLException {
 			final var ids = new ArrayList<>( BATCH_SIZE * idSize );
-			final var stored = rotation == null ? null : new ArrayList<byte[]>( BATCH_SIZE );
-			final var query = select + ( last.isEmpty() ? "" : afterId ) + orderBy;
+			final var stored = new ArrayList<byte[]>( BATCH_SIZE );
 			final var pagination = database.getDialect().getLimitHandler().processSql(
 					new PaginationRequest( query, null, BATCH_SIZE, -1, null )
 			);
@@ -564,9 +710,7 @@ final class EncryptionKeyRotation {
 						for ( int i = 1; i <= idSize; i++ ) {
 							ids.add( rows.getObject( i ) );
 						}
-						if ( stored != null ) {
-							stored.add( rows.getBytes( idSize + 1 ) );
-						}
+						stored.add( rows.getBytes( idSize + 1 ) );
 					}
 				}
 			}
@@ -575,32 +719,8 @@ final class EncryptionKeyRotation {
 			}
 			last.clear();
 			last.addAll( ids.subList( ids.size() - idSize, ids.size() ) );
-			// Recheck the version and tenant in the update itself. A concurrent
-			// writer may have already replaced a selected value with a new one.
-			if ( rotation != null ) {
-				try ( var statement = connection.prepareStatement( update + matchId + ")" ) ) {
-					rotation.reencrypt( statement, ids, stored, this );
-				}
-				return ids.size() == BATCH_SIZE * idSize;
-			}
-			final var sql = update + String.join( " or ", nCopies( ids.size() / idSize, matchId ) ) + ")";
-			try ( var statement = connection.prepareStatement( sql ) ) {
-				int position = 1;
-				for ( var key : bindings ) {
-					if ( key instanceof String text ) {
-						statement.setString( position++, text );
-					}
-					else {
-						statement.setBytes( position++, (byte[]) key );
-					}
-				}
-				if ( tenant != null ) {
-					bindTenant( statement, position++ );
-				}
-				for ( var id : ids ) {
-					statement.setObject( position++, id );
-				}
-				statement.executeUpdate();
+			try ( var statement = connection.prepareStatement( update ) ) {
+				rotation.reencrypt( statement, ids, stored, this );
 			}
 			return ids.size() == BATCH_SIZE * idSize;
 		}

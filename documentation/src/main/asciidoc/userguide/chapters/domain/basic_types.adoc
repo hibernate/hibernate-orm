@@ -2417,6 +2417,11 @@ The rotation processes the mapped tables, including Hibernate audit logs and his
 Each table must have a mapped primary key and, for discriminator multitenancy, an unambiguous way to identify the tenant.
 Database-managed temporal history requires a database-specific migration.
 Each update replaces the ciphertext and blind index together.
+In database mode, each update selects its own batch in primary key order.
+Hibernate does not read the identifiers or ciphertext over JDBC.
+For large rotations, Hibernate can use a local temporary table to store the first primary key of each remaining batch.
+This lets the database skip rows already processed. The temporary table holds no plaintext, ciphertext, or encryption keys.
+If the dialect or database permissions prevent creating a local temporary table, Hibernate still updates bounded batches, but the database may rescan earlier rows.
 In JVM mode, Hibernate reads the ciphertext and updates the row only if the ciphertext has not changed in the meantime.
 Null values and ciphertext already using the next key are left untouched.
 If a rotation fails, correct the problem and run it again with the same keys.

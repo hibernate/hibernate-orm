@@ -5,6 +5,8 @@ import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import jakarta.persistence.Column;
@@ -12,9 +14,14 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.MappedSuperclass;
 
+import org.hibernate.Session;
 import org.hibernate.SessionFactory;
+import org.hibernate.engine.spi.SessionImplementor;
+import org.hibernate.testing.orm.transaction.TransactionUtil;
 import org.hibernate.annotations.Encrypted;
 import org.hibernate.annotations.TenantId;
+import org.hibernate.boot.Metadata;
+import org.hibernate.boot.model.relational.internal.SqlStringGenerationContextImpl;
 import org.hibernate.boot.serial.MetadataSerialization;
 import org.hibernate.cfg.AvailableSettings;
 import org.hibernate.encryption.spi.KeyManagementService;
@@ -49,7 +56,14 @@ class EncryptedArchiveTest {
 				.applySetting( AvailableSettings.HBM2DDL_AUTO, "create-drop" ).build() ) {
 			final var metadata = MetadataBuildingTestHelper.buildMetadata( registry, tenantSpecific ? TenantSecret.class : Secret.class );
 			try ( var factory = SessionFactoryUtil.buildSessionFactory( metadata ) ) {
+				try ( var session = openSession( factory, tenantSpecific ) ) {
+					TransactionUtil.inTransaction(
+							session.unwrap( SessionImplementor.class ),
+							(SessionImplementor prepared) -> EncryptionTestSupport.prepare( prepared )
+					);
+				}
 				verifyIo( factory, tenantSpecific );
+				final var auxiliaryCommands = auxiliaryCreateCommands( metadata );
 				MetadataSerialization.serialize( metadata ).writeTo( archive );
 				assertThat( new String( archive.toByteArray(), StandardCharsets.ISO_8859_1 ) )
 						.doesNotContain( originalKey );
@@ -67,6 +81,7 @@ class EncryptedArchiveTest {
 						final var restored = MetadataSerialization.read(
 								new ByteArrayInputStream( archive.toByteArray() )
 						).restore( consumer );
+						assertThat( auxiliaryCreateCommands( restored.getMetadata() ) ).isEqualTo( auxiliaryCommands );
 						try ( var restoredFactory = restored.buildSessionFactory() ) {
 							verifyIo( restoredFactory, tenantSpecific );
 							assertThat( requests.get() ).isPositive();
@@ -78,15 +93,33 @@ class EncryptedArchiveTest {
 		}
 	}
 
+	private static List<String> auxiliaryCreateCommands(Metadata metadata) {
+		final var database = metadata.getDatabase();
+		final var context = SqlStringGenerationContextImpl.fromConfigurationMap(
+				database.getJdbcEnvironment(),
+				database,
+				Map.of()
+		);
+		return database.getAuxiliaryDatabaseObjects().stream()
+				.flatMap( object -> Arrays.stream( object.sqlCreateStrings( context ) ) )
+				.toList();
+	}
+
 	private static String key(int value) {
 		final var bytes = new byte[32];
 		Arrays.fill( bytes, (byte) value );
 		return Base64.getEncoder().encodeToString( bytes );
 	}
 
+	private static Session openSession(SessionFactory factory, boolean tenantSpecific) {
+		return tenantSpecific
+				? factory.withOptions().tenantIdentifier( "acme" ).openSession()
+				: factory.openSession();
+	}
+
 	private static void verifyIo(SessionFactory factory, boolean tenantSpecific) {
 		final var entityName = tenantSpecific ? "ArchiveTenantSecret" : "ArchiveSecret";
-		try ( var session = tenantSpecific ? factory.withOptions().tenantIdentifier( "acme" ).openSession() : factory.openSession() ) {
+		try ( var session = openSession( factory, tenantSpecific ) ) {
 			final var transaction = session.beginTransaction();
 			final BaseSecret secret = tenantSpecific ? new TenantSecret() : new Secret();
 			secret.id = 1;
@@ -94,7 +127,7 @@ class EncryptedArchiveTest {
 			session.persist( secret );
 			transaction.commit();
 		}
-		try ( var session = tenantSpecific ? factory.withOptions().tenantIdentifier( "acme" ).openSession() : factory.openSession() ) {
+		try ( var session = openSession( factory, tenantSpecific ) ) {
 			final var transaction = session.beginTransaction();
 			assertThat( session.createQuery( "from " + entityName + " where text = :value", BaseSecret.class )
 					.setParameter( "value", "archive secret" ).getSingleResult().text ).isEqualTo( "archive secret" );

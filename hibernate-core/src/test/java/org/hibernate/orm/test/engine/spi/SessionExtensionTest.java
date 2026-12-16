@@ -1,7 +1,16 @@
 package org.hibernate.orm.test.engine.spi;
 
 import jakarta.persistence.Id;
+import jakarta.persistence.Entity;
+import java.util.concurrent.atomic.AtomicReference;
+import org.hibernate.boot.registry.BootstrapServiceRegistryBuilder;
+import org.hibernate.boot.spi.MetadataImplementor;
+import org.hibernate.orm.test.boot.MetadataBuildingTestHelper;
+import org.hibernate.testing.orm.junit.SessionFactoryUtil;
+import org.hibernate.testing.util.ServiceRegistryUtil;
 import org.hibernate.boot.Metadata;
+import org.hibernate.boot.internal.MetadataImpl;
+import org.hibernate.boot.pipeline.internal.ResolvedMappingImplementor;
 import org.hibernate.engine.extension.spi.Extension;
 import org.hibernate.engine.extension.spi.ExtensionIntegration;
 import org.hibernate.engine.extension.spi.ExtensionIntegrationContext;
@@ -91,6 +100,30 @@ public class SessionExtensionTest {
 		} );
 	}
 
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void bootstrapExtensionsAreScopedToIntegration() {
+		final var extension = new LazyExtension();
+		final var captured = new AtomicReference<Integrator.Context>();
+		final var integrator = new Integrator() {
+			@Override
+			public void integrate(Metadata metadata, Context context, SessionFactoryImplementor factory) {
+				assertThat( context.getExtension( LazyExtension.class ) ).isSameAs( extension );
+				captured.set( context );
+			}
+		};
+		try ( var bootstrap = new BootstrapServiceRegistryBuilder().applyIntegrator( integrator ).build();
+				var registry = ServiceRegistryUtil.serviceRegistryBuilder( bootstrap ).build() ) {
+			final var metadata = (MetadataImplementor) MetadataBuildingTestHelper.buildMetadata( registry, UselessEntity.class );
+			final var bootModel = (MetadataImpl) ((ResolvedMappingImplementor) metadata).getResolvedMapping().metadata();
+			bootModel.getBootstrapContext().getOrCreateExtension( LazyExtension.class, () -> extension );
+			try ( var factory = SessionFactoryUtil.buildSessionFactory( metadata ) ) {
+				assertThat( factory.isOpen() ).isTrue();
+				assertThatIllegalStateException().isThrownBy( () -> captured.get().getExtension( LazyExtension.class ) );
+			}
+		}
+	}
+
 	public static class TestIntegrator implements Integrator {
 		@Override
 		public void integrate(Metadata metadata, Context context, SessionFactoryImplementor factory) {
@@ -124,6 +157,7 @@ public class SessionExtensionTest {
 	public record ExtensionData(int number) {
 	}
 
+	@Entity(name = "ExtensionEntity")
 	static class UselessEntity {
 		@Id
 		Long id;

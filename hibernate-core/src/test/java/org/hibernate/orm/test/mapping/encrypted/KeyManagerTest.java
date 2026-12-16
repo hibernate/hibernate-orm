@@ -1,9 +1,12 @@
 package org.hibernate.orm.test.mapping.encrypted;
 
+import org.hibernate.testing.orm.junit.SessionFactoryUtil;
+import org.hibernate.orm.test.boot.MetadataBuildingTestHelper;
 import java.nio.file.Path;
 import java.util.Base64;
 
-import org.hibernate.boot.MetadataSources;
+import jakarta.annotation.Nonnull;
+import jakarta.annotation.Nullable;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.hibernate.cfg.AvailableSettings;
 import org.hibernate.encryption.spi.KeyManager;
@@ -73,8 +76,10 @@ class KeyManagerTest {
 				.applySetting( AvailableSettings.ENCRYPTION_KEY_STORE_PASSWORD, password )
 				.applySetting( AvailableSettings.ENCRYPTION_KEY_ALIAS, "hibernate" )
 				.build();
-				var factory = new MetadataSources( registry ).addAnnotatedClass( EncryptedAttributeTest.Secret.class )
-						.buildMetadata().buildSessionFactory() ) {
+				var factory = SessionFactoryUtil.buildSessionFactory( MetadataBuildingTestHelper.buildMetadata(
+						registry,
+						EncryptedAttributeTest.Secret.class
+					) ) ) {
 			factory.inTransaction( session -> {
 				final var secret = session.find( EncryptedAttributeTest.Secret.class, 1 );
 				assertThat( secret.text ).isEqualTo( TEXT );

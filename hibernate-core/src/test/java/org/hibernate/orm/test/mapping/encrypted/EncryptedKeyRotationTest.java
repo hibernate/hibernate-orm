@@ -1,5 +1,7 @@
 package org.hibernate.orm.test.mapping.encrypted;
 
+import org.hibernate.testing.orm.junit.SessionFactoryUtil;
+import org.hibernate.orm.test.boot.MetadataBuildingTestHelper;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -23,11 +25,11 @@ import jakarta.persistence.Table;
 
 import org.hibernate.annotations.Encrypted;
 import org.hibernate.annotations.NaturalId;
-import org.hibernate.boot.MetadataSources;
 import org.hibernate.boot.model.naming.Identifier;
 import org.hibernate.boot.model.naming.NamingHelper;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
-import org.hibernate.boot.spi.SessionFactoryBuilderService;
+import org.hibernate.cfg.AvailableSettings;
+import org.hibernate.dialect.CockroachDialect;
 import org.hibernate.dialect.H2Dialect;
 import org.hibernate.dialect.OracleDialect;
 import org.hibernate.dialect.PostgreSQLDialect;
@@ -95,8 +97,7 @@ class EncryptedKeyRotationTest {
 	}
 
 	static org.hibernate.SessionFactory factory(StandardServiceRegistryBuilder builder, Class<?> entity) {
-		return new MetadataSources( builder.build() ).addAnnotatedClass( entity )
-				.buildMetadata().buildSessionFactory();
+		return SessionFactoryUtil.buildSessionFactory( MetadataBuildingTestHelper.buildMetadata( builder.build(), entity ) );
 	}
 
 	static StandardServiceRegistryBuilder rotation() {
@@ -136,7 +137,7 @@ class EncryptedKeyRotationTest {
 		try ( var registry = new StandardServiceRegistryBuilder()
 				.applySetting( ENCRYPTION_KEY_MANAGER, "unavailable.KeyManager" )
 				.build() ) {
-			final var metadata = new MetadataSources( registry ).addAnnotatedClass( Customer.class ).buildMetadata();
+			final var metadata = MetadataBuildingTestHelper.buildMetadata( registry, Customer.class );
 			final var export = new SchemaExport();
 			export.beginKeyRotation( EnumSet.of( TargetType.DATABASE ), metadata );
 			export.beginKeyRotation( EnumSet.of( TargetType.DATABASE ), metadata );
@@ -155,12 +156,10 @@ class EncryptedKeyRotationTest {
 		final var tool = new CountingTool();
 		try ( var registry = rotation()
 				.applySetting( SCHEMA_MANAGEMENT_TOOL, tool )
-				.addService( SessionFactoryBuilderService.class, (model, context) -> {
-					throw new AssertionError( "Schema export must not build a SessionFactory" );
-				} )
+				.applySetting( AvailableSettings.SESSION_FACTORY_PRODUCER, "schema-tool-must-not-build-a-factory" )
 				.applySetting( HBM2DDL_AUTO, "execute-key-rotation" )
 				.build() ) {
-			final var metadata = new MetadataSources( registry ).addAnnotatedClass( Customer.class ).buildMetadata();
+			final var metadata = MetadataBuildingTestHelper.buildMetadata( registry, Customer.class );
 			final var export = new SchemaExport();
 			assertThatThrownBy( () -> export.executeKeyRotation( EnumSet.of( TargetType.SCRIPT ), metadata ) )
 					.isInstanceOf( SchemaManagementException.class );
@@ -228,7 +227,7 @@ class EncryptedKeyRotationTest {
 	void excludedContributor(SessionFactoryScope scope) {
 		scope.inTransaction( session -> session.persist( new Customer( 1 ) ) );
 		try ( var registry = rotation().build() ) {
-			final var metadata = new MetadataSources( registry ).addAnnotatedClass( Customer.class ).buildMetadata();
+			final var metadata = MetadataBuildingTestHelper.buildMetadata( registry, Customer.class );
 			final var options = SchemaManagementToolCoordinator.buildExecutionOptions(
 					Map.of(),
 					ExceptionHandlerHaltImpl.INSTANCE
@@ -609,9 +608,9 @@ class EncryptedKeyRotationTest {
 			try ( var registry = rotation()
 					.applySetting( JAKARTA_HBM2DDL_DATABASE_ACTION, "begin-key-rotation" )
 					.build() ) {
-				final var metadata = new MetadataSources( registry ).addAnnotatedClass( Customer.class ).buildMetadata();
+				final var metadata = MetadataBuildingTestHelper.buildMetadata( registry, Customer.class );
 				start.await( 20, TimeUnit.SECONDS );
-				try ( var factory = metadata.buildSessionFactory() ) {
+				try ( var factory = SessionFactoryUtil.buildSessionFactory( metadata ) ) {
 					// Race the first encrypted writes as well as schema preparation.
 					start.await( 20, TimeUnit.SECONDS );
 					factory.inTransaction( session -> session.persist( new Customer( id ) ) );

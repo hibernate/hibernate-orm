@@ -16,6 +16,7 @@ import org.hibernate.metamodel.mapping.internal.SelectableMappingImpl;
 import org.hibernate.metamodel.mapping.transform.spi.ColumnValueTransformer;
 import org.hibernate.metamodel.mapping.transform.spi.ColumnValueTransformerFactory;
 import org.hibernate.metamodel.mapping.transform.spi.OpaqueColumnValueTransformer.AdditionalWrite;
+import org.hibernate.metamodel.internal.EncryptedAttributeDeclaration;
 import org.hibernate.type.BasicType;
 import org.hibernate.type.StandardBasicTypes;
 import org.hibernate.type.descriptor.jdbc.JdbcType;
@@ -124,6 +125,15 @@ public final class EncryptionMapping implements ColumnValueTransformerFactory {
 
 	public @Nullable Column indexColumn() {
 		return indexColumn;
+	}
+
+	public EncryptedAttributeDeclaration declaration() {
+		return new EncryptedAttributeDeclaration(
+				entityName,
+				binary,
+				context,
+				indexColumn == null ? null : indexColumn.getQuotedName()
+		);
 	}
 
 	public static @Nonnull Column temporaryColumn(@Nonnull Column column, @Nonnull Dialect dialect) {

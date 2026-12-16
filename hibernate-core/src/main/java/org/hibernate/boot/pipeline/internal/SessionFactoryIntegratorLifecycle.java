@@ -1,16 +1,18 @@
 package org.hibernate.boot.pipeline.internal;
 
 import java.util.ArrayList;
+import java.util.Map;
 
-import org.hibernate.models.spi.ClassDetailsRegistry;
-import org.hibernate.models.spi.ModuleDetailsRegistry;
-import org.hibernate.models.spi.ModelsContext;
 import org.hibernate.SessionFactory;
 import org.hibernate.SessionFactoryObserver;
 import org.hibernate.boot.spi.MetadataImplementor;
+import org.hibernate.engine.extension.spi.Extension;
 import org.hibernate.integrator.spi.Integrator;
 import org.hibernate.integrator.spi.IntegratorService;
 import org.hibernate.metamodel.spi.SessionFactoryAccess;
+import org.hibernate.models.spi.ClassDetailsRegistry;
+import org.hibernate.models.spi.ModelsContext;
+import org.hibernate.models.spi.ModuleDetailsRegistry;
 import org.hibernate.resource.beans.spi.ManagedBeanRegistry;
 import org.hibernate.service.ServiceRegistry;
 
@@ -28,15 +30,27 @@ public class SessionFactoryIntegratorLifecycle implements SessionFactoryObserver
 	private final SessionFactoryAccess sessionFactoryAccess;
 	private final ServiceRegistry serviceRegistry;
 	private final ArrayList<Integrator> integrated = new ArrayList<>();
+	private Map<Class<? extends Extension>, Extension> integrationExtensions;
+	private boolean integrationComplete;
 
 	public SessionFactoryIntegratorLifecycle(
 			MetadataImplementor metadata,
 			ManagedBeanRegistry managedBeanRegistry,
 			ModelsContext modelsContext,
 			SessionFactoryAccess sessionFactoryAccess,
-			ServiceRegistry serviceRegistry) {
+			ServiceRegistry serviceRegistry,
+			Map<Class<? extends Extension>, Extension> extensions) {
 		this.metadata = metadata;
+		integrationExtensions = Map.copyOf( extensions );
 		this.integratorContext = new Integrator.Context() {
+			@Override
+			public <E extends Extension> E getExtension(Class<E> type) {
+				if ( integrationComplete ) {
+					throw new IllegalStateException( "Bootstrap extensions are only available during integration" );
+				}
+				return type.cast( integrationExtensions.get( type ) );
+			}
+
 			@Override
 			public ManagedBeanRegistry getManagedBeanRegistry() {
 				return managedBeanRegistry;
@@ -58,9 +72,15 @@ public class SessionFactoryIntegratorLifecycle implements SessionFactoryObserver
 
 	public void integrate() {
 		final var sessionFactory = sessionFactoryAccess.getSessionFactory();
-		for ( var integrator : serviceRegistry.requireService( IntegratorService.class ).getIntegrators() ) {
-			integrator.integrate( metadata, integratorContext, sessionFactory );
-			integrated.add( integrator );
+		try {
+			for ( var integrator : serviceRegistry.requireService( IntegratorService.class ).getIntegrators() ) {
+				integrator.integrate( metadata, integratorContext, sessionFactory );
+				integrated.add( integrator );
+			}
+		}
+		finally {
+			integrationExtensions = Map.of();
+			integrationComplete = true;
 		}
 	}
 

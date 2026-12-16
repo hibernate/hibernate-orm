@@ -1851,7 +1851,7 @@ abstract class AbstractSharedSessionContract extends AbstractExtensible
 		if ( batchRegistry != null && batchRegistry.endAll() ) {
 			try {
 				if ( isTransactionInProgress() ) {
-					if ( isTransactionCoordinatorShared || factory.transactionCoordinatorBuilder.isJta() ) {
+					if ( isTransactionCoordinatorShared || factory.getTransactionCoordinatorBuilder().isJta() ) {
 						// A stateless session's markForRollbackOnly() is a no-op.
 						accessTransaction().markRollbackOnly();
 					}

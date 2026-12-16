@@ -1,15 +1,17 @@
 package org.hibernate.boot.pipeline.internal;
 
 import java.util.Comparator;
+import java.util.Map;
 
 import org.hibernate.MappingException;
-
 import org.hibernate.boot.beanvalidation.BeanValidationPlan;
+import org.hibernate.boot.internal.EncryptionIntegrator;
 import org.hibernate.boot.pipeline.spi.ResolvedSessionFactorySettings;
 import org.hibernate.boot.pipeline.spi.SessionFactoryConstructionIdentity;
 import org.hibernate.boot.spi.BootstrapContext;
 import org.hibernate.boot.spi.MetadataImplementor;
 import org.hibernate.boot.spi.SessionFactoryOptions;
+import org.hibernate.engine.extension.internal.ExtensionSnapshotSource;
 import org.hibernate.metamodel.internal.RuntimeMappingHandoff;
 import org.hibernate.metamodel.spi.DelayedSessionFactoryReference;
 
@@ -93,7 +95,9 @@ public final class SessionFactoryConstructionPlanBuilder {
 						metadata,
 						runtimeComponents,
 						standardServiceComponents,
-						sessionFactoryReference
+						sessionFactoryReference,
+						state.bootstrapContext(),
+						state.runtimeMappingHandoff()
 				)
 		);
 	}
@@ -120,13 +124,20 @@ public final class SessionFactoryConstructionPlanBuilder {
 			MetadataImplementor metadata,
 			SessionFactoryRuntimeComponents runtimeComponents,
 			StandardServiceComponents standardServiceComponents,
-			DelayedSessionFactoryReference sessionFactoryReference) {
+			DelayedSessionFactoryReference sessionFactoryReference,
+			BootstrapContext bootstrapContext,
+			RuntimeMappingHandoff handoff) {
 		return new SessionFactoryIntegratorLifecycle(
 				metadata,
 				runtimeComponents.managedBeanRegistry(),
 				runtimeComponents.modelsContext(),
 				sessionFactoryReference,
-				standardServiceComponents.serviceRegistry()
+				standardServiceComponents.serviceRegistry(),
+				EncryptionIntegrator.prepare(
+						metadata,
+						handoff,
+						bootstrapContext instanceof ExtensionSnapshotSource extensible ? extensible.snapshotExtensions() : Map.of()
+				)
 		);
 	}
 }

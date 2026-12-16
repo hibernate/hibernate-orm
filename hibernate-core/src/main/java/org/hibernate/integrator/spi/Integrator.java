@@ -68,7 +68,7 @@ public interface Integrator {
 		 */
 		@Nullable
 		default <E extends Extension> E getExtension(Class<E> extension) {
-			return getBootstrapContext().getExtension( extension );
+			return null;
 		}
 
 		/**

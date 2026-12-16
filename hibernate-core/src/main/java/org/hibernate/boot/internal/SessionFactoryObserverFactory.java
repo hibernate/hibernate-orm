@@ -22,9 +22,7 @@ public final class SessionFactoryObserverFactory {
 		final var observers = new ArrayList<SessionFactoryObserver>();
 		observers.add( new SessionFactoryObserverForBytecodeEnhancer( bytecodeProvider ) );
 		observers.add( new SessionFactoryObserverForNamedQueryValidation( metadata ) );
-		if ( metadata.getBootstrapContext().isEncryptionUsed() ) {
-			observers.add( new SessionFactoryObserverForEncryption() );
-		}
+
 		observers.add( new SessionFactoryObserverForSchemaExport( metadata ) );
 		observers.add( new SessionFactoryObserverForRegistration() );
 		return observers.toArray( new SessionFactoryObserver[0] );

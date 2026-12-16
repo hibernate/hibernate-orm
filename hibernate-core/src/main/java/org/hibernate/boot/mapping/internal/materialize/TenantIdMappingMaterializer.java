@@ -94,6 +94,7 @@ public class TenantIdMappingMaterializer {
 			);
 		}
 
+		typeBinding.setTenantIdProperty( property );
 		typeBinding.addFilter(
 				FILTER_NAME,
 				columnNameOrFormula( property, bindingState.getDatabase().getDialect() ) + " = :" + PARAMETER_NAME,

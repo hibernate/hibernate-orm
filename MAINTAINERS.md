@@ -44,7 +44,7 @@ propagate to included builds (`local-build-plugins`).
 ### GitHub Actions workflows
 
 [CI](.github/workflows/ci.yml) runs the database and JDK matrices on every pull request, on fork branch pushes (except Dependabot), and on manual dispatch.
-[Nightly](.github/workflows/nightly.yml) also runs the branch’s additional JDK checks.
+[Nightly](.github/workflows/nightly.yml) runs the regular PR checks except the dedicated formatting job, and also checks build reproducibility. Use the `tidb` PR label to test TiDB. Nightly uses GitHub-hosted runners for the build matrix and the persistence TCK.
 
 CI runs the Jakarta Persistence 3.2 TCK against PostgreSQL on pull requests. To test a staged TCK, dispatch CI on this branch with its ZIP URL and SHA-256. Download the reports from the workflow run’s artifacts.
 

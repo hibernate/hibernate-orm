@@ -5,6 +5,7 @@ import jakarta.persistence.LockModeType;
 import jakarta.persistence.sql.ResultSetMapping;
 import org.hibernate.dialect.SQLServerDialect;
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.hibernate.testing.orm.junit.SkipForDialect;
@@ -135,6 +136,33 @@ public class SimpleResultSetMappingTests {
 			var result = session.createNativeQuery( "select * from books", mapping ).list();
 			assertThat( result ).hasSize( 1 );
 			assertThat( result.get( 0 ) ).isInstanceOf( Book.class );
+		} );
+	}
+
+	@Test
+	@JiraKey("HHH-21449")
+	void testEntityMappingWithoutFields(SessionFactoryScope factoryScope) {
+		factoryScope.inTransaction( (session) -> {
+			var mapping = ResultSetMapping.entity( Book.class );
+			var result = session.createNativeQuery( "select * from books", mapping ).list();
+			assertThat( result ).hasSize( 1 );
+			assertThat( session.getIdentifier( result.get( 0 ) ) ).isEqualTo( 1 );
+			assertThat( result.get( 0 ) ).isSameAs( session.find( Book.class, 1 ) );
+		} );
+	}
+
+	@Test
+	@JiraKey("HHH-21449")
+	void testEntityMappingWithoutIdentifierField(SessionFactoryScope factoryScope) {
+		factoryScope.inTransaction( (session) -> {
+			var mapping = ResultSetMapping.entity(
+					Book.class,
+					ResultSetMapping.field( Book_.name, "name" )
+			);
+			var result = session.createNativeQuery( "select * from books", mapping ).list();
+			assertThat( result ).hasSize( 1 );
+			assertThat( session.getIdentifier( result.get( 0 ) ) ).isEqualTo( 1 );
+			assertThat( result.get( 0 ) ).isSameAs( session.find( Book.class, 1 ) );
 		} );
 	}
 

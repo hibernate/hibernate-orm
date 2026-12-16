@@ -1,5 +1,5 @@
 {
-  "status": "Six final-source gates passed; seven database gates blocked pending coordinated shared VM startup approval",
+  "status": "All 13 approved gates passed on final implementation inputs; acceptance pending",
   "baseline": "design/9.0/rebase-integration/verification.json",
   "gates": [
     {
@@ -18,8 +18,8 @@
       ],
       "requireFreshExecution": true,
       "status": "passed",
-      "evidence": "/tmp/latest-main-verification/latest-main-full-h2-6-5.json",
-      "sourceSha256": "37ce184c294c7f79565ea74cb2609cab1e9a2cdbc4a96549177a8f71f57e455c",
+      "evidence": "/tmp/latest-main-verification/latest-main-full-h2-6-6.json",
+      "sourceSha256": "17aca300ad75ee7369d5f96020454168150a2e0241b50610517012bd6f8b7609",
       "xmlTotals": {
         "tests": 34023,
         "failures": 0,
@@ -145,8 +145,8 @@
       ],
       "requireFreshExecution": true,
       "status": "passed",
-      "evidence": "/tmp/latest-main-verification/latest-main-h2-legacy-2-4.json",
-      "sourceSha256": "37ce184c294c7f79565ea74cb2609cab1e9a2cdbc4a96549177a8f71f57e455c",
+      "evidence": "/tmp/latest-main-verification/latest-main-h2-legacy-2-5.json",
+      "sourceSha256": "17aca300ad75ee7369d5f96020454168150a2e0241b50610517012bd6f8b7609",
       "xmlTotals": {
         "tests": 2494,
         "failures": 0,
@@ -301,8 +301,15 @@
         "org.hibernate.orm.test.bytecode.enhancement.basic.SameNameFieldDispatchTest"
       ],
       "requireFreshExecution": true,
-      "status": "blocked",
-      "reason": "Existing shared Podman VM is stopped; specification requires coordination before restart; user approval pending."
+      "status": "passed",
+      "evidence": "/tmp/latest-main-verification/latest-main-postgresql-6-8.json",
+      "xmlTotals": {
+        "tests": 4299,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 217
+      },
+      "sourceSha256": "17aca300ad75ee7369d5f96020454168150a2e0241b50610517012bd6f8b7609"
     },
     {
       "id": "latest-main-pgsql-legacy-5",
@@ -413,8 +420,15 @@
         "org.hibernate.orm.test.bytecode.enhancement.basic.SameNameFieldDispatchTest"
       ],
       "requireFreshExecution": true,
-      "status": "blocked",
-      "reason": "Existing shared Podman VM is stopped; specification requires coordination before restart; user approval pending."
+      "status": "passed",
+      "evidence": "/tmp/latest-main-verification/latest-main-pgsql-legacy-5-3.json",
+      "xmlTotals": {
+        "tests": 2275,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 152
+      },
+      "sourceSha256": "17aca300ad75ee7369d5f96020454168150a2e0241b50610517012bd6f8b7609"
     },
     {
       "id": "latest-main-mysql-6",
@@ -537,8 +551,15 @@
         "org.hibernate.orm.test.bytecode.enhancement.basic.SameNameFieldDispatchTest"
       ],
       "requireFreshExecution": true,
-      "status": "blocked",
-      "reason": "Existing shared Podman VM is stopped; specification requires coordination before restart; user approval pending."
+      "status": "passed",
+      "evidence": "/tmp/latest-main-verification/latest-main-mysql-6-4.json",
+      "xmlTotals": {
+        "tests": 2515,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 163
+      },
+      "sourceSha256": "17aca300ad75ee7369d5f96020454168150a2e0241b50610517012bd6f8b7609"
     },
     {
       "id": "latest-main-mariadb-2",
@@ -662,8 +683,15 @@
         "org.hibernate.orm.test.bytecode.enhancement.basic.SameNameFieldDispatchTest"
       ],
       "requireFreshExecution": true,
-      "status": "blocked",
-      "reason": "Existing shared Podman VM is stopped; specification requires coordination before restart; user approval pending."
+      "status": "passed",
+      "evidence": "/tmp/latest-main-verification/latest-main-mariadb-2-2.json",
+      "xmlTotals": {
+        "tests": 2515,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 166
+      },
+      "sourceSha256": "17aca300ad75ee7369d5f96020454168150a2e0241b50610517012bd6f8b7609"
     },
     {
       "id": "latest-main-mssql-2",
@@ -786,8 +814,15 @@
         "org.hibernate.orm.test.bytecode.enhancement.basic.SameNameFieldDispatchTest"
       ],
       "requireFreshExecution": true,
-      "status": "blocked",
-      "reason": "Existing shared Podman VM is stopped; specification requires coordination before restart; user approval pending."
+      "status": "passed",
+      "evidence": "/tmp/latest-main-verification/latest-main-mssql-2-1.json",
+      "xmlTotals": {
+        "tests": 2507,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 184
+      },
+      "sourceSha256": "17aca300ad75ee7369d5f96020454168150a2e0241b50610517012bd6f8b7609"
     },
     {
       "id": "latest-main-oracle-1",
@@ -912,8 +947,15 @@
         "org.hibernate.orm.test.query.hql.OracleBlobJsonComparisonTest*"
       ],
       "requireFreshExecution": true,
-      "status": "blocked",
-      "reason": "Existing shared Podman VM is stopped; specification requires coordination before restart; user approval pending."
+      "status": "passed",
+      "evidence": "/tmp/latest-main-verification/latest-main-oracle-1-1.json",
+      "xmlTotals": {
+        "tests": 2539,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 45
+      },
+      "sourceSha256": "17aca300ad75ee7369d5f96020454168150a2e0241b50610517012bd6f8b7609"
     },
     {
       "id": "latest-main-modules-1",
@@ -935,8 +977,8 @@
       ],
       "requireFreshExecution": true,
       "status": "passed",
-      "evidence": "/tmp/latest-main-verification/latest-main-modules-1-1.json",
-      "sourceSha256": "37ce184c294c7f79565ea74cb2609cab1e9a2cdbc4a96549177a8f71f57e455c",
+      "evidence": "/tmp/latest-main-verification/latest-main-modules-1-2.json",
+      "sourceSha256": "17aca300ad75ee7369d5f96020454168150a2e0241b50610517012bd6f8b7609",
       "xmlTotals": {
         "tests": 355,
         "failures": 0,
@@ -959,8 +1001,8 @@
       ],
       "requireFreshExecution": true,
       "status": "passed",
-      "evidence": "/tmp/latest-main-verification/latest-main-gradle21-1-1.json",
-      "sourceSha256": "37ce184c294c7f79565ea74cb2609cab1e9a2cdbc4a96549177a8f71f57e455c",
+      "evidence": "/tmp/latest-main-verification/latest-main-gradle21-1-2.json",
+      "sourceSha256": "17aca300ad75ee7369d5f96020454168150a2e0241b50610517012bd6f8b7609",
       "xmlTotals": {
         "tests": 31,
         "failures": 0,
@@ -991,8 +1033,15 @@
         "--console=plain"
       ],
       "requireFreshExecution": true,
-      "status": "blocked",
-      "reason": "Existing shared Podman VM is stopped; specification requires coordination before restart; user approval pending."
+      "status": "passed",
+      "evidence": "/tmp/latest-main-verification/latest-main-reveng-ant-1-1.json",
+      "xmlTotals": {
+        "tests": 313,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 2
+      },
+      "sourceSha256": "17aca300ad75ee7369d5f96020454168150a2e0241b50610517012bd6f8b7609"
     },
     {
       "id": "latest-main-ant-legacy",
@@ -1006,8 +1055,8 @@
       ],
       "requireFreshExecution": true,
       "status": "passed",
-      "evidence": "/tmp/latest-main-verification/latest-main-ant-legacy-1.json",
-      "sourceSha256": "37ce184c294c7f79565ea74cb2609cab1e9a2cdbc4a96549177a8f71f57e455c",
+      "evidence": "/tmp/latest-main-verification/latest-main-ant-legacy-2.json",
+      "sourceSha256": "17aca300ad75ee7369d5f96020454168150a2e0241b50610517012bd6f8b7609",
       "xmlTotals": {
         "tests": 12,
         "failures": 0,
@@ -1029,8 +1078,8 @@
       ],
       "requireFreshExecution": true,
       "status": "passed",
-      "evidence": "/tmp/latest-main-verification/latest-main-kotlin-1.json",
-      "sourceSha256": "37ce184c294c7f79565ea74cb2609cab1e9a2cdbc4a96549177a8f71f57e455c",
+      "evidence": "/tmp/latest-main-verification/latest-main-kotlin-2.json",
+      "sourceSha256": "17aca300ad75ee7369d5f96020454168150a2e0241b50610517012bd6f8b7609",
       "xmlTotals": {
         "tests": 2,
         "failures": 0,

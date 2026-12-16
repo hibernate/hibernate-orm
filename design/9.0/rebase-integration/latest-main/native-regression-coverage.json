@@ -1,0 +1,379 @@
+{
+  "status": "Nineteen H2-skipped regressions passed on required native profiles; one Cockroach-only case outside approved scope",
+  "sourceSha256": "17aca300ad75ee7369d5f96020454168150a2e0241b50610517012bd6f8b7609",
+  "cases": [
+    {
+      "className": "org.hibernate.orm.test.dialect.OracleTemporaryLobScopeTest",
+      "name": "batch(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.dialect.OracleTemporaryLobScopeTest",
+      "count": 1,
+      "statusCounts": {
+        "SKIPPED": 1
+      },
+      "reason": "Requires OracleDialect; native temporary LOB or large JSON storage behavior",
+      "realProfileGate": "latest-main-oracle-1",
+      "nativeStatus": "Passed on real required database profile",
+      "nativeEvidence": [
+        {
+          "report": "/tmp/latest-main-verification/latest-main-oracle-1-1-results/hibernate-core/target/test-results/test/TEST-org.hibernate.orm.test.dialect.OracleTemporaryLobScopeTest.xml",
+          "reportSha256": "13d8c356980a985ab24d3068cff0d0daf4767160743255ec6c020a1d183d0c3a",
+          "test": "batch(SessionFactoryScope)"
+        }
+      ]
+    },
+    {
+      "className": "org.hibernate.orm.test.dialect.OracleTemporaryLobScopeTest",
+      "name": "bindWithoutSession(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.dialect.OracleTemporaryLobScopeTest",
+      "count": 1,
+      "statusCounts": {
+        "SKIPPED": 1
+      },
+      "reason": "Requires OracleDialect; native temporary LOB or large JSON storage behavior",
+      "realProfileGate": "latest-main-oracle-1",
+      "nativeStatus": "Passed on real required database profile",
+      "nativeEvidence": [
+        {
+          "report": "/tmp/latest-main-verification/latest-main-oracle-1-1-results/hibernate-core/target/test-results/test/TEST-org.hibernate.orm.test.dialect.OracleTemporaryLobScopeTest.xml",
+          "reportSha256": "13d8c356980a985ab24d3068cff0d0daf4767160743255ec6c020a1d183d0c3a",
+          "test": "bindWithoutSession(SessionFactoryScope)"
+        }
+      ]
+    },
+    {
+      "className": "org.hibernate.orm.test.dialect.OracleTemporaryLobScopeTest",
+      "name": "mutationQuery(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.dialect.OracleTemporaryLobScopeTest",
+      "count": 1,
+      "statusCounts": {
+        "SKIPPED": 1
+      },
+      "reason": "Requires OracleDialect; native temporary LOB or large JSON storage behavior",
+      "realProfileGate": "latest-main-oracle-1",
+      "nativeStatus": "Passed on real required database profile",
+      "nativeEvidence": [
+        {
+          "report": "/tmp/latest-main-verification/latest-main-oracle-1-1-results/hibernate-core/target/test-results/test/TEST-org.hibernate.orm.test.dialect.OracleTemporaryLobScopeTest.xml",
+          "reportSha256": "13d8c356980a985ab24d3068cff0d0daf4767160743255ec6c020a1d183d0c3a",
+          "test": "mutationQuery(SessionFactoryScope)"
+        }
+      ]
+    },
+    {
+      "className": "org.hibernate.orm.test.dialect.OracleTemporaryLobScopeTest",
+      "name": "procedureCall(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.dialect.OracleTemporaryLobScopeTest",
+      "count": 1,
+      "statusCounts": {
+        "SKIPPED": 1
+      },
+      "reason": "Requires OracleDialect; native temporary LOB or large JSON storage behavior",
+      "realProfileGate": "latest-main-oracle-1",
+      "nativeStatus": "Passed on real required database profile",
+      "nativeEvidence": [
+        {
+          "report": "/tmp/latest-main-verification/latest-main-oracle-1-1-results/hibernate-core/target/test-results/test/TEST-org.hibernate.orm.test.dialect.OracleTemporaryLobScopeTest.xml",
+          "reportSha256": "13d8c356980a985ab24d3068cff0d0daf4767160743255ec6c020a1d183d0c3a",
+          "test": "procedureCall(SessionFactoryScope)"
+        }
+      ]
+    },
+    {
+      "className": "org.hibernate.orm.test.dialect.OracleTemporaryLobScopeTest",
+      "name": "severalStatementsInOneTransaction(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.dialect.OracleTemporaryLobScopeTest",
+      "count": 1,
+      "statusCounts": {
+        "SKIPPED": 1
+      },
+      "reason": "Requires OracleDialect; native temporary LOB or large JSON storage behavior",
+      "realProfileGate": "latest-main-oracle-1",
+      "nativeStatus": "Passed on real required database profile",
+      "nativeEvidence": [
+        {
+          "report": "/tmp/latest-main-verification/latest-main-oracle-1-1-results/hibernate-core/target/test-results/test/TEST-org.hibernate.orm.test.dialect.OracleTemporaryLobScopeTest.xml",
+          "reportSha256": "13d8c356980a985ab24d3068cff0d0daf4767160743255ec6c020a1d183d0c3a",
+          "test": "severalStatementsInOneTransaction(SessionFactoryScope)"
+        }
+      ]
+    },
+    {
+      "className": "org.hibernate.orm.test.dialect.OracleTemporaryLobScopeTest",
+      "name": "upsert(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.dialect.OracleTemporaryLobScopeTest",
+      "count": 1,
+      "statusCounts": {
+        "SKIPPED": 1
+      },
+      "reason": "Requires OracleDialect; native temporary LOB or large JSON storage behavior",
+      "realProfileGate": "latest-main-oracle-1",
+      "nativeStatus": "Passed on real required database profile",
+      "nativeEvidence": [
+        {
+          "report": "/tmp/latest-main-verification/latest-main-oracle-1-1-results/hibernate-core/target/test-results/test/TEST-org.hibernate.orm.test.dialect.OracleTemporaryLobScopeTest.xml",
+          "reportSha256": "13d8c356980a985ab24d3068cff0d0daf4767160743255ec6c020a1d183d0c3a",
+          "test": "upsert(SessionFactoryScope)"
+        }
+      ]
+    },
+    {
+      "className": "org.hibernate.orm.test.dialect.OracleTemporaryLobScopeTest$AfterStatement",
+      "name": "connectionIsReleased(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.dialect.OracleTemporaryLobScopeTest$AfterStatement",
+      "count": 1,
+      "statusCounts": {
+        "SKIPPED": 1
+      },
+      "reason": "Requires OracleDialect; native temporary LOB or large JSON storage behavior",
+      "realProfileGate": "latest-main-oracle-1",
+      "nativeStatus": "Passed on real required database profile",
+      "nativeEvidence": [
+        {
+          "report": "/tmp/latest-main-verification/latest-main-oracle-1-1-results/hibernate-core/target/test-results/test/TEST-org.hibernate.orm.test.dialect.OracleTemporaryLobScopeTest$AfterStatement.xml",
+          "reportSha256": "3200cfe21c84285988ed588915567d30715f810c9e5b1c217377e6146728344f",
+          "test": "connectionIsReleased(SessionFactoryScope)"
+        }
+      ]
+    },
+    {
+      "className": "org.hibernate.orm.test.dialect.OracleTemporaryLobScopeTest$OnClose",
+      "name": "nothingAccumulatesOverTransactions(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.dialect.OracleTemporaryLobScopeTest$OnClose",
+      "count": 1,
+      "statusCounts": {
+        "SKIPPED": 1
+      },
+      "reason": "Requires OracleDialect; native temporary LOB or large JSON storage behavior",
+      "realProfileGate": "latest-main-oracle-1",
+      "nativeStatus": "Passed on real required database profile",
+      "nativeEvidence": [
+        {
+          "report": "/tmp/latest-main-verification/latest-main-oracle-1-1-results/hibernate-core/target/test-results/test/TEST-org.hibernate.orm.test.dialect.OracleTemporaryLobScopeTest$OnClose.xml",
+          "reportSha256": "ab37fb4757e64348691e906adb9c753e3163acac641e3ad38e47a33f34a4fa46",
+          "test": "nothingAccumulatesOverTransactions(SessionFactoryScope)"
+        }
+      ]
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedAuthenticationTest",
+      "name": "postgresqlUsesSaltedS2k(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedAuthenticationTest",
+      "count": 1,
+      "statusCounts": {
+        "SKIPPED": 1
+      },
+      "reason": "Requires PostgreSQLDialect for salted OpenPGP S2K inspection",
+      "realProfileGate": "latest-main-postgresql-6",
+      "nativeStatus": "Passed on real required database profile",
+      "nativeEvidence": [
+        {
+          "report": "/tmp/latest-main-verification/latest-main-postgresql-6-8-results/hibernate-core/target/test-results/test/TEST-org.hibernate.orm.test.mapping.encrypted.EncryptedAuthenticationTest.xml",
+          "reportSha256": "27644fdb88788a9cd5bd10eca0e8d63cc55673e1db4e6cb76497f0c279c81288",
+          "test": "postgresqlUsesSaltedS2k(SessionFactoryScope)"
+        }
+      ]
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedBlockEncryptionModeTest",
+      "name": "checkedWithRegisteredKeyManagementService()",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedBlockEncryptionModeTest",
+      "count": 1,
+      "statusCounts": {
+        "SKIPPED": 1
+      },
+      "reason": "Requires MySQLDialect with matchSubTypes=false for connection block_encryption_mode",
+      "realProfileGate": "latest-main-mysql-6",
+      "nativeStatus": "Passed on real required database profile",
+      "nativeEvidence": [
+        {
+          "report": "/tmp/latest-main-verification/latest-main-mysql-6-4-results/hibernate-core/target/test-results/test/TEST-org.hibernate.orm.test.mapping.encrypted.EncryptedBlockEncryptionModeTest.xml",
+          "reportSha256": "e4c28d28b8502ea1f42c08f77931d7a33239f662e177ea61c83c37be8526dea6",
+          "test": "checkedWithRegisteredKeyManagementService()"
+        }
+      ]
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedCteMutationTest",
+      "name": "updateWithSecondaryTable(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedCteMutationTest",
+      "count": 1,
+      "statusCounts": {
+        "SKIPPED": 1
+      },
+      "reason": "Requires CockroachDialect; retained target regression; no Cockroach profile in approved matrix",
+      "realProfileGate": "not-in-approved-matrix",
+      "nativeStatus": "Retained; Cockroach profile outside approved matrix"
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedKeyRotationTest",
+      "name": "concurrentWriters(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedKeyRotationTest",
+      "count": 1,
+      "statusCounts": {
+        "SKIPPED": 1
+      },
+      "reason": "Requires OracleDialect for concurrent writers",
+      "realProfileGate": "latest-main-oracle-1",
+      "nativeStatus": "Passed on real required database profile",
+      "nativeEvidence": [
+        {
+          "report": "/tmp/latest-main-verification/latest-main-oracle-1-1-results/hibernate-core/target/test-results/test/TEST-org.hibernate.orm.test.mapping.encrypted.EncryptedKeyRotationTest.xml",
+          "reportSha256": "969f80f9e774dc5d172ebd6eddcf14b029b64eea8f876b4356826abb452f30de",
+          "test": "concurrentWriters(SessionFactoryScope)"
+        }
+      ]
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedKeyRotationTest",
+      "name": "interruptedConcurrentIndexBuild(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedKeyRotationTest",
+      "count": 1,
+      "statusCounts": {
+        "SKIPPED": 1
+      },
+      "reason": "Requires PostgreSQLDialect for interrupted concurrent index build",
+      "realProfileGate": "latest-main-postgresql-6",
+      "nativeStatus": "Passed on real required database profile",
+      "nativeEvidence": [
+        {
+          "report": "/tmp/latest-main-verification/latest-main-postgresql-6-8-results/hibernate-core/target/test-results/test/TEST-org.hibernate.orm.test.mapping.encrypted.EncryptedKeyRotationTest.xml",
+          "reportSha256": "114efc7b87a99fee306ecfad58c6a7946aa8251fd11958bb3a26b8cad0f9516c",
+          "test": "interruptedConcurrentIndexBuild(SessionFactoryScope)"
+        }
+      ]
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedTemporaryTableInsertTest",
+      "name": "updateWithSecondaryTable(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedTemporaryTableInsertTest",
+      "count": 1,
+      "statusCounts": {
+        "SKIPPED": 1
+      },
+      "reason": "Requires PostgreSQLDialect; alternate local temporary-table strategy is executed on real PostgreSQL",
+      "realProfileGate": "latest-main-postgresql-6",
+      "nativeStatus": "Passed on real required database profile",
+      "nativeEvidence": [
+        {
+          "report": "/tmp/latest-main-verification/latest-main-postgresql-6-8-results/hibernate-core/target/test-results/test/TEST-org.hibernate.orm.test.mapping.encrypted.EncryptedTemporaryTableInsertTest.xml",
+          "reportSha256": "b35a935f2f3193ad4d17f3304af6f853a189bf7579b6e6529e5123ba1329ade3",
+          "test": "updateWithSecondaryTable(SessionFactoryScope)"
+        }
+      ]
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.KeyManagementServiceTest",
+      "name": "postgresqlUsesDerivedKey(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.KeyManagementServiceTest",
+      "count": 1,
+      "statusCounts": {
+        "SKIPPED": 1
+      },
+      "reason": "Native derived-key storage assertion requires PostgreSQLDialect",
+      "realProfileGate": "latest-main-postgresql-6",
+      "nativeStatus": "Passed on real required database profile",
+      "nativeEvidence": [
+        {
+          "report": "/tmp/latest-main-verification/latest-main-postgresql-6-8-results/hibernate-core/target/test-results/test/TEST-org.hibernate.orm.test.mapping.encrypted.KeyManagementServiceTest.xml",
+          "reportSha256": "0839f4720c216909cb5a658ab51d608cc304dd091b5c0a5187b370d743fbac35",
+          "test": "postgresqlUsesDerivedKey(SessionFactoryScope)"
+        }
+      ]
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.KeyManagementServiceTest",
+      "name": "sqlServerUsesDerivedKey(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.KeyManagementServiceTest",
+      "count": 1,
+      "statusCounts": {
+        "SKIPPED": 1
+      },
+      "reason": "Native derived-key storage assertion requires SQLServerDialect >=14",
+      "realProfileGate": "latest-main-mssql-2",
+      "nativeStatus": "Passed on real required database profile",
+      "nativeEvidence": [
+        {
+          "report": "/tmp/latest-main-verification/latest-main-mssql-2-1-results/hibernate-core/target/test-results/test/TEST-org.hibernate.orm.test.mapping.encrypted.KeyManagementServiceTest.xml",
+          "reportSha256": "19669eddd7fa42ca888a04f4a2df626e06f4d5327f0c044ca5c5a1446e28243c",
+          "test": "sqlServerUsesDerivedKey(SessionFactoryScope)"
+        }
+      ]
+    },
+    {
+      "className": "org.hibernate.orm.test.query.hql.OracleBlobJsonComparisonTest",
+      "name": "largeDocumentWhileFetching(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.query.hql.OracleBlobJsonComparisonTest",
+      "count": 1,
+      "statusCounts": {
+        "SKIPPED": 1
+      },
+      "reason": "Requires OracleDialect; native temporary LOB or large JSON storage behavior",
+      "realProfileGate": "latest-main-oracle-1",
+      "nativeStatus": "Passed on real required database profile",
+      "nativeEvidence": [
+        {
+          "report": "/tmp/latest-main-verification/latest-main-oracle-1-1-results/hibernate-core/target/test-results/test/TEST-org.hibernate.orm.test.query.hql.OracleBlobJsonComparisonTest.xml",
+          "reportSha256": "dc66fa38bec7bef5e90028003d3bbf86c7d071f373163e555b7d46a35b276fa9",
+          "test": "largeDocumentWhileFetching(SessionFactoryScope)"
+        }
+      ]
+    },
+    {
+      "className": "org.hibernate.orm.test.query.hql.OracleJsonComparisonTest",
+      "name": "largeDocumentWhileFetching(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.query.hql.OracleJsonComparisonTest",
+      "count": 1,
+      "statusCounts": {
+        "SKIPPED": 1
+      },
+      "reason": "Requires OracleDialect; native temporary LOB or large JSON storage behavior",
+      "realProfileGate": "latest-main-oracle-1",
+      "nativeStatus": "Passed on real required database profile",
+      "nativeEvidence": [
+        {
+          "report": "/tmp/latest-main-verification/latest-main-oracle-1-1-results/hibernate-core/target/test-results/test/TEST-org.hibernate.orm.test.query.hql.OracleJsonComparisonTest.xml",
+          "reportSha256": "6913e69780df0b8bcfc3f63159fd1c19452532a6ae3d43daace86648014bc849",
+          "test": "largeDocumentWhileFetching(SessionFactoryScope)"
+        }
+      ]
+    },
+    {
+      "className": "org.hibernate.orm.test.query.hql.OracleJsonComparisonTest$Jsonb",
+      "name": "largeDocumentWhileFetching(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.query.hql.OracleJsonComparisonTest$Jsonb",
+      "count": 1,
+      "statusCounts": {
+        "SKIPPED": 1
+      },
+      "reason": "Requires OracleDialect; native temporary LOB or large JSON storage behavior",
+      "realProfileGate": "latest-main-oracle-1",
+      "nativeStatus": "Passed on real required database profile",
+      "nativeEvidence": [
+        {
+          "report": "/tmp/latest-main-verification/latest-main-oracle-1-1-results/hibernate-core/target/test-results/test/TEST-org.hibernate.orm.test.query.hql.OracleJsonComparisonTest$Jsonb.xml",
+          "reportSha256": "5f1992b65f517277353c61eadb134c341b24cf49d3809895e6cc725de9db07c3",
+          "test": "largeDocumentWhileFetching(SessionFactoryScope)"
+        }
+      ]
+    },
+    {
+      "className": "org.hibernate.orm.test.query.hql.OracleJsonComparisonTest$Utf8WithPadding",
+      "name": "largeDocumentWhileFetching(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.query.hql.OracleJsonComparisonTest$Utf8WithPadding",
+      "count": 1,
+      "statusCounts": {
+        "SKIPPED": 1
+      },
+      "reason": "Requires OracleDialect; native temporary LOB or large JSON storage behavior",
+      "realProfileGate": "latest-main-oracle-1",
+      "nativeStatus": "Passed on real required database profile",
+      "nativeEvidence": [
+        {
+          "report": "/tmp/latest-main-verification/latest-main-oracle-1-1-results/hibernate-core/target/test-results/test/TEST-org.hibernate.orm.test.query.hql.OracleJsonComparisonTest$Utf8WithPadding.xml",
+          "reportSha256": "cc698f991759bc77e66eaef17a394b62e3b3debd9abb313df5bb4b0cd4329791",
+          "test": "largeDocumentWhileFetching(SessionFactoryScope)"
+        }
+      ]
+    }
+  ]
+}

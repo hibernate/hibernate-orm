@@ -1,5 +1,5 @@
 {
-  "status": "Consumer review recorded; final verification pending",
+  "status": "Review and approved verification complete; implementation acceptance pending",
   "replayEndpoint": "68470adc3c667186c73be9d6d5845d68b027e7e5",
   "files": [
     {
@@ -7,287 +7,453 @@
       "disposition": "adapted-or-added-contract-consumer",
       "blob": "83587e1e4b5019ef2ad6c6730e19dc0659500d0c",
       "evidence": "Maintain lasting contributor description of preparation, lifetimes, XML source facts and Batch validation.",
-      "verification": "Required gate evidence pending; focused results and diagnoses recorded in ledger."
+      "verification": {
+        "manifest": "verification.json",
+        "sourceSha256": "17aca300ad75ee7369d5f96020454168150a2e0241b50610517012bd6f8b7609",
+        "scope": "All 13 approved gates passed; individual task counts, commands and dialect coverage are recorded in the manifest."
+      }
     },
     {
       "path": "hibernate-core/src/main/java/org/hibernate/boot/internal/SessionFactoryObserverFactory.java",
       "disposition": "adapted-or-added-contract-consumer",
       "blob": "6a78142c6e9f84070a14d39065dbe75ddb24ea15",
       "evidence": "Remove stale pre-integration encryption observer; explicit prepared integrator owns initialization.",
-      "verification": "Required gate evidence pending; focused results and diagnoses recorded in ledger."
+      "verification": {
+        "manifest": "verification.json",
+        "sourceSha256": "17aca300ad75ee7369d5f96020454168150a2e0241b50610517012bd6f8b7609",
+        "scope": "All 13 approved gates passed; individual task counts, commands and dialect coverage are recorded in the manifest."
+      }
     },
     {
       "path": "hibernate-core/src/main/java/org/hibernate/boot/internal/SessionFactoryOptionsCollector.java",
       "disposition": "adapted-or-added-contract-consumer",
       "blob": "99b0fe67dd43babf4616b00eba3bb4e0aa67da86",
       "evidence": "Copy resolved Locale scalar through compatibility customizations.",
-      "verification": "Required gate evidence pending; focused results and diagnoses recorded in ledger."
+      "verification": {
+        "manifest": "verification.json",
+        "sourceSha256": "17aca300ad75ee7369d5f96020454168150a2e0241b50610517012bd6f8b7609",
+        "scope": "All 13 approved gates passed; individual task counts, commands and dialect coverage are recorded in the manifest."
+      }
     },
     {
       "path": "hibernate-core/src/main/java/org/hibernate/boot/internal/XmlEffectiveCascade.java",
       "disposition": "adapted-or-added-contract-consumer",
       "blob": "c23240446c7e6c700769a0f6783bf901cc6d7006",
       "evidence": "Neutral prepared-source provenance marks complete effective association cascades.",
-      "verification": "Required gate evidence pending; focused results and diagnoses recorded in ledger."
+      "verification": {
+        "manifest": "verification.json",
+        "sourceSha256": "17aca300ad75ee7369d5f96020454168150a2e0241b50610517012bd6f8b7609",
+        "scope": "All 13 approved gates passed; individual task counts, commands and dialect coverage are recorded in the manifest."
+      }
     },
     {
       "path": "hibernate-core/src/main/java/org/hibernate/boot/mapping/internal/binders/CascadeBinder.java",
       "disposition": "adapted-or-added-contract-consumer",
       "blob": "694b3cb77754d571cd7e3996f998431ac6a3eff8",
       "evidence": "Apply orphan removal and avoid re-adding global defaults to already-effective XML facts.",
-      "verification": "Required gate evidence pending; focused results and diagnoses recorded in ledger."
+      "verification": {
+        "manifest": "verification.json",
+        "sourceSha256": "17aca300ad75ee7369d5f96020454168150a2e0241b50610517012bd6f8b7609",
+        "scope": "All 13 approved gates passed; individual task counts, commands and dialect coverage are recorded in the manifest."
+      }
     },
     {
       "path": "hibernate-core/src/main/java/org/hibernate/boot/mapping/internal/binders/CustomMappingBinder.java",
       "disposition": "adapted-or-added-contract-consumer",
       "blob": "f87072568534d4b10b6d072197b5a03f1c67da1d",
       "evidence": "Skip declaration-only mapped-superclass encryption projections; bind each real application once.",
-      "verification": "Required gate evidence pending; focused results and diagnoses recorded in ledger."
+      "verification": {
+        "manifest": "verification.json",
+        "sourceSha256": "17aca300ad75ee7369d5f96020454168150a2e0241b50610517012bd6f8b7609",
+        "scope": "All 13 approved gates passed; individual task counts, commands and dialect coverage are recorded in the manifest."
+      }
     },
     {
       "path": "hibernate-core/src/main/java/org/hibernate/boot/mapping/internal/categorize/HierarchyMetadataCollector.java",
       "disposition": "adapted-or-added-contract-consumer",
       "blob": "421285056b30458b2f4917d1a39f3d5442ac4475",
       "evidence": "Choose deterministic attribute-name order for implicit composite identifiers without explicit/generated ID classes; preserve declared ID-class order and formula correspondence.",
-      "verification": "Required gate evidence pending; focused results and diagnoses recorded in ledger."
+      "verification": {
+        "manifest": "verification.json",
+        "sourceSha256": "17aca300ad75ee7369d5f96020454168150a2e0241b50610517012bd6f8b7609",
+        "scope": "All 13 approved gates passed; individual task counts, commands and dialect coverage are recorded in the manifest."
+      }
     },
     {
       "path": "hibernate-core/src/main/java/org/hibernate/boot/mapping/internal/materialize/TenantIdMappingMaterializer.java",
       "disposition": "adapted-or-added-contract-consumer",
       "blob": "23a655cc722574013f4837a923662dd111d84486",
       "evidence": "Set canonical tenant property on normal phased path; legacy binder marker alone was insufficient.",
-      "verification": "Required gate evidence pending; focused results and diagnoses recorded in ledger."
+      "verification": {
+        "manifest": "verification.json",
+        "sourceSha256": "17aca300ad75ee7369d5f96020454168150a2e0241b50610517012bd6f8b7609",
+        "scope": "All 13 approved gates passed; individual task counts, commands and dialect coverage are recorded in the manifest."
+      }
     },
     {
       "path": "hibernate-core/src/main/java/org/hibernate/boot/mapping/internal/sources/AnySource.java",
       "disposition": "adapted-or-added-contract-consumer",
       "blob": "6b2575db9c43fdbbbf7df0d1164adfc3bd95343f",
       "evidence": "Supply source member provenance to cascade normalization for any-valued associations.",
-      "verification": "Required gate evidence pending; focused results and diagnoses recorded in ledger."
+      "verification": {
+        "manifest": "verification.json",
+        "sourceSha256": "17aca300ad75ee7369d5f96020454168150a2e0241b50610517012bd6f8b7609",
+        "scope": "All 13 approved gates passed; individual task counts, commands and dialect coverage are recorded in the manifest."
+      }
     },
     {
       "path": "hibernate-core/src/main/java/org/hibernate/boot/mapping/internal/sources/CollectionSource.java",
       "disposition": "adapted-or-added-contract-consumer",
       "blob": "9b87a28d95fde275725f52cb19fa67293e3f11d1",
       "evidence": "Supply source member provenance to cascade normalization for plural associations.",
-      "verification": "Required gate evidence pending; focused results and diagnoses recorded in ledger."
+      "verification": {
+        "manifest": "verification.json",
+        "sourceSha256": "17aca300ad75ee7369d5f96020454168150a2e0241b50610517012bd6f8b7609",
+        "scope": "All 13 approved gates passed; individual task counts, commands and dialect coverage are recorded in the manifest."
+      }
     },
     {
       "path": "hibernate-core/src/main/java/org/hibernate/boot/mapping/internal/sources/ToOneSource.java",
       "disposition": "adapted-or-added-contract-consumer",
       "blob": "468a212148beb41a82b34a14af82872ad17fa7e4",
       "evidence": "Supply source member provenance to cascade normalization for to-one associations.",
-      "verification": "Required gate evidence pending; focused results and diagnoses recorded in ledger."
+      "verification": {
+        "manifest": "verification.json",
+        "sourceSha256": "17aca300ad75ee7369d5f96020454168150a2e0241b50610517012bd6f8b7609",
+        "scope": "All 13 approved gates passed; individual task counts, commands and dialect coverage are recorded in the manifest."
+      }
     },
     {
       "path": "hibernate-core/src/main/java/org/hibernate/boot/mapping/internal/xml/XmlAnnotationHelper.java",
       "disposition": "adapted-or-added-contract-consumer",
       "blob": "967486010bc030689243b492122e16acc86c830f",
       "evidence": "Compute complete effective cascades and attach provenance; all six XML association paths pass member identity.",
-      "verification": "Required gate evidence pending; focused results and diagnoses recorded in ledger."
+      "verification": {
+        "manifest": "verification.json",
+        "sourceSha256": "17aca300ad75ee7369d5f96020454168150a2e0241b50610517012bd6f8b7609",
+        "scope": "All 13 approved gates passed; individual task counts, commands and dialect coverage are recorded in the manifest."
+      }
     },
     {
       "path": "hibernate-core/src/main/java/org/hibernate/boot/mapping/internal/xml/attr/AnyMappingAttributeProcessing.java",
       "disposition": "adapted-or-added-contract-consumer",
       "blob": "6011139b1edc29addc6d2c17c88a1b7e3865b1b9",
       "evidence": "Pass the association member to XML cascade preparation so its effective-default provenance survives binding.",
-      "verification": "Required gate evidence pending; focused results and diagnoses recorded in ledger."
+      "verification": {
+        "manifest": "verification.json",
+        "sourceSha256": "17aca300ad75ee7369d5f96020454168150a2e0241b50610517012bd6f8b7609",
+        "scope": "All 13 approved gates passed; individual task counts, commands and dialect coverage are recorded in the manifest."
+      }
     },
     {
       "path": "hibernate-core/src/main/java/org/hibernate/boot/mapping/internal/xml/attr/ManyToManyAttributeProcessing.java",
       "disposition": "adapted-or-added-contract-consumer",
       "blob": "f42f888255f59084128fd3abefa36be4da40f3a7",
       "evidence": "Pass the association member to XML cascade preparation so its effective-default provenance survives binding.",
-      "verification": "Required gate evidence pending; focused results and diagnoses recorded in ledger."
+      "verification": {
+        "manifest": "verification.json",
+        "sourceSha256": "17aca300ad75ee7369d5f96020454168150a2e0241b50610517012bd6f8b7609",
+        "scope": "All 13 approved gates passed; individual task counts, commands and dialect coverage are recorded in the manifest."
+      }
     },
     {
       "path": "hibernate-core/src/main/java/org/hibernate/boot/mapping/internal/xml/attr/ManyToOneAttributeProcessing.java",
       "disposition": "adapted-or-added-contract-consumer",
       "blob": "142e7d2e15670523c1cf412e05be633ee80b0930",
       "evidence": "Pass the association member to XML cascade preparation so its effective-default provenance survives binding.",
-      "verification": "Required gate evidence pending; focused results and diagnoses recorded in ledger."
+      "verification": {
+        "manifest": "verification.json",
+        "sourceSha256": "17aca300ad75ee7369d5f96020454168150a2e0241b50610517012bd6f8b7609",
+        "scope": "All 13 approved gates passed; individual task counts, commands and dialect coverage are recorded in the manifest."
+      }
     },
     {
       "path": "hibernate-core/src/main/java/org/hibernate/boot/mapping/internal/xml/attr/OneToManyAttributeProcessing.java",
       "disposition": "adapted-or-added-contract-consumer",
       "blob": "950a1c8279f99d23c5235be4669afcbc1d852bcd",
       "evidence": "Pass the association member to XML cascade preparation so its effective-default provenance survives binding.",
-      "verification": "Required gate evidence pending; focused results and diagnoses recorded in ledger."
+      "verification": {
+        "manifest": "verification.json",
+        "sourceSha256": "17aca300ad75ee7369d5f96020454168150a2e0241b50610517012bd6f8b7609",
+        "scope": "All 13 approved gates passed; individual task counts, commands and dialect coverage are recorded in the manifest."
+      }
     },
     {
       "path": "hibernate-core/src/main/java/org/hibernate/boot/mapping/internal/xml/attr/OneToOneAttributeProcessing.java",
       "disposition": "adapted-or-added-contract-consumer",
       "blob": "4abbdfb2d2479d913e44470ac9ce4a853482b6b9",
       "evidence": "Pass the association member to XML cascade preparation so its effective-default provenance survives binding.",
-      "verification": "Required gate evidence pending; focused results and diagnoses recorded in ledger."
+      "verification": {
+        "manifest": "verification.json",
+        "sourceSha256": "17aca300ad75ee7369d5f96020454168150a2e0241b50610517012bd6f8b7609",
+        "scope": "All 13 approved gates passed; individual task counts, commands and dialect coverage are recorded in the manifest."
+      }
     },
     {
       "path": "hibernate-core/src/main/java/org/hibernate/boot/mapping/internal/xml/attr/PluralAnyMappingAttributeProcessing.java",
       "disposition": "adapted-or-added-contract-consumer",
       "blob": "ef009241f880aba22d28d0cb5ba76e01a55c164d",
       "evidence": "Pass the association member to XML cascade preparation so its effective-default provenance survives binding.",
-      "verification": "Required gate evidence pending; focused results and diagnoses recorded in ledger."
+      "verification": {
+        "manifest": "verification.json",
+        "sourceSha256": "17aca300ad75ee7369d5f96020454168150a2e0241b50610517012bd6f8b7609",
+        "scope": "All 13 approved gates passed; individual task counts, commands and dialect coverage are recorded in the manifest."
+      }
     },
     {
       "path": "hibernate-core/src/main/java/org/hibernate/boot/models/XmlAnnotations.java",
       "disposition": "adapted-or-added-contract-consumer",
       "blob": "e25c5bfa050920e0c5e91f0bea23c9a3b7b8ef41",
       "evidence": "Register effective-cascade source annotation descriptor for preparation and source-model retention.",
-      "verification": "Required gate evidence pending; focused results and diagnoses recorded in ledger."
+      "verification": {
+        "manifest": "verification.json",
+        "sourceSha256": "17aca300ad75ee7369d5f96020454168150a2e0241b50610517012bd6f8b7609",
+        "scope": "All 13 approved gates passed; individual task counts, commands and dialect coverage are recorded in the manifest."
+      }
     },
     {
       "path": "hibernate-core/src/main/java/org/hibernate/boot/models/annotations/internal/EffectiveCascadeXmlAnnotation.java",
       "disposition": "adapted-or-added-contract-consumer",
       "blob": "610eb086579aeb1020d9eb221b32da476d0fff90",
       "evidence": "Source-model implementation of neutral effective-cascade provenance.",
-      "verification": "Required gate evidence pending; focused results and diagnoses recorded in ledger."
+      "verification": {
+        "manifest": "verification.json",
+        "sourceSha256": "17aca300ad75ee7369d5f96020454168150a2e0241b50610517012bd6f8b7609",
+        "scope": "All 13 approved gates passed; individual task counts, commands and dialect coverage are recorded in the manifest."
+      }
     },
     {
       "path": "hibernate-core/src/main/java/org/hibernate/boot/pipeline/internal/SessionFactoryConstructionPlanBuilder.java",
       "disposition": "adapted-or-added-contract-consumer",
       "blob": "5ff17efcd75edbfbff5e411c9b56c02e7113cf1f",
       "evidence": "Prepare encryption handoff and immutable registration snapshots explicitly before factory integration.",
-      "verification": "Required gate evidence pending; focused results and diagnoses recorded in ledger."
+      "verification": {
+        "manifest": "verification.json",
+        "sourceSha256": "17aca300ad75ee7369d5f96020454168150a2e0241b50610517012bd6f8b7609",
+        "scope": "All 13 approved gates passed; individual task counts, commands and dialect coverage are recorded in the manifest."
+      }
     },
     {
       "path": "hibernate-core/src/main/java/org/hibernate/boot/pipeline/internal/SessionFactoryIntegratorLifecycle.java",
       "disposition": "adapted-or-added-contract-consumer",
       "blob": "08986be9c1e207d5686ef10628d3eb33d601d806",
       "evidence": "Expose scoped registration snapshot only during integration and clear on success/failure.",
-      "verification": "Required gate evidence pending; focused results and diagnoses recorded in ledger."
+      "verification": {
+        "manifest": "verification.json",
+        "sourceSha256": "17aca300ad75ee7369d5f96020454168150a2e0241b50610517012bd6f8b7609",
+        "scope": "All 13 approved gates passed; individual task counts, commands and dialect coverage are recorded in the manifest."
+      }
     },
     {
       "path": "hibernate-core/src/main/java/org/hibernate/boot/pipeline/internal/SessionFactoryOptionsAdapter.java",
       "disposition": "adapted-or-added-contract-consumer",
       "blob": "8cb96affa9132bbc69359c275ed0361e65e59aa7",
       "evidence": "Project authoritative resolved Locale preference.",
-      "verification": "Required gate evidence pending; focused results and diagnoses recorded in ledger."
+      "verification": {
+        "manifest": "verification.json",
+        "sourceSha256": "17aca300ad75ee7369d5f96020454168150a2e0241b50610517012bd6f8b7609",
+        "scope": "All 13 approved gates passed; individual task counts, commands and dialect coverage are recorded in the manifest."
+      }
     },
     {
       "path": "hibernate-core/src/main/java/org/hibernate/boot/pipeline/internal/settings/SessionFactorySettingsResolver.java",
       "disposition": "adapted-or-added-contract-consumer",
       "blob": "5eb31934c4d25d1e82fb532fce773a58ef414179",
       "evidence": "Read final Locale setting once, independently of native-enum preference.",
-      "verification": "Required gate evidence pending; focused results and diagnoses recorded in ledger."
+      "verification": {
+        "manifest": "verification.json",
+        "sourceSha256": "17aca300ad75ee7369d5f96020454168150a2e0241b50610517012bd6f8b7609",
+        "scope": "All 13 approved gates passed; individual task counts, commands and dialect coverage are recorded in the manifest."
+      }
     },
     {
       "path": "hibernate-core/src/main/java/org/hibernate/boot/pipeline/spi/ResolvedSessionFactorySettings.java",
       "disposition": "adapted-or-added-contract-consumer",
       "blob": "2d9e4d6819ce5ab8e7cc96b4b51c1637425753ee",
       "evidence": "Carry Locale scalar through canonical record and observer copy.",
-      "verification": "Required gate evidence pending; focused results and diagnoses recorded in ledger."
+      "verification": {
+        "manifest": "verification.json",
+        "sourceSha256": "17aca300ad75ee7369d5f96020454168150a2e0241b50610517012bd6f8b7609",
+        "scope": "All 13 approved gates passed; individual task counts, commands and dialect coverage are recorded in the manifest."
+      }
     },
     {
       "path": "hibernate-core/src/main/java/org/hibernate/boot/serial/internal/RuntimeMappingHandoffSnapshot.java",
       "disposition": "adapted-or-added-contract-consumer",
       "blob": "e90c1452376d02a1a7cd41760948983fac742db0",
       "evidence": "Freeze role-indexed encryption declarations, reject missing/extraneous/mismatched restored declarations.",
-      "verification": "Required gate evidence pending; focused results and diagnoses recorded in ledger."
+      "verification": {
+        "manifest": "verification.json",
+        "sourceSha256": "17aca300ad75ee7369d5f96020454168150a2e0241b50610517012bd6f8b7609",
+        "scope": "All 13 approved gates passed; individual task counts, commands and dialect coverage are recorded in the manifest."
+      }
     },
     {
       "path": "hibernate-core/src/main/java/org/hibernate/bytecode/enhance/spi/PersistentFieldAccessorNames.java",
       "disposition": "adapted-or-added-contract-consumer",
       "blob": "391b2005ae44ca5f96872f4e4ded951f67083556",
       "evidence": "Declaration-specific raw writer names avoid hidden final-field collisions.",
-      "verification": "Required gate evidence pending; focused results and diagnoses recorded in ledger."
+      "verification": {
+        "manifest": "verification.json",
+        "sourceSha256": "17aca300ad75ee7369d5f96020454168150a2e0241b50610517012bd6f8b7609",
+        "scope": "All 13 approved gates passed; individual task counts, commands and dialect coverage are recorded in the manifest."
+      }
     },
     {
       "path": "hibernate-core/src/main/java/org/hibernate/dialect/rowsecurity/internal/RowLevelSecurityDdlMaterializer.java",
       "disposition": "adapted-or-added-contract-consumer",
       "blob": "96886afbfa1925f59bf1f460256379d1886d79b5",
       "evidence": "Remove captured bootstrap Metadata and producer strategy from serializable DDL declarations; retain SQL type facts and resolve strategy through consumer rendering context.",
-      "verification": "Required gate evidence pending; focused results and diagnoses recorded in ledger."
+      "verification": {
+        "manifest": "verification.json",
+        "sourceSha256": "17aca300ad75ee7369d5f96020454168150a2e0241b50610517012bd6f8b7609",
+        "scope": "All 13 approved gates passed; individual task counts, commands and dialect coverage are recorded in the manifest."
+      }
     },
     {
       "path": "hibernate-core/src/main/java/org/hibernate/dialect/rowsecurity/internal/RowLevelSecurityDdlRequestAdapter.java",
       "disposition": "adapted-or-added-contract-consumer",
       "blob": "ee20672fd09d94af35742313d99735ac92e6bf14",
       "evidence": "Expose resolved SQL type facts while retaining context-sensitive table/column qualification; no broad metadata reference.",
-      "verification": "Required gate evidence pending; focused results and diagnoses recorded in ledger."
+      "verification": {
+        "manifest": "verification.json",
+        "sourceSha256": "17aca300ad75ee7369d5f96020454168150a2e0241b50610517012bd6f8b7609",
+        "scope": "All 13 approved gates passed; individual task counts, commands and dialect coverage are recorded in the manifest."
+      }
     },
     {
       "path": "hibernate-core/src/main/java/org/hibernate/engine/extension/internal/ExtensionSnapshotSource.java",
       "disposition": "adapted-or-added-contract-consumer",
       "blob": "829c6e5b72ce9f05143b409f76169c08ee5bcd58",
       "evidence": "Internal owner protocol supports immutable snapshots from core and delegating testing contexts.",
-      "verification": "Required gate evidence pending; focused results and diagnoses recorded in ledger."
+      "verification": {
+        "manifest": "verification.json",
+        "sourceSha256": "17aca300ad75ee7369d5f96020454168150a2e0241b50610517012bd6f8b7609",
+        "scope": "All 13 approved gates passed; individual task counts, commands and dialect coverage are recorded in the manifest."
+      }
     },
     {
       "path": "hibernate-core/src/main/java/org/hibernate/metamodel/internal/EncryptedAttributeDeclaration.java",
       "disposition": "adapted-or-added-contract-consumer",
       "blob": "fd6b2b137b886970b61642fd75048fc7e9243d36",
       "evidence": "Serializable immutable entity/text-binary/context/index-name declaration without runtime keys.",
-      "verification": "Required gate evidence pending; focused results and diagnoses recorded in ledger."
+      "verification": {
+        "manifest": "verification.json",
+        "sourceSha256": "17aca300ad75ee7369d5f96020454168150a2e0241b50610517012bd6f8b7609",
+        "scope": "All 13 approved gates passed; individual task counts, commands and dialect coverage are recorded in the manifest."
+      }
     },
     {
       "path": "hibernate-core/src/main/java/org/hibernate/metamodel/internal/RuntimeMappingHandoff.java",
       "disposition": "adapted-or-added-contract-consumer",
       "blob": "1ad302454a83cfc9f84795cdd5bd06581b38e028",
       "evidence": "Expose immutable encryption application facts to construction preparation.",
-      "verification": "Required gate evidence pending; focused results and diagnoses recorded in ledger."
+      "verification": {
+        "manifest": "verification.json",
+        "sourceSha256": "17aca300ad75ee7369d5f96020454168150a2e0241b50610517012bd6f8b7609",
+        "scope": "All 13 approved gates passed; individual task counts, commands and dialect coverage are recorded in the manifest."
+      }
     },
     {
       "path": "hibernate-core/src/test/java/org/hibernate/boot/serial/internal/MappingModelGraphIndexTests.java",
       "disposition": "adapted-or-added-contract-consumer",
       "blob": "20695b9eb4121f4cc5a9bce33a298c08632d7f64",
       "evidence": "Negative declaration correspondence tests reject missing/extraneous encryption roles.",
-      "verification": "Required gate evidence pending; focused results and diagnoses recorded in ledger."
+      "verification": {
+        "manifest": "verification.json",
+        "sourceSha256": "17aca300ad75ee7369d5f96020454168150a2e0241b50610517012bd6f8b7609",
+        "scope": "All 13 approved gates passed; individual task counts, commands and dialect coverage are recorded in the manifest."
+      }
     },
     {
       "path": "hibernate-core/src/test/java/org/hibernate/orm/test/boot/settings/SessionFactorySettingsResolverTests.java",
       "disposition": "adapted-or-added-contract-consumer",
       "blob": "bf72cba318d788056b5b0e6fce0d6999632a1fa9",
       "evidence": "Four Locale/native-enum combinations, snapshot stability and copy projections.",
-      "verification": "Required gate evidence pending; focused results and diagnoses recorded in ledger."
+      "verification": {
+        "manifest": "verification.json",
+        "sourceSha256": "17aca300ad75ee7369d5f96020454168150a2e0241b50610517012bd6f8b7609",
+        "scope": "All 13 approved gates passed; individual task counts, commands and dialect coverage are recorded in the manifest."
+      }
     },
     {
       "path": "hibernate-core/src/test/java/org/hibernate/orm/test/bytecode/enhancement/basic/SameNameFieldDispatchTest.java",
       "disposition": "adapted-or-added-contract-consumer",
       "blob": "3fb4c5ff281993217dd781eda0ab9e29f9f983af",
       "evidence": "Real lazy IO for inherited final persistent field hidden by transient subclass field.",
-      "verification": "Required gate evidence pending; focused results and diagnoses recorded in ledger."
+      "verification": {
+        "manifest": "verification.json",
+        "sourceSha256": "17aca300ad75ee7369d5f96020454168150a2e0241b50610517012bd6f8b7609",
+        "scope": "All 13 approved gates passed; individual task counts, commands and dialect coverage are recorded in the manifest."
+      }
     },
     {
       "path": "hibernate-core/src/test/java/org/hibernate/orm/test/foreignkeys/sorting/CompositeKeyOrderingArchiveTest.java",
       "disposition": "adapted-or-added-contract-consumer",
       "blob": "e564e6024c4f884a3f264fa46ec51201d9b4e375",
       "evidence": "Controlled ascending/reversed getter enumeration exposes and guards implicit composite identifier order alongside existing canonical key and archive tests.",
-      "verification": "Required gate evidence pending; focused results and diagnoses recorded in ledger."
+      "verification": {
+        "manifest": "verification.json",
+        "sourceSha256": "17aca300ad75ee7369d5f96020454168150a2e0241b50610517012bd6f8b7609",
+        "scope": "All 13 approved gates passed; individual task counts, commands and dialect coverage are recorded in the manifest."
+      }
     },
     {
       "path": "hibernate-core/src/test/java/org/hibernate/orm/test/mapping/encrypted/EncryptedArchiveTest.java",
       "disposition": "adapted-or-added-contract-consumer",
       "blob": "e8af76d3f3c2ef7bbbd704022b68d42ca51f6893",
       "evidence": "Original live factory plus two independent restores use consumer keys for shared/tenant mapped-superclass mappings; restored auxiliary DDL must match original rendering.",
-      "verification": "Required gate evidence pending; focused results and diagnoses recorded in ledger."
+      "verification": {
+        "manifest": "verification.json",
+        "sourceSha256": "17aca300ad75ee7369d5f96020454168150a2e0241b50610517012bd6f8b7609",
+        "scope": "All 13 approved gates passed; individual task counts, commands and dialect coverage are recorded in the manifest."
+      }
     },
     {
       "path": "hibernate-core/src/test/java/org/hibernate/orm/test/mapping/generics/SharedGenericInheritanceTest.java",
       "disposition": "adapted-or-added-contract-consumer",
       "blob": "3c3b482d4253444950b8985d2d484be5ed8f752f",
       "evidence": "Supported SINGLE_TABLE Batch rejects incompatible root parameter/literal assignments before SQL; null control succeeds.",
-      "verification": "Required gate evidence pending; focused results and diagnoses recorded in ledger."
+      "verification": {
+        "manifest": "verification.json",
+        "sourceSha256": "17aca300ad75ee7369d5f96020454168150a2e0241b50610517012bd6f8b7609",
+        "scope": "All 13 approved gates passed; individual task counts, commands and dialect coverage are recorded in the manifest."
+      }
     },
     {
       "path": "hibernate-core/src/test/java/org/hibernate/orm/test/mapping/generics/SharedGenericRelationalMappingTest.java",
       "disposition": "adapted-or-added-contract-consumer",
       "blob": "177609ba74dab1039c709c552f18d92f29fe08da",
       "evidence": "Concrete Batch update retains specialized Java view and leaves sibling application unchanged.",
-      "verification": "Required gate evidence pending; focused results and diagnoses recorded in ledger."
+      "verification": {
+        "manifest": "verification.json",
+        "sourceSha256": "17aca300ad75ee7369d5f96020454168150a2e0241b50610517012bd6f8b7609",
+        "scope": "All 13 approved gates passed; individual task counts, commands and dialect coverage are recorded in the manifest."
+      }
     },
     {
       "path": "hibernate-core/src/test/resources/org/hibernate/orm/test/bytecode/enhance/version/unloadable-entity.orm.xml",
       "disposition": "adapted-or-added-contract-consumer",
       "blob": "065fb2822c63675a219cbb033bf8d698e6ff86ff",
       "evidence": "Supported classless mapping-only enhancement validation replaces removed HBM fixture.",
-      "verification": "Required gate evidence pending; focused results and diagnoses recorded in ledger."
+      "verification": {
+        "manifest": "verification.json",
+        "sourceSha256": "17aca300ad75ee7369d5f96020454168150a2e0241b50610517012bd6f8b7609",
+        "scope": "All 13 approved gates passed; individual task counts, commands and dialect coverage are recorded in the manifest."
+      }
     },
     {
       "path": "hibernate-core/src/test/resources/org/hibernate/orm/test/mapping/cascade/pu-only-default-cascade.orm.xml",
       "disposition": "adapted-or-added-contract-consumer",
       "blob": "4799190955cc93bfbd65c630aa87a910fea7efa5",
       "evidence": "Global-only PERSIST default combines with document MERGE in both registration orders.",
-      "verification": "Required gate evidence pending; focused results and diagnoses recorded in ledger."
+      "verification": {
+        "manifest": "verification.json",
+        "sourceSha256": "17aca300ad75ee7369d5f96020454168150a2e0241b50610517012bd6f8b7609",
+        "scope": "All 13 approved gates passed; individual task counts, commands and dialect coverage are recorded in the manifest."
+      }
     }
-  ]
+  ],
+  "verificationManifest": "verification.json",
+  "sourceSha256": "17aca300ad75ee7369d5f96020454168150a2e0241b50610517012bd6f8b7609"
 }

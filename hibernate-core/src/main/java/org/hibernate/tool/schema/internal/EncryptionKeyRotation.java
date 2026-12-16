@@ -19,8 +19,10 @@ import org.hibernate.boot.model.relational.Database;
 import org.hibernate.boot.model.relational.SqlStringGenerationContext;
 import org.hibernate.boot.model.relational.internal.SqlStringGenerationContextImpl;
 import org.hibernate.context.spi.MultiTenancy;
+import org.hibernate.dialect.encryption.spi.EncryptionSupport;
 import org.hibernate.dialect.encryption.spi.EncryptionSupport.KeyMaterial;
 import org.hibernate.dialect.encryption.spi.EncryptionSupport.KeyRotationBatch;
+import org.hibernate.dialect.encryption.spi.EncryptionSupport.KeyRotationExpressions;
 import org.hibernate.dialect.encryption.spi.EncryptionSupport.KeyRotationUpdate;
 import org.hibernate.dialect.pagination.spi.PaginationRequest;
 import org.hibernate.encryption.internal.Ciphertext;
@@ -319,26 +321,28 @@ final class EncryptionKeyRotation {
 		new BatchedUpdate( table, target + "=" + source, mismatch, List.of(), null, null, null ).execute( connection, null );
 	}
 
-	private final class ColumnRotation {
+	private final class ColumnRotation implements KeyRotationExpressions {
 		private final EncryptedColumn target;
+		private final EncryptionSupport support;
+		private final String value;
 		private final DerivedKeys keys;
 		private final List<Object> bindings = new ArrayList<>();
 
 		ColumnRotation(EncryptedColumn target, DerivedKeys keys) {
 			this.target = target;
 			this.keys = keys;
+			final var dialect = database.getDialect();
+			support = dialect.getEncryptionSupport();
+			value = target.column().getQuotedName( dialect );
 		}
 
 		BatchedUpdate update(@Nullable Object id) {
-			final var dialect = database.getDialect();
-			final var support = dialect.getEncryptionSupport();
-			final var value = target.column().getQuotedName( dialect );
-			final var encryption = target.encryption();
+			final var index = target.encryption().indexColumn();
+			final var indexColumn = index == null ? null : index.getQuotedName( database.getDialect() );
 			final String restriction = "case when " + value + " is null then 0 when "
 					+ support.headerMatchesPattern( keys.nextVersion() ).replace( "?1", value ) + " then 0 else 1 end=1";
-			if ( encryption.jvm() != null ) {
-				final var index = encryption.indexColumn();
-				final var assignments = value + "=?" + (index == null ? "" : "," + index.getQuotedName( dialect ) + "=?");
+			if ( target.encryption().jvm() != null ) {
+				final var assignments = value + "=?" + (indexColumn == null ? "" : "," + indexColumn + "=?");
 				return new BatchedUpdate(
 						target.table(),
 						assignments,
@@ -349,26 +353,39 @@ final class EncryptionKeyRotation {
 						this
 				);
 			}
-			final var decrypt = support.decryptPattern( encryption.binary(), keys.currentVersion() );
-			final var encrypt = support.encryptPattern( encryption.binary(), keys.nextVersion() );
-			final Supplier<String> plaintext = () ->
-					substitute( decrypt, support.getKeyMaterial(), false, () -> value );
-			// MySQL evaluates assignments from left to right. Compute the new
-			// index before overwriting the ciphertext from which it is derived.
-			final var index = encryption.indexColumn();
-			final var assignments = new StringBuilder();
-			if ( index != null ) {
-				final var hash = substitute(
-						support.indexPattern( encryption.binary() ),
-						support.getIndexKeyMaterial(),
-						true,
-						plaintext
-				);
-				assignments.append( index.getQuotedName( dialect ) ).append( '=' ).append( hash ).append( ',' );
-			}
-			final var expression = substitute( encrypt, support.getKeyMaterial(), true, plaintext );
-			assignments.append( value ).append( '=' ).append( expression );
-			return new BatchedUpdate( target.table(), assignments.toString(), restriction, bindings, target.scope(), id, null );
+			final var assignments = support.keyRotationAssignments( value, indexColumn, this );
+			return new BatchedUpdate( target.table(), assignments, restriction, bindings, target.scope(), id, null );
+		}
+
+		@Override
+		public String table() {
+			return target.table().getQualifiedName( context );
+		}
+
+		@Override
+		public String qualifier() {
+			return target.table().getQuotedName( database.getDialect() );
+		}
+
+		// Use the binary patterns even for strings. Rotation never needs to
+		// decode the plaintext bytes into characters and encode them again.
+		@Override
+		public String decrypt() {
+			final var pattern = support.decryptPattern( true, keys.currentVersion() );
+			return substitute( pattern, support.getKeyMaterial(), false, () -> value, null );
+		}
+
+		@Override
+		public String encrypt(Supplier<String> plaintext, @Nullable String row) {
+			final var pattern = row == null
+					? support.encryptPattern( true, keys.nextVersion() )
+					: support.bulkEncryptPattern( true, keys.nextVersion() );
+			return substitute( pattern, support.getKeyMaterial(), true, plaintext, row );
+		}
+
+		@Override
+		public String index(Supplier<String> plaintext) {
+			return substitute( support.indexPattern( true ), support.getIndexKeyMaterial(), true, plaintext, null );
 		}
 
 		private byte[] key(KeyMaterial material, boolean next) {
@@ -416,12 +433,16 @@ final class EncryptionKeyRotation {
 				String pattern,
 				List<KeyMaterial> materials,
 				boolean secondary,
-				Supplier<String> input
+				Supplier<String> input,
+				@Nullable String row
 		) {
 			return ARGUMENT.matcher( pattern ).replaceAll( match -> {
 				final int argument = Integer.parseInt( match.group( 1 ) );
 				if ( argument == 1 ) {
 					return Matcher.quoteReplacement( input.get() );
+				}
+				if ( row != null && argument == materials.size() + 2 ) {
+					return Matcher.quoteReplacement( row );
 				}
 				final var material = materials.get( argument - 2 );
 				final var encryption = target.encryption();

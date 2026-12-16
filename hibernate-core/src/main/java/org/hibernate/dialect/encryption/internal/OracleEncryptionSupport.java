@@ -5,8 +5,10 @@ import java.sql.SQLException;
 import java.sql.Types;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 
 import jakarta.annotation.Nonnull;
+import jakarta.annotation.Nullable;
 
 import org.hibernate.MappingException;
 import org.hibernate.jdbc.Work;
@@ -31,6 +33,23 @@ public final class OracleEncryptionSupport extends AbstractEncryptionSupport {
 	@Override
 	public KeyRotationLock getKeyRotationLock() {
 		return ROTATION_LOCK;
+	}
+
+	@Override
+	public String keyRotationAssignments(
+			String column,
+			@Nullable String indexColumn,
+			KeyRotationExpressions expressions
+	) {
+		// ROWNUM keeps the inline view from being merged. Correlate both
+		// scalar subqueries with ROWID so Oracle cannot cache randomized
+		// ciphertext across rows with the same plaintext.
+		final Supplier<String> plaintext = () -> "p_.v_";
+		final var target = indexColumn == null ? column : "(" + indexColumn + "," + column + ")";
+		final var index = indexColumn == null ? "" : expressions.index( plaintext ) + ",";
+		return target + "=(select " + index + expressions.encrypt( plaintext, "p_.rid_" )
+				+ " from (select " + expressions.decrypt() + " v_," + expressions.qualifier()
+				+ ".rowid rid_ from dual where rownum=1) p_)";
 	}
 
 	@Override

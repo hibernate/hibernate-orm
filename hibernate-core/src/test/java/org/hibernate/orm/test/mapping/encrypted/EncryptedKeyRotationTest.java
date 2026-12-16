@@ -29,9 +29,11 @@ import org.hibernate.boot.model.naming.Identifier;
 import org.hibernate.boot.model.naming.NamingHelper;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.hibernate.boot.spi.SessionFactoryBuilderService;
+import org.hibernate.dialect.CockroachDialect;
 import org.hibernate.dialect.H2Dialect;
 import org.hibernate.dialect.OracleDialect;
 import org.hibernate.dialect.PostgreSQLDialect;
+import org.hibernate.dialect.SQLServerDialect;
 import org.hibernate.encryption.spi.KeyManagementService;
 import org.hibernate.testing.orm.junit.RequiresDialect;
 import org.hibernate.tool.hbm2ddl.KeyRotation;
@@ -717,6 +719,31 @@ class EncryptedKeyRotationTest {
 	}
 
 	@Test
+	@RequiresDialect(PostgreSQLDialect.class)
+	@RequiresDialect(CockroachDialect.class)
+	@RequiresDialect(OracleDialect.class)
+	@RequiresDialect(SQLServerDialect.class)
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void decryptOncePerIndexedColumn(SessionFactoryScope scope) {
+		scope.inTransaction( session -> session.persist( new Customer( 1 ) ) );
+		final var provider = new PreparedStatementSpyConnectionProvider();
+		final var settings = rotation().applySetting( CONNECTION_PROVIDER, provider );
+		try ( var switched = factory( settings, Customer.class ) ) {
+			provider.clear();
+			switched.getSchemaManager().executeKeyRotation().toCompletableFuture().join();
+			assertThat( provider.getPreparedSQLStatements() )
+					.filteredOn( sql -> sql.startsWith( "update encrypted_customer set " ) )
+					.hasSize( 2 )
+					.allSatisfy( sql -> assertThat( sql )
+							.containsOnlyOnce( "decrypt" )
+							.doesNotContain( "convert_to(", "convert_from(", "utl_i18n." ) );
+		}
+		try ( var retired = retiredFactory() ) {
+			check( retired, 1 );
+		}
+	}
+
+	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
 	void multipleBatches(SessionFactoryScope scope) {
 		scope.getSessionFactory().getSchemaManager().beginKeyRotation().toCompletableFuture().join();
@@ -734,7 +761,8 @@ class EncryptedKeyRotationTest {
 			provider.spyContext.registerCallback( (statement, method, args, result) -> {
 				if ( method.getName().equals( "executeUpdate" ) ) {
 					final var sql = provider.getPreparedStatementsAndSql().get( statement );
-					if ( sql != null && sql.startsWith( "update encrypted_customer set email_idx=" ) ) {
+					if ( sql != null && sql.startsWith( "update encrypted_customer set " )
+							&& sql.contains( "email_idx" ) && !sql.contains( "email_idx_old" ) ) {
 						batches.add( (Integer) result );
 					}
 				}

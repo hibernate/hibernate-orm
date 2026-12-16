@@ -4,6 +4,7 @@ import java.nio.charset.Charset;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.List;
+import java.util.function.Supplier;
 
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
@@ -36,6 +37,39 @@ public interface EncryptionSupport {
 	/** The format to use for JVM encryption, or null if only database encryption is supported. */
 	default @Nullable CiphertextFormat getCiphertextFormat() {
 		return null;
+	}
+
+	/**
+	 * SQL expressions operating on the original plaintext bytes during key rotation.
+	 * Invoke these methods in SQL order since they also register JDBC parameters.
+	 */
+	interface KeyRotationExpressions {
+		String table();
+		String qualifier();
+		String decrypt();
+		String index(Supplier<String> plaintext);
+
+		/** Use the bulk encryption pattern if a row identifier is supplied. */
+		String encrypt(Supplier<String> plaintext, @Nullable String row);
+
+		default String encrypt(Supplier<String> plaintext) {
+			return encrypt( plaintext, null );
+		}
+	}
+
+	/** Assign the new ciphertext and optional blind index for a single column. */
+	default String keyRotationAssignments(
+			String column,
+			@Nullable String indexColumn,
+			KeyRotationExpressions expressions
+	) {
+		if ( indexColumn == null ) {
+			return column + "=" + expressions.encrypt( expressions::decrypt );
+		}
+		// MySQL evaluates assignments from left to right. Compute the new
+		// index before overwriting the ciphertext from which it is derived.
+		return indexColumn + "=" + expressions.index( expressions::decrypt )
+				+ "," + column + "=" + expressions.encrypt( expressions::decrypt );
 	}
 
 	/** The SQL fragments of a bounded update, in primary key order. */

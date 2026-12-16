@@ -9,6 +9,7 @@ import jakarta.persistence.JoinTable;
 import jakarta.persistence.ManyToMany;
 import jakarta.persistence.ManyToOne;
 import org.hibernate.Hibernate;
+import org.hibernate.community.dialect.AltibaseDialect;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.Jira;
@@ -29,6 +30,7 @@ import java.util.Set;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 /**
  * An element of a collection whose join table references a unique key of the associated
@@ -46,6 +48,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 @SessionFactory(useCollectingStatementObserver = true)
 @Jira("https://hibernate.atlassian.net/browse/HHH-21257")
 class UniqueKeyJoinTableComparisonTest {
+
+	private static final String COLUMN_BEFORE_PARAMETER_IN_LIST =
+			"Altibase drops rows matching the leading column of 'col in (other_col, ?)' when the statement is prepared";
 
 	@ParameterizedTest
 	@CsvSource(delimiter = '|', value = {
@@ -270,6 +275,9 @@ class UniqueKeyJoinTableComparisonTest {
 			"item between other and :value | 1"
 	})
 	void elementsWithDifferentKeysAndParameter(String predicate, String expected, SessionFactoryScope scope) {
+		assumeFalse( scope.getSessionFactory().getJdbcServices().getDialect() instanceof AltibaseDialect
+						&& predicate.equals( "item in (other, :value)" ),
+				COLUMN_BEFORE_PARAMETER_IN_LIST );
 		scope.inTransaction( session -> assertEquals( expected, ids( session.createQuery(
 						"select item.id from Cart cart join cart.items item join cart.alternateItems other "
 								+ "where cart.id = 1 and " + predicate + " order by item.id",

@@ -13,6 +13,7 @@ import jakarta.persistence.OneToMany;
 import org.hibernate.Hibernate;
 import org.hibernate.annotations.SQLRestriction;
 import org.hibernate.annotations.SoftDelete;
+import org.hibernate.community.dialect.AltibaseDialect;
 import org.hibernate.query.criteria.HibernateCriteriaBuilder;
 import org.hibernate.query.criteria.JpaCriteriaQuery;
 import org.hibernate.query.criteria.JpaRoot;
@@ -24,6 +25,7 @@ import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.RequiresDialectFeature;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
+import org.hibernate.testing.orm.junit.SkipForDialect;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -158,6 +160,8 @@ public class SoftDeleteCollectionJoinTests {
 	}
 
 	@Test
+	@SkipForDialect(dialectClass = AltibaseDialect.class,
+			reason = "Altibase cannot resolve an outer query column in the ON clause of a join inside a subquery")
 	public void correlatedCollectionAfterEntityInSubquery(SessionFactoryScope scope) {
 		// the join of the collection follows an entity in the from clause of the subquery
 		assertEquals( List.of( 2 ), ids( scope,

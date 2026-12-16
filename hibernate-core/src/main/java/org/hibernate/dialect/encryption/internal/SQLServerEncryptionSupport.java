@@ -3,8 +3,10 @@ package org.hibernate.dialect.encryption.internal;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.List;
+import java.util.function.Supplier;
 
 import jakarta.annotation.Nonnull;
+import jakarta.annotation.Nullable;
 
 import org.hibernate.MappingException;
 import org.hibernate.boot.model.naming.Identifier;
@@ -84,11 +86,34 @@ public final class SQLServerEncryptionSupport extends AbstractEncryptionSupport 
 	}
 
 	@Override
+	public String keyRotationAssignments(
+			String column,
+			@Nullable String indexColumn,
+			KeyRotationExpressions expressions
+	) {
+		if ( indexColumn == null ) {
+			return super.keyRotationAssignments( column, null, expressions );
+		}
+		// A plain CROSS APPLY is inlined, duplicating the decryption.
+		// Aggregate a single value per target row to share the result.
+		// Reuse the index column name so no key or tenant column is shadowed.
+		final var alias = alias( expressions.qualifier(), "p_", "plain_" );
+		final Supplier<String> plaintext = () -> alias + "." + indexColumn;
+		return indexColumn + "=" + expressions.index( plaintext ) + "," + column + "=" + expressions.encrypt( plaintext )
+				+ " from " + expressions.table() + " cross apply (select max(v_) as " + indexColumn
+				+ " from (values (" + expressions.decrypt() + ")) d_(v_)) " + alias;
+	}
+
+	private static String alias(String target, String preferred, String alternate) {
+		final var name = Identifier.isQuoted( target ) ? Identifier.unQuote( target ) : target;
+		return name.equalsIgnoreCase( preferred ) ? alternate : preferred;
+	}
+
+	@Override
 	public KeyRotationUpdate keyRotationUpdate(KeyRotationBatch batch) {
 		// SQL Server does not support row constructors in an IN predicate.
 		final var target = batch.qualifier();
-		final var name = Identifier.isQuoted( target ) ? Identifier.unQuote( target ) : target;
-		final var alias = name.equalsIgnoreCase( "batch_" ) ? "page_" : "batch_";
+		final var alias = alias( target, "batch_", "page_" );
 		final var match = batch.keys().stream().map( key -> alias + "." + key + "=" + target + "." + key )
 				.collect( joining( " and " ) );
 		return new KeyRotationUpdate(

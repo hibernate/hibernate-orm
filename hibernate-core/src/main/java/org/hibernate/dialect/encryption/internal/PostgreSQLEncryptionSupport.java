@@ -3,8 +3,10 @@ package org.hibernate.dialect.encryption.internal;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.List;
+import java.util.function.Supplier;
 
 import jakarta.annotation.Nonnull;
+import jakarta.annotation.Nullable;
 
 import org.hibernate.MappingException;
 import org.hibernate.jdbc.Work;
@@ -22,6 +24,23 @@ public class PostgreSQLEncryptionSupport extends AbstractEncryptionSupport {
 	@Override
 	public Work getConnectionCheck() {
 		return PostgreSQLEncryptionSupport::checkConnection;
+	}
+
+	@Override
+	public String keyRotationAssignments(
+			String column,
+			@Nullable String indexColumn,
+			KeyRotationExpressions expressions
+	) {
+		if ( indexColumn == null ) {
+			return super.keyRotationAssignments( column, null, expressions );
+		}
+		// Materialize just one row so the optimizer cannot duplicate the
+		// authentication and decryption when inlining the two references.
+		final Supplier<String> plaintext = () -> "p_.v_";
+		return "(" + indexColumn + "," + column + ")=(with p_ as materialized (select "
+				+ expressions.decrypt() + " as v_) select " + expressions.index( plaintext )
+				+ "," + expressions.encrypt( plaintext ) + " from p_)";
 	}
 
 	@Override

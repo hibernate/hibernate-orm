@@ -1021,3 +1021,31 @@ H2 10/MySQL 4 compile production sources, then stop in test compilation because
 9.0 removed Dialect.getUniqueKeyExporter. The complete-export test now constructs
 StandardUniqueKeyExporter exactly as SchemaCreatorImpl does; no removed dialect
 API is restored. Retry normal H2 11 and MySQL 5 with unchanged selector scope.
+
+== Final integration execution freeze
+
+* H2 combined 11 passes 3,232 XML cases, zero failures/errors, 57 skips, source
+  unchanged. This verifies all measured producer counterexamples, the two complete
+  H2-checkpoint regressions, and reused identifier application ownership.
+* Code/test revision b1dfe6907a9 is now frozen for final integration. Subsequent
+  ledger-only commits do not change Java, mappings, build inputs or environments.
+* Full-core exact argv: /tmp/rebase90-align-full-h2-5-command.json, using its unique
+  suffix-5 event script/output. Expected additions are 33 existing-spec regression
+  invocations, reconciled individually against checkpoint 6; all XML-only markers
+  remain separately checked.
+* Complete PostgreSQL exact argv: /tmp/rebase90-align-postgresql-5-command.json,
+  retaining attempt 4's full scope and adding EntityGraphAttributeNodesTest.
+* PostgreSQL legacy 2 and H2 legacy 1 retain their recorded historical-plus-common
+  scopes and add EntityGraphAttributeNodesTest. MariaDB, SQL Server and Oracle
+  attempt-1 manifests likewise add that class to the full recorded matrix scope.
+  The reused-application case is already selected by the disabled-FK class filter.
+* MySQL attempt 5 is the complete current matrix, including the new EntityGraph
+  and reused-application methods. Its frozen code/tests match b1dfe6907a9.
+* Exact subsequent module manifests remain modules-1, gradle21-1 and reveng-ant-1,
+  with Ant deduplicated as documented. All normal compilation and formatting
+  remain enabled. The primary follower runs full invocation reconciliation before
+  module/legacy/toolchain gates. The database follower preserves sequential
+  profile isolation and stops on any failed gate.
+* Harness XML selection now uses exact run-start mtime for subsequent gates,
+  preventing a just-finished prior task's XML from entering the next summary.
+  XML copies remain complete per invocation and module/task.

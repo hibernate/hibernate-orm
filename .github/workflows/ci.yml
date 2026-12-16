@@ -61,7 +61,6 @@ jobs:
           {"name": "JDK 17 build", "java-build-version": "17", "gradle-args": "-Porm.jdk.min=17", "runner-property": "RUNNER_JDK"},
           {"name": "JDK", "java-test-version": "21", "runner-property": "RUNNER_JDK"},
           {"name": "JDK", "java-test-version": "25", "java-launcher-args": "--enable-preview", "runner-property": "RUNNER_JDK"},
-          {"name": "JDK", "java-test-version": "26", "java-launcher-args": "--enable-preview", "runner-property": "RUNNER_JDK"},
           {"name": "JDK", "java-test-version": "27", "java-launcher-args": "--enable-preview", "gradle-args": "-PskipJacoco=true", "runner-property": "RUNNER_JDK"},
           {"name": "JDK", "java-test-version": "28", "java-launcher-args": "--enable-preview -Dnet.bytebuddy.experimental=true", "java-test-from": "jdk.java.net", "gradle-args": "-PskipJacoco=true -PskipCheckerFramework=true", "runner-property": "RUNNER_JDK"}
           ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'tidb') && ', {"name": "tidb", "rdbms": "tidb", "runner-property": "RUNNER_DB_TIDB"}' || '' }}

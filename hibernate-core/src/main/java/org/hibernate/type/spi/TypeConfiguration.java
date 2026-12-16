@@ -488,6 +488,7 @@ public class TypeConfiguration implements SessionFactoryObserver, Serializable {
 		private transient SessionFactoryImplementor sessionFactory;
 
 		private boolean allowExtensionsInCdi;
+		private TimeZone jdbcTimeZone;
 		private String sessionFactoryName;
 		private String sessionFactoryUuid;
 
@@ -506,15 +507,14 @@ public class TypeConfiguration implements SessionFactoryObserver, Serializable {
 		@Override
 		public boolean useLanguageTagForLocale() {
 			return sessionFactory == null
-					? metadataBuildingContext.isPreferLocaleLanguageTagEnabled()
+					? metadataBuildingContext.getBuildingPlan().isPreferLocaleLanguageTagEnabled()
 					: sessionFactory.getSessionFactoryOptions().isPreferLocaleLanguageTagEnabled();
 		}
 
 		@Override
 		public TimeZone getJdbcTimeZone() {
 			return sessionFactory == null
-					? ConfigurationHelper.getJdbcTimeZone( metadataBuildingContext.getBootstrapContext()
-							.getConfigurationService().getSettings() )
+					? jdbcTimeZone
 					: sessionFactory.getSessionFactoryOptions().getJdbcTimeZone();
 		}
 
@@ -670,6 +670,9 @@ public class TypeConfiguration implements SessionFactoryObserver, Serializable {
 			metadataBuildingContext = context;
 			if ( context != null ) {
 				allowExtensionsInCdi = context.getBuildingPlan().isAllowExtensionsInCdi();
+				jdbcTimeZone = ConfigurationHelper.getJdbcTimeZone(
+						context.getBootstrapContext().getConfigurationService().getSettings()
+				);
 			}
 		}
 

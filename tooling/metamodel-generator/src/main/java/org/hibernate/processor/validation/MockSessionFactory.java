@@ -57,6 +57,7 @@ import org.hibernate.dialect.Dialect;
 import org.hibernate.engine.extension.internal.AbstractExtensible;
 import org.hibernate.dialect.type.spi.TimeZoneSupport;
 import org.hibernate.engine.config.spi.ConfigurationService;
+import org.hibernate.engine.config.internal.ConfigurationServiceImpl;
 import org.hibernate.engine.jdbc.spi.JdbcServices;
 import org.hibernate.engine.query.internal.NativeQueryInterpreterStandardImpl;
 import org.hibernate.engine.query.spi.NativeQueryInterpreter;
@@ -148,6 +149,7 @@ import org.hibernate.type.descriptor.jdbc.ObjectJdbcType;
 import org.hibernate.type.internal.BasicTypeImpl;
 import org.hibernate.type.format.FormatMapper;
 import org.hibernate.type.spi.TypeConfiguration;
+import org.hibernate.type.descriptor.WrapperOptions;
 
 import java.util.Collections;
 import java.util.HashMap;
@@ -347,6 +349,11 @@ public abstract class MockSessionFactory extends AbstractExtensible
 						new FetchProfileRegistry()
 				)
 		);
+	}
+
+	@Override
+	public WrapperOptions getWrapperOptions() {
+		return typeConfiguration.getWrapperOptions();
 	}
 
 	@Override
@@ -886,7 +893,7 @@ public abstract class MockSessionFactory extends AbstractExtensible
 
 	@Override
 	public ConfigurationService getConfigurationService() {
-		return MetadataBuildingContext.super.getConfigurationService();
+		return new ConfigurationServiceImpl( emptyMap() );
 	}
 
 	@Override

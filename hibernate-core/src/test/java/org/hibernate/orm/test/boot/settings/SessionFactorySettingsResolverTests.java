@@ -287,6 +287,33 @@ public class SessionFactorySettingsResolverTests {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21451")
+	void localePreferenceIsIndependentAndPreservedByCopies() {
+		for ( var languageTags : new boolean[] { false, true } ) {
+			for ( var nativeEnums : new boolean[] { false, true } ) {
+				final var builder = ServiceRegistryUtil.serviceRegistryBuilder();
+				final var values = new LinkedHashMap<String, Object>( builder.getSettings() );
+				values.put( MappingSettings.PREFER_LOCALE_LANGUAGE_TAG, languageTags );
+				values.put( MappingSettings.PREFER_NATIVE_ENUM_TYPES, nativeEnums );
+				final var configuration = new ConfigurationServiceImpl( values );
+				try ( var registry = builder.addService( ConfigurationService.class, configuration ).build() ) {
+					final var settings = SessionFactorySettingsResolver.resolve(
+							new ResolvedBootstrapSettings( values, false ), registry
+					);
+					values.put( MappingSettings.PREFER_LOCALE_LANGUAGE_TAG, !languageTags );
+					assertThat( SessionFactoryOptionsAdapter.create( settings ).isPreferLocaleLanguageTagEnabled() )
+							.isEqualTo( languageTags );
+					assertThat( settings.withSessionFactoryObservers( new SessionFactoryObserver[0] ).preferLocaleLanguageTagEnabled() )
+							.isEqualTo( languageTags );
+					final var copy = new SessionFactoryOptionsCollector().applyTo( settings );
+					assertThat( SessionFactoryOptionsAdapter.create( copy ).isPreferLocaleLanguageTagEnabled() )
+							.isEqualTo( languageTags );
+				}
+			}
+		}
+	}
+
+	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
 	void arrayPreferenceIsResolvedOnceAndPreservedByCopies() {
 		final var builder = ServiceRegistryUtil.serviceRegistryBuilder();

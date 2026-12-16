@@ -128,6 +128,7 @@ import org.hibernate.sql.spi.ParameterMarkerStrategy;
 import org.hibernate.sql.results.jdbc.spi.JdbcValuesMappingProducerProvider;
 import org.hibernate.stat.spi.StatisticsImplementor;
 import org.hibernate.stat.spi.StatisticsFactory;
+import org.hibernate.type.descriptor.WrapperOptions;
 import org.hibernate.type.descriptor.java.JavaType;
 import org.hibernate.type.spi.TypeConfiguration;
 
@@ -362,7 +363,7 @@ public class SessionFactoryImpl extends AbstractExtensible implements SessionFac
 			integratorLifecycle.integrate();
 			freezeExtensions();
 
-			wrapperOptions = new SessionFactoryBasedWrapperOptions( this );
+			final var wrapperOptions = typeConfiguration.getWrapperOptions();
 			final var inFlightModel = SessionFactoryModelBuilder.buildInFlight(
 					bootMetamodel,
 					options,
@@ -405,8 +406,6 @@ public class SessionFactoryImpl extends AbstractExtensible implements SessionFac
 			temporarySessionOpenOptions = defaultSessionOpenOptions == null ? null : buildTemporarySessionOpenOptions();
 			defaultStatelessOptions = defaultSessionOpenOptions == null ? null : withStatelessOptions();
 
-			currentSessionContext = buildCurrentSessionContext();
-
 			persistenceUnitLifecycleCallbacks =
 					persistenceUnitLifecycleCallbacks( bootMetamodel.getPersistenceUnitLifecycleCallbackDefinitions() );
 			eventListenerGroups = new EventListenerGroups( eventEngine.getListenerRegistry() );
@@ -417,6 +416,9 @@ public class SessionFactoryImpl extends AbstractExtensible implements SessionFac
 			// really know or control who's calling back to us while
 			// we're in an incompletely-initialized state
 			typeConfiguration.scope( this );
+
+			// Custom contexts may access the factory-scoped wrapper options.
+			currentSessionContext = buildCurrentSessionContext();
 
 			if ( inFlightModel.jpaMetamodel() instanceof JpaMetamodelImpl jpaMetamodel ) {
 				jpaMetamodel.populateStaticMetamodelResultSetMappings( bootMetamodel, this );

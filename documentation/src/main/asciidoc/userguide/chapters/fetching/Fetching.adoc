@@ -65,7 +65,7 @@ include::{example-dir-fetching-boot}/DefaultToOneFetchTypeTests.java[tags=fetchi
 
 An explicit `fetch=EAGER` or `fetch=LAZY` on an attribute overrides the unit default.
 Collections default to lazy loading. Prefer lazy association defaults and request the state needed by each operation.
-See <<bootstrap-hibernate-persistence-configuration>> for the programmatic configuration entry point.
+See <<HibernatePersistenceConfiguration>> for the programmatic configuration entry point.
 
 [[fetching-fetch-annotation]]
 ==== Hibernate mapping fetch methods

@@ -490,18 +490,14 @@ public class BootstrapPipeline {
 		final var persistenceUnitDescriptor = persistenceUnitSources.descriptor();
 		persistenceUnitSources.registerClassTransformer( integrationSettings );
 
-		final var bootstrapSettings = SettingsResolver.resolveBootstrapSettings(
+		final var bootstrapSettings = ignoreFlushBeforeCompletion( SettingsResolver.resolveBootstrapSettings(
 				persistenceUnitDescriptor,
 				integrationSettings
-		);
+		) );
 		final var mappingSettings = SettingsResolver.resolveMappingSettings(
 				bootstrapSettings,
 				persistenceUnitDescriptor.getDefaultToOneFetchType()
 		);
-		if ( getBoolean( FLUSH_BEFORE_COMPLETION, bootstrapSettings.configurationValues() ) ) {
-			JPA_LOGGER.definingFlushBeforeCompletionIgnoredInHem( FLUSH_BEFORE_COMPLETION );
-			bootstrapSettings.configurationValues().put( FLUSH_BEFORE_COMPLETION, String.valueOf( false ) );
-		}
 		final var standardServiceRegistry = StandardServiceRegistryBuilder.forJpa( bootstrapServiceRegistry )
 				.applySettings( bootstrapSettings.configurationValues() )
 				.build();
@@ -517,6 +513,18 @@ public class BootstrapPipeline {
 				mappingCustomizations( bootstrapSettings.configurationValues() ),
 				FunctionRegistryCustomizations.NONE
 		);
+	}
+
+	/// Jakarta Persistence bootstrap ignores an enabled flush-before-completion setting.
+	/// Resolved settings are immutable, so the override produces a new snapshot.
+	private static ResolvedBootstrapSettings ignoreFlushBeforeCompletion(ResolvedBootstrapSettings bootstrapSettings) {
+		if ( !getBoolean( FLUSH_BEFORE_COMPLETION, bootstrapSettings.configurationValues() ) ) {
+			return bootstrapSettings;
+		}
+		JPA_LOGGER.definingFlushBeforeCompletionIgnoredInHem( FLUSH_BEFORE_COMPLETION );
+		final var configurationValues = new LinkedHashMap<>( bootstrapSettings.configurationValues() );
+		configurationValues.put( FLUSH_BEFORE_COMPLETION, String.valueOf( false ) );
+		return new ResolvedBootstrapSettings( configurationValues, bootstrapSettings.jpaBootstrap() );
 	}
 
 	@SuppressWarnings("removal")

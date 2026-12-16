@@ -164,6 +164,7 @@ public final class SessionFactoryOptionsAdapter {
 				case "isPreferNativeEnumTypesEnabled" -> ConfigurationHelper.getBoolean(
 						MappingSettings.PREFER_NATIVE_ENUM_TYPES, settings.configurationValues(), false );
 				case "isPreferJavaTimeJdbcTypesEnabled" -> settings.preferJavaTimeJdbcTypesEnabled();
+				case "isPreferLocaleLanguageTagEnabled" -> settings.preferLocaleLanguageTagEnabled();
 				case "isPreferJdbcDatetimeTypesInNativeQueriesEnabled" ->
 						settings.preferJdbcDatetimeTypesInNativeQueriesEnabled();
 				case "inClauseParameterPaddingEnabled" -> settings.inClauseParameterPaddingEnabled();

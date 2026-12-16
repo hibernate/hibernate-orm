@@ -180,6 +180,7 @@ public class SessionFactoryOptionsCollector {
 				settings.defaultTimeZoneStorageStrategy(),
 				settings.passProcedureParameterNames(),
 				settings.preferJavaTimeJdbcTypesEnabled(),
+				settings.preferLocaleLanguageTagEnabled(),
 				settings.preferJdbcDatetimeTypesInNativeQueriesEnabled(),
 				settings.inClauseParameterPaddingEnabled(),
 				settings.jsonFunctionsEnabled(),

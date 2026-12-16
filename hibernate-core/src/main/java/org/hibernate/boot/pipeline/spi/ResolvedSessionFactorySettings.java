@@ -233,6 +233,9 @@ public record ResolvedSessionFactorySettings(
 		/// Whether Java time values should prefer direct JDBC 4.2 mappings.
 		boolean preferJavaTimeJdbcTypesEnabled,
 
+		/// Whether Locale values are stored using BCP 47 language tags.
+		boolean preferLocaleLanguageTagEnabled,
+
 		/// Whether native query result discovery should prefer JDBC datetime types.
 		boolean preferJdbcDatetimeTypesInNativeQueriesEnabled,
 
@@ -397,6 +400,7 @@ public record ResolvedSessionFactorySettings(
 				defaultTimeZoneStorageStrategy,
 				passProcedureParameterNames,
 				preferJavaTimeJdbcTypesEnabled,
+				preferLocaleLanguageTagEnabled,
 				preferJdbcDatetimeTypesInNativeQueriesEnabled,
 				inClauseParameterPaddingEnabled,
 				jsonFunctionsEnabled,

@@ -191,6 +191,7 @@ public class SessionFactorySettingsResolver {
 					resolveDefaultTimeZoneStorageStrategy( configurationValues, context ),
 					asBoolean( configurationValues.get( QuerySettings.QUERY_PASS_PROCEDURE_PARAMETER_NAMES ), false ),
 					mappingPreferences.isPreferJavaTimeJdbcTypesEnabled(),
+					asBoolean( configurationValues.get( MappingSettings.PREFER_LOCALE_LANGUAGE_TAG ), false ),
 					asBoolean( configurationValues.get( QuerySettings.NATIVE_PREFER_JDBC_DATETIME_TYPES ), false ),
 					asBoolean( configurationValues.get( QuerySettings.IN_CLAUSE_PARAMETER_PADDING ), false ),
 					true,

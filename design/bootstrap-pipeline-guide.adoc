@@ -1237,3 +1237,57 @@ initial namespace naming. Existing explicit adjustDefaultNamespace and physical-
 setters remain mutations, and restoration attaches stored snapshots without naming
 callbacks. Generator configuration/export registration and final SQL initialization
 retain their separate approved boundaries.
+
+== Encryption declarations and factory integration
+
+Encryption binding records the concrete basic-value application's entity, text or
+binary view, encryption context and optional blind-index column. The completed
+runtime handoff retains these immutable declarations by mapping role. Factory-plan
+preparation validates their correspondence to the completed mapping graph and
+prepares the transformer inputs for integration. A mutable bootstrap extension
+registry is not the durable source of encryption mapping facts.
+
+Factory integration initializes transformer SQL before runtime mapping consumers
+use it, installs factory-owned keys and then freezes factory extension creation.
+Session and tenant keys remain session-scoped lazy state. Integrator contexts see
+an immutable registration snapshot only during integration; that snapshot is cleared
+when integration ends, including failure. This registry is distinct from the
+service-loaded ExtensionIntegrationService used to create session extensions.
+
+Metadata archives retain encryption declarations and canonical mapping references.
+Initialized transformer renderers, key requests and key material are transient and
+must be recreated from the restoring consumer's services. Archive validation checks
+for missing or extraneous declarations. Verification uses one original factory and
+two independent restores; it does not establish repeated construction from one live
+metadata graph. Changes to declarations or naming must preserve default-context
+escaping and use the configured physical-name factory for rotation columns.
+
+Row-security auxiliary DDL belongs to the declarative archive graph as well.
+Its declarations retain resolved tenant-column SQL type facts and canonical mappings;
+rendering obtains the policy strategy from the consumer's SQL generation context.
+Name qualification remains contextual so configured schema defaults still apply
+after restoration.
+
+Mutation-table DDL during runtime model preparation uses explicit construction
+services rather than an incomplete factory. Connection acquisition and DDL remain
+outside a caller's active JTA transaction, with the transaction resumed afterwards.
+
+== Prepared XML cascades and generic batch assignments
+
+XML source preparation computes each declared association's effective cascade,
+including its document default and explicit cascade elements. The internal
+XmlEffectiveCascade fact marks that annotation array as complete. Binding retains
+orphan removal and uses global defaults only for associations without that fact;
+otherwise a persistence-unit default could leak back into a document override.
+The neutral fact travels with the source annotations rather than retaining an XML
+processing context in the binding pipeline.
+
+Batch mutation rows use the same concrete-application validation as ordinary bulk
+updates before creating JDBC bindings. An apparent root Java view or a narrowing
+predicate does not prove that all specialized applications accept an assignment.
+Null remains compatible where all views accept it. Batch support for mutation
+plans is otherwise unchanged.
+
+Implicit composite identifiers without an explicit or generated ID class use stable
+attribute-name ordering. Their key correspondence must not depend on reflective
+getter enumeration. Explicit and generated ID classes retain their selected ordering.

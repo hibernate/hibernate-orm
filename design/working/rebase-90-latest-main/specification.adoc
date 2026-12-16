@@ -1,0 +1,303 @@
+= ORM 9.0 latest-main integration specification
+:toc: left
+
+== Metadata
+
+Date:: 2026-12-15
+Status:: Approved; implementation in progress
+Direction acceptance:: Steve: "I accept the proposed direction. Develop the working specification."
+Specification approval:: Steve: "I approve the specification and its verification scope. Proceed with implementation and verification."
+Starting branch:: wip/9.0
+Starting revision:: a5db8b1c90c0cdfc315e22365a30838c7c77c751
+Previous main target:: 683835d00c5bcc898bd812d598014e7b7ca157c7
+Frozen integration target:: b4075fa7bc2ed309d8e56211c2f3f73654d3c777
+Worktree:: /Volumes/Development/worktrees/hibernate/hibernate-orm/wip-9.0
+
+== Scope and authority
+
+Integrate the 103 commits between the previous and frozen main targets by replaying
+all 114 existing branch commits and porting displaced main behavior at the tip.
+The frozen target's final source and tests define incoming behavior; intermediate
+Jira proposals do not override their completed implementation. Existing accepted
+9.0 contracts take precedence for architecture, removed APIs and entry points.
+
+link:delta-inventory.json[The delta inventory] enumerates every source commit and
+408 changed paths using explicit no-rename comparisons, with all three blob
+identities, 75 branch-overlap flags, source-commit links and 34 prior-inventory
+matches. Mechanical inventory completeness is established; semantic dispositions
+remain implementation/review work. The earlier proposal's 407/72/35 figures are
+superseded by this deterministic comparison.
+
+link:jira-evidence.json[Jira evidence] records the 35 issue keys in incoming commit
+subjects and three related enhancement issues. All available fields and every
+comment page were retrieved. Five legacy reproduction attachments are listed;
+their contents are not needed to specify preservation of the frozen source/tests.
+Inspect them if reproducing or resolving ambiguous behavior needs them. Other
+linked issue retrieval is required when an implementation decision depends on it.
+
+No new Java agent, bytecode format-version scheme, generalized second-pass API,
+broad bootstrap-context escape hatch, live-metadata reuse guarantee, full suite
+on every database, or new public bootstrap architecture is in scope. HHH-21453 is
+context, not authorization to import work absent from the frozen target.
+
+== Rebase, recovery and provenance
+
+Before replay, retain the exact starting tip in a collision-checked local recovery
+ref. Preserve these uncommitted planning documents outside the replay temporarily
+with a complete manifest, then restore them to this branch; never discard them.
+Use the existing worktree and branch. Do not alter other worktrees or switch the
+main checkout. Do not fetch a moving target into this integration implicitly.
+
+Replay the old-target..starting-tip range onto the frozen target, accounting for
+every original commit with a retained/adapted/already-present disposition and
+range-diff evidence. Equivalent patches may become empty; record the equivalent
+source rather than silently dropping them. The final count need not remain 114.
+Intermediate commits are not required individually to compile.
+
+Preserve intentional deletions while resolving conflicts. Every displaced main
+change needs a source-linked inventory entry and a final disposition: retained
+unchanged, adapted at replay, ported at tip, already satisfied, or intentionally
+inapplicable with a concrete 9.0-contract explanation. No unexplained pending
+entries may remain. Changes outside textual conflicts must be screened for uses
+of altered contracts. Newly found affected consumers extend the inventory.
+
+Use cherry-pick for separable source commits where practical. Changes to deleted
+or substantially rewritten producers require adaptation to the 9.0 representation;
+record why straight cherry-pick is impractical before implementing that adaptation.
+Keep tip ports separated by behavior and original Jira key, with tests alongside
+their owning change. Do not reorganize unrelated accepted history. Do not commit
+planning records without an established issue key or Steve's explicit exception.
+Publication is outside this approval: prepare a reviewable local result and obtain
+implementation acceptance and publication authorization before pushing.
+
+== Preserved 9.0 contracts
+
+* Supported entry points converge through the explicit bootstrap pipeline.
+  Removed builders and broad MetadataBuildingContext extension access stay removed.
+* Source declarations, contextual usages and concrete applications retain stable
+  correspondence. External producers resolve values before data-only handoff.
+* FK producers retain actual target tables and canonical ordered local/target
+  column pairs; materialization validates them rather than inferring targets by name.
+* Specialized generic Java views retain common relational/JDBC storage, including
+  raw JSON String and structured views. Explicit immutable JSON requirements are
+  validated against final factory options before side effects.
+* Namespace readiness is explicit; getters remain pure and restored metadata uses
+  stored physical namespace state. Generators retain one configured/registered
+  identity with final SQL initialization once at factory handoff.
+* Temporal binding uses the closed entity-scoped afterMappingBound hook. Hidden-field
+  policy retains strict duplicate-declaration rejection, genuine accessor overriding
+  and declaring-class-specific enhancement helpers.
+
+== Encryption and extension integration
+
+=== Binding product and ownership
+
+Port the final HHH-21358 functionality: key-management service and setting names,
+context/tenant key derivation, authenticated/versioned ciphertext, blind indexes,
+rotation actions, native SQL patterns and schema/tooling support as represented
+by the frozen target. Preserve its dialect capability gates and documented limits.
+Do not revive the old EncryptionKeyProvider API merely to compile old branch code.
+
+Binding records each concrete encrypted column application once, including its
+entity role, binary/text view, effective encryption context and optional canonical
+blind-index column. Derive default contexts with the target's escaping, so table
+"a.b"/column "c" and table "a"/column "b.c" remain distinct. Preserve naming,
+column sizes and dialect exportables. Unsupported mappings fail with target-level
+mapping diagnostics. Internal encryption binding uses the narrow 9.0 binder path;
+it must not expose BootstrapContext to public binders.
+
+The completed mapping product must carry immutable encryption declarations needed
+by factory preparation. A mutable bootstrap extension registry may collect data
+while binding, but it is neither the durable source of truth nor a prerequisite
+for restoration. Use stable application identity, not traversal position, and
+validate missing, duplicate or extraneous references before runtime construction.
+No key bytes, tenant keys, connections, session state, service instances or initialized
+SQL renderers belong in this completed declarative product.
+
+=== Factory and session lifetimes
+
+Preserve the incoming Extensible contract: at most one extension per type per
+scope; lookup of an absent type returns null; factory extension creation is legal
+during integration and fails for an absent type after integration is frozen.
+An installed extension remains retrievable. Preserve Integrator.Context delegation
+without restoring removed builder APIs. Existing ExtensionIntegrationService is a
+different integration facility and must retain its existing behavior.
+
+Prepare encryption from completed declarations and final factory services/options
+before runtime mapping consumers use transformer SQL. Initialization may use the
+factory integration lifecycle where a factory instance is required; declare its
+input in the construction plan rather than rediscovering encrypted mappings in
+SessionFactoryImpl. Factory/session extensions hold runtime keys at their proper
+scope; tenant/session keys resolve lazily as in main. Plain mappings must not
+require encryption keys. Preserve key logging masks and connection-check behavior,
+including JDBC-metadata-access disabling and propagation of mapping errors.
+
+Finalize SQL once for each fresh factory construction product. Standalone schema
+and rotation tooling may use declarations and key version numbers without opening
+a session or requesting tenant key material. Keep generator initialization separate.
+
+=== Archives and compatibility
+
+Retain archive format 3 and rejection of older/future format numbers. Encrypted
+metadata must archive declarative mapping state without serializing runtime keys
+or initialized transformers. Restore fresh runtime transformer state tied to the
+restored column/application graph, then prepare it with the consumer's services.
+A live original factory plus factories from two independent restores must have
+independent factory/session keys and correct encrypted IO. Include an archive
+written after original factory construction, to detect leaked initialized state.
+
+This does not promise binary compatibility of arbitrary format-3 payloads across
+ORM builds; retain the archive environment/fingerprint compatibility rules. If
+implementation requires changing the accepted archive format or compatibility
+policy, stop for a specification amendment and explicit approval.
+
+== XML defaults and typed settings
+
+Adapt HHH-21074 to the relocated XML preparation classes. A root entity-mappings
+default-cascade applies only within that document. Persistence-unit defaults apply
+across documents. A document default overrides the inherited default at that scope;
+explicit association cascades are added to the effective default, including when
+cascade is absent or explicitly empty. Preserve all six JPA cascade operations,
+existing orphan-removal semantics and annotation-only behavior. Test two documents
+with differing defaults in both registration orders to detect leakage.
+
+Prepared annotation facts carry the document's effective cascade into categorization
+and binding. Do not restore removed org.hibernate.boot.models.xml implementations
+or use a global mutable default to emulate document scope. The removed reveng
+MapAndAny fixture remains absent if its only behavior requires unsupported HBM
+transformation; retain any applicable supported-path assertions with a recorded
+inventory disposition.
+
+Port the Locale preference fix into authoritative resolved settings and every
+compatibility projection/copy path. Native-enum preference must not select Locale
+storage. Verify raw stored en-US versus en_US, not only round-trip equality.
+Preserve target timezone interpretation without introducing late broad-map lookups.
+
+== Enhancement and startup validation
+
+Preserve target managed-class version checks before capability checks on every
+supported factory construction path, including independent archive restores.
+Check loadable entity, mapped-superclass and embeddable classes; skip unavailable
+classes for mapping-only tooling without swallowing unrelated mapping failures.
+Use exact ORM-version equality and the existing "ignore" sentinel. Report version
+mismatches deterministically, retaining class/version/remedy information and
+suppressed additional mismatches. No independent format-version design is added.
+
+Reject dirty-tracking inconsistencies between entities of one hierarchy, and an
+unenhanced mapped superclass declaring persistent state above a tracked entity.
+Retain target exceptions, deterministic diagnostics and lack of a disabling option.
+Accept attribute-free mapped superclasses and the supported mixed embeddable cases;
+HHH-19344 fallback snapshot comparison must preserve changes to nontracking embedded
+values. Do not broaden this into deprecated association-management validation.
+
+Client enhancement preserves marking, static-initializer self-verification and
+re-enhancement mismatch propagation. The compiled SPI signature
+EnhancementVersionVerifier.verify(String, String) remains stable. Clients without
+old self-checks and the deprecated legacy enhancement path retain target limits.
+Final-field lazy access works in Java and Kotlin while declaring-class-specific
+helpers preserve the accepted hidden-field behavior.
+
+== Runtime, query, mutation and resource behavior
+
+Preserve the frozen target's Batch API signatures and lifecycle, typed/positional
+parameters, row counts, chunk observers, timeout checks, flush choices and transaction
+handling in stateful, stateless, JPA and JTA paths. Exercise success, rollback,
+close/failure and prohibited reentrant observer use. The Jira draft API is historical;
+do not replace target signatures with that draft.
+
+Mutation strategies retain correct per-table keys, optional-secondary-row insertion,
+collection owner selection (including unique/composite keys and embedded collections),
+join restrictions and pre-delete ID capture where restrictions can change. Verify
+native database contents and unaffected owners, not just returned update counts.
+Global-temporary/persistent mutation-table DDL must suspend/resume surrounding JTA
+transactions and must not commit application work at factory start/close.
+
+Preserve target query fixes for derived map-key joins, bag fetch multiplicity,
+stream ordering and collection pagination/set operands. Genuine bag duplicates
+remain; unsupported parallel bag fetches retain their rejection. Query execution
+during flushing raises the intended clear error without clearing the active flush
+tracker. Read-only collection snapshot handling and natural-id millisecond statistics
+retain target behavior.
+
+Oracle temporary BLOB/CLOB/NCLOB and JSON-as-BLOB locators retain statement-scoped
+ownership and cleanup on success, failure, statement/batch release and connection
+release, including non-session WrapperOptions. Use the incoming HHH-21401 maintained
+specification as detailed authority for its supported ownership boundaries.
+
+Retain dialect fixes/gates, dependency/build changes, rotation Ant/Gradle/Maven/CLI
+entry points and documentation. Do not restore unsupported cfg.xml/HBM bootstrap
+paths to reuse fixtures; adapt applicable tests to supported APIs and ORM XML.
+
+== Required verification and authorization
+
+link:verification-plan.json[The executable verification plan] defines 13 gates.
+Approval of this specification authorizes executing all of them, adding the new
+regressions below to affected selections, diagnostic controls against the frozen
+source where needed, and reruns required by source changes or failures. Exact
+argv is recorded there; selector relocation may preserve coverage with a documented
+mapping, but reducing scope requires approval. No tests have run for this work yet.
+
+The first 11 gates inherit the prior manifest's scope, with fresh execution required:
+full H2; focused H2 legacy; focused PostgreSQL default/legacy; focused MySQL,
+MariaDB, SQL Server and Oracle; all-module compile/format plus processor and Maven;
+JDK 21 Gradle plugin tests (expanded to its complete suite); reveng/Ant plus pipeline.
+Two additional gates run Ant legacy and the Kotlin final-property regression.
+Database gates add Batch API, bulk mutations, encryption/rotation, relevant query,
+resource, enhancement, XML and settings selections. Oracle uses one worker;
+MariaDB retains localhost:3307. These remain focused gates, not full database suites.
+
+Add or expand meaningful regressions for encryption declaration correspondence,
+key-free archive writing/restoration and independent consumer keys, extension
+scope/freeze semantics, XML default scope/precedence, authoritative Locale settings,
+startup validation from restored metadata, and any lost target regression identified
+by inventory review. Prefer existing fixtures. New Java files carry Steve's author
+tag and repository formatting/Javadoc conventions; avoid mocks and fake dialects.
+Use real affected database profiles for dialect-specific behavior.
+
+Use the recorded Temurin 25/release-17 environment and supported Temurin 21 Gradle
+gate, verifying actual paths, versions and dependencies before execution. Use
+CONTAINERS_MACHINE_PROVIDER=libkrun. Existing databases may be used; record versions.
+Start missing fixtures with db.sh as needed without stopping shared services.
+A shared VM restart is outside this authorization and needs coordination. A missing
+database or toolchain is an unresolved gate, not a skip counted as success.
+
+Capture source/build/resource manifests, argv, environment, task execution and XML
+plus actual invocation statuses. Use --rerun-tasks if Gradle would otherwise reuse
+a required test task. Store new event output under distinct latest-main names;
+never overwrite historical evidence. Reconcile removed/renamed prior tests and
+incoming regressions; explain legitimate gates/skips individually. Zero failures
+and errors are required. No lost invocation may be hidden by comparing only totals.
+
+Prior results remain historical, and may support diagnosis where their inputs match;
+they do not satisfy these required fresh gates. Tests added after a successful run
+require the affected gate to rerun. Production/build changes invalidate dependent
+evidence. Failures require diagnosis and repairs within this contract; substantial
+new contract changes need an approved amendment before implementation.
+
+== Acceptance criteria and completion
+
+. Frozen target is an ancestor of the final branch; every old branch commit has an
+  explicit replay disposition and every incoming path has a semantic disposition.
+. All specified incoming behavior is retained through supported 9.0 paths. Removed
+  architecture remains removed, and completed producer/consumer contracts survive.
+. All 13 gates and new integration regressions pass with reconciled invocation
+  coverage, accurate dialect skips and preserved evidence.
+. Final risk-based architecture review checks the original 9.0 direction,
+  especially encryption lifetimes/archives, XML scope, settings, enhancement,
+  correspondence, FK targets, JSON, generators and namespaces. No unresolved
+  actionable defect is hidden by successful tests.
+. Update maintained bootstrap/migration/tooling documentation for lasting changes
+  and append a separate latest-main integration record without rewriting the old
+  accepted evidence. Record limitations and source/evidence identities precisely.
+. Present the result for Steve's implementation acceptance. Only after acceptance
+  and required verification are complete, remove these temporary SDD records,
+  retaining lasting integration/provenance records. Publication needs its own
+  authorization and an exact remote lease check.
+
+== Approval boundary
+
+Steve explicitly approved this specification and its verification scope.
+Approval authorizes the local rebase, scoped adaptations and verification above.
+Changing the frozen target, restoring removed architecture, weakening a required
+gate, changing archive compatibility, or materially changing API/behavior requires
+an amendment and explicit approval before implementation.

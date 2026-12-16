@@ -18,13 +18,18 @@ import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.Encrypted;
 import org.hibernate.annotations.OptimisticLocking;
 import org.hibernate.cfg.AvailableSettings;
+import org.hibernate.dialect.MariaDBDialect;
+import org.hibernate.dialect.MySQLDialect;
 import org.hibernate.dialect.OracleDialect;
+import org.hibernate.dialect.PostgreSQLDialect;
+import org.hibernate.dialect.SQLServerDialect;
 import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.Logger;
 import org.hibernate.testing.orm.junit.MessageKeyInspection;
 import org.hibernate.testing.orm.junit.MessageKeyWatcher;
+import org.hibernate.testing.orm.junit.RequiresDialect;
 import org.hibernate.testing.orm.junit.RequiresDialectFeature;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.SessionFactory;
@@ -66,6 +71,21 @@ public class EncryptedAttributeTest {
 			session.createMutationQuery( "delete from GeneratedSecret" ).executeUpdate();
 			session.createMutationQuery( "delete from Secret" ).executeUpdate();
 		} );
+	}
+
+	@Test
+	@RequiresDialect(OracleDialect.class)
+	@RequiresDialect(SQLServerDialect.class)
+	@RequiresDialect(value = PostgreSQLDialect.class, matchSubTypes = false)
+	@RequiresDialect(value = MySQLDialect.class, matchSubTypes = false)
+	@RequiresDialect(MariaDBDialect.class)
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void connectionCheck(SessionFactoryScope scope) {
+		// At bootstrap an unexpected SQL error would only produce a warning.
+		final var dialect = scope.getSessionFactory().getJdbcServices().getDialect();
+		final var check = dialect.getEncryptionSupport().getConnectionCheck();
+		assertThat( check ).isNotNull();
+		scope.inSession( session -> session.doWork( check ) );
 	}
 
 	@Test

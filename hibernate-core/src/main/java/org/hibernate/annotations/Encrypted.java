@@ -54,7 +54,10 @@ import static java.lang.annotation.RetentionPolicy.RUNTIME;
  * binary ciphertext, but the attribute itself holds decrypted
  * plaintext. Since encryption and decryption are performed by the
  * database, the JDBC driver must be configured to communicate with
- * the database via TLS.
+ * the database via TLS. Disable logging of bind values wherever
+ * this might expose plaintext or derived keys. Hibernate checks
+ * certain database logging settings on one connection at startup,
+ * but cannot detect every way parameter values might be recorded.
  * <p>
  * Furthermore:
  * <ul>
@@ -68,7 +71,10 @@ import static java.lang.annotation.RetentionPolicy.RUNTIME;
  * <li>MySQL 8.0.14 or newer is required. JDBC connections must use
  *     {@code block_encryption_mode='aes-256-cbc'}.
  * <li>On Oracle, permission to execute {@code SYS.DBMS_CRYPTO} is
- *     required.
+ *     required. Disable SQL tracing with binds and automatic cursor
+ *     bind capture ({@code cursor_bind_capture_destination=off}).
+ * <li>On SQL Server, disable runtime parameter collection via
+ *     {@code FORCE_SHOWPLAN_RUNTIME_PARAMETER_COLLECTION} and trace flag 2446.
  * </ul>
  * <p>
  * Reading a modified ciphertext, or a ciphertext encrypted with a

@@ -106,7 +106,9 @@ public class TableInformationImpl implements TableInformation {
 
 	@Override
 	public @Nonnull Iterable<ColumnInformation> getColumns() {
-		return columns.values();
+		// not the case-insensitive map, which keeps only one of
+		// several quoted columns whose names differ only in case
+		return columnsByName.values();
 	}
 
 	@Override

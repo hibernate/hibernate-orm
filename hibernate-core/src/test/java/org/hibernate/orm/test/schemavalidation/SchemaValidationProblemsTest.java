@@ -102,6 +102,8 @@ public class SchemaValidationProblemsTest {
 	private Metadata quotedItemLowerModel;
 	private Metadata quotedItemUnconstrainedModel;
 	private Metadata quotedOwnerLowerKeyModel;
+	private Metadata quotedOwnerUpperOnlyModel;
+	private Metadata quotedOwnerLowerOnlyModel;
 
 	public SchemaValidationProblemsTest(JdbcMetadataAccessStrategy strategy) {
 		this.strategy = strategy;
@@ -171,6 +173,12 @@ public class SchemaValidationProblemsTest {
 				.buildMetadata();
 		quotedOwnerLowerKeyModel = new MetadataSources( registry )
 				.addAnnotatedClass( QuotedOwnerLowerKey.class )
+				.buildMetadata();
+		quotedOwnerUpperOnlyModel = new MetadataSources( registry )
+				.addAnnotatedClass( QuotedOwnerUpperOnly.class )
+				.buildMetadata();
+		quotedOwnerLowerOnlyModel = new MetadataSources( registry )
+				.addAnnotatedClass( QuotedOwnerLowerOnly.class )
 				.buildMetadata();
 		dropAll( registry );
 		perform( Action.CREATE_ONLY, existingModel, registry, false );
@@ -676,6 +684,46 @@ public class SchemaValidationProblemsTest {
 				) );
 	}
 
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-12208")
+	@RequiresDialect(H2Dialect.class)
+	@RequiresDialect(HSQLDialect.class)
+	@RequiresDialect(PostgreSQLDialect.class)
+	@RequiresDialect(OracleDialect.class)
+	@RequiresDialect(DB2Dialect.class)
+	@SkipForDialect(dialectClass = SpannerPostgreSQLDialect.class,
+			reason = "Spanner column names are case-insensitive, even when quoted")
+	void validationReportsUnmappedQuotedColumnDifferingOnlyInCase(ServiceRegistryScope scope) {
+		final var registry = (ServiceRegistryImplementor) scope.getRegistry();
+		perform( Action.CREATE_ONLY, quotedItemModel, registry, false );
+		final var settings = settings( UNMAPPED_OBJECT_VALIDATION, true );
+		// both "Code" and "code" are mapped
+		assertThat( unexpectedColumns( registry, quotedItemModel, settings ) ).isEmpty();
+		// only "Code" is mapped
+		assertThat( unexpectedColumns( registry, quotedOwnerUpperOnlyModel, settings ) )
+				.singleElement()
+				.satisfies( p -> assertThat( p ).contains(
+						"unexpected column [code] in table [fsv_quoted_owner]" ) );
+		// only "code" is mapped
+		assertThat( unexpectedColumns( registry, quotedOwnerLowerOnlyModel, settings ) )
+				.singleElement()
+				.satisfies( p -> assertThat( p ).contains(
+						"unexpected column [Code] in table [fsv_quoted_owner]" ) );
+	}
+
+	private List<String> unexpectedColumns(
+			ServiceRegistryImplementor registry,
+			Metadata metadata,
+			Map<String, Object> settings) {
+		try {
+			performWithSettings( Action.VALIDATE, metadata, registry, settings, false );
+			return List.of();
+		}
+		catch (SchemaValidationException e) {
+			return e.getProblems().stream().filter( p -> p.contains( "unexpected column" ) ).toList();
+		}
+	}
+
 	private static void assumeForeignKeysAlterable(ServiceRegistryImplementor registry) {
 		assumeTrue( dialect( registry ).getForeignKeySupport().supportsAlterTableConstraints() );
 	}
@@ -968,6 +1016,22 @@ public class SchemaValidationProblemsTest {
 	public static class QuotedOwnerLowerKey {
 		@Column(name = "`Code`")
 		private Long upperCode;
+		@Id
+		@Column(name = "`code`")
+		private Long lowerCode;
+	}
+
+	@Entity(name = "QuotedOwnerUpperOnly")
+	@Table(name = "fsv_quoted_owner")
+	public static class QuotedOwnerUpperOnly {
+		@Id
+		@Column(name = "`Code`")
+		private Long upperCode;
+	}
+
+	@Entity(name = "QuotedOwnerLowerOnly")
+	@Table(name = "fsv_quoted_owner")
+	public static class QuotedOwnerLowerOnly {
 		@Id
 		@Column(name = "`code`")
 		private Long lowerCode;

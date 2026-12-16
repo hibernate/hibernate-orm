@@ -8,9 +8,10 @@ import jakarta.annotation.Nonnull;
 import org.hibernate.boot.model.relational.Database;
 import org.hibernate.boot.model.relational.ExportableProducer;
 import org.hibernate.boot.model.relational.NamedAuxiliaryDatabaseObject;
+import org.hibernate.dialect.encryption.CiphertextFormat;
 import org.hibernate.dialect.encryption.H2EncryptionFunctions;
+import org.hibernate.dialect.encryption.StandardCiphertextFormat;
 import org.hibernate.dialect.encryption.spi.EncryptionSupport;
-import org.hibernate.encryption.internal.Ciphertext;
 
 import static org.hibernate.dialect.encryption.internal.AbstractEncryptionSupport.header;
 import static org.hibernate.dialect.encryption.spi.EncryptionSupport.KeyMaterial.KEY;
@@ -27,7 +28,7 @@ public final class H2EncryptionSupport implements EncryptionSupport, ExportableP
 
 	@Override
 	public CiphertextFormat getCiphertextFormat() {
-		return Ciphertext.STANDARD;
+		return StandardCiphertextFormat.INSTANCE;
 	}
 
 	@Override

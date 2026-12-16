@@ -10,7 +10,8 @@ import jakarta.annotation.Nullable;
 
 import org.hibernate.MappingException;
 import org.hibernate.boot.model.naming.Identifier;
-import org.hibernate.encryption.internal.Ciphertext;
+import org.hibernate.dialect.encryption.CiphertextFormat;
+import org.hibernate.dialect.encryption.SQLServerCiphertextFormat;
 import org.hibernate.jdbc.Work;
 
 import static java.util.stream.Collectors.joining;
@@ -82,7 +83,7 @@ public final class SQLServerEncryptionSupport extends AbstractEncryptionSupport 
 
 	@Override
 	public CiphertextFormat getCiphertextFormat() {
-		return Ciphertext.SQL_SERVER;
+		return SQLServerCiphertextFormat.INSTANCE;
 	}
 
 	@Override

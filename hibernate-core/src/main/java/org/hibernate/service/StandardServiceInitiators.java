@@ -37,7 +37,7 @@ import org.hibernate.resource.beans.internal.ManagedBeanRegistryInitiator;
 import org.hibernate.resource.transaction.internal.TransactionCoordinatorBuilderInitiator;
 import org.hibernate.service.internal.SessionFactoryServiceRegistryFactoryInitiator;
 import org.hibernate.service.internal.ChangesetCoordinatorInitiator;
-import org.hibernate.service.internal.KeyManagementServiceInitiator;
+import org.hibernate.service.internal.KeySourceInitiator;
 import org.hibernate.sql.ast.internal.ParameterMarkerStrategyInitiator;
 import org.hibernate.sql.results.jdbc.internal.JdbcValuesMappingProducerProviderInitiator;
 import org.hibernate.tool.schema.internal.SchemaManagementToolInitiator;
@@ -171,8 +171,8 @@ public final class StandardServiceInitiators {
 
 		serviceInitiators.add( PropertyAccessorServiceInitiator.INSTANCE );
 
-		// KeyManagementService
-		serviceInitiators.add( KeyManagementServiceInitiator.INSTANCE );
+		// KeySource
+		serviceInitiators.add( KeySourceInitiator.INSTANCE );
 
 		serviceInitiators.trimToSize();
 

@@ -1,11 +1,20 @@
 package org.hibernate.orm.test.mapping.encrypted;
 
+import java.util.Arrays;
+import java.util.Base64;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import jakarta.persistence.PersistenceException;
 
+import org.hibernate.MappingException;
 import org.hibernate.SessionFactory;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
+import org.hibernate.encryption.internal.KeySource;
+import org.hibernate.encryption.spi.KeyManagementService;
+import org.hibernate.encryption.spi.KeyRequest;
+import org.hibernate.engine.config.spi.ConfigurationService;
+import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.orm.test.mapping.encrypted.EncryptedBlindIndexTest.Account;
 import org.hibernate.testing.jdbc.SQLStatementInspector;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
@@ -24,6 +33,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_EXECUTION;
 import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_KEY;
+import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_KEY_MANAGEMENT_SERVICE;
 import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_KEY_VERSION;
 import static org.hibernate.cfg.JdbcSettings.STATEMENT_INSPECTOR;
 import static org.hibernate.orm.test.mapping.encrypted.EncryptedAttributeTest.KEY;
@@ -57,6 +67,47 @@ class JvmEncryptionTest {
 						.applySetting( STATEMENT_INSPECTOR, inspector ),
 				Account.class
 		);
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void providerSuppliesOnce(SessionFactoryScope scope) {
+		final var requests = new AtomicInteger();
+		final KeyManagementService service = request -> {
+			requests.incrementAndGet();
+			assertThat( request.tenantIdentifier() ).isNull();
+			assertThat( request.version() ).isOne();
+			final var bytes = Base64.getDecoder().decode( KEY );
+			request.supply( bytes );
+			Arrays.fill( bytes, (byte) 0 );
+			assertThatThrownBy( () -> request.supply( bytes ) ).isInstanceOf( IllegalStateException.class );
+		};
+		final var builder = new StandardServiceRegistryBuilder()
+				.applySetting( ENCRYPTION_EXECUTION, "jvm" )
+				.applySetting( ENCRYPTION_KEY_MANAGEMENT_SERVICE, service );
+		try ( var factory = factory( builder, Account.class ) ) {
+			final var registry = factory.unwrap( SessionFactoryImplementor.class ).getServiceRegistry();
+			assertThat( registry.requireService( ConfigurationService.class ).getSettings() )
+					.containsEntry( ENCRYPTION_KEY_MANAGEMENT_SERVICE, "****" );
+			final var source = registry.requireService( KeySource.class );
+			assertThatThrownBy( () -> source.request( new KeyRequest.Database( null, 1 ) ) )
+					.isInstanceOf( ClassCastException.class );
+			factory.inTransaction( session -> session.persist( new Account( 1, "N1", EMAIL, TOKEN, null ) ) );
+			assertThat( requests ).hasValue( 1 );
+		}
+		scope.inTransaction( session -> assertThat( session.find( Account.class, 1 ).email ).isEqualTo( EMAIL ) );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void missingKey() {
+		final KeyManagementService service = request -> {};
+		final var builder = new StandardServiceRegistryBuilder()
+				.applySetting( ENCRYPTION_EXECUTION, "jvm" )
+				.applySetting( ENCRYPTION_KEY_MANAGEMENT_SERVICE, service );
+		assertThatThrownBy( () -> factory( builder, Account.class ) )
+				.isInstanceOf( MappingException.class )
+				.hasMessageContaining( "supplied no key" );
 	}
 
 	@Test

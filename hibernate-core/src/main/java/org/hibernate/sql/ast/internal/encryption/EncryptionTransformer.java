@@ -3,6 +3,7 @@ package org.hibernate.sql.ast.internal.encryption;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.UnaryOperator;
 import java.util.regex.Pattern;
@@ -84,8 +85,10 @@ public final class EncryptionTransformer implements ColumnValueTransformer {
 	synchronized Set<Request> initialize(
 			Dialect dialect,
 			TypeConfiguration types,
-			KeyVersions versions
+			KeyVersions versions,
+			Map<String, Integer> contexts
 	) {
+		final int slot = jvm == null ? -1 : contexts.computeIfAbsent( context, ignored -> contexts.size() );
 		if ( keyRequests != null ) {
 			return keyRequests;
 		}
@@ -96,6 +99,7 @@ public final class EncryptionTransformer implements ColumnValueTransformer {
 		final var registry = types.getBasicTypeRegistry();
 		final JdbcMapping binaryType = registry.resolve( StandardBasicTypes.BINARY );
 		if ( jvm != null ) {
+			jvm.initialize( versions, slot );
 			if ( indexColumn != null ) {
 				initializeIndexes(
 						dialect,
@@ -105,7 +109,7 @@ public final class EncryptionTransformer implements ColumnValueTransformer {
 						value -> jvm.index( value, binaryType, WRITE_INDEX )
 				);
 			}
-			return keyRequests = jvm.initialize( versions );
+			return keyRequests = Set.of();
 		}
 		final var bindings = new Bindings( support );
 		this.encrypt = new PatternRenderer( bindings.bind( support.encryptPattern( binary, writeVersion ), false ) );

@@ -1,6 +1,5 @@
 package org.hibernate.dialect.encryption.spi;
 
-import java.nio.charset.Charset;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.List;
@@ -11,6 +10,7 @@ import jakarta.annotation.Nullable;
 
 import org.hibernate.Incubating;
 import org.hibernate.SPI;
+import org.hibernate.dialect.encryption.CiphertextFormat;
 import org.hibernate.jdbc.Work;
 
 import static org.hibernate.type.SqlTypes.LONG32VARBINARY;
@@ -26,13 +26,6 @@ import static org.hibernate.type.SqlTypes.LONG32VARBINARY;
 @Incubating(since = "8.1")
 @SPI({ SPI.Role.USE, SPI.Role.IMPLEMENT, SPI.Role.SUPPLY })
 public interface EncryptionSupport {
-
-	/** JVM operations compatible with this database's ciphertext and string encoding. */
-	interface CiphertextFormat {
-		Charset charset();
-		byte[] encrypt(byte[] value, byte[] key, byte[] macKey, int version);
-		byte[] decrypt(byte[] stored, byte[] key, byte[] macKey, int version);
-	}
 
 	/** The format to use for JVM encryption, or null if only database encryption is supported. */
 	default @Nullable CiphertextFormat getCiphertextFormat() {

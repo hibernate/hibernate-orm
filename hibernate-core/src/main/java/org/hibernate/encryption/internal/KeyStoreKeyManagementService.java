@@ -3,10 +3,10 @@ package org.hibernate.encryption.internal;
 import java.security.GeneralSecurityException;
 import java.security.KeyStore;
 
-import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 
 import org.hibernate.MappingException;
+import org.hibernate.encryption.spi.KeyRequest;
 
 import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_KEY_ALIAS;
 import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_NEXT_KEY_ALIAS;
@@ -57,21 +57,23 @@ public final class KeyStoreKeyManagementService extends AbstractKeyManagementSer
 	}
 
 	@Override
-	public @Nonnull byte[] getKey(@Nullable String tenantIdentifier, int version) {
-		final boolean next = isNextVersion( version );
+	public void supplyKey(KeyRequest<?> request) {
+		final boolean next = isNextVersion( request.version() );
+		final var tenantIdentifier = request.tenantIdentifier();
 		if ( tenantIdentifier != null ) {
 			final var name = next ? nextTenantAlias : tenantAlias;
 			if ( name == null ) {
 				throw new MappingException( "Missing key store alias for tenant data" );
 			}
-			return readKey( name.replace( TENANT, tenantIdentifier ) );
+			supply( request, readKey( name.replace( TENANT, tenantIdentifier ) ) );
+			return;
 		}
 		final var name = next ? nextAlias : alias;
 		if ( name == null ) {
 			throw new MappingException( "@Encrypted requires '" + ( next ? ENCRYPTION_NEXT_KEY_ALIAS : ENCRYPTION_KEY_ALIAS )
 					+ "' for shared data" );
 		}
-		return readKey( name );
+		supply( request, readKey( name ) );
 	}
 
 	private byte[] readKey(String alias) {

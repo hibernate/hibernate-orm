@@ -19,15 +19,15 @@ import org.hibernate.boot.model.relational.Database;
 import org.hibernate.boot.model.relational.SqlStringGenerationContext;
 import org.hibernate.boot.model.relational.internal.SqlStringGenerationContextImpl;
 import org.hibernate.context.spi.MultiTenancy;
+import org.hibernate.dialect.encryption.EncryptionOperations;
 import org.hibernate.dialect.encryption.spi.EncryptionSupport;
 import org.hibernate.dialect.encryption.spi.EncryptionSupport.KeyMaterial;
 import org.hibernate.dialect.encryption.spi.EncryptionSupport.KeyRotationBatch;
 import org.hibernate.dialect.encryption.spi.EncryptionSupport.KeyRotationExpressions;
 import org.hibernate.dialect.encryption.spi.EncryptionSupport.KeyRotationUpdate;
 import org.hibernate.dialect.pagination.spi.PaginationRequest;
-import org.hibernate.encryption.internal.Ciphertext;
+import org.hibernate.encryption.internal.KeySource;
 import org.hibernate.encryption.internal.KeyVersions;
-import org.hibernate.encryption.spi.KeyManagementService;
 import org.hibernate.jdbc.Work;
 import org.hibernate.mapping.BasicValue;
 import org.hibernate.mapping.Column;
@@ -155,14 +155,14 @@ final class EncryptionKeyRotation {
 			@Nullable Work setup,
 			Supplier<DdlTransactionIsolator> coordinator
 	) throws SQLException {
-		final var kms = database.getServiceRegistry().requireService( KeyManagementService.class );
-		final var versions = new KeyVersions( kms );
+		final var registry = database.getServiceRegistry();
+		final var versions = registry.requireService( KeySource.class ).versions();
 		if ( versions.next() == null ) {
 			throw new SchemaManagementException( "Key rotation requires the current and next encryption keys" );
 		}
 		if ( !state.exists() ) {
 			// Offline rotation. Two-key writers cannot proceed without the switch.
-			migrate( connection, setup, kms, versions );
+			migrate( connection, setup, versions );
 		}
 		else {
 			state.coordinate( coordinator, lock -> {
@@ -175,7 +175,7 @@ final class EncryptionKeyRotation {
 					phase = state.advance( phase, KeyRotationPhase.SWITCHED );
 				}
 				if ( phase == KeyRotationPhase.SWITCHED ) {
-					migrate( connection, setup, kms, versions );
+					migrate( connection, setup, versions );
 					if ( tenantId != null && !allTenantSpecific ) {
 						// Another discriminator tenant might still use the old key.
 						return;
@@ -195,7 +195,6 @@ final class EncryptionKeyRotation {
 	private void migrate(
 			Connection connection,
 			@Nullable Work setup,
-			KeyManagementService kms,
 			KeyVersions versions
 	) throws SQLException {
 		// Close the discovery queries before updating any rows. Resolve keys
@@ -211,12 +210,22 @@ final class EncryptionKeyRotation {
 				discoverTenants( connection, scope, group, byTenant );
 			}
 		}
+		final var source = database.getServiceRegistry().requireService( KeySource.class );
 		for ( var entry : byTenant.entrySet() ) {
 			final var id = entry.getKey();
 			final var tenant = id == null ? null : tenantType.toString( id );
-			final var keys = new DerivedKeys( kms, versions, tenant );
-			for ( var column : entry.getValue() ) {
-				new ColumnRotation( column, keys ).update( id ).execute( connection, setup );
+			final var group = entry.getValue();
+			final var jvm = group.get( 0 ).encryption().jvm();
+			final var keys = jvm == null ? new DerivedKeys( source, versions, tenant ) : null;
+			final var operations = jvm == null ? null : source.open(
+					versions,
+					tenant,
+					jvm.format(),
+					group.stream().map( c -> c.encryption().context() ).toList()
+			);
+			for ( int slot = 0; slot < group.size(); slot++ ) {
+				new ColumnRotation( group.get( slot ), keys, operations, slot )
+						.update( id, versions.next() ).execute( connection, setup );
 			}
 		}
 	}
@@ -328,10 +337,19 @@ final class EncryptionKeyRotation {
 		private final EncryptedColumn target;
 		private final EncryptionSupport support;
 		private final String value;
-		private final DerivedKeys keys;
+		private final @Nullable DerivedKeys keys;
+		private final @Nullable EncryptionOperations[] operations;
+		private final int slot;
 		private final List<Request> requests = new ArrayList<>();
 
-		ColumnRotation(EncryptedColumn target, DerivedKeys keys) {
+		ColumnRotation(
+				EncryptedColumn target,
+				@Nullable DerivedKeys keys,
+				@Nullable EncryptionOperations[] operations,
+				int slot
+		) {
+			this.slot = slot;
+			this.operations = operations;
 			this.target = target;
 			this.keys = keys;
 			final var dialect = database.getDialect();
@@ -339,12 +357,12 @@ final class EncryptionKeyRotation {
 			value = target.column().getQuotedName( dialect );
 		}
 
-		BatchedUpdate update(@Nullable Object id) {
+		BatchedUpdate update(@Nullable Object id, int nextVersion) {
 			final var index = target.encryption().indexColumn();
 			final var indexColumn = index == null ? null : index.getQuotedName( database.getDialect() );
 			final String restriction = "case when " + value + " is null then 0 when "
-					+ support.headerMatchesPattern( keys.nextVersion() ).replace( "?1", value ) + " then 0 else 1 end=1";
-			final var assignments = target.encryption().jvm() == null
+					+ support.headerMatchesPattern( nextVersion ).replace( "?1", value ) + " then 0 else 1 end=1";
+			final var assignments = operations == null
 					? support.keyRotationAssignments( value, indexColumn, this )
 					: value + "=?" + (indexColumn == null ? "" : "," + indexColumn + "=?");
 			return new BatchedUpdate( target.table(), assignments, restriction, this, id );
@@ -381,11 +399,6 @@ final class EncryptionKeyRotation {
 			return substitute( support.indexPattern( true ), support.getIndexKeyMaterial(), true, plaintext, null );
 		}
 
-		private byte[] key(KeyMaterial material, boolean next) {
-			final var encryption = target.encryption();
-			return (byte[]) keys.material( new Request( encryption.entityName(), encryption.context(), material, next ) );
-		}
-
 		// Re-encrypt the original bytes, preserving the database's character encoding.
 		void reencrypt(
 				PreparedStatement statement,
@@ -394,19 +407,15 @@ final class EncryptionKeyRotation {
 				BatchedUpdate batch
 		) throws SQLException {
 			final var encryption = target.encryption();
-			final var format = encryption.jvm().format();
-			final var oldKey = key( KeyMaterial.KEY, false );
-			final var oldMac = key( KeyMaterial.MAC_KEY, false );
-			final var newKey = key( KeyMaterial.KEY, true );
-			final var newMac = key( KeyMaterial.MAC_KEY, true );
-			final var indexKey = encryption.indexColumn() == null ? null : key( KeyMaterial.INDEX_KEY, true );
+			final var current = operations[0];
+			final var next = operations[1];
 			int idPosition = 0;
 			for ( var value : stored ) {
-				final var bytes = format.decrypt( value, oldKey, oldMac, keys.currentVersion() );
-				statement.setBytes( 1, format.encrypt( bytes, newKey, newMac, keys.nextVersion() ) );
+				final var bytes = current.decrypt( slot, value );
+				statement.setBytes( 1, next.encrypt( slot, bytes ) );
 				int position = 2;
-				if ( indexKey != null ) {
-					statement.setBytes( position++, Ciphertext.hmac( bytes, indexKey ) );
+				if ( encryption.indexColumn() != null ) {
+					statement.setBytes( position++, next.index( slot, bytes ) );
 				}
 				if ( batch.tenant != null ) {
 					batch.bindTenant( statement, position++ );
@@ -511,7 +520,7 @@ final class EncryptionKeyRotation {
 				connection.setAutoCommit( false );
 			}
 			try {
-				if ( rotation == null || rotation.target.encryption().jvm() == null ) {
+				if ( rotation == null || rotation.operations == null ) {
 					executeDatabase( connection, setup );
 				}
 				else {

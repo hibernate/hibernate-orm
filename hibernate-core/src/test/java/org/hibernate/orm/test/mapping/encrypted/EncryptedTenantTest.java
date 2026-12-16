@@ -7,7 +7,6 @@ import java.util.List;
 import java.util.TimeZone;
 import java.util.function.Consumer;
 
-import jakarta.annotation.Nonnull;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
@@ -23,6 +22,7 @@ import org.hibernate.boot.MetadataSources;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.hibernate.context.spi.CurrentTenantIdentifierResolver;
 import org.hibernate.encryption.spi.KeyManagementService;
+import org.hibernate.encryption.spi.KeyRequest;
 import org.hibernate.tool.schema.spi.SchemaManagementToolCoordinator;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
@@ -37,6 +37,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
@@ -176,12 +177,13 @@ class EncryptedTenantTest {
 			}
 
 			@Override
-			@Nonnull
-			public byte[] getKey(String tenant, int version) {
-				if ( version == 1 ) {
-					return Base64.getDecoder().decode( EncryptedAttributeTest.KEY );
+			public void supplyKey(KeyRequest<?> request) {
+				final var tenant = request.tenantIdentifier();
+				if ( request.version() == 1 ) {
+					request.supply( Base64.getDecoder().decode( EncryptedAttributeTest.KEY ) );
+					return;
 				}
-				assertThat( version ).isEqualTo( 7 );
+				assertThat( request.version() ).isEqualTo( 7 );
 				requests.add( tenant );
 				final var key = Base64.getDecoder().decode( EncryptedKeyRotationTest.NEW_KEY );
 				if ( tenant != null ) {
@@ -192,7 +194,7 @@ class EncryptedTenantTest {
 						default -> throw new AssertionError( tenant );
 					};
 				}
-				return key;
+				request.supply( key );
 			}
 		};
 		final var settings = new StandardServiceRegistryBuilder()
@@ -336,18 +338,20 @@ class EncryptedTenantTest {
 	}
 
 	@ParameterizedTest
-	@ValueSource(booleans = { true, false })
-	void sessionKeysWithoutDiscriminator(boolean schemaBased, SessionFactoryScope scope) {
+	@CsvSource({ "true,database", "false,database", "true,jvm", "false,jvm" })
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void sessionKeysWithoutDiscriminator(boolean schemaBased, String execution, SessionFactoryScope scope) {
 		final String schema = scope.fromSession( session -> session.doReturningWork( connection ->
 				connection.getSchema() == null ? connection.getCatalog() : connection.getSchema() ) );
 		final var requests = new ArrayList<String>();
-		final KeyManagementService kms = (tenantIdentifier, version) -> {
-			requests.add( tenantIdentifier );
-			assertThat( version ).isOne();
-			return Base64.getDecoder().decode( EncryptedAttributeTest.KEY );
+		final KeyManagementService kms = request -> {
+			requests.add( request.tenantIdentifier() );
+			assertThat( request.version() ).isOne();
+			request.supply( Base64.getDecoder().decode( EncryptedAttributeTest.KEY ) );
 		};
 		try ( var registry = new StandardServiceRegistryBuilder()
 				.applySetting( ENCRYPTION_KEY_MANAGEMENT_SERVICE, kms )
+				.applySetting( ENCRYPTION_EXECUTION, execution )
 				.build();
 				var factory = new MetadataSources( registry ).addAnnotatedClass( SharedSecret.class )
 						.buildMetadata().getSessionFactoryBuilder()
@@ -355,17 +359,17 @@ class EncryptedTenantTest {
 						.applyTenantSchemaMapper( schemaBased ? tenant -> schema : null )
 						.build() ) {
 			assertThat( requests ).isEmpty();
-			if ( schemaBased ) {
-				try ( var session = factory.openSession() ) {
-					assertThatThrownBy( () -> session.find( SharedSecret.class, 1 ) )
-							.hasStackTraceContaining( "requires a tenant identifier" );
-				}
-			}
 			try ( var session = factory.withStatelessOptions().tenantIdentifier( "acme" ).openStatelessSession() ) {
 				final var transaction = session.beginTransaction();
 				session.insert( new SharedSecret() );
 				assertThat( session.get( SharedSecret.class, 1 ).token ).isEqualTo( TOKEN );
 				transaction.commit();
+			}
+			if ( schemaBased ) {
+				try ( var session = factory.openSession() ) {
+					assertThatThrownBy( () -> session.find( SharedSecret.class, 1 ) )
+							.hasStackTraceContaining( "requires a tenant identifier" );
+				}
 			}
 			assertThat( requests ).containsExactly( "acme" );
 			try ( var session = factory.withOptions().tenantIdentifier( "acme" ).openSession() ) {

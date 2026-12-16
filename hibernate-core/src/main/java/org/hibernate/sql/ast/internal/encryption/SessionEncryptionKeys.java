@@ -2,14 +2,17 @@ package org.hibernate.sql.ast.internal.encryption;
 
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.List;
 
 import jakarta.transaction.Status;
 import jakarta.transaction.Synchronization;
 
 import org.hibernate.HibernateException;
 import org.hibernate.SessionEventListener;
+import org.hibernate.dialect.encryption.CiphertextFormat;
+import org.hibernate.dialect.encryption.EncryptionOperations;
+import org.hibernate.encryption.internal.KeySource;
 import org.hibernate.encryption.internal.KeyVersions;
-import org.hibernate.encryption.spi.KeyManagementService;
 import org.hibernate.engine.extension.spi.Extension;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 
@@ -21,6 +24,7 @@ final class SessionEncryptionKeys implements Extension, SessionEventListener {
 	}
 
 	private transient DerivedKeys tenantKey;
+	private transient EncryptionOperations[] operations;
 	private Boolean useNext;
 
 	// All encrypted writes in a transaction must use the same key.
@@ -53,17 +57,36 @@ final class SessionEncryptionKeys implements Extension, SessionEventListener {
 		return useNext;
 	}
 
+	private static String tenant(SharedSessionContractImplementor session) {
+		if ( session.isRootTenant() ) {
+			throw new HibernateException( "A root tenant cannot access tenant-specific @Encrypted attributes" );
+		}
+		final var tenant = session.getTenantIdentifier();
+		if ( tenant == null ) {
+			throw new HibernateException( "Tenant-specific encryption requires a tenant identifier" );
+		}
+		return tenant;
+	}
+
+	EncryptionOperations[] operations(
+			SharedSessionContractImplementor session,
+			KeyVersions versions,
+			CiphertextFormat format,
+			List<String> contexts
+	) {
+		if ( operations == null ) {
+			final var source = session.getFactory().getServiceRegistry().requireService( KeySource.class );
+			operations = source.open( versions, tenant( session ), format, contexts );
+			session.getEventListenerManager().addListener( this );
+		}
+		return operations;
+	}
+
 	DerivedKeys tenantKey(SharedSessionContractImplementor session, KeyVersions versions) {
 		if ( tenantKey == null ) {
-			if ( session.isRootTenant() ) {
-				throw new HibernateException( "A root tenant cannot access tenant-specific @Encrypted attributes" );
-			}
-			final var tenant = session.getTenantIdentifier();
-			if ( tenant == null ) {
-				throw new HibernateException( "Tenant-specific encryption requires a tenant identifier" );
-			}
-			final var kms = session.getFactory().getServiceRegistry().requireService( KeyManagementService.class );
-			tenantKey = new DerivedKeys( kms, versions, tenant );
+			final var tenant = tenant( session );
+			final var source = session.getFactory().getServiceRegistry().requireService( KeySource.class );
+			tenantKey = new DerivedKeys( source, versions, tenant );
 			session.getEventListenerManager().addListener( this );
 		}
 		return tenantKey;
@@ -72,5 +95,6 @@ final class SessionEncryptionKeys implements Extension, SessionEventListener {
 	@Override
 	public void end() {
 		tenantKey = null;
+		operations = null;
 	}
 }

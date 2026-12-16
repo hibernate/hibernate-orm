@@ -3,13 +3,16 @@ package org.hibernate.orm.test.mapping.encrypted;
 import java.nio.file.Path;
 import java.security.KeyStore;
 import java.util.Base64;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import javax.security.auth.callback.PasswordCallback;
 
 import org.hibernate.MappingException;
 import org.hibernate.boot.MetadataSources;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
-import org.hibernate.encryption.spi.KeyManagementService;
+import org.hibernate.dialect.encryption.StandardCiphertextFormat;
+import org.hibernate.encryption.internal.KeySource;
+import org.hibernate.encryption.spi.KeyRequest;
 import org.hibernate.testing.orm.junit.Jira;
 
 import org.junit.jupiter.api.BeforeAll;
@@ -31,6 +34,7 @@ import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_NEXT_TENANT_KEY_AL
 import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_TENANT_KEY_ALIAS;
 
 class EncryptedKeyStoreTest {
+	private static final byte[] KEY = Base64.getDecoder().decode( EncryptedAttributeTest.KEY );
 	private static final String PASSWORD = "test-store-password";
 	private static Path file;
 
@@ -46,9 +50,23 @@ class EncryptedKeyStoreTest {
 				.applySetting( ENCRYPTION_KEY_ALIAS, "hibernate" );
 	}
 
-	private static byte[] key(StandardServiceRegistryBuilder builder) {
+	// Compare deterministic indexes without asking the provider to return a key.
+	private static byte[] index(KeySource source, String tenant, int version) {
+		return source.request( new KeyRequest.Jvm(
+				tenant,
+				version,
+				StandardCiphertextFormat.INSTANCE,
+				List.of( "account.email" )
+		) ).index( 0, new byte[] { 1, 2, 3 } );
+	}
+
+	private static byte[] expected(String tenant, byte[] key) {
+		return index( new KeySource( request -> request.supply( key ), true ), tenant, 1 );
+	}
+
+	private static byte[] index(StandardServiceRegistryBuilder builder) {
 		try ( var registry = builder.build() ) {
-			return registry.requireService( KeyManagementService.class ).getKey( null, 1 );
+			return index( registry.requireService( KeySource.class ), null, 1 );
 		}
 	}
 
@@ -59,24 +77,24 @@ class EncryptedKeyStoreTest {
 				.applySetting( ENCRYPTION_NEXT_KEY_ALIAS, "hibernate-globex" )
 				.applySetting( ENCRYPTION_NEXT_TENANT_KEY_ALIAS, "hibernate-{tenant}" )
 				.build() ) {
-			final var kms = registry.requireService( KeyManagementService.class );
-			assertThat( kms.getCurrentVersion() ).isOne();
-			assertThat( kms.getNextVersion() ).isEqualTo( 2 );
-			assertThat( kms.getKey( null, 2 ) ).isEqualTo( new byte[32] );
-			assertThat( kms.getKey( "acme", 2 ) ).isEqualTo( Base64.getDecoder().decode( EncryptedAttributeTest.KEY ) );
-			assertThatThrownBy( () -> kms.getKey( "acme", 3 ) ).isInstanceOf( MappingException.class );
+			final var source = registry.requireService( KeySource.class );
+			assertThat( source.versions().current() ).isOne();
+			assertThat( source.versions().next() ).isEqualTo( 2 );
+			assertThat( index( source, null, 2 ) ).isEqualTo( expected( null, new byte[32] ) );
+			assertThat( index( source, "acme", 2 ) ).isEqualTo( expected( "acme", KEY ) );
+			assertThatThrownBy( () -> index( source, "acme", 3 ) ).isInstanceOf( MappingException.class );
 		}
 	}
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
 	void keyStoreSettings() {
-		assertThat( key( settings().applySetting( ENCRYPTION_KEY_ALIAS, "hibernate:keys,old" ) ) )
-				.isEqualTo( Base64.getDecoder().decode( EncryptedAttributeTest.KEY ) );
+		assertThat( index( settings().applySetting( ENCRYPTION_KEY_ALIAS, "hibernate:keys,old" ) ) )
+				.isEqualTo( expected( null, KEY ) );
 		try ( var registry = settings().build() ) {
-			final var kms = registry.requireService( KeyManagementService.class );
-			assertThat( kms.getKey( null, 1 ) ).isEqualTo( Base64.getDecoder().decode( EncryptedAttributeTest.KEY ) );
-			assertThat( kms.getKey( "globex", 1 ) ).isEqualTo( kms.getKey( null, 1 ) );
+			final var source = registry.requireService( KeySource.class );
+			assertThat( index( source, null, 1 ) ).isEqualTo( expected( null, KEY ) );
+			assertThat( index( source, "globex", 1 ) ).isEqualTo( expected( "globex", KEY ) );
 		}
 	}
 
@@ -85,7 +103,7 @@ class EncryptedKeyStoreTest {
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
 	void fixedAliasRejectsTenantPlaceholder(String setting) {
 		try ( var registry = settings().applySetting( setting, "hibernate-{tenant}" ).build() ) {
-			assertThatThrownBy( () -> registry.requireService( KeyManagementService.class ) )
+			assertThatThrownBy( () -> registry.requireService( KeySource.class ) )
 					.hasCauseInstanceOf( MappingException.class )
 					.hasMessageContaining( setting )
 					.hasMessageContaining( "{tenant}" );
@@ -96,10 +114,10 @@ class EncryptedKeyStoreTest {
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
 	void sharedAndTenantAliases() {
 		try ( var registry = settings().applySetting( ENCRYPTION_TENANT_KEY_ALIAS, "hibernate-{tenant}" ).build() ) {
-			final var kms = registry.requireService( KeyManagementService.class );
-			assertThat( kms.getKey( null, 1 ) ).isEqualTo( Base64.getDecoder().decode( EncryptedAttributeTest.KEY ) );
-			assertThat( kms.getKey( "globex", 1 ) ).isEqualTo( new byte[32] );
-			assertThatThrownBy( () -> kms.getKey( "missing", 1 ) )
+			final var source = registry.requireService( KeySource.class );
+			assertThat( index( source, null, 1 ) ).isEqualTo( expected( null, KEY ) );
+			assertThat( index( source, "globex", 1 ) ).isEqualTo( expected( "globex", new byte[32] ) );
+			assertThatThrownBy( () -> index( source, "missing", 1 ) )
 					.isInstanceOf( MappingException.class ).hasMessageContaining( "hibernate-missing" );
 		}
 	}
@@ -111,10 +129,10 @@ class EncryptedKeyStoreTest {
 				.applySetting( ENCRYPTION_TENANT_KEY_ALIAS, "hibernate-{tenant}" )
 				.applySetting( ENCRYPTION_NEXT_TENANT_KEY_ALIAS, "next-{tenant}" )
 				.build() ) {
-			final var kms = registry.requireService( KeyManagementService.class );
-			assertThat( kms.getKey( "globex", 1 ) ).isEqualTo( new byte[32] );
-			assertThat( kms.getKey( "globex", 2 ) ).isEqualTo( Base64.getDecoder().decode( EncryptedAttributeTest.KEY ) );
-			assertThatThrownBy( () -> kms.getKey( null, 1 ) )
+			final var source = registry.requireService( KeySource.class );
+			assertThat( index( source, "globex", 1 ) ).isEqualTo( expected( "globex", new byte[32] ) );
+			assertThat( index( source, "globex", 2 ) ).isEqualTo( expected( "globex", KEY ) );
+			assertThatThrownBy( () -> index( source, null, 1 ) )
 					.isInstanceOf( MappingException.class ).hasMessageContaining( ENCRYPTION_KEY_ALIAS );
 		}
 	}
@@ -126,9 +144,9 @@ class EncryptedKeyStoreTest {
 				.applySetting( ENCRYPTION_KEY_ALIAS, "hibernate" )
 				.applySetting( ENCRYPTION_TENANT_KEY_ALIAS, "hibernate-globex" )
 				.build() ) {
-			final var kms = registry.requireService( KeyManagementService.class );
-			assertThat( kms.getKey( null, 1 ) ).isEqualTo( Base64.getDecoder().decode( EncryptedAttributeTest.KEY ) );
-			assertThat( kms.getKey( "acme", 1 ) ).isEqualTo( new byte[32] );
+			final var source = registry.requireService( KeySource.class );
+			assertThat( index( source, null, 1 ) ).isEqualTo( expected( null, KEY ) );
+			assertThat( index( source, "acme", 1 ) ).isEqualTo( expected( "acme", new byte[32] ) );
 		}
 	}
 
@@ -141,7 +159,7 @@ class EncryptedKeyStoreTest {
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
 	void blankTenantAlias() {
-		assertThatThrownBy( () -> key( settings().applySetting( ENCRYPTION_TENANT_KEY_ALIAS, " " ) ) )
+		assertThatThrownBy( () -> index( settings().applySetting( ENCRYPTION_TENANT_KEY_ALIAS, " " ) ) )
 				.hasStackTraceContaining( ENCRYPTION_TENANT_KEY_ALIAS );
 	}
 
@@ -162,9 +180,9 @@ class EncryptedKeyStoreTest {
 						.addAnnotatedClass( EncryptedMappingTest.Unencrypted.class )
 						.buildMetadata().buildSessionFactory() ) {
 			assertThat( factory.getProperties() ).containsEntry( ENCRYPTION_KEY_STORE, "****" );
-			final var kms = registry.requireService( KeyManagementService.class );
+			final var source = registry.requireService( KeySource.class );
 			assertThat( requests ).hasValue( 0 );
-			assertThat( kms.getKey( null, 1 ) ).isEqualTo( Base64.getDecoder().decode( EncryptedAttributeTest.KEY ) );
+			assertThat( index( source, null, 1 ) ).isEqualTo( expected( null, KEY ) );
 			assertThat( requests ).hasValue( 1 );
 		}
 	}
@@ -178,14 +196,14 @@ class EncryptedKeyStoreTest {
 						ENCRYPTION_KEY_MANAGEMENT_SERVICE,
 						new KeyManagementServiceTest.TestKeyManagementService()
 				);
-		assertThat( key( settings ) ).isEqualTo( Base64.getDecoder().decode( EncryptedAttributeTest.KEY ) );
+		assertThat( index( settings ) ).isEqualTo( expected( null, KEY ) );
 	}
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
 	void wrongPassword() {
 		final var settings = settings().applySetting( ENCRYPTION_KEY_STORE_PASSWORD, "incorrect-password" );
-		assertThatThrownBy( () -> key( settings ) )
+		assertThatThrownBy( () -> index( settings ) )
 				.isInstanceOf( MappingException.class )
 				.hasMessageContaining( "hibernate" )
 				.satisfies( e -> assertThat( getStackTrace( e ) ).doesNotContain( "incorrect-password" ) );
@@ -194,10 +212,10 @@ class EncryptedKeyStoreTest {
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
 	void invalidEntry() {
-		assertThatThrownBy( () -> key( settings().applySetting( ENCRYPTION_KEY_ALIAS, "missing" ) ) )
+		assertThatThrownBy( () -> index( settings().applySetting( ENCRYPTION_KEY_ALIAS, "missing" ) ) )
 				.isInstanceOf( MappingException.class )
 				.hasMessageContaining( "missing" );
-		assertThatThrownBy( () -> key( settings().applySetting( ENCRYPTION_KEY_ALIAS, "short" ) ) )
+		assertThatThrownBy( () -> index( settings().applySetting( ENCRYPTION_KEY_ALIAS, "short" ) ) )
 				.isInstanceOf( MappingException.class )
 				.hasMessageContaining( "32-byte" );
 	}
@@ -208,13 +226,13 @@ class EncryptedKeyStoreTest {
 	void incompleteSettings(String missing) {
 		final var builder = settings();
 		builder.getSettings().remove( missing );
-		assertThatThrownBy( () -> key( builder ) ).hasStackTraceContaining( missing );
+		assertThatThrownBy( () -> index( builder ) ).hasStackTraceContaining( missing );
 	}
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
 	void conflictingSettings() {
-		assertThatThrownBy( () -> key( settings().applySetting( ENCRYPTION_KEY, EncryptedAttributeTest.KEY ) ) )
+		assertThatThrownBy( () -> index( settings().applySetting( ENCRYPTION_KEY, EncryptedAttributeTest.KEY ) ) )
 				.hasStackTraceContaining( ENCRYPTION_KEY_STORE )
 				.satisfies( e -> assertThat( getStackTrace( e ) ).doesNotContain( EncryptedAttributeTest.KEY, PASSWORD ) );
 	}

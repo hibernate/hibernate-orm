@@ -1,18 +1,15 @@
 package org.hibernate.encryption.spi;
 
-import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 
 import org.hibernate.Incubating;
 import org.hibernate.SPI;
-import org.hibernate.SharedSessionContract;
-import org.hibernate.service.Service;
 
 import static org.hibernate.SPI.Role.IMPLEMENT;
 
 /// Supplies the master keys for [encrypted][org.hibernate.annotations.Encrypted]
 /// attributes. Keys for encryption, authentication, and blind indexes are computed
-/// using these master keys. Master keys are never be kept in code nor in plain text
+/// using these master keys. Master keys should never be kept in code nor in plain text
 /// configuration. Instead, this service acts as the facade for a secret store or
 /// key management service. Master keys are versioned, allowing key rotation. When
 /// multi-tenancy is in use, each tenant may have its own master key, but this is
@@ -42,9 +39,8 @@ import static org.hibernate.SPI.Role.IMPLEMENT;
 /// - During key rotation, the alias of the next master key is specified by
 ///   {@value org.hibernate.cfg.EncryptionSettings#ENCRYPTION_NEXT_KEY_ALIAS}.
 ///
-/// A custom implementation of this service interface may be selected using
-/// {@value org.hibernate.cfg.EncryptionSettings#ENCRYPTION_KEY_MANAGEMENT_SERVICE},
-/// or registered with the service registry.
+/// Select a custom strategy using
+/// {@value org.hibernate.cfg.EncryptionSettings#ENCRYPTION_KEY_MANAGEMENT_SERVICE}.
 ///
 /// @since 8.1
 ///
@@ -57,7 +53,7 @@ import static org.hibernate.SPI.Role.IMPLEMENT;
 @Incubating(since = "8.1")
 @SPI(IMPLEMENT)
 @FunctionalInterface
-public interface KeyManagementService extends Service {
+public interface KeyManagementService {
 	/// The version number of the current master key when key rotation is
 	/// in use, from 1 to 255, where the successor of 255 is 1. The version
 	/// defaults to 1 so that it need not be specified explicitly when key
@@ -80,23 +76,8 @@ public interface KeyManagementService extends Service {
 		return null;
 	}
 
-	/// Obtains the 32-byte master key for the given master key version
-	/// and for the tenant with the given id.
-	///
-	/// - A shared master keys are requested when the session factory
-	///   starts.
-	/// - A tenant-specific master key is requested on first use in
-	///   each session.
-	///
-	/// Distinct keys are assigned to each tenant even when the service
-	/// returns the same master key for every tenant.
-	///
-	/// @param tenantIdentifier the tenant identifier as returned by
-	///        [SharedSessionContract#getTenantIdentifier()], or `null`
-	///        for shared data
-	/// @param version the [current][#getCurrentVersion]
-	///                or [next][#getNextVersion] version
-	/// @return a master key with 32 bytes
-	@Nonnull
-	byte[] getKey(@Nullable String tenantIdentifier, int version);
+	/// Supply exactly one 32-byte master key before returning. Hibernate
+	/// requests shared keys at bootstrap and tenant keys on first use in
+	/// each session. The provider may erase its buffer after [KeyRequest#supply].
+	void supplyKey(KeyRequest<?> request);
 }

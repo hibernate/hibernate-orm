@@ -22,6 +22,7 @@ import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.hibernate.dialect.SQLServerDialect;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.DomainModelScope;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.RequiresDialect;
 import org.hibernate.testing.orm.junit.ServiceRegistryFunctionalTesting;
 import org.hibernate.testing.orm.junit.ServiceRegistryProducer;
@@ -79,6 +80,9 @@ import static org.hibernate.cfg.SchemaToolingSettings.HBM2DDL_JDBC_METADATA_EXTR
 public class SchemaUpdateSQLServerTest implements ServiceRegistryProducer {
 	private static final Logger log =  Logger.getLogger( SchemaUpdateSQLServerTest.class );
 
+	// Test classes run in parallel against the same server, so this database must not be shared with other tests
+	private static final String CATALOG = "hibernate_orm_test_schema_update";
+
 	public static Collection<JdbcMetadataAccessStrategy> parameters() {
 		return List.of(
 				JdbcMetadataAccessStrategy.GROUPED,
@@ -112,7 +116,7 @@ public class SchemaUpdateSQLServerTest implements ServiceRegistryProducer {
 			TransactionUtil.doWithJDBC( registry, connection -> {
 				try (Statement statement = connection.createStatement()) {
 					connection.setAutoCommit( true );
-					statement.executeUpdate( "DROP DATABASE hibernate_orm_test_collation" );
+					statement.executeUpdate( "DROP DATABASE " + CATALOG );
 				}
 			} );
 		}
@@ -123,8 +127,8 @@ public class SchemaUpdateSQLServerTest implements ServiceRegistryProducer {
 			TransactionUtil.doWithJDBC( registry, connection -> {
 				try (Statement statement = connection.createStatement()) {
 					connection.setAutoCommit( true );
-					statement.executeUpdate( "CREATE DATABASE hibernate_orm_test_collation COLLATE Latin1_General_CS_AS" );
-					statement.executeUpdate( "ALTER DATABASE [hibernate_orm_test_collation] SET AUTO_CLOSE OFF " );
+					statement.executeUpdate( "CREATE DATABASE " + CATALOG + " COLLATE Latin1_General_CS_AS" );
+					statement.executeUpdate( "ALTER DATABASE [" + CATALOG + "] SET AUTO_CLOSE OFF " );
 				}
 			} );
 		}
@@ -146,6 +150,7 @@ public class SchemaUpdateSQLServerTest implements ServiceRegistryProducer {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21474")
 	public void testSchemaUpdateAndValidation(DomainModelScope modelScope) throws Exception {
 		new SchemaUpdate()
 				.setHaltOnError( true )
@@ -164,7 +169,7 @@ public class SchemaUpdateSQLServerTest implements ServiceRegistryProducer {
 	}
 
 	@Entity(name = "TestEntity")
-	@Table(name = "`testentity`", catalog = "hibernate_orm_test_collation", schema = "dbo")
+	@Table(name = "`testentity`", catalog = CATALOG, schema = "dbo")
 	public static class LowercaseTableNameEntity {
 		@Id
 		long id;
@@ -175,7 +180,7 @@ public class SchemaUpdateSQLServerTest implements ServiceRegistryProducer {
 	}
 
 	@Entity(name = "TestEntity1")
-	@Table(name = "TestEntity1", catalog = "hibernate_orm_test_collation", schema = "dbo")
+	@Table(name = "TestEntity1", catalog = CATALOG, schema = "dbo")
 	public static class TestEntity {
 		@Id
 		@Column(name = "`Id`")
@@ -183,7 +188,7 @@ public class SchemaUpdateSQLServerTest implements ServiceRegistryProducer {
 		String field1;
 
 		@ManyToMany
-		@JoinTable(catalog = "hibernate_orm_test_collation", schema = "dbo")
+		@JoinTable(catalog = CATALOG, schema = "dbo")
 		Set<LowercaseTableNameEntity> entities;
 
 		@OneToMany
@@ -195,7 +200,7 @@ public class SchemaUpdateSQLServerTest implements ServiceRegistryProducer {
 	}
 
 	@Entity(name = "TestEntity2")
-	@Table(name = "`TESTENTITY`", catalog = "hibernate_orm_test_collation", schema = "dbo")
+	@Table(name = "`TESTENTITY`", catalog = CATALOG, schema = "dbo")
 	public static class UppercaseTableNameEntity {
 		@Id
 		long id;
@@ -210,7 +215,7 @@ public class SchemaUpdateSQLServerTest implements ServiceRegistryProducer {
 	}
 
 	@Entity(name = "TestEntity3")
-	@Table(name = "`TESTentity`", catalog = "hibernate_orm_test_collation", schema = "dbo",
+	@Table(name = "`TESTentity`", catalog = CATALOG, schema = "dbo",
 			indexes = {@Index(name = "index1", columnList = "`FieLd1`"), @Index(name = "Index2", columnList = "`FIELD_2`")})
 	public static class MixedCaseTableNameEntity {
 		@Id
@@ -229,19 +234,19 @@ public class SchemaUpdateSQLServerTest implements ServiceRegistryProducer {
 	}
 
 	@Entity(name = "Match")
-	@Table(name = "Match", catalog = "hibernate_orm_test_collation", schema = "dbo")
+	@Table(name = "Match", catalog = CATALOG, schema = "dbo")
 	public static class Match {
 		@Id
 		long id;
 		String match;
 
 		@ElementCollection
-		@CollectionTable(catalog = "hibernate_orm_test_collation", schema = "dbo")
+		@CollectionTable(catalog = CATALOG, schema = "dbo")
 		private Map<Integer, Integer> timeline = new TreeMap<>();
 	}
 
 	@Entity(name = "InheritanceRootEntity")
-	@Table(name = "InheritanceRootEntity", catalog = "hibernate_orm_test_collation", schema = "dbo")
+	@Table(name = "InheritanceRootEntity", catalog = CATALOG, schema = "dbo")
 	@Inheritance(strategy = InheritanceType.JOINED)
 	public static class InheritanceRootEntity {
 		@Id
@@ -249,13 +254,13 @@ public class SchemaUpdateSQLServerTest implements ServiceRegistryProducer {
 	}
 
 	@Entity(name = "InheritanceChildEntity")
-	@Table(name = "InheritanceChildEntity", catalog = "hibernate_orm_test_collation", schema = "dbo")
+	@Table(name = "InheritanceChildEntity", catalog = CATALOG, schema = "dbo")
 	@PrimaryKeyJoinColumn(name = "ID", foreignKey = @ForeignKey(name = "FK_ROOT"))
 	public static class InheritanceChildEntity extends InheritanceRootEntity {
 	}
 
 	@Entity(name = "InheritanceSecondChildEntity")
-	@Table(name = "InheritanceSecondChildEntity", catalog = "hibernate_orm_test_collation", schema = "dbo")
+	@Table(name = "InheritanceSecondChildEntity", catalog = CATALOG, schema = "dbo")
 	@PrimaryKeyJoinColumn(name = "ID")
 	public static class InheritanceSecondChildEntity extends InheritanceRootEntity {
 		@ManyToOne

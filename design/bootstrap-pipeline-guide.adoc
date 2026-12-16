@@ -1019,8 +1019,15 @@ restoration validates the mapping-environment fingerprint before recreating
 derived state.
 
 The central invariant is convergence: after restoration, live-built and
-restored metadata use the same runtime handoff and `SessionFactory`
-construction path.
+restored metadata use the same form of runtime handoff and the same
+`SessionFactory` construction path from `SessionFactoryConstructionCoordinator`
+onward.
+
+Option assembly before the coordinator still differs.  The resolved entry-point
+path supplies `ResolvedSessionFactorySettings`.  `RestoredMetadata` starts from
+`Metadata`, so `SessionFactoryPipeline` assembles its options with
+`SessionFactoryOptionsBuilder` from the consumer's service registry.  A change
+to factory settings must therefore cover both paths.
 
 == Package Routing
 

@@ -32,11 +32,13 @@ package org.hibernate.boot.mapping.internal.binders;
 ///     them.
 /// 12. [DiscriminatorValues] derives explicit and implicit discriminator values
 ///     after discriminator basic values have been resolved.
-/// 13. [CollectionIndexes] resolves collection index/key values that refer to
-///    element properties, such as `@MapKey(name)`.
-/// 14. [AssociationTargets] resolves non-primary-key association targets.
-/// 15. [DerivedIdentifiers] resolves derived identifier associations such as
-///     `@MapsId`.
+/// 13. [DerivedIdentifiers] resolves derived identifier associations such as
+///     `@MapsId`. [AssociationIdentifiers] then runs again, this time requiring
+///     every association identifier to complete, and deferred join columns are
+///     bound.
+/// 14. [CollectionIndexes] resolves collection index/key values that refer to
+///     element properties, such as `@MapKey(name)`.
+/// 15. [AssociationTargets] resolves non-primary-key association targets.
 /// 16. Component, attribute custom-mapping, and value-resolution phases are
 ///     drained again for mappings created by the late association/identifier
 ///     phases.

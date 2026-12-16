@@ -67,10 +67,11 @@ Jakarta Persistence `EntityManagerFactory`, these approaches are interchangeable
 
 [NOTE]
 ====
-`org.hibernate.cfg.Configuration` remains available (though deprecated) as a
-native compatibility facade for existing applications.  Existing
-`Configuration` usage should be migrated to
-`PersistenceConfiguration` or `HibernatePersistenceConfiguration`.
+`org.hibernate.cfg.Configuration` remains available as a native compatibility
+facade for existing applications, but might be deprecated in a future release.
+New applications should use `PersistenceConfiguration` or
+`HibernatePersistenceConfiguration`, and existing usage should be migrated to
+them.
 ====
 
 [[PersistenceUnitInfo]]
@@ -140,9 +141,6 @@ Omitting it is appropriate only when the container can resolve the reference una
 include::{bootstrap-guide-examples}/BootstrapGuideTests.java[tag=bootstrap-guide-inject-default]
 ----
 ====
-
-[[bootstrap-hibernate-persistence-configuration]]
-=== Programmatic bootstrap with HibernatePersistenceConfiguration
 
 [[Persistence]]
 === Persistence
@@ -268,6 +266,61 @@ include::{example-dir-boot}/BootstrapTest.java[tags=example-bootstrap-native-Ses
 ----
 ====
 
+[[bootstrap-metadata-serialization]]
+=== Metadata Serialization
+
+Hibernate can archive a fully resolved boot mapping, for example during a build,
+and later restore it to create a `SessionFactory` without processing the mapping
+sources again.  This feature is incubating.
+
+Enable `hibernate.boot.metadata_serialization.enabled` while the mapping is
+built, then write the archive:
+
+[source,java]
+----
+var configuration = new HibernatePersistenceConfiguration( "example" )
+		.managedClass( Book.class )
+		.property( MappingSettings.METADATA_SERIALIZATION_ENABLED, true );
+
+MetadataArchive archive = MetadataSerialization.serialize( configuration );
+try ( OutputStream output = Files.newOutputStream( archiveFile ) ) {
+	archive.writeTo( output );
+}
+----
+
+To use the archive, read it and restore it against a `StandardServiceRegistry`
+supplied by the consuming environment:
+
+[source,java]
+----
+MetadataArchive archive;
+try ( InputStream input = Files.newInputStream( archiveFile ) ) {
+	archive = MetadataSerialization.read( input );
+}
+
+RestoredMetadata restored = archive.restore( serviceRegistry );
+SessionFactory sessionFactory = restored.buildSessionFactory();
+----
+
+The caller owns both the service registry and the resulting `SessionFactory`.
+
+Keep these restrictions in mind:
+
+* An archive must be read by exactly the version of Hibernate which wrote it.
+* The consuming environment must provide the application classes, the same
+  dialect, and compatible mapping settings.
+* Service-loaded `FunctionContributor` implementations run again during
+  restoration.  Custom attribute and type binders do not.
+* Mappings which depend on explicitly registered function descriptors, or on
+  converter or type instances which cannot be recreated from their class, cannot
+  be archived.
+
+[WARNING]
+====
+An archive is a trusted build artifact containing Java-serialized state.  Never
+read an archive obtained from an untrusted source.
+====
+
 [[bootstrap-java-service-loadable]]
 === Java Service Loading
 
@@ -302,7 +355,7 @@ The service-loadable contracts most directly affecting the bootstrap process inc
 | Supplies managed-bean integration for CDI or another bean container.
 
 | `org.hibernate.boot.pipeline.spi.SessionFactoryProducer`
-| Advanced internal extension point for replacing the SessionFactory production pipeline.
+| Advanced extension point for customizing or replacing the final step which constructs the `SessionFactory` from resolved mappings and options.
 |===
 
 [NOTE]

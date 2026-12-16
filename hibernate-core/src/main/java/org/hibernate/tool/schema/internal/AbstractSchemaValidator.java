@@ -212,7 +212,7 @@ public abstract class AbstractSchemaValidator implements SchemaValidator {
 				for ( int i = 0; i < index.getSelectables().size(); i++ ) {
 					final Selectable column = index.getSelectables().get( i );
 					final ColumnInformation columnInfo = indexInformation.getIndexedColumns().get( i );
-					if ( columnInfo == null || !column.getText().equalsIgnoreCase( columnInfo.getColumnIdentifier().getText() ) ) {
+					if ( !isIndexedColumn( column, columnInfo, tableInformation ) ) {
 						indicesMatch = false;
 						break;
 					}
@@ -278,7 +278,7 @@ public abstract class AbstractSchemaValidator implements SchemaValidator {
 				for ( int i = 0; i < uk.getColumns().size(); i++ ) {
 					final Column column = uk.getColumns().get( i );
 					final ColumnInformation columnInfo = ukInfo.getIndexedColumns().get( i );
-					if ( columnInfo == null || !column.getName().equalsIgnoreCase( columnInfo.getColumnIdentifier().getText() ) ) {
+					if ( !isIndexedColumn( column, columnInfo, tableInformation ) ) {
 						matches = false;
 						break;
 					}
@@ -296,6 +296,30 @@ public abstract class AbstractSchemaValidator implements SchemaValidator {
 				);
 			}
 		} );
+	}
+
+	/**
+	 * Whether the indexed column is the mapped column. The mapped column is
+	 * resolved like the columns of the table, so that its name may be case-folded
+	 * by the database, unless it is quoted and the table has a column with exactly
+	 * that name.
+	 */
+	private static boolean isIndexedColumn(
+			Selectable selectable,
+			ColumnInformation indexedColumn,
+			TableInformation tableInformation) {
+		if ( indexedColumn == null ) {
+			return false;
+		}
+		final String indexedColumnName = indexedColumn.getColumnIdentifier().getText();
+		if ( selectable instanceof Column column ) {
+			final var mappedColumn = tableInformation.getColumn( toIdentifier( column.getQuotedName() ) );
+			return mappedColumn != null
+				&& mappedColumn.getColumnIdentifier().getText().equals( indexedColumnName );
+		}
+		else {
+			return selectable.getText().equals( indexedColumnName );
+		}
 	}
 
 	protected void validateSequence(Sequence sequence, SequenceInformation sequenceInformation) {

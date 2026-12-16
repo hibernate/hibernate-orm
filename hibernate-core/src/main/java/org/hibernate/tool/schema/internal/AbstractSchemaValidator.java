@@ -327,16 +327,13 @@ public abstract class AbstractSchemaValidator implements SchemaValidator {
 		if ( primaryKey == null || primaryKey.getColumns().isEmpty() ) {
 			return;
 		}
-		final var expectedColumns = primaryKey.getColumns().stream()
-				.map( column -> column.getName().toLowerCase( ROOT ) )
-				.sorted()
-				.toList();
+		final var mappedColumns = primaryKey.getColumns().stream().map( Column::getName ).toList();
 		final var existingPrimaryKey = tableInformation.getPrimaryKey();
 		if ( existingPrimaryKey == null ) {
 			reportProblem(
 					String.format(
 							"Schema validation: missing primary key on columns %s in table [%s]",
-							expectedColumns,
+							mappedColumns,
 							table.getQualifiedTableName()
 					)
 			);
@@ -344,17 +341,19 @@ public abstract class AbstractSchemaValidator implements SchemaValidator {
 		}
 		final var existingColumns = new ArrayList<String>();
 		for ( var columnInformation : existingPrimaryKey.getColumns() ) {
-			existingColumns.add( columnInformation.getColumnIdentifier().getText().toLowerCase( ROOT ) );
+			existingColumns.add( columnName( columnInformation ) );
 		}
-		existingColumns.sort( null );
-		if ( !expectedColumns.equals( existingColumns ) ) {
+		// the mapped columns are resolved like the columns of the table, so that
+		// distinct quoted columns differing only in case are not conflated
+		final var expectedColumns = sorted( columnNames( primaryKey.getColumns(), tableInformation ) );
+		if ( expectedColumns.contains( null ) || !expectedColumns.equals( sorted( existingColumns ) ) ) {
 			reportProblem(
 					String.format(
 							"Schema validation: primary key mismatch in table [%s]; found columns %s, " +
 									"but expecting %s",
 							table.getQualifiedTableName(),
 							existingColumns,
-							expectedColumns
+							mappedColumns
 					)
 			);
 		}
@@ -442,7 +441,7 @@ public abstract class AbstractSchemaValidator implements SchemaValidator {
 
 	private boolean hasMatchingForeignKey(ForeignKey foreignKey, TableInformation tableInformation) {
 		for ( var foreignKeyInformation : tableInformation.getForeignKeys() ) {
-			if ( matches( foreignKey, foreignKeyInformation ) ) {
+			if ( matches( foreignKey, foreignKeyInformation, tableInformation ) ) {
 				return true;
 			}
 		}
@@ -453,12 +452,23 @@ public abstract class AbstractSchemaValidator implements SchemaValidator {
 	 * Whether the existing foreign key has the definition of the mapped foreign key: each
 	 * of the same columns references the same column of the same table, in the same catalog
 	 * and schema. Its name does not matter, so that a foreign key named like the mapped one,
-	 * but defined differently, does not match.
+	 * but defined differently, does not match. The mapped columns are resolved like the
+	 * columns of their tables, so that distinct quoted columns differing only in case are
+	 * not conflated.
 	 */
-	private boolean matches(ForeignKey foreignKey, ForeignKeyInformation foreignKeyInformation) {
+	private boolean matches(
+			ForeignKey foreignKey,
+			ForeignKeyInformation foreignKeyInformation,
+			TableInformation tableInformation) {
 		final var referencedTableInformation = referencedTableInformation( foreignKey );
 		if ( referencedTableInformation == null ) {
 			// the referenced table does not exist, so no foreign key can reference it
+			return false;
+		}
+		final var expectedReferences =
+				resolvedColumnReferences( foreignKey, tableInformation, referencedTableInformation );
+		if ( expectedReferences == null ) {
+			// a mapped column is missing from its table
 			return false;
 		}
 		final var existingReferences = new HashSet<ColumnReference>();
@@ -472,12 +482,11 @@ public abstract class AbstractSchemaValidator implements SchemaValidator {
 				return false;
 			}
 			existingReferences.add( new ColumnReference(
-					normalize( referencingColumn.getColumnIdentifier().getText() ),
-					normalize( referencedColumn.getColumnIdentifier().getText() )
+					columnName( referencingColumn ),
+					columnName( referencedColumn )
 			) );
 			count++;
 		}
-		final var expectedReferences = columnReferences( foreignKey );
 		return count == expectedReferences.size()
 			&& existingReferences.equals( new HashSet<>( expectedReferences ) );
 	}
@@ -492,27 +501,56 @@ public abstract class AbstractSchemaValidator implements SchemaValidator {
 		}
 	}
 
-	private static List<ColumnReference> columnReferences(ForeignKey foreignKey) {
-		final var referencedPrimaryKey = foreignKey.getReferencedTable().getPrimaryKey();
-		final List<Column> referencedColumns;
-		if ( !foreignKey.isReferenceToPrimaryKey() ) {
-			referencedColumns = foreignKey.getReferencedColumns();
-		}
-		else if ( referencedPrimaryKey != null ) {
-			referencedColumns = referencedPrimaryKey.getColumns();
-		}
-		else {
-			referencedColumns = List.of();
-		}
+	/**
+	 * The columns of a mapped foreign key, each paired with the column it references,
+	 * by their names in the database, or {@code null} if a column is missing.
+	 */
+	private static List<ColumnReference> resolvedColumnReferences(
+			ForeignKey foreignKey,
+			TableInformation tableInformation,
+			TableInformation referencedTableInformation) {
 		final var columns = foreignKey.getColumns();
+		final var referencedColumns = referencedColumns( foreignKey );
+		if ( columns.size() != referencedColumns.size() ) {
+			return null;
+		}
+		final var references = new ArrayList<ColumnReference>( columns.size() );
+		for ( int i = 0; i < columns.size(); i++ ) {
+			final String referencingColumn =
+					columnName( tableInformation.getColumn( toIdentifier( columns.get( i ).getQuotedName() ) ) );
+			final String referencedColumn = columnName( referencedTableInformation.getColumn(
+					toIdentifier( referencedColumns.get( i ).getQuotedName() ) ) );
+			if ( referencingColumn == null || referencedColumn == null ) {
+				return null;
+			}
+			references.add( new ColumnReference( referencingColumn, referencedColumn ) );
+		}
+		return references;
+	}
+
+	/**
+	 * The columns of a mapped foreign key, each paired with the column it references,
+	 * by their mapped names.
+	 */
+	private static List<ColumnReference> columnReferences(ForeignKey foreignKey) {
+		final var columns = foreignKey.getColumns();
+		final var referencedColumns = referencedColumns( foreignKey );
 		final var references = new ArrayList<ColumnReference>( columns.size() );
 		for ( int i = 0; i < columns.size(); i++ ) {
 			references.add( new ColumnReference(
-					normalize( columns.get( i ).getName() ),
-					i < referencedColumns.size() ? normalize( referencedColumns.get( i ).getName() ) : null
+					columns.get( i ).getName(),
+					i < referencedColumns.size() ? referencedColumns.get( i ).getName() : null
 			) );
 		}
 		return references;
+	}
+
+	private static List<Column> referencedColumns(ForeignKey foreignKey) {
+		if ( !foreignKey.isReferenceToPrimaryKey() ) {
+			return foreignKey.getReferencedColumns();
+		}
+		final var referencedPrimaryKey = foreignKey.getReferencedTable().getPrimaryKey();
+		return referencedPrimaryKey == null ? List.of() : referencedPrimaryKey.getColumns();
 	}
 
 	/**
@@ -683,7 +721,7 @@ public abstract class AbstractSchemaValidator implements SchemaValidator {
 			var mapped = false;
 			for ( var foreignKey : table.getForeignKeyCollection() ) {
 				if ( isValidatedForeignKey( foreignKey )
-						&& ( matches( foreignKey, existingForeignKey )
+						&& ( matches( foreignKey, existingForeignKey, tableInformation )
 								// a foreign key with the mapped name, but another definition,
 								// is reported as wrong by foreign key validation already
 								|| isForeignKeyValidated( foreignKey ) && isPhysicalTable( table, tableInformation )
@@ -823,10 +861,6 @@ public abstract class AbstractSchemaValidator implements SchemaValidator {
 		}
 	}
 
-	private static String normalize(String name) {
-		return name.toLowerCase( ROOT );
-	}
-
 	/**
 	 * The columns of a unique key which are not columns of its table, for example because
 	 * {@code @UniqueConstraint(columnNames)} names a column other than by its physical name.
@@ -853,10 +887,6 @@ public abstract class AbstractSchemaValidator implements SchemaValidator {
 			sortedLists.add( sorted( columnList ) );
 		}
 		return sortedLists;
-	}
-
-	private static List<String> columnNames(List<Column> columns) {
-		return columns.stream().map( Column::getName ).map( AbstractSchemaValidator::normalize ).toList();
 	}
 
 	private ConstraintValidationType constraintValidationType(String settingName, ExecutionOptions options) {

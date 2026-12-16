@@ -36,50 +36,53 @@ public final class RowLevelSecurityDdlMaterializer {
 						database,
 						configurationValues
 				);
+		final var tenantColumnSqlType = tenantColumn.getSqlType( metadata );
+		final var tenantColumnSqlTypeCode = tenantColumn.getSqlTypeCode( metadata );
 		final var request = new RowLevelSecurityDdlRequestAdapter(
 				tenantIdentifierSource,
 				table,
 				tenantColumn,
-				metadata,
+				tenantColumnSqlType,
+				tenantColumnSqlTypeCode,
 				registrationContext
 		);
 		for ( var descriptor : strategy.getTenantTableDdl( request ) ) {
 			database.addAuxiliaryDatabaseObject( new MaterializedDdl(
-					strategy,
 					tenantIdentifierSource,
 					table,
 					tenantColumn,
-					metadata,
+					tenantColumnSqlType,
+					tenantColumnSqlTypeCode,
 					descriptor
 			) );
 		}
 	}
 
 	private static final class MaterializedDdl extends AbstractAuxiliaryDatabaseObject {
-		private final RowLevelSecurity strategy;
 		private final TenantIdentifierSource tenantIdentifierSource;
 		private final PhysicalTable table;
 		private final Column tenantColumn;
-		private final Metadata metadata;
+		private final String tenantColumnSqlType;
+		private final int tenantColumnSqlTypeCode;
 		private final String exportIdentifier;
 		private final RowLevelSecurityDdl.Phase phase;
 
 		private MaterializedDdl(
-				RowLevelSecurity strategy,
 				TenantIdentifierSource tenantIdentifierSource,
 				PhysicalTable table,
 				Column tenantColumn,
-				Metadata metadata,
+				String tenantColumnSqlType,
+				int tenantColumnSqlTypeCode,
 				RowLevelSecurityDdl descriptor) {
 			super(
 					descriptor.phase() == RowLevelSecurityDdl.Phase.BEFORE_TABLES,
 					descriptor.dialectScopes()
 			);
-			this.strategy = strategy;
 			this.tenantIdentifierSource = tenantIdentifierSource;
 			this.table = table;
 			this.tenantColumn = tenantColumn;
-			this.metadata = metadata;
+			this.tenantColumnSqlType = tenantColumnSqlType;
+			this.tenantColumnSqlTypeCode = tenantColumnSqlTypeCode;
 			this.exportIdentifier = descriptor.exportIdentifier();
 			this.phase = descriptor.phase();
 		}
@@ -104,10 +107,11 @@ public final class RowLevelSecurityDdlMaterializer {
 					tenantIdentifierSource,
 					table,
 					tenantColumn,
-					metadata,
+					tenantColumnSqlType,
+					tenantColumnSqlTypeCode,
 					context
 			);
-			for ( var descriptor : strategy.getTenantTableDdl( request ) ) {
+			for ( var descriptor : context.getDialect().getRowLevelSecurity().getTenantTableDdl( request ) ) {
 				if ( descriptor.phase() == phase
 						&& descriptor.exportIdentifier().equals( exportIdentifier ) ) {
 					return descriptor;

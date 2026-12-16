@@ -5,7 +5,6 @@ import org.hibernate.relational.naming.spi.PhysicalName;
 import org.hibernate.relational.naming.spi.QualifiedPhysicalName;
 
 
-import org.hibernate.boot.Metadata;
 import org.hibernate.boot.model.naming.Identifier;
 import org.hibernate.boot.model.relational.SqlStringGenerationContext;
 import org.hibernate.dialect.rowsecurity.spi.RowLevelSecurityDdlRequest;
@@ -20,19 +19,22 @@ final class RowLevelSecurityDdlRequestAdapter implements RowLevelSecurityDdlRequ
 	private final TenantIdentifierSource tenantIdentifierSource;
 	private final PhysicalTable table;
 	private final Column tenantColumn;
-	private final Metadata metadata;
+	private final String tenantColumnSqlType;
+	private final int tenantColumnSqlTypeCode;
 	private final SqlStringGenerationContext context;
 
 	RowLevelSecurityDdlRequestAdapter(
 			TenantIdentifierSource tenantIdentifierSource,
 			PhysicalTable table,
 			Column tenantColumn,
-			Metadata metadata,
+			String tenantColumnSqlType,
+			int tenantColumnSqlTypeCode,
 			SqlStringGenerationContext context) {
 		this.tenantIdentifierSource = tenantIdentifierSource;
 		this.table = table;
 		this.tenantColumn = tenantColumn;
-		this.metadata = metadata;
+		this.tenantColumnSqlType = tenantColumnSqlType;
+		this.tenantColumnSqlTypeCode = tenantColumnSqlTypeCode;
 		this.context = context;
 	}
 
@@ -92,11 +94,11 @@ final class RowLevelSecurityDdlRequestAdapter implements RowLevelSecurityDdlRequ
 
 	@Override
 	public String tenantColumnSqlType() {
-		return tenantColumn.getSqlType( metadata );
+		return tenantColumnSqlType;
 	}
 
 	@Override
 	public int tenantColumnSqlTypeCode() {
-		return tenantColumn.getSqlTypeCode( metadata );
+		return tenantColumnSqlTypeCode;
 	}
 }

@@ -12,6 +12,8 @@ import javax.crypto.Mac;
 import javax.crypto.spec.IvParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 
+import org.hibernate.Session;
+import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.dialect.OracleDialect;
 import org.hibernate.dialect.PostgreSQLDialect;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
@@ -45,16 +47,22 @@ final class EncryptionTestSupport {
 	}
 
 	static void prepare(SessionFactoryScope scope) {
-		final var dialect = scope.getSessionFactory().getJdbcServices().getDialect();
+		scope.inTransaction( EncryptionTestSupport::prepare );
+	}
+
+	/// Prepare database prerequisites using the caller's session and transaction.
+	static void prepare(Session session) {
+		final var factory = session.getSessionFactory().unwrap( SessionFactoryImplementor.class );
+		final var dialect = factory.getJdbcServices().getDialect();
 		if ( dialect instanceof PostgreSQLDialect ) {
-			scope.inTransaction( session -> session.doWork( connection -> {
+			session.doWork( connection -> {
 				try ( var statement = connection.createStatement() ) {
 					statement.execute( "create extension if not exists pgcrypto" );
 				}
-			} ) );
+			} );
 		}
 		else if ( dialect instanceof OracleDialect ) {
-			scope.inSession( session -> session.doWork( connection -> {
+			session.doWork( connection -> {
 				try ( var statement = connection.createStatement() ) {
 					statement.execute( "select dbms_crypto.randombytes(1) from dual" );
 				}
@@ -65,7 +73,7 @@ final class EncryptionTestSupport {
 							"Oracle encryption tests require GRANT EXECUTE ON SYS.DBMS_CRYPTO to the test user" );
 					throw e;
 				}
-			} ) );
+			} );
 		}
 	}
 

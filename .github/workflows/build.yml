@@ -406,7 +406,8 @@ jobs:
         with:
           oci-service: ${{ matrix.rdbms }}
           action: create
-          user: hibernate_orm_test_1,hibernate_orm_test_2,hibernate_orm_test_3,hibernate_orm_test_4,hibernate_orm_test_5,hibernate_orm_test_6,hibernate_orm_test_7,hibernate_orm_test_8
+          # The 6.6 JDBC profile connects as one user per run.
+          user: hibernate_orm_test
 
       - name: Run build script
         env:
@@ -432,7 +433,8 @@ jobs:
         with:
           oci-service: ${{ matrix.rdbms }}
           action: delete
-          user: hibernate_orm_test_1,hibernate_orm_test_2,hibernate_orm_test_3,hibernate_orm_test_4,hibernate_orm_test_5,hibernate_orm_test_6,hibernate_orm_test_7,hibernate_orm_test_8
+          # The 6.6 JDBC profile connects as one user per run.
+          user: hibernate_orm_test
 
       - name: Upload GitHub Actions artifact for the Develocity build scan
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -47,6 +47,11 @@ import static org.hibernate.type.SqlTypes.VARBINARY;
 public enum NativeEncryptionSupport implements EncryptionSupport {
 	POSTGRESQL {
 		@Override
+		public Work getConnectionCheck() {
+			return EncryptionConnectionChecks::checkPostgreSQL;
+		}
+
+		@Override
 		public String keyRotationTableQuery() {
 			return "select to_regclass(?) is not null";
 		}
@@ -92,7 +97,10 @@ public enum NativeEncryptionSupport implements EncryptionSupport {
 	MYSQL {
 		@Override
 		public Work getConnectionCheck() {
-			return this::checkEncryptionMode;
+			return connection -> {
+				checkEncryptionMode( connection );
+				EncryptionConnectionChecks.checkMySQLLogging( connection );
+			};
 		}
 
 		private void checkEncryptionMode(Connection connection) throws SQLException {
@@ -155,6 +163,11 @@ public enum NativeEncryptionSupport implements EncryptionSupport {
 		}
 	},
 	MARIADB {
+		@Override
+		public Work getConnectionCheck() {
+			return EncryptionConnectionChecks::checkMySQLLogging;
+		}
+
 		@Override
 		public @Nonnull String encryptPattern(boolean binary, int keyVersion) {
 			// JSON_TABLE gives both references to the ciphertext the same input.
@@ -257,6 +270,11 @@ public enum NativeEncryptionSupport implements EncryptionSupport {
 	},
 	ORACLE {
 		@Override
+		public Work getConnectionCheck() {
+			return EncryptionConnectionChecks::checkOracle;
+		}
+
+		@Override
 		public KeyRotationLock getKeyRotationLock() {
 			return ORACLE_ROTATION_LOCK;
 		}
@@ -321,6 +339,11 @@ public enum NativeEncryptionSupport implements EncryptionSupport {
 		}
 	},
 	SQL_SERVER {
+		@Override
+		public Work getConnectionCheck() {
+			return EncryptionConnectionChecks::checkSQLServer;
+		}
+
 		@Override
 		public @Nonnull String encryptPattern(boolean binary, int keyVersion) {
 			// NEWID prevents SQL Server from evaluating encryption of a constant

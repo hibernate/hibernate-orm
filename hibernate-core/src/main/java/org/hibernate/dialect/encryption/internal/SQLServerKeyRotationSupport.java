@@ -1,20 +1,19 @@
 package org.hibernate.dialect.encryption.internal;
 
 import org.hibernate.boot.model.naming.Identifier;
-import org.hibernate.dialect.encryption.spi.EncryptionSupport;
+import org.hibernate.dialect.encryption.spi.KeyRotationSupport;
 
 import static java.util.stream.Collectors.joining;
-import static org.hibernate.dialect.encryption.spi.EncryptionSupport.header;
 
-public final class SQLServerEncryptionSupport implements EncryptionSupport {
-	public static final SQLServerEncryptionSupport INSTANCE = new SQLServerEncryptionSupport();
+public final class SQLServerKeyRotationSupport implements KeyRotationSupport {
+	public static final SQLServerKeyRotationSupport INSTANCE = new SQLServerKeyRotationSupport();
 
-	private SQLServerEncryptionSupport() {
+	private SQLServerKeyRotationSupport() {
 	}
 
 	@Override
-	public String headerMatches(String column, int keyVersion) {
-		return "substring(" + column + ",1,2)=0x" + header( keyVersion );
+	public String headerMatches(String column, String headerHex, boolean lob) {
+		return "substring(" + column + ",1,2)=0x" + headerHex;
 	}
 
 	private static String alias(String target, String preferred, String alternate) {

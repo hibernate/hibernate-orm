@@ -1,6 +1,6 @@
 package org.hibernate.dialect;
 
-import org.hibernate.dialect.encryption.spi.EncryptionSupport;
+import org.hibernate.dialect.encryption.spi.KeyRotationSupport;
 import org.hibernate.dialect.sql.ast.spi.ArithmeticSupport;
 import org.hibernate.dialect.type.spi.DdlTypeBuilder;
 import org.hibernate.dialect.type.spi.DirectJavaTimeJdbcSupport;
@@ -2795,6 +2795,14 @@ public abstract class Dialect implements ConversionContext, AlterTableSupport,
 		return StringValueSemantics.STANDARD;
 	}
 
+	/// Whether a VARBINARY column preserves trailing zero bytes.
+	///
+	/// @since 8.1
+	@SPI({ IMPLEMENT, SUPPLY })
+	public boolean preservesTrailingZeroBytes() {
+		return true;
+	}
+
 	/// Supply the stable strategy used for unique-key representation and DDL.
 	///
 	/// Return a stock profile from [UniqueDelegates], or a stable provider-owned
@@ -3107,15 +3115,15 @@ public abstract class Dialect implements ConversionContext, AlterTableSupport,
 		return AggregateSupports.standard();
 	}
 
-	/// Supply storage and key rotation for [org.hibernate.annotations.Encrypted]
-	/// attributes for this dialect.
+	/// Supply key rotation for [org.hibernate.annotations.Encrypted] attributes.
+	/// Ordinary reads and writes do not require key rotation support.
 	///
-	/// @return this dialect's encryption support, or `null` if unsupported
-	/// @see EncryptionSupport
+	/// @return this dialect's key rotation support, or `null` if unsupported
+	/// @see KeyRotationSupport
 	/// @since 8.1
 	@Incubating(since = "8.1")
 	@SPI({ USE, IMPLEMENT, SUPPLY })
-	public @Nullable EncryptionSupport getEncryptionSupport() {
+	public @Nullable KeyRotationSupport getKeyRotationSupport() {
 		return null;
 	}
 

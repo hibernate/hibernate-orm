@@ -75,7 +75,7 @@ import static org.hibernate.cfg.SchemaToolingSettings.JAKARTA_HBM2DDL_SCRIPTS_AC
 import static org.hibernate.cfg.SchemaToolingSettings.SCHEMA_MANAGEMENT_TOOL;
 import static org.hibernate.orm.test.mapping.encrypted.EncryptedAttributeTest.KEY;
 
-@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsEncryption.class)
+@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsKeyRotation.class)
 @ServiceRegistry(settings = @Setting(name = ENCRYPTION_KEY, value = KEY))
 @DomainModel(annotatedClasses = { EncryptedKeyRotationTest.Customer.class, EncryptedKeyRotationTest.Contact.class })
 @SessionFactory

@@ -28,7 +28,7 @@ final class KeyRotationBookmarks implements AutoCloseable {
 
 	KeyRotationBookmarks(Connection connection, Metadata metadata, Table table, List<String> ids) throws SQLException {
 		final var dialect = metadata.getDatabase().getDialect();
-		final var support = dialect.getEncryptionSupport();
+		final var support = dialect.getKeyRotationSupport();
 		final var strategy = dialect.getLocalTemporaryTableStrategy();
 		this.connection = connection;
 		moduloOperator = dialect.getArithmeticSupport().getModuloForm() == OPERATOR;

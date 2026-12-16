@@ -37,7 +37,7 @@ import static org.hibernate.orm.test.mapping.encrypted.EncryptedKeyRotationTest.
 import static org.hibernate.orm.test.mapping.encrypted.EncryptedKeyRotationTest.factory;
 import static org.hibernate.orm.test.mapping.encrypted.EncryptedKeyRotationTest.rotation;
 
-@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsEncryption.class)
+@RequiresDialectFeature(feature = DialectFeatureChecks.PreservesTrailingZeroBytes.class)
 @ServiceRegistry(settings = @Setting(name = ENCRYPTION_KEY, value = KEY))
 @DomainModel(annotatedClasses = Account.class)
 @org.hibernate.testing.orm.junit.SessionFactory
@@ -230,6 +230,7 @@ class EncryptedJdbcTypeTest {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsKeyRotation.class)
 	void rotateKeys(SessionFactoryScope scope) {
 		scope.inTransaction( session -> session.persist( new Account( 1, "N1", EMAIL, TOKEN, null ) ) );
 		final var manager = scope.getSessionFactory().getSchemaManager();

@@ -31,7 +31,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /// An audit row is a copy of the ciphertext held by the current row, and
 /// reading an audited entity at a changeset decrypts it.
-@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsEncryption.class)
+@RequiresDialectFeature(feature = DialectFeatureChecks.PreservesTrailingZeroBytes.class)
 @AuditedTest
 @ServiceRegistry(settings = {
 		@Setting(name = AvailableSettings.ENCRYPTION_KEY, value = EncryptedAttributeTest.KEY),
@@ -65,6 +65,7 @@ class EncryptedAuditTest {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsKeyRotation.class)
 	void executeKeyRotation(SessionFactoryScope scope) {
 		// Exercise seeking by the composite primary key of the audit table.
 		scope.inTransaction( session -> {

@@ -26,7 +26,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /// The key is supplied by a configured [KeyManager], with no
 /// `hibernate.encryption.key` setting.
-@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsEncryption.class)
+@RequiresDialectFeature(feature = DialectFeatureChecks.PreservesTrailingZeroBytes.class)
 @ServiceRegistry(settings = @Setting(
 		name = AvailableSettings.ENCRYPTION_KEY_MANAGER,
 		value = "org.hibernate.orm.test.mapping.encrypted.KeyManagerTest$TestKeyManager"

@@ -65,15 +65,10 @@ class OracleEncryptedAttributeTest {
 
 	@Test
 	void maximumRawValue(SessionFactoryScope scope) {
-		final int capacity = scope.getSessionFactory().getJdbcServices().getDialect()
-				.getTypeSizingProfile().maxVarbinaryLength();
-		// allowing for the two header bytes, the IV, the MAC, and
-		// at least one byte of padding
-		final int maximumPlaintext = ( capacity - 2 ) / 16 * 16 - 49;
-		final byte[] data = new byte[maximumPlaintext];
+		// The largest padded ciphertext fitting in RAW(2000) occupies 1986 bytes.
+		final var data = new byte[1935];
 		Arrays.fill( data, (byte) 0xff );
-		// Exercise the byte limit with multibyte text too.
-		final String text = "界".repeat( maximumPlaintext / 3 ) + "a".repeat( maximumPlaintext % 3 );
+		final var text = "🔐".repeat( 483 );
 		scope.inTransaction( session -> session.persist( new EncryptedAttributeTest.Secret( 1, text, data ) ) );
 		scope.inTransaction( session -> {
 			final var secret = session.find( EncryptedAttributeTest.Secret.class, 1 );
@@ -82,10 +77,10 @@ class OracleEncryptedAttributeTest {
 		} );
 		// Values exceeding RAW capacity must fail, never silently truncate.
 		assertThatThrownBy( () -> scope.inTransaction( session -> session.persist(
-				new EncryptedAttributeTest.Secret( 2, null, new byte[maximumPlaintext + 1] ) ) ) )
+				new EncryptedAttributeTest.Secret( 2, null, new byte[data.length + 1] ) ) ) )
 				.isInstanceOf( PersistenceException.class );
 		assertThatThrownBy( () -> scope.inTransaction( session -> session.persist(
-				new EncryptedAttributeTest.Secret( 3, text + "a", null ) ) ) )
+				new EncryptedAttributeTest.Secret( 3, text + "🔐", null ) ) ) )
 				.isInstanceOf( PersistenceException.class );
 	}
 

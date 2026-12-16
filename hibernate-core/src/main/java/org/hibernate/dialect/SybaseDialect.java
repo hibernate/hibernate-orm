@@ -358,6 +358,12 @@ public class SybaseDialect extends AbstractTransactSQLDialect implements Current
 
 	@Override
 	@SPI({ IMPLEMENT, SUPPLY })
+	public boolean preservesTrailingZeroBytes() {
+		return false;
+	}
+
+	@Override
+	@SPI({ IMPLEMENT, SUPPLY })
 	public void initializeFunctionRegistry(FunctionContributions functionContributions) {
 		super.initializeFunctionRegistry( functionContributions );
 

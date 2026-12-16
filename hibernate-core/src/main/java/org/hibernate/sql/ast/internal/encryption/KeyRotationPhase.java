@@ -48,7 +48,7 @@ public enum KeyRotationPhase {
 			LockMode lockMode
 	) throws SQLException {
 		final var dialect = context.getDialect();
-		final var lock = dialect.getEncryptionSupport().getKeyRotationLock();
+		final var lock = dialect.getKeyRotationSupport().getKeyRotationLock();
 		// A transaction snapshot might predate the switch even after acquiring
 		// the table lock. Keep the locking read for such transactions.
 		final boolean lockTable = lockMode == LockMode.PESSIMISTIC_READ && lock != null

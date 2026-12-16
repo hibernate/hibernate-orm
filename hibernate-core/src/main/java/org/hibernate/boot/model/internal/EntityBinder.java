@@ -143,7 +143,6 @@ import static org.hibernate.boot.model.internal.EmbeddableBinder.fillEmbeddable;
 import static org.hibernate.boot.model.internal.InheritanceState.getInheritanceStateOfSuperEntity;
 import static org.hibernate.boot.model.internal.PropertyBinder.addElementsOfClass;
 import static org.hibernate.boot.model.internal.PropertyBinder.hasIdAnnotation;
-import static org.hibernate.boot.model.internal.PropertyBinder.isVersion;
 import static org.hibernate.boot.model.internal.PropertyBinder.processElementAnnotations;
 import static org.hibernate.boot.model.internal.PropertyHolderBuilder.buildPropertyHolder;
 import static org.hibernate.boot.model.internal.QueryBinder.bindNativeQuery;
@@ -1156,7 +1155,7 @@ public class EntityBinder {
 					}
 					processElementAnnotations(
 							propertyHolder,
-							getNullability( inheritanceState, memberDetails ),
+							getNullability( inheritanceState ),
 							propertyAnnotatedElement,
 							this,
 							false,
@@ -1185,16 +1184,10 @@ public class EntityBinder {
 		}
 	}
 
-	private static Nullability getNullability(InheritanceState inheritanceState, MemberDetails memberDetails) {
-		if ( isVersion( memberDetails ) ) {
-			return Nullability.FORCED_NOT_NULL;
-		}
-		else {
-			return inheritanceState.getType() == SINGLE_TABLE
-				&& inheritanceState.hasParents()
-					? Nullability.FORCED_NULL
-					: Nullability.NO_CONSTRAINT;
-		}
+	private static Nullability getNullability(InheritanceState inheritanceState) {
+		return inheritanceState.getType() == SINGLE_TABLE && inheritanceState.hasParents()
+				? Nullability.FORCED_NULL
+				: Nullability.NO_CONSTRAINT;
 	}
 
 	private void addGenericProperties(

@@ -1099,6 +1099,7 @@ public class PropertyBinder {
 			boolean isIdentifierMapper,
 			AnnotatedColumns columns) {
 		checkVersionProperty( propertyHolder, isIdentifierMapper );
+		forceColumnsNotNull( propertyHolder, inferredData, columns );
 		final var rootClass = (RootClass) propertyHolder.getPersistentClass();
 		setColumns( columns );
 		final var property = makePropertyValueAndBind();
@@ -1171,6 +1172,11 @@ public class PropertyBinder {
 		else {
 			actualColumns = columns;
 			isComposite = isEmbedded( memberDetails, returnedClass );
+		}
+
+		// Apply the constraint to the columns selected by @MapsId or @IdClass.
+		if ( nullability == Nullability.FORCED_NOT_NULL ) {
+			forceColumnsNotNull( propertyHolder, inferredData, actualColumns );
 		}
 
 		final var propertyBinder = propertyBinder(
@@ -1389,7 +1395,7 @@ public class PropertyBinder {
 			Nullability nullability,
 			MemberDetails property,
 			AnnotatedColumns columns) {
-		if ( shouldForceNotNull( nullability, isExplicitlyOptional( property ) ) ) {
+		if ( isId() || nullability == Nullability.NO_CONSTRAINT && !isExplicitlyOptional( property ) ) {
 			forceColumnsNotNull( propertyHolder, inferredData, columns );
 		}
 
@@ -1409,12 +1415,6 @@ public class PropertyBinder {
 			}
 			column.forceNotNull();
 		}
-	}
-
-	private boolean shouldForceNotNull(Nullability nullability, boolean optional) {
-		return isId()
-			|| nullability == Nullability.FORCED_NOT_NULL
-			|| !optional && nullability != Nullability.FORCED_NULL;
 	}
 
 	/**

@@ -109,7 +109,7 @@ jsoup = "1.24.1"
 slf4j = "2.0.20"
 
 # Asciidocs
-hibernate-asciidoctor-theme = "6.1.5.Final"
+hibernate-asciidoctor-theme = "6.1.6.Final"
 hibernate-extensions = "3.2.1.Final"
 asciidoctorj = "3.0.0"
 

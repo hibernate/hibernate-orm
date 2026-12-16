@@ -2,7 +2,7 @@ package org.hibernate.boot.internal;
 
 import java.sql.Connection;
 import java.sql.SQLException;
-import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.Set;
 
 import org.hibernate.HibernateException;
@@ -22,7 +22,8 @@ import static org.hibernate.engine.jdbc.env.internal.JdbcEnvironmentInitiator.jd
 /// shared keys when building a session factory, before creating the runtime model.
 public final class EncryptionIntegrator implements Integrator {
 	private static final class EncryptionMetadata implements Extension {
-		private final Set<EncryptionTransformer> transformers = new HashSet<>();
+		// A second factory built from this metadata must assign the same JVM slots.
+		private final Set<EncryptionTransformer> transformers = new LinkedHashSet<>();
 	}
 
 	public static void registerTransformer(BootstrapContext context, EncryptionTransformer transformer) {

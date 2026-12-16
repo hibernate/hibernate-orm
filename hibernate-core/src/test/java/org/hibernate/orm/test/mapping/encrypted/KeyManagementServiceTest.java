@@ -3,14 +3,13 @@ package org.hibernate.orm.test.mapping.encrypted;
 import java.nio.file.Path;
 import java.util.Base64;
 
-import jakarta.annotation.Nonnull;
-import jakarta.annotation.Nullable;
-
 import org.hibernate.boot.MetadataSources;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.hibernate.cfg.AvailableSettings;
 import org.hibernate.dialect.SQLServerDialect;
 import org.hibernate.encryption.spi.KeyManagementService;
+import org.hibernate.encryption.spi.KeyRequest;
+import org.hibernate.engine.config.spi.ConfigurationService;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.Jira;
@@ -19,21 +18,25 @@ import org.hibernate.testing.orm.junit.RequiresDialectFeature;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
+import org.hibernate.testing.orm.junit.Setting;
 import org.hibernate.testing.orm.junit.SkipForDialect;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 
-/// The key is supplied by a registered [KeyManagementService], with no
+/// The key is supplied by a configured [KeyManagementService], with no
 /// `hibernate.encryption.key` setting.
 @RequiresDialectFeature(feature = DialectFeatureChecks.SupportsEncryption.class)
-@ServiceRegistry(services = @ServiceRegistry.Service(
-		role = KeyManagementService.class,
-		impl = KeyManagementServiceTest.TestKeyManagementService.class))
+@ServiceRegistry(settings = @Setting(
+		name = AvailableSettings.ENCRYPTION_KEY_MANAGEMENT_SERVICE,
+		value = "org.hibernate.orm.test.mapping.encrypted.KeyManagementServiceTest$TestKeyManagementService"
+))
 @DomainModel(annotatedClasses = EncryptedAttributeTest.Secret.class)
 @SessionFactory
 class KeyManagementServiceTest {
@@ -42,10 +45,10 @@ class KeyManagementServiceTest {
 
 	public static class TestKeyManagementService implements KeyManagementService {
 		@Override
-		public @Nonnull byte[] getKey(@Nullable String tenantIdentifier, int version) {
-			assertThat( tenantIdentifier ).isNull();
-			assertThat( version ).isOne();
-			return Base64.getDecoder().decode( EncryptedAttributeTest.KEY );
+		public void supplyKey(KeyRequest<?> request) {
+			assertThat( request.tenantIdentifier() ).isNull();
+			assertThat( request.version() ).isOne();
+			request.supply( Base64.getDecoder().decode( EncryptedAttributeTest.KEY ) );
 		}
 	}
 
@@ -70,13 +73,15 @@ class KeyManagementServiceTest {
 		} );
 	}
 
-	@Test
+	@ParameterizedTest
+	@ValueSource(strings = { "database", "jvm" })
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
-	void readWithKeyStore(SessionFactoryScope scope, @TempDir Path directory) throws Exception {
+	void readWithKeyStore(String execution, SessionFactoryScope scope, @TempDir Path directory) throws Exception {
 		final var password = "test-store-password".toCharArray();
 		final var file = EncryptionTestSupport.keyStore( directory, password );
 		scope.inTransaction( session -> session.persist( new EncryptedAttributeTest.Secret( 1, TEXT, DATA ) ) );
 		try ( var registry = new StandardServiceRegistryBuilder()
+				.applySetting( AvailableSettings.ENCRYPTION_EXECUTION, execution )
 				.applySetting( AvailableSettings.ENCRYPTION_KEY_STORE, file.toString() )
 				.applySetting( AvailableSettings.ENCRYPTION_KEY_STORE_PASSWORD, password )
 				.applySetting( AvailableSettings.ENCRYPTION_KEY_ALIAS, "hibernate" )
@@ -88,6 +93,10 @@ class KeyManagementServiceTest {
 				assertThat( secret.text ).isEqualTo( TEXT );
 				assertThat( secret.data ).isEqualTo( DATA );
 			} );
+			if ( execution.equals( "jvm" ) ) {
+				assertThat( registry.requireService( ConfigurationService.class ).getSettings() )
+						.containsEntry( AvailableSettings.ENCRYPTION_KEY_STORE_PASSWORD, "****" );
+			}
 			assertThat( password ).isEqualTo( "test-store-password".toCharArray() );
 			assertThat( factory.getProperties() ).containsEntry( AvailableSettings.ENCRYPTION_KEY_STORE_PASSWORD, "****" );
 		}

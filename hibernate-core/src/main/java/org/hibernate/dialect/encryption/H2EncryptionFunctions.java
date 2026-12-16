@@ -5,7 +5,6 @@ import java.security.GeneralSecurityException;
 import jakarta.annotation.Nullable;
 
 import org.hibernate.Incubating;
-import org.hibernate.encryption.internal.Ciphertext;
 
 /// SQL functions for [org.hibernate.annotations.Encrypted] attributes on H2.
 /// H2 stores the qualified names of these methods in its schema.
@@ -22,7 +21,7 @@ public final class H2EncryptionFunctions {
 			byte[] macKey,
 			int keyVersion
 	) throws GeneralSecurityException {
-		return Ciphertext.STANDARD.encrypt( value, key, macKey, keyVersion );
+		return StandardCiphertextFormat.INSTANCE.encrypt( value, key, macKey, keyVersion );
 	}
 
 	public static @Nullable byte[] decrypt(
@@ -31,10 +30,10 @@ public final class H2EncryptionFunctions {
 			byte[] macKey,
 			int keyVersion
 	) throws GeneralSecurityException {
-		return Ciphertext.STANDARD.decrypt( stored, key, macKey, keyVersion );
+		return StandardCiphertextFormat.INSTANCE.decrypt( stored, key, macKey, keyVersion );
 	}
 
 	public static @Nullable byte[] hmac(@Nullable byte[] value, byte[] key) throws GeneralSecurityException {
-		return Ciphertext.hmac( value, key );
+		return CiphertextFormat.hmac( value, key );
 	}
 }

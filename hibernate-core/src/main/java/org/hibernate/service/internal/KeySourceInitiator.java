@@ -1,20 +1,31 @@
 package org.hibernate.service.internal;
 
 import java.io.File;
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
 import java.security.KeyStore;
 import java.util.Arrays;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import jakarta.annotation.Nonnull;
+import jakarta.annotation.Nullable;
 
+import org.hibernate.HibernateException;
 import org.hibernate.MappingException;
+import org.hibernate.boot.registry.BootstrapServiceRegistry;
 import org.hibernate.boot.registry.StandardServiceInitiator;
 import org.hibernate.boot.registry.selector.spi.StrategySelector;
+import org.hibernate.encryption.internal.KeySource;
 import org.hibernate.encryption.internal.KeyStoreKeyManagementService;
 import org.hibernate.encryption.internal.StandardKeyManagementService;
 import org.hibernate.encryption.spi.KeyManagementService;
 import org.hibernate.service.spi.ServiceRegistryImplementor;
 
+import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_EXECUTION;
 import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_KEY;
 import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_KEY_ALIAS;
 import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_KEY_MANAGEMENT_SERVICE;
@@ -28,27 +39,83 @@ import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_TENANT_KEY_ALIAS;
 import static org.hibernate.internal.util.config.ConfigurationHelper.getInt;
 import static org.hibernate.internal.util.config.ConfigurationHelper.getString;
 
-/// Initiates the [KeyManagementService] specified by
-/// {@value org.hibernate.cfg.EncryptionSettings#ENCRYPTION_KEY_MANAGEMENT_SERVICE},
-/// or a built-in implementation for a key store or Base64-encoded key.
-public final class KeyManagementServiceInitiator implements StandardServiceInitiator<KeyManagementService> {
-	/// Singleton access
-	public static final KeyManagementServiceInitiator INSTANCE = new KeyManagementServiceInitiator();
+/// Resolve the key management strategy only when encrypted mappings need it.
+public final class KeySourceInitiator implements StandardServiceInitiator<KeySource> {
+	public static final KeySourceInitiator INSTANCE = new KeySourceInitiator( null );
 
-	@Override
-	public @Nonnull Class<KeyManagementService> getServiceInitiated() {
-		return KeyManagementService.class;
+	private final @Nullable MethodHandle create;
+
+	private KeySourceInitiator(@Nullable MethodHandle create) {
+		this.create = create;
+	}
+
+	// Capture credentials before settings are published. Only this registry's
+	// initiator may use them, and only to create a source of JVM operations.
+	public static List<StandardServiceInitiator<?>> prepare(
+			List<StandardServiceInitiator<?>> initiators,
+			Map<String, Object> settings,
+			BootstrapServiceRegistry registry
+	) {
+		if ( !"jvm".equalsIgnoreCase( String.valueOf( settings.get( ENCRYPTION_EXECUTION ) ) ) ) {
+			return initiators;
+		}
+		final var options = new HashMap<String, Object>();
+		settings.replaceAll( (name, value) -> {
+			if ( name.startsWith( "hibernate.encryption." ) ) {
+				options.put( name, value );
+			}
+			return switch ( name ) {
+				case ENCRYPTION_KEY, ENCRYPTION_NEXT_KEY, ENCRYPTION_KEY_STORE,
+						ENCRYPTION_KEY_STORE_PASSWORD, ENCRYPTION_KEY_MANAGEMENT_SERVICE -> "****";
+				default -> value;
+			};
+		} );
+		final var factory = new Factory( options, registry.requireService( StrategySelector.class ) );
+		try {
+			final var create = MethodHandles.lookup().bind( factory, "create", MethodType.methodType( KeySource.class ) );
+			final var copy = new ArrayList<>( initiators );
+			copy.replaceAll( initiator -> initiator == INSTANCE ? new KeySourceInitiator( create ) : initiator );
+			return copy;
+		}
+		catch (ReflectiveOperationException e) {
+			throw new HibernateException( "Could not protect encryption settings", e );
+		}
+	}
+
+	private record Factory(Map<String, Object> settings, StrategySelector selector) {
+		KeySource create() {
+			return new KeySource( resolve( settings, selector ), true );
+		}
 	}
 
 	@Override
-	public @Nonnull KeyManagementService initiateService(
+	public @Nonnull Class<KeySource> getServiceInitiated() {
+		return KeySource.class;
+	}
+
+	@Override
+	public @Nonnull KeySource initiateService(
 			@Nonnull Map<String, Object> configurationValues,
 			@Nonnull ServiceRegistryImplementor registry
 	) {
+		if ( create != null ) {
+			try {
+				return (KeySource) create.invokeExact();
+			}
+			catch (RuntimeException | Error e) {
+				throw e;
+			}
+			catch (Throwable e) {
+				throw new HibernateException( "Could not initialize JVM encryption", e );
+			}
+		}
+		return new KeySource( resolve( configurationValues, registry.requireService( StrategySelector.class ) ), false );
+	}
+
+	private static KeyManagementService resolve(Map<String, Object> configurationValues, StrategySelector selector) {
 		final var kms = configurationValues.get( ENCRYPTION_KEY_MANAGEMENT_SERVICE );
 		if ( kms != null ) {
-			return registry.requireService( StrategySelector.class )
-					.resolveStrategy( KeyManagementService.class, kms );
+			return selector.resolveStrategy( KeyManagementService.class, kms );
 		}
 		final int version = getInt( ENCRYPTION_KEY_VERSION, configurationValues, 1 );
 		if ( configurationValues.containsKey( ENCRYPTION_NEXT_KEY_ALIAS )

@@ -6,6 +6,7 @@ import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 
 import org.hibernate.MappingException;
+import org.hibernate.encryption.spi.KeyRequest;
 
 import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_KEY;
 
@@ -22,9 +23,9 @@ public final class StandardKeyManagementService extends AbstractKeyManagementSer
 	}
 
 	@Override
-	public @Nonnull byte[] getKey(@Nullable String tenantIdentifier, int version) {
-		final var value = isNextVersion( version ) ? next : key;
-		return decode( value instanceof String text ? text : "" );
+	public void supplyKey(KeyRequest<?> request) {
+		final var value = isNextVersion( request.version() ) ? next : key;
+		supply( request, decode( value instanceof String text ? text : "" ) );
 	}
 
 	private static byte[] decode(String text) {

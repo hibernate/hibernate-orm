@@ -4,21 +4,17 @@ import java.sql.CallableStatement;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.util.HashSet;
 import java.util.Map;
-import java.util.Set;
 
 import org.hibernate.MappingException;
 import org.hibernate.dialect.Dialect;
-import org.hibernate.dialect.encryption.spi.EncryptionSupport.CiphertextFormat;
-import org.hibernate.dialect.encryption.spi.EncryptionSupport.KeyMaterial;
-import org.hibernate.encryption.internal.Ciphertext;
+import org.hibernate.dialect.encryption.CiphertextFormat;
+import org.hibernate.dialect.encryption.EncryptionOperations;
 import org.hibernate.encryption.internal.KeyVersions;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.metamodel.mapping.JdbcMapping;
 import org.hibernate.query.SemanticException;
 import org.hibernate.query.sqm.sql.internal.SqmParameterInterpretation;
-import org.hibernate.sql.ast.internal.encryption.EncryptionKeys.Request;
 import org.hibernate.sql.ast.spi.model.ColumnValueParameter;
 import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
 import org.hibernate.sql.ast.spi.query.expression.Expression;
@@ -37,10 +33,6 @@ import org.hibernate.type.descriptor.jdbc.JdbcType;
 import org.hibernate.type.internal.BasicTypeImpl;
 
 import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_EXECUTION;
-import static org.hibernate.dialect.encryption.spi.EncryptionSupport.KeyMaterial.INDEX_KEY;
-import static org.hibernate.dialect.encryption.spi.EncryptionSupport.KeyMaterial.KEY;
-import static org.hibernate.dialect.encryption.spi.EncryptionSupport.KeyMaterial.MAC_KEY;
-import static org.hibernate.sql.ast.internal.encryption.EncryptionKeys.resolve;
 import static org.hibernate.type.SqlTypes.VARBINARY;
 import static org.hibernate.type.SqlTypes.VARCHAR;
 
@@ -62,6 +54,7 @@ public final class JvmEncryption implements JdbcType {
 	private final CiphertextFormat format;
 	private final boolean emptyIsNull;
 	private KeyVersions versions;
+	private int slot;
 
 	JvmEncryption(EncryptionTransformer transformer, Dialect dialect) {
 		this.transformer = transformer;
@@ -76,22 +69,13 @@ public final class JvmEncryption implements JdbcType {
 		return format;
 	}
 
-	private Request request(KeyMaterial material, boolean next) {
-		return new Request( transformer.entityName(), transformer.context(), material, next );
+	void initialize(KeyVersions versions, int slot) {
+		this.versions = versions;
+		this.slot = slot;
 	}
 
-	Set<Request> initialize(KeyVersions versions) {
-		this.versions = versions;
-		final var requests = new HashSet<Request>();
-		requests.add( request( KEY, false ) );
-		requests.add( request( MAC_KEY, false ) );
-		if ( transformer.indexColumn() != null ) {
-			requests.add( request( INDEX_KEY, false ) );
-		}
-		if ( versions.next() != null ) {
-			requests.addAll( requests.stream().map( Request::alternate ).toList() );
-		}
-		return Set.copyOf( requests );
+	private EncryptionOperations operations(SharedSessionContractImplementor session, boolean next) {
+		return EncryptionKeys.operations( session, transformer.entityName(), format )[next ? 1 : 0];
 	}
 
 	@Override
@@ -132,10 +116,6 @@ public final class JvmEncryption implements JdbcType {
 		return null;
 	}
 
-	private byte[] key(SharedSessionContractImplementor session, KeyMaterial material, boolean next) {
-		return (byte[]) resolve( session, request( material, next ) );
-	}
-
 	private byte[] bytes(Object value) {
 		if ( value == null ) {
 			return null;
@@ -144,22 +124,13 @@ public final class JvmEncryption implements JdbcType {
 		return emptyIsNull && bytes.length == 0 ? null : bytes;
 	}
 
-	private int version(boolean next) {
-		return next ? versions.next() : versions.current();
-	}
-
 	private Object decrypt(byte[] stored, WrapperOptions options) {
 		if ( stored == null ) {
 			return null;
 		}
 		final var session = options.getSession();
 		final boolean next = versions.next() != null && stored.length >= 2 && stored[1] == versions.next().byteValue();
-		final var value = format.decrypt(
-				stored,
-				key( session, KEY, next ),
-				key( session, MAC_KEY, next ),
-				version( next )
-		);
+		final var value = operations( session, next ).decrypt( slot, stored );
 		return transformer.binary() ? value : new String( value, format.charset() );
 	}
 
@@ -207,15 +178,11 @@ public final class JvmEncryption implements JdbcType {
 				case CIPHERTEXT, WRITE_INDEX -> versions.next() != null
 						&& SessionEncryptionKeys.get( session ).useNextKey( statement.getConnection(), session );
 			};
+			final var operations = operations( session, next );
 			final var plaintext = bytes( value );
 			return binding == Binding.CIPHERTEXT
-					? format.encrypt(
-							plaintext,
-							key( session, KEY, next ),
-							key( session, MAC_KEY, next ),
-							version( next )
-					)
-					: Ciphertext.hmac( plaintext, key( session, INDEX_KEY, next ) );
+					? operations.encrypt( slot, plaintext )
+					: operations.index( slot, plaintext );
 		}
 
 		@Override

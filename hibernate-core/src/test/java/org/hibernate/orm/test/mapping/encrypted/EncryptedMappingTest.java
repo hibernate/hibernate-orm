@@ -85,10 +85,10 @@ class EncryptedMappingTest {
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
 	void keyScopedToSessionFactory() {
 		final var requests = new AtomicInteger();
-		final KeyManagementService kms = (tenantIdentifier, version) -> {
+		final KeyManagementService kms = request -> {
 			requests.incrementAndGet();
-			assertThat( version ).isOne();
-			return new byte[32];
+			assertThat( request.version() ).isOne();
+			request.supply( new byte[32] );
 		};
 		try ( var registry = builder()
 				.applySetting( AvailableSettings.ENCRYPTION_KEY_MANAGEMENT_SERVICE, kms )
@@ -129,7 +129,7 @@ class EncryptedMappingTest {
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
 	void keyManagementServiceSuppliesWrongSize() {
-		final KeyManagementService kms = (tenantIdentifier, version) -> new byte[16];
+		final KeyManagementService kms = request -> request.supply( new byte[16] );
 		try ( var registry = builder()
 				.applySetting( AvailableSettings.ENCRYPTION_KEY_MANAGEMENT_SERVICE, kms )
 				.build() ) {

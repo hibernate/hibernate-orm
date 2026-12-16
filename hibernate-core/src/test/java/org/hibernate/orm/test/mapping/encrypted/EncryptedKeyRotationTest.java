@@ -15,7 +15,6 @@ import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
-import jakarta.annotation.Nonnull;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
@@ -35,6 +34,7 @@ import org.hibernate.dialect.OracleDialect;
 import org.hibernate.dialect.PostgreSQLDialect;
 import org.hibernate.dialect.SQLServerDialect;
 import org.hibernate.encryption.spi.KeyManagementService;
+import org.hibernate.encryption.spi.KeyRequest;
 import org.hibernate.testing.orm.junit.RequiresDialect;
 import org.hibernate.tool.hbm2ddl.KeyRotation;
 import org.hibernate.tool.hbm2ddl.SchemaExport;
@@ -907,15 +907,14 @@ class EncryptedKeyRotationTest {
 			}
 
 			@Override
-			@Nonnull
-			public byte[] getKey(String tenantIdentifier, int version) {
-				assertThat( tenantIdentifier ).isNull();
-				return switch ( version ) {
+			public void supplyKey(KeyRequest<?> request) {
+				assertThat( request.tenantIdentifier() ).isNull();
+				request.supply( switch ( request.version() ) {
 					case 1 -> Base64.getDecoder().decode( KEY );
 					case 7 -> Base64.getDecoder().decode( NEW_KEY );
 					case 22 -> new byte[32];
-					default -> throw new AssertionError( version );
-				};
+					default -> throw new AssertionError( request.version() );
+				} );
 			}
 		};
 		return new StandardServiceRegistryBuilder().applySetting( ENCRYPTION_KEY_MANAGEMENT_SERVICE, kms );

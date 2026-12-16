@@ -2030,6 +2030,11 @@ Every application reading the same encrypted data must use the same randomly gen
 Hibernate requests the master key for shared data once when building the `SessionFactory`, and only if a shared attribute is encrypted.
 It requests the master key for tenant-specific data when a session first needs it.
 Hibernate derives separate keys for encryption, authentication, and blind indexes.
+In JVM mode, Hibernate keeps the key provider out of the public service registry.
+The session factory and its sessions use operations for encryption, decryption, and blind indexing without passing keys to JDBC.
+Code with access to these operations can still use them, and heap dumps may contain key material.
+The application is responsible for protecting its own copies of configuration settings and keys.
+
 In database mode, Hibernate binds only derived key material to JDBC parameters and excludes it from Hibernate's own bind-value logging.
 
 One way to supply the master key is to store it in a Java `KeyStore`.
@@ -2073,20 +2078,27 @@ An application that already has a random master key may instead supply its Base6
 Do not combine this setting with the key store settings.
 
 A custom `KeyManagementService` may also retrieve the key from an external secret store.
-Specify the implementation using `hibernate.encryption.key_management_service`, or register it with the service registry.
+Set `hibernate.encryption.key_management_service` to an instance, a class, or the name of a class.
 An explicit service takes precedence over both the key store settings and `hibernate.encryption.key`.
 
 [source,java]
 ----
 public class VaultKeyManagementService implements KeyManagementService {
     @Override
-    public byte[] getKey(String tenantIdentifier, int version) {
-        return vault.readKey("hibernate-" + version);
+    public void supplyKey(KeyRequest<?> request) {
+        byte[] key = vault.readKey("hibernate-" + request.version());
+        try {
+            request.supply(key);
+        }
+        finally {
+            Arrays.fill(key, (byte) 0);
+        }
     }
 }
 ----
 
-The service returns a 32-byte master key.
+The service must call `request.supply()` exactly once before returning.
+Hibernate consumes the 32-byte master key synchronously, so the service may immediately erase its own copy.
 By default, `getCurrentVersion()` returns 1 and `getNextVersion()` returns `null`, so a service supplying a single key may be a lambda expression.
 
 Since indexes on encrypted columns are useless, the table may be augmented by a _blind index_ column:
@@ -2215,9 +2227,9 @@ If any shared attribute is encrypted, you must specify `hibernate.encryption.key
 Both `hibernate.encryption.key_alias` and `hibernate.encryption.next_key_alias` require fixed aliases.
 Only `hibernate.encryption.tenant_key_alias` and `hibernate.encryption.next_tenant_key_alias` accept the `{tenant}` placeholder.
 
-For shared data, Hibernate calls `KeyManagementService.getKey(null, version)` when building the `SessionFactory`.
-For tenant-specific data, Hibernate calls `getKey(tenantIdentifier, version)` when a stateful or stateless session first needs the key.
-The first argument is the string returned by `session.getTenantIdentifier()`.
+For shared data, Hibernate calls `KeyManagementService.supplyKey()` when building the `SessionFactory`, with a null tenant identifier.
+For tenant-specific data, Hibernate requests the key when a stateful or stateless session first needs it.
+In this case, `request.tenantIdentifier()` is the string returned by `session.getTenantIdentifier()`.
 Hibernate uses the same string for key derivation even if the service selects a different master key for each tenant.
 
 A root session may query shared data and unencrypted attributes, but cannot use a tenant-specific key.
@@ -2281,9 +2293,16 @@ public Integer getNextVersion() {
 }
 
 @Override
-public byte[] getKey(String tenantIdentifier, int version) {
-    String name = tenantIdentifier == null ? "shared" : "tenant-" + tenantIdentifier;
-    return vault.readKey(name + "-" + version);
+public void supplyKey(KeyRequest<?> request) {
+    String tenant = request.tenantIdentifier();
+    String name = tenant == null ? "shared" : "tenant-" + tenant;
+    byte[] key = vault.readKey(name + "-" + request.version());
+    try {
+        request.supply(key);
+    }
+    finally {
+        Arrays.fill(key, (byte) 0);
+    }
 }
 ----
 

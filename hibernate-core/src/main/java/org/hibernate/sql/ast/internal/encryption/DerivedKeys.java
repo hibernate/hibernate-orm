@@ -5,8 +5,9 @@ import java.util.Map;
 
 import jakarta.annotation.Nullable;
 
+import org.hibernate.encryption.internal.KeySource;
 import org.hibernate.encryption.internal.KeyVersions;
-import org.hibernate.encryption.spi.KeyManagementService;
+import org.hibernate.encryption.spi.KeyRequest;
 import org.hibernate.sql.ast.internal.encryption.EncryptionKeys.Request;
 
 import static org.hibernate.dialect.encryption.spi.EncryptionSupport.FORMAT_VERSION;
@@ -18,11 +19,11 @@ public final class DerivedKeys {
 	private final EncryptionKey secondary;
 	private final Map<Request, Object> values = new HashMap<>();
 
-	public DerivedKeys(KeyManagementService kms, KeyVersions versions, @Nullable String tenant) {
+	public DerivedKeys(KeySource source, KeyVersions versions, @Nullable String tenant) {
 		this.versions = versions;
-		primary = EncryptionKey.of( kms.getKey( tenant, versions.current() ), tenant );
+		primary = source.request( new KeyRequest.Database( tenant, versions.current() ) );
 		secondary = versions.next() == null ? primary
-				: EncryptionKey.of( kms.getKey( tenant, versions.next() ), tenant );
+				: source.request( new KeyRequest.Database( tenant, versions.next() ) );
 	}
 
 	public int currentVersion() {

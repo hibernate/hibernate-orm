@@ -1,9 +1,12 @@
 package org.hibernate.encryption.internal;
 
+import java.util.Arrays;
+
 import jakarta.annotation.Nullable;
 
 import org.hibernate.MappingException;
 import org.hibernate.encryption.spi.KeyManagementService;
+import org.hibernate.encryption.spi.KeyRequest;
 
 /// The built-in implementations number successive keys from 1 to 255.
 abstract class AbstractKeyManagementService implements KeyManagementService {
@@ -23,6 +26,15 @@ abstract class AbstractKeyManagementService implements KeyManagementService {
 	@Override
 	public @Nullable Integer getNextVersion() {
 		return next;
+	}
+
+	static void supply(KeyRequest<?> request, byte[] key) {
+		try {
+			request.supply( key );
+		}
+		finally {
+			Arrays.fill( key, (byte) 0 );
+		}
 	}
 
 	boolean isNextVersion(int version) {

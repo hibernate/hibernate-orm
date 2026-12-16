@@ -9,8 +9,9 @@ import java.util.Map;
 import jakarta.annotation.Nonnull;
 
 import org.hibernate.MappingException;
+import org.hibernate.dialect.encryption.CiphertextFormat;
+import org.hibernate.dialect.encryption.StandardCiphertextFormat;
 import org.hibernate.dialect.encryption.spi.EncryptionSupport;
-import org.hibernate.encryption.internal.Ciphertext;
 
 /// Common header, authentication, and connection checks for native encryption.
 ///
@@ -37,7 +38,7 @@ import org.hibernate.encryption.internal.Ciphertext;
 abstract class AbstractEncryptionSupport implements EncryptionSupport {
 	@Override
 	public CiphertextFormat getCiphertextFormat() {
-		return Ciphertext.STANDARD;
+		return StandardCiphertextFormat.INSTANCE;
 	}
 
 	@Override

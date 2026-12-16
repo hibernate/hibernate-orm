@@ -3,6 +3,7 @@ package org.hibernate.sql.ast.internal.encryption;
 import java.security.GeneralSecurityException;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.List;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
@@ -10,6 +11,8 @@ import jakarta.annotation.Nullable;
 
 import org.hibernate.AssertionFailure;
 import org.hibernate.MappingException;
+import org.hibernate.dialect.encryption.CiphertextFormat;
+import org.hibernate.dialect.encryption.EncryptionOperations;
 import org.hibernate.dialect.encryption.spi.EncryptionSupport.KeyMaterial;
 import org.hibernate.encryption.spi.KeyManagementService;
 
@@ -31,7 +34,7 @@ public final class EncryptionKey {
 		this.masterKey = new SecretKeySpec( masterKey, "HmacSHA256" );
 	}
 
-	static EncryptionKey of(byte[] bytes, @Nullable String tenantIdentifier) {
+	public static EncryptionKey of(byte[] bytes, @Nullable String tenantIdentifier) {
 		if ( bytes == null || bytes.length != 32 ) {
 			throw new MappingException( "@Encrypted requires a 32-byte key, but the key management service supplied "
 					+ ( bytes == null ? "no key" : "a " + bytes.length + "-byte key" ) );
@@ -41,14 +44,37 @@ public final class EncryptionKey {
 				: new EncryptionKey( masterKey.derive( TENANT_KEY_INFO, tenantIdentifier ) );
 	}
 
-	/// The key material to bind as binary data or Base64 text.
-	Object material(KeyMaterial material, String context) {
-		final var key = switch ( material ) {
+	/// Derive all mapped JVM keys before releasing the master key.
+	public EncryptionOperations operations(
+			int version,
+			CiphertextFormat format,
+			List<String> contexts
+	) {
+		return new EncryptionOperations(
+				version,
+				format,
+				derive( KeyMaterial.KEY, contexts ),
+				derive( KeyMaterial.MAC_KEY, contexts ),
+				derive( KeyMaterial.INDEX_KEY, contexts )
+		);
+	}
+
+	private byte[][] derive(KeyMaterial material, List<String> contexts) {
+		return contexts.stream().map( context -> derive( material, context ) ).toArray( byte[][]::new );
+	}
+
+	private byte[] derive(KeyMaterial material, String context) {
+		return switch ( material ) {
 			case HEADER, KEY_VERSION -> throw new AssertionFailure( "Unexpected key header" );
 			case KEY, BASE64_KEY -> derive( ENCRYPTION_KEY_INFO, context );
 			case MAC_KEY, MAC_INNER_KEY, MAC_OUTER_KEY -> derive( MAC_KEY_INFO, context );
 			case INDEX_KEY, INDEX_INNER_KEY, INDEX_OUTER_KEY -> derive( INDEX_KEY_INFO, context );
 		};
+	}
+
+	/// The key material to bind as binary data or Base64 text.
+	Object material(KeyMaterial material, String context) {
+		final var key = derive( material, context );
 		return switch ( material ) {
 			case BASE64_KEY -> Base64.getEncoder().encodeToString( key );
 			case MAC_INNER_KEY, INDEX_INNER_KEY -> pad( key, (byte) 0x36 );

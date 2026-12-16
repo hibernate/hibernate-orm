@@ -676,7 +676,6 @@ inherited columns. The UK change must not silently change index lookup behavior.
 
 The final full core run passed: 17,976 tests, 1,525 skipped, zero failures and errors.
 The affected follow-up run also passed 712 tests, with 6 skipped and no failures or errors.
-See link:naming-strategy-verification.adoc[the verification notes] for completed coverage.
 The current tests assert corrected FK dependencies, typed UK inputs, actual-column
 resolution, normal UK hashes, explicit-name merging, strategy-collision rejection, named
 UK DDL, absorption, and archive restoration without replay. The aggregate compatibility

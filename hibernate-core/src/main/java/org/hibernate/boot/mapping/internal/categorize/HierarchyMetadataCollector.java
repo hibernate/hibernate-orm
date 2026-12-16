@@ -2,6 +2,7 @@ package org.hibernate.boot.mapping.internal.categorize;
 
 import java.lang.annotation.Annotation;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 
@@ -117,7 +118,10 @@ public class HierarchyMetadataCollector {
 			else {
 				idClassDetails = classDetails( idClassAnnotation.value() );
 			}
-			return new NonAggregatedKeyMappingImpl( idAttributes, idClassDetails );
+			final var orderedAttributes = idClassDetails == null
+					? idAttributes.stream().sorted( Comparator.comparing( AttributeMetadataImplementor::getName ) ).toList()
+					: idAttributes;
+			return new NonAggregatedKeyMappingImpl( orderedAttributes, idClassDetails );
 		}
 
 		final AttributeMetadataImplementor idAttribute = (AttributeMetadataImplementor) collectedIdAttributes;

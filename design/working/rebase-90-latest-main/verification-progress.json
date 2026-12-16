@@ -1,5 +1,5 @@
 {
-  "status": "Six final-source gates passed; seven database gates blocked pending coordinated shared VM startup approval",
+  "status": "Historical six-gate checkpoint superseded by complete verification.json",
   "recorded": "2026-12-16T09:15:25.772617+00:00",
   "implementationRevision": "77adad81e1920af264bef10852dead7b2734bfbc",
   "sourceSha256": "37ce184c294c7f79565ea74cb2609cab1e9a2cdbc4a96549177a8f71f57e455c",
@@ -423,6 +423,8 @@
   "pendingApproval": {
     "action": "Start existing podman-machine-default and same five database containers",
     "source": "specification.adoc",
-    "requirement": "A shared VM restart is outside this authorization and needs coordination."
-  }
+    "requirement": "A shared VM restart is outside this authorization and needs coordination.",
+    "resolution": "Steve explicitly approved startup; original VM and containers restarted; all remaining gates passed."
+  },
+  "supersededBy": "verification.json"
 }

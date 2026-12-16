@@ -623,3 +623,89 @@ passes can be reused; remaining database gates require fresh final-source passes
 After all 13 pass, run final packager, finalize evidence strings, repeat the
 final architecture/inventory review and present for implementation acceptance.
 Do not push, remove temporary SDD records, or claim verification complete.
+
+== Coordinated database verification resumed
+
+Steve explicitly authorized: "Yes, start the existing VM and its five test
+containers, then complete the remaining verification gates." Original libkrun
+VM and same five IDs started. Initial reported startup did not persist after
+launcher exited; keeping launch session 67604 open leaves the VM available.
+No VM settings/images were changed. All five engine versions reconfirmed.
+PG/MySQL/Maria temporary worker fixtures 1/2 were missing and restored within
+approved db.sh-equivalent setup scope; PG vector/pgcrypto and MySQL classic
+hashing component restored. SQL Server worker databases and Oracle users remain.
+Matrix session 43985 resumed with full-H2-5 anchor, retaining six unchanged-source
+passes and starting PostgreSQL attempt 7. Startup approval is no longer pending.
+
+PostgreSQL attempt 7 passes 4,299 XML cases, zero failures/errors, 217 skips;
+legacy PostgreSQL attempt 2 passes 2,275, zero failures/errors, 152 skips. Both
+retain the final source manifest. Formula joins, deterministic identifier-order
+regression and encryption/row-security archive cases pass on real PostgreSQL.
+Matrix is running MySQL attempt 3. No production change since the six independent
+passing gates; no successful matching gate has been rerun.
+
+== MariaDB derived-table version guard
+
+MySQL attempt 3 passes 2,515 cases, zero failures/errors, 163 skips. MariaDB
+attempt 1 executes 2,515 with five failures, 166 skips and unchanged sources.
+All failures are inline-mutation secondary-row insertion: MariaDB 11.4 rejects
+VALUES-table correlation column lists. Incoming frozen-target commit fe35e39c956
+selects native alias declarations from 10.7; MariaDB introduced them in 11.7.
+Evidence: https://mariadb.com/docs/server/reference/sql-statements/data-manipulation/selecting-data/subqueries/subqueries-in-a-from-clause-derived-tables
+and https://jira.mariadb.org/browse/MDEV-31466 . Correct both core and community
+legacy translator guards to 11.7, preserving select-union emulation below it.
+The five existing real-database regressions provide failing-before coverage; no
+assertion/selector is removed. This bounded compatibility repair preserves the
+approved incoming mutation contract; no API or acceptance criterion changes.
+Production source changes require fresh dependent/final-source gate evidence.
+
+MariaDB attempt 2 passes all 2,515 cases, zero failures/errors, 166 skips,
+unchanged repaired source. All five previous mutation failures now pass, using
+select-union column aliases on real MariaDB 11.4. The two-line core/community
+threshold repair is committed as e94c4e74ad9.
+Resume all required gates against MariaDB-2 evidence anchor; preserve earlier
+passes as historical and retain only matching final-source gates in final manifest.
+
+Repaired source manifest 17aca300ad75ee7369d5f96020454168150a2e0241b50610517012bd6f8b7609
+now passes full H2 attempt 6 (34,023/1,841 skips), H2 legacy 5 (2,494/108),
+PG 8 (4,299/217), PG legacy 3 (2,275/152), MySQL 4 (2,515/163), and retained
+MariaDB 2 (2,515/166). All zero failures/errors and unchanged sources. Full H2
+invocation reconciliation rerun with attempt 6: 33,983 actual, 13 explained
+replacements, 486 additions, no unexplained losses. SQL Server attempt 1 running
+under matrix session 70180; VM launch session 67604 remains open.
+
+SQL Server attempt 1 passes 2,507 cases, zero failures/errors, 184 skips on
+repaired source. Oracle attempt 1 is active with approved one-worker selection.
+Post-repair diagnostic added-line screen refreshed for the two version guards.
+
+== Final implementation review and verification
+
+All 13 approved gates pass on source manifest
+17aca300ad75ee7369d5f96020454168150a2e0241b50610517012bd6f8b7609,
+implementation revision e94c4e74ad9. Final verification.json validates fresh
+reports for every requested test task, zero failures/errors and unchanged sources.
+Oracle passes 2,539 cases/45 skips; modules 355/0; Gradle JDK21 31/0;
+reverse-engineering/Ant/pipeline 313/2; Ant legacy 12/2; Kotlin 2/0.
+Together with the earlier matching seven gates this completes the approved scope.
+
+native-regression-coverage.json proves all 19 newly H2-skipped regressions assigned
+to required native profiles passed there. The one retained Cockroach-only case is
+outside the approved matrix and remains an explicit limitation. Final H2 actual
+invocations are 33,983; all 13 removed identities are explained replacements.
+
+Final risk-based review reuses unchanged architecture findings and verifies the
+new implicit-key ordering and MariaDB rendering decisions. All 114 replayed commits,
+408 incoming paths and 41 additional consumers are accounted for with current blob
+identities. No removed builder, broad mutable bootstrap context, HBM transformation
+path, or fake dialect is restored. No known actionable defect remains in the reviewed
+scope. Passing database coverage includes encryption/rotation, archive restoration,
+canonical correspondence, FK targets, JSON, generators, namespaces and mutation paths.
+The known live-metadata repeated-factory limitation is retained.
+
+Maintained bootstrap/migration documentation is updated. A separate latest-main
+integration record retains finalized provenance and verification without changing
+historical accepted records. Temporary proposal/specification/ledger remain until
+Steve explicitly accepts implementation. Specification and VM startup approvals
+are recorded; implementation acceptance and publication are still pending/not
+authorized. No push performed. VM launch session 67604 is intentionally still open
+to keep the requested existing VM and five test containers available.

@@ -1,6 +1,6 @@
 {
   "baseline": "/tmp/rebase90-align-full-h2-6-events.jsonl",
-  "current": "/tmp/latest-main-verification/latest-main-full-h2-6-5.events.jsonl",
+  "current": "/tmp/latest-main-verification/latest-main-full-h2-6-6.events.jsonl",
   "baselineInvocations": 33510,
   "currentInvocations": 33983,
   "unchangedIdentities": 33497,

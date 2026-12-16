@@ -1,0 +1,919 @@
+{
+  "startingTip": "a5db8b1c90c0cdfc315e22365a30838c7c77c751",
+  "frozenTarget": "b4075fa7bc2ed309d8e56211c2f3f73654d3c777",
+  "replayEndpoint": "68470adc3c667186c73be9d6d5845d68b027e7e5",
+  "commits": [
+    {
+      "oldIndex": 1,
+      "oldCommit": "9a77141ed30",
+      "status": "adapted-patch",
+      "newIndex": 1,
+      "newCommit": "8e01ae2c5b8",
+      "subject": "HHH-17503 - Drop support for hbm.xml"
+    },
+    {
+      "oldIndex": 2,
+      "oldCommit": "489bdc1169c",
+      "status": "adapted-patch",
+      "newIndex": 2,
+      "newCommit": "30ae6bc16aa",
+      "subject": "HHH-17503 - Drop support for hbm.xml HHH-20569 - Drop support for cfg.xml"
+    },
+    {
+      "oldIndex": 3,
+      "oldCommit": "9c3e6772a83",
+      "status": "identical-patch",
+      "newIndex": 3,
+      "newCommit": "9aa7bc1cdee",
+      "subject": "HHH-20414 - Deprecated generator removals (#13049)"
+    },
+    {
+      "oldIndex": 4,
+      "oldCommit": "ab5bdcc49df",
+      "status": "identical-patch",
+      "newIndex": 4,
+      "newCommit": "f12257861da",
+      "subject": "HHH-17503 - Remove obsolete hbm.xml component-access test entity"
+    },
+    {
+      "oldIndex": 5,
+      "oldCommit": "5a1f0019356",
+      "status": "adapted-patch",
+      "newIndex": 5,
+      "newCommit": "a5d35de51fd",
+      "subject": "HHH-20497 - Introduce phased boot-model construction"
+    },
+    {
+      "oldIndex": 6,
+      "oldCommit": "46b45edc272",
+      "status": "adapted-patch",
+      "newIndex": 6,
+      "newCommit": "358d58d8798",
+      "subject": "HHH-20497 - Unify bootstrap entry points and remove legacy builders"
+    },
+    {
+      "oldIndex": 7,
+      "oldCommit": "281ef28e0f6",
+      "status": "adapted-patch",
+      "newIndex": 7,
+      "newCommit": "a6b1855ff31",
+      "subject": "HHH-20497 - Move mapping resolution into explicit boot phases"
+    },
+    {
+      "oldIndex": 8,
+      "oldCommit": "da833b16ba1",
+      "status": "adapted-patch",
+      "newIndex": 8,
+      "newCommit": "7a3da03e168",
+      "subject": "HHH-20497 - Add factory-ready metadata archives and stable mapping roles"
+    },
+    {
+      "oldIndex": 9,
+      "oldCommit": "c2bf9769d64",
+      "status": "adapted-patch",
+      "newIndex": 9,
+      "newCommit": "2639071a92c",
+      "subject": "HHH-20497 - Narrow mapping contributions and restore customizations"
+    },
+    {
+      "oldIndex": 10,
+      "oldCommit": "c7f657d978d",
+      "status": "identical-patch",
+      "newIndex": 10,
+      "newCommit": "715b439ac20",
+      "subject": "HHH-20497 - Finalize semantic boot-mapping handoffs"
+    },
+    {
+      "oldIndex": 11,
+      "oldCommit": "5ab34c8ef39",
+      "status": "identical-patch",
+      "newIndex": 11,
+      "newCommit": "b64057c3b21",
+      "subject": "HHH-20497 - Refine generator, aggregate, and static-metamodel lifecycles"
+    },
+    {
+      "oldIndex": 12,
+      "oldCommit": "d90adc19d88",
+      "status": "adapted-patch",
+      "newIndex": 12,
+      "newCommit": "00bffe3e3c7",
+      "subject": "HHH-20497 - Make SessionFactory construction an explicit pipeline"
+    },
+    {
+      "oldIndex": 13,
+      "oldCommit": "1f04f18a7d5",
+      "status": "identical-patch",
+      "newIndex": 13,
+      "newCommit": "4aa2ea7a079",
+      "subject": "HHH-20497 - Enrich categorization and enforce strict generator scoping"
+    },
+    {
+      "oldIndex": 14,
+      "oldCommit": "d97e8523652",
+      "status": "identical-patch",
+      "newIndex": 14,
+      "newCommit": "7317c273ecf",
+      "subject": "HHH-20497 - Expose categorized models to binding extensions"
+    },
+    {
+      "oldIndex": 15,
+      "oldCommit": "f6ccb376bd2",
+      "status": "adapted-patch",
+      "newIndex": 15,
+      "newCommit": "e6c1ba9a22f",
+      "subject": "HHH-20497 - Document bootstrap migration and consolidate follow-up designs"
+    },
+    {
+      "oldIndex": 16,
+      "oldCommit": "d6e8b0f6511",
+      "status": "adapted-patch",
+      "newIndex": 16,
+      "newCommit": "ebc74765054",
+      "subject": "HHH-20497 - Integrate phased bootstrap with current main contracts"
+    },
+    {
+      "oldIndex": 17,
+      "oldCommit": "414d3cfb094",
+      "status": "identical-patch",
+      "newIndex": 17,
+      "newCommit": "e6cfe5ad7db",
+      "subject": "HHH-20497 - Update dialect provider fixtures for mapping resolution options"
+    },
+    {
+      "oldIndex": 18,
+      "oldCommit": "2bfc8d2e0cf",
+      "status": "identical-patch",
+      "newIndex": 18,
+      "newCommit": "4377cef4bb8",
+      "subject": "HHH-20497 - Limit reflection in generator annotation snapshots"
+    },
+    {
+      "oldIndex": 19,
+      "oldCommit": "44a1220342a",
+      "status": "identical-patch",
+      "newIndex": 19,
+      "newCommit": "827bed24c1e",
+      "subject": "HHH-20497 - Remove obsolete bootstrap Javadoc links"
+    },
+    {
+      "oldIndex": 20,
+      "oldCommit": "f15a3df7608",
+      "status": "identical-patch",
+      "newIndex": 20,
+      "newCommit": "886f85460ad",
+      "subject": "HHH-20867 Integrate class, package and module separation with the 9.0 bootstrap pipeline"
+    },
+    {
+      "oldIndex": 21,
+      "oldCommit": "c674bc99b2f",
+      "status": "identical-patch",
+      "newIndex": 21,
+      "newCommit": "721ae0b1bad",
+      "subject": "HHH-20883 Restore tenant-id mutation integration after the 9.0 rebase"
+    },
+    {
+      "oldIndex": 22,
+      "oldCommit": "0481ee7191e",
+      "status": "identical-patch",
+      "newIndex": 22,
+      "newCommit": "4bdc7b9e0da",
+      "subject": "HHH-20893 Integrate scoped list defaults with the 9.0 bootstrap pipeline"
+    },
+    {
+      "oldIndex": 23,
+      "oldCommit": "8fa6e64f0fe",
+      "status": "identical-patch",
+      "newIndex": 23,
+      "newCommit": "b186cd09c9c",
+      "subject": "HHH-20497 - Consolidate bootstrap source collection and processing"
+    },
+    {
+      "oldIndex": 24,
+      "oldCommit": "a2695781f7e",
+      "status": "identical-patch",
+      "newIndex": 24,
+      "newCommit": "b11a01c5b5d",
+      "subject": "HHH-20497 - Improve bootstrap"
+    },
+    {
+      "oldIndex": 25,
+      "oldCommit": "6eeb13db01a",
+      "status": "identical-patch",
+      "newIndex": 25,
+      "newCommit": "e58da3166ee",
+      "subject": "HHH-20497 - Improve bootstrap"
+    },
+    {
+      "oldIndex": 26,
+      "oldCommit": "df4477ac6a3",
+      "status": "identical-patch",
+      "newIndex": 26,
+      "newCommit": "860adad5b6c",
+      "subject": "HHH-20497 - Improve bootstrap"
+    },
+    {
+      "oldIndex": 27,
+      "oldCommit": "c11e1cc356c",
+      "status": "identical-patch",
+      "newIndex": 27,
+      "newCommit": "4f0f61868a1",
+      "subject": "HHH-20497 - Introduce phased boot-model construction"
+    },
+    {
+      "oldIndex": 28,
+      "oldCommit": "30ca7091a0b",
+      "status": "adapted-patch",
+      "newIndex": 28,
+      "newCommit": "a1742c27d1f",
+      "subject": "HHH-20497 - Integrate current main with the 9.0 bootstrap pipeline"
+    },
+    {
+      "oldIndex": 29,
+      "oldCommit": "d22ec0d1b11",
+      "status": "identical-patch",
+      "newIndex": 29,
+      "newCommit": "aabd7bbd333",
+      "subject": "HHH-20497 - Fix full-suite regressions after rebasing 9.0"
+    },
+    {
+      "oldIndex": 30,
+      "oldCommit": "0452c1cd3b7",
+      "status": "identical-patch",
+      "newIndex": 30,
+      "newCommit": "96866318cde",
+      "subject": "HHH-20912 - Document the relational naming redesign"
+    },
+    {
+      "oldIndex": 31,
+      "oldCommit": "adbb3d3c8b3",
+      "status": "identical-patch",
+      "newIndex": 31,
+      "newCommit": "d495c0f7d72",
+      "subject": "HHH-20912 - Introduce logical and physical relational name types"
+    },
+    {
+      "oldIndex": 32,
+      "oldCommit": "33607753db1",
+      "status": "adapted-patch",
+      "newIndex": 32,
+      "newCommit": "5b9e1d771a4",
+      "subject": "HHH-20912 - Migrate mappings and naming strategies to typed names"
+    },
+    {
+      "oldIndex": 33,
+      "oldCommit": "c6d6f7d2641",
+      "status": "identical-patch",
+      "newIndex": 33,
+      "newCommit": "d79dcee7546",
+      "subject": "HHH-20912 - Name polymorphic embeddable discriminator columns"
+    },
+    {
+      "oldIndex": 34,
+      "oldCommit": "8d0ab519b94",
+      "status": "identical-patch",
+      "newIndex": 34,
+      "newCommit": "9998b24158d",
+      "subject": "HHH-20912 - Route aggregate column names through naming strategies"
+    },
+    {
+      "oldIndex": 35,
+      "oldCommit": "1a450fdafbb",
+      "status": "identical-patch",
+      "newIndex": 35,
+      "newCommit": "48417eed78d",
+      "subject": "HHH-20912 - Name collection identifiers and soft-delete columns"
+    },
+    {
+      "oldIndex": 36,
+      "oldCommit": "f7e6ae89a7d",
+      "status": "identical-patch",
+      "newIndex": 36,
+      "newCommit": "5345297625d",
+      "subject": "HHH-20912 - Name time-zone columns and provide implicit naming defaults"
+    },
+    {
+      "oldIndex": 37,
+      "oldCommit": "1c8314c801b",
+      "status": "identical-patch",
+      "newIndex": 37,
+      "newCommit": "ccd0710c232",
+      "subject": "HHH-20912 - Centralize primary-key naming and clarify naming contracts"
+    },
+    {
+      "oldIndex": 38,
+      "oldCommit": "ce381816c5f",
+      "status": "identical-patch",
+      "newIndex": 38,
+      "newCommit": "62a07338823",
+      "subject": "HHH-20912 - Use typed foreign-key inputs and strategy-based unique-column names"
+    },
+    {
+      "oldIndex": 39,
+      "oldCommit": "e0648685ef8",
+      "status": "identical-patch",
+      "newIndex": 39,
+      "newCommit": "574c15ea79a",
+      "subject": "HHH-20912 - Finalize unique keys and reject duplicate explicit constraint names"
+    },
+    {
+      "oldIndex": 40,
+      "oldCommit": "b1e88ce4687",
+      "status": "identical-patch",
+      "newIndex": 40,
+      "newCommit": "c8442e5c6e6",
+      "subject": "HHH-20912 - Unify index naming and mapped-column reference resolution"
+    },
+    {
+      "oldIndex": 41,
+      "oldCommit": "4725334c4b5",
+      "status": "identical-patch",
+      "newIndex": 41,
+      "newCommit": "db3f13995bf",
+      "subject": "HHH-20912 - Specify naming for named SQL types"
+    },
+    {
+      "oldIndex": 42,
+      "oldCommit": "c6c278cfcd0",
+      "status": "identical-patch",
+      "newIndex": 42,
+      "newCommit": "9d199481067",
+      "subject": "HHH-20912 - Apply physical naming consistently to named SQL types"
+    },
+    {
+      "oldIndex": 43,
+      "oldCommit": "f46508cd032",
+      "status": "identical-patch",
+      "newIndex": 43,
+      "newCommit": "18efa05e1e8",
+      "subject": "HHH-20912 - Add implicit naming for SQL enum and array types"
+    },
+    {
+      "oldIndex": 44,
+      "oldCommit": "8d67785bb62",
+      "status": "identical-patch",
+      "newIndex": 44,
+      "newCommit": "3efa0b5a953",
+      "subject": "HHH-20912 - Preserve JPA naming defaults and supported strategy behavior"
+    },
+    {
+      "oldIndex": 45,
+      "oldCommit": "c0256a6a460",
+      "status": "identical-patch",
+      "newIndex": 45,
+      "newCommit": "6bc90235bc5",
+      "subject": "HHH-20912 - Document migration to the new naming contracts"
+    },
+    {
+      "oldIndex": 46,
+      "oldCommit": "fbf35dacdaf",
+      "status": "identical-patch",
+      "newIndex": 46,
+      "newCommit": "169e7ff1823",
+      "subject": "HHH-20497 - Repair user guide references after bootstrap cleanup"
+    },
+    {
+      "oldIndex": 47,
+      "oldCommit": "feac1618623",
+      "status": "identical-patch",
+      "newIndex": 47,
+      "newCommit": "464fafe3a94",
+      "subject": "HHH-20912 - Record live naming validation and correct warning documentation"
+    },
+    {
+      "oldIndex": 48,
+      "oldCommit": "d6cc12439dc",
+      "status": "identical-patch",
+      "newIndex": 48,
+      "newCommit": "d905a9921ae",
+      "subject": "HHH-20497 - Migrate locking benchmarks to supported bootstrap API"
+    },
+    {
+      "oldIndex": 49,
+      "oldCommit": "b12feb85c78",
+      "status": "adapted-patch",
+      "newIndex": 49,
+      "newCommit": "4e3c6735c1b",
+      "subject": "HHH-20497 Adapt imported code to the 9.0 bootstrap and runtime contracts"
+    },
+    {
+      "oldIndex": 50,
+      "oldCommit": "09f0b125713",
+      "status": "identical-patch",
+      "newIndex": 50,
+      "newCommit": "6783d22ea43",
+      "subject": "HHH-21280 Complete secondary-table partition primary keys"
+    },
+    {
+      "oldIndex": 51,
+      "oldCommit": "9297e2dcfe6",
+      "status": "identical-patch",
+      "newIndex": 51,
+      "newCommit": "3504980462b",
+      "subject": "HHH-21336 Retain checked subclass columns during constraint finalization"
+    },
+    {
+      "oldIndex": 52,
+      "oldCommit": "34356f40460",
+      "status": "identical-patch",
+      "newIndex": 52,
+      "newCommit": "bdd930c1875",
+      "subject": "HHH-20293 Skip discriminator validation without concrete values"
+    },
+    {
+      "oldIndex": 53,
+      "oldCommit": "25b4c21b6a3",
+      "status": "identical-patch",
+      "newIndex": 53,
+      "newCommit": "11ff7063d10",
+      "subject": "HHH-20844 Preserve property ordering for derived entity map keys"
+    },
+    {
+      "oldIndex": 54,
+      "oldCommit": "b2b9a584408",
+      "status": "identical-patch",
+      "newIndex": 54,
+      "newCommit": "b5968b74f1f",
+      "subject": "HHH-16527 Diagnose invalid inverse mapped-by properties consistently"
+    },
+    {
+      "oldIndex": 55,
+      "oldCommit": "65228d20482",
+      "status": "identical-patch",
+      "newIndex": 55,
+      "newCommit": "d47f938acc4",
+      "subject": "HHH-9558 Reject lazy nested fetch overrides"
+    },
+    {
+      "oldIndex": 56,
+      "oldCommit": "a4683f50fae",
+      "status": "identical-patch",
+      "newIndex": 56,
+      "newCommit": "b7f02e49909",
+      "subject": "HHH-21290 Validate version exclusions for history tables"
+    },
+    {
+      "oldIndex": 57,
+      "oldCommit": "e16d486a652",
+      "status": "identical-patch",
+      "newIndex": 57,
+      "newCommit": "6ea5d58fccb",
+      "subject": "HHH-21323 Resolve jakarta.persistence.dataSource at bootstrap"
+    },
+    {
+      "oldIndex": 58,
+      "oldCommit": "37182f16443",
+      "status": "identical-patch",
+      "newIndex": 58,
+      "newCommit": "4be9c6a99ec",
+      "subject": "HHH-21235 Reject custom SQL on mapped-by collections"
+    },
+    {
+      "oldIndex": 59,
+      "oldCommit": "178c7aedac8",
+      "status": "identical-patch",
+      "newIndex": 59,
+      "newCommit": "4a25b2e09cb",
+      "subject": "HHH-20853 Preserve audit collection table names and columns"
+    },
+    {
+      "oldIndex": 60,
+      "oldCommit": "a2ff7668c72",
+      "status": "identical-patch",
+      "newIndex": 60,
+      "newCommit": "f29a9b96b38",
+      "subject": "HHH-21228 Register audited inverse collection indexes"
+    },
+    {
+      "oldIndex": 61,
+      "oldCommit": "30f8268b3cd",
+      "status": "identical-patch",
+      "newIndex": 61,
+      "newCommit": "02668fa5955",
+      "subject": "HHH-20641 Apply audit overrides before collection state management"
+    },
+    {
+      "oldIndex": 62,
+      "oldCommit": "6d2fd6443ff",
+      "status": "adapted-patch",
+      "newIndex": 62,
+      "newCommit": "f008a2313ff",
+      "subject": "HHH-21277 Resolve concrete temporal history tables and period JDBC storage"
+    },
+    {
+      "oldIndex": 63,
+      "oldCommit": "34835c35969",
+      "status": "identical-patch",
+      "newIndex": 63,
+      "newCommit": "c27f88c8cb6",
+      "subject": "HHH-21366 Apply row security to history and audit tables"
+    },
+    {
+      "oldIndex": 64,
+      "oldCommit": "a97f566699d",
+      "status": "identical-patch",
+      "newIndex": 64,
+      "newCommit": "c22a6386d74",
+      "subject": "HHH-21305 Respect generated embeddable property mutation rules"
+    },
+    {
+      "oldIndex": 65,
+      "oldCommit": "7fc09081539",
+      "status": "adapted-patch",
+      "newIndex": 65,
+      "newCommit": "3318fde8d8b",
+      "subject": "HHH-21358 Bind encryption and natural-id blind-index constraints"
+    },
+    {
+      "oldIndex": 66,
+      "oldCommit": "bc1c29bb200",
+      "status": "identical-patch",
+      "newIndex": 66,
+      "newCommit": "c48c101dea0",
+      "subject": "HHH-21361 Finalize external entity mappings at a scoped completed boundary"
+    },
+    {
+      "oldIndex": 67,
+      "oldCommit": "b469da2885d",
+      "status": "identical-patch",
+      "newIndex": 67,
+      "newCommit": "06c5de6c4eb",
+      "subject": "HHH-21252 Preserve XML primary-key and secondary-table foreign-key declarations"
+    },
+    {
+      "oldIndex": 68,
+      "oldCommit": "e89a771f617",
+      "status": "identical-patch",
+      "newIndex": 68,
+      "newCommit": "9d04271bc49",
+      "subject": "HHH-21254 Preserve named and disabled XML map-key foreign keys"
+    },
+    {
+      "oldIndex": 69,
+      "oldCommit": "49249d44536",
+      "status": "identical-patch",
+      "newIndex": 69,
+      "newCommit": "f21ac3c6713",
+      "subject": "HHH-21285 Preserve temporal collection row identities and entity state"
+    },
+    {
+      "oldIndex": 70,
+      "oldCommit": "efa7610b2fc",
+      "status": "identical-patch",
+      "newIndex": 70,
+      "newCommit": "7800c79f9e5",
+      "subject": "HHH-20589 Prepare explicit XML association targets and document accessors"
+    },
+    {
+      "oldIndex": 71,
+      "oldCommit": "b290652121b",
+      "status": "identical-patch",
+      "newIndex": 71,
+      "newCommit": "eda7aa8787f",
+      "subject": "HHH-20178 Obtain translator fetch influences from the current request"
+    },
+    {
+      "oldIndex": 72,
+      "oldCommit": "8337bff76ca",
+      "status": "identical-patch",
+      "newIndex": 72,
+      "newCommit": "14e6ef9340d",
+      "subject": "HHH-21311 Bind version properties to their requested secondary table"
+    },
+    {
+      "oldIndex": 73,
+      "oldCommit": "836d5f32816",
+      "status": "identical-patch",
+      "newIndex": 73,
+      "newCommit": "ea92322ea1c",
+      "subject": "HHH-21248 Bind nullable many-to-many row-delete keys"
+    },
+    {
+      "oldIndex": 74,
+      "oldCommit": "1a0d5c34efe",
+      "status": "identical-patch",
+      "newIndex": 74,
+      "newCommit": "ecea685d790",
+      "subject": "HHH-4039 Register cascade diagnostics through the factory API"
+    },
+    {
+      "oldIndex": 75,
+      "oldCommit": "753274a7bfb",
+      "status": "identical-patch",
+      "newIndex": 75,
+      "newCommit": "242060e866c",
+      "subject": "HHH-21321 Register property-ref mutation listeners through the factory API"
+    },
+    {
+      "oldIndex": 76,
+      "oldCommit": "7d9b58a679b",
+      "status": "identical-patch",
+      "newIndex": 76,
+      "newCommit": "918bc8c9297",
+      "subject": "HHH-20569 Retain cfg.xml bootstrap removal in converted fixtures"
+    },
+    {
+      "oldIndex": 77,
+      "oldCommit": "2f8ce90c97a",
+      "status": "identical-patch",
+      "newIndex": 77,
+      "newCommit": "e66a9ec6cf3",
+      "subject": "HHH-20589 Restore and adapt converted orm.xml fixtures"
+    },
+    {
+      "oldIndex": 78,
+      "oldCommit": "8641fd08d90",
+      "status": "identical-patch",
+      "newIndex": 78,
+      "newCommit": "7d8dbfb10f5",
+      "subject": "HHH-20414 Use supported UUID generation in converted fixtures"
+    },
+    {
+      "oldIndex": 79,
+      "oldCommit": "cb40d471c41",
+      "status": "identical-patch",
+      "newIndex": 79,
+      "newCommit": "3d5018aaeb1",
+      "subject": "HHH-21112 Preserve unconstrained property-ref one-to-one semantics"
+    },
+    {
+      "oldIndex": 80,
+      "oldCommit": "70ef9a9788f",
+      "status": "identical-patch",
+      "newIndex": 80,
+      "newCommit": "3ce778c1f22",
+      "subject": "HHH-20497 Adapt imported regression fixtures to supported bootstrap APIs"
+    },
+    {
+      "oldIndex": 81,
+      "oldCommit": "20d11be2e89",
+      "status": "adapted-patch",
+      "newIndex": 81,
+      "newCommit": "86434675ac4",
+      "subject": "HHH-20641 Share generic relational storage with specialized Java and JSON views"
+    },
+    {
+      "oldIndex": 82,
+      "oldCommit": "ebad5bc8c86",
+      "status": "identical-patch",
+      "newIndex": 82,
+      "newCommit": "6902eab4c05",
+      "subject": "HHH-20497 Preserve inherited applications across intermediate entity types"
+    },
+    {
+      "oldIndex": 83,
+      "oldCommit": "b8ddefe6a47",
+      "status": "identical-patch",
+      "newIndex": 83,
+      "newCommit": "441897f5b75",
+      "subject": "HHH-20497 Honor explicit primitive column nullability"
+    },
+    {
+      "oldIndex": 84,
+      "oldCommit": "e599a01a67b",
+      "status": "identical-patch",
+      "newIndex": 84,
+      "newCommit": "db05ec0e013",
+      "subject": "HHH-20497 Preserve scoped qualifier defaults and managed generator SQL handoff"
+    },
+    {
+      "oldIndex": 85,
+      "oldCommit": "1b6e4cf4282",
+      "status": "identical-patch",
+      "newIndex": 85,
+      "newCommit": "66d19506918",
+      "subject": "HHH-20497 Physically name logical synchronized tables"
+    },
+    {
+      "oldIndex": 86,
+      "oldCommit": "8a32eef8e76",
+      "status": "identical-patch",
+      "newIndex": 86,
+      "newCommit": "a172ab67b4a",
+      "subject": "HHH-20497 Preserve absent generator declarations for allocation defaults"
+    },
+    {
+      "oldIndex": 87,
+      "oldCommit": "4a26c85d622",
+      "status": "identical-patch",
+      "newIndex": 87,
+      "newCommit": "dfc58521be7",
+      "subject": "HHH-20497 Categorize any-valued natural identifiers"
+    },
+    {
+      "oldIndex": 88,
+      "oldCommit": "c5ef1ac532c",
+      "status": "identical-patch",
+      "newIndex": 88,
+      "newCommit": "dce2bcdee15",
+      "subject": "HHH-20497 Resolve inverse associations through their owning secondary joins"
+    },
+    {
+      "oldIndex": 89,
+      "oldCommit": "9f538a5e2be",
+      "status": "identical-patch",
+      "newIndex": 89,
+      "newCommit": "26f46bd171a",
+      "subject": "HHH-21422 Exclude nonmanaged embeddable superclass state"
+    },
+    {
+      "oldIndex": 90,
+      "oldCommit": "74325a9783c",
+      "status": "adapted-patch",
+      "newIndex": 90,
+      "newCommit": "a68eb4107c6",
+      "subject": "HHH-21416 Reject duplicate persistent declarations and preserve exact field access"
+    },
+    {
+      "oldIndex": 91,
+      "oldCommit": "6774059ea8f",
+      "status": "identical-patch",
+      "newIndex": 91,
+      "newCommit": "90a862165b2",
+      "subject": "HHH-10172 Reject ambiguous persistent getters before selection"
+    },
+    {
+      "oldIndex": 92,
+      "oldCommit": "a6ccd70e7c3",
+      "status": "identical-patch",
+      "newIndex": 92,
+      "newCommit": "59578369d20",
+      "subject": "HHH-20497 Preserve XML and dynamic composite identifier representations"
+    },
+    {
+      "oldIndex": 93,
+      "oldCommit": "93b7e262979",
+      "status": "identical-patch",
+      "newIndex": 93,
+      "newCommit": "0b0fb57ca7e",
+      "subject": "HHH-20497 Preserve explicit nested property-reference paths"
+    },
+    {
+      "oldIndex": 94,
+      "oldCommit": "43aeabc9771",
+      "status": "identical-patch",
+      "newIndex": 94,
+      "newCommit": "21516d589d0",
+      "subject": "HHH-20913 Preserve aggregate write flags and runtime naming"
+    },
+    {
+      "oldIndex": 95,
+      "oldCommit": "3141e40e0e0",
+      "status": "identical-patch",
+      "newIndex": 95,
+      "newCommit": "44fdc03fb63",
+      "subject": "HHH-20354 Apply column transformers to identifier columns"
+    },
+    {
+      "oldIndex": 96,
+      "oldCommit": "9e7c11d6d02",
+      "status": "identical-patch",
+      "newIndex": 96,
+      "newCommit": "9559dac2e81",
+      "subject": "HHH-7807 Preserve delete actions on identifier associations"
+    },
+    {
+      "oldIndex": 97,
+      "oldCommit": "c4430387dbf",
+      "status": "identical-patch",
+      "newIndex": 97,
+      "newCommit": "ec313e7ab0c",
+      "subject": "HHH-21240 Bind nullable and implicit inverse component-map keys"
+    },
+    {
+      "oldIndex": 98,
+      "oldCommit": "770eff6610d",
+      "status": "identical-patch",
+      "newIndex": 98,
+      "newCommit": "c5979a616a6",
+      "subject": "HHH-21216 Honor property-derived keys before entity map-key binding"
+    },
+    {
+      "oldIndex": 99,
+      "oldCommit": "9f38ad40d09",
+      "status": "identical-patch",
+      "newIndex": 99,
+      "newCommit": "45536c6016d",
+      "subject": "HHH-21281 Complete partition primary keys after attribute binding"
+    },
+    {
+      "oldIndex": 100,
+      "oldCommit": "f0224dc9c23",
+      "status": "identical-patch",
+      "newIndex": 100,
+      "newCommit": "9a933460f8e",
+      "subject": "HHH-20497 Resolve and preserve the typed array preference in options copies"
+    },
+    {
+      "oldIndex": 101,
+      "oldCommit": "164134606e6",
+      "status": "identical-patch",
+      "newIndex": 101,
+      "newCommit": "612886c2a0b",
+      "subject": "HHH-20497 Preserve association types for inverse identifier parameters"
+    },
+    {
+      "oldIndex": 102,
+      "oldCommit": "5307bdb4458",
+      "status": "identical-patch",
+      "newIndex": 102,
+      "newCommit": "1ab23e88d12",
+      "subject": "HHH-20497 Flush property-ref cleanup before bulk deletion"
+    },
+    {
+      "oldIndex": 103,
+      "oldCommit": "1cbfcf9df05",
+      "status": "adapted-patch",
+      "newIndex": 103,
+      "newCommit": "d953ce8dc52",
+      "subject": "HHH-20497 Retain composite foreign-key correspondence through ordering and restoration"
+    },
+    {
+      "oldIndex": 104,
+      "oldCommit": "a310da6aac7",
+      "status": "identical-patch",
+      "newIndex": 104,
+      "newCommit": "9526e47765d",
+      "subject": "HHH-20497 Preserve formula association semantics and read-only collection keys"
+    },
+    {
+      "oldIndex": 105,
+      "oldCommit": "b259396a33c",
+      "status": "identical-patch",
+      "newIndex": 105,
+      "newCommit": "c2286963885",
+      "subject": "HHH-20497 Render tenant security after resolving column SQL types"
+    },
+    {
+      "oldIndex": 106,
+      "oldCommit": "04a39606ca2",
+      "status": "identical-patch",
+      "newIndex": 106,
+      "newCommit": "1bc8a8772c6",
+      "subject": "HHH-20497 Preserve temporal partition suppression for collection keys"
+    },
+    {
+      "oldIndex": 107,
+      "oldCommit": "338b665af48",
+      "status": "identical-patch",
+      "newIndex": 107,
+      "newCommit": "a9c70981b2b",
+      "subject": "HHH-20497 Complete empty collections with null property-ref keys"
+    },
+    {
+      "oldIndex": 108,
+      "oldCommit": "838a893aea5",
+      "status": "identical-patch",
+      "newIndex": 108,
+      "newCommit": "7b0f328f44b",
+      "subject": "HHH-20497 Resolve reverse-engineering UserTypes through explicit value resolution"
+    },
+    {
+      "oldIndex": 109,
+      "oldCommit": "e7560222242",
+      "status": "identical-patch",
+      "newIndex": 109,
+      "newCommit": "b179543032d",
+      "subject": "HHH-20497 Complete FK targets in producers before strict materialization"
+    },
+    {
+      "oldIndex": 110,
+      "oldCommit": "2d342cd6bc0",
+      "status": "identical-patch",
+      "newIndex": 110,
+      "newCommit": "527a4cb2fc9",
+      "subject": "HHH-20497 Initialize implicit namespace names at the explicit prepared boundary"
+    },
+    {
+      "oldIndex": 111,
+      "oldCommit": "2e2e3db32ef",
+      "status": "adapted-patch",
+      "newIndex": 111,
+      "newCommit": "b027392ba07",
+      "subject": "HHH-20497 Validate immutable shared-JSON requirements during factory-plan preparation"
+    },
+    {
+      "oldIndex": 112,
+      "oldCommit": "5e4c76a7f3a",
+      "status": "identical-patch",
+      "newIndex": 112,
+      "newCommit": "bf82598450f",
+      "subject": "HHH-20912 Verify dialect-native naming and complete unique-key export"
+    },
+    {
+      "oldIndex": 113,
+      "oldCommit": "a4fd0495bc3",
+      "status": "identical-patch",
+      "newIndex": 113,
+      "newCommit": "9d3dfeda0ec",
+      "subject": "HHH-20497 Isolate embedded bootstrap fixtures from database profiles"
+    },
+    {
+      "oldIndex": 114,
+      "oldCommit": "a5db8b1c90c",
+      "status": "identical-patch",
+      "newIndex": 114,
+      "newCommit": "68470adc3c6",
+      "subject": "HHH-20497 Consolidate accepted rebase documentation and history provenance"
+    }
+  ]
+}

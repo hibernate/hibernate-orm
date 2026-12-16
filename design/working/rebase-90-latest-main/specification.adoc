@@ -4,7 +4,7 @@
 == Metadata
 
 Date:: 2026-12-15
-Status:: Approved; implementation in progress
+Status:: Approved; implementation and required verification ready for acceptance
 Direction acceptance:: Steve: "I accept the proposed direction. Develop the working specification."
 Specification approval:: Steve: "I approve the specification and its verification scope. Proceed with implementation and verification."
 Starting branch:: wip/9.0

@@ -20,6 +20,7 @@ import org.hibernate.annotations.Encrypted;
 import org.hibernate.annotations.TenantId;
 import org.hibernate.boot.MetadataSources;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
+import org.hibernate.community.dialect.InformixDialect;
 import org.hibernate.context.spi.CurrentTenantIdentifierResolver;
 import org.hibernate.context.spi.MultiTenancy;
 import org.hibernate.encryption.spi.KeyManager;
@@ -29,6 +30,7 @@ import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.engine.spi.SessionImplementor;
 import org.hibernate.exception.EncryptedValueException;
 import org.hibernate.metamodel.mapping.BasicValuedModelPart;
+import org.hibernate.testing.orm.junit.SkipForDialect;
 import org.hibernate.tool.schema.spi.SchemaManagementToolCoordinator;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
@@ -73,6 +75,8 @@ import static org.hibernate.orm.test.mapping.encrypted.EncryptionTestSupport.hma
 })
 @SessionFactory
 @Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+@SkipForDialect(dialectClass = InformixDialect.class,
+		reason = "Blind index uses `byte` type which fails with: Blobs are not allowed in this expression")
 class EncryptedTenantTest {
 	private static final byte[] TOKEN = { 0, 1, -1, 0, 42 };
 

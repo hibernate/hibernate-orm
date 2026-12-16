@@ -29,6 +29,7 @@ import org.hibernate.annotations.ColumnTransformer;
 import org.hibernate.annotations.Formula;
 import org.hibernate.annotations.NaturalId;
 import org.hibernate.cfg.QuerySettings;
+import org.hibernate.community.dialect.InformixDialect;
 import org.hibernate.dialect.Dialect;
 import org.hibernate.dialect.H2Dialect;
 import org.hibernate.dialect.HSQLDialect;
@@ -58,6 +59,7 @@ import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SettingProvider;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
+import org.hibernate.testing.orm.junit.SkipForDialect;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -589,6 +591,7 @@ class CollectionFetchScrollValidationTest {
 	@ValueSource(ints = { 1, Integer.MAX_VALUE })
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsWindowFunctions.class)
 	@Jira("https://hibernate.atlassian.net/browse/HHH-16588")
+	@SkipForDialect(dialectClass = InformixDialect.class, reason = "Informix doesn't support window functions directly in the order by clause, but requires them to be in the select clause")
 	void windowOrderingByFetchedElementMaterializes(int limit, SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			for ( var ordering : List.of( "row_number() over(order by c.id)", "o.id, row_number() over(order by c.id)" ) ) {

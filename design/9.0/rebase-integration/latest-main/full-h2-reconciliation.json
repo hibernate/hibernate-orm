@@ -1,0 +1,5047 @@
+{
+  "baseline": "/tmp/rebase90-align-full-h2-6-events.jsonl",
+  "current": "/tmp/latest-main-verification/latest-main-full-h2-6-6.events.jsonl",
+  "baselineInvocations": 33510,
+  "currentInvocations": 33983,
+  "unchangedIdentities": 33497,
+  "removed": [
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedBlockEncryptionModeTest",
+      "name": "checkedWithRegisteredKeyProvider()",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedBlockEncryptionModeTest",
+      "count": 1,
+      "disposition": "replaced-by-frozen-target-contract",
+      "reason": "Frozen-target service rename; MySQL-only registered-service assertion retained",
+      "replacement": "EncryptedBlockEncryptionModeTest.checkedWithRegisteredKeyManagementService()",
+      "source": "hibernate-core/src/test/java/org/hibernate/orm/test/mapping/encrypted/EncryptedBlockEncryptionModeTest.java"
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedKeyProviderTest",
+      "name": "encryptedWithSuppliedKey(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedKeyProviderTest",
+      "count": 1,
+      "disposition": "replaced-by-frozen-target-contract",
+      "reason": "Frozen target replaces obsolete key-provider API with key-management service and derived-key storage",
+      "replacement": "KeyManagementServiceTest.encryptedWithDerivedKey(SessionFactoryScope)",
+      "source": "hibernate-core/src/test/java/org/hibernate/orm/test/mapping/encrypted/KeyManagementServiceTest.java"
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedKeyProviderTest",
+      "name": "roundTrip(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedKeyProviderTest",
+      "count": 1,
+      "disposition": "replaced-by-frozen-target-contract",
+      "reason": "Frozen target replaces obsolete key-provider API with key-management service and derived-key storage",
+      "replacement": "KeyManagementServiceTest.roundTrip(SessionFactoryScope)",
+      "source": "hibernate-core/src/test/java/org/hibernate/orm/test/mapping/encrypted/KeyManagementServiceTest.java"
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedMappingTest",
+      "name": "keyProviderSetting()",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedMappingTest",
+      "count": 1,
+      "disposition": "replaced-by-frozen-target-contract",
+      "reason": "Frozen-target service/factory-lifetime contract replaces obsolete provider/bootstrap lifetime assertion; fresh metadata per factory preserves supported 9.0 lifetime",
+      "replacement": "EncryptedMappingTest.keyManagementServiceSetting()",
+      "source": "hibernate-core/src/test/java/org/hibernate/orm/test/mapping/encrypted/EncryptedMappingTest.java"
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedMappingTest",
+      "name": "keyProviderSuppliesWrongSize()",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedMappingTest",
+      "count": 1,
+      "disposition": "replaced-by-frozen-target-contract",
+      "reason": "Frozen-target service/factory-lifetime contract replaces obsolete provider/bootstrap lifetime assertion; fresh metadata per factory preserves supported 9.0 lifetime",
+      "replacement": "EncryptedMappingTest.keyManagementServiceSuppliesWrongSize()",
+      "source": "hibernate-core/src/test/java/org/hibernate/orm/test/mapping/encrypted/EncryptedMappingTest.java"
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedMappingTest",
+      "name": "keyScopedToBootstrap()",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedMappingTest",
+      "count": 1,
+      "disposition": "replaced-by-frozen-target-contract",
+      "reason": "Frozen-target service/factory-lifetime contract replaces obsolete provider/bootstrap lifetime assertion; fresh metadata per factory preserves supported 9.0 lifetime",
+      "replacement": "EncryptedMappingTest.keyScopedToSessionFactory()",
+      "source": "hibernate-core/src/test/java/org/hibernate/orm/test/mapping/encrypted/EncryptedMappingTest.java"
+    },
+    {
+      "className": "org.hibernate.orm.test.stream.CollectionFetchScrollValidationTest",
+      "name": "incrementalOrdering(String, SessionFactoryScope)[10]",
+      "parent": "incrementalOrdering(String, SessionFactoryScope)",
+      "count": 1,
+      "disposition": "replaced-by-frozen-target-contract",
+      "reason": "Frozen target moves three fetched-element ordering cases to unsupportedOrderingMaterializesList, renumbering retained formulaId/upperName/cast incremental cases",
+      "replacement": "incrementalOrdering(String, SessionFactoryScope)[7]",
+      "source": "hibernate-core/src/test/java/org/hibernate/orm/test/stream/CollectionFetchScrollValidationTest.java"
+    },
+    {
+      "className": "org.hibernate.orm.test.stream.CollectionFetchScrollValidationTest",
+      "name": "incrementalOrdering(String, SessionFactoryScope)[11]",
+      "parent": "incrementalOrdering(String, SessionFactoryScope)",
+      "count": 1,
+      "disposition": "replaced-by-frozen-target-contract",
+      "reason": "Frozen target moves three fetched-element ordering cases to unsupportedOrderingMaterializesList, renumbering retained formulaId/upperName/cast incremental cases",
+      "replacement": "incrementalOrdering(String, SessionFactoryScope)[8]",
+      "source": "hibernate-core/src/test/java/org/hibernate/orm/test/stream/CollectionFetchScrollValidationTest.java"
+    },
+    {
+      "className": "org.hibernate.orm.test.stream.CollectionFetchScrollValidationTest",
+      "name": "incrementalOrdering(String, SessionFactoryScope)[12]",
+      "parent": "incrementalOrdering(String, SessionFactoryScope)",
+      "count": 1,
+      "disposition": "replaced-by-frozen-target-contract",
+      "reason": "Frozen target moves three fetched-element ordering cases to unsupportedOrderingMaterializesList, renumbering retained formulaId/upperName/cast incremental cases",
+      "replacement": "incrementalOrdering(String, SessionFactoryScope)[9]",
+      "source": "hibernate-core/src/test/java/org/hibernate/orm/test/stream/CollectionFetchScrollValidationTest.java"
+    },
+    {
+      "className": "org.hibernate.orm.test.stream.CollectionFetchScrollValidationTest",
+      "name": "paginationAndPlanReuse(boolean, SessionFactoryScope)[1]",
+      "parent": "paginationAndPlanReuse(boolean, SessionFactoryScope)",
+      "count": 1,
+      "disposition": "replaced-by-frozen-target-contract",
+      "reason": "Frozen target expands boolean-only cases to boolean x ordering matrix with stronger plan/list/stream assertions",
+      "replacement": "paginationAndPlanReuse(boolean, String, SessionFactoryScope)[1..4]",
+      "source": "hibernate-core/src/test/java/org/hibernate/orm/test/stream/CollectionFetchScrollValidationTest.java"
+    },
+    {
+      "className": "org.hibernate.orm.test.stream.CollectionFetchScrollValidationTest",
+      "name": "paginationAndPlanReuse(boolean, SessionFactoryScope)[2]",
+      "parent": "paginationAndPlanReuse(boolean, SessionFactoryScope)",
+      "count": 1,
+      "disposition": "replaced-by-frozen-target-contract",
+      "reason": "Frozen target expands boolean-only cases to boolean x ordering matrix with stronger plan/list/stream assertions",
+      "replacement": "paginationAndPlanReuse(boolean, String, SessionFactoryScope)[1..4]",
+      "source": "hibernate-core/src/test/java/org/hibernate/orm/test/stream/CollectionFetchScrollValidationTest.java"
+    },
+    {
+      "className": "org.hibernate.orm.test.stream.CollectionFetchScrollValidationTest",
+      "name": "windowOrderingRequiresIdentifierFirst(int, SessionFactoryScope)[1]",
+      "parent": "windowOrderingRequiresIdentifierFirst(int, SessionFactoryScope)",
+      "count": 1,
+      "disposition": "replaced-by-frozen-target-contract",
+      "reason": "Frozen target requires materialization for fetched-element window ordering and preserves both limits",
+      "replacement": "windowOrderingByFetchedElementMaterializes(int, SessionFactoryScope)[1]",
+      "source": "hibernate-core/src/test/java/org/hibernate/orm/test/stream/CollectionFetchScrollValidationTest.java"
+    },
+    {
+      "className": "org.hibernate.orm.test.stream.CollectionFetchScrollValidationTest",
+      "name": "windowOrderingRequiresIdentifierFirst(int, SessionFactoryScope)[2]",
+      "parent": "windowOrderingRequiresIdentifierFirst(int, SessionFactoryScope)",
+      "count": 1,
+      "disposition": "replaced-by-frozen-target-contract",
+      "reason": "Frozen target requires materialization for fetched-element window ordering and preserves both limits",
+      "replacement": "windowOrderingByFetchedElementMaterializes(int, SessionFactoryScope)[2]",
+      "source": "hibernate-core/src/test/java/org/hibernate/orm/test/stream/CollectionFetchScrollValidationTest.java"
+    }
+  ],
+  "added": [
+    {
+      "className": "org.hibernate.boot.serial.internal.MappingModelGraphIndexTests",
+      "name": "encryptionPreparationRejectsAnExtraneousIndexColumn()",
+      "parent": "org.hibernate.boot.serial.internal.MappingModelGraphIndexTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.boot.serial.internal.MappingModelGraphIndexTests",
+      "name": "missingAndExtraneousEncryptionDeclarationsAreRejected(DomainModelScope)",
+      "parent": "org.hibernate.boot.serial.internal.MappingModelGraphIndexTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.batch.api.StatementBatchFactorySizeTests",
+      "name": "factory(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.batch.api.StatementBatchFactorySizeTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.batch.api.StatementBatchFilterAndCacheTests",
+      "name": "filterEnabledAfterCreation(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.batch.api.StatementBatchFilterAndCacheTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.batch.api.StatementBatchFilterAndCacheTests",
+      "name": "filterEnabledAtCreation(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.batch.api.StatementBatchFilterAndCacheTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.batch.api.StatementBatchFilterAndCacheTests",
+      "name": "secondLevelCache(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.batch.api.StatementBatchFilterAndCacheTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.batch.api.StatementBatchJpaJtaTests",
+      "name": "closeSessionWithEndedBatch(boolean, EntityManagerFactoryScope)[1]",
+      "parent": "closeSessionWithEndedBatch(boolean, EntityManagerFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.batch.api.StatementBatchJpaJtaTests",
+      "name": "closeSessionWithEndedBatch(boolean, EntityManagerFactoryScope)[2]",
+      "parent": "closeSessionWithEndedBatch(boolean, EntityManagerFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.batch.api.StatementBatchJpaJtaTests",
+      "name": "closeSessionWithOpenBatch(int, EntityManagerFactoryScope)[1]",
+      "parent": "closeSessionWithOpenBatch(int, EntityManagerFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.batch.api.StatementBatchJpaJtaTests",
+      "name": "closeSessionWithOpenBatch(int, EntityManagerFactoryScope)[2]",
+      "parent": "closeSessionWithOpenBatch(int, EntityManagerFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.batch.api.StatementBatchJpaJtaTests",
+      "name": "closeSessionWithOpenBatch(int, EntityManagerFactoryScope)[3]",
+      "parent": "closeSessionWithOpenBatch(int, EntityManagerFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.batch.api.StatementBatchJpaJtaTests",
+      "name": "closeSessionWithOpenBatch(int, EntityManagerFactoryScope)[4]",
+      "parent": "closeSessionWithOpenBatch(int, EntityManagerFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.batch.api.StatementBatchJtaTests",
+      "name": "backgroundRollbackBeforeAdd(boolean, SessionFactoryScope)[1]",
+      "parent": "backgroundRollbackBeforeAdd(boolean, SessionFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.batch.api.StatementBatchJtaTests",
+      "name": "backgroundRollbackBeforeAdd(boolean, SessionFactoryScope)[2]",
+      "parent": "backgroundRollbackBeforeAdd(boolean, SessionFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.batch.api.StatementBatchJtaTests",
+      "name": "backgroundRollbackBeforeExecute(boolean, SessionFactoryScope)[1]",
+      "parent": "backgroundRollbackBeforeExecute(boolean, SessionFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.batch.api.StatementBatchJtaTests",
+      "name": "backgroundRollbackBeforeExecute(boolean, SessionFactoryScope)[2]",
+      "parent": "backgroundRollbackBeforeExecute(boolean, SessionFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.batch.api.StatementBatchJtaTests",
+      "name": "chunkFailure(boolean, SessionFactoryScope)[1]",
+      "parent": "chunkFailure(boolean, SessionFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.batch.api.StatementBatchJtaTests",
+      "name": "chunkFailure(boolean, SessionFactoryScope)[2]",
+      "parent": "chunkFailure(boolean, SessionFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.batch.api.StatementBatchJtaTests",
+      "name": "closeSessionWithEndedBatch(boolean, SessionFactoryScope)[1]",
+      "parent": "closeSessionWithEndedBatch(boolean, SessionFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.batch.api.StatementBatchJtaTests",
+      "name": "closeSessionWithEndedBatch(boolean, SessionFactoryScope)[2]",
+      "parent": "closeSessionWithEndedBatch(boolean, SessionFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.batch.api.StatementBatchJtaTests",
+      "name": "closeSessionWithOpenBatch(boolean, SessionFactoryScope)[1]",
+      "parent": "closeSessionWithOpenBatch(boolean, SessionFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.batch.api.StatementBatchJtaTests",
+      "name": "closeSessionWithOpenBatch(boolean, SessionFactoryScope)[2]",
+      "parent": "closeSessionWithOpenBatch(boolean, SessionFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.batch.api.StatementBatchJtaTests",
+      "name": "rollback(boolean, SessionFactoryScope)[1]",
+      "parent": "rollback(boolean, SessionFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.batch.api.StatementBatchJtaTests",
+      "name": "rollback(boolean, SessionFactoryScope)[2]",
+      "parent": "rollback(boolean, SessionFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.batch.api.StatementBatchMultiStatementTests",
+      "name": "deleteWithCollectionTables(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.batch.api.StatementBatchMultiStatementTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.batch.api.StatementBatchMultiStatementTests",
+      "name": "multiTableStrategy(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.batch.api.StatementBatchMultiStatementTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.batch.api.StatementBatchMultiStatementTests",
+      "name": "polymorphicDelete(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.batch.api.StatementBatchMultiStatementTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.batch.api.StatementBatchMultiStatementTests",
+      "name": "statementLimit(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.batch.api.StatementBatchMultiStatementTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.batch.api.StatementBatchSizeTests",
+      "name": "nonPositiveOptions()",
+      "parent": "org.hibernate.orm.test.batch.api.StatementBatchSizeTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.batch.api.StatementBatchSizeTests",
+      "name": "option(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.batch.api.StatementBatchSizeTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.batch.api.StatementBatchSizeTests",
+      "name": "session(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.batch.api.StatementBatchSizeTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.batch.api.StatementBatchSizeTests",
+      "name": "undefined(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.batch.api.StatementBatchSizeTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.batch.api.StatementBatchTests",
+      "name": "addAll(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.batch.api.StatementBatchTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.batch.api.StatementBatchTests",
+      "name": "autoFlush(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.batch.api.StatementBatchTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.batch.api.StatementBatchTests",
+      "name": "chunkFailure(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.batch.api.StatementBatchTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.batch.api.StatementBatchTests",
+      "name": "chunkObserver(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.batch.api.StatementBatchTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.batch.api.StatementBatchTests",
+      "name": "chunkObserverClosingBatch(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.batch.api.StatementBatchTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.batch.api.StatementBatchTests",
+      "name": "chunkObserverFailure(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.batch.api.StatementBatchTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.batch.api.StatementBatchTests",
+      "name": "chunkObserverOption(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.batch.api.StatementBatchTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.batch.api.StatementBatchTests",
+      "name": "chunkObserverUsingBatch(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.batch.api.StatementBatchTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.batch.api.StatementBatchTests",
+      "name": "chunkTimeout(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.batch.api.StatementBatchTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.batch.api.StatementBatchTests",
+      "name": "creation(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.batch.api.StatementBatchTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.batch.api.StatementBatchTests",
+      "name": "criteria(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.batch.api.StatementBatchTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.batch.api.StatementBatchTests",
+      "name": "criteriaUnnamedParameter(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.batch.api.StatementBatchTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.batch.api.StatementBatchTests",
+      "name": "criteriaValueParameter(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.batch.api.StatementBatchTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.batch.api.StatementBatchTests",
+      "name": "endedByBinder(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.batch.api.StatementBatchTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.batch.api.StatementBatchTests",
+      "name": "entityAssignedToUniqueKeyAssociation(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.batch.api.StatementBatchTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.batch.api.StatementBatchTests",
+      "name": "entityValuedParameter(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.batch.api.StatementBatchTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.batch.api.StatementBatchTests",
+      "name": "entityValuedParameterForUniqueKey(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.batch.api.StatementBatchTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.batch.api.StatementBatchTests",
+      "name": "executeEmpty(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.batch.api.StatementBatchTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.batch.api.StatementBatchTests",
+      "name": "flushEveryChunk(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.batch.api.StatementBatchTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.batch.api.StatementBatchTests",
+      "name": "flushEveryChunkStateless(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.batch.api.StatementBatchTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.batch.api.StatementBatchTests",
+      "name": "flushEveryChunkWithManualFlushMode(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.batch.api.StatementBatchTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.batch.api.StatementBatchTests",
+      "name": "flushFailureEndsBatch(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.batch.api.StatementBatchTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.batch.api.StatementBatchTests",
+      "name": "flushOnlyBeforeFirstChunk(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.batch.api.StatementBatchTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.batch.api.StatementBatchTests",
+      "name": "flushSpecifiedTwice(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.batch.api.StatementBatchTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.batch.api.StatementBatchTests",
+      "name": "generatedIdentifierAndVersion(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.batch.api.StatementBatchTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.batch.api.StatementBatchTests",
+      "name": "insertUpdateDelete(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.batch.api.StatementBatchTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.batch.api.StatementBatchTests",
+      "name": "lifecycle(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.batch.api.StatementBatchTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.batch.api.StatementBatchTests",
+      "name": "nullsAcrossRows(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.batch.api.StatementBatchTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.batch.api.StatementBatchTests",
+      "name": "possiblyUninitializedEntityArguments(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.batch.api.StatementBatchTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.batch.api.StatementBatchTests",
+      "name": "repeatedParameter(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.batch.api.StatementBatchTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.batch.api.StatementBatchTests",
+      "name": "rowBinding(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.batch.api.StatementBatchTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.batch.api.StatementBatchTests",
+      "name": "sendWhenFull(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.batch.api.StatementBatchTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.batch.api.StatementBatchTests",
+      "name": "twoOpenBatches(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.batch.api.StatementBatchTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.batch.api.StatementBatchTests",
+      "name": "untypedParameter(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.batch.api.StatementBatchTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.batch.api.StatementBatchTests",
+      "name": "upsert(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.batch.api.StatementBatchTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.batch.api.StatementBatchTests",
+      "name": "upsertMatching(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.batch.api.StatementBatchTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.batch.api.StatementBatchTransactionTests",
+      "name": "closeSessionWithEndedBatch(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.batch.api.StatementBatchTransactionTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.batch.api.StatementBatchTransactionTests",
+      "name": "closeSessionWithOpenBatch(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.batch.api.StatementBatchTransactionTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.batch.api.StatementBatchTransactionTests",
+      "name": "commitWithEndedBatches(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.batch.api.StatementBatchTransactionTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.batch.api.StatementBatchTransactionTests",
+      "name": "commitWithOpenBatch(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.batch.api.StatementBatchTransactionTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.batch.api.StatementBatchTransactionTests",
+      "name": "rollbackWithOpenBatch(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.batch.api.StatementBatchTransactionTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.batch.api.StatementBatchTransactionTests",
+      "name": "stateless(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.batch.api.StatementBatchTransactionTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.batch.api.StatementBatchTransactionTests",
+      "name": "statelessRollbackDiscardsBeforeCompletionCallbacks(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.batch.api.StatementBatchTransactionTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.batch.api.StatementBatchTransactionTests",
+      "name": "statelessUpsert(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.batch.api.StatementBatchTransactionTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.batch.api.StatementBatchTransactionTests",
+      "name": "statelessWithSuppliedConnection(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.batch.api.StatementBatchTransactionTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.batch.api.StatementBatchTransactionTests",
+      "name": "successiveTransactions(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.batch.api.StatementBatchTransactionTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.batch.api.StatementBatchTransactionTests",
+      "name": "transactionRequired(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.batch.api.StatementBatchTransactionTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.batch.api.StatementBatchTransactionTests",
+      "name": "transactionTimeoutExpiresBetweenChunks(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.batch.api.StatementBatchTransactionTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.boot.settings.SessionFactorySettingsResolverTests",
+      "name": "localePreferenceIsIndependentAndPreservedByCopies()",
+      "parent": "org.hibernate.orm.test.boot.settings.SessionFactorySettingsResolverTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.DefaultMutationStrategyCompositeIdTest",
+      "name": "testDeleteFromDepot(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.DefaultMutationStrategyCompositeIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.DefaultMutationStrategyCompositeIdTest",
+      "name": "testDeleteFromDepotByCity(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.DefaultMutationStrategyCompositeIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.DefaultMutationStrategyCompositeIdTest",
+      "name": "testDeleteFromPersonWithSubclassSubquery(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.DefaultMutationStrategyCompositeIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.DefaultMutationStrategyCompositeIdTest",
+      "name": "testDeleteSingleAssociationId(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.DefaultMutationStrategyCompositeIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.DefaultMutationStrategyCompositeIdTest",
+      "name": "testDeleteSingleColumnEmbeddedId(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.DefaultMutationStrategyCompositeIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.DefaultMutationStrategyCompositeIdTest",
+      "name": "testUpdateSecondaryTable(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.DefaultMutationStrategyCompositeIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.DefaultMutationStrategyCompositeIdTest",
+      "name": "testUpdateSingleAssociationId(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.DefaultMutationStrategyCompositeIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.DefaultMutationStrategyCompositeIdTest",
+      "name": "testUpdateSingleColumnEmbeddedId(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.DefaultMutationStrategyCompositeIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.DefaultMutationStrategyCompositeIdTest",
+      "name": "testUpdateSubclass(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.DefaultMutationStrategyCompositeIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.DefaultMutationStrategyIdTest",
+      "name": "testDeleteFromAnimal(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.DefaultMutationStrategyIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.DefaultMutationStrategyIdTest",
+      "name": "testDeleteFromDog(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.DefaultMutationStrategyIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.DefaultMutationStrategyIdTest",
+      "name": "testDeleteFromShop(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.DefaultMutationStrategyIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.DefaultMutationStrategyIdTest",
+      "name": "testDeleteFromShopByCity(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.DefaultMutationStrategyIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.DefaultMutationStrategyIdTest",
+      "name": "testDeleteFromStall(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.DefaultMutationStrategyIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.DefaultMutationStrategyIdTest",
+      "name": "testDeleteFromTruck(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.DefaultMutationStrategyIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.DefaultMutationStrategyIdTest",
+      "name": "testDeleteFromVehicle(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.DefaultMutationStrategyIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.DefaultMutationStrategyIdTest",
+      "name": "testDeleteWithCascadingForeignKey(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.DefaultMutationStrategyIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.DefaultMutationStrategyIdTest",
+      "name": "testDeleteWithCollectionTable(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.DefaultMutationStrategyIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.DefaultMutationStrategyIdTest",
+      "name": "testDeleteWithSameKeyInSiblingTable(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.DefaultMutationStrategyIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.DefaultMutationStrategyIdTest",
+      "name": "testUpdateSecondaryTable(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.DefaultMutationStrategyIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.DefaultMutationStrategyIdTest",
+      "name": "testUpdateShop(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.DefaultMutationStrategyIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.GlobalTemporaryTableMutationStrategyCompositeIdTest",
+      "name": "testDeleteFromDepot(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.GlobalTemporaryTableMutationStrategyCompositeIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.GlobalTemporaryTableMutationStrategyCompositeIdTest",
+      "name": "testDeleteFromDepotByCity(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.GlobalTemporaryTableMutationStrategyCompositeIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.GlobalTemporaryTableMutationStrategyCompositeIdTest",
+      "name": "testDeleteFromPersonWithSubclassSubquery(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.GlobalTemporaryTableMutationStrategyCompositeIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.GlobalTemporaryTableMutationStrategyCompositeIdTest",
+      "name": "testDeleteSingleAssociationId(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.GlobalTemporaryTableMutationStrategyCompositeIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.GlobalTemporaryTableMutationStrategyCompositeIdTest",
+      "name": "testDeleteSingleColumnEmbeddedId(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.GlobalTemporaryTableMutationStrategyCompositeIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.GlobalTemporaryTableMutationStrategyCompositeIdTest",
+      "name": "testDeleteWithCollectionSubquery(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.GlobalTemporaryTableMutationStrategyCompositeIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.GlobalTemporaryTableMutationStrategyCompositeIdTest",
+      "name": "testDeleteWithNoMatchingIds(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.GlobalTemporaryTableMutationStrategyCompositeIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.GlobalTemporaryTableMutationStrategyCompositeIdTest",
+      "name": "testDeleteWithSecondaryTableCorrelation(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.GlobalTemporaryTableMutationStrategyCompositeIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.GlobalTemporaryTableMutationStrategyCompositeIdTest",
+      "name": "testUpdateSecondaryTable(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.GlobalTemporaryTableMutationStrategyCompositeIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.GlobalTemporaryTableMutationStrategyCompositeIdTest",
+      "name": "testUpdateSingleAssociationId(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.GlobalTemporaryTableMutationStrategyCompositeIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.GlobalTemporaryTableMutationStrategyCompositeIdTest",
+      "name": "testUpdateSingleColumnEmbeddedId(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.GlobalTemporaryTableMutationStrategyCompositeIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.GlobalTemporaryTableMutationStrategyCompositeIdTest",
+      "name": "testUpdateSubclass(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.GlobalTemporaryTableMutationStrategyCompositeIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.GlobalTemporaryTableMutationStrategyIdTest",
+      "name": "testDeleteFromAnimal(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.GlobalTemporaryTableMutationStrategyIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.GlobalTemporaryTableMutationStrategyIdTest",
+      "name": "testDeleteFromDog(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.GlobalTemporaryTableMutationStrategyIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.GlobalTemporaryTableMutationStrategyIdTest",
+      "name": "testDeleteFromShop(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.GlobalTemporaryTableMutationStrategyIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.GlobalTemporaryTableMutationStrategyIdTest",
+      "name": "testDeleteFromShopByCity(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.GlobalTemporaryTableMutationStrategyIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.GlobalTemporaryTableMutationStrategyIdTest",
+      "name": "testDeleteFromStall(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.GlobalTemporaryTableMutationStrategyIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.GlobalTemporaryTableMutationStrategyIdTest",
+      "name": "testDeleteFromTruck(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.GlobalTemporaryTableMutationStrategyIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.GlobalTemporaryTableMutationStrategyIdTest",
+      "name": "testDeleteFromVehicle(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.GlobalTemporaryTableMutationStrategyIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.GlobalTemporaryTableMutationStrategyIdTest",
+      "name": "testDeleteWithCascadingForeignKey(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.GlobalTemporaryTableMutationStrategyIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.GlobalTemporaryTableMutationStrategyIdTest",
+      "name": "testDeleteWithCollectionTable(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.GlobalTemporaryTableMutationStrategyIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.GlobalTemporaryTableMutationStrategyIdTest",
+      "name": "testDeleteWithSameKeyInSiblingTable(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.GlobalTemporaryTableMutationStrategyIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.GlobalTemporaryTableMutationStrategyIdTest",
+      "name": "testUpdateSecondaryTable(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.GlobalTemporaryTableMutationStrategyIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.GlobalTemporaryTableMutationStrategyIdTest",
+      "name": "testUpdateShop(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.GlobalTemporaryTableMutationStrategyIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.InlineMutationStrategyCompositeIdTest",
+      "name": "testDeleteFromDepot(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.InlineMutationStrategyCompositeIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.InlineMutationStrategyCompositeIdTest",
+      "name": "testDeleteFromDepotByCity(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.InlineMutationStrategyCompositeIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.InlineMutationStrategyCompositeIdTest",
+      "name": "testDeleteFromPersonWithSubclassSubquery(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.InlineMutationStrategyCompositeIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.InlineMutationStrategyCompositeIdTest",
+      "name": "testDeleteSingleAssociationId(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.InlineMutationStrategyCompositeIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.InlineMutationStrategyCompositeIdTest",
+      "name": "testDeleteSingleColumnEmbeddedId(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.InlineMutationStrategyCompositeIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.InlineMutationStrategyCompositeIdTest",
+      "name": "testUpdateSecondaryTable(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.InlineMutationStrategyCompositeIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.InlineMutationStrategyCompositeIdTest",
+      "name": "testUpdateSingleAssociationId(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.InlineMutationStrategyCompositeIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.InlineMutationStrategyCompositeIdTest",
+      "name": "testUpdateSingleColumnEmbeddedId(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.InlineMutationStrategyCompositeIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.InlineMutationStrategyCompositeIdTest",
+      "name": "testUpdateSubclass(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.InlineMutationStrategyCompositeIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.InlineMutationStrategyIdTest",
+      "name": "testDeleteFromAnimal(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.InlineMutationStrategyIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.InlineMutationStrategyIdTest",
+      "name": "testDeleteFromDog(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.InlineMutationStrategyIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.InlineMutationStrategyIdTest",
+      "name": "testDeleteFromShop(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.InlineMutationStrategyIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.InlineMutationStrategyIdTest",
+      "name": "testDeleteFromShopByCity(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.InlineMutationStrategyIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.InlineMutationStrategyIdTest",
+      "name": "testDeleteFromStall(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.InlineMutationStrategyIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.InlineMutationStrategyIdTest",
+      "name": "testDeleteFromTruck(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.InlineMutationStrategyIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.InlineMutationStrategyIdTest",
+      "name": "testDeleteFromVehicle(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.InlineMutationStrategyIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.InlineMutationStrategyIdTest",
+      "name": "testDeleteWithCascadingForeignKey(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.InlineMutationStrategyIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.InlineMutationStrategyIdTest",
+      "name": "testDeleteWithCollectionTable(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.InlineMutationStrategyIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.InlineMutationStrategyIdTest",
+      "name": "testDeleteWithSameKeyInSiblingTable(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.InlineMutationStrategyIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.InlineMutationStrategyIdTest",
+      "name": "testUpdateSecondaryTable(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.InlineMutationStrategyIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.InlineMutationStrategyIdTest",
+      "name": "testUpdateShop(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.InlineMutationStrategyIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.LocalTemporaryTableMutationStrategyCompositeIdTest",
+      "name": "testDeleteFromDepot(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.LocalTemporaryTableMutationStrategyCompositeIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.LocalTemporaryTableMutationStrategyCompositeIdTest",
+      "name": "testDeleteFromDepotByCity(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.LocalTemporaryTableMutationStrategyCompositeIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.LocalTemporaryTableMutationStrategyCompositeIdTest",
+      "name": "testDeleteFromPersonWithSubclassSubquery(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.LocalTemporaryTableMutationStrategyCompositeIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.LocalTemporaryTableMutationStrategyCompositeIdTest",
+      "name": "testDeleteSingleAssociationId(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.LocalTemporaryTableMutationStrategyCompositeIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.LocalTemporaryTableMutationStrategyCompositeIdTest",
+      "name": "testDeleteSingleColumnEmbeddedId(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.LocalTemporaryTableMutationStrategyCompositeIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.LocalTemporaryTableMutationStrategyCompositeIdTest",
+      "name": "testUpdateSecondaryTable(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.LocalTemporaryTableMutationStrategyCompositeIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.LocalTemporaryTableMutationStrategyCompositeIdTest",
+      "name": "testUpdateSingleAssociationId(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.LocalTemporaryTableMutationStrategyCompositeIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.LocalTemporaryTableMutationStrategyCompositeIdTest",
+      "name": "testUpdateSingleColumnEmbeddedId(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.LocalTemporaryTableMutationStrategyCompositeIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.LocalTemporaryTableMutationStrategyCompositeIdTest",
+      "name": "testUpdateSubclass(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.LocalTemporaryTableMutationStrategyCompositeIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.LocalTemporaryTableMutationStrategyIdTest",
+      "name": "testDeleteFromAnimal(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.LocalTemporaryTableMutationStrategyIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.LocalTemporaryTableMutationStrategyIdTest",
+      "name": "testDeleteFromDog(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.LocalTemporaryTableMutationStrategyIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.LocalTemporaryTableMutationStrategyIdTest",
+      "name": "testDeleteFromShop(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.LocalTemporaryTableMutationStrategyIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.LocalTemporaryTableMutationStrategyIdTest",
+      "name": "testDeleteFromShopByCity(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.LocalTemporaryTableMutationStrategyIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.LocalTemporaryTableMutationStrategyIdTest",
+      "name": "testDeleteFromStall(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.LocalTemporaryTableMutationStrategyIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.LocalTemporaryTableMutationStrategyIdTest",
+      "name": "testDeleteFromTruck(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.LocalTemporaryTableMutationStrategyIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.LocalTemporaryTableMutationStrategyIdTest",
+      "name": "testDeleteFromVehicle(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.LocalTemporaryTableMutationStrategyIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.LocalTemporaryTableMutationStrategyIdTest",
+      "name": "testDeleteWithCascadingForeignKey(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.LocalTemporaryTableMutationStrategyIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.LocalTemporaryTableMutationStrategyIdTest",
+      "name": "testDeleteWithCollectionTable(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.LocalTemporaryTableMutationStrategyIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.LocalTemporaryTableMutationStrategyIdTest",
+      "name": "testDeleteWithSameKeyInSiblingTable(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.LocalTemporaryTableMutationStrategyIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.LocalTemporaryTableMutationStrategyIdTest",
+      "name": "testUpdateSecondaryTable(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.LocalTemporaryTableMutationStrategyIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.LocalTemporaryTableMutationStrategyIdTest",
+      "name": "testUpdateShop(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.LocalTemporaryTableMutationStrategyIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.OracleInlineMutationStrategyIdTest",
+      "name": "testDeleteFromAnimal(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.OracleInlineMutationStrategyIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.OracleInlineMutationStrategyIdTest",
+      "name": "testDeleteFromDog(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.OracleInlineMutationStrategyIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.OracleInlineMutationStrategyIdTest",
+      "name": "testDeleteFromShop(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.OracleInlineMutationStrategyIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.OracleInlineMutationStrategyIdTest",
+      "name": "testDeleteFromShopByCity(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.OracleInlineMutationStrategyIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.OracleInlineMutationStrategyIdTest",
+      "name": "testDeleteFromStall(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.OracleInlineMutationStrategyIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.OracleInlineMutationStrategyIdTest",
+      "name": "testDeleteFromTruck(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.OracleInlineMutationStrategyIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.OracleInlineMutationStrategyIdTest",
+      "name": "testDeleteFromVehicle(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.OracleInlineMutationStrategyIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.OracleInlineMutationStrategyIdTest",
+      "name": "testDeleteWithCascadingForeignKey(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.OracleInlineMutationStrategyIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.OracleInlineMutationStrategyIdTest",
+      "name": "testDeleteWithCollectionTable(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.OracleInlineMutationStrategyIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.OracleInlineMutationStrategyIdTest",
+      "name": "testDeleteWithSameKeyInSiblingTable(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.OracleInlineMutationStrategyIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.OracleInlineMutationStrategyIdTest",
+      "name": "testUpdateSecondaryTable(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.OracleInlineMutationStrategyIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.OracleInlineMutationStrategyIdTest",
+      "name": "testUpdateShop(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.OracleInlineMutationStrategyIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.PersistentTableMutationStrategyCompositeIdTest",
+      "name": "testDeleteFromDepot(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.PersistentTableMutationStrategyCompositeIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.PersistentTableMutationStrategyCompositeIdTest",
+      "name": "testDeleteFromDepotByCity(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.PersistentTableMutationStrategyCompositeIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.PersistentTableMutationStrategyCompositeIdTest",
+      "name": "testDeleteFromPersonWithSubclassSubquery(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.PersistentTableMutationStrategyCompositeIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.PersistentTableMutationStrategyCompositeIdTest",
+      "name": "testDeleteSingleAssociationId(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.PersistentTableMutationStrategyCompositeIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.PersistentTableMutationStrategyCompositeIdTest",
+      "name": "testDeleteSingleColumnEmbeddedId(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.PersistentTableMutationStrategyCompositeIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.PersistentTableMutationStrategyCompositeIdTest",
+      "name": "testUpdateSecondaryTable(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.PersistentTableMutationStrategyCompositeIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.PersistentTableMutationStrategyCompositeIdTest",
+      "name": "testUpdateSingleAssociationId(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.PersistentTableMutationStrategyCompositeIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.PersistentTableMutationStrategyCompositeIdTest",
+      "name": "testUpdateSingleColumnEmbeddedId(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.PersistentTableMutationStrategyCompositeIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.PersistentTableMutationStrategyCompositeIdTest",
+      "name": "testUpdateSubclass(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.PersistentTableMutationStrategyCompositeIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.PersistentTableMutationStrategyIdTest",
+      "name": "testDeleteFromAnimal(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.PersistentTableMutationStrategyIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.PersistentTableMutationStrategyIdTest",
+      "name": "testDeleteFromDog(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.PersistentTableMutationStrategyIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.PersistentTableMutationStrategyIdTest",
+      "name": "testDeleteFromShop(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.PersistentTableMutationStrategyIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.PersistentTableMutationStrategyIdTest",
+      "name": "testDeleteFromShopByCity(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.PersistentTableMutationStrategyIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.PersistentTableMutationStrategyIdTest",
+      "name": "testDeleteFromStall(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.PersistentTableMutationStrategyIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.PersistentTableMutationStrategyIdTest",
+      "name": "testDeleteFromTruck(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.PersistentTableMutationStrategyIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.PersistentTableMutationStrategyIdTest",
+      "name": "testDeleteFromVehicle(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.PersistentTableMutationStrategyIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.PersistentTableMutationStrategyIdTest",
+      "name": "testDeleteWithCascadingForeignKey(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.PersistentTableMutationStrategyIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.PersistentTableMutationStrategyIdTest",
+      "name": "testDeleteWithCollectionTable(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.PersistentTableMutationStrategyIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.PersistentTableMutationStrategyIdTest",
+      "name": "testDeleteWithSameKeyInSiblingTable(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.PersistentTableMutationStrategyIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.PersistentTableMutationStrategyIdTest",
+      "name": "testUpdateSecondaryTable(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.PersistentTableMutationStrategyIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bulkid.PersistentTableMutationStrategyIdTest",
+      "name": "testUpdateShop(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.bulkid.PersistentTableMutationStrategyIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bytecode.enhance.capability.EnhancementCapabilityCheckTests",
+      "name": "associationManagementOnOneSideIsNotVerified()",
+      "parent": "org.hibernate.orm.test.bytecode.enhance.capability.EnhancementCapabilityCheckTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bytecode.enhance.capability.EnhancementCapabilityCheckTests",
+      "name": "classEnhancedByAnotherVersionIsReportedFirst()",
+      "parent": "org.hibernate.orm.test.bytecode.enhance.capability.EnhancementCapabilityCheckTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bytecode.enhance.capability.EnhancementCapabilityCheckTests",
+      "name": "compositeUserTypeAttributeIsExempt()",
+      "parent": "org.hibernate.orm.test.bytecode.enhance.capability.EnhancementCapabilityCheckTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bytecode.enhance.capability.EnhancementCapabilityCheckTests",
+      "name": "embeddedAttributeInheritedFromMappedSuperclassIsAcceptedWithEmbeddableWhichIsNotTracked()",
+      "parent": "org.hibernate.orm.test.bytecode.enhance.capability.EnhancementCapabilityCheckTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bytecode.enhance.capability.EnhancementCapabilityCheckTests",
+      "name": "entityWhichIsNotTrackedBeneathTrackedEntityIsRefused()",
+      "parent": "org.hibernate.orm.test.bytecode.enhance.capability.EnhancementCapabilityCheckTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bytecode.enhance.capability.EnhancementCapabilityCheckTests",
+      "name": "entityWhichIsNotTrackedIsAcceptedWithTrackedEmbeddable()",
+      "parent": "org.hibernate.orm.test.bytecode.enhance.capability.EnhancementCapabilityCheckTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bytecode.enhance.capability.EnhancementCapabilityCheckTests",
+      "name": "everyViolationIsReportedInOrderOfClassName()",
+      "parent": "org.hibernate.orm.test.bytecode.enhance.capability.EnhancementCapabilityCheckTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bytecode.enhance.capability.EnhancementCapabilityCheckTests",
+      "name": "identifiersRecordsAndCollectionsOfEmbeddablesAreExempt()",
+      "parent": "org.hibernate.orm.test.bytecode.enhance.capability.EnhancementCapabilityCheckTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bytecode.enhance.capability.EnhancementCapabilityCheckTests",
+      "name": "mappedSuperclassEnhancedWithoutTrackingIsAcceptedBeneathTrackedEntity()",
+      "parent": "org.hibernate.orm.test.bytecode.enhance.capability.EnhancementCapabilityCheckTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bytecode.enhance.capability.EnhancementCapabilityCheckTests",
+      "name": "mappedSuperclassWithoutPersistentStateNeedNotBeEnhanced()",
+      "parent": "org.hibernate.orm.test.bytecode.enhance.capability.EnhancementCapabilityCheckTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bytecode.enhance.capability.EnhancementCapabilityCheckTests",
+      "name": "trackedEmbeddableIsAcceptedWithNestedEmbeddableWhichIsNotTracked()",
+      "parent": "org.hibernate.orm.test.bytecode.enhance.capability.EnhancementCapabilityCheckTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bytecode.enhance.capability.EnhancementCapabilityCheckTests",
+      "name": "trackedEntityBeneathEntityWhichIsNotTrackedIsRefused()",
+      "parent": "org.hibernate.orm.test.bytecode.enhance.capability.EnhancementCapabilityCheckTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bytecode.enhance.capability.EnhancementCapabilityCheckTests",
+      "name": "trackedEntityBeneathMappedSuperclassWhichIsNotEnhancedIsRefused()",
+      "parent": "org.hibernate.orm.test.bytecode.enhance.capability.EnhancementCapabilityCheckTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bytecode.enhance.capability.EnhancementCapabilityCheckTests",
+      "name": "trackedEntityIsAcceptedWithEmbeddableWhichIsNotTracked()",
+      "parent": "org.hibernate.orm.test.bytecode.enhance.capability.EnhancementCapabilityCheckTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bytecode.enhance.capability.EnhancementCapabilityCheckTests",
+      "name": "trackedMappedSuperclassIsAcceptedAboveEntityWhichIsNotTracked()",
+      "parent": "org.hibernate.orm.test.bytecode.enhance.capability.EnhancementCapabilityCheckTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bytecode.enhance.capability.EnhancementCapabilityCheckTests",
+      "name": "uniformModelsAreAccepted()",
+      "parent": "org.hibernate.orm.test.bytecode.enhance.capability.EnhancementCapabilityCheckTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bytecode.enhance.client.ClientEnhancementTests",
+      "name": "clientEnhancedByAnotherVersionFailsWhenInitialized()",
+      "parent": "org.hibernate.orm.test.bytecode.enhance.client.ClientEnhancementTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bytecode.enhance.client.ClientEnhancementTests",
+      "name": "clientEnhancedByAnotherVersionIsRejectedWhenEnhancedAgain()",
+      "parent": "org.hibernate.orm.test.bytecode.enhance.client.ClientEnhancementTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bytecode.enhance.client.ClientEnhancementTests",
+      "name": "clientIsStampedWithTheEnhancingVersionAndVerifiesItWhenInitialized()",
+      "parent": "org.hibernate.orm.test.bytecode.enhance.client.ClientEnhancementTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bytecode.enhance.client.ClientEnhancementTests",
+      "name": "managedClassRewrittenAsClientIsStampedOnce()",
+      "parent": "org.hibernate.orm.test.bytecode.enhance.client.ClientEnhancementTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bytecode.enhance.embedded.UntrackedEmbeddedValueTests",
+      "name": "compositeUserTypeAttributeDeclaredEmbedded()",
+      "parent": "org.hibernate.orm.test.bytecode.enhance.embedded.UntrackedEmbeddedValueTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bytecode.enhance.embedded.UntrackedEmbeddedValueTests",
+      "name": "embeddableRecordIsNotComparedWithLoadedState()",
+      "parent": "org.hibernate.orm.test.bytecode.enhance.embedded.UntrackedEmbeddedValueTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bytecode.enhance.embedded.UntrackedEmbeddedValueTests",
+      "name": "embeddableWhichTheEnhancerDeclines()",
+      "parent": "org.hibernate.orm.test.bytecode.enhance.embedded.UntrackedEmbeddedValueTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bytecode.enhance.embedded.UntrackedEmbeddedValueTests",
+      "name": "embeddedAttributeInheritedFromMappedSuperclass()",
+      "parent": "org.hibernate.orm.test.bytecode.enhance.embedded.UntrackedEmbeddedValueTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bytecode.enhance.embedded.UntrackedEmbeddedValueTests",
+      "name": "nestedEmbeddableWhichIsNotEnhanced()",
+      "parent": "org.hibernate.orm.test.bytecode.enhance.embedded.UntrackedEmbeddedValueTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bytecode.enhance.embedded.UntrackedEmbeddedValueTests",
+      "name": "nestedEmbeddableWhichIsNotEnhancedInEntityWhichIsNotEnhanced()",
+      "parent": "org.hibernate.orm.test.bytecode.enhance.embedded.UntrackedEmbeddedValueTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bytecode.enhance.embedded.UntrackedEmbeddedValueTests",
+      "name": "outerEmbeddableWhichIsNotEnhanced()",
+      "parent": "org.hibernate.orm.test.bytecode.enhance.embedded.UntrackedEmbeddedValueTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bytecode.enhance.embedded.UntrackedEmbeddedValueTests",
+      "name": "trackedEntityAndEmbeddable()",
+      "parent": "org.hibernate.orm.test.bytecode.enhance.embedded.UntrackedEmbeddedValueTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bytecode.enhance.embedded.UntrackedEmbeddedValueTests",
+      "name": "trackedEntityWithEmbeddableEnhancedWithoutTracking()",
+      "parent": "org.hibernate.orm.test.bytecode.enhance.embedded.UntrackedEmbeddedValueTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bytecode.enhance.embedded.UntrackedEmbeddedValueTests",
+      "name": "trackedEntityWithEmbeddableWhichIsNotEnhanced()",
+      "parent": "org.hibernate.orm.test.bytecode.enhance.embedded.UntrackedEmbeddedValueTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bytecode.enhance.version.EnhancedClassStartupCheckTest",
+      "name": "enhancedByRunningVersionIsAccepted(SessionFactoryScope)",
+      "parent": "Enhanced",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bytecode.enhance.version.EnhancementVersionStartupCheckTests",
+      "name": "allStaleClassesAreReportedTogether(ServiceRegistryScope)",
+      "parent": "org.hibernate.orm.test.bytecode.enhance.version.EnhancementVersionStartupCheckTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bytecode.enhance.version.EnhancementVersionStartupCheckTests",
+      "name": "classWithoutEnhancementInfoIsAccepted(ServiceRegistryScope)",
+      "parent": "org.hibernate.orm.test.bytecode.enhance.version.EnhancementVersionStartupCheckTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bytecode.enhance.version.EnhancementVersionStartupCheckTests",
+      "name": "classlessToolingMappingsSkipEnhancementChecks(ServiceRegistryScope)",
+      "parent": "org.hibernate.orm.test.bytecode.enhance.version.EnhancementVersionStartupCheckTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bytecode.enhance.version.EnhancementVersionStartupCheckTests",
+      "name": "ignoredVersionIsAccepted(ServiceRegistryScope)",
+      "parent": "org.hibernate.orm.test.bytecode.enhance.version.EnhancementVersionStartupCheckTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bytecode.enhance.version.EnhancementVersionStartupCheckTests",
+      "name": "inconsistentEnhancementIsRejectedAfterIndependentArchiveRestores()",
+      "parent": "org.hibernate.orm.test.bytecode.enhance.version.EnhancementVersionStartupCheckTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bytecode.enhance.version.EnhancementVersionStartupCheckTests",
+      "name": "staleClassesAreRejectedAfterIndependentArchiveRestores()",
+      "parent": "org.hibernate.orm.test.bytecode.enhance.version.EnhancementVersionStartupCheckTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bytecode.enhance.version.EnhancementVersionStartupCheckTests",
+      "name": "staleEmbeddableUsedTwiceIsReportedOnce(ServiceRegistryScope)",
+      "parent": "org.hibernate.orm.test.bytecode.enhance.version.EnhancementVersionStartupCheckTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bytecode.enhance.version.EnhancementVersionStartupCheckTests",
+      "name": "staleEntityIsRejected(ServiceRegistryScope)",
+      "parent": "org.hibernate.orm.test.bytecode.enhance.version.EnhancementVersionStartupCheckTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bytecode.enhance.version.EnhancementVersionStartupCheckTests",
+      "name": "staleMappedSuperclassIsRejected(ServiceRegistryScope)",
+      "parent": "org.hibernate.orm.test.bytecode.enhance.version.EnhancementVersionStartupCheckTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bytecode.enhance.version.EnhancementVersionStartupCheckTests",
+      "name": "staleXmlMappedEntityIsRejected(ServiceRegistryScope)",
+      "parent": "org.hibernate.orm.test.bytecode.enhance.version.EnhancementVersionStartupCheckTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.bytecode.enhancement.basic.SameNameFieldDispatchTest",
+      "name": "lazyFinalInheritedFieldKeepsItsDeclaration(SessionFactoryScope)",
+      "parent": "Enhanced",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.collection.bag.BagFetchJoinTest",
+      "name": "cachedIdBag(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.collection.bag.BagFetchJoinTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.collection.bag.BagFetchJoinTest",
+      "name": "embeddableBag(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.collection.bag.BagFetchJoinTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.collection.bag.BagFetchJoinTest",
+      "name": "emptySet(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.collection.bag.BagFetchJoinTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.collection.bag.BagFetchJoinTest",
+      "name": "initializedEntitySet(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.collection.bag.BagFetchJoinTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.collection.bag.BagFetchJoinTest",
+      "name": "multipleNestedFetchesOfSharedOwner(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.collection.bag.BagFetchJoinTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.collection.bag.BagFetchJoinTest",
+      "name": "nestedAndParallelFetches(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.collection.bag.BagFetchJoinTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.collection.bag.BagFetchJoinTest",
+      "name": "nestedEntitySet(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.collection.bag.BagFetchJoinTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.collection.bag.BagFetchJoinTest",
+      "name": "nestedSetBeneathNullToOne(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.collection.bag.BagFetchJoinTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.collection.bag.BagFetchJoinTest",
+      "name": "nestedSetWithRepeatedElement(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.collection.bag.BagFetchJoinTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.collection.bag.BagFetchJoinTest",
+      "name": "parallelEmbeddableSet(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.collection.bag.BagFetchJoinTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.collection.bag.BagFetchJoinTest",
+      "name": "parallelEmbeddableSetBeneathNullToOne(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.collection.bag.BagFetchJoinTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.collection.bag.BagFetchJoinTest",
+      "name": "parallelFetches(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.collection.bag.BagFetchJoinTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.collection.bag.BagFetchJoinTest",
+      "name": "parallelFetchesInTuple(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.collection.bag.BagFetchJoinTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.collection.bag.BagFetchJoinTest",
+      "name": "parallelFetchesOfSharedOwner(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.collection.bag.BagFetchJoinTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.collection.bag.BagFetchJoinTest",
+      "name": "parallelIdBag(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.collection.bag.BagFetchJoinTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.collection.bag.BagFetchJoinTest",
+      "name": "parallelIndexedList(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.collection.bag.BagFetchJoinTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.collection.bag.BagFetchJoinTest",
+      "name": "parallelSetBeneathNullToOne(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.collection.bag.BagFetchJoinTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.collection.bag.BagFetchJoinTest",
+      "name": "shallowEntitySet(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.collection.bag.BagFetchJoinTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.collection.bag.BagFetchJoinTest",
+      "name": "shallowNestedSet(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.collection.bag.BagFetchJoinTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.collection.bag.BagFetchJoinTest",
+      "name": "shallowParallelIdBag(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.collection.bag.BagFetchJoinTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.collection.bag.BagFetchJoinTest",
+      "name": "shallowParallelSet(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.collection.bag.BagFetchJoinTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.collection.bag.BagFetchJoinTest",
+      "name": "sharedOwner(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.collection.bag.BagFetchJoinTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.collection.bag.BagFetchJoinTest",
+      "name": "sharedOwnerWithJoinTable(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.collection.bag.BagFetchJoinTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.dialect.OracleTemporaryLobScopeTest",
+      "name": "batch(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.dialect.OracleTemporaryLobScopeTest",
+      "count": 1,
+      "statusCounts": {
+        "SKIPPED": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.dialect.OracleTemporaryLobScopeTest",
+      "name": "bindWithoutSession(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.dialect.OracleTemporaryLobScopeTest",
+      "count": 1,
+      "statusCounts": {
+        "SKIPPED": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.dialect.OracleTemporaryLobScopeTest",
+      "name": "mutationQuery(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.dialect.OracleTemporaryLobScopeTest",
+      "count": 1,
+      "statusCounts": {
+        "SKIPPED": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.dialect.OracleTemporaryLobScopeTest",
+      "name": "procedureCall(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.dialect.OracleTemporaryLobScopeTest",
+      "count": 1,
+      "statusCounts": {
+        "SKIPPED": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.dialect.OracleTemporaryLobScopeTest",
+      "name": "severalStatementsInOneTransaction(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.dialect.OracleTemporaryLobScopeTest",
+      "count": 1,
+      "statusCounts": {
+        "SKIPPED": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.dialect.OracleTemporaryLobScopeTest",
+      "name": "upsert(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.dialect.OracleTemporaryLobScopeTest",
+      "count": 1,
+      "statusCounts": {
+        "SKIPPED": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.dialect.OracleTemporaryLobScopeTest$AfterStatement",
+      "name": "connectionIsReleased(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.dialect.OracleTemporaryLobScopeTest$AfterStatement",
+      "count": 1,
+      "statusCounts": {
+        "SKIPPED": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.dialect.OracleTemporaryLobScopeTest$OnClose",
+      "name": "nothingAccumulatesOverTransactions(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.dialect.OracleTemporaryLobScopeTest$OnClose",
+      "count": 1,
+      "statusCounts": {
+        "SKIPPED": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.engine.spi.SessionExtensionTest",
+      "name": "bootstrapExtensionsAreScopedToIntegration()",
+      "parent": "org.hibernate.orm.test.engine.spi.SessionExtensionTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.engine.spi.SessionExtensionTest",
+      "name": "factoryExtension(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.engine.spi.SessionExtensionTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.engine.spi.SessionExtensionTest",
+      "name": "lazyExtension(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.engine.spi.SessionExtensionTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.flush.QueryDuringCascadeOnFlushTest",
+      "name": "queryFromCascadedGetterFails(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.flush.QueryDuringCascadeOnFlushTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.flush.QueryDuringFlushTest",
+      "name": "queryDuringFlushFails(FlushMode, SessionFactoryScope)[1]",
+      "parent": "queryDuringFlushFails(FlushMode, SessionFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.flush.QueryDuringFlushTest",
+      "name": "queryDuringFlushFails(FlushMode, SessionFactoryScope)[2]",
+      "parent": "queryDuringFlushFails(FlushMode, SessionFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.flush.QueryDuringFlushTest",
+      "name": "queryDuringFlushOnCommitFails(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.flush.QueryDuringFlushTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.foreignkeys.sorting.CompositeKeyOrderingArchiveTest",
+      "name": "implicitCompositeIdentifierOrderIsIndependentOfGetterEnumeration()",
+      "parent": "org.hibernate.orm.test.foreignkeys.sorting.CompositeKeyOrderingArchiveTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.jpa.CriteriaUpdateAndDeleteWithJoinTest",
+      "name": "deleteByJoinedId(EntityManagerFactoryScope)",
+      "parent": "org.hibernate.orm.test.jpa.CriteriaUpdateAndDeleteWithJoinTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.jpa.CriteriaUpdateAndDeleteWithJoinTest",
+      "name": "deleteWithJoinAndNoWhereClause(EntityManagerFactoryScope)",
+      "parent": "org.hibernate.orm.test.jpa.CriteriaUpdateAndDeleteWithJoinTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.jpa.FactoryClosedBeforeCompletionTest",
+      "name": "droppingIdTableDoesNotCommitPendingInsert(Class)[1]",
+      "parent": "droppingIdTableDoesNotCommitPendingInsert(Class)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.jpa.FactoryClosedBeforeCompletionTest",
+      "name": "droppingIdTableDoesNotCommitPendingInsert(Class)[2]",
+      "parent": "droppingIdTableDoesNotCommitPendingInsert(Class)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.basic.FinalFieldTest",
+      "name": "finalLazyFieldIsLoaded(SessionFactoryScope)",
+      "parent": "Enhanced",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.basic.FinalFieldTest",
+      "name": "finalLazyFieldIsLoaded(SessionFactoryScope)",
+      "parent": "Not enhanced",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.basic.FinalFieldTest",
+      "name": "inheritedFinalLazyFieldIsLoaded(SessionFactoryScope)",
+      "parent": "Enhanced",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.basic.FinalFieldTest",
+      "name": "inheritedFinalLazyFieldIsLoaded(SessionFactoryScope)",
+      "parent": "Not enhanced",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.cascade.XmlDefaultCascadeTest",
+      "name": "defaultsRetainTheirScopeWhenRegisteredLast()",
+      "parent": "org.hibernate.orm.test.mapping.cascade.XmlDefaultCascadeTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.cascade.XmlDefaultCascadeTest",
+      "name": "documentDefaultOverridesPersistenceUnitDefault()",
+      "parent": "org.hibernate.orm.test.mapping.cascade.XmlDefaultCascadeTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.cascade.XmlDefaultCascadeTest",
+      "name": "testEntityMappingsRootDefaultCascade()",
+      "parent": "org.hibernate.orm.test.mapping.cascade.XmlDefaultCascadeTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.cascade.XmlDefaultCascadeTest",
+      "name": "testPersistenceUnitDefaultsDefaultCascade()",
+      "parent": "org.hibernate.orm.test.mapping.cascade.XmlDefaultCascadeTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedArchiveTest",
+      "name": "initializedOriginalAndIndependentRestoresUseConsumerKeys(boolean)[1]",
+      "parent": "initializedOriginalAndIndependentRestoresUseConsumerKeys(boolean)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedArchiveTest",
+      "name": "initializedOriginalAndIndependentRestoresUseConsumerKeys(boolean)[2]",
+      "parent": "initializedOriginalAndIndependentRestoresUseConsumerKeys(boolean)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedAttributeTest",
+      "name": "insertSelectWithConstantPlaintext(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedAttributeTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedAuditTest",
+      "name": "auditRowsHoldCiphertext(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedAuditTest[1]",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedAuditTest",
+      "name": "auditRowsHoldCiphertext(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedAuditTest[2]",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedAuditTest",
+      "name": "executeKeyRotation(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedAuditTest[1]",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedAuditTest",
+      "name": "executeKeyRotation(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedAuditTest[2]",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedAuthenticationTest",
+      "name": "authenticatesLongCiphertext(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedAuthenticationTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedAuthenticationTest",
+      "name": "postgresqlUsesSaltedS2k(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedAuthenticationTest",
+      "count": 1,
+      "statusCounts": {
+        "SKIPPED": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedAuthenticationTest",
+      "name": "readsCiphertextProducedByJdk(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedAuthenticationTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedAuthenticationTest",
+      "name": "unknownVersionWithValidMacIsRejected(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedAuthenticationTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedBlindIndexTest",
+      "name": "preserveContextAcrossRename(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedBlindIndexTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedBlindIndexTest",
+      "name": "rejectCiphertextFromAnotherColumn(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedBlindIndexTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedBlockEncryptionModeTest",
+      "name": "checkedWithRegisteredKeyManagementService()",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedBlockEncryptionModeTest",
+      "count": 1,
+      "statusCounts": {
+        "SKIPPED": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedBulkInsertTest",
+      "name": "updateWithSecondaryTable(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedBulkInsertTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedCteMutationTest",
+      "name": "updateWithSecondaryTable(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedCteMutationTest",
+      "count": 1,
+      "statusCounts": {
+        "SKIPPED": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedHistoryTest",
+      "name": "executeKeyRotation(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedHistoryTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedInsertParameterTest",
+      "name": "amountAndCode(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedInsertParameterTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedInsertParameterTest",
+      "name": "timestamps(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedInsertParameterTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedKeyRotationTest",
+      "name": "automaticRotation(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedKeyRotationTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedKeyRotationTest",
+      "name": "buildToolActions(SessionFactoryScope, Path)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedKeyRotationTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedKeyRotationTest",
+      "name": "cacheKeySwitch(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedKeyRotationTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedKeyRotationTest",
+      "name": "compositeNaturalId(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedKeyRotationTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedKeyRotationTest",
+      "name": "concurrentPreparationAtStartup(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedKeyRotationTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedKeyRotationTest",
+      "name": "concurrentWriters(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedKeyRotationTest",
+      "count": 1,
+      "statusCounts": {
+        "SKIPPED": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedKeyRotationTest",
+      "name": "consecutiveRotations(int, SessionFactoryScope)[1]",
+      "parent": "consecutiveRotations(int, SessionFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedKeyRotationTest",
+      "name": "consecutiveRotations(int, SessionFactoryScope)[2]",
+      "parent": "consecutiveRotations(int, SessionFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedKeyRotationTest",
+      "name": "customKeyManagementService(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedKeyRotationTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedKeyRotationTest",
+      "name": "excludedContributor(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedKeyRotationTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedKeyRotationTest",
+      "name": "explicitRotation(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedKeyRotationTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedKeyRotationTest",
+      "name": "interruptedConcurrentIndexBuild(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedKeyRotationTest",
+      "count": 1,
+      "statusCounts": {
+        "SKIPPED": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedKeyRotationTest",
+      "name": "interruptedRotation(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedKeyRotationTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedKeyRotationTest",
+      "name": "multipleBatches(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedKeyRotationTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedKeyRotationTest",
+      "name": "prepareWithoutKeys(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedKeyRotationTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedKeyRotationTest",
+      "name": "rejectScriptRotation()",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedKeyRotationTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedKeyRotationTest",
+      "name": "rejectsInvalidConfigurations()",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedKeyRotationTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedKeyRotationTest",
+      "name": "rollbackOfFirstWriter(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedKeyRotationTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedKeyRotationTest",
+      "name": "rollingDeployment(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedKeyRotationTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedKeyRotationTest",
+      "name": "schemaExport(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedKeyRotationTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedKeyRotationTest",
+      "name": "suppliedConnection(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedKeyRotationTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedKeyRotationTest",
+      "name": "writerSpanningSwitch(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedKeyRotationTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedKeyStoreTest",
+      "name": "blankTenantAlias()",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedKeyStoreTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedKeyStoreTest",
+      "name": "conflictingSettings()",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedKeyStoreTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedKeyStoreTest",
+      "name": "explicitServiceTakesPrecedence()",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedKeyStoreTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedKeyStoreTest",
+      "name": "fixedAliasRejectsTenantPlaceholder(String)[1]",
+      "parent": "fixedAliasRejectsTenantPlaceholder(String)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedKeyStoreTest",
+      "name": "fixedAliasRejectsTenantPlaceholder(String)[2]",
+      "parent": "fixedAliasRejectsTenantPlaceholder(String)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedKeyStoreTest",
+      "name": "fixedTenantAlias()",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedKeyStoreTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedKeyStoreTest",
+      "name": "incompleteSettings(String)[1]",
+      "parent": "incompleteSettings(String)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedKeyStoreTest",
+      "name": "incompleteSettings(String)[2]",
+      "parent": "incompleteSettings(String)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedKeyStoreTest",
+      "name": "incompleteSettings(String)[3]",
+      "parent": "incompleteSettings(String)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedKeyStoreTest",
+      "name": "invalidEntry()",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedKeyStoreTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedKeyStoreTest",
+      "name": "keyStoreBuilder()",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedKeyStoreTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedKeyStoreTest",
+      "name": "keyStoreSettings()",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedKeyStoreTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedKeyStoreTest",
+      "name": "sharedAndTenantAliases()",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedKeyStoreTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedKeyStoreTest",
+      "name": "tenantOnlyService()",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedKeyStoreTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedKeyStoreTest",
+      "name": "unusedKeyStoreIsNotOpened()",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedKeyStoreTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedKeyStoreTest",
+      "name": "versionedAliases()",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedKeyStoreTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedKeyStoreTest",
+      "name": "wrongPassword()",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedKeyStoreTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedMappingTest",
+      "name": "h2AliasesOnlyForEncryptedAttributes()",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedMappingTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedMappingTest",
+      "name": "h2NeedsNoConnectionForEncryptionChecks()",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedMappingTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedMappingTest",
+      "name": "keyManagementServiceSetting()",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedMappingTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedMappingTest",
+      "name": "keyManagementServiceSuppliesWrongSize()",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedMappingTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedMappingTest",
+      "name": "keyScopedToSessionFactory()",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedMappingTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedMappingTest",
+      "name": "mysqlBeforeLateral()",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedMappingTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedTemporaryTableInsertTest",
+      "name": "updateWithSecondaryTable(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedTemporaryTableInsertTest",
+      "count": 1,
+      "statusCounts": {
+        "SKIPPED": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedTenantMutationTest",
+      "name": "insertIdentifier(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedTenantMutationTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedTenantMutationTest",
+      "name": "integerLiteral(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedTenantMutationTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedTenantMutationTest",
+      "name": "integerParameter(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedTenantMutationTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedTenantMutationTest",
+      "name": "tenantAsIdentifier(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedTenantMutationTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedTenantMutationTest",
+      "name": "updateIdentifier(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedTenantMutationTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedTenantMutationTest",
+      "name": "updateSuperclass(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedTenantMutationTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedTenantTest",
+      "name": "bulkMutations(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedTenantTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedTenantTest",
+      "name": "configuredTenantRotation(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedTenantTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedTenantTest",
+      "name": "copiedCiphertext(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedTenantTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedTenantTest",
+      "name": "executeKeyRotation(boolean, SessionFactoryScope)[1]",
+      "parent": "executeKeyRotation(boolean, SessionFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedTenantTest",
+      "name": "executeKeyRotation(boolean, SessionFactoryScope)[2]",
+      "parent": "executeKeyRotation(boolean, SessionFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedTenantTest",
+      "name": "inheritedEncryptedAttribute()",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedTenantTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedTenantTest",
+      "name": "rootAndSharedData(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedTenantTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedTenantTest",
+      "name": "rotateSecondaryTableKey(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedTenantTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedTenantTest",
+      "name": "sessionKeysWithoutDiscriminator(boolean, SessionFactoryScope)[1]",
+      "parent": "sessionKeysWithoutDiscriminator(boolean, SessionFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedTenantTest",
+      "name": "sessionKeysWithoutDiscriminator(boolean, SessionFactoryScope)[2]",
+      "parent": "sessionKeysWithoutDiscriminator(boolean, SessionFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedTenantTest",
+      "name": "sharedAndTenantKeys(SessionFactoryScope, Path)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedTenantTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedTenantTest",
+      "name": "sharedDataRequiresSharedAlias(Path)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedTenantTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedTenantTest",
+      "name": "standaloneTenantRotation(boolean, SessionFactoryScope)[1]",
+      "parent": "standaloneTenantRotation(boolean, SessionFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedTenantTest",
+      "name": "standaloneTenantRotation(boolean, SessionFactoryScope)[2]",
+      "parent": "standaloneTenantRotation(boolean, SessionFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedTenantTest",
+      "name": "tenantAliasUsesMappedString(SessionFactoryScope, Path)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedTenantTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedTenantTest",
+      "name": "tenantKeyWithoutSharedAlias(Path)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedTenantTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedTenantTest",
+      "name": "tenantKeys(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedTenantTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.KeyManagementServiceTest",
+      "name": "encryptedWithDerivedKey(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.KeyManagementServiceTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.KeyManagementServiceTest",
+      "name": "postgresqlUsesDerivedKey(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.KeyManagementServiceTest",
+      "count": 1,
+      "statusCounts": {
+        "SKIPPED": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.KeyManagementServiceTest",
+      "name": "readWithKeyStore(SessionFactoryScope, Path)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.KeyManagementServiceTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.KeyManagementServiceTest",
+      "name": "roundTrip(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.KeyManagementServiceTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.KeyManagementServiceTest",
+      "name": "sqlServerUsesDerivedKey(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.KeyManagementServiceTest",
+      "count": 1,
+      "statusCounts": {
+        "SKIPPED": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.generics.SharedGenericInheritanceTest",
+      "name": "batchRootAssignmentsValidateEveryConcreteApplication(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.generics.SharedGenericInheritanceTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.generics.SharedGenericInheritanceTest",
+      "name": "batchRootLiteralAssignmentsValidateEveryConcreteApplication(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.generics.SharedGenericInheritanceTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.generics.SharedGenericInheritanceTest",
+      "name": "batchRootNullAssignmentsRemainCompatible(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.generics.SharedGenericInheritanceTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.generics.SharedGenericRelationalMappingTest",
+      "name": "batchConcreteAssignmentsKeepSpecializedView(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.generics.SharedGenericRelationalMappingTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.naturalid.NaturalIdTest",
+      "name": "testNaturalIdQueryExecutionTimeIsInMilliseconds(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.naturalid.NaturalIdTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.pagination.CollectionFetchSelectedElementPaginationTest",
+      "name": "rejectsNestedPaginationInMemory(String, SessionFactoryScope)[1]",
+      "parent": "rejectsNestedPaginationInMemory(String, SessionFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.pagination.CollectionFetchSelectedElementPaginationTest",
+      "name": "rejectsNestedPaginationInMemory(String, SessionFactoryScope)[2]",
+      "parent": "rejectsNestedPaginationInMemory(String, SessionFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.pagination.CollectionFetchSelectedElementPaginationTest",
+      "name": "rejectsNestedPaginationInMemory(String, SessionFactoryScope)[3]",
+      "parent": "rejectsNestedPaginationInMemory(String, SessionFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.pagination.CollectionFetchSelectedElementPaginationTest",
+      "name": "rejectsNestedPaginationInMemory(String, SessionFactoryScope)[4]",
+      "parent": "rejectsNestedPaginationInMemory(String, SessionFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.pagination.UnionCollectionFetchPaginationTest",
+      "name": "limitInOperandOfOverlappingUnionAll(String, SessionFactoryScope)[1]",
+      "parent": "limitInOperandOfOverlappingUnionAll(String, SessionFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.pagination.UnionCollectionFetchPaginationTest",
+      "name": "limitInOperandOfOverlappingUnionAll(String, SessionFactoryScope)[2]",
+      "parent": "limitInOperandOfOverlappingUnionAll(String, SessionFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.pagination.UnionCollectionFetchPaginationTest",
+      "name": "limitInOperandOfOverlappingUnionAll(String, SessionFactoryScope)[3]",
+      "parent": "limitInOperandOfOverlappingUnionAll(String, SessionFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.pagination.UnionCollectionFetchPaginationTest",
+      "name": "limitInOperandWhichFetches(String, SessionFactoryScope)[1]",
+      "parent": "limitInOperandWhichFetches(String, SessionFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.pagination.UnionCollectionFetchPaginationTest",
+      "name": "limitInOperandWhichFetches(String, SessionFactoryScope)[2]",
+      "parent": "limitInOperandWhichFetches(String, SessionFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.pagination.UnionCollectionFetchPaginationTest",
+      "name": "limitInOperandWhichFetches(String, SessionFactoryScope)[3]",
+      "parent": "limitInOperandWhichFetches(String, SessionFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.pagination.UnionCollectionFetchPaginationTest",
+      "name": "limitInOperandWhichFetches(String, SessionFactoryScope)[4]",
+      "parent": "limitInOperandWhichFetches(String, SessionFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.query.hql.DerivedMapKeyJoinTest",
+      "name": "elementIdProjectionDoesNotInitializeRequiredMapKeyJoin(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.query.hql.DerivedMapKeyJoinTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.query.hql.DerivedMapKeyJoinTest",
+      "name": "innerJoinToDerivedMapKeyExcludesNullKeysAfterOuterMapJoin(String, String, SessionFactoryScope)[1]",
+      "parent": "innerJoinToDerivedMapKeyExcludesNullKeysAfterOuterMapJoin(String, String, SessionFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.query.hql.DerivedMapKeyJoinTest",
+      "name": "innerJoinToDerivedMapKeyExcludesNullKeysAfterOuterMapJoin(String, String, SessionFactoryScope)[2]",
+      "parent": "innerJoinToDerivedMapKeyExcludesNullKeysAfterOuterMapJoin(String, String, SessionFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.query.hql.DerivedMapKeyJoinTest",
+      "name": "innerJoinToDerivedMapKeyExcludesNullKeysAfterOuterMapJoin(String, String, SessionFactoryScope)[3]",
+      "parent": "innerJoinToDerivedMapKeyExcludesNullKeysAfterOuterMapJoin(String, String, SessionFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.query.hql.DerivedMapKeyJoinTest",
+      "name": "innerJoinToDerivedMapKeyExcludesNullKeysAfterOuterMapJoin(String, String, SessionFactoryScope)[4]",
+      "parent": "innerJoinToDerivedMapKeyExcludesNullKeysAfterOuterMapJoin(String, String, SessionFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.query.hql.DerivedMapKeyJoinTest",
+      "name": "innerJoinToDerivedMapKeyExcludesUnmatchedOwnersAfterInterveningRightJoin(String, SessionFactoryScope)[1]",
+      "parent": "innerJoinToDerivedMapKeyExcludesUnmatchedOwnersAfterInterveningRightJoin(String, SessionFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.query.hql.DerivedMapKeyJoinTest",
+      "name": "innerJoinToDerivedMapKeyExcludesUnmatchedOwnersAfterInterveningRightJoin(String, SessionFactoryScope)[2]",
+      "parent": "innerJoinToDerivedMapKeyExcludesUnmatchedOwnersAfterInterveningRightJoin(String, SessionFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.query.hql.DerivedMapKeyJoinTest",
+      "name": "innerJoinToDerivedMapKeyFiltersRowsAfterNestedCollectionJoin(String, SessionFactoryScope)[1]",
+      "parent": "innerJoinToDerivedMapKeyFiltersRowsAfterNestedCollectionJoin(String, SessionFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.query.hql.DerivedMapKeyJoinTest",
+      "name": "innerJoinToDerivedMapKeyFiltersRowsAfterNestedCollectionJoin(String, SessionFactoryScope)[2]",
+      "parent": "innerJoinToDerivedMapKeyFiltersRowsAfterNestedCollectionJoin(String, SessionFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.query.hql.DerivedMapKeyJoinTest",
+      "name": "innerJoinToDerivedMapKeyFiltersRowsWithoutSelectingTheKey(String, SessionFactoryScope)[1]",
+      "parent": "innerJoinToDerivedMapKeyFiltersRowsWithoutSelectingTheKey(String, SessionFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.query.hql.DerivedMapKeyJoinTest",
+      "name": "innerJoinToDerivedMapKeyFiltersRowsWithoutSelectingTheKey(String, SessionFactoryScope)[2]",
+      "parent": "innerJoinToDerivedMapKeyFiltersRowsWithoutSelectingTheKey(String, SessionFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.query.hql.DerivedMapKeyJoinTest",
+      "name": "innerJoinToRequiredMapKeyExcludesMissingTarget(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.query.hql.DerivedMapKeyJoinTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.query.hql.DerivedMapKeyJoinTest",
+      "name": "innerJoinToRequiredMapKeyExcludesMissingTargetAfterInterveningRightJoin(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.query.hql.DerivedMapKeyJoinTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.query.hql.DerivedMapKeyJoinTest",
+      "name": "innerJoinToRequiredMapKeyExcludesNullRowsAfterNestedCollectionJoin(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.query.hql.DerivedMapKeyJoinTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.query.hql.DerivedMapKeyJoinTest",
+      "name": "innerJoinToRequiredMapKeyExcludesNullRowsAfterRightJoin(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.query.hql.DerivedMapKeyJoinTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.query.hql.DerivedMapKeyJoinTest",
+      "name": "innerJoinToRequiredMapKeyExcludesUnmatchedOwnersAfterInterveningRightJoin(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.query.hql.DerivedMapKeyJoinTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.query.hql.DerivedMapKeyJoinTest",
+      "name": "innerMapKeyJoinFiltersUnmatchedRowsAfterFullJoin(String, SessionFactoryScope)[1]",
+      "parent": "innerMapKeyJoinFiltersUnmatchedRowsAfterFullJoin(String, SessionFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.query.hql.DerivedMapKeyJoinTest",
+      "name": "innerMapKeyJoinFiltersUnmatchedRowsAfterFullJoin(String, SessionFactoryScope)[2]",
+      "parent": "innerMapKeyJoinFiltersUnmatchedRowsAfterFullJoin(String, SessionFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.query.hql.DerivedMapKeyJoinTest",
+      "name": "innerMapKeyJoinFiltersUnmatchedRowsAfterNestedManyToManyRightJoin(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.query.hql.DerivedMapKeyJoinTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.query.hql.DerivedMapKeyJoinTest",
+      "name": "innerMapKeyJoinFiltersUnmatchedRowsAfterNestedRightJoin(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.query.hql.DerivedMapKeyJoinTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.query.hql.DerivedMapKeyJoinTest",
+      "name": "leftJoinToDerivedMapKeyPreservesNullKeysAndEmptyOwners(String, SessionFactoryScope)[1]",
+      "parent": "leftJoinToDerivedMapKeyPreservesNullKeysAndEmptyOwners(String, SessionFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.query.hql.DerivedMapKeyJoinTest",
+      "name": "leftJoinToDerivedMapKeyPreservesNullKeysAndEmptyOwners(String, SessionFactoryScope)[2]",
+      "parent": "leftJoinToDerivedMapKeyPreservesNullKeysAndEmptyOwners(String, SessionFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.query.hql.DerivedMapKeyJoinTest",
+      "name": "leftJoinWithMapKeyPredicatePreservesEmptyOwners(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.query.hql.DerivedMapKeyJoinTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.query.hql.DerivedMapKeyJoinTest",
+      "name": "mapKeyJoinIsReusedWhenAnotherRootHasARightJoin(String, int, SessionFactoryScope)[1]",
+      "parent": "mapKeyJoinIsReusedWhenAnotherRootHasARightJoin(String, int, SessionFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.query.hql.DerivedMapKeyJoinTest",
+      "name": "mapKeyJoinIsReusedWhenAnotherRootHasARightJoin(String, int, SessionFactoryScope)[2]",
+      "parent": "mapKeyJoinIsReusedWhenAnotherRootHasARightJoin(String, int, SessionFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.query.hql.DerivedMapKeyJoinTest",
+      "name": "mapKeyJoinPrecedesEarlierJoinPredicate(String, String, SessionFactoryScope)[1]",
+      "parent": "mapKeyJoinPrecedesEarlierJoinPredicate(String, String, SessionFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.query.hql.DerivedMapKeyJoinTest",
+      "name": "mapKeyJoinPrecedesEarlierJoinPredicate(String, String, SessionFactoryScope)[2]",
+      "parent": "mapKeyJoinPrecedesEarlierJoinPredicate(String, String, SessionFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.query.hql.DerivedMapKeyJoinTest",
+      "name": "mapKeyJoinPrecedesEarlierJoinPredicate(String, String, SessionFactoryScope)[3]",
+      "parent": "mapKeyJoinPrecedesEarlierJoinPredicate(String, String, SessionFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.query.hql.DerivedMapKeyJoinTest",
+      "name": "mapKeyJoinPrecedesEarlierJoinPredicate(String, String, SessionFactoryScope)[4]",
+      "parent": "mapKeyJoinPrecedesEarlierJoinPredicate(String, String, SessionFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.query.hql.DerivedMapKeyJoinTest",
+      "name": "mapKeyJoinPrecedesMatchingEarlierJoinPredicate(String, String, SessionFactoryScope)[1]",
+      "parent": "mapKeyJoinPrecedesMatchingEarlierJoinPredicate(String, String, SessionFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.query.hql.DerivedMapKeyJoinTest",
+      "name": "mapKeyJoinPrecedesMatchingEarlierJoinPredicate(String, String, SessionFactoryScope)[2]",
+      "parent": "mapKeyJoinPrecedesMatchingEarlierJoinPredicate(String, String, SessionFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.query.hql.DerivedMapKeyJoinTest",
+      "name": "mapKeyJoinPrecedesMatchingEarlierJoinPredicate(String, String, SessionFactoryScope)[3]",
+      "parent": "mapKeyJoinPrecedesMatchingEarlierJoinPredicate(String, String, SessionFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.query.hql.DerivedMapKeyJoinTest",
+      "name": "mapKeyJoinPrecedesMatchingEarlierJoinPredicate(String, String, SessionFactoryScope)[4]",
+      "parent": "mapKeyJoinPrecedesMatchingEarlierJoinPredicate(String, String, SessionFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.query.hql.DerivedMapKeyJoinTest",
+      "name": "mapKeyJoinWithCompositeIdPredicateAvoidsElementJoin(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.query.hql.DerivedMapKeyJoinTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.query.hql.DerivedMapKeyJoinTest",
+      "name": "movingMapKeyJoinDoesNotInitializeElementWithPendingJoins(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.query.hql.DerivedMapKeyJoinTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.query.hql.DerivedMapKeyJoinTest",
+      "name": "repeatedMapKeyJoinReusesProductJoin(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.query.hql.DerivedMapKeyJoinTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.query.hql.DerivedMapKeyJoinTest",
+      "name": "rightAttributeJoinAfterInnerJoinToDerivedMapKeyStillPreservesUnmatchedProducts(String, SessionFactoryScope)[1]",
+      "parent": "rightAttributeJoinAfterInnerJoinToDerivedMapKeyStillPreservesUnmatchedProducts(String, SessionFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.query.hql.DerivedMapKeyJoinTest",
+      "name": "rightAttributeJoinAfterInnerJoinToDerivedMapKeyStillPreservesUnmatchedProducts(String, SessionFactoryScope)[2]",
+      "parent": "rightAttributeJoinAfterInnerJoinToDerivedMapKeyStillPreservesUnmatchedProducts(String, SessionFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.query.hql.DerivedMapKeyJoinTest",
+      "name": "rightJoinAfterInnerJoinToDerivedMapKeyStillPreservesUnmatchedOwners(String, SessionFactoryScope)[1]",
+      "parent": "rightJoinAfterInnerJoinToDerivedMapKeyStillPreservesUnmatchedOwners(String, SessionFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.query.hql.DerivedMapKeyJoinTest",
+      "name": "rightJoinAfterInnerJoinToDerivedMapKeyStillPreservesUnmatchedOwners(String, SessionFactoryScope)[2]",
+      "parent": "rightJoinAfterInnerJoinToDerivedMapKeyStillPreservesUnmatchedOwners(String, SessionFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.query.hql.InsertConflictTests",
+      "name": "testOnConflictDoUpdateWithExistingValue(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.query.hql.InsertConflictTests",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.query.hql.OracleBlobJsonComparisonTest",
+      "name": "largeDocumentWhileFetching(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.query.hql.OracleBlobJsonComparisonTest",
+      "count": 1,
+      "statusCounts": {
+        "SKIPPED": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.query.hql.OracleJsonComparisonTest",
+      "name": "largeDocumentWhileFetching(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.query.hql.OracleJsonComparisonTest",
+      "count": 1,
+      "statusCounts": {
+        "SKIPPED": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.query.hql.OracleJsonComparisonTest$Jsonb",
+      "name": "largeDocumentWhileFetching(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.query.hql.OracleJsonComparisonTest$Jsonb",
+      "count": 1,
+      "statusCounts": {
+        "SKIPPED": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.query.hql.OracleJsonComparisonTest$Utf8WithPadding",
+      "name": "largeDocumentWhileFetching(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.query.hql.OracleJsonComparisonTest$Utf8WithPadding",
+      "count": 1,
+      "statusCounts": {
+        "SKIPPED": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.query.hql.set.SetOperationTest",
+      "name": "testQueryOptionsLimitOfNestedParenthesizedQuery(String, SessionFactoryScope)[1]",
+      "parent": "testQueryOptionsLimitOfNestedParenthesizedQuery(String, SessionFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.query.hql.set.SetOperationTest",
+      "name": "testQueryOptionsLimitOfNestedParenthesizedQuery(String, SessionFactoryScope)[2]",
+      "parent": "testQueryOptionsLimitOfNestedParenthesizedQuery(String, SessionFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.query.mutationquery.MutationQueriesCollectionTableTest",
+      "name": "deleteByCollectionElement(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.query.mutationquery.MutationQueriesCollectionTableTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.query.mutationquery.MutationQueriesCollectionTableTest",
+      "name": "deleteByCollectionJoin(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.query.mutationquery.MutationQueriesCollectionTableTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.query.mutationquery.MutationQueriesCollectionTableTest",
+      "name": "deleteByCollectionSize(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.query.mutationquery.MutationQueriesCollectionTableTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.query.mutationquery.MutationQueriesCollectionTableTest",
+      "name": "testDeleteSubclassCollection(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.query.mutationquery.MutationQueriesCollectionTableTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.readonly.ReadOnlyCollectionDirtyCheckTest",
+      "name": "initializingReadOnlyListDoesNotMakeSessionDirty(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.readonly.ReadOnlyCollectionDirtyCheckTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.readonly.ReadOnlyCollectionDirtyCheckTest",
+      "name": "initializingReadOnlyMapDoesNotMakeSessionDirty(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.readonly.ReadOnlyCollectionDirtyCheckTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.readonly.ReadOnlyCollectionDirtyCheckTest",
+      "name": "initializingReadOnlySetDoesNotMakeSessionDirty(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.readonly.ReadOnlyCollectionDirtyCheckTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.readonly.ReadOnlyCollectionDirtyCheckTest",
+      "name": "readOnlyAfterCollectionInitDoesNotMakeSessionDirty(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.readonly.ReadOnlyCollectionDirtyCheckTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.readonly.ReadOnlyCollectionDirtyCheckTest",
+      "name": "readOnlyJoinFetchDoesNotMakeSessionDirty(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.readonly.ReadOnlyCollectionDirtyCheckTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.resource.StatementLocatorRegistryTest",
+      "name": "freedOnlyForTheReleasedStatement(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.resource.StatementLocatorRegistryTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.resource.StatementLocatorRegistryTest",
+      "name": "freedWhenLastResultSetOfClosedStatementIsReleased(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.resource.StatementLocatorRegistryTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.resource.StatementLocatorRegistryTest",
+      "name": "freedWhenResourcesAreReleased(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.resource.StatementLocatorRegistryTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.resource.StatementLocatorRegistryTest",
+      "name": "freedWhenStatementIsReleased(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.resource.StatementLocatorRegistryTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.resource.StatementLocatorRegistryTest",
+      "name": "keptUntilResourcesAreReleasedForUnregisteredStatement(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.resource.StatementLocatorRegistryTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.resource.StatementLocatorRegistryTest",
+      "name": "otherRegistriesKeepLocatorsUntilResourcesAreReleased(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.resource.StatementLocatorRegistryTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.softdelete.SoftDeleteWithJoinTest",
+      "name": "joinCollection(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.softdelete.SoftDeleteWithJoinTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.softdelete.SoftDeleteWithJoinTest",
+      "name": "joinToOneOnHierarchyRoot(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.softdelete.SoftDeleteWithJoinTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.softdelete.SoftDeleteWithJoinTest",
+      "name": "restrictOwnerOnly(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.softdelete.SoftDeleteWithJoinTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.stream.CollectionFetchScrollValidationTest",
+      "name": "columnOrderedMoreThanOnce(String, SessionFactoryScope)[1]",
+      "parent": "columnOrderedMoreThanOnce(String, SessionFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.stream.CollectionFetchScrollValidationTest",
+      "name": "columnOrderedMoreThanOnce(String, SessionFactoryScope)[2]",
+      "parent": "columnOrderedMoreThanOnce(String, SessionFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.stream.CollectionFetchScrollValidationTest",
+      "name": "columnOrderedMoreThanOnce(String, SessionFactoryScope)[3]",
+      "parent": "columnOrderedMoreThanOnce(String, SessionFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.stream.CollectionFetchScrollValidationTest",
+      "name": "columnOrderedMoreThanOnce(String, SessionFactoryScope)[4]",
+      "parent": "columnOrderedMoreThanOnce(String, SessionFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.stream.CollectionFetchScrollValidationTest",
+      "name": "columnOrderedMoreThanOnce(String, SessionFactoryScope)[5]",
+      "parent": "columnOrderedMoreThanOnce(String, SessionFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.stream.CollectionFetchScrollValidationTest",
+      "name": "columnOrderedMoreThanOnce(String, SessionFactoryScope)[6]",
+      "parent": "columnOrderedMoreThanOnce(String, SessionFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.stream.CollectionFetchScrollValidationTest",
+      "name": "columnOrderedMoreThanOnce(String, SessionFactoryScope)[7]",
+      "parent": "columnOrderedMoreThanOnce(String, SessionFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.stream.CollectionFetchScrollValidationTest",
+      "name": "columnOrderedMoreThanOnce(String, SessionFactoryScope)[8]",
+      "parent": "columnOrderedMoreThanOnce(String, SessionFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.stream.CollectionFetchScrollValidationTest",
+      "name": "distinctOrderedByFetchedElement(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.stream.CollectionFetchScrollValidationTest",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.stream.CollectionFetchScrollValidationTest",
+      "name": "paginationAndPlanReuse(boolean, String, SessionFactoryScope)[1]",
+      "parent": "paginationAndPlanReuse(boolean, String, SessionFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.stream.CollectionFetchScrollValidationTest",
+      "name": "paginationAndPlanReuse(boolean, String, SessionFactoryScope)[2]",
+      "parent": "paginationAndPlanReuse(boolean, String, SessionFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.stream.CollectionFetchScrollValidationTest",
+      "name": "paginationAndPlanReuse(boolean, String, SessionFactoryScope)[3]",
+      "parent": "paginationAndPlanReuse(boolean, String, SessionFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.stream.CollectionFetchScrollValidationTest",
+      "name": "paginationAndPlanReuse(boolean, String, SessionFactoryScope)[4]",
+      "parent": "paginationAndPlanReuse(boolean, String, SessionFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.stream.CollectionFetchScrollValidationTest",
+      "name": "unsupportedOrderingMaterializesList(String, SessionFactoryScope)[10]",
+      "parent": "unsupportedOrderingMaterializesList(String, SessionFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.stream.CollectionFetchScrollValidationTest",
+      "name": "unsupportedOrderingMaterializesList(String, SessionFactoryScope)[8]",
+      "parent": "unsupportedOrderingMaterializesList(String, SessionFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.stream.CollectionFetchScrollValidationTest",
+      "name": "unsupportedOrderingMaterializesList(String, SessionFactoryScope)[9]",
+      "parent": "unsupportedOrderingMaterializesList(String, SessionFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.stream.CollectionFetchScrollValidationTest",
+      "name": "windowOrderingByFetchedElementMaterializes(int, SessionFactoryScope)[1]",
+      "parent": "windowOrderingByFetchedElementMaterializes(int, SessionFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.stream.CollectionFetchScrollValidationTest",
+      "name": "windowOrderingByFetchedElementMaterializes(int, SessionFactoryScope)[2]",
+      "parent": "windowOrderingByFetchedElementMaterializes(int, SessionFactoryScope)",
+      "count": 1,
+      "statusCounts": {
+        "SUCCESS": 1
+      }
+    }
+  ],
+  "statusChanges": [
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedAttributeTest",
+      "name": "bulkMutations(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedAttributeTest",
+      "baseline": {
+        "SKIPPED": 1
+      },
+      "current": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedAttributeTest",
+      "name": "distinctOrderingAndSubqueryScopes(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedAttributeTest",
+      "baseline": {
+        "SKIPPED": 1
+      },
+      "current": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedAttributeTest",
+      "name": "groupedQueries(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedAttributeTest",
+      "baseline": {
+        "SKIPPED": 1
+      },
+      "current": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedAttributeTest",
+      "name": "identityAndSecondaryTable(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedAttributeTest",
+      "baseline": {
+        "SKIPPED": 1
+      },
+      "current": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedAttributeTest",
+      "name": "insertDistinctPlaintext(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedAttributeTest",
+      "baseline": {
+        "SKIPPED": 1
+      },
+      "current": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedAttributeTest",
+      "name": "primaryKeyGrouping(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedAttributeTest",
+      "baseline": {
+        "SKIPPED": 1
+      },
+      "current": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedAttributeTest",
+      "name": "roundTripAndPredicates(SessionFactoryScope, MessageKeyWatcher)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedAttributeTest",
+      "baseline": {
+        "SKIPPED": 1
+      },
+      "current": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedAttributeTest",
+      "name": "statelessUpsert(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedAttributeTest",
+      "baseline": {
+        "SKIPPED": 1
+      },
+      "current": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedAttributeTest",
+      "name": "statelessWrites(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedAttributeTest",
+      "baseline": {
+        "SKIPPED": 1
+      },
+      "current": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedAuthenticationTest",
+      "name": "independentlyDecryptable(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedAuthenticationTest",
+      "baseline": {
+        "SKIPPED": 1
+      },
+      "current": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedAuthenticationTest",
+      "name": "modifiedCiphertextIsRejected(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedAuthenticationTest",
+      "baseline": {
+        "SKIPPED": 1
+      },
+      "current": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedBlindIndexTest",
+      "name": "blindIndexIsHmacOfValue(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedBlindIndexTest",
+      "baseline": {
+        "SKIPPED": 1
+      },
+      "current": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedBlindIndexTest",
+      "name": "equalityUsesBlindIndex(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedBlindIndexTest",
+      "baseline": {
+        "SKIPPED": 1
+      },
+      "current": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedBlindIndexTest",
+      "name": "insertsMaintainBlindIndex(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedBlindIndexTest",
+      "baseline": {
+        "SKIPPED": 1
+      },
+      "current": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedBlindIndexTest",
+      "name": "naturalIdUsesBlindIndex(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedBlindIndexTest",
+      "baseline": {
+        "SKIPPED": 1
+      },
+      "current": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedBlindIndexTest",
+      "name": "uniqueConstraintAppliesToBlindIndex(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedBlindIndexTest",
+      "baseline": {
+        "SKIPPED": 1
+      },
+      "current": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedBlindIndexTest",
+      "name": "updatesMaintainBlindIndex(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedBlindIndexTest",
+      "baseline": {
+        "SKIPPED": 1
+      },
+      "current": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedBulkInsertTest",
+      "name": "insertSelectWithIdentityAndSecondaryTable(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedBulkInsertTest",
+      "baseline": {
+        "SKIPPED": 1
+      },
+      "current": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedBulkInsertTest",
+      "name": "insertSelectWithPooledIdAndSecondaryTable(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedBulkInsertTest",
+      "baseline": {
+        "SKIPPED": 1
+      },
+      "current": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedBulkInsertTest",
+      "name": "insertValuesWithPooledIdAndSecondaryTable(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedBulkInsertTest",
+      "baseline": {
+        "SKIPPED": 1
+      },
+      "current": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedHistoryTest",
+      "name": "revisionsHoldCiphertext(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedHistoryTest",
+      "baseline": {
+        "SKIPPED": 1
+      },
+      "current": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedJoinedUpdateTest",
+      "name": "joinedUpdateFromColumn(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedJoinedUpdateTest",
+      "baseline": {
+        "SKIPPED": 1
+      },
+      "current": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedJoinedUpdateTest",
+      "name": "joinedUpdateIndexed(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedJoinedUpdateTest",
+      "baseline": {
+        "SKIPPED": 1
+      },
+      "current": {
+        "SUCCESS": 1
+      }
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedJoinedUpdateTest",
+      "name": "joinedUpdateWithParameter(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedJoinedUpdateTest",
+      "baseline": {
+        "SKIPPED": 1
+      },
+      "current": {
+        "SUCCESS": 1
+      }
+    }
+  ],
+  "root": [
+    {
+      "kind": "suite",
+      "name": "Gradle Test Run :hibernate-core:test",
+      "className": null,
+      "composite": true,
+      "parent": null,
+      "resultType": "SUCCESS",
+      "tests": 33983,
+      "successful": 32177,
+      "failures": 0,
+      "skipped": 1806
+    }
+  ],
+  "disposition": "Reconciled against accepted baseline and frozen-target source; no unexplained losses",
+  "newSkippedInvocations": [
+    {
+      "className": "org.hibernate.orm.test.dialect.OracleTemporaryLobScopeTest",
+      "name": "batch(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.dialect.OracleTemporaryLobScopeTest",
+      "count": 1,
+      "statusCounts": {
+        "SKIPPED": 1
+      },
+      "reason": "Requires OracleDialect; native temporary LOB or large JSON storage behavior",
+      "realProfileGate": "latest-main-oracle-1"
+    },
+    {
+      "className": "org.hibernate.orm.test.dialect.OracleTemporaryLobScopeTest",
+      "name": "bindWithoutSession(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.dialect.OracleTemporaryLobScopeTest",
+      "count": 1,
+      "statusCounts": {
+        "SKIPPED": 1
+      },
+      "reason": "Requires OracleDialect; native temporary LOB or large JSON storage behavior",
+      "realProfileGate": "latest-main-oracle-1"
+    },
+    {
+      "className": "org.hibernate.orm.test.dialect.OracleTemporaryLobScopeTest",
+      "name": "mutationQuery(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.dialect.OracleTemporaryLobScopeTest",
+      "count": 1,
+      "statusCounts": {
+        "SKIPPED": 1
+      },
+      "reason": "Requires OracleDialect; native temporary LOB or large JSON storage behavior",
+      "realProfileGate": "latest-main-oracle-1"
+    },
+    {
+      "className": "org.hibernate.orm.test.dialect.OracleTemporaryLobScopeTest",
+      "name": "procedureCall(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.dialect.OracleTemporaryLobScopeTest",
+      "count": 1,
+      "statusCounts": {
+        "SKIPPED": 1
+      },
+      "reason": "Requires OracleDialect; native temporary LOB or large JSON storage behavior",
+      "realProfileGate": "latest-main-oracle-1"
+    },
+    {
+      "className": "org.hibernate.orm.test.dialect.OracleTemporaryLobScopeTest",
+      "name": "severalStatementsInOneTransaction(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.dialect.OracleTemporaryLobScopeTest",
+      "count": 1,
+      "statusCounts": {
+        "SKIPPED": 1
+      },
+      "reason": "Requires OracleDialect; native temporary LOB or large JSON storage behavior",
+      "realProfileGate": "latest-main-oracle-1"
+    },
+    {
+      "className": "org.hibernate.orm.test.dialect.OracleTemporaryLobScopeTest",
+      "name": "upsert(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.dialect.OracleTemporaryLobScopeTest",
+      "count": 1,
+      "statusCounts": {
+        "SKIPPED": 1
+      },
+      "reason": "Requires OracleDialect; native temporary LOB or large JSON storage behavior",
+      "realProfileGate": "latest-main-oracle-1"
+    },
+    {
+      "className": "org.hibernate.orm.test.dialect.OracleTemporaryLobScopeTest$AfterStatement",
+      "name": "connectionIsReleased(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.dialect.OracleTemporaryLobScopeTest$AfterStatement",
+      "count": 1,
+      "statusCounts": {
+        "SKIPPED": 1
+      },
+      "reason": "Requires OracleDialect; native temporary LOB or large JSON storage behavior",
+      "realProfileGate": "latest-main-oracle-1"
+    },
+    {
+      "className": "org.hibernate.orm.test.dialect.OracleTemporaryLobScopeTest$OnClose",
+      "name": "nothingAccumulatesOverTransactions(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.dialect.OracleTemporaryLobScopeTest$OnClose",
+      "count": 1,
+      "statusCounts": {
+        "SKIPPED": 1
+      },
+      "reason": "Requires OracleDialect; native temporary LOB or large JSON storage behavior",
+      "realProfileGate": "latest-main-oracle-1"
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedAuthenticationTest",
+      "name": "postgresqlUsesSaltedS2k(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedAuthenticationTest",
+      "count": 1,
+      "statusCounts": {
+        "SKIPPED": 1
+      },
+      "reason": "Requires PostgreSQLDialect for salted OpenPGP S2K inspection",
+      "realProfileGate": "latest-main-postgresql-6"
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedBlockEncryptionModeTest",
+      "name": "checkedWithRegisteredKeyManagementService()",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedBlockEncryptionModeTest",
+      "count": 1,
+      "statusCounts": {
+        "SKIPPED": 1
+      },
+      "reason": "Requires MySQLDialect with matchSubTypes=false for connection block_encryption_mode",
+      "realProfileGate": "latest-main-mysql-6"
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedCteMutationTest",
+      "name": "updateWithSecondaryTable(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedCteMutationTest",
+      "count": 1,
+      "statusCounts": {
+        "SKIPPED": 1
+      },
+      "reason": "Requires CockroachDialect; retained target regression; no Cockroach profile in approved matrix",
+      "realProfileGate": "not-in-approved-matrix"
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedKeyRotationTest",
+      "name": "concurrentWriters(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedKeyRotationTest",
+      "count": 1,
+      "statusCounts": {
+        "SKIPPED": 1
+      },
+      "reason": "Requires OracleDialect for concurrent writers",
+      "realProfileGate": "latest-main-oracle-1"
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedKeyRotationTest",
+      "name": "interruptedConcurrentIndexBuild(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedKeyRotationTest",
+      "count": 1,
+      "statusCounts": {
+        "SKIPPED": 1
+      },
+      "reason": "Requires PostgreSQLDialect for interrupted concurrent index build",
+      "realProfileGate": "latest-main-postgresql-6"
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.EncryptedTemporaryTableInsertTest",
+      "name": "updateWithSecondaryTable(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.EncryptedTemporaryTableInsertTest",
+      "count": 1,
+      "statusCounts": {
+        "SKIPPED": 1
+      },
+      "reason": "Requires PostgreSQLDialect; alternate local temporary-table strategy is executed on real PostgreSQL",
+      "realProfileGate": "latest-main-postgresql-6"
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.KeyManagementServiceTest",
+      "name": "postgresqlUsesDerivedKey(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.KeyManagementServiceTest",
+      "count": 1,
+      "statusCounts": {
+        "SKIPPED": 1
+      },
+      "reason": "Native derived-key storage assertion requires PostgreSQLDialect",
+      "realProfileGate": "latest-main-postgresql-6"
+    },
+    {
+      "className": "org.hibernate.orm.test.mapping.encrypted.KeyManagementServiceTest",
+      "name": "sqlServerUsesDerivedKey(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.mapping.encrypted.KeyManagementServiceTest",
+      "count": 1,
+      "statusCounts": {
+        "SKIPPED": 1
+      },
+      "reason": "Native derived-key storage assertion requires SQLServerDialect >=14",
+      "realProfileGate": "latest-main-mssql-2"
+    },
+    {
+      "className": "org.hibernate.orm.test.query.hql.OracleBlobJsonComparisonTest",
+      "name": "largeDocumentWhileFetching(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.query.hql.OracleBlobJsonComparisonTest",
+      "count": 1,
+      "statusCounts": {
+        "SKIPPED": 1
+      },
+      "reason": "Requires OracleDialect; native temporary LOB or large JSON storage behavior",
+      "realProfileGate": "latest-main-oracle-1"
+    },
+    {
+      "className": "org.hibernate.orm.test.query.hql.OracleJsonComparisonTest",
+      "name": "largeDocumentWhileFetching(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.query.hql.OracleJsonComparisonTest",
+      "count": 1,
+      "statusCounts": {
+        "SKIPPED": 1
+      },
+      "reason": "Requires OracleDialect; native temporary LOB or large JSON storage behavior",
+      "realProfileGate": "latest-main-oracle-1"
+    },
+    {
+      "className": "org.hibernate.orm.test.query.hql.OracleJsonComparisonTest$Jsonb",
+      "name": "largeDocumentWhileFetching(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.query.hql.OracleJsonComparisonTest$Jsonb",
+      "count": 1,
+      "statusCounts": {
+        "SKIPPED": 1
+      },
+      "reason": "Requires OracleDialect; native temporary LOB or large JSON storage behavior",
+      "realProfileGate": "latest-main-oracle-1"
+    },
+    {
+      "className": "org.hibernate.orm.test.query.hql.OracleJsonComparisonTest$Utf8WithPadding",
+      "name": "largeDocumentWhileFetching(SessionFactoryScope)",
+      "parent": "org.hibernate.orm.test.query.hql.OracleJsonComparisonTest$Utf8WithPadding",
+      "count": 1,
+      "statusCounts": {
+        "SKIPPED": 1
+      },
+      "reason": "Requires OracleDialect; native temporary LOB or large JSON storage behavior",
+      "realProfileGate": "latest-main-oracle-1"
+    }
+  ],
+  "skipReconciliation": {
+    "baselineActualSkipped": 1813,
+    "existingBecameSuccessful": 24,
+    "newSkipped": 20,
+    "removedOldSkipped": 3,
+    "currentActualSkipped": 1806
+  },
+  "xmlReconciliation": {
+    "tests": 34023,
+    "actualInvocations": 33983,
+    "additionalDisabledContainerEntries": 40,
+    "baselineAdditionalDisabledContainerEntries": 39
+  },
+  "parameterCaseChanges": {
+    "source": "hibernate-core/src/test/java/org/hibernate/orm/test/stream/CollectionFetchScrollValidationTest.java",
+    "movedToMaterialized": [
+      "order by o.name, o.id, c.id",
+      "order by o.id desc, c.id desc",
+      "order by o, c.id"
+    ],
+    "retainedIncrementalRenumbered": [
+      "order by o.formulaId",
+      "order by o.upperName",
+      "order by cast(o.id as String)"
+    ],
+    "pagination": "boolean x [c.id; o.id, c.id]",
+    "window": "Fetched-element window ordering materializes for both limits"
+  },
+  "frozenTarget": "b4075fa7bc2ed309d8e56211c2f3f73654d3c777"
+}

@@ -52,11 +52,22 @@
       "threads": 1
     }
   ],
-  "identityCheck": "All five original IDs confirmed running with unchanged images/ports; reuse their previously queried engine versions. No container or VM restarted by this integration.",
+  "identityCheck": "All five original container IDs and engine versions reconfirmed after explicitly authorized startup; original VM and containers reused.",
   "h2": "2.5.252 from gradle/libs.versions.toml",
   "byteBuddy": "1.18.17",
   "junitJupiter": "6.0.3",
   "kotlin": "2.5.0",
   "versionsEvidence": "Local toolchain -version output, running Podman identities, accepted baseline engine queries, and current version catalog",
-  "hibernateModels": "2.0.0.Alpha3 from current version catalog"
+  "hibernateModels": "2.0.0.Alpha3 from current version catalog",
+  "vmRecovery": {
+    "approval": "Yes, start the existing VM and its five test containers, then complete the remaining verification gates.",
+    "recorded": "2026-12-16T15:29:38.719065+00:00",
+    "machine": "podman-machine-default",
+    "provider": "libkrun",
+    "launchSession": 67604,
+    "observation": "Initial startup reported success but did not persist after launcher exited; VM remains available with launch session open. No VM configuration or container image changed.",
+    "fixtures": "Recreated missing hibernate_orm_test_1 and _2 databases on PostgreSQL/MySQL/MariaDB; PostgreSQL vector and pgcrypto extensions; MySQL component_classic_hashing. Existing SQL Server databases and Oracle users retained.",
+    "sqlServerVersionEvidence": "Fresh JDBC SERVERPROPERTY(ProductVersion): 15.0.2000.1574",
+    "oracleVersionEvidence": "Fresh product_component_version.version_full: 23.26.1.0.0"
+  }
 }

@@ -1,0 +1,58 @@
+= Latest-main integration architecture review
+:toc: left
+
+== Metadata
+
+Date:: 2026-12-16
+Issue:: HHH-20497
+Status:: Review and approved verification complete; implementation acceptance pending
+Implementation revision:: e94c4e74ad9
+Review scope:: Incoming frozen-main behavior and affected 9.0 producer/consumer contracts
+
+== Findings and decisions
+
+Encryption declarations are immutable role-indexed archive facts. Plan preparation
+validates canonical mapping correspondence; integration installs consumer-owned
+runtime renderers and keys. Archives retain neither bootstrap collectors nor key
+material. The original factory and two independent restores validate separate
+consumer keys, tenant behavior and auxiliary DDL. Repeated construction from one
+live metadata graph remains outside the accepted contract.
+
+Extension registration snapshots retain identity only during integration and clear
+on both success and failure. Final resolved settings own Locale behavior; boot and
+factory wrapper scopes retain their appropriate lifetimes. No removed builder or
+broad BootstrapContext getter has been restored.
+
+Prepared XML association facts retain their effective document cascade so broader
+persistence-unit defaults cannot be reintroduced during binding. Batch mutation rows
+reuse concrete generic-assignment validation before JDBC bindings. Declaring-class
+raw writer names preserve final-field behavior under hidden subclass fields.
+
+Canonical key correspondence uses stable attribute-name ordering only for implicit
+composite identifiers without an explicit/generated ID class. Controlled getter
+orders reproduce the original defect and now pass; explicit/generated ID-class
+ordering remains intact. Formula IO passes on the required real databases.
+
+Mutation-table preparation uses explicit construction services and preserves JTA
+suspend/resume isolation. Supported schema/rotation tooling resolves mapping products
+without requesting a factory. Incoming FK targets, JSON, namespace, generator and
+mutation behavior remains covered by the approved full/selected gates.
+
+Both MariaDB translator guards now use the documented 11.7 correlation-column-list
+boundary. Existing select-union alias emulation applies below that version. Five
+real MariaDB mutation failures pass after this repair; no assertion or profile skip
+was added. Evidence is the MariaDB attempt-1/attempt-2 contrast and vendor reference:
+https://mariadb.com/docs/server/reference/sql-statements/data-manipulation/selecting-data/subqueries/subqueries-in-a-from-clause-derived-tables
+
+All 114 branch commits, 408 incoming paths and 41 additional consumers have explicit
+dispositions and current blob identities. Review plus all 13 passing gates identify
+no remaining actionable defect in this scope. This is a risk-based implementation
+review, with source and runtime evidence recorded in the accompanying manifests.
+
+== Limits and next decision
+
+The native database gates are focused selections. No Cockroach profile belongs to
+the approved matrix; its retained CTE regression is explicitly skipped. Source-based
+review and passing tests do not establish repeated factory construction from one
+live metadata graph. Steve must explicitly accept implementation before temporary
+SDD cleanup. Publication has not been authorized or performed.

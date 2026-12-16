@@ -10,7 +10,7 @@ import jakarta.annotation.Nullable;
 import org.hibernate.HibernateException;
 import org.hibernate.dialect.encryption.CiphertextFormat;
 import org.hibernate.dialect.encryption.EncryptionOperations;
-import org.hibernate.encryption.spi.KeyManagementService;
+import org.hibernate.encryption.spi.KeyManager;
 import org.hibernate.encryption.spi.KeyRequest;
 import org.hibernate.service.Service;
 
@@ -19,17 +19,17 @@ public final class KeySource implements Service {
 	private final MethodHandle versions;
 	private final MethodHandle request;
 
-	public KeySource(KeyManagementService service, boolean jvm) {
+	public KeySource(KeyManager keyManager, boolean jvm) {
 		try {
 			final var lookup = MethodHandles.lookup();
-			final var constructor = MethodType.methodType( void.class, KeyManagementService.class );
-			versions = lookup.findConstructor( KeyVersions.class, constructor ).bindTo( service );
+			final var constructor = MethodType.methodType( void.class, KeyManager.class );
+			versions = lookup.findConstructor( KeyVersions.class, constructor ).bindTo( keyManager );
 			// Native Image needs a constant receiver type at each lookup.
-			final var signature = MethodType.methodType( Object.class, KeyManagementService.class );
+			final var signature = MethodType.methodType( Object.class, KeyManager.class );
 			final var method = jvm
 					? lookup.findVirtual( KeyRequest.Jvm.class, "request", signature )
 					: lookup.findVirtual( KeyRequest.class, "request", signature );
-			request = MethodHandles.insertArguments( method, 1, service );
+			request = MethodHandles.insertArguments( method, 1, keyManager );
 		}
 		catch (ReflectiveOperationException e) {
 			throw new HibernateException( "Could not initialize encryption key source", e );

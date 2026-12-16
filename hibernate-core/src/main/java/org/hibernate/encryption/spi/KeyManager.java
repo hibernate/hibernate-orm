@@ -10,13 +10,13 @@ import static org.hibernate.SPI.Role.IMPLEMENT;
 /// Supplies the master keys for [encrypted][org.hibernate.annotations.Encrypted]
 /// attributes. Keys for encryption, authentication, and blind indexes are computed
 /// using these master keys. Master keys should never be kept in code nor in plain text
-/// configuration. Instead, this service acts as the facade for a secret store or
-/// key management service. Master keys are versioned, allowing key rotation. When
+/// configuration. Instead, a key manager may retrieve keys from a secret store or
+/// an external key management service. Master keys are versioned, allowing key rotation. When
 /// multi-tenancy is in use, each tenant may have its own master key, but this is
 /// not required.
 ///
 /// A simple default
-/// [implementation][org.hibernate.encryption.internal.StandardKeyManagementService]
+/// [implementation][org.hibernate.encryption.internal.StandardKeyManager]
 /// allows a master key to be specified via
 /// {@value org.hibernate.cfg.EncryptionSettings#ENCRYPTION_KEY}. During key rotation,
 /// the next master key is set via
@@ -26,7 +26,7 @@ import static org.hibernate.SPI.Role.IMPLEMENT;
 /// to 1 so that it does not need to be specified when key rotation is not in use.
 ///
 /// A much better built-in
-/// [implementation][org.hibernate.encryption.internal.KeyStoreKeyManagementService]
+/// [implementation][org.hibernate.encryption.internal.KeyStoreKeyManager]
 /// integrates the {@link java.security.KeyStore}.
 ///
 /// - The key store is identified by
@@ -40,20 +40,20 @@ import static org.hibernate.SPI.Role.IMPLEMENT;
 ///   {@value org.hibernate.cfg.EncryptionSettings#ENCRYPTION_NEXT_KEY_ALIAS}.
 ///
 /// Select a custom strategy using
-/// {@value org.hibernate.cfg.EncryptionSettings#ENCRYPTION_KEY_MANAGEMENT_SERVICE}.
+/// {@value org.hibernate.cfg.EncryptionSettings#ENCRYPTION_KEY_MANAGER}.
 ///
 /// @since 8.1
 ///
 /// @see org.hibernate.annotations.Encrypted
 /// @see org.hibernate.cfg.EncryptionSettings#ENCRYPTION_KEY
-/// @see org.hibernate.cfg.EncryptionSettings#ENCRYPTION_KEY_MANAGEMENT_SERVICE
+/// @see org.hibernate.cfg.EncryptionSettings#ENCRYPTION_KEY_MANAGER
 /// @see java.security.KeyStore
 ///
 /// @author Gavin King
 @Incubating(since = "8.1")
 @SPI(IMPLEMENT)
 @FunctionalInterface
-public interface KeyManagementService {
+public interface KeyManager {
 	/// The version number of the current master key when key rotation is
 	/// in use, from 1 to 255, where the successor of 255 is 1. The version
 	/// defaults to 1 so that it need not be specified explicitly when key

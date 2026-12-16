@@ -46,12 +46,12 @@ class EncryptedBlockEncryptionModeTest {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
-	void checkedWithCustomKeyManagementService() {
+	void checkedWithCustomKeyManager() {
 		try ( var registry = builder( "aes-128-ecb" )
 				.applySetting( AvailableSettings.ENCRYPTION_KEY, "" )
 				.applySetting(
-						AvailableSettings.ENCRYPTION_KEY_MANAGEMENT_SERVICE,
-						new KeyManagementServiceTest.TestKeyManagementService()
+						AvailableSettings.ENCRYPTION_KEY_MANAGER,
+						new KeyManagerTest.TestKeyManager()
 				)
 				.build() ) {
 			final var metadata = new MetadataSources( registry )

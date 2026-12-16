@@ -12,7 +12,7 @@ import org.hibernate.dialect.encryption.CiphertextFormat;
 import org.hibernate.dialect.encryption.EncryptionOperations;
 import org.hibernate.sql.ast.internal.encryption.EncryptionKey;
 
-/// A single synchronous request for a master key. The service owns the
+/// A single synchronous request for a master key. The key manager owns the
 /// supplied array and may erase it as soon as [#supply] returns.
 ///
 /// @since 8.1
@@ -50,11 +50,11 @@ public abstract sealed class KeyRequest<T> {
 	abstract T accept(EncryptionKey key);
 
 	@Internal
-	public final T request(KeyManagementService service) {
+	public final T request(KeyManager keyManager) {
 		try {
-			service.supplyKey( this );
+			keyManager.supplyKey( this );
 			if ( result == null ) {
-				throw new MappingException( "Key management service supplied no key" );
+				throw new MappingException( "Key manager supplied no key" );
 			}
 			return result;
 		}

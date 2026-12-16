@@ -195,7 +195,7 @@ public class SchemaExportExecutionTest {
 		Files.writeString(
 				overrides,
 				"hibernate.connection.url=" + url + "\n"
-						+ "hibernate.encryption.key_management_service=unavailable.KeyManagementService\n"
+						+ "hibernate.encryption.key_manager=unavailable.KeyManager\n"
 		);
 		try ( var connection = DriverManager.getConnection( url, "sa", "" );
 				var statement = connection.createStatement() ) {

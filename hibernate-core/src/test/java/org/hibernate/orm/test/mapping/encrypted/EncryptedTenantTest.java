@@ -21,7 +21,7 @@ import org.hibernate.annotations.TenantId;
 import org.hibernate.boot.MetadataSources;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.hibernate.context.spi.CurrentTenantIdentifierResolver;
-import org.hibernate.encryption.spi.KeyManagementService;
+import org.hibernate.encryption.spi.KeyManager;
 import org.hibernate.encryption.spi.KeyRequest;
 import org.hibernate.tool.schema.spi.SchemaManagementToolCoordinator;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
@@ -46,7 +46,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_EXECUTION;
 import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_KEY;
 import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_KEY_ALIAS;
-import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_KEY_MANAGEMENT_SERVICE;
+import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_KEY_MANAGER;
 import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_KEY_STORE;
 import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_KEY_STORE_PASSWORD;
 import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_TENANT_KEY_ALIAS;
@@ -170,7 +170,7 @@ class EncryptedTenantTest {
 		inTenant( scope, "initech", session -> session.persist( new SplitSecret( 2 ) ) );
 		scope.getSessionFactory().getSchemaManager().beginKeyRotation().toCompletableFuture().join();
 		final var requests = new ArrayList<String>();
-		final var kms = new KeyManagementService() {
+		final var keyManager = new KeyManager() {
 			@Override
 			public Integer getNextVersion() {
 				return 7;
@@ -198,7 +198,7 @@ class EncryptedTenantTest {
 			}
 		};
 		final var settings = new StandardServiceRegistryBuilder()
-				.applySetting( ENCRYPTION_KEY_MANAGEMENT_SERVICE, kms )
+				.applySetting( ENCRYPTION_KEY_MANAGER, keyManager )
 				.applySetting( MULTI_TENANT_IDENTIFIER_RESOLVER, Resolver.class.getName() )
 				.applySetting( MULTI_TENANT_RLS_ENABLED, false );
 		try ( var registry = settings.build();
@@ -344,13 +344,13 @@ class EncryptedTenantTest {
 		final String schema = scope.fromSession( session -> session.doReturningWork( connection ->
 				connection.getSchema() == null ? connection.getCatalog() : connection.getSchema() ) );
 		final var requests = new ArrayList<String>();
-		final KeyManagementService kms = request -> {
+		final KeyManager keyManager = request -> {
 			requests.add( request.tenantIdentifier() );
 			assertThat( request.version() ).isOne();
 			request.supply( Base64.getDecoder().decode( EncryptedAttributeTest.KEY ) );
 		};
 		try ( var registry = new StandardServiceRegistryBuilder()
-				.applySetting( ENCRYPTION_KEY_MANAGEMENT_SERVICE, kms )
+				.applySetting( ENCRYPTION_KEY_MANAGER, keyManager )
 				.applySetting( ENCRYPTION_EXECUTION, execution )
 				.build();
 				var factory = new MetadataSources( registry ).addAnnotatedClass( SharedSecret.class )

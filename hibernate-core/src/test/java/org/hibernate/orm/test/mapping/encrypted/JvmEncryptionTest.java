@@ -11,7 +11,7 @@ import org.hibernate.MappingException;
 import org.hibernate.SessionFactory;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.hibernate.encryption.internal.KeySource;
-import org.hibernate.encryption.spi.KeyManagementService;
+import org.hibernate.encryption.spi.KeyManager;
 import org.hibernate.encryption.spi.KeyRequest;
 import org.hibernate.engine.config.spi.ConfigurationService;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
@@ -33,7 +33,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_EXECUTION;
 import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_KEY;
-import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_KEY_MANAGEMENT_SERVICE;
+import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_KEY_MANAGER;
 import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_KEY_VERSION;
 import static org.hibernate.cfg.JdbcSettings.STATEMENT_INSPECTOR;
 import static org.hibernate.orm.test.mapping.encrypted.EncryptedAttributeTest.KEY;
@@ -73,7 +73,7 @@ class JvmEncryptionTest {
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
 	void providerSuppliesOnce(SessionFactoryScope scope) {
 		final var requests = new AtomicInteger();
-		final KeyManagementService service = request -> {
+		final KeyManager keyManager = request -> {
 			requests.incrementAndGet();
 			assertThat( request.tenantIdentifier() ).isNull();
 			assertThat( request.version() ).isOne();
@@ -84,11 +84,11 @@ class JvmEncryptionTest {
 		};
 		final var builder = new StandardServiceRegistryBuilder()
 				.applySetting( ENCRYPTION_EXECUTION, "jvm" )
-				.applySetting( ENCRYPTION_KEY_MANAGEMENT_SERVICE, service );
+				.applySetting( ENCRYPTION_KEY_MANAGER, keyManager );
 		try ( var factory = factory( builder, Account.class ) ) {
 			final var registry = factory.unwrap( SessionFactoryImplementor.class ).getServiceRegistry();
 			assertThat( registry.requireService( ConfigurationService.class ).getSettings() )
-					.containsEntry( ENCRYPTION_KEY_MANAGEMENT_SERVICE, "****" );
+					.containsEntry( ENCRYPTION_KEY_MANAGER, "****" );
 			final var source = registry.requireService( KeySource.class );
 			assertThatThrownBy( () -> source.request( new KeyRequest.Database( null, 1 ) ) )
 					.isInstanceOf( ClassCastException.class );
@@ -101,10 +101,10 @@ class JvmEncryptionTest {
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
 	void missingKey() {
-		final KeyManagementService service = request -> {};
+		final KeyManager keyManager = request -> {};
 		final var builder = new StandardServiceRegistryBuilder()
 				.applySetting( ENCRYPTION_EXECUTION, "jvm" )
-				.applySetting( ENCRYPTION_KEY_MANAGEMENT_SERVICE, service );
+				.applySetting( ENCRYPTION_KEY_MANAGER, keyManager );
 		assertThatThrownBy( () -> factory( builder, Account.class ) )
 				.isInstanceOf( MappingException.class )
 				.hasMessageContaining( "supplied no key" );

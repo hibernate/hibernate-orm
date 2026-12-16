@@ -30,7 +30,7 @@ Hibernate can reuse these objects for a later rotation.
 Specify either `persistenceUnit`, the name of a persistence unit in `META-INF/persistence.xml`,
 or `managedClasses`, the fully qualified names of the mapped classes.
 Use the same mappings, naming strategies, and schema as the application.
-Include the JDBC driver on the runtime classpath. For `execute-key-rotation`, also include any custom `KeyManagementService` implementation.
+Include the JDBC driver on the runtime classpath. For `execute-key-rotation`, also include any custom `KeyManager` implementation.
 The commands use the application mappings, since reverse engineering a database cannot recover `@Encrypted` annotations.
 
 The examples use a protected `rotation.properties` file outside the packaged application.

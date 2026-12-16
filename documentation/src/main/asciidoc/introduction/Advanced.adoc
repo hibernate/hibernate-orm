@@ -743,7 +743,7 @@ We must supply a randomly generated 256-bit master key in one of three ways:
 
 - as a Base64-encoded string specified via the setting `hibernate.encryption.key`,
 - from a Java `KeyStore` by specifying key aliases and either a file path and password or a `KeyStore.Builder`, or
-- by installing a custom link:{doc-javadoc-url}org/hibernate/encryption/spi/KeyManagementService.html[`KeyManagementService`].
+- by installing a custom link:{doc-javadoc-url}org/hibernate/encryption/spi/KeyManager.html[`KeyManager`].
 
 In a <<multitenancy,multi-tenant>> database, each tenant can have its own master key.
 
@@ -782,8 +782,8 @@ Only derived key material is sent to the database.
 | link:{doc-javadoc-url}org/hibernate/cfg/EncryptionSettings.html#ENCRYPTION_TENANT_KEY_ALIAS[`hibernate.encryption.tenant_key_alias`]  | Specifies the alias pattern for tenant data, optionally using `{tenant}` for the tenant identifier
 | link:{doc-javadoc-url}org/hibernate/cfg/EncryptionSettings.html#ENCRYPTION_KEY_STORE_PASSWORD[`hibernate.encryption.key_store_password`]  | Supplies the password for a key store file. Ignored for a `KeyStore.Builder`
 | link:{doc-javadoc-url}org/hibernate/cfg/EncryptionSettings.html#ENCRYPTION_KEY[`hibernate.encryption.key`]  | Supplies the Base64 encoding of a randomly generated 32-byte master key
-| link:{doc-javadoc-url}org/hibernate/cfg/EncryptionSettings.html#ENCRYPTION_KEY_MANAGEMENT_SERVICE[`hibernate.encryption.key_management_service`]  | Specifies a custom `KeyManagementService` which takes precedence over the other key sources
-| link:{doc-javadoc-url}org/hibernate/cfg/EncryptionSettings.html#ENCRYPTION_KEY_VERSION[`hibernate.encryption.key_version`] | Specifies the current key version for the built-in implementations, by default 1. A custom service supplies its own versions
+| link:{doc-javadoc-url}org/hibernate/cfg/EncryptionSettings.html#ENCRYPTION_KEY_MANAGER[`hibernate.encryption.key_manager`]  | Specifies a custom `KeyManager` which takes precedence over the other key sources
+| link:{doc-javadoc-url}org/hibernate/cfg/EncryptionSettings.html#ENCRYPTION_KEY_VERSION[`hibernate.encryption.key_version`] | Specifies the current key version for the built-in implementations, by default 1. A custom key manager supplies its own versions
 | link:{doc-javadoc-url}org/hibernate/cfg/EncryptionSettings.html#ENCRYPTION_NEXT_KEY[`hibernate.encryption.next_key`] | Supplies the Base64 encoding of the next master key during rotation
 | link:{doc-javadoc-url}org/hibernate/cfg/EncryptionSettings.html#ENCRYPTION_NEXT_KEY_ALIAS[`hibernate.encryption.next_key_alias`] | Specifies the fixed alias of the next master key for shared data and the default for tenant data
 | link:{doc-javadoc-url}org/hibernate/cfg/EncryptionSettings.html#ENCRYPTION_NEXT_TENANT_KEY_ALIAS[`hibernate.encryption.next_tenant_key_alias`] | Specifies the next alias pattern for tenant data, optionally using `{tenant}` for the tenant identifier
@@ -791,7 +791,7 @@ Only derived key material is sent to the database.
 
 In a multitenant application, each tenant is automatically assigned distinct keys, even when all tenants share a single master key.
 With discriminator-based multi-tenancy, the tenant-specific keys are used only for entities with a `@TenantId`.
-We can give each tenant its own master key by specifying a separate key store alias for tenant data or by supplying a custom implementation of `KeyManagementService`.
+We can give each tenant its own master key by specifying a separate key store alias for tenant data or by supplying a custom implementation of `KeyManager`.
 
 [source,properties]
 ----
@@ -858,7 +858,7 @@ If we need to periodically rotate the encryption key without re-encrypting the d
 We can then rotate the KEK without re-encrypting any data in the database.
 For example, a Java `KeyStore` in the default PKCS12 format already encrypts each secret key using a key derived from a password.
 To rotate the KEK, we simply re-encrypt the key store entries using a new password, and supply the new password to Hibernate.
-Alternatively, a custom `KeyManagementService` may delegate encryption and decryption of the master key to an external key management service.
+Alternatively, a custom `KeyManager` may delegate encryption and decryption of the master key to an external key management service.
 ====
 
 ==== Contextual keys and schema evolution

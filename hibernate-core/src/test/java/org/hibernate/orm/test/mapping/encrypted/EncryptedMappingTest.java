@@ -27,7 +27,7 @@ import org.hibernate.dialect.MySQLDialect;
 import org.hibernate.dialect.OracleDialect;
 import org.hibernate.dialect.PostgreSQLDialect;
 import org.hibernate.dialect.SpannerPostgreSQLDialect;
-import org.hibernate.encryption.spi.KeyManagementService;
+import org.hibernate.encryption.spi.KeyManager;
 import org.hibernate.mapping.BasicValue;
 import org.hibernate.testing.jdbc.ConnectionProviderDelegate;
 import org.hibernate.testing.orm.junit.Jira;
@@ -85,13 +85,13 @@ class EncryptedMappingTest {
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
 	void keyScopedToSessionFactory() {
 		final var requests = new AtomicInteger();
-		final KeyManagementService kms = request -> {
+		final KeyManager keyManager = request -> {
 			requests.incrementAndGet();
 			assertThat( request.version() ).isOne();
 			request.supply( new byte[32] );
 		};
 		try ( var registry = builder()
-				.applySetting( AvailableSettings.ENCRYPTION_KEY_MANAGEMENT_SERVICE, kms )
+				.applySetting( AvailableSettings.ENCRYPTION_KEY_MANAGER, keyManager )
 				.disableAutoClose().build() ) {
 			for ( int i = 0; i < 2; i++ ) {
 				final var metadata = new MetadataSources( registry )
@@ -107,20 +107,21 @@ class EncryptedMappingTest {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
-	void keyManagementServiceSetting() {
-		for ( Object kms : new Object[] {
-				KeyManagementServiceTest.TestKeyManagementService.class.getName(),
-				KeyManagementServiceTest.TestKeyManagementService.class,
-				new KeyManagementServiceTest.TestKeyManagementService()
+	void keyManagerSetting() {
+		for ( Object keyManager : new Object[] {
+				KeyManagerTest.TestKeyManager.class.getName(),
+				KeyManagerTest.TestKeyManager.class,
+				new KeyManagerTest.TestKeyManager()
 		} ) {
 			try ( var registry = builder()
 					.applySetting( AvailableSettings.ENCRYPTION_KEY, "" )
-					.applySetting( AvailableSettings.ENCRYPTION_KEY_MANAGEMENT_SERVICE, kms )
+					.applySetting( AvailableSettings.ENCRYPTION_KEY_MANAGER, keyManager )
 					.build() ) {
 				final var metadata = new MetadataSources( registry )
 						.addAnnotatedClass( EncryptedAttributeTest.Secret.class ).buildMetadata();
 				try ( var factory = metadata.buildSessionFactory() ) {
 					assertThat( factory.isOpen() ).isTrue();
+					assertThat( factory.getProperties() ).containsEntry( AvailableSettings.ENCRYPTION_KEY_MANAGER, "****" );
 				}
 			}
 		}
@@ -128,10 +129,10 @@ class EncryptedMappingTest {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
-	void keyManagementServiceSuppliesWrongSize() {
-		final KeyManagementService kms = request -> request.supply( new byte[16] );
+	void keyManagerSuppliesWrongSize() {
+		final KeyManager keyManager = request -> request.supply( new byte[16] );
 		try ( var registry = builder()
-				.applySetting( AvailableSettings.ENCRYPTION_KEY_MANAGEMENT_SERVICE, kms )
+				.applySetting( AvailableSettings.ENCRYPTION_KEY_MANAGER, keyManager )
 				.build() ) {
 			assertThatThrownBy( () -> new MetadataSources( registry )
 					.addAnnotatedClass( EncryptedAttributeTest.Secret.class ).buildMetadata().buildSessionFactory() )

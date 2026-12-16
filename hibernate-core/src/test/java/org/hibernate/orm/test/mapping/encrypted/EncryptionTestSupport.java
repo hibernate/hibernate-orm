@@ -24,7 +24,7 @@ final class EncryptionTestSupport {
 	private EncryptionTestSupport() {
 	}
 
-	/// Store the same test key used by the other key management services.
+	/// Store the same test key used by the other key managers.
 	static Path keyStore(Path directory, char[] password) throws Exception {
 		final var path = directory.resolve( "keys.p12" );
 		final var store = KeyStore.getInstance( "PKCS12" );

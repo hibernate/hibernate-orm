@@ -256,6 +256,7 @@ public final class ConfigurationHelper {
 			JdbcSettings.JPA_JDBC_USER,
 			JdbcSettings.JPA_JDBC_PASSWORD,
 			EncryptionSettings.ENCRYPTION_KEY,
+			EncryptionSettings.ENCRYPTION_KEY_MANAGER,
 			EncryptionSettings.ENCRYPTION_NEXT_KEY,
 			EncryptionSettings.ENCRYPTION_KEY_STORE_PASSWORD
 	);

@@ -52,8 +52,8 @@ import static java.lang.annotation.RetentionPolicy.RUNTIME;
  * <li>a {@linkplain org.hibernate.cfg.EncryptionSettings#ENCRYPTION_KEY_STORE
  *     Java key store}, or
  * <li>a custom
- *     {@linkplain org.hibernate.encryption.spi.KeyManagementService
- *     key management service}.
+ *     {@linkplain org.hibernate.encryption.spi.KeyManager
+ *     key manager}.
  * </ul>
  * <p>
  * In a {@linkplain org.hibernate.cfg.MultiTenancySettings multi-tenant}

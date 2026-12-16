@@ -5,15 +5,15 @@ import java.util.Arrays;
 import jakarta.annotation.Nullable;
 
 import org.hibernate.MappingException;
-import org.hibernate.encryption.spi.KeyManagementService;
+import org.hibernate.encryption.spi.KeyManager;
 import org.hibernate.encryption.spi.KeyRequest;
 
 /// The built-in implementations number successive keys from 1 to 255.
-abstract class AbstractKeyManagementService implements KeyManagementService {
+abstract class AbstractKeyManager implements KeyManager {
 	private final int current;
 	private final @Nullable Integer next;
 
-	AbstractKeyManagementService(int version, boolean rotating) {
+	AbstractKeyManager(int version, boolean rotating) {
 		current = version;
 		next = rotating ? version % 255 + 1 : null;
 	}

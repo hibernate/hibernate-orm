@@ -358,6 +358,48 @@ properties, runtime JPA metamodel types, and static metamodel fields.  Never
 infer semantic identity from the copied property's declaring object or list
 position.
 
+==== Specialized domain types and shared relational storage
+
+An inherited generic basic attribute has two type decisions. Its application
+uses the Java type resolved in that entity's context. Its storage uses the
+declaration's complete relational mapping within that entity hierarchy. For
+example, applications of `Base<T extends Serializable>` may expose `String`
+and `Integer` while both use the declaration's serialization mapping. A mapped
+superclass consumed by unrelated entity roots has a separate storage group in
+each hierarchy; a root which already binds `T` to `String` may use native string
+storage.
+
+`BasicValue.relationalDeclaration` retains this correspondence in the mapping
+graph. Prepared value resolution completes the canonical declaration before
+adapting an application. The application keeps its domain `JavaType` and
+mutability plan, while its converter and `SharedGenericBasicType` delegate the
+canonical codec and JDBC endpoints. Copying only a JDBC descriptor is
+insufficient: a binary descriptor may unwrap a string as UTF-8 or serialize a
+serializable value, depending on the Java descriptor passed to it.
+
+The root declaration remains available for polymorphic scalar queries.
+Specializations replace inherited application mappings at the same state
+position, while retaining distinct fetch keys within the hierarchy. They do
+not add a second state slot for the inherited attribute. Mutation validation
+checks every potentially affected concrete
+application before executing SQL; a row predicate is not proof of a narrower
+mutation plan. Java specialization also does not supply SQL operations for an
+encoded representation: decoding-dependent arithmetic and functions require
+an explicit SQL transformation.
+
+A declaration introduced by a mapped superclass between entity levels owns
+its canonical storage recipe without adding an attribute to the entity ancestor.
+Registered user types retain their registration-domain provenance with the
+mapping graph. Inference may recognize that common definition and matching
+configuration even when each resolution has a separate UserType JDBC adapter;
+matching only a class or SQL type code is insufficient. A consumer-only
+registration must not become the mapped superclass declaration's storage choice.
+
+Archive recipes reconstruct the declaration/application dependency inside each
+restored graph before resolving dependent values. Do not retain another
+product's live type instance or rebuild a subtype's unrelated native JDBC
+mapping during restoration.
+
 === Embeddables
 
 Embeddable type metadata describes the declared embeddable type.  An
@@ -455,6 +497,31 @@ Every pending category needs:
 * diagnostics using source and mapping roles; and
 * archive-safe final output.
 
+=== Identifier positions and foreign-key correspondences
+
+The materialized identifier handoff retains selected column identities in attribute-position
+order while association and derived identifier contributions finish. Positional
+join declarations use that original plan and are then aligned with the completed
+runtime key order. Physical primary-key ordering is a separate operation and must
+not reinterpret those source positions or change Java identifier values.
+XML embeddable declarations are retained as neutral source facts. Complete ORM
+XML identifiers select main's canonical property order for positional references,
+independently of getter encounter order or the ordering of XML elements. The horizontal
+identifier model keeps attribute roles and names, while column identities remain
+at the materialization boundary.
+
+Resolved foreign keys retain complete `ForeignKeyColumnMappings`, including
+referenced columns for primary-key references. Physical ordering projects their
+local columns onto the target key's current order using those pairs. It does not
+replay an earlier primary-key permutation. The retained pairs and the immutable
+foreign-key creation/index key remain independent of mutable presentation order.
+Constraints without resolved correspondence state keep the legacy ordering path.
+
+The correspondence state belongs to the serialized mapping graph. Metadata
+archives use format 3; format-1 and format-2 caches must be rebuilt from mapping
+sources. Format-2 products may retain an incorrect FK target. Restoration preserves
+the pairs without repeating mapping binders or naming callbacks.
+
 == Materialization And The Mutable Boot Model
 
 Materializers create `PersistentClass`, `MappedSuperclass`, `Component`,
@@ -482,9 +549,10 @@ Generator handling spans several stages:
   value;
 . materialization attaches a declarative `GeneratorDescriptor` to the
   corresponding boot-model value or property;
-. relational preparation collects exportable database objects; and
-. runtime construction creates live generator instances using the factory
-  creation context.
+. relational preparation creates/configures generators needed for exportable
+  database objects and retains their construction-scoped managed references; and
+. runtime construction completes pending SQL initialization with the factory
+  context, or completely prepares generators which did not need early access.
 
 Descriptors, annotation snapshots, names, parameters, and stable roles may be
 archived.  Live generator instances, service references, and creation contexts
@@ -495,6 +563,71 @@ preserving the same mapping decision.
 Exportable generators contribute their database objects before schema
 management and before final runtime use.  Keep this ordering explicit when
 adding a generator strategy.
+
+Framework descriptors expose an explicit `prepareGeneratorForBoot(context)`
+entry point. It performs annotation initialization, configuration and exportable
+registration, retaining the final `Configurable.initialize(sqlContext)` action
+in a transient `PreparedGenerator`. Entity identifiers, collection identifiers
+and generated properties complete that product with the effective factory SQL
+context before runtime use. The same managed instance registers exportables,
+initializes SQL and generates values. Composite identifiers complete each
+retained child once; they do not replay callbacks through both child products
+and the composite wrapper.
+
+Direct `createGenerator(context)` and `prepareGenerator(context)` calls remain
+complete operations. An opaque descriptor's default boot entry point delegates
+to that complete operation; the framework does not infer which callbacks it ran
+or initialize it again. Internal descriptors wanting deferred initialization
+must implement the boot entry point explicitly. Custom generator classes using
+framework descriptors participate without a new annotation or setting.
+
+Annotation initialization and configuration still establish identity-column,
+event and generated-type facts needed for relational preparation. Final SQL
+initialization happens once after exportable registration and before runtime
+use; failure stops factory construction without retrying that prepared product.
+It must not be required merely to render metadata-only schema/seed/reset/resync
+commands, which use their export context. Prepared actions and managed references
+are never archived. Independent archive restores construct independent live
+generator flows; repeated factories from one live metadata product remain a
+separate lifetime limitation.
+
+=== Catalog and schema scope
+
+Resolve catalog and schema independently. An explicit object qualifier, an
+applicable XML document qualifier, or a physical strategy's non-null result for
+a missing logical qualifier belongs to that object. Global implicit options and
+persistence-unit XML defaults are SQL fallbacks. Keep unqualified objects in the
+default logical namespace instead of copying global names into every table or
+independent generator definition.
+
+SQL rendering uses each object's physical qualifier first, then the active
+factory/export default, then the metadata product's physical implicit namespace.
+An explicitly declared qualifier equal to a default remains explicit. Do not infer
+scope from text equality, case folding or matching a physical spelling. Configured
+factory defaults pass through IdentifierHelper and the SQL context, without a
+second PhysicalNamingStrategy transformation.
+
+The mapping collector may create Database before XML preprocessing, so it uses
+Database.createForMappingResolution to defer implicit namespace finalization
+until persistence-unit defaults are merged. Ordinary Database constructors retain
+their eager standalone/tooling behavior. Finalized names and physical snapshots
+are retained before factories are built. Factory defaults do not rewrite the
+boot graph, and archive restoration reattaches physical names without replaying
+mapping naming/binder callbacks. Separate legitimate factory-time generator
+configuration, such as pooled sequence increment validation, from snapshot
+restoration when checking callback counts.
+
+Generator-owned schema/catalog parameters remain explicit. An entity table's
+qualifier does not implicitly qualify an independent sequence/table generator.
+GeneratorCreationContext default-name getters expose configured defaults;
+getSqlStringGenerationContext supplies their effective metadata fallback.
+Custom-SQL placeholders and auxiliary SQL use the active SQL/export context,
+retaining their unexpanded source for independent archive restores.
+
+Existing-format accepted archives keep their stored physical qualifiers. An
+older product which embedded global defaults into object names must be rebuilt
+from mappings to obtain fallback scope. Restoration does not guess provenance
+or retag names by comparing their spelling.
 
 === Aggregate mappings
 
@@ -582,9 +715,9 @@ navigation.  `getAttribute()` is invocation-scoped and is how the binder
 obtains the application and usage; they are not looked up from the categorized
 root.  `getProperty()` and `getPersistentClass()` are the mutable targets.
 
-`getMetadataBuildingContext()` is a deprecated escape hatch.  Do not use it for
-new binder behavior unless no narrow contract exists; a missing capability
-should normally result in a focused SPI addition.
+Binder contexts do not expose `MetadataBuildingContext`. Missing capabilities
+should be addressed with a focused SPI addition that preserves the separation
+between source metadata and mutable mapping targets.
 
 === TypeBinder
 
@@ -604,6 +737,49 @@ categorized metadata, declarations, usages, and applications as immutable,
 must not retain invocation contexts after bootstrap, and must not assume that
 table keys, foreign keys, inverse associations, or final value resolution
 already exist.
+
+=== Completed entity mappings
+
+The early entity callback may call `EntityBindingContext.getTemporalTableStrategy()`
+to inspect the effective strategy. AUTO and the unsupported-NATIVE fallback have
+already been resolved. Independently implemented contexts retain compatibility
+through defaults that report unsupported capabilities.
+
+`EntityBindingContext.afterMappingBound(action)` registers work at a specific
+boundary: table keys, inverse associations, custom values, aggregate mappings,
+state-management properties and collections, and every internal state-management
+finalizer round are complete. Entity constraints and downstream naming follow
+this boundary. Early callback timing is unchanged.
+
+The action receives `EntityMappingFinalizationContext`, exposing the original
+mutable entity mapping and an unmodifiable, role-sorted snapshot of collections
+from that entity's root hierarchy, including descendants and embedded usages.
+The snapshot contains real mapping objects. Other hierarchies are excluded.
+Registration is valid only during the originating early callback; neither early
+nor late contexts may be retained for later use. Null actions are rejected.
+
+Registrations run in FIFO order, once per registration, even when the same action
+is registered twice. A failure stops bootstrap. AnnotationException is preserved;
+other Exceptions are wrapped with the annotation, entity and phase while retaining
+the cause. Errors propagate. The queue is drained before factory-ready metadata
+is produced and is absent from metadata archives. Constructing a factory or
+restoring an archive does not rerun either callback. An archive may be restored
+independently for each factory. Repeated factory construction from the same live
+metadata product currently encounters the existing TypeConfiguration scope
+limitation; this extension does not change that runtime lifetime.
+
+Entity temporal declarations may be supplied by a one-level meta-annotation.
+At each source level a direct declaration wins; entity, mapped-superclass and
+package precedence is preserved. Equal meta declarations coalesce and conflicting
+ones are rejected. Standard binding creates temporal columns once and preserves
+an explicit state-management selection made by an early callback. Entity
+meta-annotations do not implicitly temporalize every collection.
+
+Encryption is a standard internal operation after user attribute customization,
+before value resolution. It validates the effective type and converter metadata.
+Blind-index logical names pass through physical naming once. Natural-id and
+explicit unique constraints use blind indexes where supplied; ordinary natural
+ids use the same typed, table-scoped constraint finalization.
 
 == Metadata Finalization And Schema Management
 
@@ -1005,3 +1181,59 @@ Before completing a broad bootstrap change, run the focused tests first and
 then the complete `hibernate-core` test suite.  Also run documentation link
 checks and `git diff --check`; stale design links are often evidence that an
 old architectural path still survives in comments or tests.
+
+
+=== Shared generic native JSON views
+
+An inherited native JSON basic declaration shares one resolved JSON JDBC descriptor and a raw document String mapping across its applications. Each application's converter uses the configured FormatMapper with that application's resolved JavaType, preserving Map/DTO views and raw-document String views. A polymorphic Object scalar interprets the document as Object; a concrete String scalar returns document text. SQL NULL and the JSON document `null` remain distinct at the JDBC boundary.
+
+JsonJdbcType.getRawJsonStringMapping() is an internal opt-in contract. Built-in implementations opt in by exact class, retaining their resolved descriptor instance and driver endpoints. Custom descriptors must explicitly provide correct raw endpoints; inheriting a descriptor or matching a type code does not prove compatibility. FormatMapper.supportsFactoryScopedConversions() defaults to false. AbstractJsonFormatMapper supports the capability because its final conversions require no session-specific options. Custom mappers must opt in only when factory-scoped conversion is safe. Shared JSON capability validation precedes schema-export observers; ordinary native JSON mappings retain their prior contract.
+
+Bulk assignments validate both Java-domain acceptance and agreement of document encodings across all possible concrete applications. A Java String may be acceptable to both Object and String views while encoding differently. Such an assignment rejects before mutation SQL. Native JSON document functions continue to use the shared descriptor without requiring Java DTO decoding. Archive restores reconstruct these choices from the existing declaration/application graph and recipes; no live endpoint or mapper instance is added to the archive protocol.
+
+Shared generic query parameters retain their declared Java binding type separately from inferred SQL contexts. Each JDBC occurrence uses its target application's converter and the original Java value, including collection expansions and reused plans. This prevents an Object JSON view and a raw-document String view from overwriting each other's interpretation. Rebinding clears execution-derived occurrence state.
+
+For affected parameters, query-result cache keys compose the actual per-occurrence relational JDBC values using the existing JavaType cache-key machinery. Ordinary occurrences of the same parameter contribute their own values as well. Thus Java Integer 42 and String "42" remain distinct when their JSON documents differ, even if an ordinary String occurrence coerces both to the same text. Captured bindings are transient execution state; the existing variable-length parameter memento and entity-cache entry formats are retained.
+
+
+== Completed Products At The Rebase Alignment Boundaries
+
+Foreign-key binding retains semantic requests until target properties and table
+keys are available. Producers select the actual referenced table and canonical
+local/target pairs; the materializer validates membership and one-to-one pairing
+without searching the hierarchy or interpreting equal names across tables.
+Named columns resolve in the nearest applicable table scope before ancestor
+identifier matching. Identifier projection uses the dependent key's known
+correspondence, independently of physical primary-key ordering.
+
+Inverse mapped-by collections contribute constraint requirements to their owning
+association's pending resolution instead of materializing a second physical FK.
+An inverse CASCADE requirement preserves the owning FK's source options. Reused
+identifier declarations retain their concrete local table/column application;
+declaration identity alone cannot distinguish sibling applications. Ambiguous
+ownership fails instead of selecting an iteration-order winner.
+
+Basic-value resolution records shared-JSON conversion requirements as data.
+The immutable runtime handoff indexes them by MappingRole and validates them
+against rebuilt resolutions during archive restoration. Default factory-plan
+preparation checks the final configured FormatMapper before construction work.
+SessionFactoryImpl does not discover these features by scanning boot properties.
+Complete SessionFactoryProducer replacements retain their construction ownership;
+producers delegating to an ORM plan supply their owned resolved handoff and receive
+its validation. The construction request does not expose a new bootstrap context
+or handoff capability.
+
+SessionFactorySettingsResolver snapshots the array JDBC preference into
+ResolvedSessionFactorySettings. Compatibility options and copy operations project
+the scalar; they do not interpret live configuration again. The record's canonical
+constructor has changed, so direct SPI consumers must update and rebuild.
+
+The mapping pipeline explicitly initializes implicit catalog/schema physical names
+after initial categorization applies source defaults and before binding starts.
+Manual internal pipeline drivers must perform the same transition. Category-only
+work does not initialize names. Direct Database constructors use prepared defaults;
+getters and serialization observe completed state. Additional batches do not reopen
+initial namespace naming. Existing explicit adjustDefaultNamespace and physical-name
+setters remain mutations, and restoration attaches stored snapshots without naming
+callbacks. Generator configuration/export registration and final SQL initialization
+retain their separate approved boundaries.

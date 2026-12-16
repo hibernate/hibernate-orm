@@ -1,0 +1,416 @@
+= Independent 9.0 Rebase Architecture Review
+:toc: left
+
+== Metadata
+
+Date:: 2026-12-15
+Issue:: HHH-20497
+Artifact:: Architecture review and investigation record
+Original reviewed head:: 0b3ab6f534a79ec25b7febf6933f70965d43c9ea
+Original 9.0 tip:: 9587bbe69c29f177e3f4647af5f078f9f4a73461
+Replay boundary:: d6cc12439dc
+Frozen main target:: 683835d00c5
+Status:: Original findings remediated; second review complete; implementation accepted; publication authorized
+Implementation changes during review:: None
+
+== Current assessment
+
+The second review of c3a62acc293 finds no new actionable architecture findings.
+The independent replay and its fixes preserve the original phased bootstrap,
+external resolution, declaration/usage/application ownership, narrow extension
+boundaries and completed-product direction. All four initial findings have been
+addressed. The recorded approved verification remains applicable to unchanged
+production/test inputs. Steve subsequently accepted implementation and authorized publication with
+"Do it". The original assessment below is retained as historical
+evidence rather than a description of the repaired revision.
+
+== Initial assessment
+
+The principal 9.0 direction survives the rebase: the supported bootstrap entry
+points still converge, the categorized/binding/materialization products remain,
+removed staged builders and broad extension contexts remain removed, and value
+resolution is still external to BasicValue. However, passing the functional
+verification did not establish architectural alignment. This review finds one
+reproduced correspondence defect, two architectural alignment issues, and one
+lower-priority lifecycle cleanup. The previous green checkpoints remain valid
+historical results; the new counterexample reopens implementation readiness.
+
+== Authority and review standard
+
+This review uses the original direction independently of the rebase-fix specs:
+
+* https://hibernate.atlassian.net/browse/HHH-20497[HHH-20497]: explicit phased
+  boot-model building, one code path for supported entry points, and decomposition
+  of SessionFactoryImpl construction work.
+* Foundational commit 46b45edc272: keep org.hibernate.mapping objects as simple
+  mutable containers, with resolution performed externally and injected.
+* The contributor guide at original tip 9587bbe69c29: declaration/usage/application
+  ownership, narrow handoffs, explicit dependencies, and resolved settings rather
+  than recovering broad configuration maps in later consumers.
+* https://hibernate.atlassian.net/browse/HHH-17941[HHH-17941] and
+  https://hibernate.atlassian.net/browse/HHH-16116[HHH-16116]: categorized ClassDetails
+  feed phased binding and materialization.
+* https://hibernate.atlassian.net/browse/HHH-21427[HHH-21427],
+  https://hibernate.atlassian.net/browse/HHH-21431[HHH-21431],
+  https://hibernate.atlassian.net/browse/HHH-21432[HHH-21432], and
+  https://hibernate.atlassian.net/browse/HHH-21433[HHH-21433]: removed builders,
+  focused contexts/contributors, and no arbitrary second-pass collector callback.
+* https://hibernate.atlassian.net/browse/HHH-20731[HHH-20731]: one live generator
+  across export and runtime, including managed-bean identity.
+* The original naming direction and explicit rebase approvals preserve typed name
+  handling, subclass-specialized Java views, common relational representations,
+  documented extension boundaries, and independent archive restoration.
+
+All available fields were retrieved for these eight Jira issues. All comments
+were read: HHH-16116 has two, HHH-17941 one, the other six zero. All have zero
+attachments. Relevant linked issues above were followed. The older general
+mapping-model/type-system notes were treated as historical background, not as
+current 9.0 implementation requirements.
+
+== Initial findings
+
+=== F1 - P1: resolved FK targets are reinterpreted by column name
+
+Location:: hibernate-core/src/main/java/org/hibernate/boot/mapping/internal/materialize/ForeignKeyMappingMaterializer.java:143-201
+Introduced projection:: c46fb80701c; table-owner search subsequently changed in 4704b263112
+Status:: Reproduced correctness defect; push blocker
+
+The materializer accepts a ResolvedForeignKey with explicit local/target pairs,
+but infers its target again. The joined-identifier projection compares columns
+with containsAll/indexOf. Column.equals compares physical names, without table
+identity (Column.java:267-272). Therefore a canonical unique column in a subclass
+can be mistaken for an identically named identifier column in the superclass.
+The materializer then replaces the supplied target with the subclass primary key.
+
+The metadata-only counterexample uses joined inheritance:
+
+[source,text]
+----
+ReviewRoot:  id -> shared_name (primary key)
+ReviewChild: inherited id -> child_id (primary key)
+             alternate -> shared_name (different column, unique, child table)
+ReviewOwner: reference/local_ref -> ReviewChild.shared_name
+
+Expected resolved target: ReviewChild.shared_name (unique-key reference)
+Actual resolved target:   ReviewChild.child_id    (primary-key reference)
+----
+
+Both a direct correctly resolved input and an annotated ManyToOne/JoinColumn
+mapping demonstrate the incorrect target. A bounded control substitutes only the
+materializer implementation from the parent of c46fb80701c; the same direct
+resolved input preserves the unique-key column. This control isolates that
+materializer regression; it is not a whole-original-branch baseline run.
+
+Evidence:
+
+* /tmp/RebaseArchitectureForeignKeyProbe.java
+* /tmp/rebase90-architecture-fk-probe-1.log - fails target-identity assertion
+* /tmp/RebaseArchitectureForeignKeyMappingProbe.java
+* /tmp/rebase90-architecture-fk-mapping-probe-1.log - annotated mapping targets child_id
+* /tmp/rebase90-architecture-fk-control-1.log - old materializer preserves shared_name
+
+The probes use compiled current core classes, Temurin 25, Models 2, explicit
+H2 dialect with JDBC metadata access disabled, and no SessionFactory or database
+DML. They are bounded diagnostics, not a replacement database test result.
+
+Recommended follow-up: make binding/target resolution produce the actual
+referenced table and table-local column pairs. Materialization should validate
+and retain them. Preserve the necessary joined-id projection through an explicit
+resolved relationship; do not infer cross-table identity from equal names. Cover
+both resolved-input and annotated mapping paths, DDL, distinct identifier/unique
+values, ordering and archive restoration. The approved correspondence contract
+already requires this behavior.
+
+=== F2 - P2: shared-JSON discovery moved into SessionFactoryImpl
+
+Location:: hibernate-core/src/main/java/org/hibernate/internal/SessionFactoryImpl.java:364-373
+Introduced by:: 0dfccc154ae
+Status:: Architectural alignment issue; no separate runtime failure claimed
+
+The constructor now walks every boot entity and property closure, recognizes
+BasicValue and a concrete SharedGenericJsonConverter implementation, and calls
+its mapper-capability validation. The required validation itself is correct and
+approved: reject unsupported factory-scoped mappers before factory exposure or
+schema export. Its placement adds feature-specific boot-model interpretation
+back into the class HHH-20497 explicitly set out to decompose.
+
+Recommended follow-up: resolve the shared-JSON requirement into an appropriate
+handoff and execute its factory-options validation during explicit construction
+plan/pipeline preparation. The constructor should consume prepared requirements
+rather than rediscover this mapping feature. Preserve the approved validation
+timing, error context, configured mapper and restoration behavior.
+
+=== F3 - P2: the new array option bypasses resolved settings
+
+Location:: hibernate-core/src/main/java/org/hibernate/boot/pipeline/internal/SessionFactoryOptionsAdapter.java:161-162
+Introduced by:: 0bec6c47c8c
+Status:: Architectural alignment issue; no separate runtime failure claimed
+
+The new getter calls ConfigurationHelper.getPreferredSqlTypeCodeForArray using
+the live service registry at getter time. The Boolean and Duration preferences
+are already resolved into typed fields by SessionFactorySettingsResolver and
+projected by this same adapter. The newly demonstrated array consumer should
+likewise receive a resolved input. The original guide explicitly says not to
+recover a broad settings map in a later consumer, and the settings record says
+to add focused values when a concrete consumer requires them.
+
+The adapter already contains other raw-map compatibility fallbacks. This finding
+concerns the new addition and does not attribute all existing fallback debt to
+the rebase.
+
+Recommended follow-up: resolve the array preference at the appropriate settings
+boundary and project that value through the compatibility options view. Retain
+the default and explicit override behavior, including the real PostgreSQL array
+consumer. Broader cleanup of unrelated existing fallbacks is separately scoped.
+
+=== F4 - P3: namespace finalization is hidden behind a getter
+
+Locations:: hibernate-core/src/main/java/org/hibernate/boot/model/relational/Database.java:234-244,315-317; hibernate-core/src/main/java/org/hibernate/boot/mapping/internal/categorize/DomainModelCategorizer.java:75-78
+Introduced by:: c6988b2e45e
+Status:: Lower-priority lifecycle clarity issue; no new failing qualifier case claimed
+
+Deferring namespace naming until XML defaults have been merged is correct. The
+implementation makes getPhysicalImplicitNamespaceName perform that work on first
+read, forces that getter from categorization, and also calls it from writeObject
+as a serialization fallback. That leaves a naming/lifecycle dependency hidden in
+observation and serialization rather than expressed as an explicit operation.
+
+The ordinary path currently forces the getter immediately after XML defaults are
+applied, which explains the successful qualifier and naming-count verification.
+This review does not claim that ordinary serialization currently reruns naming.
+
+Recommended follow-up: explicitly finalize the namespace after effective XML
+mapping defaults are ready, at an appropriate preparation/materialization boundary.
+Getters and archive writing should consume or validate the completed result.
+Preserve the accepted global-default versus explicit/document qualifier behavior.
+This does not require a new global physical-name resolution phase.
+
+== Adjustments consistent with the accepted direction
+
+[cols="1,3",options="header"]
+|===
+|Area |Assessment
+|External temporal binder support
+|The late hook has one documented entity-scoped boundary, closed registration,
+restricted visibility, and no collector/service-registry escape hatch. This fits
+the focused binder boundary allowed by HHH-21432.
+|Encryption and natural identifiers
+|Internal encryption follows the original TenantId precedent. Constraints flow
+through explicit materializers and existing typed naming/uniqueness handling.
+|State-management finalizers
+|The queue drains newly registered internal work without catching and retrying
+failed bindings. It is not, by itself, restoration of the removed try/retry
+SecondPass architecture. Late constraint patching remains compatibility-stage
+debt rather than a requirement to recreate the whole state-management model now.
+|Generators
+|The approved deferred final SQL initialization retains one managed instance,
+early export registration and one initialization. Transient prepared products
+remain separate from serialized descriptors. Keep this approved behavior.
+|Generic storage and specialized Java types
+|The common codec with application-specific Java views preserves the intentional
+9.0 specialization direction. The resolution remains external and runtime types
+carry the relational/domain split. F2 concerns construction placement, not a
+reason to restore main's old typing wholesale.
+|Composite correspondence and archives
+|Explicit retained pairs, immutable pairing snapshots and format-2 rejection of
+incomplete old archives fit the direction. F1 is a defect in producing/preserving
+the resolved target, not an objection to retaining the correspondence product.
+|XML/test ports and compatibility facades
+|XML facts are prepared into the Models source view. Removed HBM/cfg.xml/builder
+entry points remain removed; restored tests use supported APIs and ORM XML.
+|Hidden-field policy and runtime compatibility fixes
+|The accepted feature rejects duplicate persistent declarations at categorization
+and preserves declaration-specific field access. The legacy empty-null-key guard
+is localized action execution/lifecycle compatibility, not boot resolution work.
+|===
+
+== Scope and evidence limits
+
+The post-replay production footprint contains 172 changed main Java files. Review
+was risk-based: foundational contracts and commit groups were screened, with
+code-path deep dives into stage coordination, extension contexts, state management,
+constraint/identifier materialization, generic resolution/JSON handoff, generator
+lifecycle, settings/default namespaces, archives and tooling adaptation. Imported
+hidden-field policy is assessed against its existing approved contract. This is
+not a new exhaustive correctness audit of every runtime/query/enhancement line.
+
+The prior full H2, database, legacy, module, compiler and formatting reports were
+reused as functional evidence. No full suite was rerun for this review. Three
+bounded metadata diagnostics establish F1. No implementation was modified and
+no push, user-branch replacement or external message was performed.
+
+Current push/implementation-acceptance readiness is blocked by F1. F2 and F3
+should be resolved as architectural alignment work before pushing; F4 may be
+tracked separately if explicitly accepted as lifecycle debt. Any substantial
+implementation/API or phase redesign follows the repository SDD workflow.
+
+== Approved alignment follow-up
+
+The findings above describe the original reviewed revision. Steve accepted the
+alignment direction and approved the working specification and verification scope
+for all four findings on 2026-12-15. Implementation source is bd102001707;
+the active specification and evidence remain in
+`../rebase-architecture-alignment/specification.adoc` and its `ledger.adoc`.
+
+[cols="1,3",options="header"]
+|===
+|Finding |Implemented disposition
+|F1
+|Producers resolve semantic requests into mandatory actual tables and canonical
+pairs. Strict materialization validates membership and pairing. Owning associations
+receive inverse constraint requirements before completion; reused identifier
+applications retain concrete ownership. Annotation/XML runtime, DDL, native
+wrong-key rejection, ordering and independent archive restores cover the repair.
+|F2
+|Basic-value resolution records explicit shared-JSON requirements. Immutable
+role-indexed handoff data is checked during default factory-plan preparation
+against final options. Complete replacement producers retain construction
+ownership. Constructor-side discovery and converter capability validation are removed.
+|F3
+|The settings resolver snapshots the array preference; options and both copy paths
+project it. Native parity and actual PostgreSQL array IO are covered.
+|F4
+|The pipeline explicitly initializes the implicit namespace after source defaults
+and before binding. Getters/store validate completed state; restores attach its
+snapshot. Direct/tooling operations, contributor mutations and generator callback
+identity/counts retain their approved behavior.
+|===
+
+Archive format 3 rejects formats 1/2 and future versions before payload restoration.
+The migration guide records rebuilding archives, the settings-record constructor
+change, namespace readiness and correcting schemas/data affected by the former FK
+interpretation. The maintained bootstrap guide records the producer/consumer
+boundaries, including inverse requirements and reused identifier applications.
+
+Final verification is recorded in the alignment ledger. Implementation acceptance
+and pushing remain pending; working SDD documents are retained for Steve's review.
+The review retains its original risk-based scope and historical evidence.
+
+All approved gates pass: full H2 has 33,510 actual invocations, preserving all
+33,477 prior invocations/statuses and adding exactly 33 successful regressions.
+The same 39 XML-only markers remain. Required selections pass on all six database
+profiles, H2/PostgreSQL legacy queues, and the recorded module/toolchain/Ant scope.
+Interrupted VM/setup attempts remain recorded separately from completed gates.
+There is no remaining unverified gate within the approved scope.
+
+== Second architecture review
+
+Review target:: c3a62acc293 (implementation source bd102001707)
+Status:: Complete; no new actionable architecture findings; implementation subsequently accepted
+Authority:: Original tip 9587bbe69c29, foundational direction and previously retrieved Jira evidence above
+Comparison boundaries:: Original/replayed branch and post-replay changes from d6cc12439dc
+Implementation changes during this review:: None
+
+Steve requested another review of the rebase and fix-ups after the four approved
+alignment repairs. Reuse the recorded functional gates only where source and
+dependency assumptions remain unchanged. This is a source/architecture review;
+functional success alone does not establish alignment.
+
+The post-replay production footprint is 192 changed main Java paths: 76 binding
+and extension paths, 58 lifecycle/model paths, 34 typing/query/JDBC paths, and 24
+other runtime/tooling paths. These counts describe review screening, not a claim
+of equally deep examination of every line. Temporary grouped diffs are retained
+as /tmp/rebase90-final-review-{binding,lifecycle,typing-runtime,ports-runtime}.patch.
+
+Completed investigation batches:
+
+* Re-read original entry-point/settings, source preparation, declaration/usage/
+  application, explicit pending-dependency, materialization and extension rules.
+  Retain the original follow-up document's distinction between current guarantees
+  and deferred whole-model/runtime/Quarkus work.
+* Re-read all four alignment boundaries, including completed FK targets, canonical
+  pair validation, inverse identifier ownership, immutable JSON requirement
+  capture/preparation, both array-setting copy paths, and namespace initialization/
+  mutation/restoration. No new architecture blocker established in this batch.
+* Check temporal extension registration/visibility/drain and internal finalizers:
+  entity-scoped registration closes with its callback, late contexts expire,
+  registrations clear before execution, and internal finalizers drain newly
+  registered work without catching failed bindings for retry.
+* Trace generator preparation, managed identity, final SQL initialization and
+  runtime consumers. Pending initialization is transient construction state;
+  descriptors remain declarative. Preserve the expressly approved lifecycle
+  amendment rather than treating the original broad guide wording as a reversal
+  of that accepted decision.
+
+Additional completed batches:
+
+* Trace generic declaration/application resolution and restoration. Common storage
+  and specialized Java views are resolved externally, then injected into BasicValue.
+  Runtime wrappers retain the selected JDBC endpoints instead of recommending new
+  storage from the current Java value. JSON raw endpoints require explicit opt-in
+  and preserve the configured descriptor. Query validation, per-occurrence binding
+  and cache-key capture consume those resolved runtime mappings; they do not repeat
+  source categorization or binding.
+* Check surrounding encryption/natural-id, audit/temporal/partition, XML, derived
+  identifier and collection ports. Their semantic changes remain in source
+  preparation, binding or explicit materialization/finalization. The nullable
+  property-ref runtime guard and generator-dependent runtime write flags remain
+  focused adaptations at their existing runtime consumers. Removed staged builders
+  and broad extension contexts are not restored.
+* Screen added public/API and phase/dependency lines across all 192 production
+  paths. No added arbitrary SecondPass API is present. The screened added broad settings-map, source-annotation and metadata-context
+  lookups outside binding/model producers flag only the reverse-engineering
+  binder's explicit value-resolution adapter. Internal query helpers and
+  declaration-qualified enhancement accessor naming remain focused runtime facts.
+  Screening evidence: /tmp/rebase90-final-review-screening.json.
+* Reconcile original and independent replay ranges with git range-diff: all 48
+  commits map, 25 patches are identical, 23 are adapted, and there are no unmatched
+  commits. Evidence: /tmp/rebase90-final-review-range-diff.txt. Comparing the original
+  tip with the replay endpoint retains the core pipeline and external-resolution
+  architecture; the relevant pre-port differences are imported binder/XML changes.
+* Recheck the complete 364-entry inventory: every entry has source-commit
+  provenance; classifications remain 150 exact, 153 adapted, 33 imported contract
+  uses and 28 deliberate removals. All 28 removed paths remain absent. The only
+  currentBlob refresh required is the maintained migration guide after alignment;
+  preserve all original/base/replayed evidence.
+* Screen added test exclusions. No new FailureExpected/Disabled annotation is
+  introduced. The H2-specific native-generator fixture is explicitly H2-only;
+  the old H2 archive fixture retains its dialect boundary; the new native JSON
+  function test requires actual JSON-value support. These do not weaken the
+  required behavioral matrix. Full H2 retains all prior invocations/statuses and
+  has exactly 33 new successful regression invocations.
+
+=== Final judgment and evidence limits
+
+No new blocker or architectural drift is established. The four repaired
+boundaries now satisfy the accepted direction, including the owning-association
+FK contribution path and explicit namespace readiness. The entity-scoped temporal
+callback and managed generator handoff remain the deliberately approved extensions.
+Existing compatibility-model adaptation and runtime refinement remain within the
+original follow-up boundaries; this review does not promote deferred Quarkus,
+whole-model replacement or live-metadata reuse work into rebase requirements.
+
+No production/test change or new test execution occurs in this review. Reuse all
+11 completed gates in /tmp/rebase90-align-final-evidence.json, with their recorded
+source manifests and module-input equivalence. Changes since bd102001707 are
+documentation/working records only. Recheck the full H2 reconciliation directly:
+33,477 retained invocations/statuses, 33,510 current invocations, exactly 33 added
+SUCCESS invocations and no removals. The recorded six-profile selections and
+H2/PostgreSQL legacy/module/toolchain gates retain zero failures/errors.
+
+This is a risk-based architecture review with source-level screening of the full
+post-replay production footprint and deeper examination of ownership boundaries.
+It is not exhaustive proof of every runtime behavior or every database/module
+combination. The approved verification and its limits are unchanged. Steve's
+implementation acceptance, SDD cleanup and push authorization remain pending.
+
+== Completion
+
+Steve accepted the reviewed implementation and authorized final housekeeping,
+updating wip/9.0 and publishing it by replying "Do it". Earlier pending-status
+statements above describe their historical review stages. Completed temporary
+SDD documents are removed; paths under design/working in this historical report
+refer to their contents at 48cf49c270140539ebd404951c5c3e2e06d24ec4. Use
+`git show REV:PATH` to retrieve them. Maintained verification and provenance are
+in README.adoc, inventory.json and verification.json in this directory.
+
+== History reorganization
+
+Steve subsequently authorized consolidating the post-replay history. The original
+48 commits remain unchanged; the accepted implementation/test/resource/build
+and maintained-guide tree is identical after the rewrite. Consequently this
+architecture assessment remains applicable. The previous published history is
+retained under archive/wip-9.0-before-history-cleanup-20261215; old review hashes
+above retain their original meaning. README.adoc and history-reorganization.json
+record the old-to-new mapping, fresh boundary checks and source-equivalent reuse.
+This reorganization introduces no new implementation or architecture decision.

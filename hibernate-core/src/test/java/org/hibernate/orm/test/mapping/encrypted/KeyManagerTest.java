@@ -7,7 +7,7 @@ import org.hibernate.boot.MetadataSources;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.hibernate.cfg.AvailableSettings;
 import org.hibernate.dialect.SQLServerDialect;
-import org.hibernate.encryption.spi.KeyManagementService;
+import org.hibernate.encryption.spi.KeyManager;
 import org.hibernate.encryption.spi.KeyRequest;
 import org.hibernate.engine.config.spi.ConfigurationService;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
@@ -30,20 +30,20 @@ import org.junit.jupiter.params.provider.ValueSource;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 
-/// The key is supplied by a configured [KeyManagementService], with no
+/// The key is supplied by a configured [KeyManager], with no
 /// `hibernate.encryption.key` setting.
 @RequiresDialectFeature(feature = DialectFeatureChecks.SupportsEncryption.class)
 @ServiceRegistry(settings = @Setting(
-		name = AvailableSettings.ENCRYPTION_KEY_MANAGEMENT_SERVICE,
-		value = "org.hibernate.orm.test.mapping.encrypted.KeyManagementServiceTest$TestKeyManagementService"
+		name = AvailableSettings.ENCRYPTION_KEY_MANAGER,
+		value = "org.hibernate.orm.test.mapping.encrypted.KeyManagerTest$TestKeyManager"
 ))
 @DomainModel(annotatedClasses = EncryptedAttributeTest.Secret.class)
 @SessionFactory
-class KeyManagementServiceTest {
-	private static final String TEXT = "supplied by a service";
+class KeyManagerTest {
+	private static final String TEXT = "supplied by a key manager";
 	private static final byte[] DATA = { 0, 1, -1, 0, 42, 0 };
 
-	public static class TestKeyManagementService implements KeyManagementService {
+	public static class TestKeyManager implements KeyManager {
 		@Override
 		public void supplyKey(KeyRequest<?> request) {
 			assertThat( request.tenantIdentifier() ).isNull();

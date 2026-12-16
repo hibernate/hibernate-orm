@@ -20,15 +20,15 @@ import org.hibernate.boot.registry.BootstrapServiceRegistry;
 import org.hibernate.boot.registry.StandardServiceInitiator;
 import org.hibernate.boot.registry.selector.spi.StrategySelector;
 import org.hibernate.encryption.internal.KeySource;
-import org.hibernate.encryption.internal.KeyStoreKeyManagementService;
-import org.hibernate.encryption.internal.StandardKeyManagementService;
-import org.hibernate.encryption.spi.KeyManagementService;
+import org.hibernate.encryption.internal.KeyStoreKeyManager;
+import org.hibernate.encryption.internal.StandardKeyManager;
+import org.hibernate.encryption.spi.KeyManager;
 import org.hibernate.service.spi.ServiceRegistryImplementor;
 
 import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_EXECUTION;
 import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_KEY;
 import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_KEY_ALIAS;
-import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_KEY_MANAGEMENT_SERVICE;
+import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_KEY_MANAGER;
 import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_KEY_STORE;
 import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_KEY_STORE_PASSWORD;
 import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_KEY_VERSION;
@@ -66,7 +66,7 @@ public final class KeySourceInitiator implements StandardServiceInitiator<KeySou
 			}
 			return switch ( name ) {
 				case ENCRYPTION_KEY, ENCRYPTION_NEXT_KEY, ENCRYPTION_KEY_STORE,
-						ENCRYPTION_KEY_STORE_PASSWORD, ENCRYPTION_KEY_MANAGEMENT_SERVICE -> "****";
+						ENCRYPTION_KEY_STORE_PASSWORD, ENCRYPTION_KEY_MANAGER -> "****";
 				default -> value;
 			};
 		} );
@@ -112,10 +112,10 @@ public final class KeySourceInitiator implements StandardServiceInitiator<KeySou
 		return new KeySource( resolve( configurationValues, registry.requireService( StrategySelector.class ) ), false );
 	}
 
-	private static KeyManagementService resolve(Map<String, Object> configurationValues, StrategySelector selector) {
-		final var kms = configurationValues.get( ENCRYPTION_KEY_MANAGEMENT_SERVICE );
-		if ( kms != null ) {
-			return selector.resolveStrategy( KeyManagementService.class, kms );
+	private static KeyManager resolve(Map<String, Object> configurationValues, StrategySelector selector) {
+		final var keyManager = configurationValues.get( ENCRYPTION_KEY_MANAGER );
+		if ( keyManager != null ) {
+			return selector.resolveStrategy( KeyManager.class, keyManager );
 		}
 		final int version = getInt( ENCRYPTION_KEY_VERSION, configurationValues, 1 );
 		if ( configurationValues.containsKey( ENCRYPTION_NEXT_KEY_ALIAS )
@@ -128,23 +128,23 @@ public final class KeySourceInitiator implements StandardServiceInitiator<KeySou
 				throw new MappingException( "@Encrypted cannot combine '" + ENCRYPTION_KEY
 						+ "' with '" + ENCRYPTION_KEY_STORE + "'" );
 			}
-			return keyStoreService( configurationValues, version );
+			return keyStoreManager( configurationValues, version );
 		}
-		return new StandardKeyManagementService(
+		return new StandardKeyManager(
 				configurationValues.get( ENCRYPTION_KEY ),
 				getString( ENCRYPTION_NEXT_KEY, configurationValues ),
 				version
 		);
 	}
 
-	private static KeyStoreKeyManagementService keyStoreService(Map<String, Object> settings, int version) {
+	private static KeyStoreKeyManager keyStoreManager(Map<String, Object> settings, int version) {
 		final var alias = getString( ENCRYPTION_KEY_ALIAS, settings );
 		final var tenantAlias = getString( ENCRYPTION_TENANT_KEY_ALIAS, ENCRYPTION_KEY_ALIAS, settings );
 		if ( tenantAlias == null ) {
 			throw new MappingException( "@Encrypted requires '" + ENCRYPTION_KEY_ALIAS
 					+ "' or '" + ENCRYPTION_TENANT_KEY_ALIAS + "' with a key store" );
 		}
-		return new KeyStoreKeyManagementService(
+		return new KeyStoreKeyManager(
 				keyStoreBuilder( settings ),
 				alias,
 				tenantAlias,

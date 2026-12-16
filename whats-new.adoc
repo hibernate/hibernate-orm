@@ -118,7 +118,7 @@ Both modes use the same stored format for a given database.
 JVM mode supports direct projections, null checks, and equality comparisons using a blind index.
 Operations requiring plaintext in SQL and bulk assignments to encrypted attributes require database mode.
 
-The application must supply a random 32-byte master key from a Java `KeyStore`, via a `KeyManagementService`, or as a Base64-encoded value of `hibernate.encryption.key`.
+The application must supply a random 32-byte master key from a Java `KeyStore`, via a `KeyManager`, or as a Base64-encoded value of `hibernate.encryption.key`.
 To use a key store file, set `hibernate.encryption.key_store`, `hibernate.encryption.key_store_password`, and one or both key aliases.
 
 This feature is currently supported on PostgreSQL, MySQL 8.0.14+, MariaDB 11.2+, Oracle, SQL Server 2017+, CockroachDB, and embedded H2.

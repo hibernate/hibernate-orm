@@ -14,12 +14,12 @@ import org.hibernate.MappingException;
 import org.hibernate.dialect.encryption.CiphertextFormat;
 import org.hibernate.dialect.encryption.EncryptionOperations;
 import org.hibernate.dialect.encryption.spi.EncryptionSupport.KeyMaterial;
-import org.hibernate.encryption.spi.KeyManagementService;
+import org.hibernate.encryption.spi.KeyManager;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.hibernate.dialect.encryption.spi.EncryptionSupport.FORMAT_VERSION;
 
-/// The master key supplied by the [KeyManagementService] or a key derived for one tenant.
+/// The master key supplied by the [KeyManager] or a key derived for one tenant.
 /// Only the [key material][KeyMaterial] derived from it is bound to JDBC parameters.
 public final class EncryptionKey {
 	private static final String TENANT_KEY_INFO = "org.hibernate.encryption.tenant:";
@@ -36,7 +36,7 @@ public final class EncryptionKey {
 
 	public static EncryptionKey of(byte[] bytes, @Nullable String tenantIdentifier) {
 		if ( bytes == null || bytes.length != 32 ) {
-			throw new MappingException( "@Encrypted requires a 32-byte key, but the key management service supplied "
+			throw new MappingException( "@Encrypted requires a 32-byte key, but the key manager supplied "
 					+ ( bytes == null ? "no key" : "a " + bytes.length + "-byte key" ) );
 		}
 		final var masterKey = new EncryptionKey( bytes );

@@ -26,7 +26,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.util.Throwables.getStackTrace;
 import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_KEY;
 import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_KEY_ALIAS;
-import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_KEY_MANAGEMENT_SERVICE;
+import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_KEY_MANAGER;
 import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_KEY_STORE;
 import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_KEY_STORE_PASSWORD;
 import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_NEXT_KEY_ALIAS;
@@ -124,7 +124,7 @@ class EncryptedKeyStoreTest {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
-	void tenantOnlyService() {
+	void tenantOnlyKeyManager() {
 		try ( var registry = builderSettings()
 				.applySetting( ENCRYPTION_TENANT_KEY_ALIAS, "hibernate-{tenant}" )
 				.applySetting( ENCRYPTION_NEXT_TENANT_KEY_ALIAS, "next-{tenant}" )
@@ -189,12 +189,12 @@ class EncryptedKeyStoreTest {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
-	void explicitServiceTakesPrecedence() {
+	void explicitKeyManagerTakesPrecedence() {
 		final var settings = settings()
 				.applySetting( ENCRYPTION_KEY_ALIAS, "missing" )
 				.applySetting(
-						ENCRYPTION_KEY_MANAGEMENT_SERVICE,
-						new KeyManagementServiceTest.TestKeyManagementService()
+						ENCRYPTION_KEY_MANAGER,
+						new KeyManagerTest.TestKeyManager()
 				);
 		assertThat( index( settings ) ).isEqualTo( expected( null, KEY ) );
 	}

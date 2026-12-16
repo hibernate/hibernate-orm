@@ -27,6 +27,7 @@ class EncryptedLoggingTest {
 	void persistenceUnitMasksKey(boolean inheritedProperty, MessageKeyWatcher watcher) {
 		final var properties = new Properties();
 		properties.setProperty( AvailableSettings.ENCRYPTION_KEY, EncryptedAttributeTest.KEY );
+		properties.setProperty( AvailableSettings.ENCRYPTION_KEY_MANAGER, "test-key-manager" );
 		properties.setProperty( AvailableSettings.ENCRYPTION_NEXT_KEY, EncryptedKeyRotationTest.NEW_KEY );
 		properties.setProperty( AvailableSettings.ENCRYPTION_KEY_STORE_PASSWORD, "test-store-password" );
 		properties.setProperty( AvailableSettings.JAKARTA_JDBC_USER, "test-user" );
@@ -46,6 +47,7 @@ class EncryptedLoggingTest {
 			assertThat( watcher.wasTriggered() ).isTrue();
 			assertThat( watcher.getTriggeredMessages() ).allSatisfy( message -> assertThat( message )
 					.contains( AvailableSettings.ENCRYPTION_KEY + ": ****" )
+					.contains( AvailableSettings.ENCRYPTION_KEY_MANAGER + ": ****" )
 					.contains( AvailableSettings.ENCRYPTION_NEXT_KEY + ": ****" )
 					.contains( AvailableSettings.ENCRYPTION_KEY_STORE_PASSWORD + ": ****" )
 					.contains( AvailableSettings.JAKARTA_JDBC_USER + ": ****" )
@@ -54,6 +56,7 @@ class EncryptedLoggingTest {
 					.doesNotContain(
 							EncryptedAttributeTest.KEY,
 							EncryptedKeyRotationTest.NEW_KEY,
+							"test-key-manager",
 							"test-store-password",
 							"test-user",
 							"test-jdbc-password"

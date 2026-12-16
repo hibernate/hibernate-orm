@@ -2077,13 +2077,13 @@ registryBuilder.applySetting("hibernate.encryption.key_alias", "hibernate");
 An application that already has a random master key may instead supply its Base64 encoding in `hibernate.encryption.key`.
 Do not combine this setting with the key store settings.
 
-A custom `KeyManagementService` may also retrieve the key from an external secret store.
-Set `hibernate.encryption.key_management_service` to an instance, a class, or the name of a class.
-An explicit service takes precedence over both the key store settings and `hibernate.encryption.key`.
+A custom `KeyManager` may also retrieve the key from an external secret store.
+Set `hibernate.encryption.key_manager` to an instance, a class, or the name of a class.
+An explicit key manager takes precedence over both the key store settings and `hibernate.encryption.key`.
 
 [source,java]
 ----
-public class VaultKeyManagementService implements KeyManagementService {
+public class VaultKeyManager implements KeyManager {
     @Override
     public void supplyKey(KeyRequest<?> request) {
         byte[] key = vault.readKey("hibernate-" + request.version());
@@ -2097,9 +2097,9 @@ public class VaultKeyManagementService implements KeyManagementService {
 }
 ----
 
-The service must call `request.supply()` exactly once before returning.
-Hibernate consumes the 32-byte master key synchronously, so the service may immediately erase its own copy.
-By default, `getCurrentVersion()` returns 1 and `getNextVersion()` returns `null`, so a service supplying a single key may be a lambda expression.
+The key manager must call `request.supply()` exactly once before returning.
+Hibernate consumes the 32-byte master key synchronously, so the key manager may immediately erase its own copy.
+By default, `getCurrentVersion()` returns 1 and `getNextVersion()` returns `null`, so a key manager supplying a single key may be a lambda expression.
 
 Since indexes on encrypted columns are useless, the table may be augmented by a _blind index_ column:
 
@@ -2217,7 +2217,7 @@ hibernate.encryption.key_alias=hibernate
 hibernate.encryption.tenant_key_alias=hibernate-{tenant}
 ----
 
-The service reads the key for shared data from the entry `hibernate`.
+The key manager reads the key for shared data from the entry `hibernate`.
 For tenant-specific data, it replaces `{tenant}` with the same string Hibernate uses for key derivation, selecting `hibernate-acme` for tenant `acme`.
 Hibernate obtains this string by calling `toString(tenantIdentifier)` on the tenant identifier's `JavaType`.
 If the tenant's entry is missing, the operation fails without falling back to the shared key.
@@ -2227,10 +2227,10 @@ If any shared attribute is encrypted, you must specify `hibernate.encryption.key
 Both `hibernate.encryption.key_alias` and `hibernate.encryption.next_key_alias` require fixed aliases.
 Only `hibernate.encryption.tenant_key_alias` and `hibernate.encryption.next_tenant_key_alias` accept the `{tenant}` placeholder.
 
-For shared data, Hibernate calls `KeyManagementService.supplyKey()` when building the `SessionFactory`, with a null tenant identifier.
+For shared data, Hibernate calls `KeyManager.supplyKey()` when building the `SessionFactory`, with a null tenant identifier.
 For tenant-specific data, Hibernate requests the key when a stateful or stateless session first needs it.
 In this case, `request.tenantIdentifier()` is the string returned by `session.getTenantIdentifier()`.
-Hibernate uses the same string for key derivation even if the service selects a different master key for each tenant.
+Hibernate uses the same string for key derivation even if the key manager selects a different master key for each tenant.
 
 A root session may query shared data and unencrypted attributes, but cannot use a tenant-specific key.
 
@@ -2249,7 +2249,7 @@ Suppose we want to replace the key named `old` in a Java key store with the key 
 
 . Run the schema action `begin-key-rotation` or call `SchemaManager.beginKeyRotation()` and wait for it to complete.
 This creates the coordination table and any temporary columns needed for unique blind indexes.
-The standalone schema action needs the mappings and a database connection. It needs no encryption keys, key versions, or key management service.
+The standalone schema action needs the mappings and a database connection. It needs no encryption keys, key versions, or key manager.
 . Deploy the following settings on every reader and writer, and let transactions from the previous deployment finish.
 +
 [source,properties]
@@ -2275,10 +2275,10 @@ For Base64 keys, specify `hibernate.encryption.key` and `hibernate.encryption.ne
 For a different key store entry per tenant, specify `hibernate.encryption.tenant_key_alias` and `hibernate.encryption.next_tenant_key_alias`, for example `old-{tenant}` and `new-{tenant}`.
 If all encrypted attributes are tenant-specific, these two settings suffice to select the current and next keys.
 
-====== Rotating keys with a custom key management service
+====== Rotating keys with a custom key manager
 
-A custom `KeyManagementService` supplies both version numbers. Hibernate ignores `hibernate.encryption.key_version`.
-For example, to rotate from version 7 to version 22, the service might implement the following methods.
+A custom `KeyManager` supplies both version numbers. Hibernate ignores `hibernate.encryption.key_version`.
+For example, to rotate from version 7 to version 22, the key manager might implement the following methods.
 
 [source,java]
 ----
@@ -2308,8 +2308,8 @@ public void supplyKey(KeyRequest<?> request) {
 
 Hibernate discovers the versions at bootstrap without needing a tenant identifier.
 The two versions must be distinct integers from 1 to 255. They apply to all tenants, even when each tenant has its own master keys.
-Keep both version numbers fixed for the lifetime of the service. All writers and the schema management tool must agree on them.
-After the rotation and replication have completed, deploy a service returning 22 from `getCurrentVersion()` and `null` from `getNextVersion()`.
+Keep both version numbers fixed for the lifetime of the key manager. All writers and the schema management tool must agree on them.
+After the rotation and replication have completed, deploy a key manager returning 22 from `getCurrentVersion()` and `null` from `getNextVersion()`.
 
 ====== Rotating again
 
@@ -2426,10 +2426,10 @@ To complete online rotation run `executeKeyRotation()` with visibility of all ro
 If each tenant has its own schema or database, each has its own coordination table.
 In this case, `executeKeyRotation(tenantId)` switches new writes only for the specified tenant.
 Before deploying both keys, call `beginKeyRotation(tenantId)` for each tenant or run `begin-key-rotation` with `hibernate.hbm2ddl.key_upgrade_tenant` set to the tenant identifier.
-Call `executeKeyRotation(tenantId)` for each tenant before retiring the old version from the service. For optional cleanup, call `endKeyRotation(tenantId)` for each tenant.
+Call `executeKeyRotation(tenantId)` for each tenant before retiring the old version from the key manager. For optional cleanup, call `endKeyRotation(tenantId)` for each tenant.
 
-For `execute-key-rotation`, the schema management tool reads the mappings from the boot metadata and obtains the keys directly from the configured `KeyManagementService`.
-A custom service must supply the same key versions in the same order as the application writers.
+For `execute-key-rotation`, the schema management tool reads the mappings from the boot metadata and obtains the keys directly from the configured `KeyManager`.
+A custom key manager must supply the same key versions in the same order as the application writers.
 The tool uses an isolated JDBC connection and commits each batch independently.
 Allow a second connection for the coordinator lock. PostgreSQL uses a session advisory lock on the first connection.
 The rotation processes the mapped tables, including Hibernate audit logs and history tables.

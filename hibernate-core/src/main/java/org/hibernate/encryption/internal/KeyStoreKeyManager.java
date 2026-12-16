@@ -16,7 +16,7 @@ import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_TENANT_KEY_ALIAS;
 /// Supplies master keys from [KeyStore.SecretKeyEntry] instances using
 /// the protection parameter supplied by the builder for each alias.
 /// The key store is opened when Hibernate first needs a key.
-public final class KeyStoreKeyManagementService extends AbstractKeyManagementService {
+public final class KeyStoreKeyManager extends AbstractKeyManager {
 	private static final String TENANT = "{tenant}";
 
 	private final KeyStore.Builder builder;
@@ -25,7 +25,7 @@ public final class KeyStoreKeyManagementService extends AbstractKeyManagementSer
 	private final @Nullable String nextAlias;
 	private final @Nullable String nextTenantAlias;
 
-	public KeyStoreKeyManagementService(
+	public KeyStoreKeyManager(
 			KeyStore.Builder builder,
 			@Nullable String alias,
 			String tenantAlias,

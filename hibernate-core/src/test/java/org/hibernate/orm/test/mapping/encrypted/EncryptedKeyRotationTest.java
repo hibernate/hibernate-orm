@@ -33,7 +33,7 @@ import org.hibernate.dialect.H2Dialect;
 import org.hibernate.dialect.OracleDialect;
 import org.hibernate.dialect.PostgreSQLDialect;
 import org.hibernate.dialect.SQLServerDialect;
-import org.hibernate.encryption.spi.KeyManagementService;
+import org.hibernate.encryption.spi.KeyManager;
 import org.hibernate.encryption.spi.KeyRequest;
 import org.hibernate.testing.orm.junit.RequiresDialect;
 import org.hibernate.tool.hbm2ddl.KeyRotation;
@@ -67,7 +67,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_KEY;
-import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_KEY_MANAGEMENT_SERVICE;
+import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_KEY_MANAGER;
 import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_KEY_VERSION;
 import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_NEXT_KEY;
 import static org.hibernate.cfg.JdbcSettings.CONNECTION_PROVIDER;
@@ -135,16 +135,16 @@ class EncryptedKeyRotationTest {
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
 	void prepareWithoutKeys(SessionFactoryScope scope) {
 		scope.inTransaction( session -> session.persist( new Customer( 1 ) ) );
-		// Even a configured service must not be instantiated by standalone preparation.
+		// Even a configured key manager must not be instantiated by standalone preparation.
 		try ( var registry = new StandardServiceRegistryBuilder()
-				.applySetting( ENCRYPTION_KEY_MANAGEMENT_SERVICE, "unavailable.KeyManagementService" )
+				.applySetting( ENCRYPTION_KEY_MANAGER, "unavailable.KeyManager" )
 				.build() ) {
 			final var metadata = new MetadataSources( registry ).addAnnotatedClass( Customer.class ).buildMetadata();
 			final var export = new SchemaExport();
 			export.beginKeyRotation( EnumSet.of( TargetType.DATABASE ), metadata );
 			export.beginKeyRotation( EnumSet.of( TargetType.DATABASE ), metadata );
 			assertThat( stored( scope.getSessionFactory(), "email_idx_old", 1 ) ).isNull();
-			try ( var factory = factory( customKeyManagementService( 1, 7 ), Customer.class ) ) {
+			try ( var factory = factory( customKeyManager( 1, 7 ), Customer.class ) ) {
 				factory.getSchemaManager().executeKeyRotation().toCompletableFuture().join();
 				assertThat( stored( factory, "email", 1 )[1] ).isEqualTo( (byte) 7 );
 			}
@@ -438,7 +438,7 @@ class EncryptedKeyRotationTest {
 	void rollbackOfFirstWriter(SessionFactoryScope scope) {
 		final var manager = scope.getSessionFactory().getSchemaManager();
 		manager.beginKeyRotation().toCompletableFuture().join();
-		try ( var factory = factory( customKeyManagementService( 1, 7 ), Customer.class ) ) {
+		try ( var factory = factory( customKeyManager( 1, 7 ), Customer.class ) ) {
 			// A rollback must leave the same factory able to initialize the next transaction.
 			for ( int attempt = 0; attempt < 2; attempt++ ) {
 				try ( var session = factory.openSession() ) {
@@ -894,8 +894,8 @@ class EncryptedKeyRotationTest {
 		} ) );
 	}
 
-	private static StandardServiceRegistryBuilder customKeyManagementService(int current, Integer next) {
-		final var kms = new KeyManagementService() {
+	private static StandardServiceRegistryBuilder customKeyManager(int current, Integer next) {
+		final var keyManager = new KeyManager() {
 			@Override
 			public int getCurrentVersion() {
 				return current;
@@ -917,28 +917,28 @@ class EncryptedKeyRotationTest {
 				} );
 			}
 		};
-		return new StandardServiceRegistryBuilder().applySetting( ENCRYPTION_KEY_MANAGEMENT_SERVICE, kms );
+		return new StandardServiceRegistryBuilder().applySetting( ENCRYPTION_KEY_MANAGER, keyManager );
 	}
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
-	void customKeyManagementService(SessionFactoryScope scope) {
+	void customKeyManager(SessionFactoryScope scope) {
 		scope.getSessionFactory().getSchemaManager().beginKeyRotation().toCompletableFuture().join();
 		scope.inTransaction( session -> session.persist( new Customer( 1 ) ) );
-		try ( var factory = factory( customKeyManagementService( 1, 7 ), Customer.class ) ) {
+		try ( var factory = factory( customKeyManager( 1, 7 ), Customer.class ) ) {
 			check( factory, 1 );
 			factory.inTransaction( session -> session.persist( new Customer( 2 ) ) );
-			rejectWriter( customKeyManagementService( 1, 22 ) );
+			rejectWriter( customKeyManager( 1, 22 ) );
 			assertThat( stored( factory, "email", 2 )[1] ).isEqualTo( (byte) 1 );
 			factory.getSchemaManager().executeKeyRotation().toCompletableFuture().join();
 			factory.inTransaction( session -> session.persist( new Customer( 3 ) ) );
 			assertThat( stored( factory, "email", 3 )[1] ).isEqualTo( (byte) 7 );
 		}
-		try ( var factory = factory( customKeyManagementService( 7, 22 ), Customer.class ) ) {
+		try ( var factory = factory( customKeyManager( 7, 22 ), Customer.class ) ) {
 			check( factory, 1 );
 			factory.getSchemaManager().executeKeyRotation().toCompletableFuture().join();
 		}
-		try ( var factory = factory( customKeyManagementService( 22, null ), Customer.class ) ) {
+		try ( var factory = factory( customKeyManager( 22, null ), Customer.class ) ) {
 			for ( int id : List.of( 1, 2, 3 ) ) {
 				assertThat( stored( factory, "email", id )[1] ).isEqualTo( (byte) 22 );
 				check( factory, id );
@@ -950,10 +950,10 @@ class EncryptedKeyRotationTest {
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
 	void rejectsInvalidConfigurations() {
-		assertThatThrownBy( () -> factory( customKeyManagementService( 1, 1 ), Customer.class ) )
+		assertThatThrownBy( () -> factory( customKeyManager( 1, 1 ), Customer.class ) )
 				.hasStackTraceContaining( "distinct versions" );
 		for ( int invalid : List.of( 0, 256 ) ) {
-			assertThatThrownBy( () -> factory( customKeyManagementService( 1, invalid ), Customer.class ) )
+			assertThatThrownBy( () -> factory( customKeyManager( 1, invalid ), Customer.class ) )
 					.hasStackTraceContaining( "key version" );
 			assertThatThrownBy( () -> factory( rotation().applySetting( ENCRYPTION_KEY_VERSION, invalid ), Customer.class ) )
 					.hasStackTraceContaining( "key version" )

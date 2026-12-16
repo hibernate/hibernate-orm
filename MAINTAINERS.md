@@ -43,9 +43,8 @@ propagate to included builds (`local-build-plugins`).
 
 ### GitHub Actions workflows
 
-[CI](.github/workflows/ci.yml) runs the database matrix and baseline JDK checks.
-[Nightly](.github/workflows/nightly.yml) runs additional JDKs and accepts manual
-dispatch on this branch. Both call [build.yml](.github/workflows/build.yml). Use the `jdk` or `jdk-<version>` PR label to run those JDKs before merging.
+[CI](.github/workflows/ci.yml) runs the database and JDK matrices on every pull request, on fork branch pushes (except Dependabot), and on manual dispatch.
+[Nightly](.github/workflows/nightly.yml) also runs the branch’s additional JDK checks.
 
 CI runs the Jakarta Persistence 3.1 TCK against Derby on pull requests. To test a staged TCK, dispatch CI on this branch with its version, ZIP URL and SHA-256. Download the reports from the workflow run’s artifacts.
 

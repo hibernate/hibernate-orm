@@ -24,14 +24,7 @@ public class EncryptionKeyParameter extends SessionJdbcParameter {
 
 	@Override
 	protected Object getSessionValue(@Nonnull SharedSessionContractImplementor session) {
-		return resolve( session, request );
-	}
-
-	static Object resolve(SharedSessionContractImplementor session, EncryptionKeys.Request request) {
-		final var keys = session.getFactory().getExtension( EncryptionKeys.class );
-		assert keys != null;
-		final var shared = keys.get( request );
-		return shared != null ? shared : SessionEncryptionKeys.get( session ).resolve( request, session );
+		return EncryptionKeys.resolve( session, request );
 	}
 
 	/// The query cache already distinguishes tenants. Never include secret key material.
@@ -44,11 +37,16 @@ public class EncryptionKeyParameter extends SessionJdbcParameter {
 	public void bindSessionValue(
 			@Nonnull PreparedStatement statement,
 			int position,
-			@Nonnull SharedSessionContractImplementor session) throws SQLException {
-		// Deliberately bypass BasicBinder, which logs values at TRACE level.
+			@Nonnull SharedSessionContractImplementor session
+	) throws SQLException {
 		final var key = write && SessionEncryptionKeys.get( session ).useNextKey( statement.getConnection(), session )
-				? resolve( session, request.alternate() )
+				? EncryptionKeys.resolve( session, request.alternate() )
 				: getSessionValue( session );
+		bind( statement, position, key );
+	}
+
+	/// Bypass BasicBinder, which logs values at TRACE level.
+	public static void bind(PreparedStatement statement, int position, Object key) throws SQLException {
 		if ( key instanceof String text ) {
 			statement.setString( position, text );
 		}
@@ -56,7 +54,9 @@ public class EncryptionKeyParameter extends SessionJdbcParameter {
 			statement.setInt( position, version );
 		}
 		else {
-			statement.setBytes( position, (byte[]) key );
+			// A driver or statement wrapper must not be able to modify the cache.
+			final var bytes = (byte[]) key;
+			statement.setBytes( position, bytes.clone() );
 		}
 	}
 }

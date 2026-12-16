@@ -38,6 +38,7 @@ import org.hibernate.metamodel.mapping.JdbcMapping;
 import org.hibernate.persister.state.internal.NativeTemporalStateManagement;
 import org.hibernate.resource.transaction.spi.DdlTransactionIsolator;
 import org.hibernate.sql.ast.internal.encryption.DerivedKeys;
+import org.hibernate.sql.ast.internal.encryption.EncryptionKeyParameter;
 import org.hibernate.sql.ast.internal.encryption.EncryptionKeys.Request;
 import org.hibernate.sql.ast.internal.encryption.EncryptionTransformer;
 import org.hibernate.sql.ast.internal.encryption.KeyRotationPhase;
@@ -161,7 +162,7 @@ final class EncryptionKeyRotation {
 		}
 		if ( !state.exists() ) {
 			// Offline rotation. Two-key writers cannot proceed without the switch.
-			migrate( connection, setup, kms );
+			migrate( connection, setup, kms, versions );
 		}
 		else {
 			state.coordinate( coordinator, lock -> {
@@ -174,7 +175,7 @@ final class EncryptionKeyRotation {
 					phase = state.advance( phase, KeyRotationPhase.SWITCHED );
 				}
 				if ( phase == KeyRotationPhase.SWITCHED ) {
-					migrate( connection, setup, kms );
+					migrate( connection, setup, kms, versions );
 					if ( tenantId != null && !allTenantSpecific ) {
 						// Another discriminator tenant might still use the old key.
 						return;
@@ -194,7 +195,8 @@ final class EncryptionKeyRotation {
 	private void migrate(
 			Connection connection,
 			@Nullable Work setup,
-			KeyManagementService kms
+			KeyManagementService kms,
+			KeyVersions versions
 	) throws SQLException {
 		// Close the discovery queries before updating any rows. Resolve keys
 		// once per tenant, even when it occurs in several mapped tables.
@@ -211,7 +213,8 @@ final class EncryptionKeyRotation {
 		}
 		for ( var entry : byTenant.entrySet() ) {
 			final var id = entry.getKey();
-			final var keys = new DerivedKeys( kms, id == null ? null : tenantType.toString( id ) );
+			final var tenant = id == null ? null : tenantType.toString( id );
+			final var keys = new DerivedKeys( kms, versions, tenant );
 			for ( var column : entry.getValue() ) {
 				new ColumnRotation( column, keys ).update( id ).execute( connection, setup );
 			}
@@ -318,7 +321,7 @@ final class EncryptionKeyRotation {
 		final var mismatch = "(" + source + "<>" + target
 				+ " or " + source + " is null and " + target + " is not null"
 				+ " or " + target + " is null and " + source + " is not null)";
-		new BatchedUpdate( table, target + "=" + source, mismatch, List.of(), null, null, null ).execute( connection, null );
+		new BatchedUpdate( table, target + "=" + source, mismatch, null, null ).execute( connection, null );
 	}
 
 	private final class ColumnRotation implements KeyRotationExpressions {
@@ -326,7 +329,7 @@ final class EncryptionKeyRotation {
 		private final EncryptionSupport support;
 		private final String value;
 		private final DerivedKeys keys;
-		private final List<Object> bindings = new ArrayList<>();
+		private final List<Request> requests = new ArrayList<>();
 
 		ColumnRotation(EncryptedColumn target, DerivedKeys keys) {
 			this.target = target;
@@ -341,20 +344,10 @@ final class EncryptionKeyRotation {
 			final var indexColumn = index == null ? null : index.getQuotedName( database.getDialect() );
 			final String restriction = "case when " + value + " is null then 0 when "
 					+ support.headerMatchesPattern( keys.nextVersion() ).replace( "?1", value ) + " then 0 else 1 end=1";
-			if ( target.encryption().jvm() != null ) {
-				final var assignments = value + "=?" + (indexColumn == null ? "" : "," + indexColumn + "=?");
-				return new BatchedUpdate(
-						target.table(),
-						assignments,
-						restriction,
-						List.of(),
-						target.scope(),
-						id,
-						this
-				);
-			}
-			final var assignments = support.keyRotationAssignments( value, indexColumn, this );
-			return new BatchedUpdate( target.table(), assignments, restriction, bindings, target.scope(), id, null );
+			final var assignments = target.encryption().jvm() == null
+					? support.keyRotationAssignments( value, indexColumn, this )
+					: value + "=?" + (indexColumn == null ? "" : "," + indexColumn + "=?");
+			return new BatchedUpdate( target.table(), assignments, restriction, this, id );
 		}
 
 		@Override
@@ -446,8 +439,7 @@ final class EncryptionKeyRotation {
 				}
 				final var material = materials.get( argument - 2 );
 				final var encryption = target.encryption();
-				final var request = new Request( encryption.entityName(), encryption.context(), material, secondary );
-				bindings.add( keys.material( request ) );
+				requests.add( new Request( encryption.entityName(), encryption.context(), material, secondary ) );
 				return "?";
 			} );
 		}
@@ -463,21 +455,18 @@ final class EncryptionKeyRotation {
 		private final int idSize;
 		private final @Nullable JdbcMapping tenant;
 		private final @Nullable Object id;
-		private final List<Object> bindings;
 
 		BatchedUpdate(
 				Table table,
 				String assignments,
 				String restriction,
-				List<Object> bindings,
-				@Nullable TenantScope scope,
-				@Nullable Object id,
-				@Nullable ColumnRotation rotation
+				@Nullable ColumnRotation rotation,
+				@Nullable Object id
 		) {
 			this.table = table;
 			this.rotation = rotation;
 			this.id = id;
-			this.bindings = bindings;
+			final var scope = rotation == null ? null : rotation.target.scope();
 			tenant = scope == null ? null : scope.mapping();
 			final var dialect = database.getDialect();
 			name = table.getQualifiedName( context );
@@ -503,12 +492,9 @@ final class EncryptionKeyRotation {
 
 		private int bindUpdate(PreparedStatement statement, KeyRotationUpdate update) throws SQLException {
 			int position = 1;
-			for ( var key : bindings ) {
-				if ( key instanceof String text ) {
-					statement.setString( position++, text );
-				}
-				else {
-					statement.setBytes( position++, (byte[]) key );
+			if ( rotation != null ) {
+				for ( var request : rotation.requests ) {
+					EncryptionKeyParameter.bind( statement, position++, rotation.keys.material( request ) );
 				}
 			}
 			if ( tenant != null ) {
@@ -525,7 +511,7 @@ final class EncryptionKeyRotation {
 				connection.setAutoCommit( false );
 			}
 			try {
-				if ( rotation == null ) {
+				if ( rotation == null || rotation.target.encryption().jvm() == null ) {
 					executeDatabase( connection, setup );
 				}
 				else {

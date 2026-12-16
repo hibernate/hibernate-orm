@@ -2,7 +2,6 @@ package org.hibernate.sql.ast.internal.encryption;
 
 import java.sql.Connection;
 import java.sql.SQLException;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
@@ -17,6 +16,7 @@ import org.hibernate.encryption.internal.KeyVersions;
 import org.hibernate.encryption.spi.KeyManagementService;
 import org.hibernate.engine.extension.spi.Extension;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
+import org.hibernate.engine.spi.SharedSessionContractImplementor;
 
 /// Shared key material derived once per session factory. Requests for
 /// tenant-specific keys are resolved by the session executing the statement.
@@ -27,6 +27,7 @@ public final class EncryptionKeys implements Extension {
 		}
 	}
 
+	private final KeyVersions versions;
 	private final Map<Request, Object> shared;
 	private final Set<String> tenantEntities;
 	private final Set<String> tenantSuperclasses;
@@ -36,11 +37,13 @@ public final class EncryptionKeys implements Extension {
 	private final @Nullable Map<String, Rotation> tenantRotations;
 
 	private EncryptionKeys(
+			KeyVersions versions,
 			Map<Request, Object> shared,
 			Set<String> tenantEntities,
 			Set<String> tenantSuperclasses,
 			boolean separateSchemas
 	) {
+		this.versions = versions;
 		this.shared = shared;
 		this.tenantEntities = tenantEntities;
 		this.tenantSuperclasses = tenantSuperclasses;
@@ -57,10 +60,9 @@ public final class EncryptionKeys implements Extension {
 		final var dialect = factory.getJdbcServices().getDialect();
 		final var options = factory.getSessionFactoryOptions();
 		final boolean allTenantSpecific = options.isMultiTenancyEnabled() || options.getTenantSchemaMapper() != null;
-		final var shared = new HashMap<Request, Object>();
 		final var tenantEntities = new HashSet<String>();
 		final var tenantSuperclasses = new HashSet<String>();
-		DerivedKeys key = null;
+		DerivedKeys shared = null;
 		for ( var transformer : transformers ) {
 			final var requests = transformer.initialize( dialect, factory.getTypeConfiguration(), versions );
 			final var entity = metadata.getEntityBinding( transformer.entityName() );
@@ -79,16 +81,17 @@ public final class EncryptionKeys implements Extension {
 				}
 			}
 			else if ( !allTenantSpecific ) {
-				if ( key == null ) {
-					key = new DerivedKeys( kms, null );
+				if ( shared == null ) {
+					shared = new DerivedKeys( kms, versions, null );
 				}
 				for ( var request : requests ) {
-					shared.computeIfAbsent( request, key::material );
+					shared.material( request );
 				}
 			}
 		}
 		return new EncryptionKeys(
-				shared,
+				versions,
+				shared == null ? Map.of() : shared.snapshot(),
 				Set.copyOf( tenantEntities ),
 				Set.copyOf( tenantSuperclasses ),
 				allTenantSpecific
@@ -106,7 +109,7 @@ public final class EncryptionKeys implements Extension {
 				: tenantRotations.computeIfAbsent( tenant, key -> new Rotation() );
 	}
 
-	static final class Rotation {
+	final class Rotation {
 		private volatile boolean initialized;
 		private volatile boolean switched;
 
@@ -115,7 +118,6 @@ public final class EncryptionKeys implements Extension {
 				return true;
 			}
 			final var context = factory.getSqlStringGenerationContext();
-			final var versions = new KeyVersions( factory.getServiceRegistry().requireService( KeyManagementService.class ) );
 			if ( !initialized ) {
 				KeyRotationPhase.initialize( connection, context, versions );
 			}
@@ -134,7 +136,11 @@ public final class EncryptionKeys implements Extension {
 		}
 	}
 
-	@Nullable Object get(Request request) {
-		return shared.get( request );
+	static Object resolve(SharedSessionContractImplementor session, Request request) {
+		final var keys = session.getFactory().getExtension( EncryptionKeys.class );
+		assert keys != null;
+		final var value = keys.shared.get( request );
+		return value != null ? value
+				: SessionEncryptionKeys.get( session ).tenantKey( session, keys.versions ).material( request );
 	}
 }

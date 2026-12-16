@@ -173,7 +173,7 @@ public class MariaDBLegacySqlAstTranslator<T extends JdbcOperation> extends Abst
 
 	@Override
 	protected DerivedTableRenderingSupport getDerivedTableRenderingSupport() {
-		return getDialect().getVersion().isSameOrAfter( 10, 7 )
+		return getDialect().getVersion().isSameOrAfter( 11, 7 )
 				? StandardDerivedTableRenderingSupport.QUERY_SELECT_LIST
 				: StandardDerivedTableRenderingSupport.QUERY_AND_VALUES_SELECT_LIST;
 	}

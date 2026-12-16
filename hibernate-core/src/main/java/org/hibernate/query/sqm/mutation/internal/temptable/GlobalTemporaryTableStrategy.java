@@ -6,7 +6,6 @@ import org.hibernate.dialect.Dialect;
 import org.hibernate.dialect.temptable.internal.TemporaryTable;
 import org.hibernate.dialect.temptable.internal.TemporaryTableHelper;
 import org.hibernate.dialect.temptable.spi.TemporaryTableStrategy;
-import org.hibernate.engine.config.spi.ConfigurationService;
 import org.hibernate.engine.config.spi.StandardConverters;
 import org.hibernate.engine.jdbc.connections.spi.JdbcConnectionAccess;
 import org.hibernate.engine.jdbc.spi.JdbcServices;
@@ -15,8 +14,6 @@ import org.hibernate.metamodel.mapping.internal.MappingModelCreationProcess;
 
 import org.hibernate.query.sqm.mutation.spi.AfterUseAction;
 
-import static org.hibernate.internal.util.NullnessUtil.castNonNull;
-import static org.hibernate.engine.jdbc.JdbcLogging.JDBC_LOGGER;
 
 import static org.hibernate.query.internal.QueryLogging.QUERY_MESSAGE_LOGGER;
 
@@ -73,34 +70,19 @@ public class GlobalTemporaryTableStrategy {
 		if ( prepared ) {
 			return;
 		}
-
 		prepared = true;
-
-		final ConfigurationService configService =
-				mappingModelCreationProcess.getCreationContext()
-						.getConfigurationService();
-
+		final var creationContext = mappingModelCreationProcess.getCreationContext();
+		final var configService = creationContext.getConfigurationService();
 		if ( configService.getSetting( CREATE_ID_TABLES, StandardConverters.BOOLEAN, true ) ) {
 			QUERY_MESSAGE_LOGGER.creatingGlobalTemporaryIdTable( getTemporaryTable().getTableExpression() );
-
-			final TemporaryTableHelper.TemporaryTableCreationWork temporaryTableCreationWork =
-					new TemporaryTableHelper.TemporaryTableCreationWork( getTemporaryTable(), jdbcServices );
-			final Connection connection;
-			try {
-				connection = connectionAccess.obtainConnection();
-			}
-			catch (UnsupportedOperationException e) {
-				// assume this comes from org.hibernate.engine.jdbc.connections.internal.UserSuppliedConnectionProviderImpl
-				QUERY_MESSAGE_LOGGER.idTableConnectionUnavailable();
-				return;
-			}
-			catch (SQLException e) {
-				QUERY_MESSAGE_LOGGER.unableToObtainIdTableConnection( e );
-				return;
-			}
-
-			try {
-				temporaryTableCreationWork.execute( connection );
+			final var work = new TemporaryTableHelper.TemporaryTableCreationWork( getTemporaryTable(), jdbcServices );
+			if ( TemporaryTableHelper.executeDdl(
+					creationContext.getServiceRegistry(),
+					jdbcServices,
+					connectionAccess,
+					work::execute,
+					QUERY_MESSAGE_LOGGER::idTableConnectionUnavailable
+			) ) {
 				dropIdTables = configService.getSetting( DROP_ID_TABLES, StandardConverters.BOOLEAN, false );
 			}
 		}
@@ -110,38 +92,16 @@ public class GlobalTemporaryTableStrategy {
 		if ( !dropIdTables ) {
 			return;
 		}
-
 		dropIdTables = false;
-
-		QUERY_MESSAGE_LOGGER.droppingGlobalTemporaryIdTable( getTemporaryTable().getTableExpression() );
-
-		final TemporaryTableHelper.TemporaryTableDropWork temporaryTableDropWork =
-				new TemporaryTableHelper.TemporaryTableDropWork( getTemporaryTable(), jdbcServices );
-		Connection connection;
-		try {
-			connection = connectionAccess.obtainConnection();
-		}
-		catch (UnsupportedOperationException e) {
-			// assume this comes from org.hibernate.engine.jdbc.connections.internal.UserSuppliedConnectionProviderImpl
-			QUERY_MESSAGE_LOGGER.unableToDropGlobalTemporaryIdTable( getTemporaryTable().getTableExpression() );
-			return;
-		}
-		catch (SQLException e) {
-			QUERY_MESSAGE_LOGGER.unableToObtainIdTableConnection( e );
-			return;
-		}
-
-		try {
-			temporaryTableDropWork.execute( connection );
-		}
-		finally {
-			try {
-				connectionAccess.releaseConnection( connection );
-			}
-			catch (SQLException exception) {
-				JDBC_LOGGER.unableToReleaseConnection( exception );
-			}
-		}
+		final var table = getTemporaryTable();
+		QUERY_MESSAGE_LOGGER.droppingGlobalTemporaryIdTable( table.getTableExpression() );
+		final var work = new TemporaryTableHelper.TemporaryTableDropWork( table, jdbcServices );
+		TemporaryTableHelper.executeDdl(
+				sessionFactory,
+				connectionAccess,
+				work::execute,
+				() -> QUERY_MESSAGE_LOGGER.unableToDropGlobalTemporaryIdTable( table.getTableExpression() )
+		);
 	}
 
 	public TemporaryTable getTemporaryTable() {

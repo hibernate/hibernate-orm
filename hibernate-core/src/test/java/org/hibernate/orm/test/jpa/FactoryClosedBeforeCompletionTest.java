@@ -1,5 +1,6 @@
 package org.hibernate.orm.test.jpa;
 
+import org.hibernate.orm.test.boot.MetadataBuildingTestHelper;
 import org.hibernate.boot.pipeline.internal.MetadataBuildingHelper;
 import org.hibernate.boot.pipeline.internal.source.MappingSources;
 import org.hibernate.testing.orm.junit.SessionFactoryUtil;
@@ -217,8 +218,10 @@ class FactoryClosedBeforeCompletionTest {
 		final var tm = TestingJtaPlatformImpl.INSTANCE.getTransactionManager();
 		try ( var verification = DriverManager.getConnection( url, "sa", "" );
 				var registry = builder.build();
-				var factory = new MetadataSources( registry ).addAnnotatedClass( MultiTableItem.class )
-						.buildMetadata().buildSessionFactory() ) {
+				var factory = SessionFactoryUtil.buildSessionFactory( MetadataBuildingTestHelper.buildMetadata(
+						registry,
+						MultiTableItem.class
+					) ) ) {
 			tm.begin();
 			try ( var session = factory.openSession() ) {
 				session.persist( new MultiTableItem() );

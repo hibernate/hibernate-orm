@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.function.Consumer;
 import javax.xml.stream.XMLEventFactory;
 import javax.xml.stream.XMLEventReader;
+import javax.xml.stream.XMLInputFactory;
 
 import org.hibernate.annotations.OnDeleteAction;
 import org.hibernate.boot.MetadataSources;
@@ -92,9 +93,16 @@ public class HbmTransformationJaxbTests {
 				assertThat( xml ).contains( "https://www.hibernate.org/xsd/orm/mapping", "version=\"8.0\"" )
 						.doesNotContain( "http://www.hibernate.org/xsd/orm/mapping" );
 				final var unmarshaller = context.createUnmarshaller();
-				final var roundTrip = (JaxbEntityMappingsImpl) unmarshaller.unmarshal(
-						new StringReader( xml )
-				);
+				// Unmarshal through StAX: unmarshalling from a Reader makes JAXB look up a
+				// SAXParserFactory, which resolves to Oracle's xmlparserv2 when it is on the classpath
+				final JaxbEntityMappingsImpl roundTrip;
+				final var xmlReader = XMLInputFactory.newInstance().createXMLStreamReader( new StringReader( xml ) );
+				try {
+					roundTrip = (JaxbEntityMappingsImpl) unmarshaller.unmarshal( xmlReader );
+				}
+				finally {
+					xmlReader.close();
+				}
 				assertThat( roundTrip.getEntities() ).hasSize( 1 );
 				assertThat( roundTrip.getEntities().get( 0 ).getClazz() )
 						.isEqualTo( transformed.getEntities().get( 0 ).getClazz() );

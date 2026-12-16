@@ -6,6 +6,7 @@ import java.util.Properties;
 import javax.sql.DataSource;
 import org.hibernate.boot.pipeline.internal.BootstrapPipeline;
 import org.hibernate.boot.pipeline.internal.settings.SettingsResolver;
+import org.hibernate.boot.pipeline.internal.source.PersistenceUnitSources;
 import org.hibernate.testing.orm.jpa.PersistenceUnitDescriptorAdapter;
 
 import org.hibernate.dialect.H2Dialect;
@@ -166,6 +167,27 @@ class JpaSettingsAssemblyTest {
 					.containsEntry( JAKARTA_VALIDATION_MODE, ValidationMode.AUTO )
 					.containsEntry( JAKARTA_SHARED_CACHE_MODE, SharedCacheMode.NONE )
 					.containsEntry( JAKARTA_HBM2DDL_DATABASE_ACTION, "none" ).containsEntry( FLUSH_BEFORE_COMPLETION, "false" );
+		}
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = { false, true })
+	@JiraKey("HHH-20497")
+	void flushBeforeCompletionIsIgnoredForPersistenceUnits(boolean integrationSetting) {
+		final var configuration = configuration( false );
+		final var integrationSettings = new HashMap<String, Object>();
+		if ( integrationSetting ) {
+			integrationSettings.put( FLUSH_BEFORE_COMPLETION, true );
+		}
+		else {
+			configuration.property( FLUSH_BEFORE_COMPLETION, true );
+		}
+		final var sources = PersistenceUnitSources.standalone(
+				descriptor( configuration, PersistenceUnitTransactionType.RESOURCE_LOCAL, null )
+		);
+
+		try ( var result = BootstrapPipeline.resolveMetadata( sources, integrationSettings ) ) {
+			assertThat( result.configurationValues() ).containsEntry( FLUSH_BEFORE_COMPLETION, "false" );
 		}
 	}
 

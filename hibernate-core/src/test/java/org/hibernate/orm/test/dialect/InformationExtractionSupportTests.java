@@ -13,6 +13,7 @@ import org.hibernate.dialect.H2Dialect;
 import org.hibernate.engine.config.spi.ConfigurationService;
 import org.hibernate.engine.jdbc.env.spi.JdbcEnvironment;
 import org.hibernate.service.ServiceRegistry;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.tool.schema.extract.internal.InformationExtractorJdbcDatabaseMetaDataImpl;
 import org.hibernate.tool.schema.extract.spi.ExtractionContext;
 import org.hibernate.tool.schema.extract.spi.ForeignKeyMetadataPolicy;
@@ -41,6 +42,17 @@ public class InformationExtractionSupportTests {
 						ForeignKeyMetadataPolicy.Mode.IMPORTED_KEYS_ONLY,
 						"%"
 				) );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21459")
+	void quotedColumnNamesAreNotCaseSensitiveWithoutJdbcMetadata() {
+		// like the connection of Hibernate Reactive, the context has no JDBC metadata,
+		// which the H2 dialect would otherwise read
+		final ExtractionContext context = extractionContext();
+		assertThat( context.getJdbcDatabaseMetaData() ).isNull();
+		assertThat( new QuotedColumnCaseSensitivityExtractor( context ).quotedColumnNamesCaseSensitive() )
+				.isFalse();
 	}
 
 	@Test
@@ -160,6 +172,16 @@ public class InformationExtractionSupportTests {
 				)
 		);
 		return tableInformation;
+	}
+
+	private static class QuotedColumnCaseSensitivityExtractor extends InformationExtractorJdbcDatabaseMetaDataImpl {
+		private QuotedColumnCaseSensitivityExtractor(ExtractionContext extractionContext) {
+			super( extractionContext );
+		}
+
+		boolean quotedColumnNamesCaseSensitive() {
+			return areQuotedColumnNamesCaseSensitive();
+		}
 	}
 
 	private static class RecordingInformationExtractor extends InformationExtractorJdbcDatabaseMetaDataImpl {

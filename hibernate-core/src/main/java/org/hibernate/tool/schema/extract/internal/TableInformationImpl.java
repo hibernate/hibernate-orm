@@ -29,6 +29,7 @@ public class TableInformationImpl implements TableInformation {
 	private final QualifiedTableName tableName;
 	private final boolean physicalTable;
 	private final String comment;
+	private final boolean quotedColumnNamesCaseSensitive;
 
 	private PrimaryKeyInformation primaryKey;
 	private Map<Identifier, ForeignKeyInformation> foreignKeys;
@@ -47,11 +48,29 @@ public class TableInformationImpl implements TableInformation {
 			QualifiedTableName tableName,
 			boolean physicalTable,
 			String comment ) {
+		this( extractor, identifierHelper, tableName, physicalTable, comment, false );
+	}
+
+	/**
+	 * @param quotedColumnNamesCaseSensitive whether the database is known to compare
+	 * quoted column names case-sensitively, so that a quoted column name only matches
+	 * a column with exactly that name
+	 *
+	 * @since 8.1
+	 */
+	public TableInformationImpl(
+			InformationExtractor extractor,
+			IdentifierHelper identifierHelper,
+			QualifiedTableName tableName,
+			boolean physicalTable,
+			String comment,
+			boolean quotedColumnNamesCaseSensitive) {
 		this.extractor = extractor;
 		this.identifierHelper = identifierHelper;
 		this.tableName = tableName;
 		this.physicalTable = physicalTable;
 		this.comment = comment;
+		this.quotedColumnNamesCaseSensitive = quotedColumnNamesCaseSensitive;
 	}
 
 	@Override
@@ -73,7 +92,16 @@ public class TableInformationImpl implements TableInformation {
 	public @Nullable ColumnInformation getColumn(@Nonnull Identifier columnIdentifier) {
 		final String name = identifierHelper.toMetaDataObjectName( columnIdentifier );
 		final var column = columnsByName.get( name );
-		return column != null ? column : columns.get( new Identifier( name, false ) );
+		if ( column != null ) {
+			return column;
+		}
+		else if ( columnIdentifier.isQuoted() && quotedColumnNamesCaseSensitive ) {
+			// a column whose name differs only in case is another column
+			return null;
+		}
+		else {
+			return columns.get( new Identifier( name, false ) );
+		}
 	}
 
 	@Override

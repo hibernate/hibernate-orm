@@ -131,6 +131,7 @@ import org.hibernate.type.descriptor.jdbc.ObjectNullResolvingJdbcType;
 import org.hibernate.type.descriptor.jdbc.XmlJdbcType;
 import org.hibernate.type.spi.TypeConfiguration;
 
+import java.sql.DatabaseMetaData;
 import java.sql.SQLException;
 import java.sql.Types;
 import java.time.temporal.TemporalAccessor;
@@ -1372,5 +1373,11 @@ public class DB2Dialect extends Dialect implements CurrentTemporalSupport, Tempo
 			|| typeCode1 == NCLOB && typeCode2 == CLOB
 			|| typeCode1 == CLOB && typeCode2 == NCLOB
 			|| super.equivalentTypes( typeCode1, typeCode2 );
+	}
+
+	@Override
+	public boolean areQuotedColumnNamesCaseSensitive(DatabaseMetaData metadata) throws SQLException {
+		// quoted identifiers are case-sensitive
+		return metadata.supportsMixedCaseQuotedIdentifiers();
 	}
 }

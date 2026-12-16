@@ -133,6 +133,14 @@ An audit row of an entity is no longer written from the state of an entity insta
 
 This section describes changes in behavior that applications should be aware of.
 
+[[quoted-column-validation]]
+=== Validation of quoted column names
+
+Schema tooling now resolves a quoted column name to a column with exactly that name.
+On databases known to compare quoted column names case-sensitively, H2 (unless configured with `CASE_INSENSITIVE_IDENTIFIERS`), HSQLDB, PostgreSQL, Oracle, and Db2, a quoted column name no longer matches a column whose name differs only in case, so schema validation reports it as missing.
+On other databases, such a column is still matched, as before.
+Dialects may declare that quoted column names are compared case-sensitively by overriding `Dialect.areQuotedColumnNamesCaseSensitive()`.
+
 [[parenthesized-query-pagination]]
 === Pagination of parenthesized queries
 

@@ -3,25 +3,13 @@
 # License: GNU Lesser General Public License (LGPL), version 2.1 or later.
 # See the lgpl.txt file in the root directory or <http://www.gnu.org/licenses/lgpl-2.1.html>.
 
-# Run the branch’s database and JDK checks on pull requests, development pushes and manual dispatch.
+# Run the branch’s database and JDK checks on pull requests, fork pushes and manual dispatch.
 name: CI
 
 on:
   push:
-    branches-ignore:
-      # We don't want to run CI on branches for dependabot, just on the PR.
-      - 'dependabot/**'
-      # Ignore upstream maintenance/version branches (e.g. 6.6, 7.0);
-      # CI for those branches is handled through PRs.
-      - '[0-9]*.[0-9]*'
+    branches-ignore: ['dependabot/**']
   pull_request:
-    branches:
-      - '6.6'
-      # Ignore dependabot PRs that are not just about build dependencies or workflows;
-      # we'll reject such PRs and send one ourselves.
-      - '!dependabot/**'
-      - 'dependabot/maven/build-dependencies-**'
-      - 'dependabot/github_actions/workflow-actions-**'
   workflow_dispatch:
     inputs:
       tck-version:
@@ -49,9 +37,8 @@ concurrency:
 jobs:
 
   build:
-    # Skip push builds on forks for the main branch;
-    # this avoids duplicate CI when syncing the fork, since the upstream repo already runs CI on push to main.
-    if: github.repository == 'hibernate/hibernate-orm' || !endsWith(github.ref, '/main')
+    # Fork pushes let contributors test before opening a PR. Upstream maintenance branches are tested on PRs.
+    if: github.event_name != 'push' || github.event.repository.fork
     uses: ./.github/workflows/build.yml
     permissions:
       contents: read
@@ -71,10 +58,10 @@ jobs:
           {"name": "db2", "rdbms": "db2", "timeout": 120, "runner-property": "RUNNER_DB_DB2"},
           {"name": "mssql", "rdbms": "mssql", "runner-property": "RUNNER_DB_MSSQL"},
           {"name": "sybase", "rdbms": "sybase", "timeout": 120, "runner-property": "RUNNER_DB_SYBASE"},
-          {"name": "JDK", "java-test-version": "17", "runner-property": "RUNNER_JDK"}
-          ${{ github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'jdk') || contains(github.event.pull_request.labels.*.name, 'jdk-21')) && ', {"name": "JDK", "java-test-version": "21", "runner-property": "RUNNER_JDK"}' || '' }}
-          ${{ github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'jdk') || contains(github.event.pull_request.labels.*.name, 'jdk-25')) && ', {"name": "JDK", "java-test-version": "25", "java-launcher-args": "--enable-preview", "runner-property": "RUNNER_JDK"}' || '' }}
-          ${{ github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'jdk') || contains(github.event.pull_request.labels.*.name, 'jdk-26')) && ', {"name": "JDK", "java-test-version": "26", "java-launcher-args": "--enable-preview", "runner-property": "RUNNER_JDK"}' || '' }}
+          {"name": "JDK", "java-test-version": "17", "runner-property": "RUNNER_JDK"},
+          {"name": "JDK", "java-test-version": "21", "runner-property": "RUNNER_JDK"},
+          {"name": "JDK", "java-test-version": "25", "java-launcher-args": "--enable-preview", "runner-property": "RUNNER_JDK"},
+          {"name": "JDK", "java-test-version": "26", "java-launcher-args": "--enable-preview", "runner-property": "RUNNER_JDK"}
         ]
       otp-matrix-json: >-
         [

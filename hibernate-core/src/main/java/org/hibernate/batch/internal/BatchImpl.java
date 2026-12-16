@@ -12,6 +12,8 @@ import org.hibernate.batch.UnbatchableStatementException;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.query.internal.MutationQueryImpl;
 import org.hibernate.query.spi.QueryParameterBindings;
+import org.hibernate.query.sqm.internal.SharedGenericMutationValidator;
+import org.hibernate.query.sqm.tree.spi.update.SqmUpdateStatement;
 import org.hibernate.sql.exec.internal.FilterJdbcParameter;
 import org.hibernate.sql.exec.internal.QuerySqlDecorator;
 import org.hibernate.sql.exec.spi.ExecutionContext;
@@ -235,6 +237,9 @@ public final class BatchImpl implements Batch {
 								+ " of the Batch was not set for the row"
 				);
 			}
+		}
+		if ( query.getSqmStatement() instanceof SqmUpdateStatement<?> update ) {
+			SharedGenericMutationValidator.validate( update, query.getDomainParameterXref(), bindings, session );
 		}
 		return bindings;
 	}

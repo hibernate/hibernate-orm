@@ -493,6 +493,7 @@ public class XmlAnnotationHelper {
 
 	public static void applyCascading(
 			JaxbCascadeTypeImpl jaxbCascadeType,
+			MutableMemberDetails member,
 			AttributeMarker.Cascadeable cascadeable,
 			XmlDocumentContext xmlDocumentContext) {
 		// the document's effective default cascade applies whether or not a <cascade/> is declared
@@ -518,9 +519,8 @@ public class XmlAnnotationHelper {
 			}
 		}
 
-		if ( !cascadeTypes.isEmpty() ) {
-			cascadeable.cascade( cascadeTypes.toArray(CascadeType[]::new) );
-		}
+		cascadeable.cascade( cascadeTypes.toArray( CascadeType[]::new ) );
+		member.applyAnnotationUsage( XmlAnnotations.EFFECTIVE_CASCADE, xmlDocumentContext.getModelsContext() );
 	}
 
 	public static void applyTargetClass(

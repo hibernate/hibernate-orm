@@ -48,7 +48,7 @@ public class ManyToManyAttributeProcessing {
 
 		applyTarget( jaxbManyToMany, xmlDocumentContext, memberDetails );
 
-		XmlAnnotationHelper.applyCascading( jaxbManyToMany.getCascade(), manyToManyAnn, xmlDocumentContext );
+		XmlAnnotationHelper.applyCascading( jaxbManyToMany.getCascade(), memberDetails, manyToManyAnn, xmlDocumentContext );
 
 		applyAccess( jaxbManyToMany.getAccess(), memberDetails, xmlDocumentContext );
 		applyAttributeAccessor( jaxbManyToMany, memberDetails, xmlDocumentContext );

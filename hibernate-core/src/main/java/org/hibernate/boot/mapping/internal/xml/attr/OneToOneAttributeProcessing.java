@@ -55,7 +55,7 @@ public class OneToOneAttributeProcessing {
 
 		applyMappedBy( memberDetails, jaxbOneToOne, oneToOneAnn, xmlDocumentContext );
 		applyTarget( memberDetails, jaxbOneToOne, oneToOneAnn, xmlDocumentContext );
-		applyCascading( jaxbOneToOne.getCascade(), oneToOneAnn, xmlDocumentContext );
+		applyCascading( jaxbOneToOne.getCascade(), memberDetails, oneToOneAnn, xmlDocumentContext );
 		applyOnDelete( jaxbOneToOne.getOnDelete(), memberDetails, xmlDocumentContext );
 
 		TableProcessing.transformJoinTable( jaxbOneToOne.getJoinTable(), memberDetails, xmlDocumentContext );

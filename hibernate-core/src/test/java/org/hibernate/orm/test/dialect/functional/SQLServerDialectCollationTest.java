@@ -18,6 +18,7 @@ import org.hibernate.cfg.AvailableSettings;
 import org.hibernate.dialect.SQLServerDialect;
 
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.RequiresDialect;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
@@ -41,7 +42,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 public class SQLServerDialectCollationTest {
 
 	private static final String TABLE_NAME = "CustomProduct";
-	private static final String CATALOG = "hibernate_orm_test_collation";
+	private static final String CATALOG = "hibernate_orm_test_max_results";
 
 
 	@BeforeEach
@@ -68,6 +69,7 @@ public class SQLServerDialectCollationTest {
 
 	@Test
 	@JiraKey(value = "HHH-7198")
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21474")
 	public void testMaxResultsSqlServerWithCaseSensitiveCollation(SessionFactoryScope scope) {
 		scope.inTransaction(  session -> {
 			for ( int i = 1; i <= 20; i++ ) {

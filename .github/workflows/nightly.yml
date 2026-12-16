@@ -43,7 +43,6 @@ jobs:
           {"name": "JDK 17 build", "java-build-version": "17", "gradle-args": "-Porm.jdk.min=17"},
           {"name": "JDK", "java-test-version": "21"},
           {"name": "JDK", "java-test-version": "25", "java-launcher-args": "--enable-preview"},
-          {"name": "JDK", "java-test-version": "26", "java-launcher-args": "--enable-preview"},
           {"name": "JDK", "java-test-version": "27", "java-launcher-args": "--enable-preview", "gradle-args": "-PskipJacoco=true"},
           {"name": "JDK", "java-test-version": "28", "java-launcher-args": "--enable-preview -Dnet.bytebuddy.experimental=true", "java-test-from": "jdk.java.net", "gradle-args": "-PskipJacoco=true -PskipCheckerFramework=true"},
           {"name": "informix", "rdbms": "informix", "gradle-args": "-Ptest.threads=1"}

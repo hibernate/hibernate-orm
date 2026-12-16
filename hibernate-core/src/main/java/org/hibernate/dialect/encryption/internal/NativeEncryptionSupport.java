@@ -23,8 +23,7 @@ import static org.hibernate.type.SqlTypes.VARBINARY;
 
 /// The native encryption functions of the supported databases.
 ///
-/// PostgreSQL uses its own authenticated ciphertext format. On the other
-/// databases the stored value is
+/// The stored value is
 ///
 /// ```
 /// header = formatVersion || keyVersion
@@ -66,16 +65,29 @@ public enum NativeEncryptionSupport implements EncryptionSupport {
 
 		@Override
 		public @Nonnull String encryptPattern(boolean binary, int keyVersion) {
-			// Hibernate supplies a derived 256-bit key, so keep the random salt
-			// but skip pgcrypto's password stretching for each value.
-			return header( keyVersion, "decode('", "','hex')" ) + "||"
-					+ ( binary ? "pgp_sym_encrypt_bytea(?1" : "pgp_sym_encrypt(cast(?1 as text)" )
-					+ ",cast(?2 as text),'cipher-algo=aes256,s2k-mode=1')";
+			return encryptPattern( binary, keyVersion, "" );
+		}
+
+		@Override
+		public @Nonnull String bulkEncryptPattern(boolean binary, int keyVersion) {
+			// A scalar subquery with constant plaintext would run just once per statement.
+			return encryptPattern( binary, keyVersion, " where ?4 is not null" );
+		}
+
+		private static String encryptPattern(boolean binary, int keyVersion, String restriction) {
+			final var value = binary ? "cast(?1 as bytea)" : "convert_to(cast(?1 as text),'UTF8')";
+			return "(select body_||hmac(body_,?3,'sha256') from (select " + header( keyVersion, "decode('", "','hex')" )
+					+ "||encrypt(gen_random_bytes(16)||" + value + ",?2,'aes-cbc') as body_"
+					+ restriction + ") cipher_)";
 		}
 
 		@Override
 		public String decryptPattern(boolean binary) {
-			return (binary ? "pgp_sym_decrypt_bytea" : "pgp_sym_decrypt") + "(substr(?1,3),cast(?2 as text))";
+			final var mac = "hmac(substr(?1,1,length(?1)-32),?3,'sha256')";
+			final var ciphertext = "case when " + mac + "=substr(?1,length(?1)-31) then substr(?1,3,length(?1)-34)"
+					+ " else " + failurePattern( true ) + " end";
+			final var value = "substr(decrypt(" + ciphertext + ",?2,'aes-cbc'),17)";
+			return binary ? value : "convert_from(" + value + ",'UTF8')";
 		}
 
 		@Override
@@ -85,8 +97,14 @@ public enum NativeEncryptionSupport implements EncryptionSupport {
 
 		@Override
 		public @Nonnull String failurePattern(boolean binary) {
-			// A single byte is not an OpenPGP message.
-			return (binary ? "pgp_sym_decrypt_bytea" : "pgp_sym_decrypt") + "(substr(?1,1,1),'')";
+			// An invalid hex digit raises an error without decrypting anything.
+			final var failure = "decode('xx'||encode(substr(?1,1,1),'hex'),'hex')";
+			return binary ? failure : "convert_from(" + failure + ",'UTF8')";
+		}
+
+		@Override
+		public List<KeyMaterial> getKeyMaterial() {
+			return List.of( KEY, MAC_KEY );
 		}
 
 		@Override
@@ -221,29 +239,17 @@ public enum NativeEncryptionSupport implements EncryptionSupport {
 
 		@Override
 		public @Nonnull String encryptPattern(boolean binary, int keyVersion) {
-			return encryptPattern( binary, keyVersion, "" );
+			return POSTGRESQL.encryptPattern( binary, keyVersion );
 		}
 
 		@Override
 		public @Nonnull String bulkEncryptPattern(boolean binary, int keyVersion) {
-			// A scalar subquery with constant plaintext would run just once per statement.
-			return encryptPattern( binary, keyVersion, " where ?4 is not null" );
-		}
-
-		private static String encryptPattern(boolean binary, int keyVersion, String restriction) {
-			final var value = binary ? "cast(?1 as bytes)" : "convert_to(cast(?1 as string),'UTF8')";
-			return "(select body_||hmac(body_,?3,'sha256') from (select " + header( keyVersion, "decode('", "','hex')" )
-					+ "||encrypt(gen_random_bytes(16)||" + value + ",?2,'aes-cbc') as body_"
-					+ restriction + ") cipher_)";
+			return POSTGRESQL.bulkEncryptPattern( binary, keyVersion );
 		}
 
 		@Override
 		public String decryptPattern(boolean binary) {
-			final var mac = "hmac(substr(?1,1,length(?1)-32),?3,'sha256')";
-			final var ciphertext = "case when " + mac + "=right(?1,32) then substr(?1,3,length(?1)-34)"
-					+ " else " + failurePattern( true ) + " end";
-			final var value = "substr(decrypt(" + ciphertext + ",?2,'aes-cbc'),17)";
-			return binary ? value : "convert_from(" + value + ",'UTF8')";
+			return POSTGRESQL.decryptPattern( binary );
 		}
 
 		@Override
@@ -253,14 +259,12 @@ public enum NativeEncryptionSupport implements EncryptionSupport {
 
 		@Override
 		public @Nonnull String failurePattern(boolean binary) {
-			// An invalid hex digit raises an error without decrypting anything.
-			final var failure = "decode('xx'||encode(substr(?1,1,1),'hex'),'hex')";
-			return binary ? failure : "convert_from(" + failure + ",'UTF8')";
+			return POSTGRESQL.failurePattern( binary );
 		}
 
 		@Override
 		public List<KeyMaterial> getKeyMaterial() {
-			return List.of( KEY, MAC_KEY );
+			return POSTGRESQL.getKeyMaterial();
 		}
 
 		@Override

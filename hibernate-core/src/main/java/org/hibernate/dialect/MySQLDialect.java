@@ -1,6 +1,6 @@
 package org.hibernate.dialect;
 
-import org.hibernate.dialect.encryption.internal.NativeEncryptionSupport;
+import org.hibernate.dialect.encryption.internal.MySQLEncryptionSupport;
 import org.hibernate.dialect.encryption.spi.EncryptionSupport;
 import org.hibernate.dialect.identifier.spi.KeywordRegistration;
 
@@ -570,7 +570,7 @@ public class MySQLDialect extends Dialect implements CurrentTemporalSupport, Tem
 	@SPI({ IMPLEMENT, SUPPLY })
 	public EncryptionSupport getEncryptionSupport() {
 		// Earlier versions can reuse one ciphertext for every row of a bulk update.
-		return getSubquerySupport().supports( SubquerySupport.Feature.LATERAL ) ? NativeEncryptionSupport.MYSQL : null;
+		return getSubquerySupport().supports( SubquerySupport.Feature.LATERAL ) ? MySQLEncryptionSupport.INSTANCE : null;
 	}
 
 	private static int maxVarbinaryLength(DatabaseVersion version) {

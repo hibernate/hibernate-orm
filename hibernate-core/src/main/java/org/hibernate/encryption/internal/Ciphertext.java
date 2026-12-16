@@ -14,6 +14,7 @@ import javax.crypto.spec.IvParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 
 import org.hibernate.HibernateException;
+import org.hibernate.dialect.encryption.spi.EncryptionSupport.CiphertextFormat;
 
 import static java.nio.ByteOrder.LITTLE_ENDIAN;
 import static java.nio.charset.StandardCharsets.UTF_16LE;
@@ -22,9 +23,9 @@ import static org.hibernate.dialect.encryption.spi.EncryptionSupport.FORMAT_VERS
 
 /// The bytes stored by the native encryption expressions. The first CBC
 /// block of the common format acts as the IV, so we may generate it directly.
-public enum Ciphertext {
-	STANDARD( UTF_8 ),
-	SQL_SERVER( UTF_16LE );
+public enum Ciphertext implements CiphertextFormat {
+	STANDARD,
+	SQL_SERVER;
 
 	private static final SecureRandom RANDOM = new SecureRandom();
 	private static final int HEADER_SIZE = 2;
@@ -34,12 +35,12 @@ public enum Ciphertext {
 	private static final int SQL_SERVER_MAGIC = 0xbaadf00d;
 	private static final int SQL_SERVER_PREFIX = 8 + BLOCK_SIZE;
 
-	public final Charset charset;
-
-	Ciphertext(Charset charset) {
-		this.charset = charset;
+	@Override
+	public Charset charset() {
+		return this == SQL_SERVER ? UTF_16LE : UTF_8;
 	}
 
+	@Override
 	public byte[] encrypt(byte[] value, byte[] key, byte[] macKey, int version) {
 		if ( value == null ) {
 			return null;
@@ -83,6 +84,7 @@ public enum Ciphertext {
 				.put( randomBlock() ).put( value ).array();
 	}
 
+	@Override
 	public byte[] decrypt(byte[] stored, byte[] key, byte[] macKey, int version) {
 		if ( stored == null ) {
 			return null;

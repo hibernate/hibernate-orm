@@ -1,6 +1,5 @@
 package org.hibernate.dialect.encryption.internal;
 
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Set;
 
@@ -11,15 +10,25 @@ import org.hibernate.boot.model.relational.ExportableProducer;
 import org.hibernate.boot.model.relational.NamedAuxiliaryDatabaseObject;
 import org.hibernate.dialect.encryption.H2EncryptionFunctions;
 import org.hibernate.dialect.encryption.spi.EncryptionSupport;
+import org.hibernate.encryption.internal.Ciphertext;
 
+import static org.hibernate.dialect.encryption.internal.AbstractEncryptionSupport.header;
 import static org.hibernate.dialect.encryption.spi.EncryptionSupport.KeyMaterial.KEY;
 import static org.hibernate.dialect.encryption.spi.EncryptionSupport.KeyMaterial.MAC_KEY;
 
 /// H2's built-in ENCRYPT only supports AES-128 without chaining. Instead,
 /// register Java methods as SQL functions to implement the same format as
-/// [NativeEncryptionSupport#COCKROACHDB] using the JDK.
-public enum H2EncryptionSupport implements EncryptionSupport, ExportableProducer {
-	INSTANCE;
+/// [PostgreSQLEncryptionSupport] using the JDK.
+public final class H2EncryptionSupport implements EncryptionSupport, ExportableProducer {
+	public static final H2EncryptionSupport INSTANCE = new H2EncryptionSupport();
+
+	private H2EncryptionSupport() {
+	}
+
+	@Override
+	public CiphertextFormat getCiphertextFormat() {
+		return Ciphertext.STANDARD;
+	}
 
 	@Override
 	public void registerExportables(Database database) {
@@ -47,9 +56,7 @@ public enum H2EncryptionSupport implements EncryptionSupport, ExportableProducer
 
 	@Override
 	public String headerMatchesPattern(int keyVersion) {
-		final var header = keyVersion == 0 ? "?header"
-				: "X'" + HexFormat.of().toHexDigits( (byte) FORMAT_VERSION ) + HexFormat.of().toHexDigits( (byte) keyVersion ) + "'";
-		return "substring(?1,1,2)=" + header;
+		return "substring(?1,1,2)=" + header( keyVersion, "X'", "'" );
 	}
 
 	private static String bytes(boolean binary) {

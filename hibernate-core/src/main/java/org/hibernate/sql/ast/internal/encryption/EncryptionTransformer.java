@@ -69,8 +69,8 @@ public final class EncryptionTransformer implements ColumnValueTransformer {
 		this.indexColumn = indexColumn;
 	}
 
-	public JvmEncryption useJvmEncryption(EncryptionSupport support) {
-		return jvm = new JvmEncryption( this, support );
+	public JvmEncryption useJvmEncryption(Dialect dialect) {
+		return jvm = new JvmEncryption( this, dialect );
 	}
 
 	public @Nullable JvmEncryption jvm() {

@@ -9,9 +9,8 @@ import java.util.Map;
 import java.util.Set;
 
 import org.hibernate.MappingException;
-import org.hibernate.dialect.encryption.internal.H2EncryptionSupport;
-import org.hibernate.dialect.encryption.internal.NativeEncryptionSupport;
-import org.hibernate.dialect.encryption.spi.EncryptionSupport;
+import org.hibernate.dialect.Dialect;
+import org.hibernate.dialect.encryption.spi.EncryptionSupport.CiphertextFormat;
 import org.hibernate.dialect.encryption.spi.EncryptionSupport.KeyMaterial;
 import org.hibernate.encryption.internal.Ciphertext;
 import org.hibernate.encryption.internal.KeyVersions;
@@ -60,20 +59,20 @@ public final class JvmEncryption implements JdbcType {
 	}
 
 	private final EncryptionTransformer transformer;
-	private final Ciphertext format;
+	private final CiphertextFormat format;
 	private final boolean emptyIsNull;
 	private KeyVersions versions;
 
-	JvmEncryption(EncryptionTransformer transformer, EncryptionSupport support) {
+	JvmEncryption(EncryptionTransformer transformer, Dialect dialect) {
 		this.transformer = transformer;
-		if ( !(support instanceof NativeEncryptionSupport) && support != H2EncryptionSupport.INSTANCE ) {
+		format = dialect.getEncryptionSupport().getCiphertextFormat();
+		if ( format == null ) {
 			throw new MappingException( "Unknown ciphertext format for JVM encryption" );
 		}
-		format = support == NativeEncryptionSupport.SQL_SERVER ? Ciphertext.SQL_SERVER : Ciphertext.STANDARD;
-		emptyIsNull = support == NativeEncryptionSupport.ORACLE;
+		emptyIsNull = dialect.getStringValueSemantics().treatsEmptyStringAsNull();
 	}
 
-	public Ciphertext format() {
+	public CiphertextFormat format() {
 		return format;
 	}
 
@@ -141,7 +140,7 @@ public final class JvmEncryption implements JdbcType {
 		if ( value == null ) {
 			return null;
 		}
-		final var bytes = transformer.binary() ? (byte[]) value : ( (String) value ).getBytes( format.charset );
+		final var bytes = transformer.binary() ? (byte[]) value : ( (String) value ).getBytes( format.charset() );
 		return emptyIsNull && bytes.length == 0 ? null : bytes;
 	}
 
@@ -161,7 +160,7 @@ public final class JvmEncryption implements JdbcType {
 				key( session, MAC_KEY, next ),
 				version( next )
 		);
-		return transformer.binary() ? value : new String( value, format.charset );
+		return transformer.binary() ? value : new String( value, format.charset() );
 	}
 
 	@Override

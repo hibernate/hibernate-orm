@@ -1,6 +1,6 @@
 package org.hibernate.dialect;
 
-import org.hibernate.dialect.encryption.internal.NativeEncryptionSupport;
+import org.hibernate.dialect.encryption.internal.SQLServerEncryptionSupport;
 import org.hibernate.dialect.encryption.spi.EncryptionSupport;
 import org.hibernate.dialect.identifier.spi.KeywordRegistration;
 
@@ -678,7 +678,7 @@ public class SQLServerDialect extends AbstractTransactSQLDialect implements Curr
 	@Override
 	@SPI({ IMPLEMENT, SUPPLY })
 	public EncryptionSupport getEncryptionSupport() {
-		return getVersion().isSameOrAfter( 14 ) ? NativeEncryptionSupport.SQL_SERVER : null;
+		return getVersion().isSameOrAfter( 14 ) ? SQLServerEncryptionSupport.INSTANCE : null;
 	}
 
 	@Override

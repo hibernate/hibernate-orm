@@ -23,8 +23,43 @@ dependencies {
 	testRuntimeOnly( libs.jakarta.interceptors )
 }
 
+configurations {
+	javaAgent {
+		canBeConsumed = false
+		transitive = false
+	}
+}
+
+dependencies {
+	javaAgent project( ':hibernate-agent' )
+}
+
 test {
 	useJUnitPlatform()
+	filter {
+		excludeTestsMatching '*AgentModulePathIT'
+	}
+}
+
+// The same application, started with the Hibernate agent
+def agentTest = tasks.register( 'agentTest', Test ) {
+	description = 'Runs Hibernate ORM in the Java module path with the Hibernate agent.'
+	group = 'verification'
+	useJUnitPlatform()
+	testClassesDirs = sourceSets.test.output.classesDirs
+	classpath = sourceSets.test.runtimeClasspath
+	inputs.files( configurations.javaAgent )
+	filter {
+		includeTestsMatching '*AgentModulePathIT'
+		includeTestsMatching '*JavaModulePathIT'
+	}
+	doFirst {
+		jvmArgs "-javaagent:${configurations.javaAgent.singleFile.absolutePath}"
+	}
+}
+
+tasks.named( 'check' ) {
+	dependsOn agentTest
 }
 
 tasks.withType(JavaCompile).configureEach {

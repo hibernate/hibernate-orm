@@ -34,6 +34,7 @@ import org.hibernate.boot.spi.SessionFactoryBuilderImplementor;
 import org.hibernate.boot.spi.SessionFactoryBuilderService;
 import org.hibernate.bytecode.enhance.internal.EnhancementCapabilityCheck;
 import org.hibernate.bytecode.enhance.internal.EnhancementVersionCheck;
+import org.hibernate.bytecode.enhance.internal.agent.AgentEnhancementReport;
 import org.hibernate.engine.config.spi.ConfigurationService;
 import org.hibernate.engine.spi.FilterDefinition;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
@@ -506,7 +507,12 @@ public class MetadataImpl implements MetadataImplementor, Serializable {
 			validateFilters( collectionBinding.getManyToManyFilters(), "Collection", collectionBinding.getRole() );
 		}
 
-		EnhancementVersionCheck.verify( collectJavaClasses() );
+		final var javaClasses = collectJavaClasses();
+		if ( AgentEnhancementReport.isAgentActive() ) {
+			// before the checks, which could fail only as a result of what this reports
+			AgentEnhancementReport.report( javaClasses );
+		}
+		EnhancementVersionCheck.verify( javaClasses );
 		EnhancementCapabilityCheck.verify( getEntityBindings() );
 	}
 

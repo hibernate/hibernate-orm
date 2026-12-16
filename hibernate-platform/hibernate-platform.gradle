@@ -39,6 +39,7 @@ dependencies {
         api project( ":hibernate-reveng" )
 
         api project( ":hibernate-jfr" )
+        api project( ":hibernate-agent" )
 
         api libs.hibernateModels
         api libs.hibernateAccessor

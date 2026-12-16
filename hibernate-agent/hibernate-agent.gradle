@@ -1,0 +1,74 @@
+plugins {
+    id "local.publishing-java-module"
+}
+
+description = 'A Java agent which performs Hibernate bytecode enhancement as classes are loaded'
+
+dependencies {
+    testImplementation project( ':hibernate-core' )
+    testImplementation project( ':hibernate-testing' )
+    testImplementation libs.jakarta.jpa
+    testImplementation libs.byteBuddy
+}
+
+// The JVM puts an agent jar on the system class path by itself. It must not need anything
+// else: Hibernate is found through the class loader of each class being loaded instead.
+afterEvaluate {
+    [ configurations.api, configurations.implementation ].each {
+        it.dependencies.clear()
+        it.dependencyConstraints.clear()
+    }
+}
+
+def agentJar = tasks.named( 'jar', Jar ) {
+    manifest {
+        attributes 'Premain-Class': 'org.hibernate.agent.HibernateAgent'
+    }
+}
+
+def pomFile = layout.buildDirectory.file( 'publications/publishedArtifacts/pom-default.xml' )
+
+// Agent arguments are fixed for the life of a JVM, so tests which need different
+// arguments run as separate tasks, each over its own package.
+def variants = [
+        testOnErrorLog: [ 'org.hibernate.orm.test.agent.onerrorlog', 'onError=log' ],
+        testFilters   : [ 'org.hibernate.orm.test.agent.filters',
+                          'include=org.hibernate.orm.test.agent.filters.acme,org.hibernate.orm.test.agent.filters.other;'
+                                  + 'exclude=org.hibernate.orm.test.agent.filters.acme.excluded' ],
+        testClient    : [ 'org.hibernate.orm.test.agent.client', 'client=true;exclude=org.hibernate.orm.test.agentclient' ]
+]
+
+tasks.withType( Test ).configureEach { task ->
+    task.dependsOn agentJar
+    task.dependsOn tasks.named( 'generatePomFileForPublishedArtifactsPublication' )
+    task.inputs.files( agentJar )
+    def variant = variants[task.name]
+    task.doFirst {
+        def jarPath = agentJar.get().archiveFile.get().asFile.absolutePath
+        task.systemProperty 'hibernate.agent.jar', jarPath
+        task.systemProperty 'hibernate.agent.pom', pomFile.get().asFile.absolutePath
+        task.systemProperty 'hibernate.agent.test.classpath', sourceSets.test.runtimeClasspath.asPath
+        task.jvmArgs variant == null ? "-javaagent:${jarPath}" : "-javaagent:${jarPath}=${variant[1]}"
+    }
+}
+
+tasks.named( 'test', Test ) {
+    filter {
+        variants.values().each { excludeTestsMatching "${it[0]}.*" }
+    }
+}
+
+variants.each { name, variant ->
+    def variantTest = tasks.register( name, Test ) {
+        description = "Runs the tests of ${variant[0]} with the agent arguments '${variant[1]}'."
+        group = 'verification'
+        testClassesDirs = sourceSets.test.output.classesDirs
+        classpath = sourceSets.test.runtimeClasspath
+        filter {
+            includeTestsMatching "${variant[0]}.*"
+        }
+    }
+    tasks.named( 'check' ) {
+        dependsOn variantTest
+    }
+}

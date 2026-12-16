@@ -77,6 +77,15 @@ public final class ByteBuddyEnhancementSession implements EnhancementSession {
 		}
 	}
 
+	/// Whether discovery has found this class to be an embeddable, which includes
+	/// classes used as embedded attributes without being annotated as embeddable.
+	/// Safe to call while other operations are in progress.
+	///
+	/// @param className a binary class name
+	public boolean isDiscoveredEmbeddable(String className) {
+		return discoveredTypes.get(className) == Type.PersistenceType.EMBEDDABLE;
+	}
+
 	void checkOpen() {
 		if (closed) throw new IllegalStateException("Enhancement session is closed");
 	}

@@ -154,6 +154,8 @@ include 'release'
 
 include 'hibernate-jfr'
 
+include 'hibernate-agent'
+
 include 'hibernate-scan-jandex'
 
 include 'metamodel-generator'

@@ -536,3 +536,23 @@ BatchResult result =
 Rows are sent to the database whenever the batch size is reached, and the batch must be executed or closed before the transaction commits.
 A `Batch` may be created by a `Session` or by a `StatelessSession`.
 See the link:{userGuideBase}#batch-statement[user guide] for the details.
+
+[[java-agent]]
+== Java agent for bytecode enhancement
+
+The new `hibernate-agent` artifact is a Java agent which enhances entities, embeddables, and mapped superclasses as the JVM loads them.
+It brings runtime enhancement to applications which run outside a container and cannot enhance at build time, and to libraries which have to ship their entities without enhancement.
+
+[source]
+----
+java -javaagent:hibernate-agent.jar -cp ... com.acme.Main
+----
+
+The agent has no dependencies: enhancement is performed by the Hibernate the application itself runs with, so the two always agree.
+Classes are chosen by their annotations, and may be limited to given packages.
+With `client=true`, classes which access the persistent fields of other classes directly are rewritten too.
+A class which the agent fails to enhance is reported when the `SessionFactory` is built, instead of being used silently without enhancement.
+
+Build-time enhancement remains the recommended approach where a build exists.
+
+See the link:{userGuideBase}#tooling-enhancement-agent[user guide] for details.

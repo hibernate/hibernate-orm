@@ -4,6 +4,7 @@ import org.hibernate.Internal;
 import org.hibernate.internal.log.SubSystemLogging;
 import org.jboss.logging.BasicLogger;
 import org.jboss.logging.Logger;
+import org.jboss.logging.annotations.Cause;
 import org.jboss.logging.annotations.LogMessage;
 import org.jboss.logging.annotations.Message;
 import org.jboss.logging.annotations.MessageLogger;
@@ -13,8 +14,10 @@ import java.lang.invoke.MethodHandles;
 import java.util.Locale;
 
 import static org.jboss.logging.Logger.Level.DEBUG;
+import static org.jboss.logging.Logger.Level.ERROR;
 import static org.jboss.logging.Logger.Level.INFO;
 import static org.jboss.logging.Logger.Level.TRACE;
+import static org.jboss.logging.Logger.Level.WARN;
 
 
 /**
@@ -111,4 +114,26 @@ public interface BytecodeEnhancementLogging extends BasicLogger {
 	@LogMessage(level = INFO)
 	@Message(id = 90009032, value = "Bidirectional association not managed for field [%s.%s]: Could not find target type")
 	void bidirectionalNotManagedCouldNotFindTargetType(String ownerName, String fieldName);
+
+	// ---- Java agent ----
+	@LogMessage(level = ERROR)
+	@Message(id = 90009040, value = "The Hibernate agent could not enhance [%s]; the class is used without enhancement")
+	void agentEnhancementFailed(String className, @Cause Throwable failure);
+
+	@LogMessage(level = WARN)
+	@Message(id = 90009041, value = "Class [%s] is used without enhancement, since the Hibernate agent could not enhance it")
+	void agentEnhancementFailureIgnored(String className, @Cause Throwable failure);
+
+	@LogMessage(level = DEBUG)
+	@Message(id = 90009042, value = "The Hibernate agent declined to enhance [%s]; the class is used without enhancement")
+	void agentEnhancementDeclined(String className);
+
+	@LogMessage(level = DEBUG)
+	@Message(id = 90009043, value = "The Hibernate agent is active but did not enhance [%s]: the class was excluded from enhancement,"
+			+ " is not annotated as an entity, embeddable or mapped superclass, or was loaded before the class which embeds it")
+	void agentDidNotEnhance(String className);
+
+	@LogMessage(level = WARN)
+	@Message(id = 90009044, value = "Ignoring Hibernate agent argument [%s], which this version of Hibernate does not know")
+	void agentArgumentUnknown(String key);
 }

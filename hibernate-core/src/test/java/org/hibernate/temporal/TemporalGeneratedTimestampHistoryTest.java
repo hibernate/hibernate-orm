@@ -13,6 +13,7 @@ import org.hibernate.annotations.DialectOverride;
 import org.hibernate.annotations.Generated;
 import org.hibernate.annotations.Temporal;
 import org.hibernate.annotations.UpdateTimestamp;
+import org.hibernate.community.dialect.InformixDialect;
 import org.hibernate.dialect.MySQLDialect;
 import org.hibernate.dialect.SpannerDialect;
 import org.hibernate.dialect.SybaseASEDialect;
@@ -62,6 +63,7 @@ class TemporalGeneratedTimestampHistoryTest {
 		@ColumnDefault("current_timestamp")
 		@DialectOverride.ColumnDefault(dialect = MySQLDialect.class, override = @ColumnDefault("current_timestamp(6)"))
 		@DialectOverride.ColumnDefault(dialect = SybaseASEDialect.class, override = @ColumnDefault("getdate()"))
+		@DialectOverride.ColumnDefault(dialect = InformixDialect.class, override = @ColumnDefault("current"))
 		Instant defaultCreated;
 		@Generated @ColumnDefault("42") Integer answer;
 

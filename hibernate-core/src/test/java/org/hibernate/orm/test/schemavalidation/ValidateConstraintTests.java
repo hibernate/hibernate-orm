@@ -10,13 +10,18 @@ import org.hibernate.boot.Metadata;
 import org.hibernate.boot.MetadataSources;
 import org.hibernate.boot.registry.StandardServiceRegistry;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
+import org.hibernate.dialect.H2Dialect;
+import org.hibernate.dialect.PostgreSQLDialect;
 import org.hibernate.engine.config.spi.ConfigurationService;
 import org.hibernate.service.spi.ServiceRegistryImplementor;
+import org.hibernate.testing.jdbc.JdbcUtils;
 import org.hibernate.testing.orm.junit.Jira;
+import org.hibernate.testing.orm.junit.RequiresDialect;
 import org.hibernate.testing.orm.junit.ServiceRegistryFunctionalTesting;
 import org.hibernate.testing.orm.junit.ServiceRegistryProducer;
 import org.hibernate.testing.orm.junit.ServiceRegistryScope;
 import org.hibernate.tool.schema.Action;
+import org.hibernate.tool.schema.JdbcMetadataAccessStrategy;
 import org.hibernate.tool.schema.internal.ConstraintValidationType;
 import org.hibernate.tool.schema.internal.HibernateSchemaManagementTool;
 import org.hibernate.tool.schema.spi.CommandAcceptanceException;
@@ -32,11 +37,13 @@ import org.junit.jupiter.params.ParameterizedClass;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.fail;
+import static org.hibernate.cfg.SchemaToolingSettings.HBM2DDL_JDBC_METADATA_EXTRACTOR_STRATEGY;
 import static org.hibernate.cfg.SchemaToolingSettings.INDEX_VALIDATION;
 import static org.hibernate.cfg.SchemaToolingSettings.UNIQUE_KEY_VALIDATION;
 
@@ -49,7 +56,7 @@ import static org.hibernate.cfg.SchemaToolingSettings.UNIQUE_KEY_VALIDATION;
 @ServiceRegistryFunctionalTesting
 public class ValidateConstraintTests implements ServiceRegistryProducer {
 	public static List<ConstraintValidationType> validationTypes() {
-		return List.of( ConstraintValidationType.NONE, ConstraintValidationType.ALL );
+		return List.of( ConstraintValidationType.NONE, ConstraintValidationType.NAMED, ConstraintValidationType.ALL );
 	}
 
 	private final ConstraintValidationType validationType;
@@ -109,68 +116,48 @@ public class ValidateConstraintTests implements ServiceRegistryProducer {
 
 		// validate the first schema change
 		System.out.println( "> Migration #1" );
-		try {
-			validateSchema( schema2, schemaTooling, registry );
-			if ( validationType == ConstraintValidationType.ALL ) {
-				fail( "Expecting an exception" );
-			}
-		}
-		catch (SchemaManagementException expected) {
-			if ( validationType == ConstraintValidationType.NONE ) {
-				fail( "Not expecting an exception" );
-			}
-		}
+		// the index on name has a generated name
+		assertValidation(
+				false,
+				null,
+				() -> validateSchema( schema2, schemaTooling, registry )
+		);
 		dropSchema( schema1, schemaTooling, registry );
 		createSchema( schema2, schemaTooling, registry );
 		schemaToDrop = schema2;
 
 		// validate the second schema change
 		System.out.println( "> Migration #2" );
-		try {
-			validateSchema( schema3, schemaTooling, registry );
-			if ( validationType == ConstraintValidationType.ALL ) {
-				fail( "Expecting an exception" );
-			}
-		}
-		catch (SchemaManagementException expected) {
-			if ( validationType == ConstraintValidationType.NONE ) {
-				fail( "Not expecting an exception" );
-			}
-		}
+		// the unique key of the natural id has a generated name
+		assertValidation(
+				false,
+				null,
+				() -> validateSchema( schema3, schemaTooling, registry )
+		);
 		dropSchema( schema2, schemaTooling, registry );
 		createSchema( schema3, schemaTooling, registry );
 		schemaToDrop = schema3;
 
 		// validate the 3rd schema change
 		System.out.println( "> Migration #3" );
-		try {
-			validateSchema( schema4, schemaTooling, registry );
-			if ( validationType == ConstraintValidationType.ALL ) {
-				fail( "Expecting an exception" );
-			}
-		}
-		catch (SchemaManagementException expected) {
-			if ( validationType == ConstraintValidationType.NONE ) {
-				fail( "Not expecting an exception" );
-			}
-		}
+		// the index on gender has a generated name
+		assertValidation(
+				false,
+				null,
+				() -> validateSchema( schema4, schemaTooling, registry )
+		);
 		dropSchema( schema3, schemaTooling, registry );
 		createSchema( schema4, schemaTooling, registry );
 		schemaToDrop = schema4;
 
 		// validate the 4th schema change
 		System.out.println( "> Migration #4" );
-		try {
-			validateSchema( schema5, schemaTooling, registry );
-			if ( validationType == ConstraintValidationType.ALL ) {
-				fail( "Expecting an exception" );
-			}
-		}
-		catch (SchemaManagementException expected) {
-			if ( validationType == ConstraintValidationType.NONE ) {
-				fail( "Not expecting an exception" );
-			}
-		}
+		// the indexes are explicitly named
+		assertValidation(
+				true,
+				null,
+				() -> validateSchema( schema5, schemaTooling, registry )
+		);
 		dropSchema( schema4, schemaTooling, registry );
 		createSchema( schema5, schemaTooling, registry );
 		schemaToDrop = schema5;
@@ -238,18 +225,116 @@ public class ValidateConstraintTests implements ServiceRegistryProducer {
 		schemaToDrop = schema;
 
 		// a plain index with the name of the unique key does not enforce uniqueness
+		assertValidation(
+				true,
+				"is not unique",
+				() -> validateSchema( buildSchema( registryScope, Person8.class ), schemaTooling, registry )
+		);
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21460")
+	@RequiresDialect(H2Dialect.class)
+	void testValidationOfUniqueKeyWithSameNamedNonUniqueIndex(ServiceRegistryScope registryScope) {
+		final var registry = (ServiceRegistryImplementor) registryScope.getRegistry();
+		final var schema = buildSchema( registryScope, Person8.class );
+		final var schemaTooling = new HibernateSchemaManagementTool();
+		schemaTooling.injectServices( registry );
+
+		createSchema( schema, schemaTooling, registry );
+		schemaToDrop = schema;
+		// H2 names the unique index backing the constraint differently,
+		// so a plain index may have the name of the constraint
+		executeStatements( registry, "create index person_ssn_name_uk on persons (ssn, name)" );
+
+		// the unique index backing the constraint is found by its columns
+		for ( var strategy : JdbcMetadataAccessStrategy.values() ) {
+			validateSchema( schema, schemaTooling, registry, strategy );
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21460")
+	@RequiresDialect(PostgreSQLDialect.class)
+	void testValidationOfUniqueKeyRequiresUnconditionalIndex(ServiceRegistryScope registryScope) {
+		final var registry = (ServiceRegistryImplementor) registryScope.getRegistry();
+		final var schema = buildSchema( registryScope, Person1.class );
+		final var schemaTooling = new HibernateSchemaManagementTool();
+		schemaTooling.injectServices( registry );
+
+		createSchema( schema, schemaTooling, registry );
+		schemaToDrop = schema;
+		executeStatements(
+				registry,
+				"create unique index active_person_uk on persons (ssn, name) where dob is not null",
+				"create unique index person_ssn_name_uk on persons (ssn, name) where dob is not null",
+				// a partial unique index does not prevent duplicates outside its predicate
+				"insert into persons (id, ssn, name) values (1, '123', 'John')",
+				"insert into persons (id, ssn, name) values (2, '123', 'John')"
+		);
+
+		for ( var strategy : JdbcMetadataAccessStrategy.values() ) {
+			// a differently named partial unique index does not back the unique key,
+			// which has a generated name
+			assertValidation(
+					false,
+					"Missing unique constraint",
+					() -> validateSchema(
+							buildSchema( registryScope, Person6.class ),
+							schemaTooling,
+							registry,
+							strategy
+					)
+			);
+			// nor does a partial unique index with the name of the unique key
+			assertValidation(
+					true,
+					"is partial",
+					() -> validateSchema(
+							buildSchema( registryScope, Person8.class ),
+							schemaTooling,
+							registry,
+							strategy
+					)
+			);
+		}
+	}
+
+	/**
+	 * Assert that the validation fails if the validation type covers the invalid
+	 * constraint: {@link ConstraintValidationType#NAMED} only covers constraints
+	 * with an explicit name.
+	 */
+	private void assertValidation(boolean explicitlyNamed, String expectedMessage, Runnable validation) {
+		final boolean expectFailure = validationType == ConstraintValidationType.ALL
+				|| validationType == ConstraintValidationType.NAMED && explicitlyNamed;
 		try {
-			validateSchema( buildSchema( registryScope, Person8.class ), schemaTooling, registry );
-			if ( validationType == ConstraintValidationType.ALL ) {
+			validation.run();
+			if ( expectFailure ) {
 				fail( "Expecting an exception" );
 			}
 		}
 		catch (SchemaManagementException expected) {
-			if ( validationType == ConstraintValidationType.NONE ) {
-				fail( "Not expecting an exception" );
+			if ( !expectFailure ) {
+				fail( "Not expecting an exception", expected );
 			}
-			assertThat( expected.getMessage() ).contains( "is not unique" );
+			if ( expectedMessage != null ) {
+				assertThat( expected.getMessage() ).contains( expectedMessage );
+			}
 		}
+	}
+
+	private static void executeStatements(ServiceRegistryImplementor registry, String... statements) {
+		JdbcUtils.withConnection( registry, connection -> {
+			try ( var statement = connection.createStatement() ) {
+				for ( var sql : statements ) {
+					statement.execute( sql );
+				}
+			}
+			if ( !connection.getAutoCommit() ) {
+				connection.commit();
+			}
+		} );
 	}
 
 	private static Metadata buildSchema(ServiceRegistryScope registryScope, Class<?> person) {
@@ -268,6 +353,23 @@ public class ValidateConstraintTests implements ServiceRegistryProducer {
 				schemaTooling,
 				registry,
 				new Options( registry ),
+				ContributableMatcher.ALL
+		);
+	}
+
+	private void validateSchema(
+			Metadata schema,
+			HibernateSchemaManagementTool schemaTooling,
+			ServiceRegistryImplementor registry,
+			JdbcMetadataAccessStrategy strategy) {
+		final var settings = new HashMap<>( registry.requireService( ConfigurationService.class ).getSettings() );
+		settings.put( HBM2DDL_JDBC_METADATA_EXTRACTOR_STRATEGY, strategy );
+		SchemaManagementToolCoordinator.performDatabaseAction(
+				Action.VALIDATE,
+				schema,
+				schemaTooling,
+				registry,
+				new Options( settings ),
 				ContributableMatcher.ALL
 		);
 	}

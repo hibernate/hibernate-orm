@@ -18,15 +18,21 @@ public class IndexInformationImpl implements IndexInformation {
 	private final Identifier indexIdentifier;
 	private final List<ColumnInformation> columnList;
 	private final Boolean unique;
+	private final String filterCondition;
 
 	public IndexInformationImpl(Identifier indexIdentifier, List<ColumnInformation> columnList) {
-		this( indexIdentifier, columnList, null );
+		this( indexIdentifier, columnList, null, null );
 	}
 
-	public IndexInformationImpl(Identifier indexIdentifier, List<ColumnInformation> columnList, Boolean unique) {
+	public IndexInformationImpl(
+			Identifier indexIdentifier,
+			List<ColumnInformation> columnList,
+			Boolean unique,
+			String filterCondition) {
 		this.indexIdentifier = indexIdentifier;
 		this.columnList = columnList;
 		this.unique = unique;
+		this.filterCondition = filterCondition;
 	}
 
 	@Override
@@ -44,6 +50,11 @@ public class IndexInformationImpl implements IndexInformation {
 		return unique;
 	}
 
+	@Override
+	public @Nullable String getFilterCondition() {
+		return filterCondition;
+	}
+
 	public static Builder builder(Identifier indexIdentifier) {
 		return new Builder( indexIdentifier );
 	}
@@ -52,6 +63,7 @@ public class IndexInformationImpl implements IndexInformation {
 		private final Identifier indexIdentifier;
 		private final List<ColumnInformation> columnList = new ArrayList<>();
 		private Boolean unique;
+		private String filterCondition;
 
 		public Builder(Identifier indexIdentifier) {
 			this.indexIdentifier = indexIdentifier;
@@ -59,6 +71,11 @@ public class IndexInformationImpl implements IndexInformation {
 
 		public Builder unique(Boolean unique) {
 			this.unique = unique;
+			return this;
+		}
+
+		public Builder filterCondition(String filterCondition) {
+			this.filterCondition = filterCondition;
 			return this;
 		}
 
@@ -73,7 +90,7 @@ public class IndexInformationImpl implements IndexInformation {
 						"Attempt to resolve JDBC metadata failed to find columns for index [" + indexIdentifier.getText() + "]"
 				);
 			}
-			return new IndexInformationImpl( indexIdentifier, Collections.unmodifiableList( columnList ), unique );
+			return new IndexInformationImpl( indexIdentifier, Collections.unmodifiableList( columnList ), unique, filterCondition );
 		}
 	}
 }

@@ -40,4 +40,17 @@ public interface IndexInformation {
 	default @Nullable Boolean isUnique() {
 		return null;
 	}
+
+	/**
+	 * The predicate restricting the rows covered by this index, if it is a
+	 * partial index.
+	 *
+	 * @return The filter condition, or {@code null} if this index covers every
+	 *         row of the table, or if this is not known.
+	 *
+	 * @since 8.1
+	 */
+	default @Nullable String getFilterCondition() {
+		return null;
+	}
 }

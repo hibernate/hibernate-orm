@@ -96,7 +96,10 @@ so the following checks are disabled by default, and may be enabled separately.
 `hibernate.tooling.schema.primary_key_validation`::
 Whether tables whose primary key is missing, or has other columns than the mapping, are reported.
 `hibernate.tooling.schema.foreign_key_validation`::
-Whether mapped foreign keys which are missing in the database are reported.
+Which mapped foreign keys missing in the database are reported:
+`none` (the default),
+`named` for foreign keys with an explicit name, or
+`all`.
 A foreign key matches only if each of its columns references the same column of the same table, in the same catalog and schema,
 whatever its name; a foreign key with the mapped name, but another definition, is reported as wrongly defined.
 Foreign keys are compared only for dialects whose foreign keys Hibernate creates using `alter table`.

@@ -459,14 +459,16 @@ public interface SchemaToolingSettings {
 	@Incubating(since = "8.1")
 	String PRIMARY_KEY_VALIDATION = "hibernate.tooling.schema.primary_key_validation";
 
-	/// Whether {@linkplain org.hibernate.tool.schema.Action#VALIDATE schema validation}
-	/// reports mapped foreign keys which are missing in the database. A foreign key matches
+	/// Which mapped foreign keys missing in the database are reported by
+	/// {@linkplain org.hibernate.tool.schema.Action#VALIDATE schema validation}.
+	/// Valid values are defined by [org.hibernate.tool.schema.internal.ConstraintValidationType]:
+	/// `named` checks only foreign keys with an explicit name. A foreign key matches
 	/// only if each of its columns references the same column of the same table; a foreign
 	/// key with the mapped name, but another definition, is reported as wrong. Foreign keys
 	/// are checked only for dialects whose foreign keys Hibernate creates using
 	/// {@code alter table}, and not for views.
 	///
-	/// @settingDefault {@code false}
+	/// @settingDefault {@code none}
 	///
 	/// @since 8.1
 	@Incubating(since = "8.1")

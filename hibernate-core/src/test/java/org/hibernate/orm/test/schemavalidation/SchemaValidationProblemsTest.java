@@ -208,7 +208,7 @@ public class SchemaValidationProblemsTest {
 	@Jira("https://hibernate.atlassian.net/browse/HHH-12208")
 	void validationReportsIndexesAndForeignKeysWhenEnabled(ServiceRegistryScope scope) {
 		final var registry = (ServiceRegistryImplementor) scope.getRegistry();
-		final var settings = Map.<String, Object>of( INDEX_VALIDATION, "all", FOREIGN_KEY_VALIDATION, true );
+		final var settings = Map.<String, Object>of( INDEX_VALIDATION, "all", FOREIGN_KEY_VALIDATION, "all" );
 		try {
 			performWithSettings( Action.VALIDATE, changedModel, registry, settings, false );
 			fail( "Expecting a SchemaValidationException" );
@@ -523,14 +523,44 @@ public class SchemaValidationProblemsTest {
 						"missing foreign key [fsv_fk_item_owner_fk]" ) );
 	}
 
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-12208")
+	void namedForeignKeyValidationReportsOnlyExplicitlyNamedForeignKeys(ServiceRegistryScope scope) {
+		final var registry = (ServiceRegistryImplementor) scope.getRegistry();
+		assumeForeignKeysAlterable( registry );
+		// the foreign key of ChangedItem has a generated name
+		assertThat( foreignKeyProblems( registry, changedModel, "named" ) ).isEmpty();
+		assertThat( foreignKeyProblems( registry, changedModel, "all" ) )
+				.anyMatch( p -> p.contains( "missing foreign key" ) );
+		// the foreign key of ConstrainedItem is explicitly named
+		perform( Action.CREATE_ONLY, unconstrainedItemModel, registry, false );
+		assertThat( foreignKeyProblems( registry, constrainedItemModel, "named" ) )
+				.singleElement()
+				.satisfies( p -> assertThat( p.toLowerCase( Locale.ROOT ) ).contains(
+						"missing foreign key [fsv_fk_item_owner_fk]" ) );
+	}
+
 	private static void assumeForeignKeysAlterable(ServiceRegistryImplementor registry) {
 		assumeTrue( registry.requireService( JdbcEnvironment.class ).getDialect()
 				.getForeignKeySupport().supportsAlterTableConstraints() );
 	}
 
 	private List<String> foreignKeyProblems(ServiceRegistryImplementor registry) {
+		return foreignKeyProblems( registry, constrainedItemModel, "all" );
+	}
+
+	private List<String> foreignKeyProblems(
+			ServiceRegistryImplementor registry,
+			Metadata metadata,
+			String foreignKeyValidation) {
 		try {
-			performWithSettings( Action.VALIDATE, constrainedItemModel, registry, settings( FOREIGN_KEY_VALIDATION, true ), false );
+			performWithSettings(
+					Action.VALIDATE,
+					metadata,
+					registry,
+					settings( FOREIGN_KEY_VALIDATION, foreignKeyValidation ),
+					false
+			);
 			return List.of();
 		}
 		catch (SchemaValidationException e) {
@@ -547,7 +577,7 @@ public class SchemaValidationProblemsTest {
 				INDEX_VALIDATION, "all",
 				UNIQUE_KEY_VALIDATION, "all",
 				PRIMARY_KEY_VALIDATION, true,
-				FOREIGN_KEY_VALIDATION, true,
+				FOREIGN_KEY_VALIDATION, "all",
 				NULLABILITY_VALIDATION, NullabilityValidation.BOTH,
 				LENGTH_VALIDATION, true,
 				UNMAPPED_OBJECT_VALIDATION, true

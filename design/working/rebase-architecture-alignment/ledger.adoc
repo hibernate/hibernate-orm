@@ -1210,3 +1210,23 @@ full-core checkpoint in history. No newly dropped main change is introduced.
 
 Await Steve's implementation acceptance before SDD completion/cleanup. Nothing
 is pushed, no user branch is replaced, and no external publication occurs.
+
+== Requested second architecture review
+
+Steve requests another review against the original 9.0 direction after the final
+verification. Review target c3a62acc293 has unchanged implementation/test inputs
+from bd102001707. The investigation and final assessment are recorded in
+../rebase-90-integration/architecture-review.adoc under Second architecture review.
+
+No new actionable architecture finding is established. Re-read the original
+guide/follow-up boundaries, inspect the four repaired paths and surrounding
+binding/runtime/lifecycle adapters, screen all 192 post-replay production paths,
+and reconcile all 48 original/replayed commits. There are 25 identical patches,
+23 adapted patches and no unmatched commits. Retain all 364 inventory entries
+and refresh only the migration-guide current blob after the documented alignment.
+
+All 11 recorded gates and the invocation-level full H2 reconciliation remain
+source-applicable. No test rerun or production/test modification occurs for this
+review. Record the review as risk-based source/architecture assurance with the
+existing verification limits. No acceptance or push authorization is inferred;
+Steve's implementation acceptance remains pending.

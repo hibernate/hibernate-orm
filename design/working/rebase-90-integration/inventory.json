@@ -9303,7 +9303,7 @@
         "3673e5fe008db7779595e3022a855e779307ba57 HHH-21235 Reject custom SQL on a mappedBy collection",
         "7da75827bd2a7763219802310509a7c66251ef1c HHH-21232 Reject custom SQL for temporal and audited entities and collections"
       ],
-      "currentBlob": "42a06fb29042503b5d6d3d91f3ec512eacaea40c",
+      "currentBlob": "225f5cbe479bfb093a070e11218c517bb45bf2dc",
       "textualMainAdditionReview": {
         "missingNormalizedLines": 0,
         "sample": []
@@ -9356,7 +9356,8 @@
         ]
       },
       "verification": "Source inventory and textual delta review; runtime verification pending binding integration",
-      "disposition": "documentation-build-or-test-resource-adaptation"
+      "disposition": "documentation-build-or-test-resource-adaptation",
+      "architectureAlignmentDocumentation": "Format-3 archive rebuild, typed settings SPI constructor, explicit namespace readiness and corrected FK schema/data guidance; reviewed at c3a62acc293."
     },
     {
       "path": "reporting/reporting.gradle",
@@ -11844,6 +11845,26 @@
         }
       ]
     },
-    "scope": "Risk-based architecture review; prior functional gates retained as historical evidence, with new bounded metadata counterexamples."
+    "scope": "Risk-based architecture review; prior functional gates retained as historical evidence, with new bounded metadata counterexamples.",
+    "secondReview": {
+      "reviewedHead": "c3a62acc293",
+      "implementationRevision": "bd10200170744f9a277f4b24413de155cf51b630",
+      "authority": "Original 9.0 tip 9587bbe69c29, foundational phased-bootstrap direction and previously retrieved issue evidence",
+      "report": "design/working/rebase-90-integration/architecture-review.adoc",
+      "status": "No new actionable architecture findings; Steve implementation acceptance and push pending",
+      "findings": [],
+      "postReplayProductionPathsScreened": 192,
+      "replayRangeDiff": {
+        "originalCommits": 48,
+        "mapped": 48,
+        "identicalPatches": 25,
+        "adaptedPatches": 23,
+        "unmatched": 0,
+        "evidence": "/tmp/rebase90-final-review-range-diff.txt"
+      },
+      "screeningEvidence": "/tmp/rebase90-final-review-screening.json",
+      "verificationReuse": "All 11 approved gates remain source-applicable; changes since bd102001707 are documentation/records only. No new test execution or production change in this review.",
+      "reviewLimit": "Risk-based architecture review and targeted correctness tracing; not an exhaustive audit of all runtime behavior or all module/database combinations."
+    }
   }
 }

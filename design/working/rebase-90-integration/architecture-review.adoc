@@ -6,14 +6,25 @@
 Date:: 2026-12-15
 Issue:: HHH-20497
 Artifact:: Architecture review and investigation record
-Reviewed head:: 0b3ab6f534a79ec25b7febf6933f70965d43c9ea
+Original reviewed head:: 0b3ab6f534a79ec25b7febf6933f70965d43c9ea
 Original 9.0 tip:: 9587bbe69c29f177e3f4647af5f078f9f4a73461
 Replay boundary:: d6cc12439dc
 Frozen main target:: 683835d00c5
-Status:: Findings recorded; hold push and implementation acceptance
+Status:: Original findings remediated; second review has no new alignment findings; Steve acceptance and push pending
 Implementation changes during review:: None
 
-== Assessment
+== Current assessment
+
+The second review of c3a62acc293 finds no new actionable architecture findings.
+The independent replay and its fixes preserve the original phased bootstrap,
+external resolution, declaration/usage/application ownership, narrow extension
+boundaries and completed-product direction. All four initial findings have been
+addressed. The recorded approved verification remains applicable to unchanged
+production/test inputs. Implementation acceptance and pushing remain Steve's
+separate decisions. The original assessment below is retained as historical
+evidence rather than a description of the repaired revision.
+
+== Initial assessment
 
 The principal 9.0 direction survives the rebase: the supported bootstrap entry
 points still converge, the categorized/binding/materialization products remain,
@@ -56,7 +67,7 @@ attachments. Relevant linked issues above were followed. The older general
 mapping-model/type-system notes were treated as historical background, not as
 current 9.0 implementation requirements.
 
-== Findings
+== Initial findings
 
 === F1 - P1: resolved FK targets are reinterpreted by column name
 
@@ -281,3 +292,104 @@ The same 39 XML-only markers remain. Required selections pass on all six databas
 profiles, H2/PostgreSQL legacy queues, and the recorded module/toolchain/Ant scope.
 Interrupted VM/setup attempts remain recorded separately from completed gates.
 There is no remaining unverified gate within the approved scope.
+
+== Second architecture review
+
+Review target:: c3a62acc293 (implementation source bd102001707)
+Status:: Complete; no new actionable architecture findings; implementation acceptance remains pending
+Authority:: Original tip 9587bbe69c29, foundational direction and previously retrieved Jira evidence above
+Comparison boundaries:: Original/replayed branch and post-replay changes from d6cc12439dc
+Implementation changes during this review:: None
+
+Steve requested another review of the rebase and fix-ups after the four approved
+alignment repairs. Reuse the recorded functional gates only where source and
+dependency assumptions remain unchanged. This is a source/architecture review;
+functional success alone does not establish alignment.
+
+The post-replay production footprint is 192 changed main Java paths: 76 binding
+and extension paths, 58 lifecycle/model paths, 34 typing/query/JDBC paths, and 24
+other runtime/tooling paths. These counts describe review screening, not a claim
+of equally deep examination of every line. Temporary grouped diffs are retained
+as /tmp/rebase90-final-review-{binding,lifecycle,typing-runtime,ports-runtime}.patch.
+
+Completed investigation batches:
+
+* Re-read original entry-point/settings, source preparation, declaration/usage/
+  application, explicit pending-dependency, materialization and extension rules.
+  Retain the original follow-up document's distinction between current guarantees
+  and deferred whole-model/runtime/Quarkus work.
+* Re-read all four alignment boundaries, including completed FK targets, canonical
+  pair validation, inverse identifier ownership, immutable JSON requirement
+  capture/preparation, both array-setting copy paths, and namespace initialization/
+  mutation/restoration. No new architecture blocker established in this batch.
+* Check temporal extension registration/visibility/drain and internal finalizers:
+  entity-scoped registration closes with its callback, late contexts expire,
+  registrations clear before execution, and internal finalizers drain newly
+  registered work without catching failed bindings for retry.
+* Trace generator preparation, managed identity, final SQL initialization and
+  runtime consumers. Pending initialization is transient construction state;
+  descriptors remain declarative. Preserve the expressly approved lifecycle
+  amendment rather than treating the original broad guide wording as a reversal
+  of that accepted decision.
+
+Additional completed batches:
+
+* Trace generic declaration/application resolution and restoration. Common storage
+  and specialized Java views are resolved externally, then injected into BasicValue.
+  Runtime wrappers retain the selected JDBC endpoints instead of recommending new
+  storage from the current Java value. JSON raw endpoints require explicit opt-in
+  and preserve the configured descriptor. Query validation, per-occurrence binding
+  and cache-key capture consume those resolved runtime mappings; they do not repeat
+  source categorization or binding.
+* Check surrounding encryption/natural-id, audit/temporal/partition, XML, derived
+  identifier and collection ports. Their semantic changes remain in source
+  preparation, binding or explicit materialization/finalization. The nullable
+  property-ref runtime guard and generator-dependent runtime write flags remain
+  focused adaptations at their existing runtime consumers. Removed staged builders
+  and broad extension contexts are not restored.
+* Screen added public/API and phase/dependency lines across all 192 production
+  paths. No added arbitrary SecondPass API is present. The screened added broad settings-map, source-annotation and metadata-context
+  lookups outside binding/model producers flag only the reverse-engineering
+  binder's explicit value-resolution adapter. Internal query helpers and
+  declaration-qualified enhancement accessor naming remain focused runtime facts.
+  Screening evidence: /tmp/rebase90-final-review-screening.json.
+* Reconcile original and independent replay ranges with git range-diff: all 48
+  commits map, 25 patches are identical, 23 are adapted, and there are no unmatched
+  commits. Evidence: /tmp/rebase90-final-review-range-diff.txt. Comparing the original
+  tip with the replay endpoint retains the core pipeline and external-resolution
+  architecture; the relevant pre-port differences are imported binder/XML changes.
+* Recheck the complete 364-entry inventory: every entry has source-commit
+  provenance; classifications remain 150 exact, 153 adapted, 33 imported contract
+  uses and 28 deliberate removals. All 28 removed paths remain absent. The only
+  currentBlob refresh required is the maintained migration guide after alignment;
+  preserve all original/base/replayed evidence.
+* Screen added test exclusions. No new FailureExpected/Disabled annotation is
+  introduced. The H2-specific native-generator fixture is explicitly H2-only;
+  the old H2 archive fixture retains its dialect boundary; the new native JSON
+  function test requires actual JSON-value support. These do not weaken the
+  required behavioral matrix. Full H2 retains all prior invocations/statuses and
+  has exactly 33 new successful regression invocations.
+
+=== Final judgment and evidence limits
+
+No new blocker or architectural drift is established. The four repaired
+boundaries now satisfy the accepted direction, including the owning-association
+FK contribution path and explicit namespace readiness. The entity-scoped temporal
+callback and managed generator handoff remain the deliberately approved extensions.
+Existing compatibility-model adaptation and runtime refinement remain within the
+original follow-up boundaries; this review does not promote deferred Quarkus,
+whole-model replacement or live-metadata reuse work into rebase requirements.
+
+No production/test change or new test execution occurs in this review. Reuse all
+11 completed gates in /tmp/rebase90-align-final-evidence.json, with their recorded
+source manifests and module-input equivalence. Changes since bd102001707 are
+documentation/working records only. Recheck the full H2 reconciliation directly:
+33,477 retained invocations/statuses, 33,510 current invocations, exactly 33 added
+SUCCESS invocations and no removals. The recorded six-profile selections and
+H2/PostgreSQL legacy/module/toolchain gates retain zero failures/errors.
+
+This is a risk-based architecture review with source-level screening of the full
+post-replay production footprint and deeper examination of ownership boundaries.
+It is not exhaustive proof of every runtime behavior or every database/module
+combination. The approved verification and its limits are unchanged. Steve's
+implementation acceptance, SDD cleanup and push authorization remain pending.

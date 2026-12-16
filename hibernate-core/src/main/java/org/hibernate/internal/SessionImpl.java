@@ -2087,10 +2087,13 @@ public class SessionImpl
 			persistenceContext.afterTransactionCompletion();
 			actionQueue.afterTransactionCompletion( successful );
 
-			afterTransactionCompletionEvents( successful );
-
-			if ( !delayed && notClosed && shouldAutoClose() ) {
-				managedClose();
+			try {
+				afterTransactionCompletionEvents( successful );
+			}
+			finally {
+				if ( !delayed && notClosed && shouldAutoClose() ) {
+					managedClose();
+				}
 			}
 		}
 		finally {
@@ -2122,9 +2125,13 @@ public class SessionImpl
 
 			@Override
 			public void afterCompletion(boolean successful, boolean delayed) {
-				afterTransactionCompletion( successful, delayed );
-				if ( !isClosed() && autoClose ) {
-					managedClose();
+				try {
+					afterTransactionCompletion( successful, delayed );
+				}
+				finally {
+					if ( !isClosed() && autoClose ) {
+						managedClose();
+					}
 				}
 			}
 		};

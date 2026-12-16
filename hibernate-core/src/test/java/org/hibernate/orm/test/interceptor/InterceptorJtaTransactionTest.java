@@ -15,6 +15,7 @@ import org.hibernate.resource.transaction.spi.TransactionStatus;
 import org.hibernate.testing.jta.TestingJtaBootstrap;
 import org.hibernate.testing.jta.TestingJtaPlatformImpl;
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.ServiceRegistryFunctionalTesting;
 import org.hibernate.testing.orm.junit.ServiceRegistryProducer;
@@ -246,6 +247,37 @@ public class InterceptorJtaTransactionTest implements ServiceRegistryProducer {
 
 				assertNull( interceptor.afterTransactionBeginAssertionPassed );
 			}
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-8585")
+	void testAfterCompletionFailureAllowsNextTransactionToJoin(SessionFactoryScope scope) throws Exception {
+		final var interceptor = new Interceptor() {
+			private int calls;
+
+			@Override
+			public void afterTransactionCompletion(@Nonnull org.hibernate.Transaction tx) {
+				if ( ++calls == 1 ) {
+					throw new IllegalStateException( "after completion failed" );
+				}
+			}
+		};
+		final var transactionManager = TestingJtaPlatformImpl.INSTANCE.getTransactionManager();
+		try ( var session = scope.getSessionFactory().withOptions().interceptor( interceptor ).openSession() ) {
+			transactionManager.begin();
+			session.persist( new SimpleEntity( "first" ) );
+			transactionManager.commit();
+			assertEquals( 1, interceptor.calls );
+
+			transactionManager.begin();
+			try {
+				session.persist( new SimpleEntity( "second" ) );
+			}
+			finally {
+				transactionManager.rollback();
+			}
+			assertEquals( 2, interceptor.calls );
 		}
 	}
 

@@ -1900,9 +1900,9 @@ public class StatelessSessionImpl
 		}
 		finally {
 			clearTemporalTransactionState();
-		}
-		if ( shouldAutoClose() && !isClosed() ) {
-			managedClose();
+			if ( shouldAutoClose() && !isClosed() ) {
+				managedClose();
+			}
 		}
 	}
 

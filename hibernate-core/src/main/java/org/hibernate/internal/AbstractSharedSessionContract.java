@@ -20,7 +20,9 @@ import jakarta.persistence.criteria.CriteriaStatement;
 import jakarta.persistence.metamodel.Metamodel;
 import jakarta.persistence.sql.EntityMapping;
 import jakarta.persistence.sql.ResultSetMapping;
+import org.hibernate.exception.AfterTransactionCompletionException;
 import org.hibernate.Batch;
+import org.hibernate.exception.BeforeTransactionCompletionException;
 import org.hibernate.CacheMode;
 import org.hibernate.EntityNameResolver;
 import org.hibernate.StatementObserver;
@@ -900,13 +902,11 @@ abstract class AbstractSharedSessionContract extends AbstractExtensible
 
 	void beforeTransactionCompletionEvents() {
 		SESSION_LOGGER.beforeTransactionCompletion();
-		try {
-			final var transaction = accessTransaction();
-			runInterceptorCallback( () -> interceptor.beforeTransactionCompletion( transaction ) );
-		}
-		catch (Throwable t) {
-			SESSION_LOGGER.exceptionInBeforeTransactionCompletionInterceptor( t );
-		}
+		final var transaction = accessTransaction();
+		runTransactionCompletionInterceptor(
+				() -> interceptor.beforeTransactionCompletion( transaction ),
+				BeforeTransactionCompletionException::new
+		);
 	}
 
 	void afterTransactionCompletionEvents(boolean successful) {
@@ -918,12 +918,21 @@ abstract class AbstractSharedSessionContract extends AbstractExtensible
 			statistics.endTransaction(successful);
 		}
 
+		final var transaction = accessTransaction();
+		runTransactionCompletionInterceptor(
+				() -> interceptor.afterTransactionCompletion( transaction ),
+				failure -> new AfterTransactionCompletionException( successful, failure )
+		);
+	}
+
+	private void runTransactionCompletionInterceptor(
+			Runnable callback,
+			Function<RuntimeException, ? extends RuntimeException> wrap) {
 		try {
-			final var transaction = accessTransaction();
-			runInterceptorCallback( () -> interceptor.afterTransactionCompletion( transaction ) );
+			runInterceptorCallback( callback );
 		}
-		catch (Throwable t) {
-			SESSION_LOGGER.exceptionInAfterTransactionCompletionInterceptor( t );
+		catch (RuntimeException e) {
+			throw wrap.apply( e );
 		}
 	}
 

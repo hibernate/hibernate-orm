@@ -28,6 +28,7 @@ import org.hibernate.resource.transaction.spi.TransactionStatus;
 import static java.util.Collections.addAll;
 import static java.util.Collections.emptyList;
 import static org.hibernate.resource.transaction.backend.jta.internal.JtaLogging.JTA_LOGGER;
+import static org.hibernate.resource.transaction.internal.TransactionCompletion.notifyAfterCompletion;
 import static org.hibernate.resource.transaction.spi.TransactionStatus.ACTIVE;
 import static org.hibernate.resource.transaction.spi.TransactionStatus.NOT_ACTIVE;
 
@@ -410,19 +411,15 @@ public class JtaTransactionCoordinatorImpl implements TransactionCoordinator, Sy
 
 	@Override
 	public void afterCompletion(int status, boolean delayed) {
-		final boolean successful = status == Status.STATUS_COMMITTED;
 		if ( transactionCoordinatorOwner.isActive() ) {
 			JTA_LOGGER.notifyingJtaObserversAfterCompletion();
-
-			synchronizationRegistry.notifySynchronizationsAfterTransactionCompletion( status );
-
-			transactionCoordinatorOwner.afterTransactionCompletion( successful, delayed );
-
-			for ( var transactionObserver : observers() ) {
-				transactionObserver.afterCompletion( successful, delayed );
+			try {
+				synchronizationRegistry.notifySynchronizationsAfterTransactionCompletion( status );
+				notifyAfterCompletion( transactionCoordinatorOwner, this::observers, status == Status.STATUS_COMMITTED, delayed );
 			}
-
-			synchronizationRegistered = false;
+			finally {
+				synchronizationRegistered = false;
+			}
 		}
 	}
 

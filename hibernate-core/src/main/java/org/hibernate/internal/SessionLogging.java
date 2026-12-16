@@ -134,14 +134,6 @@ public interface SessionLogging extends BasicLogger {
 	@Message("Deserializing Session [%s]")
 	void deserializingSession(UUID sessionIdentifier);
 
-	@LogMessage(level = ERROR)
-	@Message(id = 90010106, value = "Exception in interceptor beforeTransactionCompletion()")
-	void exceptionInBeforeTransactionCompletionInterceptor(@Cause Throwable e);
-
-	@LogMessage(level = ERROR)
-	@Message(id = 90010107, value = "Exception in interceptor afterTransactionCompletion()")
-	void exceptionInAfterTransactionCompletionInterceptor(@Cause Throwable e);
-
 	@LogMessage(level = WARN)
 	@Message(id = 90010108, value = "Closing session with unprocessed clean up bulk operations, forcing their execution")
 	void closingSessionWithUnprocessedBulkOperations();

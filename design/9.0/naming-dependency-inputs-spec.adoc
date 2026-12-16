@@ -52,7 +52,7 @@ Completed reviews cover discriminator and tenant defaults, primary-key joins,
 derived-identifier naming, and collection-index names formerly generated before
 the strategy was called. FK finalization now retains table identities, selected column
 references, and aggregate/audit declarations. Index inputs now use settled mapped columns and opaque expression terms as specified in
-link:constraint-index-naming-proposal.adoc#completed-index-and-column-references[the completed index and reference contracts]. Remaining reviews include deferred temporal/aggregate UK dependencies, and
+link:../../migration-guide.adoc#constraint-column-resolution[the index and constraint column-resolution rules]. Remaining reviews include deferred temporal/aggregate UK dependencies, and
 audit/history roles, plus cross-role readiness and selected-alias guarantees.
 Generator and auxiliary-object naming must also be reconciled with the full
 coverage inventory rather than silently excluded because the current interface

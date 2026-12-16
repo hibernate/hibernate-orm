@@ -462,10 +462,11 @@ The coordinator runs them in this order:
 . resolve materialized basic values;
 . derive discriminator values;
 . derive root-entity state-management details;
-. resolve collection indexes;
-. resolve non-primary-key association targets;
 . resolve derived identifiers such as `@MapsId`;
 . strictly complete association identifiers;
+. bind deferred join columns;
+. resolve collection indexes;
+. resolve non-primary-key association targets;
 . drain newly-created component, attribute-customization, and value-resolution
   work;
 . create dependent table keys;
@@ -473,7 +474,9 @@ The coordinator runs them in this order:
 . create and customize foreign keys;
 . drain late component, attribute-customization, and value-resolution work;
 . finalize aggregate mappings;
-. derive property and collection state-management details; and
+. derive property and collection state-management details;
+. run registered entity mapping finalizers;
+. materialize natural-id constraints; and
 . run final mapping side effects.
 
 The phase interfaces are documented by

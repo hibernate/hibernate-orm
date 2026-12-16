@@ -72,8 +72,8 @@ import static org.hibernate.boot.BootLogging.BOOT_LOGGER;
 ///
 /// This class owns the phase order for the metadata collector.  It turns resolved
 /// bootstrap settings and mapping sources into ORM's boot-time
-/// [MetadataImplementor] while preserving intermediate boot-model products in
-/// [ResolvedMapping].
+/// [MetadataImplementor] and packages it with optional serialization capture state
+/// and a finalized runtime mapping handoff in [ResolvedMapping].
 ///
 /// Higher-level entry points should resolve settings and mapping sources
 /// before calling this resolver.
@@ -81,12 +81,12 @@ import static org.hibernate.boot.BootLogging.BOOT_LOGGER;
 /// @since 9.0
 /// @author Steve Ebersole
 public class MappingResolutionPipeline {
-	/// Resolve ORM boot metadata and retain intermediate boot-model products.
+	/// Resolve ORM boot metadata and produce the resolved mapping product.
 	///
-	/// This is the preferred prototype entry point for later SessionFactory
-	/// construction experiments because it exposes the categorized model,
-	/// binding-state bridge, and resolved settings that were used to produce the
-	/// mapping.
+	/// Source preparation, categorization, binding, and materialization complete
+	/// before this method returns. The result contains finalized metadata,
+	/// optional serialization capture state, and the runtime mapping handoff
+	/// consumed by later factory construction.
 	///
 	/// @param bootstrapSettings Resolved bootstrap settings
 	/// @param mappingSettings Resolved mapping/model-build settings
@@ -110,7 +110,7 @@ public class MappingResolutionPipeline {
 		);
 	}
 
-	/// Resolve ORM boot metadata and retain intermediate boot-model products.
+	/// Resolve ORM boot metadata and produce the resolved mapping product.
 	public static ResolvedMapping resolve(
 			ResolvedBootstrapSettings bootstrapSettings,
 			ResolvedMappingSettings mappingSettings,

@@ -11,8 +11,9 @@
 :javadocsBase: {versionDocBase}/javadocs
 :releaseSeriesBase: https://hibernate.org/orm/releases/{version}/
 
-This guide discusses migration to Hibernate ORM version {version}. For migration from
-earlier versions, see any other pertinent migration guides as well.
+This guide covers changes introduced in Hibernate ORM {version}. Changes introduced
+in the 8.x series are covered by their respective migration guides. When upgrading
+from an earlier series, consult the intervening migration guides as well.
 
 // ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 // Requirements
@@ -318,7 +319,6 @@ Consequently, `Metadata#getIdentifierGenerator(String)` was replaced by:
 * `Metadata#getIdentifierGeneratorRegistrations()`.
 
 
-
 // ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 // SPI changes
 // ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -327,87 +327,6 @@ Consequently, `Metadata#getIdentifierGenerator(String)` was replaced by:
 == Changes to SPI
 
 This section describes changes to contracts (classes, interfaces, methods, etc.) which are considered https://hibernate.org/community/compatibility-policy/#spi[SPI].
-
-[[column-value-transformer]]
-=== Column read and write expressions
-
-`SelectableMapping.getWriteExpression()` and the `Selectable.getWriteExpr()` overloads have been removed.
-`Column.getReadExpr()` and `AbstractEntityPersister.getDiscriminatorColumnReaders()` have also been removed.
-At boot time, `Selectable.getCustomReadExpression()` and `Selectable.getCustomWriteExpression()` return the configured SQL templates, if any.
-The new column transformation contracts are in `org.hibernate.metamodel.mapping.transform.spi`.
-Use `Column.setValueTransformer()` to supply a transformer shared by all session factories built from the mapping.
-Use `Column.setValueTransformerFactory()` when the transformer depends on the session factory.
-At runtime, `SelectableMapping.getValueTransformer()` exposes the column transformation.
-
-In a custom entity persister, check `isFormula()` on the discriminator mapping, if present, in place of `AbstractEntityPersister.isDiscriminatorFormula()`.
-`AbstractEntityPersister.getPrunedDiscriminatorPredicate()` now returns a SQL AST `Predicate` and no longer takes an alias.
-Use `NamedTableReference.PRUNING_ALIAS` for column references in this predicate.
-The `fullDiscriminatorSQLValues` field has been removed from `AbstractEntityPersister`.
-`AbstractCollectionPersister` no longer stores `elementColumnReaders`, `elementColumnReaderTemplates`, or `elementColumnWriters`.
-
-`ColumnReference` now accepts a `ColumnValueTransformer` in place of a custom read string.
-The `getExpressionText()`, `getReadExpression()`, and `appendReadExpression()` methods have been removed.
-Use `getQualifier()` and `getColumnExpression()` to inspect the reference.
-To render a read, pass the reference to the SQL AST translator using `column.accept(translator)`.
-The translator calls `SqlColumnValueTransformer.read()` with the untransformed column.
-
-`SqlColumnValueTransformer.write()` receives the SQL AST expression being assigned, including in bulk DML.
-`OpaqueColumnValueTransformer.getAdditionalWrites()` specifies extra columns to bind during entity inserts and updates, for example, blind indexes for encrypted attributes.
-Hibernate rejects bulk assignments to opaque attributes.
-
-The SQL AST translator applies `JdbcType.appendWriteExpression()` when it renders each JDBC parameter.
-`ColumnWriteFragment` and its walker and translator methods have been removed.
-`ColumnValueBinding.getValueExpression()` now returns a SQL AST `Expression`.
-Use `getSelectableMapping()` and `getParameters()` on the binding to access the target column and its mutation parameters.
-Use `isNull()` to recognize a null restriction.
-`ColumnValueBindingBuilder.createValueBinding()` now passes each `ColumnValueParameter` to its consumer individually.
-Use `parameters::add` in place of the removed `ColumnValueParameterList.apply()` method.
-For a complete aggregate, `EmbeddableMappingType.createAggregateWriteExpression()` builds the SQL AST expression from the JDBC values in selectable order.
-Hibernate applies any `@ColumnTransformer` write expression to the result, including when a dialect constructs a `STRUCT` from several parameters.
-For a partial update, dialect implementations of `AggregateWriteExpressionRenderer` now receive the transformed component value from `AggregateColumnWriteExpression.getValueExpression()`.
-
-[[sqm-pagination-outcome]]
-=== Pagination in custom SQM query plans
-
-SQM translation now reports where pagination is applied through `SqmTranslation.getPagination()`.
-Custom query plans must consume this outcome after translation.
-For `MEMORY`, the root SQL limit is omitted and the plan must apply the requested page after assembling the results.
-For `DERIVED_TABLE`, the rewritten SQL already applies the page and the plan must suppress any additional outer SQL or JDBC limit.
-
-The protected pagination helpers in `SelectionQueryImpl` have been removed.
-Integrations which implement their own query execution, including Hibernate Reactive, must adapt their plans to the translation outcome instead of predicting collection fetches before translation.
-
-[[legacy-sybase-forced-follow-on-locking]]
-=== Forced follow-on locking with legacy Sybase dialects
-
-With `SybaseLegacyDialect`, `SybaseASELegacyDialect`, and `SybaseAnywhereDialect`,
-`Locking.FollowOn.FORCE` now suppresses lock hints in the primary query while
-preserving the targets collected for follow-on locking. Previously, the primary
-query could still contain `holdlock` despite reporting follow-on locking.
-This correction also applies to joined tables and legacy ASE query-group wrappers.
-The current `SybaseDialect` and `SybaseASEDialect` continue to use their direct
-locking policy for FORCE.
-
-[[sql-ast-translator-extension-contract]]
-=== SQL AST translator extension contract
-
-`SqlAstTranslator` and `AbstractSqlAstTranslator` have had changes of which implementors should be aware.
-
-Direct implementations of `SqlAstTranslator` must implement the new abstract
-methods `getCurrentClause()` and `withClause(Clause, Runnable)`. Rebuild custom translators and check for
-helper-name collisions caused by widened protected methods.
-
-`AbstractSqlAstTranslator` now defines a more consistent convention for implementors built around
-final implementations of the `SqlAstTranslator.visitXyz` methods generally delegating to corresponding
-protected `renderXyz` callbacks or rendering-support strategy.  This is intended to separate traversal
-and infrastructure concerns (such as managing stacks, flags and rendering context) from dialect-specific SQL
-rendering, so subclasses can customize SQL grammar without having to manage the translator’s internal state.
-
-See the link:{versionDocBase}/dialect-provider/#dialect-provider-translator-extension-contract[Dialect
-Provider Guide] for replacement methods, callback contexts and implementation requirements.
-
-[[persistence-context]]
-=== Removed `PersistenceContext.reentrantSafeEntityEntries()`
 
 [[binding-extension-spi]]
 === `AttributeBinder` and `TypeBinder`
@@ -644,31 +563,6 @@ registry.
 `GlobalMappingDefaults`.  This distinguishes persistence-unit defaults from
 the effective defaults applied in a narrower mapping context.
 
-
-[[persistence-context-temporal-revisions]]
-=== Tracking temporal revisions across flushes
-
-Custom implementations of `PersistenceContext` must implement `registerUpdatedTemporalRevision(EntityKey)` and `wasTemporalRevisionUpdated(EntityKey)`.
-Record the entity key when an update inserts a replacement revision, keep it across flushes and `Session.clear()`, and discard it at transaction completion.
-This lets a second flush update the revision already created by the transaction.
-
-[[history-table-revision-copy-spi]]
-=== Copying rows to a history table or audit log
-
-Custom implementations of `SqlAstWalker` must implement `visitTableInsertSelect(TableInsertSelect)`, which visits an insert copying a row from another table.
-Custom implementations of `SharedSessionContractImplementor` must implement `getHistoryWorkQueue()`.
-
-An audit row of an entity is no longer written from the state of an entity instance, so the contracts which carried that state have changed.
-`AuditWriter` has been removed.
-`AuditWorkQueue.enqueue()` no longer accepts an entity instance, its state, a writer, or a session, and an entity change in an `AuditChangeSet` no longer holds them.
-`AuditWorkQueue.indexedElementChanged()` no longer accepts an entity instance or a session.
-`AuditMapping.getCollectionIndexColumns()` has been removed, and `AuxiliaryMapping.getCopiedColumns()` lists the columns copied to an audit log or history table.
-
-[[shared-audit-context-spi]]
-=== Changelog context
-
-`SharedSessionContractImplementor.getCurrentChangesetContext()`, `ChangelogSupplier.ChangesetContext`, `ChangelogSupplier.generateContext()`, and `ChangelogSupplier.registerLegacyContext()` have been removed; use `getCurrentChangesetIdentifier()` to obtain the changeset identifier.
-`ChangelogSupplier.generateIdentifier()` registers the changelog with the transaction's `AuditWorkQueue`.
 
 [[action-queue-checkpoint-spi]]
 === `ActionQueue` speculative-flush checkpoints
@@ -1041,237 +935,6 @@ in validation and schema generation.
 
 This section describes changes in behavior that applications should be aware of.
 
-[[column-transformer-write-order]]
-=== Combining `@ColumnTransformer` with a custom JDBC type
-
-When a JDBC type wraps a parameter in SQL, Hibernate now applies `@ColumnTransformer(write = ...)` to the result of that wrapping.
-For example, if the JDBC type renders `cast(? as integer)` and the write expression is `abs(?)`, Hibernate renders `abs(cast(? as integer))`.
-Previously, entity writes could produce `cast(abs(?) as integer)`.
-Check mappings that rely on the previous order.
-In bulk assignments, the column transformation applies to the whole assigned expression and JDBC wrapping applies only to its parameters.
-
-[[column-transformer-id]]
-=== `@ColumnTransformer` on a simple identifier
-
-Hibernate now applies `@ColumnTransformer` to a simple `@Id` and, by default, to foreign keys referencing it.
-The read and write expressions must be deterministic inverses and preserve equality and nulls.
-Check that reading a written identifier recovers the original value and that writing a key read from any existing row reproduces the stored value.
-This also applies to rows written outside Hibernate.
-
-Hibernate can then compare a key column directly with a transformed parameter and join matching primary and foreign key columns directly.
-For example, with `read = "code - 10"` and `write = "? + 10"`, a lookup uses `where code = ? + 10` and a join uses `on b.code = r.book_id`.
-Both predicates allow the database to use indexes on the key columns.
-
-The identifier must be assigned or generated before the insert executes.
-Hibernate rejects the mapping at startup if the database generates the identifier during the insert, for example, with `GenerationType.IDENTITY`.
-
-[[parenthesized-query-pagination]]
-=== Pagination of parenthesized queries
-
-An `order by`, `limit`, or `offset` after a parenthesized HQL query now applies to the results of that query, preserving any limit or offset inside the parentheses.
-Previously, the outer clauses could replace the inner clauses and return different rows.
-For example, `(select c.id from Cat c order by c.id desc limit 2) offset 1` now returns at most one row.
-
-Preserving both levels of pagination sometimes requires a derived table.
-When the parenthesized query references an outer query, databases which do not allow that reference from a derived table, including H2 and MariaDB, reject the SQL.
-Such queries previously ran with the inner clauses overwritten and must be rewritten for these databases.
-
-[[enhancement-version-check]]
-=== Classes enhanced by another version of Hibernate are rejected
-
-Bytecode-enhanced classes must be enhanced again with every version of Hibernate.
-This has always been the rule, but until now Hibernate did not verify it.
-
-While building a `SessionFactory`, Hibernate now checks that every enhanced entity, mapped superclass, and embeddable was enhanced by the version of Hibernate in use.
-If any was not, bootstrap fails with a `VersionMismatchException` which names each such class and the version which enhanced it.
-The versions must be exactly the same; a difference in the micro version is also rejected.
-
-This affects:
-
-* a build in which the version of the Hibernate enhancement plugin differs from the version of Hibernate used at runtime, including where the runtime version is supplied or overridden by a platform;
-* a build which reuses enhanced classes compiled before Hibernate was upgraded;
-* a library which ships enhanced classes, which now works only with the exact version of Hibernate used to enhance it.
-
-To fix the problem, enhance the classes again using the version of Hibernate in use at runtime.
-A library should ship its classes without enhancement and leave enhancement to the application.
-
-Classes which are not enhanced, and classes enhanced as they are loaded, are not affected.
-
-A class rewritten by client enhancement is not part of the mapping model and is not checked while the `SessionFactory` is built.
-It checks itself instead: from this version on, such a class verifies, when it is initialized, that it was enhanced by the version of Hibernate in use.
-On a mismatch the class fails to initialize, with an `ExceptionInInitializerError` caused by a `VersionMismatchException`.
-Client classes enhanced by earlier versions of Hibernate carry no such check and are not detected.
-
-[[enhancement-consistency-check]]
-=== Models enhanced inconsistently are rejected
-
-While building a `SessionFactory`, Hibernate now also checks that the entities of an inheritance hierarchy were enhanced with dirty tracking consistently.
-Bootstrap fails with an `InconsistentEnhancementException`, which lists every problem found, if:
-
-* some entities of an inheritance hierarchy were enhanced with dirty tracking and others were not;
-* an entity enhanced with dirty tracking extends a mapped superclass which declares persistent attributes and was not enhanced.
-
-Such models previously started, and then silently failed to write some changes to the database.
-An application affected was already losing updates.
-
-This arises when only some classes of a model are enhanced, or when modules of an application are enhanced with different options.
-To fix the problem, enhance all classes of the model with the same options.
-
-A model in which no class is enhanced is not affected, nor is one in which no class is enhanced with dirty tracking.
-Embeddables are not checked: an entity enhanced with dirty tracking may hold an embedded value whose class was not.
-Hibernate finds changes to such a value by comparing it with the loaded state.
-
-[[declined-collection-fetch-rewrites]]
-=== Collection fetches which cannot be rewritten
-
-When a rewrite is needed only for pagination and cannot be performed, pagination is applied to the complete assembled results in memory.
-This prevents limits from truncating a fetched collection if SQL translation declines the rewrite.
-The setting `hibernate.query.fail_on_pagination_over_collection_fetch` also applies to this fallback.
-
-Some queries need the rewrite to preserve their result rows even without pagination.
-If that rewrite cannot be performed, Hibernate now throws `QueryException` instead of returning incorrect results.
-
-A set operation which retains duplicates, such as `union all`, may return an entity more than once.
-When every operand of a `union all` returns the entity at most once, a result is identified by the operand which returns it, and the query needs no rewrite unless it is paginated by the database.
-Otherwise, when an operand repeats the selected entity, as it does when it has an additional root, or joins a collection, Hibernate must number the results of the set operation before fetching the collection, even without pagination.
-The query is rejected if the database cannot number rows, or does not support a set operation in a subquery, or if the operands do not each select just one entity, the same entity in every operand, without an `order by`, offset, or limit of their own.
-
-[[union-all-collection-fetch]]
-=== Results of a `union all` which fetches a collection
-
-A `union all` which fetches a collection, by a `join fetch`, an entity graph, or a fetch profile, now returns an entity once for each operand which returns it, just as it does when it fetches no collection.
-Previously, an entity returned by several operands occurred just once in the results of such a query, though `getResultCount()` counted it once for each operand.
-Use `union` to remove duplicate instances.
-
-[[restricted-collection-fetches]]
-=== Restrictions on fetched collections
-
-HQL and Criteria queries now reject uses of a collection fetch which could initialize the collection with incomplete contents.
-This includes restrictions in `where`, `group by`, or `having`, aggregation over fetched elements, fetching a subtype using `treat()`, and dependent inner joins below a fetched collection.
-Such queries raise a `SemanticException` identifying the collection and the offending use.
-
-Use a separate join for restrictions and a left join for nested fetching.
-For example, replace:
-
-[source,hql]
-----
-from Book b join fetch b.authors a where a.name = :name
-----
-
-with:
-
-[source,hql]
-----
-select distinct b
-from Book b
-    join b.authors a
-    left join fetch b.authors
-where a.name = :name
-----
-
-The `distinct` removes repeated books introduced by the separate restricting join.
-Select expressions may no longer reference fetched collection elements, including inside functions, constructor expressions, or subqueries.
-An ordinary join may not depend on a fetch join through its join path or its `on` condition.
-This applies to both inner and outer joins, and to dependencies on fetched to-one associations as well as collections.
-Use a separate ordinary join when projecting collection elements or declaring further ordinary joins:
-
-[source,hql]
-----
-select book, author.name
-from Book book
-    join book.authors author
-    left join fetch book.authors
-----
-
-Ordering by fetched elements remains supported, as do nested left fetch joins and session filters for intentionally filtering collection contents.
-
-[[stateless-auto-enabled-filters]]
-=== Automatically enabled filters in stateless sessions
-
-Filters declared with `@FilterDef(autoEnabled = true)` are now enabled automatically in stateless sessions, just as they are in stateful sessions.
-Previously, stateless sessions ignored this setting.
-Applications which relied on unfiltered results must explicitly call `disableFilter()` on the stateless session.
-
-[[dialect-batch-size]]
-=== Dialect JDBC batch-size defaults
-
-Hibernate now consistently uses the dialect's default JDBC batch size when `hibernate.jdbc.batch_size` is not set.
-This enables batching for legacy flush queue mutations and for auxiliary audit and history writes under the graph flush queue where the dialect provides a default.
-H2, PostgreSQL, Oracle, and HSQLDB use a default batch size of 15.
-Set `hibernate.jdbc.batch_size=0` to retain execution without batching.
-Forced version increments execute immediately even when batching is enabled.
-
-[[size-function-argument]]
-=== Collection-valued arguments to `size()`
-
-The argument of `size()` must be a collection-valued path, such as `parent.children`.
-Hibernate now rejects entity-valued and other single-valued arguments with a semantic error.
-In particular, an alias declared by `join parent.children child` refers to an individual child,
-so `size(child)` is invalid. Use `size(parent.children)` for the collection's cardinality,
-or `count(child)` to count the joined rows after applying the query's restrictions.
-
-[[entity-keyed-map-outer-joins]]
-=== Inner joins to derived map-key associations
-
-For maps whose keys are derived from entity associations using `@MapKey`, explicit inner joins to
-the key association now exclude rows with a null association, including rows null-extended by preceding outer joins.
-Previously, reuse of the map-key SQL join could incorrectly preserve these rows.
-Use a left join to the key association when these rows should be preserved.
-
-[[collection-audit-tables]]
-=== Audit tables for element collections and join tables
-
-An audited element collection or association mapped through a join table no longer uses the audit table name
-specified by `@Audited.Table` on its owning entity.
-Its audit table name is now the collection or join table name with the suffix `_AUD`,
-unless overridden by `@Audited.CollectionTable` on the collection attribute.
-Schema, catalog, and audit column names configured by the owning entity's `@Audited.Table` are still inherited,
-and `@Audited.CollectionTable` may override the schema and catalog.
-Applications affected by the previous table-name collision must adjust their audit tables and queries to use separate collection audit tables.
-
-[[collection-fetch-streaming]]
-=== Streaming and scrolling with collection fetches
-
-HQL and Criteria queries which join fetch collections now use a materialized result list when incremental processing cannot preserve the query results.
-This includes collection fetching introduced by entity graphs and fetch profiles.
-Previously, interleaved SQL rows could produce duplicate entities with incomplete collections, and tuple selections could be silently discarded.
-The fallback is equivalent to `getResultList().stream()` for streaming, or scrolling over that list.
-It preserves list ordering, duplicate handling, and pagination, but loads the entire result list into memory before returning, even if only part of the stream is consumed.
-
-The Javadoc for `SelectionQuery.getResultStream()` specifies which queries with join fetched collections can be processed incrementally without this materialization fallback.
-
-[[entity-results-of-joins]]
-=== Entity results of a query with a join
-
-A query which returns entities now returns an entity once for each row of the query, just as it returns any other value, even when a regular `join` repeats the entity in several rows.
-For example, `select c from Cat c join c.legs l` returns a `Cat` once for each of its legs, and `select o from Holder h join h.owner o` returns an `Owner` once for each `Holder`.
-Previously, when a query returned just one entity, and the query was not known to return each instance once, duplicate instances were removed from its results, though not when the same query returned an `Object[]` or `Tuple`.
-Duplicate instances were also removed from the results of a query which fetched a collection, by a `join fetch`, an entity graph, or a fetch profile.
-Only the rows which a fetched collection adds to a row of the query are still merged into one result.
-Use `select distinct` to remove duplicate instances.
-
-An implicit join of a collection, for example `element(c.legs)` in the `where` clause, is also a join of the rows of the query.
-When an entity graph or fetch profile fetches the same collection, the collection is now fetched by a join of its own, with every one of its elements, and the query returns an entity once for each row of the implicit join.
-Previously, the fetch and the implicit join shared one join, and so a restriction on the implicit join left the fetched collection incomplete.
-
-[[oracle-json-comparisons]]
-=== Oracle JSON comparisons
-
-Whole-JSON equality, inequality, null-safe distinctness, and list membership on Oracle
-now use structural JSON comparison via `json_equal`.
-In particular, Oracle 19c JSON stored as BLOB is no longer compared as serialized bytes:
-object member order, insignificant whitespace, and equivalent numeric representations
-no longer make otherwise equal JSON documents unequal. Array element order remains significant.
-
-SQL `NULL` retains SQL three-valued comparison semantics and is distinct from a JSON document
-containing JSON `null`. These comparisons apply to JSON documents supported by the server:
-Oracle 19c supports objects and arrays, including nested JSON `null`, but does not gain
-support for top-level JSON scalars. Top-level JSON `null` and other scalars require Oracle
-21c or newer with the appropriate database compatibility level.
-Duplicate object keys have no deterministic equality guarantee.
-Invalid non-null JSON raises a database error when evaluated by the comparison.
-No schema or data migration is required. Ordering and subquery membership are outside this change.
-
 [[duplicate-persistent-attributes]]
 === Duplicate persistent attributes are rejected
 
@@ -1373,47 +1036,6 @@ sees an entity or mapped superclass which declares a persistent attribute
 with the name of one it inherits.
 
 
-[[timezone-storage-property-access]]
-=== Timezone column storage with property access
-
-`@TimeZoneStorage(COLUMN)` on property-access attributes now maps and persists both the temporal value and UTC offset.
-Previously, these columns could be omitted and values silently lost for `OffsetDateTime`, `OffsetTime`, and `ZonedDateTime`.
-Applications affected by this bug must ensure the required columns exist before upgrading.
-Values that were never stored by earlier versions cannot be recovered automatically.
-
-[[timezone-storage-quoted-column]]
-=== Quoted names for timezone columns
-
-When `@TimeZoneStorage(COLUMN)` derives an offset column name from a quoted `@Column` name,
-the `_tz` suffix is now placed inside the identifier's quotes.
-For example, `@Column(name = "\"createdAt\"")` now produces a quoted offset column named `createdAt_tz`.
-Previously, the suffix was appended after the closing quote, producing a malformed name.
-If an existing schema contains a column with that malformed name, rename it to the corrected name
-or map it explicitly using `@TimeZoneColumn(name = ...)`.
-
-[[oracle-nested-xml-nulls]]
-=== Oracle nested XML null extraction
-
-Nested XML aggregate projections and null predicates now preserve SQL nulls when the extracted child content is absent.
-Previously, the extraction expression manufactured an empty XML root, so a projection could return an empty embeddable
-and an `is null` predicate could incorrectly exclude a null child or null parent payload.
-Stored XML is unchanged and no data migration is required.
-Explicitly present aggregates with all-null members retain their existing behavior.
-
-[[xml-validation]]
-=== XML mapping validation
-
-XML mapping documents are now validated against their schema by default, as documented for `hibernate.validate_xml`.
-Previously, validation was disabled when this setting was absent, allowing invalid attributes to be silently ignored.
-Applications with invalid `orm.xml` or `hbm.xml` documents must correct their mappings or explicitly set `hibernate.validate_xml=false` to disable validation.
-
-[[callable-embeddable-types]]
-=== Embeddable types in procedure and function calls
-
-Registering a procedure parameter or function return with an embeddable `Type` now resolves the embeddable's
-single-column aggregate mapping (such as a struct), matching registration by Java class.
-An embeddable without such a mapping is rejected with an `IllegalArgumentException` at registration,
-since multi-column callable parameters and returns are not supported. Previously the registration was accepted.
 [[implicit-list-semantics]]
 === `List` attributes use list semantics
 
@@ -1551,109 +1173,8 @@ operations such as character length or numeric arithmetic. A specialized Java
 type alone does not make those operations available on serialized data.
 
 
-[[jdbc-resource-release-autocommit]]
-=== JDBC resource release in autocommit mode
-
-[[column-on-composite-attribute]]
-=== `@Column` on an embedded attribute
-
-A `@Column` annotation placed directly on an embedded attribute, that is, on a field or property whose type is
-an `@Embeddable` class, or which is mapped with `@CompositeType`, is now rejected with an `AnnotationException`
-when the metadata is built. For example, the following mapping is rejected:
-
-[source,java]
-----
-@Embedded
-@Column(name = "home_address")
-Address homeAddress;
-----
-
-Previously the annotation was silently ignored, and the columns were named after the fields of the embeddable class.
-Such mappings must use `@AttributeOverride` to specify the column mapped by each field of the embeddable class.
-
-[[cache-on-attribute]]
-=== `@Cache` on an attribute which is not a collection
-
-A `@Cache` annotation on a field or property which is not a collection, for example, on a `@ManyToOne` association,
-is now rejected with an `AnnotationException` when the metadata is built. Previously the annotation was silently ignored.
-To cache the entity which is the target of an association, annotate its root entity class `@Cache`.
-
-[[table-on-abstract-table-per-class-entity]]
-=== `@Table` on an abstract entity class in a `TABLE_PER_CLASS` hierarchy
-
-In a `TABLE_PER_CLASS` hierarchy, an abstract entity class with entity subclasses is not mapped to a table.
-A `@Table` annotation on such a class is now rejected with an `AnnotationException` when the metadata is built.
-Previously the annotation was silently ignored, along with any indexes or constraints it declared.
-Indexes and constraints should instead be declared by the `@Table` annotation of each concrete subclass.
-
-[[temporal-table-per-class-history]]
-=== History tables for temporal `TABLE_PER_CLASS` hierarchies
-
-With the `HISTORY_TABLE` temporal strategy, each concrete entity class in a `TABLE_PER_CLASS` hierarchy now writes to its own history table.
-The table name defaults to the name of the corresponding current table with the suffix `_history` and can be set using `@Temporal.HistoryTable` on that class.
-If a database already contains subclass revisions in the root history table, move those revisions to the corresponding subclass history tables before upgrading.
-The old history table does not store a discriminator, so identifying the concrete type of those revisions may require application data.
-
-[[history-table-revision-copy]]
-=== Revisions of an entity in a history table
-
-With the `HISTORY_TABLE` temporal strategy, a revision of an entity is now written when the transaction completes, as a copy of the row of the table holding current data.
-A flush writes only the table holding current data, so a query which reads the history table does not see the changes made earlier in the same transaction.
-The statement which ends a revision no longer checks the version of the revision, since the version of the current row was already checked when that row was written.
-Outside of a transaction, a revision is written immediately after its current row.
-A revision of an entity which is an element of a `@OneToMany` association now holds the join column and order column written by the association, which were previously null, and the entity is given a new revision whenever the association writes those columns.
-If the association is annotated `@Temporal.Excluded`, the columns are instead updated in the open revision of the entity.
-An association which writes the row of a versioned entity must be so annotated, since a version of an entity has one revision; otherwise the mapping is rejected when the session factory is built.
-The history table of a collection table is now written in the same way: when the transaction completes, the rows which the transaction deleted or rewrote are ended, and the rows of the collection table which are new are copied.
-Sessions which share a transaction now share its changeset identifier.
-
-[[bulk-mutations-audit-history]]
-=== Bulk mutations of audited and temporal entities
-
-HQL and criteria `insert`, `update`, and `delete` statements now maintain the audit log of an `@Audited` entity and the history of a `@Temporal` entity.
-If your application already writes audit rows or revisions for these statements, remove the redundant code.
-When a bulk update creates a revision of a versioned temporal entity, Hibernate increments the version unless the statement assigns it explicitly.
-
-Hibernate now rejects `on conflict` in `insert` statements targeting audited or temporal entities.
-If you manage the schema yourself, regenerate the auxiliary tables used for bulk mutations.
-
-[[audit-row-copy]]
-=== Audit rows of an entity
-
-An audit row which records the creation or modification of an entity is now a copy of the row of the table holding current data.
-The audit row which records the removal of an entity is now a copy of its previous audit row.
-It holds the state which the previous changeset left the entity with, even when the instance passed to a stateless session holds different state, or the transaction which removes the entity first updates it.
-It holds the position of the entity in an audited `@OneToMany` list or map, which was previously null.
-With the default audit strategy, no audit row records the removal of an entity which has no audit row, for example, an entity created before it was audited.
-
-[[audit-indexed-element-collection]]
-=== Audit rows of an element collection with an order column or map key
-
-When the value at an existing index of an audited `@ElementCollection` list or array with an `@OrderColumn`, or at an existing key of an audited `@ElementCollection` map, is changed, a single audit row with modification type `MOD` now records the new value.
-Previously, the change was recorded by an audit row with type `DEL` holding the old value and an audit row with type `ADD` holding the new value.
-A query which reads such an audit table directly must expect rows with type `MOD`, and no longer finds the old value in a row written by the changeset which replaced it.
-
-[[on-delete-on-entity-class]]
-=== `@OnDelete` on an entity class which is not a `JOINED` subclass
-
-An `@OnDelete` annotation on an entity class which is not a subclass in a `JOINED` hierarchy is now rejected with
-an `AnnotationException` when the metadata is built. Previously the annotation was silently ignored.
-
-[[id-on-entity-subclass]]
-=== `@Id` on an entity subclass
-
-The identifier of an entity hierarchy is declared by the root entity class or by one of its mapped superclasses.
-An `@Id` or `@EmbeddedId` annotation on a field or property of an entity subclass, or of a mapped superclass which
-extends an entity class, is now rejected with an `AnnotationException` when the metadata is built.
-
-Previously, if the annotated attribute had the same name as the identifier of the root entity, the annotation was
-silently ignored, along with any `@GeneratedValue` or `@Column` annotation of the attribute.
-The redundant annotation should be removed from the subclass.
-
-An `@Id` annotation on a getter of the subclass did have the side effect of switching the subclass to property-based
-access. A subclass which depends on this should now be annotated `@Access(AccessType.PROPERTY)`.
 [[default-orm-xml-discovery]]
-== Default XML mapping discovery
+=== Default XML mapping discovery
 
 Persistence-unit bootstrap discovers `META-INF/orm.xml` in the persistence-unit
 root and archives referenced by its `jar-file` declarations. A same-named resource
@@ -1666,48 +1187,12 @@ Container-provided class/package/module inventories remain authoritative; Hibern
 loads XML mappings without repeating program-element scanning. If no root or
 referenced archives are supplied, no ambient classpath search is performed.
 
+[[generic-native-json-views]]
+=== Generic native JSON views
 
-[[custom-sql-temporal-audited]]
-=== Custom SQL for a temporal or audited entity or collection
+Generic native JSON attributes retain their subclass-specific Java views while sharing one JSON document representation. In particular, a String specialization continues to represent an already-encoded JSON document; it is not quoted as an ordinary Object-valued Java String. An Object-valued polymorphic scalar interprets that document as Object (for example, a Map for an object document), while a concrete String scalar returns document text. No stored-data rewrite or tagged format is introduced.
 
-Custom SQL specified using `@SQLInsert`, `@SQLUpdate`, `@SQLDelete`, or `@SQLDeleteAll` for a `@Temporal` or `@Audited`
-entity or collection is now rejected with an `UnsupportedMappingException` when the session factory is built.
-Previously, such a mapping usually failed when the entity or collection was written.
-
-[[custom-sql-mapped-by]]
-=== Custom SQL for a `mappedBy` collection
-
-An `@SQLInsert`, `@SQLDelete`, or `@SQLDeleteAll` annotation on a collection which is `mappedBy` another entity
-is now rejected with an `AnnotationException` when the metadata is built. Previously the annotation was silently ignored.
-An `@SQLUpdate` annotation is also rejected, unless the collection is a `@OneToMany` association with an order column
-or map key column, since it is then used to update that column.
-
-[[order-column-not-updatable]]
-=== `@OrderColumn(updatable = false)` on a one-to-many list
-
-The order column of a `@OneToMany` list with no join table is written by an SQL `update` statement, so a column declared
-`@OrderColumn(updatable = false)` was never written. Such a mapping is now rejected with an `UnsupportedMappingException`
-when the session factory is built, unless the associated entity writes the column itself.
-
-[[query-during-flush]]
-=== Queries executed while the session is flushing
-
-Executing a query while the session is being flushed, for example, from a property getter or setter which the flush calls, from
-an entity lifecycle callback, or from an `Interceptor` method called during the flush, has never been supported. Such a query
-could corrupt the state of the flush in progress, and the flush could then fail with a `NullPointerException`. It now fails with
-a `HibernateException` which reports the unsafe use of the session. This applies whatever the flush mode of the session.
-
-[[interceptor-transaction-completion]]
-=== Exceptions from transaction completion interceptors
-
-A runtime exception from `Interceptor.beforeTransactionCompletion()` now aborts the commit. For resource-local
-transactions, Hibernate reports the exception as the cause of `RollbackException` with JPA bootstrap or
-`BeforeTransactionCompletionException`, a subtype of `TransactionException`, with native bootstrap.
-
-A runtime exception from `Interceptor.afterTransactionCompletion()` is reported as the cause of
-`AfterTransactionCompletionException`, a subtype of `TransactionException`. The transaction has already completed and its
-outcome still applies. If completion already failed, the callback exception is attached as a suppressed exception.
-For container-managed JTA transactions, the transaction manager controls which exceptions reach the application.
+Custom JSON descriptors participating in these shared mappings must explicitly implement the raw-document mapping capability. Custom FormatMapper implementations must declare support for conversions using factory-scoped WrapperOptions without an active session. Unsupported configurations fail during factory construction before schema export. Ordinary JSON attributes outside shared generic mappings are unaffected. Polymorphic bulk assignments which would produce different documents under different Java views reject before SQL; assign through a compatible concrete target instead.
 
 // ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 // XSD changes
@@ -1726,103 +1211,3 @@ Hibernate-specific mapping features.
 The ORM 9 extended mapping schema also adds `mutable` to basic and identifier
 mappings, and adds the Jakarta Persistence 4.0 persistence-unit lifecycle
 callbacks `post-create` and `pre-close`.
-
-
-// ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-// DDL changes
-// ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-[[ddl-changes]]
-== Changes to DDL generation
-
-This section describes changes to DDL generated by the schema export tooling.
-Such changes typically do not impact programs using a relational schema managed externally to Hibernate.
-
-[[audited-inverse-collection-index]]
-=== Order columns and map keys of audited one-to-many associations
-
-For an audited `@OneToMany(mappedBy = ...)` list or map whose index is written by the collection,
-Hibernate now records the order column or map key columns in the element's audit table.
-Add these columns as nullable, using the SQL types from the live element table.
-Before resuming writes, copy each current member's stored index or map key into its latest audit row,
-matching the full element identifier (greatest `REV` for the default strategy, or `REVEND IS NULL` for validity).
-An unchanged member can still be read from that row after upgrade, and a null list index prevents the list from loading.
-Recovering earlier order or keys requires historical data from another source.
-
-[[sqlserver-time-precision]]
-=== SQL Server TIME precision
-
-SQL Server `TIME` columns now honor explicitly declared fractional-second precision, including
-`@Column(secondPrecision = 0)` and the deprecated `@FractionalSeconds` annotation.
-For example, precision three generates `time(3)` instead of plain `time`.
-Omitting precision continues to generate `time`, retaining SQL Server's seven-digit default.
-
-Existing schemas are not automatically narrowed. If an application previously requested a lower
-precision but its column was created as plain `time`, review the physical schema before migrating.
-Reducing its precision may change stored values, including values near a second or midnight boundary.
-Declare precision seven or retain an appropriate explicit column definition when that existing storage
-precision is intended.
-
-[[set-collection-unique-key-name]]
-=== Unique key names of `Set` collection tables
-
-The unique key that Hibernate adds to the table of a `Set` collection is now named from the collection table
-instead of the owner entity table.
-Before, all the sets of an entity whose tables use the same column names got the same constraint name.
-On most databases, constraint names are unique in a schema, so the schema update created only one of these constraints.
-
-The generated names of these unique keys change.
-With `hibernate.hbm2ddl.auto=update`, a `Set` collection table which already has the unique key created by
-Hibernate 7.4 to 8.0 gets a second unique key with the new name.
-Drop the previous constraints if you do not need them.
-
-
-// ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-// Dependency changes
-// ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-[[dependency-changes]]
-== Changes in Dependencies
-
-This section describes changes to dependencies used by Hibernate ORM.
-
-[[temporal-preservation-opt-in]]
-== Opting in to temporal preservation
-
-The new `hibernate.type.temporal_preservation` setting is disabled by default.
-Before enabling it for existing data, review the column types which Hibernate selects, and the schema: some mappings add a second column,
-and a `ZonedDateTime` stored in two columns needs the identifier of its zone, which cannot be recovered from an offset alone.
-Hibernate does not migrate existing rows. Applications must migrate their schema and data as needed,
-and replace `@TimeZoneStorage` declarations and any `hibernate.timezone.default_storage` setting other than `DEFAULT`.
-Review native SQL, and calls to stored procedures and functions, as well.
-See the link:{userGuideBase}#basic-temporal-preservation-enabling[user guide's enabling guidance].
-
-With temporal preservation enabled, the two columns of a value stored in two columns must have the same `insertable` and `updatable` settings.
-An explicit `@TimeZoneColumn` whose settings differ from those of the `@Column` now prevents the `SessionFactory` from being built; declare the same settings on both.
-When `@TimeZoneColumn` is omitted, the second column takes the settings of the first.
-
-[[temporal-preservation-corrections]]
-=== Corrections to Java Time handling
-
-The following corrections apply whether or not temporal preservation is enabled.
-
-A value stored in two columns now keeps the settings declared by its `@Column` even when that `@Column` gives no name,
-including `insertable`, `updatable`, nullability and the other characteristics of the column.
-This reaches `@TimeZoneStorage(COLUMN)` mappings, `@TimeZoneStorage(AUTO)` mappings on a database with no native support for time zones,
-and attributes with no `@TimeZoneStorage` when `hibernate.timezone.default_storage` is `COLUMN`.
-Applications which relied on these settings being ignored must review the resulting SQL and schema.
-
-On MySQL, MariaDB and TiDB, `local datetime` in HQL is now rendered as `current_timestamp(6)` instead of `localtimestamp`,
-and so has a precision of microseconds instead of whole seconds.
-Review queries which relied on its value having no fractional seconds, for example by comparing it for equality.
-
-On Db2 for Linux, UNIX and Windows, with `hibernate.type.java_time_use_direct_jdbc` enabled, a `LocalTime` is now passed directly to the JDBC driver
-instead of being converted to a `java.sql.Time`.
-It is therefore no longer affected by the time zone of the JVM, nor by `hibernate.jdbc.time_zone`.
-Review existing rows if they were written with `hibernate.jdbc.time_zone` set to a zone other than that of the JVM, since Hibernate does not convert them.
-
-=== Generic native JSON views
-
-Generic native JSON attributes retain their subclass-specific Java views while sharing one JSON document representation. In particular, a String specialization continues to represent an already-encoded JSON document; it is not quoted as an ordinary Object-valued Java String. An Object-valued polymorphic scalar interprets that document as Object (for example, a Map for an object document), while a concrete String scalar returns document text. No stored-data rewrite or tagged format is introduced.
-
-Custom JSON descriptors participating in these shared mappings must explicitly implement the raw-document mapping capability. Custom FormatMapper implementations must declare support for conversions using factory-scoped WrapperOptions without an active session. Unsupported configurations fail during factory construction before schema export. Ordinary JSON attributes outside shared generic mappings are unaffected. Polymorphic bulk assignments which would produce different documents under different Java views reject before SQL; assign through a compatible concrete target instead.

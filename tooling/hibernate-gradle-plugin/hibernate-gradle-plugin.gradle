@@ -76,6 +76,10 @@ pluginBundle {
 
 test {
 	useJUnitPlatform()
+	// TestKit launches separate Gradle builds that need the same repository mirror settings.
+	def mirrorInitScript = rootProject.file( 'gradle/init.gradle' )
+	inputs.file( mirrorInitScript )
+	systemProperty 'hibernate.test.mirrorInitScript', mirrorInitScript.absolutePath
 }
 
 // local publishing (SNAPSHOT testing)

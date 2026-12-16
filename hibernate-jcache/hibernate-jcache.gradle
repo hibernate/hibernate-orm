@@ -16,4 +16,14 @@ dependencies {
             requireCapability 'org.ehcache.modules:ehcache-xml-jakarta'
         }
     }
+
+    constraints {
+        // Ehcache requests a version range, and resolving one requires a request to every repository.
+        // The build fails if any of these requests fails, so make the version strict to avoid them.
+        testRuntimeOnly(libs.jakarta.jaxb) {
+            version {
+                strictly libs.versions.jaxbRuntime.get()
+            }
+        }
+    }
 }

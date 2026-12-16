@@ -1,0 +1,7 @@
+pluginManagement {
+    repositories {
+        // Resolve Kotlin plugin dependencies through the configured Central mirror before the portal redirects them.
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}

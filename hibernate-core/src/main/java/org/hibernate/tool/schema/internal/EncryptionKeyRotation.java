@@ -34,6 +34,7 @@ import org.hibernate.mapping.Column;
 import org.hibernate.mapping.DenormalizedTable;
 import org.hibernate.mapping.Property;
 import org.hibernate.mapping.Table;
+import org.hibernate.mapping.PhysicalTable;
 import org.hibernate.metamodel.mapping.JdbcMapping;
 import org.hibernate.persister.state.internal.NativeTemporalStateManagement;
 import org.hibernate.resource.transaction.spi.DdlTransactionIsolator;
@@ -110,8 +111,8 @@ final class EncryptionKeyRotation {
 		for ( var namespace : database.getNamespaces() ) {
 			if ( filter.includeNamespace( namespace ) ) {
 				for ( var table : namespace.getTables() ) {
-					if ( table.isPhysicalTable() && !table.isView()
-							&& filter.includeTable( table ) && inclusionFilter.matches( table ) ) {
+					if ( table instanceof PhysicalTable physicalTable && !table.isView()
+							&& filter.includeTable( table ) && inclusionFilter.matches( physicalTable ) ) {
 						if ( action == Action.EXECUTE_KEY_ROTATION ) {
 							collectColumns( table, allTenantSpecific );
 						}

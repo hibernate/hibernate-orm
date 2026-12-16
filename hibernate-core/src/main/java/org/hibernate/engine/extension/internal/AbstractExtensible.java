@@ -12,7 +12,7 @@ import org.hibernate.engine.extension.spi.Extensible;
 import org.hibernate.engine.extension.spi.Extension;
 
 /// Extensions are local to the owning instance and are never serialized.
-public abstract class AbstractExtensible implements Extensible {
+public abstract class AbstractExtensible implements Extensible, ExtensionSnapshotSource {
 	private @Nullable Map<Class<? extends Extension>, Extension> extensions;
 	private boolean frozen;
 
@@ -39,6 +39,12 @@ public abstract class AbstractExtensible implements Extensible {
 		}
 		extensions.put( extension, created );
 		return created;
+	}
+
+	/// Immutable registration snapshot for the integration handoff.
+	@Override
+	public final Map<Class<? extends Extension>, Extension> snapshotExtensions() {
+		return extensions == null ? Map.of() : Map.copyOf( extensions );
 	}
 
 	/// Prevent further additions before the owner is shared between threads.

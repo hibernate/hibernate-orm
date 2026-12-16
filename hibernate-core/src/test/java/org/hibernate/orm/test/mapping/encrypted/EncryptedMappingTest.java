@@ -1,5 +1,6 @@
 package org.hibernate.orm.test.mapping.encrypted;
 
+import org.hibernate.testing.orm.junit.SessionFactoryUtil;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.Set;
@@ -30,9 +31,7 @@ import org.hibernate.binder.AttributeBindingContext;
 import org.hibernate.annotations.Encrypted;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.NaturalId;
-import org.hibernate.boot.internal.BootstrapContextImpl;
 import org.hibernate.orm.test.boot.MetadataBuildingTestHelper;
-import org.hibernate.testing.orm.junit.SessionFactoryUtil;
 import org.hibernate.boot.model.naming.internal.ColumnNameHelper;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.hibernate.cfg.AvailableSettings;
@@ -110,10 +109,9 @@ class EncryptedMappingTest {
 				.applySetting( AvailableSettings.ENCRYPTION_KEY_MANAGER, keyManager )
 				.disableAutoClose().build() ) {
 			for ( int i = 0; i < 2; i++ ) {
-				final var metadata = new MetadataSources( registry )
-						.addAnnotatedClass( EncryptedAttributeTest.Secret.class ).buildMetadata();
+				final var metadata = MetadataBuildingTestHelper.buildMetadata( registry, EncryptedAttributeTest.Secret.class );
 				assertThat( requests ).hasValue( i );
-				try ( var factory = metadata.buildSessionFactory() ) {
+				try ( var factory = SessionFactoryUtil.buildSessionFactory( metadata ) ) {
 					assertThat( factory.isOpen() ).isTrue();
 					assertThat( requests ).hasValue( i + 1 );
 				}
@@ -133,9 +131,8 @@ class EncryptedMappingTest {
 					.applySetting( AvailableSettings.ENCRYPTION_KEY, "" )
 					.applySetting( AvailableSettings.ENCRYPTION_KEY_MANAGER, keyManager )
 					.build() ) {
-				final var metadata = new MetadataSources( registry )
-						.addAnnotatedClass( EncryptedAttributeTest.Secret.class ).buildMetadata();
-				try ( var factory = metadata.buildSessionFactory() ) {
+				final var metadata = MetadataBuildingTestHelper.buildMetadata( registry, EncryptedAttributeTest.Secret.class );
+				try ( var factory = SessionFactoryUtil.buildSessionFactory( metadata ) ) {
 					assertThat( factory.isOpen() ).isTrue();
 					assertThat( factory.getProperties() ).containsEntry( AvailableSettings.ENCRYPTION_KEY_MANAGER, "****" );
 				}
@@ -150,8 +147,10 @@ class EncryptedMappingTest {
 		try ( var registry = builder()
 				.applySetting( AvailableSettings.ENCRYPTION_KEY_MANAGER, keyManager )
 				.build() ) {
-			assertThatThrownBy( () -> new MetadataSources( registry )
-					.addAnnotatedClass( EncryptedAttributeTest.Secret.class ).buildMetadata().buildSessionFactory() )
+			assertThatThrownBy( () -> SessionFactoryUtil.buildSessionFactory( MetadataBuildingTestHelper.buildMetadata(
+					registry,
+					EncryptedAttributeTest.Secret.class
+				) ) )
 					.isInstanceOf( MappingException.class )
 					.hasStackTraceContaining( "supplied a 16-byte key" );
 		}
@@ -161,8 +160,10 @@ class EncryptedMappingTest {
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
 	void unusedKeyIsNotValidated() {
 		try ( var registry = builder().applySetting( AvailableSettings.ENCRYPTION_KEY, "invalid" ).build() ) {
-			try ( var factory = new MetadataSources( registry ).addAnnotatedClass( Unencrypted.class )
-					.buildMetadata().buildSessionFactory() ) {
+			try ( var factory = SessionFactoryUtil.buildSessionFactory( MetadataBuildingTestHelper.buildMetadata(
+					registry,
+					Unencrypted.class
+				) ) ) {
 				assertThat( factory.isOpen() ).isTrue();
 			}
 		}
@@ -179,8 +180,10 @@ class EncryptedMappingTest {
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
 	void missingKey() {
 		try ( var registry = builder().applySetting( AvailableSettings.ENCRYPTION_KEY, "" ).build() ) {
-			assertThatThrownBy( () -> new MetadataSources( registry )
-					.addAnnotatedClass( EncryptedAttributeTest.Secret.class ).buildMetadata().buildSessionFactory() )
+			assertThatThrownBy( () -> SessionFactoryUtil.buildSessionFactory( MetadataBuildingTestHelper.buildMetadata(
+					registry,
+					EncryptedAttributeTest.Secret.class
+				) ) )
 					.isInstanceOf( MappingException.class )
 					.hasMessage( "@Encrypted requires 'hibernate.encryption.key' to contain a Base64-encoded random 32-byte key" );
 		}
@@ -191,8 +194,7 @@ class EncryptedMappingTest {
 	void unsupportedDialect() {
 		try ( var registry = builder()
 				.applySetting( AvailableSettings.DIALECT, SpannerPostgreSQLDialect.class.getName() ).build() ) {
-			assertThatThrownBy( () -> new MetadataSources( registry )
-					.addAnnotatedClass( EncryptedAttributeTest.Secret.class ).buildMetadata() )
+			assertThatThrownBy( () -> MetadataBuildingTestHelper.buildMetadata( registry, EncryptedAttributeTest.Secret.class ) )
 					.isInstanceOf( MappingException.class ).hasStackTraceContaining( "is not supported" );
 		}
 	}
@@ -201,10 +203,9 @@ class EncryptedMappingTest {
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
 	void h2AliasesOnlyForEncryptedAttributes() {
 		try ( var registry = builder().applySetting( AvailableSettings.DIALECT, H2Dialect.class.getName() ).build() ) {
-			final var plain = new MetadataSources( registry ).addAnnotatedClass( Unencrypted.class ).buildMetadata();
+			final var plain = MetadataBuildingTestHelper.buildMetadata( registry, Unencrypted.class );
 			assertThat( plain.getDatabase().getAuxiliaryDatabaseObjects() ).isEmpty();
-			final var encrypted = new MetadataSources( registry )
-					.addAnnotatedClass( EncryptedAttributeTest.Secret.class ).buildMetadata();
+			final var encrypted = MetadataBuildingTestHelper.buildMetadata( registry, EncryptedAttributeTest.Secret.class );
 			assertThat( encrypted.getDatabase().getAuxiliaryDatabaseObjects() )
 					.extracting( object -> object.getExportIdentifier() )
 					.containsExactlyInAnyOrder( "hibernate_encrypt", "hibernate_decrypt", "hibernate_hmac" );
@@ -229,10 +230,9 @@ class EncryptedMappingTest {
 				.applySetting( AvailableSettings.ENCRYPTION_KEY, EncryptedAttributeTest.KEY )
 				.applySetting( AvailableSettings.HBM2DDL_AUTO, "none" )
 				.build() ) {
-			final var metadata = new MetadataSources( registry )
-					.addAnnotatedClass( EncryptedAttributeTest.Secret.class ).buildMetadata();
+			final var metadata = MetadataBuildingTestHelper.buildMetadata( registry, EncryptedAttributeTest.Secret.class );
 			final int before = connections.get();
-			try ( var factory = metadata.buildSessionFactory() ) {
+			try ( var factory = SessionFactoryUtil.buildSessionFactory( metadata ) ) {
 				assertThat( factory.isOpen() ).isTrue();
 				assertThat( connections ).hasValue( before );
 			}
@@ -244,8 +244,7 @@ class EncryptedMappingTest {
 	void mysqlBeforeLateral() {
 		final var dialect = new MySQLDialect( DatabaseVersion.make( 8, 0, 13 ) );
 		try ( var registry = builder().applySetting( AvailableSettings.DIALECT, dialect ).build() ) {
-			assertThatThrownBy( () -> new MetadataSources( registry )
-					.addAnnotatedClass( EncryptedAttributeTest.Secret.class ).buildMetadata() )
+			assertThatThrownBy( () -> MetadataBuildingTestHelper.buildMetadata( registry, EncryptedAttributeTest.Secret.class ) )
 					.isInstanceOf( MappingException.class ).hasStackTraceContaining( "is not supported" );
 		}
 	}
@@ -264,9 +263,10 @@ class EncryptedMappingTest {
 		try ( var registry = builder()
 				.applySetting( AvailableSettings.ENCRYPTION_NEXT_KEY, EncryptedKeyRotationTest.NEW_KEY )
 				.build();
-				var factory = new MetadataSources( registry )
-						.addAnnotatedClass( EncryptedAttributeTest.Secret.class ).buildMetadata()
-						.buildSessionFactory() ) {
+				var factory = SessionFactoryUtil.buildSessionFactory( MetadataBuildingTestHelper.buildMetadata(
+						registry,
+						EncryptedAttributeTest.Secret.class
+					) ) ) {
 			final var properties = factory.getProperties();
 			assertThat( properties.get( AvailableSettings.ENCRYPTION_KEY ) ).isEqualTo( "****" );
 			assertThat( properties.get( AvailableSettings.ENCRYPTION_NEXT_KEY ) ).isEqualTo( "****" );

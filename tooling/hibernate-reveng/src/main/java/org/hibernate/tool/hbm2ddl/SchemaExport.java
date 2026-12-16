@@ -14,8 +14,6 @@ import java.util.function.Function;
 import org.hibernate.boot.Metadata;
 import org.hibernate.boot.pipeline.internal.source.MappingSources;
 import org.hibernate.boot.pipeline.internal.MetadataBuildingHelper;
-import org.hibernate.boot.registry.BootstrapServiceRegistry;
-import org.hibernate.boot.registry.BootstrapServiceRegistryBuilder;
 import org.hibernate.boot.registry.StandardServiceRegistry;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.hibernate.boot.registry.classloading.spi.ClassLoaderService;
@@ -24,7 +22,10 @@ import org.hibernate.cfg.AvailableSettings;
 import org.hibernate.cfg.MappingSettings;
 import org.hibernate.engine.config.spi.ConfigurationService;
 import org.hibernate.jpa.HibernatePersistenceProvider;
-import org.hibernate.jpa.boot.spi.EntityManagerFactoryBuilder;
+import org.hibernate.boot.pipeline.internal.BootstrapPipeline;
+import org.hibernate.boot.pipeline.internal.MappingResolutionResult;
+import org.hibernate.boot.pipeline.internal.source.PersistenceUnitSources;
+import static org.hibernate.jpa.boot.spi.ProviderChecker.isProvider;
 import org.hibernate.service.ServiceRegistry;
 import org.hibernate.tool.schema.SourceType;
 import org.hibernate.tool.schema.TargetType;
@@ -525,22 +526,28 @@ public class SchemaExport {
 	// Obtain the persistence unit's mappings without building a factory or
 	// triggering any schema actions configured for application startup.
 	static final class PersistenceUnitBootstrap extends HibernatePersistenceProvider implements AutoCloseable {
-		private final EntityManagerFactoryBuilder builder;
+		private final MappingResolutionResult result;
 
 		PersistenceUnitBootstrap(String name, Properties properties) {
-			builder = getEntityManagerFactoryBuilderOrNull( name, properties );
-			if ( builder == null ) {
-				throw new SchemaManagementException( "Unknown Hibernate persistence unit: " + name );
+			final var units = locatePersistenceUnits( properties, null, null );
+			if ( name == null && units.size() > 1 ) {
+				throw new SchemaManagementException( "No name provided and multiple persistence units found" );
 			}
+			final var unit = units.stream()
+					.filter( candidate -> name == null || name.equals( candidate.getName() ) )
+					.filter( candidate -> isProvider( candidate, properties ) )
+					.findFirst()
+					.orElseThrow( () -> new SchemaManagementException( "Unknown Hibernate persistence unit: " + name ) );
+			result = BootstrapPipeline.resolveMetadata( PersistenceUnitSources.standalone( unit ), properties );
 		}
 
 		MetadataImplementor metadata() {
-			return builder.metadata();
+			return result.metadata();
 		}
 
 		@Override
 		public void close() {
-			builder.cancel();
+			result.close();
 		}
 	}
 
@@ -703,7 +710,7 @@ public class SchemaExport {
 
 			if ( parsedArgs.persistenceUnit != null
 					&& ( parsedArgs.cfgXmlFile != null || !parsedArgs.annotatedClasses.isEmpty()
-							|| !parsedArgs.hbmXmlFiles.isEmpty() || !parsedArgs.jarFiles.isEmpty() ) ) {
+							|| !parsedArgs.mappingFiles.isEmpty() || !parsedArgs.jarFiles.isEmpty() ) ) {
 				throw new IllegalArgumentException( "Cannot combine --unit with --config, --class, mapping files or jars" );
 			}
 

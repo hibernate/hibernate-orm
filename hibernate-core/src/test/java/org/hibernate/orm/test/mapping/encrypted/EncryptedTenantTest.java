@@ -1,5 +1,8 @@
 package org.hibernate.orm.test.mapping.encrypted;
 
+import org.hibernate.testing.orm.junit.SessionFactoryUtil;
+import org.hibernate.boot.pipeline.internal.source.MappingSources;
+import org.hibernate.orm.test.boot.MetadataBuildingTestHelper;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Base64;
@@ -18,7 +21,6 @@ import org.hibernate.MappingException;
 import org.hibernate.Session;
 import org.hibernate.annotations.Encrypted;
 import org.hibernate.annotations.TenantId;
-import org.hibernate.boot.MetadataSources;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.hibernate.context.spi.CurrentTenantIdentifierResolver;
 import org.hibernate.encryption.spi.KeyManager;
@@ -202,11 +204,12 @@ class EncryptedTenantTest {
 				.applySetting( MULTI_TENANT_IDENTIFIER_RESOLVER, Resolver.class.getName() )
 				.applySetting( MULTI_TENANT_RLS_ENABLED, false );
 		try ( var registry = settings.build();
-				var factory = new MetadataSources( registry )
-						.addAnnotatedClass( TenantSecret.class )
-						.addAnnotatedClass( SharedSecret.class )
-						.addAnnotatedClass( SplitSecret.class )
-						.buildMetadata().buildSessionFactory() ) {
+				var factory = SessionFactoryUtil.buildSessionFactory( MetadataBuildingTestHelper.buildMetadata(
+						registry,
+						TenantSecret.class,
+						SharedSecret.class,
+						SplitSecret.class
+					) ) ) {
 			requests.clear();
 			final var manager = factory.getSchemaManager();
 			if ( targeted ) {
@@ -301,10 +304,11 @@ class EncryptedTenantTest {
 				.applySetting( MULTI_TENANT_RLS_ENABLED, false )
 				.applySetting( MULTI_TENANT_IDENTIFIER_RESOLVER, new Resolver() )
 				.build();
-				var factory = new MetadataSources( registry )
-						.addAnnotatedClass( TenantSecret.class )
-						.addAnnotatedClass( SpecialSecret.class )
-						.buildMetadata().buildSessionFactory() ) {
+				var factory = SessionFactoryUtil.buildSessionFactory( MetadataBuildingTestHelper.buildMetadata(
+						registry,
+						TenantSecret.class,
+						SpecialSecret.class
+					) ) ) {
 			assertThatThrownBy( () -> factory.inTransaction( session -> session.createMutationQuery(
 					"update SpecialSecret set tenant = 'globex'"
 			).executeUpdate() ) ).hasStackTraceContaining( "Cannot change the tenant" );
@@ -353,11 +357,14 @@ class EncryptedTenantTest {
 				.applySetting( ENCRYPTION_KEY_MANAGER, keyManager )
 				.applySetting( ENCRYPTION_EXECUTION, execution )
 				.build();
-				var factory = new MetadataSources( registry ).addAnnotatedClass( SharedSecret.class )
-						.buildMetadata().getSessionFactoryBuilder()
-						.applyMultiTenancy( !schemaBased )
-						.applyTenantSchemaMapper( schemaBased ? tenant -> schema : null )
-						.build() ) {
+				var factory = MetadataBuildingTestHelper.buildSessionFactory(
+						registry,
+						new MappingSources().addManagedClass( SharedSecret.class ),
+						options -> {
+							options.applyMultiTenancy( !schemaBased );
+							options.applyTenantSchemaMapper( schemaBased ? tenant -> schema : null );
+						}
+				) ) {
 			assertThat( requests ).isEmpty();
 			try ( var session = factory.withStatelessOptions().tenantIdentifier( "acme" ).openStatelessSession() ) {
 				final var transaction = session.beginTransaction();
@@ -393,8 +400,10 @@ class EncryptedTenantTest {
 	@Test
 	void tenantKeyWithoutSharedAlias(@TempDir Path directory) throws Exception {
 		try ( var registry = tenantKeyStore( directory ).build();
-				var factory = new MetadataSources( registry ).addAnnotatedClass( TenantSecret.class )
-						.buildMetadata().buildSessionFactory() ) {
+				var factory = SessionFactoryUtil.buildSessionFactory( MetadataBuildingTestHelper.buildMetadata(
+						registry,
+						TenantSecret.class
+					) ) ) {
 			factory.inTransaction( session -> session.persist( new TenantSecret( 1 ) ) );
 			factory.inTransaction( session -> assertThat( session.find( TenantSecret.class, 1 ).token ).isEqualTo( TOKEN ) );
 		}
@@ -414,7 +423,7 @@ class EncryptedTenantTest {
 		}
 		try ( var registry = builder.build() ) {
 			// Both discovered values and the string setting must use the mapped TimeZone type.
-			final var metadata = new MetadataSources( registry ).addAnnotatedClass( ZoneSecret.class ).buildMetadata();
+			final var metadata = MetadataBuildingTestHelper.buildMetadata( registry, ZoneSecret.class );
 			SchemaManagementToolCoordinator.process( metadata, registry, builder.getSettings(), action -> {} );
 		}
 		inTenant( scope, "root", session ->
@@ -429,8 +438,10 @@ class EncryptedTenantTest {
 		builder.getSettings().remove( MULTI_TENANT_IDENTIFIER_RESOLVER );
 		// The mapped string is "UTC", whereas TimeZone.toString() includes the zone rules.
 		try ( var registry = builder.build();
-				var factory = new MetadataSources( registry ).addAnnotatedClass( ZoneSecret.class )
-						.buildMetadata().buildSessionFactory();
+				var factory = SessionFactoryUtil.buildSessionFactory( MetadataBuildingTestHelper.buildMetadata(
+						registry,
+						ZoneSecret.class
+					) );
 				var session = factory.withOptions().tenantIdentifier( TimeZone.getTimeZone( "UTC" ) ).openSession() ) {
 			assertThat( session.find( ZoneSecret.class, 1 ).token ).isEqualTo( TOKEN );
 		}
@@ -439,11 +450,8 @@ class EncryptedTenantTest {
 	@Test
 	void sharedDataRequiresSharedAlias(@TempDir Path directory) throws Exception {
 		try ( var registry = tenantKeyStore( directory ).build() ) {
-			final var metadata = new MetadataSources( registry )
-					.addAnnotatedClass( TenantSecret.class )
-					.addAnnotatedClass( SharedSecret.class )
-					.buildMetadata();
-			assertThatThrownBy( metadata::buildSessionFactory )
+			final var metadata = MetadataBuildingTestHelper.buildMetadata( registry, TenantSecret.class, SharedSecret.class );
+			assertThatThrownBy( () -> SessionFactoryUtil.buildSessionFactory( metadata ) )
 					.isInstanceOf( MappingException.class )
 					.hasMessageContaining( ENCRYPTION_KEY_ALIAS )
 					.hasMessageContaining( "shared data" );
@@ -457,10 +465,11 @@ class EncryptedTenantTest {
 			session.persist( new TenantSecret( 1 ) );
 		} );
 		try ( var registry = tenantKeyStore( directory ).applySetting( ENCRYPTION_KEY_ALIAS, "hibernate" ).build();
-				var factory = new MetadataSources( registry )
-						.addAnnotatedClass( SharedSecret.class )
-						.addAnnotatedClass( TenantSecret.class )
-						.buildMetadata().buildSessionFactory() ) {
+				var factory = SessionFactoryUtil.buildSessionFactory( MetadataBuildingTestHelper.buildMetadata(
+						registry,
+						SharedSecret.class,
+						TenantSecret.class
+					) ) ) {
 			try ( var session = factory.withOptions().tenantIdentifier( "acme" ).openSession() ) {
 				assertThat( session.find( SharedSecret.class, 1 ).token ).isEqualTo( TOKEN );
 				assertThat( session.find( TenantSecret.class, 1 ).token ).isEqualTo( TOKEN );

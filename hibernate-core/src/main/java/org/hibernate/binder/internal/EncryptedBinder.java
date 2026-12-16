@@ -20,6 +20,7 @@ import org.hibernate.boot.internal.EncryptionIntegrator;
 import org.hibernate.boot.model.relational.ExportableProducer;
 import org.hibernate.boot.spi.MetadataBuildingContext;
 import org.hibernate.engine.jdbc.Size;
+import org.hibernate.mapping.NamedTable;
 import org.hibernate.mapping.BasicValue;
 import org.hibernate.mapping.Column;
 import org.hibernate.mapping.PersistentClass;
@@ -119,9 +120,15 @@ public class EncryptedBinder {
 		final var indexColumn = indexed
 				? bindIndexColumn( role, indexColumnName, value, column, table, property, context )
 				: null;
-		final var encryptionContext = annotation.context().isEmpty()
-				? escape( table.getNameIdentifier().getCanonicalName() ) + '.' + escape( column.getCanonicalName() )
-				: annotation.context();
+		final String encryptionContext;
+		if ( annotation.context().isEmpty() ) {
+			final var tableName = PhysicalNamingStrategyHelper.physicalIdentifier( ((NamedTable) table).getPhysicalName().objectName() );
+			final var columnName = PhysicalNamingStrategyHelper.physicalIdentifier( column.getPhysicalName() );
+			encryptionContext = escape( tableName.getCanonicalName() ) + '.' + escape( columnName.getCanonicalName() );
+		}
+		else {
+			encryptionContext = annotation.context();
+		}
 		final var transformer = new EncryptionTransformer( entity.getEntityName(), binary, encryptionContext, indexColumn );
 		if ( JvmEncryption.enabled( context.getBootstrapContext().getConfigurationService().getSettings() ) ) {
 			final var jdbcType = transformer.useJvmEncryption( dialect );

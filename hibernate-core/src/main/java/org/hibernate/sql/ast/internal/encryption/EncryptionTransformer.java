@@ -1,5 +1,7 @@
 package org.hibernate.sql.ast.internal.encryption;
 
+import java.io.Serial;
+import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -13,17 +15,20 @@ import jakarta.annotation.Nullable;
 
 import org.hibernate.boot.model.naming.NamingHelper;
 import org.hibernate.dialect.Dialect;
-import org.hibernate.dialect.encryption.spi.EncryptionSupport;
 import org.hibernate.dialect.encryption.spi.EncryptionSupport.KeyMaterial;
+import org.hibernate.dialect.encryption.spi.EncryptionSupport;
 import org.hibernate.encryption.internal.KeyVersions;
 import org.hibernate.mapping.Column;
+import org.hibernate.mapping.PhysicalTable;
 import org.hibernate.mapping.Table;
+import org.hibernate.metamodel.internal.EncryptedAttributeDeclaration;
 import org.hibernate.metamodel.mapping.ColumnValueTransformer;
 import org.hibernate.metamodel.mapping.JdbcMapping;
 import org.hibernate.query.SemanticException;
 import org.hibernate.query.sqm.produce.function.internal.PatternRenderer;
 import org.hibernate.sql.ast.internal.encryption.EncryptionKeys.Request;
 import org.hibernate.sql.ast.spi.model.ColumnValueParameter;
+import org.hibernate.relational.naming.spi.PhysicalName;
 import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
 import org.hibernate.sql.ast.spi.query.expression.Expression;
 import org.hibernate.type.StandardBasicTypes;
@@ -37,7 +42,9 @@ import static org.hibernate.sql.ast.internal.encryption.JvmEncryption.Binding.WR
 /// column in the database or when binding and extracting JDBC values.
 ///
 /// Reject stored values with an unknown format or key version.
-public final class EncryptionTransformer implements ColumnValueTransformer {
+public final class EncryptionTransformer implements ColumnValueTransformer, Serializable {
+	@Serial
+	private static final long serialVersionUID = 1L;
 	private static final Pattern ARGUMENT = Pattern.compile( "\\?(\\d+|header|version)" );
 
 	private final String entityName;
@@ -46,16 +53,16 @@ public final class EncryptionTransformer implements ColumnValueTransformer {
 
 	private final @Nullable Column indexColumn;
 
-	private PatternRenderer encrypt;
-	private @Nullable PatternRenderer bulkEncrypt;
-	private PatternRenderer decrypt;
-	private boolean rotating;
-	private List<Request> writeKeys;
-	private List<Request> readKeys;
-	private @Nullable Index index;
-	private @Nullable JvmEncryption jvm;
-	private List<Index> writes = List.of();
-	private @Nullable Set<Request> keyRequests;
+	private transient PatternRenderer encrypt;
+	private transient @Nullable PatternRenderer bulkEncrypt;
+	private transient PatternRenderer decrypt;
+	private transient boolean rotating;
+	private transient List<Request> writeKeys;
+	private transient List<Request> readKeys;
+	private transient @Nullable Index index;
+	private transient @Nullable JvmEncryption jvm;
+	private transient List<Index> writes = List.of();
+	private transient @Nullable Set<Request> keyRequests;
 
 	/// @param binary whether the plaintext is binary, rather than character, data
 	/// @param context the encryption context of the attribute
@@ -86,7 +93,8 @@ public final class EncryptionTransformer implements ColumnValueTransformer {
 			Dialect dialect,
 			TypeConfiguration types,
 			KeyVersions versions,
-			Map<String, Integer> contexts
+			Map<String, Integer> contexts,
+			PhysicalName.Factory physicalNames
 	) {
 		final int slot = jvm == null ? -1 : contexts.computeIfAbsent( context, ignored -> contexts.size() );
 		if ( keyRequests != null ) {
@@ -103,6 +111,7 @@ public final class EncryptionTransformer implements ColumnValueTransformer {
 			if ( indexColumn != null ) {
 				initializeIndexes(
 						dialect,
+						physicalNames,
 						binaryType,
 						value -> jvm.index( value, binaryType, CURRENT_INDEX ),
 						rotating ? value -> jvm.index( value, binaryType, NEXT_INDEX ) : null,
@@ -143,6 +152,7 @@ public final class EncryptionTransformer implements ColumnValueTransformer {
 			final var next = rotating ? materials.stream().map( material -> bindings.key( material, true ) ).toList() : null;
 			initializeIndexes(
 					dialect,
+					physicalNames,
 					binaryType,
 					value -> new EncryptedExpression( value, pattern, current, false, binaryType, null ),
 					rotating ? value -> new EncryptedExpression( value, pattern, next, false, binaryType, null ) : null,
@@ -154,6 +164,7 @@ public final class EncryptionTransformer implements ColumnValueTransformer {
 
 	private void initializeIndexes(
 			Dialect dialect,
+			PhysicalName.Factory physicalNames,
 			JdbcMapping binaryType,
 			UnaryOperator<Expression> current,
 			@Nullable UnaryOperator<Expression> next,
@@ -165,7 +176,16 @@ public final class EncryptionTransformer implements ColumnValueTransformer {
 		final var permanent = new BlindIndex( name, binaryType, write, null );
 		writes = next == null ? List.of( permanent ) : List.of(
 				permanent,
-				new BlindIndex( temporaryColumn( indexColumn, dialect ).getQuotedName( dialect ), binaryType, current, null )
+				new BlindIndex( temporaryColumn( indexColumn, dialect, physicalNames ).getQuotedName( dialect ), binaryType, current, null )
+		);
+	}
+
+	public EncryptedAttributeDeclaration declaration() {
+		return new EncryptedAttributeDeclaration(
+				entityName,
+				binary,
+				context,
+				indexColumn == null ? null : indexColumn.getQuotedName()
 		);
 	}
 
@@ -173,12 +193,12 @@ public final class EncryptionTransformer implements ColumnValueTransformer {
 		return indexColumn;
 	}
 
-	public static Column temporaryColumn(Column column, Dialect dialect) {
+	public static Column temporaryColumn(Column column, Dialect dialect, PhysicalName.Factory physicalNames) {
 		final var candidate = column.getName() + "_old";
 		final var name = candidate.length() <= dialect.getIdentifierSupport().getMaxIdentifierLength()
 				? candidate
 				: "hbi_" + NamingHelper.INSTANCE.hashedName( column.getQuotedName() );
-		final var temporary = new Column( column.isQuoted() ? "`" + name + "`" : name );
+		final var temporary = new Column( physicalNames.create( name, column.isQuoted() ) );
 		temporary.setSqlType( column.getSqlType() );
 		return temporary;
 	}
@@ -187,13 +207,15 @@ public final class EncryptionTransformer implements ColumnValueTransformer {
 	public static boolean isUniqueIndex(Table table, Column column) {
 		return column.isUnique()
 			|| table.getUniqueKeys().values().stream().anyMatch( key -> key.getColumns().contains( column ) )
-			|| table.getIndexes().values().stream().anyMatch( key -> key.isUnique() && key.getSelectables().contains( column ) );
+			|| table instanceof PhysicalTable physicalTable
+						&& physicalTable.getIndexes().values().stream()
+								.anyMatch( key -> key.isUnique() && key.getSelectables().contains( column ) );
 	}
 
 	@Override
 	public List<Index> getWriteIndexes() {
 		if ( writes.size() == 2
-				&& !isUniqueIndex( indexColumn.getValue().getTable(), indexColumn ) ) {
+				&& !isUniqueIndex( indexColumn.getValue().getColumnContainer().requireTable(), indexColumn ) ) {
 			return List.of( writes.get( 0 ) );
 		}
 		return writes;

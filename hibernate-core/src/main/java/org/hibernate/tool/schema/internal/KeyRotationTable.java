@@ -1,7 +1,5 @@
 package org.hibernate.tool.schema.internal;
 
-import jakarta.annotation.Nullable;
-
 import java.sql.Connection;
 import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
@@ -13,15 +11,21 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
+import jakarta.annotation.Nullable;
+
 import org.hibernate.boot.Metadata;
 import org.hibernate.boot.model.naming.NamingHelper;
+import org.hibernate.boot.model.naming.internal.ColumnNameHelper;
+import org.hibernate.boot.model.naming.internal.PhysicalNamingStrategyHelper;
 import org.hibernate.boot.model.relational.QualifiedNameImpl;
+import org.hibernate.boot.model.relational.QualifiedTableName;
 import org.hibernate.boot.model.relational.SqlStringGenerationContext;
 import org.hibernate.dialect.schema.spi.ExistenceCheckPlacement;
 import org.hibernate.dialect.schema.spi.IndexColumn;
 import org.hibernate.dialect.schema.spi.IndexDdlRequest;
 import org.hibernate.dialect.schema.spi.IndexNameQualification;
 import org.hibernate.mapping.Column;
+import org.hibernate.mapping.PhysicalTable;
 import org.hibernate.mapping.Table;
 import org.hibernate.mapping.UniqueKey;
 import org.hibernate.sql.ast.internal.encryption.EncryptionTransformer;
@@ -34,21 +38,22 @@ import static org.hibernate.sql.ast.internal.encryption.EncryptionTransformer.te
 /// Temporary copies of unique blind indexes. These are migration objects,
 /// never part of normal schema creation, validation, or history mappings.
 final class KeyRotationTable {
-	private final Table table;
+	private final PhysicalTable table;
 	private final Metadata metadata;
 	private final SqlStringGenerationContext context;
 	private final Map<Column, Column> copies = new LinkedHashMap<>();
 	private final List<UniqueKey> constraints = new ArrayList<>();
 
 	KeyRotationTable(Table table, Metadata metadata, SqlStringGenerationContext context) {
-		this.table = table;
+		this.table = (PhysicalTable) table;
 		this.metadata = metadata;
 		this.context = context;
 		for ( var column : table.getColumns() ) {
 			final var index = column.getIndexColumn();
 			if ( column.getValueTransformer() instanceof EncryptionTransformer
 					&& index != null && isUniqueIndex( table, index ) ) {
-				final var copy = temporaryColumn( index, context.getDialect() );
+				final var copy = temporaryColumn( index, context.getDialect(),
+						metadata.getDatabase().getJdbcEnvironment().getIdentifierHelper().getPhysicalNameFactory() );
 				if ( table.containsColumn( copy ) ) {
 					throw new SchemaManagementException( "Mapped column conflicts with temporary column " + copy.getName() );
 				}
@@ -67,7 +72,7 @@ final class KeyRotationTable {
 			for ( var key : table.getUniqueKeys().values() ) {
 				addConstraint( key.getColumns(), key.isNullsNotDistinct() );
 			}
-			for ( var index : table.getIndexes().values() ) {
+			for ( var index : this.table.getIndexes().values() ) {
 				if ( index.isUnique() && index.getSelectables().stream().anyMatch( copies::containsKey ) ) {
 					if ( index.getSelectables().stream().anyMatch( selectable -> !(selectable instanceof Column) )
 							|| index.getOptions() != null && !index.getOptions().isBlank() ) {
@@ -89,8 +94,12 @@ final class KeyRotationTable {
 			}
 			constraint.setNullsNotDistinct( nullsNotDistinct );
 			final var names = constraint.getColumns().stream()
-					.map( column -> column.getNameIdentifier( metadata.getDatabase() ) ).toList();
-			final var name = NamingHelper.INSTANCE.generateHashedConstraintName( "UKR_", table.getNameIdentifier(), names );
+					.map( column -> ColumnNameHelper.identifier( column ) ).toList();
+			final var name = NamingHelper.INSTANCE.generateHashedConstraintName(
+					"UKR_",
+					PhysicalNamingStrategyHelper.physicalIdentifier( table.getPhysicalName().objectName() ),
+					names
+			);
 			if ( constraints.stream().noneMatch( existing -> name.equals( existing.getName() ) ) ) {
 				constraint.setName( name );
 				constraints.add( constraint );
@@ -171,14 +180,14 @@ final class KeyRotationTable {
 	private String columnName(Column column) {
 		final var database = metadata.getDatabase();
 		return database.getJdbcEnvironment().getIdentifierHelper()
-				.toMetaDataObjectName( column.getNameIdentifier( database ) );
+				.toMetaDataObjectName( ColumnNameHelper.identifier( column ) );
 	}
 
 	private List<UniqueKey> existingIndexes(Connection connection) throws SQLException {
 		final var environment = metadata.getDatabase().getJdbcEnvironment();
 		final var helper = environment.getIdentifierHelper();
 		final var qualifiers = environment.getNameQualifierSupport();
-		final var name = table.getQualifiedTableName();
+		final var name = qualifiedTableName();
 		final var catalog = context.catalogWithDefault( name.getCatalogName() );
 		final var schema = context.schemaWithDefault( name.getSchemaName() );
 		final var columns = new TreeMap<String, Map<Integer, String>>( String.CASE_INSENSITIVE_ORDER );
@@ -255,8 +264,17 @@ final class KeyRotationTable {
 		}
 	}
 
+	private QualifiedTableName qualifiedTableName() {
+		final var name = table.getPhysicalName();
+		return new QualifiedTableName(
+				PhysicalNamingStrategyHelper.physicalIdentifier( name.catalogName() ),
+				PhysicalNamingStrategyHelper.physicalIdentifier( name.schemaName() ),
+				PhysicalNamingStrategyHelper.physicalIdentifier( name.objectName() )
+		);
+	}
+
 	private String qualifiedName(UniqueKey key) {
-		final var name = table.getQualifiedTableName();
+		final var name = qualifiedTableName();
 		return context.format( new QualifiedNameImpl(
 				name.getCatalogName(),
 				name.getSchemaName(),

@@ -31,6 +31,7 @@ import org.hibernate.boot.mapping.spi.DeclarationRole;
 import org.hibernate.boot.mapping.spi.MappingRole;
 import org.hibernate.mapping.Component;
 import org.hibernate.mapping.PersistentClass;
+import org.hibernate.mapping.MappedSuperclassColumnContainer;
 import org.hibernate.mapping.Property;
 import org.hibernate.models.spi.MemberDetails;
 import org.hibernate.models.spi.TypeDetails;
@@ -135,7 +136,9 @@ public class CustomMappingBinder {
 			PersistentClass entity,
 			Property property,
 			BindingState state) {
-		if ( annotation == null || !state.markEncryptionBound( property ) ) {
+		if ( annotation == null
+				|| property.getValue().getColumnContainer() instanceof MappedSuperclassColumnContainer
+				|| !state.markEncryptionBound( property ) ) {
 			return;
 		}
 		try {

@@ -2,15 +2,21 @@ package org.hibernate.boot.internal;
 
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
+import java.util.Map;
 import java.util.Set;
 
 import org.hibernate.HibernateException;
 import org.hibernate.boot.Metadata;
+import org.hibernate.boot.serial.internal.MappingModelGraphIndex;
 import org.hibernate.boot.spi.BootstrapContext;
+import org.hibernate.boot.spi.MetadataImplementor;
 import org.hibernate.engine.extension.spi.Extension;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.integrator.spi.Integrator;
+import org.hibernate.mapping.Column;
+import org.hibernate.metamodel.internal.RuntimeMappingHandoff;
 import org.hibernate.sql.ast.internal.encryption.EncryptionKeys;
 import org.hibernate.sql.ast.internal.encryption.EncryptionTransformer;
 
@@ -21,9 +27,55 @@ import static org.hibernate.engine.jdbc.env.internal.JdbcEnvironmentInitiator.jd
 /// Collect encrypted attributes during binding. Initialize their SQL and derive
 /// shared keys when building a session factory, before creating the runtime model.
 public final class EncryptionIntegrator implements Integrator {
+	/// Prepare runtime transformers from the explicit completed mapping declarations.
+	public static Map<Class<? extends Extension>, Extension> prepare(
+			MetadataImplementor metadata,
+			RuntimeMappingHandoff handoff,
+			Map<Class<? extends Extension>, Extension> bootstrapExtensions
+	) {
+		final var extensions = new HashMap<>( bootstrapExtensions );
+		extensions.remove( EncryptionMetadata.class );
+		final var encryption = new EncryptionMetadata();
+		final var graph = MappingModelGraphIndex.from( metadata );
+		final var remaining = new HashMap<>( handoff.encryptionDeclarations() );
+		graph.basicValuesByRole().forEach( (role, values) -> {
+			for ( var value : values ) {
+				if ( value.getColumn() instanceof Column column
+						&& column.getValueTransformer() instanceof EncryptionTransformer transformer ) {
+					final var indexColumn = transformer.indexColumn();
+					if ( value.getColumnSpan() != 1 || column.getIndexColumn() != indexColumn
+							|| indexColumn != null && value.getColumnContainer().requireTable().getColumns().stream()
+									.noneMatch( candidate -> candidate == indexColumn ) ) {
+						throw new IllegalStateException( "Encryption application has a noncanonical index column for role " + role );
+					}
+					final var declaration = handoff.encryptionDeclarations().get( role );
+					if ( !transformer.declaration().equals( declaration ) ) {
+						throw new IllegalStateException( "Encryption declaration does not match mapping role " + role );
+					}
+					remaining.remove( role );
+					encryption.transformers.add( transformer );
+				}
+			}
+		} );
+		if ( !remaining.isEmpty() ) {
+			throw new IllegalStateException( "Encryption declarations reference missing mappings: " + remaining.keySet() );
+		}
+		if ( !encryption.transformers.isEmpty() ) {
+			extensions.put( EncryptionMetadata.class, new EncryptionMetadata( encryption.transformers ) );
+		}
+		return Map.copyOf( extensions );
+	}
+
 	private static final class EncryptionMetadata implements Extension {
-		// A second factory built from this metadata must assign the same JVM slots.
-		private final Set<EncryptionTransformer> transformers = new LinkedHashSet<>();
+		private final Set<EncryptionTransformer> transformers;
+
+		private EncryptionMetadata() {
+			transformers = new LinkedHashSet<>();
+		}
+
+		private EncryptionMetadata(Set<EncryptionTransformer> transformers) {
+			this.transformers = java.util.Collections.unmodifiableSet( new LinkedHashSet<>( transformers ) );
+		}
 	}
 
 	public static void registerTransformer(BootstrapContext context, EncryptionTransformer transformer) {

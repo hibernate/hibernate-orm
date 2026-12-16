@@ -33,7 +33,11 @@ public class TableInformationImpl implements TableInformation {
 	private PrimaryKeyInformation primaryKey;
 	private Map<Identifier, ForeignKeyInformation> foreignKeys;
 	private Map<Identifier, IndexInformation> indexes;
+	// keyed case-insensitively
 	private final Map<Identifier, ColumnInformation> columns = new HashMap<>();
+	// keyed by the exact name, since a table may have distinct
+	// quoted columns whose names differ only in case
+	private final Map<String, ColumnInformation> columnsByName = new HashMap<>();
 
 	private boolean wasPrimaryKeyLoaded = false; // to avoid multiple db reads since primary key can be null.
 
@@ -67,10 +71,9 @@ public class TableInformationImpl implements TableInformation {
 
 	@Override
 	public @Nullable ColumnInformation getColumn(@Nonnull Identifier columnIdentifier) {
-		return columns.get( new Identifier(
-				identifierHelper.toMetaDataObjectName( columnIdentifier ),
-				false
-		) );
+		final String name = identifierHelper.toMetaDataObjectName( columnIdentifier );
+		final var column = columnsByName.get( name );
+		return column != null ? column : columns.get( new Identifier( name, false ) );
 	}
 
 	@Override
@@ -125,6 +128,7 @@ public class TableInformationImpl implements TableInformation {
 	@Override
 	public void addColumn(@Nonnull ColumnInformation columnIdentifier) {
 		columns.put( columnIdentifier.getColumnIdentifier(), columnIdentifier );
+		columnsByName.put( columnIdentifier.getColumnIdentifier().getText(), columnIdentifier );
 	}
 
 	@Override

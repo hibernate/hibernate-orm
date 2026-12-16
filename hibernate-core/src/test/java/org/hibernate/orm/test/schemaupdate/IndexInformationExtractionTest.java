@@ -161,21 +161,23 @@ class IndexInformationExtractionTest {
 			final var table = new Table( "test", "books" );
 			table.getOrCreateUniqueKey( "uk_title" ).addColumn( new Column( "title" ) );
 			final var tableInformation = mock( TableInformation.class );
+			final var title = new ColumnInformationImpl(
+					tableInformation,
+					Identifier.toIdentifier( "title" ),
+					Types.VARCHAR,
+					"varchar",
+					255,
+					0,
+					true
+			);
 			final var index = new IndexInformationImpl(
 					Identifier.toIdentifier( indexName ),
-					List.of( new ColumnInformationImpl(
-							tableInformation,
-							Identifier.toIdentifier( "title" ),
-							Types.VARCHAR,
-							"varchar",
-							255,
-							0,
-							true
-					) ),
+					List.of( title ),
 					unique,
 					null
 			);
 			when( tableInformation.getName() ).thenReturn( table.getQualifiedTableName() );
+			when( tableInformation.getColumn( any() ) ).thenReturn( title );
 			when( tableInformation.getIndexes() ).thenReturn( List.of( index ) );
 			when( tableInformation.getIndex( Identifier.toIdentifier( indexName ) ) ).thenReturn( index );
 			final var options = mock( ExecutionOptions.class );

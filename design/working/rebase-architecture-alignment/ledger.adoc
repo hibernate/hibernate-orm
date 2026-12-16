@@ -1016,3 +1016,8 @@ are H2 9 and MySQL 3, with identical selector scope.
 * Retry normal frozen gates: combined H2 10 and MySQL 4, unchanged selectors.
   The reused-application regression adds one invocation, making 33 intentional
   additions relative to full-core checkpoint 6.
+
+H2 10/MySQL 4 compile production sources, then stop in test compilation because
+9.0 removed Dialect.getUniqueKeyExporter. The complete-export test now constructs
+StandardUniqueKeyExporter exactly as SchemaCreatorImpl does; no removed dialect
+API is restored. Retry normal H2 11 and MySQL 5 with unchanged selector scope.

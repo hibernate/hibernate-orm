@@ -7,6 +7,7 @@ import java.util.regex.Pattern;
 import org.hibernate.boot.Metadata;
 
 import org.hibernate.boot.model.relational.internal.SqlStringGenerationContextImpl;
+import org.hibernate.tool.schema.internal.StandardUniqueKeyExporter;
 import jakarta.annotation.Nonnull;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -96,7 +97,7 @@ class ImplicitUniqueKeyNamingTest {
 	private static List<String> uniqueKeyDdl(Metadata metadata, org.hibernate.mapping.Table table) {
 		final var database = metadata.getDatabase();
 		final var context = SqlStringGenerationContextImpl.forTests( database.getJdbcEnvironment() );
-		final var exporter = database.getDialect().getUniqueKeyExporter();
+		final var exporter = new StandardUniqueKeyExporter( database.getDialect() );
 		return table.getUniqueKeys().values().stream()
 				.flatMap( key -> Arrays.stream( exporter.getSqlCreateStrings( key, metadata, context ) ) )
 				.filter( sql -> sql != null && !sql.isEmpty() )

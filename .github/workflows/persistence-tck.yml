@@ -9,6 +9,9 @@ name: Persistence TCK
 on:
   workflow_call:
     inputs:
+      runner-property:
+        description: Optional repository property selecting the runner
+        type: string
       tck-version:
         description: Persistence TCK version (used in the ZIP filename)
         type: string
@@ -25,7 +28,10 @@ permissions: { }
 jobs:
   test:
     name: Persistence TCK 3.1 (Derby)
-    runs-on: ubuntu-latest
+    # Forks may select a hosted runner; Hibernate’s RunsOn fleet is only available upstream.
+    runs-on: >-
+      ${{ (github.repository == 'hibernate/hibernate-orm' || !contains(github.event.repository.custom_properties[inputs.runner-property], 'runs-on'))
+          && github.event.repository.custom_properties[inputs.runner-property] || 'ubuntu-latest' }}
     permissions:
       contents: read
     env:
@@ -33,6 +39,9 @@ jobs:
       TCK_URL: ${{ inputs.tck-url || format('https://download.eclipse.org/jakartaee/persistence/3.1/jakarta-persistence-tck-{0}.zip', inputs.tck-version || '3.1.6') }}
       TCK_SHA256: ${{ inputs.tck-sha256 || '790ca7a2a95ea098cfedafa2689c0d7a379fa62c74fed9505dd23191292f59fe' }}
     steps:
+      - name: Set up RunsOn
+        if: github.repository == 'hibernate/hibernate-orm' && contains(github.event.repository.custom_properties[inputs.runner-property], 'runs-on')
+        uses: runs-on/action@17b59092eb37ebfdbb034460892887c09100eaa3 # v2.5.0
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false

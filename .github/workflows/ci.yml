@@ -77,6 +77,7 @@ jobs:
     permissions:
       contents: read
     with:
+      runner-property: RUNNER_TCK
       tck-version: ${{ inputs.tck-version || '' }}
       tck-url: ${{ inputs.tck-url || '' }}
       tck-sha256: ${{ inputs.tck-sha256 || '' }}

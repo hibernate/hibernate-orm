@@ -1049,3 +1049,39 @@ API is restored. Retry normal H2 11 and MySQL 5 with unchanged selector scope.
 * Harness XML selection now uses exact run-start mtime for subsequent gates,
   preventing a just-finished prior task's XML from entering the next summary.
   XML copies remain complete per invocation and module/task.
+
+== Completed production gates and SQL Server fixture correction
+
+* Full H2 attempt 5 passes: 33,549 XML cases, zero failures/errors, 1,846 skips.
+  Exact invocation reconciliation preserves all 33,477 baseline invocations and
+  their statuses, adds exactly 33 intended successful regressions, removes none,
+  and retains the same 39 XML-only markers. Actual events: 33,510 invocations,
+  31,697 successful and 1,813 skipped. Source unchanged.
+* MySQL 5: 1,452/0 failures/16 skips; PostgreSQL 5: 3,235/0/77; PostgreSQL legacy 2:
+  1,155/0/4; MariaDB 1: 1,452/0/19. All frozen sources and zero errors.
+* Normal all-module main/test compilation and root formatting pass (JDK 25).
+  Modules 1 executes processor 166 test + 69 dataIntegrationTest + 25 integrationTest
+  + 66 jakartaDataTest, and Maven plugin 29: 355 total, zero failures/errors/skips.
+* H2 legacy 1 passes 1,344 cases with 2 skips. Supported-JDK-21 Gradle enhancement
+  test and functional-source compilation pass, 2 executed cases, zero skips.
+* Reverse-engineering/Ant gate 1 passes: 29 reverse-engineering, 248 Ant, 12 Ant
+  legacy (2 skips), plus 6 MySQL-profile pipeline cases. Total 295, zero failures.
+* SQL Server 1 completes 1,452 cases, two failures, 31 skips. Both are the wrong-key
+  rejection assertions in the new annotated/XML target fixture: no exception was
+  raised because DDL could not install the FK. Captured DDL reports no candidate
+  key matching fk_target_child(shared_name). Its nullable unique column is exported
+  as a filtered unique index, which SQL Server cannot reference with an FK.
+* Make only this fixture's unique target non-nullable in annotations and XML. Every
+  inserted test value is already 91; nullable behavior is not the counterexample.
+  CompositeKeyOrderingArchiveTest reuses the same model. Preserve every positive,
+  negative, metadata, ordering and archive assertion. No dialect skip or production
+  DDL change.
+* Final current-fixture manifests: full H2 6, PostgreSQL 6, MySQL 6, MariaDB 2,
+  SQL Server 2, Oracle 1, H2 legacy 2 and PostgreSQL legacy 3. Exact /tmp argv files
+  retain their complete preceding selectors/profile/thread/port/init-script flags.
+  Full H2 6 has its own event script/output and the same expected 33 additions.
+* Retain the completed module/toolchain/Ant gates: this last delta changes only
+  the private core FK fixture annotation and its XML resource (plus this ledger).
+  Production sources, build inputs, dependencies and all module test inputs are
+  unchanged. The final normal core tasks compile and execute the changed fixture.
+  No other module references that package-private fixture or resource.

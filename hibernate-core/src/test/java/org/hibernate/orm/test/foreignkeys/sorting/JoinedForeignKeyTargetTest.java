@@ -186,7 +186,7 @@ class JoinedForeignKeyTargetTest {
 	@Table(name = "fk_target_child")
 	@PrimaryKeyJoinColumn(name = "child_id")
 	static class Child extends Root {
-		@Column(name = "shared_name", unique = true)
+		@Column(name = "shared_name", unique = true, nullable = false)
 		Long alternate;
 	}
 

@@ -11,7 +11,7 @@
         <table name="fk_target_child"/>
         <primary-key-join-column name="child_id"/>
         <attributes>
-            <basic name="alternate"><column name="shared_name" unique="true"/></basic>
+            <basic name="alternate"><column name="shared_name" unique="true" nullable="false"/></basic>
         </attributes>
     </entity>
     <entity class="org.hibernate.orm.test.foreignkeys.sorting.JoinedForeignKeyTargetTest$Owner" name="TargetOwner" access="FIELD" metadata-complete="true">

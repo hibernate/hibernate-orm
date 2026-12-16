@@ -1,0 +1,118 @@
+= Rebase ORM 9.0 onto latest main
+:toc: left
+
+== Metadata
+
+Date:: 2026-12-15
+Status:: Direction accepted; working specification developed
+Direction acceptance:: Steve: "I accept the proposed direction. Develop the working specification."
+Specification approval:: Not requested or granted
+Starting branch:: wip/9.0
+Starting tip:: a5db8b1c90c0cdfc315e22365a30838c7c77c751
+Previous main target:: 683835d00c5bcc898bd812d598014e7b7ca157c7
+Proposed frozen target:: b4075fa7bc2ed309d8e56211c2f3f73654d3c777
+
+== Goals and constraints
+
+Rebase the accepted 9.0 work onto the fetched main target, retaining intentional
+9.0 removals and all applicable main behavior. Reuse the existing wip-9.0 worktree;
+leave other worktrees and the main checkout alone. Preserve the maintained prior
+integration evidence as historical evidence, without claiming it verifies changed
+inputs. Inventory displaced main changes and port them at the tip in separate,
+reviewable commits using the original Jira keys.
+
+Preserve the explicit bootstrap phases, narrow extension boundaries, external
+resolution, declaration/usage/application correspondence, completed FK targets
+and canonical pairs, generic Java views with shared relational storage, immutable
+JSON requirements, explicit namespace readiness and generator identity. Keep the
+closed temporal hook, integrated hidden-field policy and archive format 3.
+Repeated construction from one live metadata product remains the documented
+limitation; archive checks use independent restores.
+
+== Initial evidence
+
+Fetch completed successfully. Local HEAD and upstream/wip/9.0 both match the
+starting tip; the worktree was clean before these planning documents were added.
+Main contains 103 commits after the previous target, changing 407 paths. Of those,
+72 also differ between the previous target and the accepted branch. Thirty-five
+paths occur in the prior 364-entry integration inventory; that inventory's
+historical dispositions do not classify the new deltas.
+
+Six main-changed paths are absent from the accepted 9.0 tree: SessionFactoryBuilderImpl,
+XmlAnnotationHelper, XmlDocumentContextImpl, XmlDocumentImpl, XmlDocument, and the
+reveng MapAndAnyTest/TestCase fixture. Absence alone is not a disposition: inspect
+each change for relocated behavior or an intentionally unsupported entry point.
+
+The incoming encryption changes introduce bootstrap/factory/session extensions,
+key management, tenant/context derivation and online rotation. EncryptedBinder now
+registers a transformer with EncryptionIntegrator, and BootstrapContext extends
+Extensible. Their integration must account for 9.0's binder contexts, factory
+preparation and archive restoration instead of mechanically restoring main's old
+bootstrap implementation.
+
+The root XML default-cascade change modifies removed XmlDocument implementation
+and SPI classes. Its document/default scope must be represented through 9.0 source
+preparation and binding. Main's Locale setting fix also touches the retained
+compatibility options builder; check the authoritative typed settings path.
+
+Other substantial incoming neighborhoods include Batch API, bulk-mutation owner
+selection and table DDL, enhancement compatibility checks and final-field access,
+Oracle LOB ownership, query joins/pagination, dialect gates, schema tools and
+build dependencies. Textual conflict detection alone cannot establish coverage.
+
+== Proposed direction
+
+. Freeze the fetched target above. Preserve the starting tip with a local recovery
+  ref before replay; do not publish or overwrite a changed remote tip implicitly.
+. Build a new delta inventory with source commits, Jira keys, blob identities,
+  overlaps, removed-path changes and contract consumers. Retain the prior inventory
+  unchanged as evidence of the previous integration.
+. Replay the existing 114 commits onto the frozen target. Preserve intentional
+  removals and record displaced behavior rather than restoring removed architecture.
+  Track any already-applied patches explicitly; do not silently omit history.
+. Port displaced behavior at the tip. Use cherry-pick for separable source commits
+  where practical; explain any substantial adaptation before implementing it.
+. Keep encryption lifecycle state at its appropriate phase and carry required
+  completed data through explicit handoffs. Evaluate main's new extension mechanism
+  against existing 9.0 extension contracts before choosing its exact integration.
+  Port XML document defaults through prepared source facts, preserving scope.
+. Develop a working specification before implementation, covering these integration
+  decisions, compatibility, edge cases, exact verification and acceptance criteria.
+  Read relevant Jira fields and every comment before issue-dependent decisions.
+. Verify changed boundaries and the approved regression scope, review the result
+  against the original 9.0 direction, then request implementation acceptance.
+
+== Alternatives and tradeoffs
+
+Direct conflict resolution with wholesale main bootstrap restoration is simpler
+textually but violates the required 9.0 ownership and removal decisions.
+Keeping only conflict-free main changes risks silently dropping fixes and misses
+changed contract consumers. Neither alternative meets the task's constraints.
+
+The proposed replay plus tip ports retains upstream provenance and isolates the
+adaptations for review. It costs a complete delta inventory and meaningful
+verification; green results from the previous frozen target cannot substitute for
+verification of the newly integrated code.
+
+Integrating main by merge would reduce replay churn but does not satisfy the
+requested rebase. Redesigning the bootstrap architecture during integration would
+expand scope beyond preserving the accepted direction and needs a separate
+explicitly approved contract.
+
+== Verification direction and open questions
+
+Recommend all-module compilation/formatting, full core H2, relevant legacy and
+processor/tooling checks, plus focused database gates derived from changed
+behavior. Encryption/rotation, mutation strategies and Oracle LOB ownership need
+real database coverage where dialect-specific. Exact selections, environments,
+reuse criteria and invocation reconciliation belong in the working specification.
+No verification has run for the new integration.
+
+Resolve in the specification: ownership and archive treatment of the new encryption
+extension state; XML default-cascade precedence and document scope; enhancement
+startup checks across supported entry points; affected tooling compatibility;
+and the precise database and toolchain regression gates. Archive format remains 3
+unless evidence establishes a contract change requiring an approved amendment.
+
+Direction acceptance authorizes developing that specification, not implementation.
+The fetched main target stays frozen even if upstream advances during this work.

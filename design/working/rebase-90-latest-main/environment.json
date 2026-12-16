@@ -1,0 +1,62 @@
+{
+  "recorded": "2026-12-16T04:22:07.013193+00:00",
+  "toolchains": [
+    {
+      "path": "/Users/steveebersole/.sdkman/candidates/java/25-tem",
+      "version": "Temurin-25+36-LTS",
+      "role": "main/default tests, release17"
+    },
+    {
+      "path": "/Users/steveebersole/.sdkman/candidates/java/21.0.12-tem",
+      "version": "Temurin-21.0.12+8-LTS",
+      "role": "complete Gradle plugin test suite"
+    }
+  ],
+  "containerProvider": "libkrun",
+  "databases": [
+    {
+      "profile": "postgresql",
+      "container": "postgres",
+      "id": "b11ab15b062f",
+      "version": "18.7 (Debian 18.7-1.pgdg12+2)",
+      "source": "SHOW server_version"
+    },
+    {
+      "profile": "mysql",
+      "container": "mysql",
+      "id": "767e40184545",
+      "version": "26.10.0",
+      "source": "SELECT VERSION()"
+    },
+    {
+      "profile": "mariadb",
+      "container": "mariadb",
+      "id": "1d65751d0b90",
+      "version": "11.4.10-MariaDB-ubu2404",
+      "source": "SELECT VERSION()",
+      "dbHost": "localhost:3307"
+    },
+    {
+      "profile": "mssql",
+      "container": "mssql",
+      "id": "8b705dc47fcf",
+      "version": "Azure SQL Edge Developer RTM 15.0.2000.1574 ARM64",
+      "source": "most recent running-container startup banner, 2026-12-03 14:00:33.35"
+    },
+    {
+      "profile": "oracle",
+      "container": "oracle",
+      "id": "55bef8ec7b92",
+      "version": "23.26.1.0.0",
+      "source": "SELECT version_full FROM product_component_version",
+      "threads": 1
+    }
+  ],
+  "identityCheck": "All five original IDs confirmed running with unchanged images/ports; reuse their previously queried engine versions. No container or VM restarted by this integration.",
+  "h2": "2.5.252 from gradle/libs.versions.toml",
+  "byteBuddy": "1.18.17",
+  "junitJupiter": "6.0.3",
+  "kotlin": "2.5.0",
+  "versionsEvidence": "Local toolchain -version output, running Podman identities, accepted baseline engine queries, and current version catalog",
+  "hibernateModels": "2.0.0.Alpha3 from current version catalog"
+}

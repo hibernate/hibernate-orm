@@ -21,6 +21,7 @@ import org.hibernate.metamodel.mapping.ColumnValueTransformer;
 import org.hibernate.metamodel.mapping.JdbcMapping;
 import org.hibernate.query.SemanticException;
 import org.hibernate.query.sqm.produce.function.internal.PatternRenderer;
+import org.hibernate.sql.ast.internal.encryption.EncryptionKeys.Request;
 import org.hibernate.sql.ast.spi.model.ColumnValueParameter;
 import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
 import org.hibernate.sql.ast.spi.query.expression.Expression;
@@ -47,12 +48,13 @@ public final class EncryptionTransformer implements ColumnValueTransformer {
 	private PatternRenderer encrypt;
 	private @Nullable PatternRenderer bulkEncrypt;
 	private PatternRenderer decrypt;
-	private List<KeyValue> writeKeys;
-	private List<KeyValue> readKeys;
+	private boolean rotating;
+	private List<Request> writeKeys;
+	private List<Request> readKeys;
 	private @Nullable Index index;
 	private @Nullable JvmEncryption jvm;
 	private List<Index> writes = List.of();
-	private @Nullable Set<EncryptionKeys.Request> keyRequests;
+	private @Nullable Set<Request> keyRequests;
 
 	/// @param binary whether the plaintext is binary, rather than character, data
 	/// @param context the encryption context of the attribute
@@ -79,7 +81,7 @@ public final class EncryptionTransformer implements ColumnValueTransformer {
 
 	// Standalone schema actions only need the mapping. Build the SQL once,
 	// before a session factory creates its runtime mapping model.
-	synchronized Set<EncryptionKeys.Request> initialize(
+	synchronized Set<Request> initialize(
 			Dialect dialect,
 			TypeConfiguration types,
 			KeyVersions versions
@@ -87,9 +89,8 @@ public final class EncryptionTransformer implements ColumnValueTransformer {
 		if ( keyRequests != null ) {
 			return keyRequests;
 		}
-		final var requests = new HashSet<EncryptionKeys.Request>();
 		final var support = dialect.getEncryptionSupport();
-		final boolean rotating = versions.next() != null;
+		rotating = versions.next() != null;
 		final int primary = versions.current();
 		final int writeVersion = rotating ? 0 : primary;
 		final var registry = types.getBasicTypeRegistry();
@@ -106,12 +107,17 @@ public final class EncryptionTransformer implements ColumnValueTransformer {
 			}
 			return keyRequests = jvm.initialize( versions );
 		}
-		final var bindings = new Bindings( support, requests, types );
+		final var bindings = new Bindings( support );
 		this.encrypt = new PatternRenderer( bindings.bind( support.encryptPattern( binary, writeVersion ), false ) );
 		final var bulkPattern = support.bulkEncryptPattern( binary, writeVersion );
 		this.bulkEncrypt = bulkPattern == null ? null : new PatternRenderer( bindings.bind( bulkPattern, false )
 				.replace( "?row", "?" + ( bindings.keys.size() + 2 ) ) );
-		this.writeKeys = bindings.writeKeys( bindings.keys, rotating );
+		this.writeKeys = List.copyOf( bindings.keys );
+		if ( rotating ) {
+			for ( var request : writeKeys ) {
+				bindings.requests.add( request.alternate() );
+			}
+		}
 		bindings.keys.clear();
 		String read = bindings.bind( support.decryptPattern( binary, primary ), false );
 		if ( rotating ) {
@@ -131,16 +137,15 @@ public final class EncryptionTransformer implements ColumnValueTransformer {
 			final var materials = support.getIndexKeyMaterial();
 			final var current = materials.stream().map( material -> bindings.key( material, false ) ).toList();
 			final var next = rotating ? materials.stream().map( material -> bindings.key( material, true ) ).toList() : null;
-			final var write = bindings.writeKeys( current, rotating );
 			initializeIndexes(
 					dialect,
 					binaryType,
-					value -> new EncryptedExpression( value, pattern, current, binaryType, null ),
-					rotating ? value -> new EncryptedExpression( value, pattern, next, binaryType, null ) : null,
-					value -> new EncryptedExpression( value, pattern, write, binaryType, null )
+					value -> new EncryptedExpression( value, pattern, current, false, binaryType, null ),
+					rotating ? value -> new EncryptedExpression( value, pattern, next, false, binaryType, null ) : null,
+					value -> new EncryptedExpression( value, pattern, current, rotating, binaryType, null )
 			);
 		}
-		return keyRequests = Set.copyOf( requests );
+		return keyRequests = Set.copyOf( bindings.requests );
 	}
 
 	private void initializeIndexes(
@@ -195,7 +200,7 @@ public final class EncryptionTransformer implements ColumnValueTransformer {
 		if ( jvm != null ) {
 			throw new SemanticException( "Cannot use JVM-encrypted attribute '" + context + "' in a SQL expression" );
 		}
-		return new EncryptedExpression( column, decrypt, readKeys, column.getExpressionType(), null );
+		return new EncryptedExpression( column, decrypt, readKeys, false, column.getExpressionType(), null );
 	}
 
 	@Override
@@ -206,13 +211,13 @@ public final class EncryptionTransformer implements ColumnValueTransformer {
 			}
 			throw new SemanticException( "Cannot assign JVM-encrypted attribute '" + context + "' in bulk DML" );
 		}
-		return new EncryptedExpression( value, encrypt, writeKeys, value.getExpressionType(), null );
+		return new EncryptedExpression( value, encrypt, writeKeys, rotating, value.getExpressionType(), null );
 	}
 
 	@Override
 	public Expression write(Expression value, ColumnReference rowIdentifier) {
 		return bulkEncrypt == null ? write( value )
-				: new EncryptedExpression( value, bulkEncrypt, writeKeys, value.getExpressionType(), rowIdentifier );
+				: new EncryptedExpression( value, bulkEncrypt, writeKeys, rotating, value.getExpressionType(), rowIdentifier );
 	}
 
 	@Override
@@ -235,36 +240,18 @@ public final class EncryptionTransformer implements ColumnValueTransformer {
 	/// Number the parameters of the combined pattern, keeping the key
 	/// material of the two branches separate.
 	private final class Bindings {
-		private final List<KeyValue> keys = new ArrayList<>();
+		private final List<Request> keys = new ArrayList<>();
+		private final Set<Request> requests = new HashSet<>();
 		private final List<KeyMaterial> materials;
-		private final Set<EncryptionKeys.Request> requests;
-		private final TypeConfiguration types;
 
-		Bindings(EncryptionSupport support, Set<EncryptionKeys.Request> requests, TypeConfiguration types) {
+		Bindings(EncryptionSupport support) {
 			materials = support.getKeyMaterial();
-			this.requests = requests;
-			this.types = types;
 		}
 
-		List<KeyValue> writeKeys(List<KeyValue> keys, boolean rotating) {
-			if ( !rotating ) {
-				return List.copyOf( keys );
-			}
-			return keys.stream().map( key -> {
-				requests.add( key.request().alternate() );
-				return new KeyValue( key.type(), key.request(), true );
-			} ).toList();
-		}
-
-		KeyValue key(KeyMaterial material, boolean secondary) {
-			final var request = new EncryptionKeys.Request( entityName, context, material, secondary );
+		Request key(KeyMaterial material, boolean secondary) {
+			final var request = new Request( entityName, context, material, secondary );
 			requests.add( request );
-			final JdbcMapping type = switch ( material ) {
-				case BASE64_KEY -> types.getBasicTypeRegistry().resolve( StandardBasicTypes.STRING );
-				case KEY_VERSION -> types.getBasicTypeRegistry().resolve( StandardBasicTypes.INTEGER );
-				default -> types.getBasicTypeRegistry().resolve( StandardBasicTypes.BINARY );
-			};
-			return new KeyValue( type, request, false );
+			return request;
 		}
 
 		String bind(String pattern, boolean secondary) {
@@ -293,14 +280,6 @@ public final class EncryptionTransformer implements ColumnValueTransformer {
 				}
 				return "?" + ( keys.indexOf( key ) + 2 );
 			} );
-		}
-	}
-
-	/// The value of key material, bound to a new parameter for each occurrence
-	/// in a statement
-	record KeyValue(JdbcMapping type, EncryptionKeys.Request request, boolean write) {
-		EncryptionKeyParameter parameter() {
-			return new EncryptionKeyParameter( type, request, write );
 		}
 	}
 

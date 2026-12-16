@@ -13,6 +13,7 @@ import jakarta.persistence.Table;
 import org.hibernate.binder.AttributeBinder;
 import org.hibernate.annotations.AttributeBinderType;
 import org.hibernate.boot.spi.MetadataBuildingContext;
+import org.hibernate.dialect.SpannerPostgreSQLDialect;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.mapping.BasicValue;
@@ -33,6 +34,7 @@ import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
+import org.hibernate.testing.orm.junit.SkipForDialect;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -124,16 +126,33 @@ public class ColumnValueTransformerTest {
 					"insert into Counter (name, count, extra) values ('a', :count, 2)" )
 					.setParameter( "count", 1 ).executeUpdate() ).isEqualTo( 1 );
 			assertThat( session.createMutationQuery(
-					"insert into Counter (name, count, extra) select 'b', count + 1, extra + 1 from Counter" )
-					.executeUpdate() ).isEqualTo( 1 );
+					"insert into Counter (name, count, extra) values ('b', :count, 3)" )
+					.setParameter( "count", 2 ).executeUpdate() ).isEqualTo( 1 );
 			assertThat( session.createMutationQuery(
 					"update Counter set count = count + 10 where name = 'b'" )
 					.executeUpdate() ).isEqualTo( 1 );
 		} );
+		assertCounters( scope, 1, 12 );
+	}
+
+	@Test
+	@SkipForDialect(dialectClass = SpannerPostgreSQLDialect.class, reason = "Spanner doesn't support row_number")
+	void insertSelect(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			session.persist( new Counter( "a", 1, 2 ) );
+			session.flush();
+			assertThat( session.createMutationQuery(
+					"insert into Counter (name, count, extra) select 'b', count + 1, extra + 1 from Counter" )
+					.executeUpdate() ).isEqualTo( 1 );
+		} );
+		assertCounters( scope, 1, 2 );
+	}
+
+	private static void assertCounters(SessionFactoryScope scope, int firstCount, int secondCount) {
 		scope.inTransaction( session -> {
 			final var counters = session.createSelectionQuery( "from Counter order by name", Counter.class )
 					.getResultList();
-			assertThat( counters ).extracting( counter -> counter.count ).containsExactly( 1, 12 );
+			assertThat( counters ).extracting( counter -> counter.count ).containsExactly( firstCount, secondCount );
 			assertThat( counters ).extracting( counter -> counter.extra ).containsExactly( 2, 3 );
 			counters.forEach( counter -> assertStored( scope, counter.id, counter.count, counter.extra ) );
 		} );

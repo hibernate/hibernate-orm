@@ -1,7 +1,6 @@
 package org.hibernate.tool.schema.internal;
 
 import org.hibernate.boot.Metadata;
-import org.hibernate.boot.model.naming.Identifier;
 import org.hibernate.boot.model.relational.Namespace;
 import org.hibernate.boot.model.relational.Sequence;
 import org.hibernate.boot.model.relational.internal.SqlStringGenerationContextImpl;
@@ -259,41 +258,16 @@ public abstract class AbstractSchemaValidator implements SchemaValidator {
 				}
 			}
 
-			var name = metadata.getDatabase().toIdentifier( rawName );
-			final IndexInformation ukInfo =
-					findUniqueIndex( tableInformation, name, columnNames( uk.getColumns() ) );
-
-			if ( ukInfo == null ) {
-				throw new SchemaManagementException(
-						String.format(
-								ROOT,
-								"Missing unique constraint named `%s` on table `%s`",
-								name.render( dialect ),
-								tableInformation.getName().render()
-						)
-				);
-			}
-
 			// the order of the columns does not affect uniqueness
 			assert uk.getColumns().size() == uk.getColumnSpan();
-			final boolean matches =
-					sorted( columnNames( uk.getColumns() ) ).equals( sorted( indexedColumnNames( ukInfo ) ) );
-
-			if ( !matches ) {
+			final var columnNames = sorted( columnNames( uk.getColumns() ) );
+			final var name = metadata.getDatabase().toIdentifier( rawName );
+			final var namedIndex = tableInformation.getIndex( name );
+			if ( !hasBackingIndex( tableInformation, namedIndex, columnNames ) ) {
 				throw new SchemaManagementException(
-						String.format(
-								ROOT,
-								"Unique-key mismatch - `%s` on table `%s`",
-								name.render( dialect ),
-								tableInformation.getName().render()
-						)
-				);
-			}
-			else if ( Boolean.FALSE.equals( ukInfo.isUnique() ) ) {
-				throw new SchemaManagementException(
-						String.format(
-								ROOT,
-								"Unique-key mismatch - `%s` on table `%s` is not unique",
+						uniqueKeyMismatch(
+								namedIndex,
+								columnNames,
 								name.render( dialect ),
 								tableInformation.getName().render()
 						)
@@ -303,24 +277,61 @@ public abstract class AbstractSchemaValidator implements SchemaValidator {
 	}
 
 	/**
-	 * Find the index backing a unique key: by the name of the constraint, or, since
-	 * some databases name the index differently, by its columns, in any order.
+	 * Whether the table has an index backing a unique key with the given columns.
+	 * Since some databases name the index differently than the constraint, any
+	 * index of the table is a candidate, whatever its name. But only the index
+	 * with the name of the unique key is assumed to be unique when its uniqueness
+	 * is unknown: an index matched by its columns alone must be known to be unique.
 	 */
-	private static IndexInformation findUniqueIndex(
+	private static boolean hasBackingIndex(
 			TableInformation tableInformation,
-			Identifier name,
+			IndexInformation namedIndex,
 			List<String> columnNames) {
-		final var namedIndex = tableInformation.getIndex( name );
-		if ( namedIndex != null ) {
-			return namedIndex;
+		if ( namedIndex != null && backsUniqueKey( namedIndex, columnNames, false ) ) {
+			return true;
 		}
 		for ( var index : tableInformation.getIndexes() ) {
-			if ( !Boolean.FALSE.equals( index.isUnique() )
-					&& sorted( columnNames ).equals( sorted( indexedColumnNames( index ) ) ) ) {
-				return index;
+			if ( index != namedIndex && backsUniqueKey( index, columnNames, true ) ) {
+				return true;
 			}
 		}
-		return null;
+		return false;
+	}
+
+	/**
+	 * Whether the index enforces the uniqueness of the given columns, in any order,
+	 * over every row of the table.
+	 *
+	 * @param confirmedUniqueness whether the index must be known to be unique,
+	 *                            or is assumed to be unique if this is unknown
+	 */
+	private static boolean backsUniqueKey(
+			IndexInformation index,
+			List<String> columnNames,
+			boolean confirmedUniqueness) {
+		final var unique = index.isUnique();
+		return ( confirmedUniqueness ? Boolean.TRUE.equals( unique ) : !Boolean.FALSE.equals( unique ) )
+			&& index.getFilterCondition() == null
+			&& columnNames.equals( sorted( indexedColumnNames( index ) ) );
+	}
+
+	private static String uniqueKeyMismatch(
+			IndexInformation namedIndex,
+			List<String> columnNames,
+			String name,
+			String tableName) {
+		if ( namedIndex == null ) {
+			return String.format( ROOT, "Missing unique constraint named `%s` on table `%s`", name, tableName );
+		}
+		else if ( !columnNames.equals( sorted( indexedColumnNames( namedIndex ) ) ) ) {
+			return String.format( ROOT, "Unique-key mismatch - `%s` on table `%s`", name, tableName );
+		}
+		else if ( Boolean.FALSE.equals( namedIndex.isUnique() ) ) {
+			return String.format( ROOT, "Unique-key mismatch - `%s` on table `%s` is not unique", name, tableName );
+		}
+		else {
+			return String.format( ROOT, "Unique-key mismatch - `%s` on table `%s` is partial", name, tableName );
+		}
 	}
 
 	private static List<String> indexedColumnNames(IndexInformation index) {

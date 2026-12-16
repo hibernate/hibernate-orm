@@ -210,6 +210,9 @@ public abstract class AbstractInformationExtractorImpl implements InformationExt
 	protected String getResultSetIndexNonUniqueLabel() {
 		return "NON_UNIQUE";
 	}
+	protected String getResultSetIndexFilterConditionLabel() {
+		return "FILTER_CONDITION";
+	}
 	protected String getResultSetForeignKeyLabel() {
 		return "FK_NAME";
 	}
@@ -1110,6 +1113,11 @@ public abstract class AbstractInformationExtractorImpl implements InformationExt
 	 *                 whether index values can be non-unique; if absent, the
 	 *                 uniqueness of the index is unknown
 	 *             </li>
+	 *             <li>
+	 *                 optionally, column label {@link #getResultSetIndexFilterConditionLabel} -
+	 *                 the predicate of a partial index, or null if the index
+	 *                 covers every row of the table
+	 *             </li>
 	 *         </ul>
 	 *         The ResultSet must be ordered so that the columns for a
 	 *         particular index are in contiguous rows in order of column
@@ -1183,6 +1191,7 @@ public abstract class AbstractInformationExtractorImpl implements InformationExt
 										toIdentifier( resultSet.getString( getResultSetIndexNameLabel() ) );
 								final var builder = indexInformationBuilder( builders, indexIdentifier );
 								builder.unique( isUniqueIndex( resultSet ) );
+								builder.filterCondition( getIndexFilterCondition( resultSet ) );
 								final Identifier columnIdentifier =
 										toIdentifier( resultSet.getString( getResultSetColumnNameLabel() ) );
 								final var columnInformation =
@@ -1304,6 +1313,21 @@ public abstract class AbstractInformationExtractorImpl implements InformationExt
 		}
 	}
 
+	/**
+	 * Read the predicate of the partial index described by the current row, or
+	 * return {@code null} if the index is not partial or the result set does not
+	 * report it.
+	 */
+	private @Nullable String getIndexFilterCondition(ResultSet resultSet) {
+		try {
+			final String filterCondition = resultSet.getString( getResultSetIndexFilterConditionLabel() );
+			return filterCondition == null || filterCondition.isBlank() ? null : filterCondition;
+		}
+		catch (SQLException e) {
+			return null;
+		}
+	}
+
 	private IndexInformation getOrCreateIndexInformation(
 			ResultSet resultSet,
 			NameSpaceIndexesInformation indexesInformation,
@@ -1318,8 +1342,12 @@ public abstract class AbstractInformationExtractorImpl implements InformationExt
 				}
 			}
 		}
-		final var indexInformation =
-				new IndexInformationImpl( indexIdentifier, new ArrayList<>(), isUniqueIndex( resultSet ) );
+		final var indexInformation = new IndexInformationImpl(
+				indexIdentifier,
+				new ArrayList<>(),
+				isUniqueIndex( resultSet ),
+				getIndexFilterCondition( resultSet )
+		);
 		indexesInformation.addIndexInformation( tableInformation, indexInformation );
 		return indexInformation;
 	}

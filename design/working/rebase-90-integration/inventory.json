@@ -10433,11 +10433,11 @@
   ],
   "mainChangedFileCount": 2740,
   "additionalContractRiskCount": 33,
-  "inventoryStatus": "All 364 overlap/imported-contract candidates classified; functional gates recorded; architecture review reopens implementation readiness",
+  "inventoryStatus": "All 364 overlap/imported-contract candidates retained and classified; all four architecture findings implemented and required verification complete; Steve acceptance pending.",
   "reviewedHead": "abd75588e8cf7019a6a942759f502b7a4b078b6c",
   "verificationLimit": "Verification covers the approved scope and recorded affected neighborhoods, not every test of every ORM module or the entire core suite on every database. Historical failures and source-attribution limits remain in their recorded checkpoints. Repeated factory construction from one live metadata product remains the separately accepted existing limitation; independent archive restores are verified.",
   "portReviewRevision": "e53962fa4d4a88f84d80deb103624540527236a7",
-  "verificationStatus": "Full-core H2 checkpoint 6 is green and invocation-reconciled: 33477 invocations, zero failures, 1813 skips. Required PostgreSQL and other four database follow-ups pass; legacy queue checks pass on H2 and PostgreSQL. The previously recorded Ant legacy failure is repaired and normal module verification passes. Implementation acceptance remains pending. No push or user branch replacement. Architecture review of 0b3ab6f534a subsequently reproduces F1; hold push and implementation acceptance pending review findings.",
+  "verificationStatus": "Full H2: 33510 invocations, zero failures/errors, 1813 skips; all 33477 prior invocations/statuses retained plus 33 successful additions. Required six-profile default selections, H2/PostgreSQL legacy, module compilation/formatting, processor/Maven, supported-JDK Gradle and reverse-engineering/Ant gates pass. Scope remains the approved matrix, not the full core suite on every database. Implementation acceptance and push pending.",
   "restorationCorrections": [
     {
       "path": "hibernate-core/src/test/java/org/hibernate/orm/test/cfg/CfgFilePropertyTest.java",
@@ -10519,7 +10519,7 @@
       "/tmp/rebase90-hidden-field-full-h2-6-count-reconciliation.json"
     ]
   },
-  "currentRepairHead": "d265b410254230fd460a0ba6cef506240acc16eb",
+  "currentRepairHead": "bd10200170744f9a277f4b24413de155cf51b630",
   "defaultQualifierDesign": {
     "issue": "HHH-20497",
     "direction": "retain global catalog/schema defaults as SQL-generation fallbacks while preserving explicit and document-scoped qualifiers",
@@ -10784,47 +10784,30 @@
     "currentFormatEvidence": "/tmp/rebase90-hidden-field-full-h2-6-summary.json"
   },
   "fullCoreCheckpoint": {
-    "evidence": "/tmp/rebase90-hidden-field-full-h2-6-summary.json",
-    "runtimeRevision": "3a9c0d028bb61bdc83403609f695412117bb96df",
-    "runtimeWorkingFiles": {
-      "hibernate-core/src/test/java/org/hibernate/orm/test/boot/orchestration/SessionFactoryPipelineTests.java": "c9d66ee5bc5de2a9341f02a5669662fefddfa5f94fe91120296bcbe9b8ed49df"
-    },
-    "runtimePatchEvidence": "/tmp/rebase90-hidden-field-full-h2-6-runtime-source.json",
+    "evidence": "/tmp/rebase90-align-full-h2-6-summary.json",
+    "runtimeRevision": "bd10200170744f9a277f4b24413de155cf51b630",
     "sourceUnchanged": true,
     "xmlTotals": {
-      "tests": 33516,
+      "tests": 33549,
       "failures": 0,
       "errors": 0,
       "skipped": 1846
     },
-    "actualInvocations": 33477,
-    "actualSuccessful": 31664,
+    "actualInvocations": 33510,
+    "actualSuccessful": 31697,
     "actualFailures": 0,
     "actualSkipped": 1813,
     "discovery": {
       "baselineInvocations": 33477,
       "retainedInvocations": 33477,
-      "addedInvocations": 0,
+      "addedInvocations": 33,
       "removedInvocations": 0,
-      "evidence": "/tmp/rebase90-hidden-field-full-h2-6-count-reconciliation.json",
-      "explanation": "Exactly the same invocation multiset as green checkpoint 5. All 22 formerly blocked methods still run. Thirty-three skipped template markers and six successful non-invocation markers explain the 39 extra XML entries.",
-      "missingEvents": 0,
-      "restoredPreviouslySuppressedMethods": {
-        "expected": 22,
-        "restored": 22,
-        "missing": []
-      }
-    },
-    "failureComparison": {
-      "baselineEvidence": "/tmp/rebase90-hidden-field-full-h2-3-summary.json",
-      "baselineFailures": 11,
-      "currentFailures": 0,
-      "exactNormalizedMatches": 0,
-      "evidence": "/tmp/rebase90-hidden-field-full-h2-6-failure-comparison-full3.json",
-      "explanation": "No failures remain from the original 64-failure repair checkpoint or the subsequent intermediate checkpoints."
+      "evidence": "/tmp/rebase90-align-full-h2-6-reconciliation.json",
+      "explanation": "Every prior invocation and status retained; exactly 33 successful architecture-alignment regression invocations added. Same 33 skipped template markers and six successful non-invocation markers.",
+      "missingEvents": 0
     },
     "remainingFailureClasses": {},
-    "provenanceLimit": "Core runtime/test source equals final d265b410254. The only later production delta is the independently verified reverse-engineering BasicValueBinder adapter; core tests do not call that package. H2 fixture INIT_SQL change was captured and frozen, then committed unchanged as 051651bbc54."
+    "provenanceLimit": "Frozen clean bd102001707 sources; subsequent finalization changes only maintained design documentation and working records."
   },
   "remainingFailureRepairs": [
     {
@@ -11457,6 +11440,49 @@
       },
       "remainingFailureClasses": {},
       "provenanceLimit": "Full-core H2 is green at this recorded revision. Later localized legacy compatibility repairs require the running checkpoint 6; no unmeasured whole-suite total is substituted."
+    },
+    {
+      "evidence": "/tmp/rebase90-hidden-field-full-h2-6-summary.json",
+      "runtimeRevision": "3a9c0d028bb61bdc83403609f695412117bb96df",
+      "runtimeWorkingFiles": {
+        "hibernate-core/src/test/java/org/hibernate/orm/test/boot/orchestration/SessionFactoryPipelineTests.java": "c9d66ee5bc5de2a9341f02a5669662fefddfa5f94fe91120296bcbe9b8ed49df"
+      },
+      "runtimePatchEvidence": "/tmp/rebase90-hidden-field-full-h2-6-runtime-source.json",
+      "sourceUnchanged": true,
+      "xmlTotals": {
+        "tests": 33516,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 1846
+      },
+      "actualInvocations": 33477,
+      "actualSuccessful": 31664,
+      "actualFailures": 0,
+      "actualSkipped": 1813,
+      "discovery": {
+        "baselineInvocations": 33477,
+        "retainedInvocations": 33477,
+        "addedInvocations": 0,
+        "removedInvocations": 0,
+        "evidence": "/tmp/rebase90-hidden-field-full-h2-6-count-reconciliation.json",
+        "explanation": "Exactly the same invocation multiset as green checkpoint 5. All 22 formerly blocked methods still run. Thirty-three skipped template markers and six successful non-invocation markers explain the 39 extra XML entries.",
+        "missingEvents": 0,
+        "restoredPreviouslySuppressedMethods": {
+          "expected": 22,
+          "restored": 22,
+          "missing": []
+        }
+      },
+      "failureComparison": {
+        "baselineEvidence": "/tmp/rebase90-hidden-field-full-h2-3-summary.json",
+        "baselineFailures": 11,
+        "currentFailures": 0,
+        "exactNormalizedMatches": 0,
+        "evidence": "/tmp/rebase90-hidden-field-full-h2-6-failure-comparison-full3.json",
+        "explanation": "No failures remain from the original 64-failure repair checkpoint or the subsequent intermediate checkpoints."
+      },
+      "remainingFailureClasses": {},
+      "provenanceLimit": "Core runtime/test source equals final d265b410254. The only later production delta is the independently verified reverse-engineering BasicValueBinder adapter; core tests do not call that package. H2 fixture INIT_SQL change was captured and frozen, then committed unchanged as 051651bbc54."
     }
   ],
   "lateBindingDatabaseFollowup": {
@@ -11642,7 +11668,7 @@
   "architectureReview": {
     "reviewedHead": "0b3ab6f534a79ec25b7febf6933f70965d43c9ea",
     "report": "design/working/rebase-90-integration/architecture-review.adoc",
-    "status": "Hold push and implementation acceptance: one confirmed correspondence regression, two architectural alignment findings, one lower-priority lifecycle finding",
+    "status": "Original four findings remediated by the approved alignment follow-up; required verification complete; Steve implementation acceptance and push pending.",
     "findings": [
       {
         "id": "F1",
@@ -11677,7 +11703,146 @@
       "directionAcceptance": "Explicitly accepted by Steve on 2026-12-15",
       "specification": "design/working/rebase-architecture-alignment/specification.adoc",
       "specificationApproval": "Explicitly approved by Steve on 2026-12-15, including verification scope",
-      "implementationStatus": "All four slices implemented through a67278ea3d1; 3007-case combined H2 batch passes, remaining approved integrated verification and Steve acceptance pending; push remains on hold"
+      "implementationStatus": "All four findings implemented through bd102001707; required verification complete; awaiting Steve implementation acceptance. Nothing pushed or substituted for the user branch.",
+      "verificationLedger": "design/working/rebase-architecture-alignment/ledger.adoc",
+      "implementationRevision": "bd10200170744f9a277f4b24413de155cf51b630",
+      "verificationEvidence": "/tmp/rebase90-align-final-evidence.json",
+      "fullCoreReconciliation": "/tmp/rebase90-align-full-h2-6-reconciliation.json",
+      "implementationAcceptance": "Pending Steve",
+      "gates": [
+        {
+          "label": "full-h2-6",
+          "evidence": "/tmp/rebase90-align-full-h2-6-summary.json",
+          "runtimeRevision": "bd10200170744f9a277f4b24413de155cf51b630",
+          "sourceUnchanged": true,
+          "xmlTotals": {
+            "tests": 33549,
+            "failures": 0,
+            "errors": 0,
+            "skipped": 1846
+          }
+        },
+        {
+          "label": "h2-legacy-2",
+          "evidence": "/tmp/rebase90-align-h2-legacy-2-summary.json",
+          "runtimeRevision": "bd10200170744f9a277f4b24413de155cf51b630",
+          "sourceUnchanged": true,
+          "xmlTotals": {
+            "tests": 1344,
+            "failures": 0,
+            "errors": 0,
+            "skipped": 2
+          }
+        },
+        {
+          "label": "postgresql-6",
+          "evidence": "/tmp/rebase90-align-postgresql-6-summary.json",
+          "runtimeRevision": "bd10200170744f9a277f4b24413de155cf51b630",
+          "sourceUnchanged": true,
+          "xmlTotals": {
+            "tests": 3235,
+            "failures": 0,
+            "errors": 0,
+            "skipped": 77
+          }
+        },
+        {
+          "label": "pgsql-legacy-5",
+          "evidence": "/tmp/rebase90-align-pgsql-legacy-5-summary.json",
+          "runtimeRevision": "bd10200170744f9a277f4b24413de155cf51b630",
+          "sourceUnchanged": true,
+          "xmlTotals": {
+            "tests": 1155,
+            "failures": 0,
+            "errors": 0,
+            "skipped": 4
+          }
+        },
+        {
+          "label": "mysql-6",
+          "evidence": "/tmp/rebase90-align-mysql-6-summary.json",
+          "runtimeRevision": "bd10200170744f9a277f4b24413de155cf51b630",
+          "sourceUnchanged": true,
+          "xmlTotals": {
+            "tests": 1452,
+            "failures": 0,
+            "errors": 0,
+            "skipped": 16
+          }
+        },
+        {
+          "label": "mariadb-2",
+          "evidence": "/tmp/rebase90-align-mariadb-2-summary.json",
+          "runtimeRevision": "bd10200170744f9a277f4b24413de155cf51b630",
+          "sourceUnchanged": true,
+          "xmlTotals": {
+            "tests": 1452,
+            "failures": 0,
+            "errors": 0,
+            "skipped": 19
+          }
+        },
+        {
+          "label": "mssql-2",
+          "evidence": "/tmp/rebase90-align-mssql-2-summary.json",
+          "runtimeRevision": "bd10200170744f9a277f4b24413de155cf51b630",
+          "sourceUnchanged": true,
+          "xmlTotals": {
+            "tests": 1452,
+            "failures": 0,
+            "errors": 0,
+            "skipped": 31
+          }
+        },
+        {
+          "label": "oracle-1",
+          "evidence": "/tmp/rebase90-align-oracle-1-summary.json",
+          "runtimeRevision": "bd10200170744f9a277f4b24413de155cf51b630",
+          "sourceUnchanged": true,
+          "xmlTotals": {
+            "tests": 1452,
+            "failures": 0,
+            "errors": 0,
+            "skipped": 18
+          }
+        },
+        {
+          "label": "modules-1",
+          "evidence": "/tmp/rebase90-align-modules-1-summary.json",
+          "runtimeRevision": "f21325ea3ec29653bfc327579c82a4517c2e4158",
+          "sourceUnchanged": true,
+          "xmlTotals": {
+            "tests": 355,
+            "failures": 0,
+            "errors": 0,
+            "skipped": 0
+          }
+        },
+        {
+          "label": "gradle21-1",
+          "evidence": "/tmp/rebase90-align-gradle21-1-summary.json",
+          "runtimeRevision": "f21325ea3ec29653bfc327579c82a4517c2e4158",
+          "sourceUnchanged": true,
+          "xmlTotals": {
+            "tests": 2,
+            "failures": 0,
+            "errors": 0,
+            "skipped": 0
+          }
+        },
+        {
+          "label": "reveng-ant-1",
+          "evidence": "/tmp/rebase90-align-reveng-ant-1-summary.json",
+          "runtimeRevision": "f21325ea3ec29653bfc327579c82a4517c2e4158",
+          "sourceUnchanged": true,
+          "xmlTotals": {
+            "tests": 295,
+            "failures": 0,
+            "errors": 0,
+            "skipped": 2
+          }
+        }
+      ]
     },
     "scope": "Risk-based architecture review; prior functional gates retained as historical evidence, with new bounded metadata counterexamples."
   }

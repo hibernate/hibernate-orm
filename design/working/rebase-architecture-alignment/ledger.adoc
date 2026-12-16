@@ -5,7 +5,7 @@
 
 Date:: 2026-12-15
 Issue:: HHH-20497
-Status:: Approved specification; implementation in progress
+Status:: Implemented; approved verification complete; awaiting Steve implementation acceptance
 Direction acceptance:: Steve explicitly accepted the direction and requested the working specification on 2026-12-15
 Specification approval:: Explicitly granted by Steve on 2026-12-15, including verification scope
 Implementation approval:: Explicitly granted by Steve on 2026-12-15
@@ -1085,3 +1085,128 @@ API is restored. Retry normal H2 11 and MySQL 5 with unchanged selector scope.
   Production sources, build inputs, dependencies and all module test inputs are
   unchanged. The final normal core tasks compile and execute the changed fixture.
   No other module references that package-private fixture or resource.
+
+== Current-fixture verification and database VM interruption
+
+* Revision bd102001707: full H2 6 passes 33,549 XML cases, zero failures/errors,
+  1,846 skips. Invocation reconciliation preserves all 33,477 baseline invocations
+  and statuses, adds exactly 33 successful cases, removes none, and preserves the
+  same 39 XML-only markers. There are 33,510 actual invocations: 31,697 successful,
+  1,813 skipped. Evidence: /tmp/rebase90-align-full-h2-6-summary.json and
+  /tmp/rebase90-align-full-h2-6-reconciliation.json.
+* H2 legacy 2 passes 1,344/0 failures/2 skips; SQL Server 2 passes 1,452/0/31;
+  PostgreSQL default 6 passes 3,235/0/77. All runs have zero errors and unchanged
+  clean sources. The SQL Server annotation/XML collision cases each execute all
+  four tests successfully; their DDL logs no longer report the candidate-key
+  installation failure. Wrong-key rejection assertions remain active.
+* The JDK-21 Gradle gate executes compileJava, compileTestJava and test (not disabled
+  or skipped); both enhancement cases pass. Retained module/toolchain/Ant evidence
+  remains applicable for the explicitly documented unchanged inputs above.
+* PostgreSQL legacy 3 stops after an infrastructure interruption, not a passing
+  gate: 646 partial XML cases, no assertion failures/errors, incomplete discovery.
+  Its worker waits in a PostgreSQL network read in ASTParserLoadingTest's existing
+  collection-fetch query. Podman control and direct SSH also fail; SSH accepts TCP
+  but times out before its banner. Host memory/disk are available. Guest resource
+  state cannot be established while SSH is unavailable. Do not infer a code
+  regression, successful gate, or waived coverage from this attempt.
+* Terminate only the owned blocked test worker (PID 99529); Gradle records exit
+  143 and the sequential follower stops before other profiles. Preserve its log,
+  partial XML and summary under /tmp/rebase90-align-pgsql-legacy-3-*.
+* Steve explicitly authorizes restarting the shared VM, preserving storage,
+  restoring the test containers, and completing interrupted/remaining verification.
+  Provider libkrun identifies the existing VM; inherited applehv provider selection
+  lists no machine. Normal machine stop cannot reach the guest; terminating its
+  identified krunkit process lets Podman complete the stop successfully. Start the
+  same existing VM, without recreation, deletion or image changes.
+* The PostgreSQL/MySQL/MariaDB containers mount their data directories as tmpfs;
+  their numbered worker databases must be recreated after the restart. PostgreSQL
+  legacy 4 stops before test execution with missing hibernate_orm_test_1/_2. Its
+  HTML error report is retained in /tmp/rebase90-align-pgsql-legacy-4-report.
+  Recreate the two worker databases and vector extensions using db.sh's existing
+  setup. MySQL/MariaDB similarly retain their existing images/configuration and
+  receive the numbered databases/grants; MySQL's classic-hashing setup is retained.
+* PostgreSQL legacy 5 then passes the entire unchanged selection: 1,155 XML cases,
+  zero failures/errors, four skips, clean frozen source bd102001707. Its
+  ASTParserLoadingTest class completes 106 cases with one existing skip. No test,
+  assertion, queue selection or production code changes for this recovery.
+* MySQL 6 passes 1,452 cases, zero failures/errors, 16 skips, unchanged source.
+  Container identity and SELECT VERSION() remain 767e40184545 and 26.10.0.
+
+== Final approved verification and review disposition
+
+All required gates are complete. No required selection, database, queue or
+assertion has been removed. Implementation acceptance remains pending Steve.
+The implementation revision is bd102001707; finalization changes only maintained
+design documentation, the inventory and these working records. Each gate's clean
+source manifest is unchanged before/after execution. Module evidence at
+f21325ea3ec retains the documented unchanged production/build/module inputs;
+current-fixture core gates compile and execute the final annotation/XML delta.
+
+[cols="2,1,1,2",options="header"]
+|===
+|Gate |XML cases |Skips |Evidence label
+|Full core H2 default |33,549 |1,846 |full-h2-6
+|H2 legacy |1,344 |2 |h2-legacy-2
+|PostgreSQL default |3,235 |77 |postgresql-6
+|PostgreSQL legacy |1,155 |4 |pgsql-legacy-5
+|MySQL default |1,452 |16 |mysql-6
+|MariaDB default |1,452 |19 |mariadb-2
+|SQL Server default |1,452 |31 |mssql-2
+|Oracle default, one worker |1,452 |18 |oracle-1
+|All-module compile/format + processor/Maven execution |355 |0 |modules-1
+|Supported-JDK-21 Gradle enhancement + source compilation |2 |0 |gradle21-1
+|Reverse-engineering/Ant/Ant legacy + pipeline |295 |2 |reveng-ant-1
+|===
+
+Every row has zero failures and zero errors. Evidence labels expand to
+`/tmp/rebase90-align-LABEL-summary.json`, with exact argv, timestamps, source
+manifests and task/suite details. Complete copied XML is in the corresponding
+`-results` directory; logs and exact command manifests are retained alongside it.
+`/tmp/rebase90-align-final-evidence.json` consolidates exact commands, task totals,
+environment and full invocation reconciliation. Environment evidence is
+`/tmp/rebase90-align-environment.json`: Models 2.0.0.Alpha3, Temurin 25/default
+release 17, and the supported Temurin 21 Gradle gate, with database versions and
+unchanged container identities recorded. All five test containers are restored
+and running after the authorized VM recovery. Retain the VM launcher session
+while its child VM/network processes are needed; command-session cleanup otherwise
+reaps those processes despite successful startup.
+
+Full H2 reconciliation is invocation-level: all 33,477 prior invocations and
+statuses remain, exactly 33 successful regressions are added, and none are lost.
+The same 39 XML-only markers account for 33,549 XML entries versus 33,510 actual
+invocations. There are 31,697 successful actual invocations and 1,813 skipped.
+No new unexplained skip or discovery change remains.
+
+Oracle's annotation/XML FK collision classes each run all four cases; shared-JSON
+configuration runs eight, shared-generic archive runs two, and physical namespace
+and generator restoration each run two, all without skips or failures. Its 18
+skips remain the existing H2-only XML namespace cases and dialect/feature guards
+for encryption, JSON comparison and PostgreSQL row security. Their annotations
+remain unchanged. Dialect skips are recorded separately from executed coverage.
+
+Final source review preserves all four original 9.0 ownership boundaries:
+
+* F1: association/key producers complete actual targets and canonical pairs.
+  Strict materialization does no target interpretation. Inverse requirements
+  contribute to the owning pending request; reused declarations retain the
+  concrete application and ambiguous ownership is rejected.
+* F2: explicit resolution facts become immutable role-indexed handoff data.
+  Default plan preparation checks final options before construction effects.
+  Complete replacement producers retain responsibility for their construction.
+* F3: settings resolution owns the typed array scalar; options and copies project
+  its completed value. All in-tree consumers compile and actual PostgreSQL array
+  IO passes.
+* F4: initial namespace naming occurs explicitly after effective defaults and
+  before binding. Observation/store add no naming; restoration uses snapshots.
+  Direct/tooling/contributor mutation and accepted generator lifecycle remain.
+
+Archive format 3 and all approved compatibility boundaries are documented in the
+migration guide. The maintained pipeline guide includes completed products,
+inverse requirements and reused identifier applications. Working document
+references, inventory JSON, all eight new Java authors/ASCII, and git diff --check
+pass. The 364-entry dropped-change inventory retains its original classifications
+and original review evidence, adds current verification and preserves the prior
+full-core checkpoint in history. No newly dropped main change is introduced.
+
+Await Steve's implementation acceptance before SDD completion/cleanup. Nothing
+is pushed, no user branch is replaced, and no external publication occurs.

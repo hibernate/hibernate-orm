@@ -1206,6 +1206,13 @@ Named columns resolve in the nearest applicable table scope before ancestor
 identifier matching. Identifier projection uses the dependent key's known
 correspondence, independently of physical primary-key ordering.
 
+Inverse mapped-by collections contribute constraint requirements to their owning
+association's pending resolution instead of materializing a second physical FK.
+An inverse CASCADE requirement preserves the owning FK's source options. Reused
+identifier declarations retain their concrete local table/column application;
+declaration identity alone cannot distinguish sibling applications. Ambiguous
+ownership fails instead of selecting an iteration-order winner.
+
 Basic-value resolution records shared-JSON conversion requirements as data.
 The immutable runtime handoff indexes them by MappingRole and validates them
 against rebuilt resolutions during archive restoration. Default factory-plan

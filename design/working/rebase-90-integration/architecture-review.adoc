@@ -232,3 +232,52 @@ Current push/implementation-acceptance readiness is blocked by F1. F2 and F3
 should be resolved as architectural alignment work before pushing; F4 may be
 tracked separately if explicitly accepted as lifecycle debt. Any substantial
 implementation/API or phase redesign follows the repository SDD workflow.
+
+== Approved alignment follow-up
+
+The findings above describe the original reviewed revision. Steve accepted the
+alignment direction and approved the working specification and verification scope
+for all four findings on 2026-12-15. Implementation source is bd102001707;
+the active specification and evidence remain in
+`../rebase-architecture-alignment/specification.adoc` and its `ledger.adoc`.
+
+[cols="1,3",options="header"]
+|===
+|Finding |Implemented disposition
+|F1
+|Producers resolve semantic requests into mandatory actual tables and canonical
+pairs. Strict materialization validates membership and pairing. Owning associations
+receive inverse constraint requirements before completion; reused identifier
+applications retain concrete ownership. Annotation/XML runtime, DDL, native
+wrong-key rejection, ordering and independent archive restores cover the repair.
+|F2
+|Basic-value resolution records explicit shared-JSON requirements. Immutable
+role-indexed handoff data is checked during default factory-plan preparation
+against final options. Complete replacement producers retain construction
+ownership. Constructor-side discovery and converter capability validation are removed.
+|F3
+|The settings resolver snapshots the array preference; options and both copy paths
+project it. Native parity and actual PostgreSQL array IO are covered.
+|F4
+|The pipeline explicitly initializes the implicit namespace after source defaults
+and before binding. Getters/store validate completed state; restores attach its
+snapshot. Direct/tooling operations, contributor mutations and generator callback
+identity/counts retain their approved behavior.
+|===
+
+Archive format 3 rejects formats 1/2 and future versions before payload restoration.
+The migration guide records rebuilding archives, the settings-record constructor
+change, namespace readiness and correcting schemas/data affected by the former FK
+interpretation. The maintained bootstrap guide records the producer/consumer
+boundaries, including inverse requirements and reused identifier applications.
+
+Final verification is recorded in the alignment ledger. Implementation acceptance
+and pushing remain pending; working SDD documents are retained for Steve's review.
+The review retains its original risk-based scope and historical evidence.
+
+All approved gates pass: full H2 has 33,510 actual invocations, preserving all
+33,477 prior invocations/statuses and adding exactly 33 successful regressions.
+The same 39 XML-only markers remain. Required selections pass on all six database
+profiles, H2/PostgreSQL legacy queues, and the recorded module/toolchain/Ant scope.
+Interrupted VM/setup attempts remain recorded separately from completed gates.
+There is no remaining unverified gate within the approved scope.

@@ -54,25 +54,6 @@ public record ColumnDescriptor(
 		);
 	}
 
-	/// A descriptor for a key column of a table. A key column is never nullable, even when
-	/// the same column is also mapped as a nullable column, for example by the `@JoinColumn`
-	/// of a `@ManyToOne` in another entity mapped to the same table.
-	public static ColumnDescriptor fromKey(SelectableMapping selectable) {
-		return new ColumnDescriptor(
-				selectable.getSelectableName(),
-				selectable.getSelectionExpression(),
-				selectable.getContainingTableExpression(),
-				selectable.getJdbcMapping(),
-				selectable.getWriteExpression(),
-				selectable.getValueTransformer(),
-				selectable.isFormula(),
-				false,
-				selectable.isInsertable(),
-				selectable.isUpdateable(),
-				selectable.isPartitioned()
-		);
-	}
-
 	public JdbcValueDescriptor createValueDescriptor(ParameterUsage parameterUsage, int parameterIndex) {
 		return new JdbcValueDescriptorImpl( name, jdbcMapping, parameterUsage, parameterIndex );
 	}

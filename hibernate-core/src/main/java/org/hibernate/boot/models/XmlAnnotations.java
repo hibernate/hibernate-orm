@@ -9,6 +9,8 @@ import org.hibernate.boot.internal.CollectionClassification;
 import org.hibernate.boot.internal.Extends;
 import org.hibernate.boot.internal.Target;
 import org.hibernate.boot.internal.XmlAttributeOrder;
+import org.hibernate.boot.internal.XmlEffectiveCascade;
+import org.hibernate.boot.models.annotations.internal.EffectiveCascadeXmlAnnotation;
 import org.hibernate.boot.models.annotations.internal.AbstractXmlAnnotation;
 import org.hibernate.boot.models.annotations.internal.AnyKeyTypeXmlAnnotation;
 import org.hibernate.boot.models.annotations.internal.CollectionClassificationXmlAnnotation;
@@ -61,6 +63,13 @@ public interface XmlAnnotations {
 			XmlAttributeOrder.class,
 			AttributeOrderXmlAnnotation.class,
 			EnumSet.of( Kind.CLASS ),
+			false
+	);
+
+	MutableAnnotationDescriptor<XmlEffectiveCascade, EffectiveCascadeXmlAnnotation> EFFECTIVE_CASCADE = Creator.createCompleteAnnotationDescriptor(
+			XmlEffectiveCascade.class,
+			EffectiveCascadeXmlAnnotation.class,
+			EnumSet.of( Kind.FIELD, Kind.METHOD ),
 			false
 	);
 

@@ -3,6 +3,8 @@ package org.hibernate.boot.mapping.internal.binders;
 import java.util.EnumSet;
 
 import org.hibernate.boot.mapping.internal.context.BindingState;
+import org.hibernate.boot.internal.XmlEffectiveCascade;
+import org.hibernate.models.spi.MemberDetails;
 
 import jakarta.persistence.CascadeType;
 
@@ -21,6 +23,7 @@ import jakarta.persistence.CascadeType;
 /// @author Steve Ebersole
 public class CascadeBinder {
 	public static EnumSet<CascadeType> aggregateCascadeTypes(
+			MemberDetails member,
 			CascadeType[] cascadeTypes,
 			boolean orphanRemoval,
 			BindingState bindingState) {
@@ -30,7 +33,9 @@ public class CascadeBinder {
 			cascades.add( CascadeType.REMOVE );
 		}
 
-		cascades.addAll( bindingState.getMetadataBuildingContext().getEffectiveDefaults().getDefaultCascadeTypes() );
+		if ( !member.hasDirectAnnotationUsage( XmlEffectiveCascade.class ) ) {
+			cascades.addAll( bindingState.getMetadataBuildingContext().getEffectiveDefaults().getDefaultCascadeTypes() );
+		}
 		return cascades;
 	}
 

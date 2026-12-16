@@ -224,9 +224,9 @@ public record ToOneSource(
 	/// Aggregates the JPA cascade and mapping defaults for this to-one association.
 	public EnumSet<CascadeType> cascades(BindingState bindingState) {
 		if ( manyToOne != null ) {
-			return CascadeBinder.aggregateCascadeTypes( manyToOne.cascade(), false, bindingState );
+			return CascadeBinder.aggregateCascadeTypes( member, manyToOne.cascade(), false, bindingState );
 		}
-		return CascadeBinder.aggregateCascadeTypes( oneToOne.cascade(), oneToOne.orphanRemoval(), bindingState );
+		return CascadeBinder.aggregateCascadeTypes( member, oneToOne.cascade(), oneToOne.orphanRemoval(), bindingState );
 	}
 
 	public boolean orphanRemoval() {

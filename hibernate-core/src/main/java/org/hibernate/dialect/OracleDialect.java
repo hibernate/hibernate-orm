@@ -170,6 +170,8 @@ import org.hibernate.type.descriptor.jdbc.OracleJsonBlobJdbcType;
 import org.hibernate.type.descriptor.jdbc.spi.JdbcTypeRegistry;
 import org.jboss.logging.Logger;
 
+import java.sql.DatabaseMetaData;
+import java.sql.SQLException;
 import java.sql.Types;
 import java.time.temporal.ChronoField;
 import java.time.temporal.TemporalAccessor;
@@ -1996,4 +1998,9 @@ public class OracleDialect extends Dialect implements CurrentTemporalSupport, Te
 		return new OracleTemporalTableSupport( this );
 	}
 
+	@Override
+	public boolean areQuotedColumnNamesCaseSensitive(DatabaseMetaData metadata) throws SQLException {
+		// quoted identifiers are case-sensitive
+		return metadata.supportsMixedCaseQuotedIdentifiers();
+	}
 }

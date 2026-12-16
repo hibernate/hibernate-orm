@@ -1,6 +1,0 @@
-allprojects {
-    tasks.withType(Test).configureEach {
-        systemProperty 'hibernate.flush.queue.type', 'legacy'
-        doFirst { logger.lifecycle('Rebase verification flush queue: ' + systemProperties['hibernate.flush.queue.type']) }
-    }
-}

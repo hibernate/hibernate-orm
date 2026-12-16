@@ -1257,9 +1257,9 @@ service-loaded ExtensionIntegrationService used to create session extensions.
 Metadata archives retain encryption declarations and canonical mapping references.
 Initialized transformer renderers, key requests and key material are transient and
 must be recreated from the restoring consumer's services. Archive validation checks
-for missing or extraneous declarations. Verification uses one original factory and
-two independent restores; it does not establish repeated construction from one live
-metadata graph. Changes to declarations or naming must preserve default-context
+for missing or extraneous declarations. Archive restoration creates an independent
+mapping graph for each consumer. Repeated factory construction from one live metadata
+graph remains unsupported. Changes to declarations or naming must preserve default-context
 escaping and use the configured physical-name factory for rotation columns.
 
 Row-security auxiliary DDL belongs to the declarative archive graph as well.

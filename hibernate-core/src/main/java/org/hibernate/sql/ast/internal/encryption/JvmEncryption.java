@@ -40,7 +40,7 @@ import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_EXECUTION;
 import static org.hibernate.dialect.encryption.spi.EncryptionSupport.KeyMaterial.INDEX_KEY;
 import static org.hibernate.dialect.encryption.spi.EncryptionSupport.KeyMaterial.KEY;
 import static org.hibernate.dialect.encryption.spi.EncryptionSupport.KeyMaterial.MAC_KEY;
-import static org.hibernate.sql.ast.internal.encryption.EncryptionKeyParameter.resolve;
+import static org.hibernate.sql.ast.internal.encryption.EncryptionKeys.resolve;
 import static org.hibernate.type.SqlTypes.VARBINARY;
 import static org.hibernate.type.SqlTypes.VARCHAR;
 

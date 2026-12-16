@@ -1,5 +1,8 @@
 package org.hibernate.sql.ast.internal.encryption;
 
+import java.util.HashMap;
+import java.util.Map;
+
 import jakarta.annotation.Nullable;
 
 import org.hibernate.encryption.internal.KeyVersions;
@@ -8,33 +11,41 @@ import org.hibernate.sql.ast.internal.encryption.EncryptionKeys.Request;
 
 import static org.hibernate.dialect.encryption.spi.EncryptionSupport.FORMAT_VERSION;
 
-/// One immutable snapshot per factory or tenant session.
+/// Derive each requested value once per factory, tenant session, or tenant migration.
 public final class DerivedKeys {
-	private final int currentVersion;
-	private final int nextVersion;
+	private final KeyVersions versions;
 	private final EncryptionKey primary;
 	private final EncryptionKey secondary;
+	private final Map<Request, Object> values = new HashMap<>();
 
-	public DerivedKeys(KeyManagementService kms, @Nullable String tenant) {
-		final var versions = new KeyVersions( kms );
-		currentVersion = versions.current();
-		nextVersion = versions.next() == null ? 0 : versions.next();
-		primary = EncryptionKey.of( kms.getKey( tenant, currentVersion ), tenant );
-		secondary = nextVersion == 0 ? primary : EncryptionKey.of( kms.getKey( tenant, nextVersion ), tenant );
+	public DerivedKeys(KeyManagementService kms, KeyVersions versions, @Nullable String tenant) {
+		this.versions = versions;
+		primary = EncryptionKey.of( kms.getKey( tenant, versions.current() ), tenant );
+		secondary = versions.next() == null ? primary
+				: EncryptionKey.of( kms.getKey( tenant, versions.next() ), tenant );
 	}
 
 	public int currentVersion() {
-		return currentVersion;
+		return versions.current();
 	}
 
 	public int nextVersion() {
-		return nextVersion;
+		return versions.next() == null ? 0 : versions.next();
+	}
+
+	/// Keep the shared values without retaining the master keys.
+	Map<Request, Object> snapshot() {
+		return Map.copyOf( values );
 	}
 
 	public Object material(Request request) {
+		return values.computeIfAbsent( request, this::derive );
+	}
+
+	private Object derive(Request request) {
 		final var material = request.material();
-		final boolean alternate = request.secondary() && nextVersion != 0;
-		final int version = alternate ? nextVersion : currentVersion;
+		final boolean alternate = request.secondary() && versions.next() != null;
+		final int version = alternate ? versions.next() : versions.current();
 		return switch ( material ) {
 			case HEADER -> new byte[] { FORMAT_VERSION, (byte) version };
 			case KEY_VERSION -> version;

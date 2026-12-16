@@ -43,9 +43,8 @@ propagate to included builds (`local-build-plugins`).
 
 ### GitHub Actions workflows
 
-[CI](.github/workflows/ci.yml) runs the database matrix and baseline JDK checks.
-[Nightly](.github/workflows/nightly.yml) runs additional JDKs and accepts manual
-dispatch on this branch. Both call [build.yml](.github/workflows/build.yml). Use the `jdk` or `jdk-<version>` PR label to run those JDKs before merging. Use the `tidb` or `informix` label for those databases.
+[CI](.github/workflows/ci.yml) runs the database and JDK matrices on every pull request, on fork branch pushes (except Dependabot), and on manual dispatch.
+[Nightly](.github/workflows/nightly.yml) also runs the branch’s additional JDK checks.
 
 CI runs the Jakarta Persistence 3.2 TCK against PostgreSQL on pull requests. To test a staged TCK, dispatch CI on this branch with its ZIP URL and SHA-256. Download the reports from the workflow run’s artifacts.
 
@@ -205,8 +204,7 @@ Once the release series (e.g. 7.3) is branched out and goes into maintenance mod
 * Add the branch to `NIGHTLY_BRANCHES` in the default branch’s `nightly-dispatch.yml`.
 * Update GitHub workflows:
   - For [ci.yml](.github/workflows/ci.yml)
-    + remove the branch push triggers (`on.pushbranches`)
-    + update branch in the pull request triggers
+    + limit push builds to forks and run the branch’s supported JDK configurations on every pull request
 * Set the downstream Quarkus series and its build JDK in the `quarkus` job in [ci.yml](.github/workflows/ci.yml) when Quarkus adopts this ORM series.
 * Enable Hibernate Search dependency update job
   - In [Jenkinsfile](Jenkinsfile) add an execution just before the `parallel(executions)`:

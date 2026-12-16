@@ -197,20 +197,20 @@ class AuditIndexedElementCollectionTest {
 			final var owner = session.find( Owner.class, 1 );
 			owner.items.get( 0 ).name = "replacement";
 			owner.entries.get( "a" ).name = "replacement";
-			return session.getCurrentChangesetIdentifier();
+			return (Integer) session.getCurrentChangesetIdentifier();
 		} );
 		// Recreate the ADD/DEL pair written by older versions for the same slot and revision.
 		scope.inTransaction( session -> {
 			for ( var table : List.of( "items", "entries" ) ) {
 				final var slot = table.equals( "items" ) ? "item_index" : "item_key";
 				final var slotValue = table.equals( "items" ) ? (Object) 0 : "a";
-				session.createNativeMutationQuery( "update mod_" + table + "_AUD set REVTYPE = 0 where REV = :rev" )
-						.setParameter( "rev", replaced ).executeUpdate();
+				session.createNativeMutationQuery( "update mod_" + table + "_AUD set REVTYPE = 0 where REV = " + replaced )
+						.executeUpdate();
 				session.createNativeMutationQuery(
 						"insert into mod_" + table + "_AUD (owner_id, " + slot + ", item_name, quantity, REV, REVTYPE)"
-								+ " select owner_id, " + slot + ", item_name, quantity, :rev, 2 from mod_" + table + "_AUD"
+								+ " select owner_id, " + slot + ", item_name, quantity, " + replaced + ", 2 from mod_" + table + "_AUD"
 								+ " where REV = :before and " + slot + " = :slot" )
-						.setParameter( "rev", replaced ).setParameter( "before", before ).setParameter( "slot", slotValue )
+						.setParameter( "before", before ).setParameter( "slot", slotValue )
 						.executeUpdate();
 			}
 		} );

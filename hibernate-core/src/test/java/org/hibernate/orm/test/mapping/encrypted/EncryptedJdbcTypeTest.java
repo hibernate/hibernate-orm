@@ -8,6 +8,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.hibernate.MappingException;
 import org.hibernate.SessionFactory;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
+import org.hibernate.community.dialect.InformixDialect;
 import org.hibernate.encryption.spi.KeyManager;
 import org.hibernate.engine.config.spi.ConfigurationService;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
@@ -21,7 +22,7 @@ import org.hibernate.testing.orm.junit.RequiresDialectFeature;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.hibernate.testing.orm.junit.Setting;
-
+import org.hibernate.testing.orm.junit.SkipForDialect;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -40,6 +41,8 @@ import static org.hibernate.orm.test.mapping.encrypted.EncryptedKeyRotationTest.
 @ServiceRegistry(settings = @Setting(name = ENCRYPTION_KEY, value = KEY))
 @DomainModel(annotatedClasses = Account.class)
 @org.hibernate.testing.orm.junit.SessionFactory
+@SkipForDialect(dialectClass = InformixDialect.class,
+		reason = "Blind index uses `byte` type which fails with: Blobs are not allowed in this expression")
 class EncryptedJdbcTypeTest {
 	private static final byte[] TOKEN = { 0, 1, -1, 0, 42 };
 	private static final String EMAIL = "Español 日本語 🔐";

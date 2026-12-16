@@ -12,6 +12,7 @@ import org.hibernate.annotations.Audited;
 import org.hibernate.annotations.Encrypted;
 import org.hibernate.cfg.AvailableSettings;
 import org.hibernate.cfg.StateManagementSettings;
+import org.hibernate.community.dialect.InformixDialect;
 import org.hibernate.temporal.spi.ChangesetIdentifierSupplier;
 import org.hibernate.testing.orm.junit.AuditedTest;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
@@ -22,6 +23,7 @@ import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.hibernate.testing.orm.junit.Setting;
+import org.hibernate.testing.orm.junit.SkipForDialect;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -40,6 +42,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 })
 @DomainModel(annotatedClasses = EncryptedAuditTest.AuditedSecret.class)
 @SessionFactory
+@SkipForDialect(dialectClass = InformixDialect.class,
+		reason = "Blind index uses `byte` type which fails with: Blobs are not allowed in this expression")
 class EncryptedAuditTest {
 	private static final byte[] FIRST_DATA = { 0, 1, -1, 0, 42 };
 	private static final byte[] SECOND_DATA = { 7, 0, 7 };

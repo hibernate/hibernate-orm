@@ -11,6 +11,7 @@ import jakarta.persistence.Table;
 import org.hibernate.annotations.Encrypted;
 import org.hibernate.annotations.NaturalId;
 import org.hibernate.cfg.AvailableSettings;
+import org.hibernate.community.dialect.InformixDialect;
 import org.hibernate.exception.EncryptedValueException;
 import org.hibernate.testing.jdbc.SQLStatementInspector;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
@@ -21,6 +22,7 @@ import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.hibernate.testing.orm.junit.Setting;
+import org.hibernate.testing.orm.junit.SkipForDialect;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -34,6 +36,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @ServiceRegistry(settings = @Setting(name = AvailableSettings.ENCRYPTION_KEY, value = EncryptedAttributeTest.KEY))
 @DomainModel(annotatedClasses = { EncryptedBlindIndexTest.Account.class, EncryptedBlindIndexTest.Customer.class })
 @SessionFactory(useCollectingStatementInspector = true)
+@SkipForDialect(dialectClass = InformixDialect.class,
+		reason = "Blind index uses `byte` type which fails with: Blobs are not allowed in this expression")
 class EncryptedBlindIndexTest {
 	private static final byte[] TOKEN = { 0, 1, -1, 0, 42 };
 

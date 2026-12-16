@@ -145,8 +145,14 @@ class SqlAstTranslatorWhereSemanticsTests {
 		}
 
 		String sql(Predicate explicit, Predicate additional) {
-			appendSql( "select 1" );
-			appendSql( getSelectOnlyFromClause() );
+			appendSql( "select 1 from " );
+			appendSql( getSingleRowTableExpression() );
+			if ( getDialect().getSingleRowTableSupport().canBeAliased() ) {
+				appendSql( " d_" );
+				if ( getDialect().getSingleRowTableSupport().needsColumnAlias() ) {
+					appendSql( "(c0)" );
+				}
+			}
 			addAdditionalWherePredicate( additional );
 			visitWhereClause( explicit );
 			return getSql();

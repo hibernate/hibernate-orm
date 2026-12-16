@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 
 import org.hibernate.annotations.Imported;
+import org.hibernate.community.dialect.InformixDialect;
 import org.hibernate.dialect.DB2Dialect;
 import org.hibernate.dialect.HSQLDialect;
 import org.hibernate.dialect.MySQLDialect;
@@ -433,6 +434,10 @@ public class CountQueryTests {
 			dialectClass = DB2Dialect.class,
 			matchSubTypes = true,
 			reason = "DB2 rejects aggregate functions used only in ORDER BY"
+	)
+	@SkipForDialect(
+			dialectClass = InformixDialect.class,
+			reason = "Informix rejects aggregate functions used only in ORDER BY"
 	)
 	@Jira( "https://hibernate.atlassian.net/browse/HHH-21382" )
 	void aggregateUsedOnlyInOrderByCounts(SessionFactoryScope scope) {

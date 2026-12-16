@@ -218,6 +218,14 @@ Otherwise, validation cannot distinguish a partial unique index from one coverin
 A unique key whose backing index has a different name, as on H2, is now found by its columns, so it is no longer reported as missing.
 The columns of a unique key are compared regardless of their order, since the order does not affect uniqueness.
 
+[[quoted-column-validation]]
+=== Validation of quoted column names
+
+Schema tooling now resolves a quoted column name to a column with exactly that name.
+On databases known to compare quoted column names case-sensitively, H2 (unless configured with `CASE_INSENSITIVE_IDENTIFIERS`), HSQLDB, PostgreSQL, Oracle, and Db2, a quoted column name no longer matches a column whose name differs only in case, so schema validation reports it as missing.
+On other databases, such a column is still matched, as before.
+Dialects may declare that quoted column names are compared case-sensitively by overriding `Dialect.areQuotedColumnNamesCaseSensitive()`.
+
 [[parenthesized-query-pagination]]
 === Pagination of parenthesized queries
 

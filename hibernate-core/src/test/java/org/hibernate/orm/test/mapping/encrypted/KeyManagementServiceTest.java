@@ -9,7 +9,6 @@ import jakarta.annotation.Nullable;
 import org.hibernate.boot.MetadataSources;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.hibernate.cfg.AvailableSettings;
-import org.hibernate.dialect.PostgreSQLDialect;
 import org.hibernate.dialect.SQLServerDialect;
 import org.hibernate.encryption.spi.KeyManagementService;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
@@ -97,11 +96,6 @@ class KeyManagementServiceTest {
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
 	@SkipForDialect(
-			dialectClass = PostgreSQLDialect.class,
-			matchSubTypes = true,
-			reason = "pgcrypto uses the OpenPGP format"
-	)
-	@SkipForDialect(
 			dialectClass = SQLServerDialect.class,
 			matchSubTypes = true,
 			reason = "ENCRYPTBYPASSPHRASE uses its own format"
@@ -115,29 +109,16 @@ class KeyManagementServiceTest {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
-	@RequiresDialect(PostgreSQLDialect.class)
-	void postgresqlUsesDerivedKey(SessionFactoryScope scope) throws Exception {
-		assertDecryptedData( scope, "pgp_sym_decrypt_bytea(substr(secret_data,3),:key)" );
-	}
-
-	@Test
-	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
 	@RequiresDialect(value = SQLServerDialect.class, majorVersion = 14)
 	void sqlServerUsesDerivedKey(SessionFactoryScope scope) throws Exception {
-		// Strip the header and MAC, then discard the random prefix after decryption.
-		assertDecryptedData(
-				scope,
-				"substring(decryptbypassphrase(cast(:key as nvarchar(44)),"
-						+ "substring(secret_data,3,datalength(secret_data)-34)),17,8000)"
-		);
-	}
-
-	private static void assertDecryptedData(SessionFactoryScope scope, String expression) throws Exception {
 		final var key = EncryptionTestSupport.encryptionKey( "Secret.données" );
 		final var passphrase = Base64.getEncoder().encodeToString( key );
 		scope.inTransaction( session -> session.persist( new EncryptedAttributeTest.Secret( 1, TEXT, DATA ) ) );
+		// Strip the header and MAC, then discard the random prefix after decryption.
 		final var data = scope.fromSession( session -> session.createNativeQuery(
-				"select " + expression + " from encrypted_secret where id = 1",
+				"select substring(decryptbypassphrase(cast(:key as nvarchar(44)),"
+						+ "substring(secret_data,3,datalength(secret_data)-34)),17,8000)"
+						+ " from encrypted_secret where id = 1",
 				byte[].class
 		).setParameter( "key", passphrase ).getSingleResult() );
 		assertThat( data ).isEqualTo( DATA );

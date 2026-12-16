@@ -13,13 +13,8 @@ import static java.lang.annotation.RetentionPolicy.RUNTIME;
 /**
  * Specifies that the annotated persistent field or property of type
  * {@link String} or {@code byte[]} must be encrypted using database
- * functions implementing AES-256 with:
- * <ul>
- * <li>on MySQL, MariaDB, Oracle, SQL Server, CockroachDB, or H2,
- *     a random IV, and an HMAC-SHA256 tag authenticating the format
- *     version, key version, and ciphertext, or
- * <li>on PostgreSQL, OpenPGP symmetric encryption ({@code pgcrypto}).
- * </ul>
+ * functions implementing AES-256 with a random IV and an HMAC-SHA256
+ * tag authenticating the format version, key version, and ciphertext.
  * <p>
  * Encryption protects confidentiality and detects tampering. Encryption
  * is preserved when data is replicated in an {@linkplain Audited audit log}

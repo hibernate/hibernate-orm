@@ -2081,7 +2081,7 @@ Here, `secret` holds the encrypted ciphertext, and `secret_indexed` holds an ind
 [cols="1,2",options="header"]
 |===
 |Database |Requirements and behavior
-|PostgreSQL |Install the `pgcrypto` extension in a schema on the connection's search path. Uses `pgp_sym_encrypt` and `pgp_sym_decrypt` with AES-256.
+|PostgreSQL |Install the `pgcrypto` extension in a schema on the connection's search path. Uses `encrypt`, `decrypt`, `gen_random_bytes`, and `hmac`.
 |CockroachDB |Uses the built-in functions `encrypt`, `decrypt`, `gen_random_bytes`, and `hmac`. On CCL distributions, `encrypt` and `decrypt` require an Enterprise license.
 |Embedded H2 |Uses the JDK's cryptographic functions via three Java aliases. Hibernate creates the aliases during schema generation only if an attribute is annotated `@Encrypted`.
 |MySQL 8.0.14 or newer |Uses built-in AES functions with a `LATERAL` derived table to encrypt each row separately. Every connection must use `block_encryption_mode='aes-256-cbc'`.
@@ -2107,13 +2107,11 @@ Encryption is randomized.
 Every stored value begins with a two-byte header.
 The first byte identifies the ciphertext format, and the second identifies the key.
 The default header is `01 01` in hexadecimal. Hibernate rejects unknown format or key versions.
-On PostgreSQL, the remaining bytes are an OpenPGP message.
-
-On CockroachDB, H2, MySQL, MariaDB, Oracle, and SQL Server, the header is followed by the ciphertext and a 32-byte authentication tag.
+The header is followed by the ciphertext and a 32-byte authentication tag.
 The tag is the HMAC-SHA256 of both header bytes followed by the ciphertext.
 The database verifies the tag before decrypting the ciphertext.
 
-On CockroachDB, MySQL, MariaDB, and Oracle, the ciphertext is the AES-256-CBC encryption, with a zero IV and PKCS#7 padding, of a fresh random 16-byte block followed by the value.
+On PostgreSQL, CockroachDB, MySQL, MariaDB, and Oracle, the ciphertext is the AES-256-CBC encryption, with a zero IV and PKCS#7 padding, of a fresh random 16-byte block followed by the value.
 The first ciphertext block acts as an unpredictable IV for the remaining ciphertext and decryption discards the random prefix.
 H2 produces the same format by generating the IV directly and prepending it to the AES-256-CBC ciphertext.
 On SQL Server, `EncryptByPassPhrase` encrypts the random block followed by the value.
@@ -2145,7 +2143,7 @@ Reading a modified ciphertext or a value encrypted under a different master key 
 Rows and columns sharing the same keys and context accept each other's ciphertext, and their blind indexes reveal which values are equal.
 
 For interoperability, Hibernate derives each key by computing the HMAC-SHA256 of a UTF-8 string using the master key.
-The inputs for encryption and authentication include the format version, so changing the format changes these keys even on PostgreSQL, where the header is outside the OpenPGP message.
+The inputs for encryption and authentication include the format version, so changing the format changes these keys.
 The blind index key is independent of the ciphertext format.
 The following table gives the inputs for the context `customer.email`.
 

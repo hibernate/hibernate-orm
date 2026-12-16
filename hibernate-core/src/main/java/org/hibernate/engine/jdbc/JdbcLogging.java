@@ -198,12 +198,4 @@ public interface JdbcLogging extends BasicLogger {
 	@LogMessage(level = TRACE)
 	@Message(value = "ResultSet statement was not registered (on register)", id = 100048)
 	void resultSetStatementWasNotRegistered();
-
-	@LogMessage(level = WARN)
-	@Message(value = "Could not verify database settings for @Encrypted", id = 100049)
-	void couldNotCheckEncryptionSettings(@Cause Exception cause);
-
-	@LogMessage(level = WARN)
-	@Message(value = "Could not verify Oracle bind logging for @Encrypted. Check access to %s.", id = 100050)
-	void incompleteOracleEncryptionSettings(String view);
 }

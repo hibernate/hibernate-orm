@@ -28,11 +28,9 @@ import org.hibernate.boot.model.naming.Identifier;
 import org.hibernate.boot.model.naming.NamingHelper;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.hibernate.boot.spi.SessionFactoryBuilderService;
-import org.hibernate.dialect.CockroachDialect;
 import org.hibernate.dialect.H2Dialect;
 import org.hibernate.dialect.OracleDialect;
 import org.hibernate.dialect.PostgreSQLDialect;
-import org.hibernate.dialect.SQLServerDialect;
 import org.hibernate.encryption.spi.KeyManager;
 import org.hibernate.encryption.spi.KeyRequest;
 import org.hibernate.testing.orm.junit.RequiresDialect;
@@ -58,7 +56,6 @@ import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.hibernate.testing.orm.junit.Setting;
 import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -86,11 +83,6 @@ import static org.hibernate.orm.test.mapping.encrypted.EncryptedAttributeTest.KE
 class EncryptedKeyRotationTest {
 	static final String NEW_KEY = "ZmVkY2JhOTg3NjU0MzIxMGZlZGNiYTk4NzY1NDMyMTA=";
 	private static final byte[] DATA = { 0, 1, -1, 0, 42 };
-
-	@BeforeAll
-	void prepare(SessionFactoryScope scope) {
-		EncryptionTestSupport.prepare( scope );
-	}
 
 	@AfterEach
 	void cleanup(SessionFactoryScope scope) {
@@ -641,21 +633,18 @@ class EncryptedKeyRotationTest {
 				var prepared = factory( rotation(), Contact.class ) ) {
 			// Neither component is unique on its own.
 			factory.inTransaction( session -> {
-				session.createMutationQuery(
-						"insert into Contact (id, region, handle) values (2, 'US', 'alice')" ).executeUpdate();
-				session.createMutationQuery( "insert into Contact (id, region, handle) "
-						+ "select 3, region, 'bob' from Contact where id = 1" ).executeUpdate();
+				session.persist( new Contact( 2, "US", "alice" ) );
+				session.persist( new Contact( 3, "EU", "bob" ) );
 			} );
 			assertThatThrownBy( () -> factory.inTransaction( session ->
-					session.createMutationQuery( "update Contact set handle = 'alice' where id = 3" )
-							.executeUpdate() ) ).isInstanceOf( PersistenceException.class );
+					session.find( Contact.class, 3 ).handle = "alice" ) ).isInstanceOf( PersistenceException.class );
 			factory.inTransaction( session -> {
-				session.createMutationQuery( "update Contact set handle = 'carol' where id = 3" ).executeUpdate();
+				session.find( Contact.class, 3 ).handle = "carol";
 				final var ids = session.createSelectionQuery(
 						"select id from Contact where handle = 'alice'", Integer.class ).getResultList();
 				assertThat( ids ).containsExactlyInAnyOrder( 1, 2 );
 			} );
-			// The old writer must see the hashes maintained by both bulk insert and update.
+			// The old writer must see the hashes maintained by both insert and update.
 			assertThatThrownBy( () -> prepared.inTransaction( session ->
 					session.persist( new Contact( 4, "US", "alice" ) ) ) ).isInstanceOf( PersistenceException.class );
 			assertThatThrownBy( () -> prepared.inTransaction( session ->
@@ -719,12 +708,8 @@ class EncryptedKeyRotationTest {
 	}
 
 	@Test
-	@RequiresDialect(PostgreSQLDialect.class)
-	@RequiresDialect(CockroachDialect.class)
-	@RequiresDialect(OracleDialect.class)
-	@RequiresDialect(SQLServerDialect.class)
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
-	void decryptOncePerIndexedColumn(SessionFactoryScope scope) {
+	void rotateWithoutSqlCryptography(SessionFactoryScope scope) {
 		scope.inTransaction( session -> session.persist( new Customer( 1 ) ) );
 		final var provider = new PreparedStatementSpyConnectionProvider();
 		final var settings = rotation().applySetting( CONNECTION_PROVIDER, provider );
@@ -735,8 +720,7 @@ class EncryptedKeyRotationTest {
 					.filteredOn( sql -> sql.startsWith( "update encrypted_customer set " ) )
 					.hasSize( 2 )
 					.allSatisfy( sql -> assertThat( sql )
-							.containsOnlyOnce( "decrypt" )
-							.doesNotContain( "convert_to(", "convert_from(", "utl_i18n." ) );
+							.doesNotContainIgnoringCase( "encrypt(", "decrypt(", "hmac(", "hashbytes(", "bypassphrase(" ) );
 		}
 		try ( var retired = retiredFactory() ) {
 			check( retired, 1 );
@@ -759,23 +743,21 @@ class EncryptedKeyRotationTest {
 			provider.clear();
 			final var batches = new ArrayList<Integer>();
 			provider.spyContext.registerCallback( (statement, method, args, result) -> {
-				if ( method.getName().equals( "executeUpdate" ) ) {
+				if ( method.getName().equals( "executeBatch" ) ) {
 					final var sql = provider.getPreparedStatementsAndSql().get( statement );
 					if ( sql != null && sql.startsWith( "update encrypted_customer set " )
 							&& sql.contains( "email_idx" ) && !sql.contains( "email_idx_old" ) ) {
-						batches.add( (Integer) result );
+						batches.add( ( (int[]) result ).length );
 					}
 				}
 			} );
 			switched.getSchemaManager().executeKeyRotation().toCompletableFuture().join();
 			assertThat( batches ).containsExactly( 100, 100, 100, 100, 100, 100, 5 );
-			// No page of identifiers should cross the JDBC connection, even
-			// while copying the temporary unique blind index.
 			assertThat( provider.getPreparedSQLStatements() )
-					.noneMatch( sql -> sql.startsWith( "select id from encrypted_customer" ) )
-					.filteredOn( sql -> sql.startsWith( "update encrypted_customer set " ) )
+					.filteredOn( sql -> sql.startsWith( "update encrypted_customer set " )
+							&& !sql.contains( "email_idx_old" ) )
 					.isNotEmpty()
-					.allSatisfy( sql -> assertThat( sql ).doesNotContain( "id=?" ) );
+					.allSatisfy( sql -> assertThat( sql ).contains( "id=?" ) );
 		}
 		try ( var retired = retiredFactory() ) {
 			retired.inTransaction( session -> {
@@ -907,7 +889,7 @@ class EncryptedKeyRotationTest {
 			}
 
 			@Override
-			public void supplyKey(KeyRequest<?> request) {
+			public void supplyKey(KeyRequest request) {
 				assertThat( request.tenantIdentifier() ).isNull();
 				request.supply( switch ( request.version() ) {
 					case 1 -> Base64.getDecoder().decode( KEY );

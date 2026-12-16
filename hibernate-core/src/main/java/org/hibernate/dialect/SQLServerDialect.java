@@ -678,7 +678,7 @@ public class SQLServerDialect extends AbstractTransactSQLDialect implements Curr
 	@Override
 	@SPI({ IMPLEMENT, SUPPLY })
 	public EncryptionSupport getEncryptionSupport() {
-		return getVersion().isSameOrAfter( 14 ) ? SQLServerEncryptionSupport.INSTANCE : null;
+		return SQLServerEncryptionSupport.INSTANCE;
 	}
 
 	@Override

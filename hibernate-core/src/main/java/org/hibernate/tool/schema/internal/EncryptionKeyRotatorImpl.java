@@ -83,10 +83,6 @@ final class EncryptionKeyRotatorImpl implements EncryptionKeyRotator {
 		);
 		try ( var isolator = tool.getDdlTransactionIsolator( jdbc ) ) {
 			final var connection = isolator.getIsolatedConnection();
-			final var check = metadata.getDatabase().getDialect().getEncryptionSupport().getConnectionCheck();
-			if ( check != null && rotation.usesDatabaseEncryption() ) {
-				check.execute( connection );
-			}
 			final var mapper = tenancy.getTenantSchemaMapper();
 			if ( tenantId != null && mapper != null && !handlesSchema( jdbc ) ) {
 				final var initial = connection.getSchema();

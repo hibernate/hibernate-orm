@@ -13,9 +13,7 @@ import jakarta.annotation.Nullable;
 
 import org.hibernate.LockMode;
 import org.hibernate.boot.Metadata;
-import org.hibernate.dialect.encryption.CiphertextFormat;
-import org.hibernate.dialect.encryption.EncryptionOperations;
-import org.hibernate.dialect.encryption.spi.EncryptionSupport.KeyMaterial;
+import org.hibernate.encryption.internal.EncryptionOperations;
 import org.hibernate.encryption.internal.KeySource;
 import org.hibernate.encryption.internal.KeyVersions;
 import org.hibernate.engine.extension.spi.Extension;
@@ -25,14 +23,7 @@ import org.hibernate.engine.spi.SharedSessionContractImplementor;
 /// Shared key material derived once per session factory. Requests for
 /// tenant-specific keys are resolved by the session executing the statement.
 public final class EncryptionKeys implements Extension {
-	public record Request(String entityName, String context, KeyMaterial material, boolean secondary) {
-		Request alternate() {
-			return new Request( entityName, context, material, true );
-		}
-	}
-
 	private final KeyVersions versions;
-	private final Map<Request, Object> shared;
 	private final @Nullable EncryptionOperations[] sharedOperations;
 	private final List<String> tenantContexts;
 	private final Set<String> tenantEntities;
@@ -44,7 +35,6 @@ public final class EncryptionKeys implements Extension {
 
 	private EncryptionKeys(
 			KeyVersions versions,
-			Map<Request, Object> shared,
 			@Nullable EncryptionOperations[] sharedOperations,
 			List<String> tenantContexts,
 			Set<String> tenantEntities,
@@ -52,7 +42,6 @@ public final class EncryptionKeys implements Extension {
 			boolean separateSchemas
 	) {
 		this.versions = versions;
-		this.shared = shared;
 		this.sharedOperations = sharedOperations;
 		this.tenantContexts = tenantContexts;
 		this.tenantEntities = tenantEntities;
@@ -74,12 +63,11 @@ public final class EncryptionKeys implements Extension {
 		final boolean allTenantSpecific = options.isMultiTenancyEnabled() || options.getTenantSchemaMapper() != null;
 		final var tenantEntities = new HashSet<String>();
 		final var tenantSuperclasses = new HashSet<String>();
-		DerivedKeys shared = null;
 		for ( var transformer : transformers ) {
 			final var entity = metadata.getEntityBinding( transformer.entityName() );
 			final var contexts = allTenantSpecific || entity.getTenantIdProperty() != null
 					? tenantContexts : sharedContexts;
-			final var requests = transformer.initialize( dialect, factory.getTypeConfiguration(), versions, contexts );
+			transformer.initialize( dialect, factory.getTypeConfiguration(), versions, contexts );
 			if ( entity.getTenantIdProperty() != null ) {
 				// Bulk mutations of a subclass also affect inherited encrypted attributes.
 				if ( tenantEntities.add( entity.getEntityName() ) ) {
@@ -94,24 +82,14 @@ public final class EncryptionKeys implements Extension {
 					}
 				}
 			}
-			else if ( transformer.jvm() == null && !allTenantSpecific ) {
-				if ( shared == null ) {
-					shared = new DerivedKeys( source, versions, null );
-				}
-				for ( var request : requests ) {
-					shared.material( request );
-				}
-			}
 		}
 		final var operations = sharedContexts.isEmpty() ? null : source.open(
 				versions,
 				null,
-				dialect.getEncryptionSupport().getCiphertextFormat(),
 				List.copyOf( sharedContexts.keySet() )
 		);
 		return new EncryptionKeys(
 				versions,
-				shared == null ? Map.of() : shared.snapshot(),
 				operations,
 				List.copyOf( tenantContexts.keySet() ),
 				Set.copyOf( tenantEntities ),
@@ -160,21 +138,12 @@ public final class EncryptionKeys implements Extension {
 
 	static EncryptionOperations[] operations(
 			SharedSessionContractImplementor session,
-			String entityName,
-			CiphertextFormat format
+			String entityName
 	) {
 		final var keys = session.getFactory().getExtension( EncryptionKeys.class );
 		assert keys != null;
 		return keys.tenantRotations != null || keys.tenantEntities.contains( entityName )
-				? SessionEncryptionKeys.get( session ).operations( session, keys.versions, format, keys.tenantContexts )
+				? SessionEncryptionKeys.get( session ).operations( session, keys.versions, keys.tenantContexts )
 				: keys.sharedOperations;
-	}
-
-	static Object resolve(SharedSessionContractImplementor session, Request request) {
-		final var keys = session.getFactory().getExtension( EncryptionKeys.class );
-		assert keys != null;
-		final var value = keys.shared.get( request );
-		return value != null ? value
-				: SessionEncryptionKeys.get( session ).tenantKey( session, keys.versions ).material( request );
 	}
 }

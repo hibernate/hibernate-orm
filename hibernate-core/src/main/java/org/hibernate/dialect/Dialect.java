@@ -3107,7 +3107,7 @@ public abstract class Dialect implements ConversionContext, AlterTableSupport,
 		return AggregateSupports.standard();
 	}
 
-	/// Supply the native encryption of [org.hibernate.annotations.Encrypted]
+	/// Supply storage and key rotation for [org.hibernate.annotations.Encrypted]
 	/// attributes for this dialect.
 	///
 	/// @return this dialect's encryption support, or `null` if unsupported

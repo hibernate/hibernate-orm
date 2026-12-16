@@ -5874,8 +5874,8 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	@Override
 	public final void visitSortSpecification(SortSpecification sortSpecification) {
 		final var sortExpression = sortSpecification.getSortExpression();
-		if ( jvmEncrypted( sortExpression ) ) {
-			throw new SemanticException( "Cannot order by a JVM-encrypted attribute" );
+		if ( isEncrypted( sortExpression ) ) {
+			throw new SemanticException( "Cannot order by an encrypted attribute" );
 		}
 		final var nullPrecedence = sortSpecification.getNullPrecedence();
 		final var sortOrder = sortSpecification.getSortOrder();
@@ -7389,17 +7389,16 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		}
 	}
 
-	private static boolean jvmEncrypted(Expression expression) {
+	private static boolean isEncrypted(Expression expression) {
 		final var column = expression.getColumnReference();
-		return column != null && column.getValueTransformer() instanceof EncryptionTransformer encryption
-				&& encryption.jvm() != null;
+		return column != null && column.getValueTransformer() instanceof EncryptionTransformer;
 	}
 
 	private void renderProjectedExpression(Expression expression) {
-		if ( jvmEncrypted( expression ) ) {
+		if ( isEncrypted( expression ) ) {
 			if ( !(getCurrentQueryPart() instanceof QuerySpec query) || !query.isRoot()
 					|| query.getSelectClause().isDistinct() || !(getStatement() instanceof SelectStatement) ) {
-				throw new SemanticException( "A JVM-encrypted attribute requires a direct, non-distinct projection" );
+				throw new SemanticException( "An encrypted attribute requires a direct, non-distinct projection" );
 			}
 			expression.getColumnReference().withoutValueTransformer().accept( this );
 		}
@@ -11327,7 +11326,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			}
 			return;
 		}
-		if ( jvmEncrypted( expression ) ) {
+		if ( isEncrypted( expression ) ) {
 			expression.getColumnReference().withoutValueTransformer().accept( this );
 		}
 		else {

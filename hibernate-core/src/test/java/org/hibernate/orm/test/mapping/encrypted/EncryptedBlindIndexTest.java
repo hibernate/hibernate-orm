@@ -11,7 +11,6 @@ import jakarta.persistence.Table;
 import org.hibernate.annotations.Encrypted;
 import org.hibernate.annotations.NaturalId;
 import org.hibernate.cfg.AvailableSettings;
-import org.hibernate.dialect.SQLServerDialect;
 import org.hibernate.testing.jdbc.SQLStatementInspector;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
@@ -22,10 +21,8 @@ import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.hibernate.testing.orm.junit.Setting;
 import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
-import static java.nio.charset.StandardCharsets.UTF_16LE;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -38,11 +35,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @SessionFactory(useCollectingStatementInspector = true)
 class EncryptedBlindIndexTest {
 	private static final byte[] TOKEN = { 0, 1, -1, 0, 42 };
-
-	@BeforeAll
-	void prepareEncryption(SessionFactoryScope scope) {
-		EncryptionTestSupport.prepare( scope );
-	}
 
 	@AfterEach
 	void clean(SessionFactoryScope scope) {
@@ -62,9 +54,9 @@ class EncryptedBlindIndexTest {
 	void blindIndexIsHmacOfValue(SessionFactoryScope scope) throws Exception {
 		persistAccounts( scope );
 		assertThat( stored( scope, "email_hmac", 1 ) )
-				.isEqualTo( blindIndex( scope, "email", "alice@example.org" ) );
+				.isEqualTo( blindIndex( "email", "alice@example.org" ) );
 		assertThat( stored( scope, "account_number_hmac", 1 ) )
-				.isEqualTo( blindIndex( scope, "account_number", "N1" ) );
+				.isEqualTo( blindIndex( "account_number", "N1" ) );
 		assertThat( stored( scope, "token_lookup", 1 ) )
 				.isEqualTo( EncryptionTestSupport.blindIndex( "encrypted_account.token", TOKEN ) );
 		assertThat( stored( scope, "token_lookup", 2 ) ).isNull();
@@ -133,15 +125,6 @@ class EncryptedBlindIndexTest {
 			assertThat( session.createSelectionQuery( "select id from Account where email = :email", Integer.class )
 					.setParameter( "email", "BOB@example.org" ).getResultList() )
 					.isEmpty();
-			// an attribute without a blind index is compared after decryption
-			assertThat( ids( session.createSelectionQuery( "select id from Account where note = :note", Integer.class )
-					.setParameter( "note", "third" ).getResultList() ) )
-					.containsExactly( 3 );
-			// a grouped query compares the decrypted value
-			assertThat( session.createSelectionQuery(
-							"select email from Account group by email having email = :email", String.class )
-					.setParameter( "email", "carol@example.org" ).getResultList() )
-					.containsExactly( "carol@example.org" );
 		} );
 	}
 
@@ -168,59 +151,27 @@ class EncryptedBlindIndexTest {
 			account.token = null;
 		} );
 		assertThat( stored( scope, "email_hmac", 1 ) )
-				.isEqualTo( blindIndex( scope, "email", "alice@example.com" ) );
+				.isEqualTo( blindIndex( "email", "alice@example.com" ) );
 		assertThat( stored( scope, "token_lookup", 1 ) ).isNull();
 
-		// the value assigned to the index refers to the value before the update
-		scope.inTransaction( session -> session.createMutationQuery(
-				"update Account set email = concat(email, '.au') where id = 1" ).executeUpdate() );
-		assertThat( stored( scope, "email_hmac", 1 ) )
-				.isEqualTo( blindIndex( scope, "email", "alice@example.com.au" ) );
-
-		scope.inTransaction( session -> session.createMutationQuery(
-				"update Account set email = :email, token = :token where id = 2" )
-				.setParameter( "email", "robert@example.org" )
-				.setParameter( "token", TOKEN )
-				.executeUpdate() );
+		scope.inTransaction( session -> {
+			final var account = session.find( Account.class, 2 );
+			account.email = "robert@example.org";
+			account.token = TOKEN;
+		} );
 		assertThat( stored( scope, "email_hmac", 2 ) )
-				.isEqualTo( blindIndex( scope, "email", "robert@example.org" ) );
+				.isEqualTo( blindIndex( "email", "robert@example.org" ) );
 		assertThat( stored( scope, "token_lookup", 2 ) )
 				.isEqualTo( EncryptionTestSupport.blindIndex( "encrypted_account.token", TOKEN ) );
 
 		scope.inSession( session -> {
 			assertThat( ids( session.createSelectionQuery( "select id from Account where email = :email", Integer.class )
-					.setParameter( "email", "alice@example.com.au" ).getResultList() ) )
+					.setParameter( "email", "alice@example.com" ).getResultList() ) )
 					.containsExactly( 1 );
 			assertThat( session.createSelectionQuery( "select id from Account where email = :email", Integer.class )
 					.setParameter( "email", "bob@example.org" ).getResultList() )
 					.isEmpty();
 		} );
-	}
-
-	@Test
-	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
-	void insertsMaintainBlindIndex(SessionFactoryScope scope) throws Exception {
-		persistAccounts( scope );
-		scope.inTransaction( session -> {
-			session.createMutationQuery(
-					"insert into Account (id, number, email, token) values (4, 'N4', :email, :token)" )
-					.setParameter( "email", "dave@example.org" )
-					.setParameter( "token", TOKEN )
-					.executeUpdate();
-			session.createMutationQuery(
-					"insert into Account (id, number, email) select id + 10, concat(number, 'b'), concat(email, '.au') from Account where id = 3" )
-					.executeUpdate();
-		} );
-		assertThat( stored( scope, "email_hmac", 4 ) )
-				.isEqualTo( blindIndex( scope, "email", "dave@example.org" ) );
-		assertThat( stored( scope, "token_lookup", 4 ) )
-				.isEqualTo( EncryptionTestSupport.blindIndex( "encrypted_account.token", TOKEN ) );
-		assertThat( stored( scope, "email_hmac", 13 ) )
-				.isEqualTo( blindIndex( scope, "email", "carol@example.org.au" ) );
-		assertThat( stored( scope, "account_number_hmac", 13 ) )
-				.isEqualTo( blindIndex( scope, "account_number", "N3b" ) );
-		scope.inSession( session -> assertThat( session.bySimpleNaturalId( Account.class ).load( "N3b" ).email )
-				.isEqualTo( "carol@example.org.au" ) );
 	}
 
 	@Test
@@ -240,13 +191,8 @@ class EncryptedBlindIndexTest {
 		return ids.stream().sorted().toList();
 	}
 
-	private static byte[] blindIndex(SessionFactoryScope scope, String column, String value) throws Exception {
-		final var dialect = scope.getSessionFactory().getJdbcServices().getDialect();
-		// SQL Server hashes the UTF-16LE bytes of an NVARCHAR
-		final byte[] bytes = dialect instanceof SQLServerDialect
-				? value.getBytes( UTF_16LE )
-				: value.getBytes( UTF_8 );
-		return EncryptionTestSupport.blindIndex( "encrypted_account." + column, bytes );
+	private static byte[] blindIndex(String column, String value) throws Exception {
+		return EncryptionTestSupport.blindIndex( "encrypted_account." + column, value.getBytes( UTF_8 ) );
 	}
 
 	private static byte[] stored(SessionFactoryScope scope, String column, int id) {

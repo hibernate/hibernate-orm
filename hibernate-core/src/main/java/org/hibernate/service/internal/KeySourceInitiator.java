@@ -5,11 +5,12 @@ import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.security.KeyStore;
-import java.util.Arrays;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
@@ -25,7 +26,6 @@ import org.hibernate.encryption.internal.StandardKeyManager;
 import org.hibernate.encryption.spi.KeyManager;
 import org.hibernate.service.spi.ServiceRegistryImplementor;
 
-import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_EXECUTION;
 import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_KEY;
 import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_KEY_ALIAS;
 import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_KEY_MANAGER;
@@ -43,6 +43,14 @@ import static org.hibernate.internal.util.config.ConfigurationHelper.getString;
 public final class KeySourceInitiator implements StandardServiceInitiator<KeySource> {
 	public static final KeySourceInitiator INSTANCE = new KeySourceInitiator( null );
 
+	private static final Set<String> CREDENTIALS = Set.of(
+			ENCRYPTION_KEY,
+			ENCRYPTION_NEXT_KEY,
+			ENCRYPTION_KEY_STORE,
+			ENCRYPTION_KEY_STORE_PASSWORD,
+			ENCRYPTION_KEY_MANAGER
+	);
+
 	private final @Nullable MethodHandle create;
 
 	private KeySourceInitiator(@Nullable MethodHandle create) {
@@ -50,13 +58,13 @@ public final class KeySourceInitiator implements StandardServiceInitiator<KeySou
 	}
 
 	// Capture credentials before settings are published. Only this registry's
-	// initiator may use them, and only to create a source of JVM operations.
+	// initiator may use them, and only to create a source of encryption operations.
 	public static List<StandardServiceInitiator<?>> prepare(
 			List<StandardServiceInitiator<?>> initiators,
 			Map<String, Object> settings,
 			BootstrapServiceRegistry registry
 	) {
-		if ( !"jvm".equalsIgnoreCase( String.valueOf( settings.get( ENCRYPTION_EXECUTION ) ) ) ) {
+		if ( CREDENTIALS.stream().noneMatch( settings::containsKey ) ) {
 			return initiators;
 		}
 		final var options = new HashMap<String, Object>();
@@ -64,11 +72,7 @@ public final class KeySourceInitiator implements StandardServiceInitiator<KeySou
 			if ( name.startsWith( "hibernate.encryption." ) ) {
 				options.put( name, value );
 			}
-			return switch ( name ) {
-				case ENCRYPTION_KEY, ENCRYPTION_NEXT_KEY, ENCRYPTION_KEY_STORE,
-						ENCRYPTION_KEY_STORE_PASSWORD, ENCRYPTION_KEY_MANAGER -> "****";
-				default -> value;
-			};
+			return CREDENTIALS.contains( name ) ? "****" : value;
 		} );
 		final var factory = new Factory( options, registry.requireService( StrategySelector.class ) );
 		try {
@@ -84,7 +88,7 @@ public final class KeySourceInitiator implements StandardServiceInitiator<KeySou
 
 	private record Factory(Map<String, Object> settings, StrategySelector selector) {
 		KeySource create() {
-			return new KeySource( resolve( settings, selector ), true );
+			return new KeySource( resolve( settings, selector ) );
 		}
 	}
 
@@ -106,10 +110,10 @@ public final class KeySourceInitiator implements StandardServiceInitiator<KeySou
 				throw e;
 			}
 			catch (Throwable e) {
-				throw new HibernateException( "Could not initialize JVM encryption", e );
+				throw new HibernateException( "Could not initialize encryption", e );
 			}
 		}
-		return new KeySource( resolve( configurationValues, registry.requireService( StrategySelector.class ) ), false );
+		return new KeySource( resolve( configurationValues, registry.requireService( StrategySelector.class ) ) );
 	}
 
 	private static KeyManager resolve(Map<String, Object> configurationValues, StrategySelector selector) {

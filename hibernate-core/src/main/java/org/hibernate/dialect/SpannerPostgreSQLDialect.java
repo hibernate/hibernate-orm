@@ -468,7 +468,7 @@ public class SpannerPostgreSQLDialect extends PostgreSQLDialect implements Curre
 
 	@Override
 	public EncryptionSupport getEncryptionSupport() {
-		// Spanner's PostgreSQL interface does not provide pgcrypto.
+		// Spanner does not implement PostgreSQL's rotation and locking queries.
 		return null;
 	}
 

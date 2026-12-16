@@ -57,7 +57,7 @@ public final class KeyStoreKeyManager extends AbstractKeyManager {
 	}
 
 	@Override
-	public void supplyKey(KeyRequest<?> request) {
+	public void supplyKey(KeyRequest request) {
 		final boolean next = isNextVersion( request.version() );
 		final var tenantIdentifier = request.tenantIdentifier();
 		if ( tenantIdentifier != null ) {

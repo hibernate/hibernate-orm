@@ -20,7 +20,6 @@ import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.hibernate.testing.orm.junit.Setting;
 import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
@@ -42,11 +41,6 @@ class EncryptedHistoryTest {
 	private static final String CURRENT = "select %s from encrypted_temporal_secret";
 	private static final String OPEN_REVISION = "select %s from encrypted_temporal_secret_history where superseded is null";
 	private static final String CLOSED_REVISION = "select %s from encrypted_temporal_secret_history where superseded is not null";
-
-	@BeforeAll
-	void prepare(SessionFactoryScope scope) {
-		EncryptionTestSupport.prepare( scope );
-	}
 
 	@AfterEach
 	void clean(SessionFactoryScope scope) {

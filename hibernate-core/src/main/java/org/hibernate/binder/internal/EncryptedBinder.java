@@ -8,7 +8,6 @@ import org.hibernate.binder.AttributeBinder;
 import org.hibernate.boot.internal.EncryptionIntegrator;
 import org.hibernate.boot.model.naming.Identifier;
 import org.hibernate.boot.model.naming.ImplicitIndexNameSource;
-import org.hibernate.boot.model.relational.ExportableProducer;
 import org.hibernate.boot.spi.MetadataBuildingContext;
 import org.hibernate.engine.jdbc.Size;
 import org.hibernate.mapping.BasicValue;
@@ -17,7 +16,6 @@ import org.hibernate.mapping.PersistentClass;
 import org.hibernate.mapping.Property;
 import org.hibernate.mapping.Table;
 import org.hibernate.sql.ast.internal.encryption.EncryptionTransformer;
-import org.hibernate.sql.ast.internal.encryption.JvmEncryption;
 
 import static org.hibernate.type.SqlTypes.VARBINARY;
 
@@ -71,10 +69,6 @@ public class EncryptedBinder implements AttributeBinder<Encrypted> {
 			throw invalid( role, "is not supported by " + dialect );
 		}
 		final boolean binary = javaType == byte[].class;
-		if ( indexed && support.indexPattern( binary ) == null ) {
-			throw invalid( role, "cannot have an index column on " + dialect );
-		}
-		// Both execution modes store binary ciphertext.
 		final int columnTypeCode = support.getColumnTypeCode();
 		column.setSqlTypeCode( columnTypeCode );
 		if ( column.getSqlType() == null ) {
@@ -88,14 +82,14 @@ public class EncryptedBinder implements AttributeBinder<Encrypted> {
 		final var encryptionContext = annotation.context().isEmpty()
 				? escape( table.getNameIdentifier().getCanonicalName() ) + '.' + escape( column.getCanonicalName() )
 				: annotation.context();
-		final var transformer = new EncryptionTransformer( entity.getEntityName(), binary, encryptionContext, indexColumn );
-		if ( JvmEncryption.enabled( context.getBootstrapContext().getConfigurationService().getSettings() ) ) {
-			final var jdbcType = transformer.useJvmEncryption( dialect );
-			value.setExplicitJdbcTypeAccess( ignored -> jdbcType );
-		}
-		else if ( support instanceof ExportableProducer producer ) {
-			producer.registerExportables( database );
-		}
+		final var transformer = new EncryptionTransformer(
+				entity.getEntityName(),
+				binary,
+				encryptionContext,
+				indexColumn,
+				dialect
+		);
+		value.setExplicitJdbcTypeAccess( ignored -> transformer.jdbcType() );
 		EncryptionIntegrator.registerTransformer( context.getBootstrapContext(), transformer );
 		column.setValueTransformer( transformer );
 	}

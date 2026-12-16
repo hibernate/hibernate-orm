@@ -1,61 +1,43 @@
 package org.hibernate.sql.ast.internal.encryption;
 
-import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.function.UnaryOperator;
-import java.util.regex.Pattern;
 
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 
 import org.hibernate.boot.model.naming.NamingHelper;
 import org.hibernate.dialect.Dialect;
-import org.hibernate.dialect.encryption.spi.EncryptionSupport;
-import org.hibernate.dialect.encryption.spi.EncryptionSupport.KeyMaterial;
 import org.hibernate.encryption.internal.KeyVersions;
 import org.hibernate.mapping.Column;
 import org.hibernate.mapping.Table;
 import org.hibernate.metamodel.mapping.ColumnValueTransformer;
 import org.hibernate.metamodel.mapping.JdbcMapping;
 import org.hibernate.query.SemanticException;
-import org.hibernate.query.sqm.produce.function.internal.PatternRenderer;
-import org.hibernate.sql.ast.internal.encryption.EncryptionKeys.Request;
 import org.hibernate.sql.ast.spi.model.ColumnValueParameter;
 import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
 import org.hibernate.sql.ast.spi.query.expression.Expression;
 import org.hibernate.type.StandardBasicTypes;
+import org.hibernate.type.descriptor.jdbc.JdbcType;
 import org.hibernate.type.spi.TypeConfiguration;
 
-import static org.hibernate.sql.ast.internal.encryption.JvmEncryption.Binding.CURRENT_INDEX;
-import static org.hibernate.sql.ast.internal.encryption.JvmEncryption.Binding.NEXT_INDEX;
-import static org.hibernate.sql.ast.internal.encryption.JvmEncryption.Binding.WRITE_INDEX;
+import static org.hibernate.sql.ast.internal.encryption.EncryptedJdbcType.Binding.CURRENT_INDEX;
+import static org.hibernate.sql.ast.internal.encryption.EncryptedJdbcType.Binding.NEXT_INDEX;
+import static org.hibernate.sql.ast.internal.encryption.EncryptedJdbcType.Binding.WRITE_INDEX;
 
-/// Encrypts the values of an [@Encrypted][org.hibernate.annotations.Encrypted]
-/// column in the database or when binding and extracting JDBC values.
-///
-/// Reject stored values with an unknown format or key version.
+/// Maintain blind indexes and restrict SQL operations on encrypted columns.
+/// The JDBC type encrypts and authenticates the values.
 public final class EncryptionTransformer implements ColumnValueTransformer {
-	private static final Pattern ARGUMENT = Pattern.compile( "\\?(\\d+|header|version)" );
-
 	private final String entityName;
 	private final String context;
 	private final boolean binary;
 
 	private final @Nullable Column indexColumn;
 
-	private PatternRenderer encrypt;
-	private @Nullable PatternRenderer bulkEncrypt;
-	private PatternRenderer decrypt;
-	private boolean rotating;
-	private List<Request> writeKeys;
-	private List<Request> readKeys;
+	private final EncryptedJdbcType jdbcType;
 	private @Nullable Index index;
-	private @Nullable JvmEncryption jvm;
 	private List<Index> writes = List.of();
-	private @Nullable Set<Request> keyRequests;
 
 	/// @param binary whether the plaintext is binary, rather than character, data
 	/// @param context the encryption context of the attribute
@@ -64,101 +46,36 @@ public final class EncryptionTransformer implements ColumnValueTransformer {
 			@Nonnull String entityName,
 			boolean binary,
 			@Nonnull String context,
-			@Nullable Column indexColumn
+			@Nullable Column indexColumn,
+			Dialect dialect
 	) {
 		this.entityName = entityName;
 		this.context = context;
 		this.binary = binary;
 		this.indexColumn = indexColumn;
+		jdbcType = new EncryptedJdbcType( this, dialect );
 	}
 
-	public JvmEncryption useJvmEncryption(Dialect dialect) {
-		return jvm = new JvmEncryption( this, dialect );
+	public JdbcType jdbcType() {
+		return jdbcType;
 	}
 
-	public @Nullable JvmEncryption jvm() {
-		return jvm;
-	}
-
-	// Standalone schema actions only need the mapping. Build the SQL once,
-	// before a session factory creates its runtime mapping model.
-	synchronized Set<Request> initialize(
+	synchronized void initialize(
 			Dialect dialect,
 			TypeConfiguration types,
 			KeyVersions versions,
 			Map<String, Integer> contexts
 	) {
-		final int slot = jvm == null ? -1 : contexts.computeIfAbsent( context, ignored -> contexts.size() );
-		if ( keyRequests != null ) {
-			return keyRequests;
+		final int slot = contexts.computeIfAbsent( context, ignored -> contexts.size() );
+		jdbcType.initialize( versions, slot );
+		if ( indexColumn == null || index != null ) {
+			return;
 		}
-		final var support = dialect.getEncryptionSupport();
-		rotating = versions.next() != null;
-		final int primary = versions.current();
-		final int writeVersion = rotating ? 0 : primary;
-		final var registry = types.getBasicTypeRegistry();
-		final JdbcMapping binaryType = registry.resolve( StandardBasicTypes.BINARY );
-		if ( jvm != null ) {
-			jvm.initialize( versions, slot );
-			if ( indexColumn != null ) {
-				initializeIndexes(
-						dialect,
-						binaryType,
-						value -> jvm.index( value, binaryType, CURRENT_INDEX ),
-						rotating ? value -> jvm.index( value, binaryType, NEXT_INDEX ) : null,
-						value -> jvm.index( value, binaryType, WRITE_INDEX )
-				);
-			}
-			return keyRequests = Set.of();
-		}
-		final var bindings = new Bindings( support );
-		this.encrypt = new PatternRenderer( bindings.bind( support.encryptPattern( binary, writeVersion ), false ) );
-		final var bulkPattern = support.bulkEncryptPattern( binary, writeVersion );
-		this.bulkEncrypt = bulkPattern == null ? null : new PatternRenderer( bindings.bind( bulkPattern, false )
-				.replace( "?row", "?" + ( bindings.keys.size() + 2 ) ) );
-		this.writeKeys = List.copyOf( bindings.keys );
-		if ( rotating ) {
-			for ( var request : writeKeys ) {
-				bindings.requests.add( request.alternate() );
-			}
-		}
-		bindings.keys.clear();
-		String read = bindings.bind( support.decryptPattern( binary, primary ), false );
-		if ( rotating ) {
-			final int secondary = versions.next();
-			read = "case when ?1 is null then null when " + bindings.bind( support.headerMatchesPattern( secondary ), true )
-					+ " then " + bindings.bind( support.decryptPattern( binary, secondary ), true )
-					+ " else " + read + " end";
-		}
-		this.decrypt = new PatternRenderer( read );
-		this.readKeys = List.copyOf( bindings.keys );
-		if ( indexColumn != null ) {
-			final var indexPattern = support.indexPattern( binary );
-			if ( indexPattern == null ) {
-				throw new IllegalArgumentException( "Blind indexes are not supported" );
-			}
-			final var pattern = new PatternRenderer( indexPattern );
-			final var materials = support.getIndexKeyMaterial();
-			final var current = materials.stream().map( material -> bindings.key( material, false ) ).toList();
-			final var next = rotating ? materials.stream().map( material -> bindings.key( material, true ) ).toList() : null;
-			initializeIndexes(
-					dialect,
-					binaryType,
-					value -> new EncryptedExpression( value, pattern, current, false, binaryType, null ),
-					rotating ? value -> new EncryptedExpression( value, pattern, next, false, binaryType, null ) : null,
-					value -> new EncryptedExpression( value, pattern, current, rotating, binaryType, null )
-			);
-		}
-		return keyRequests = Set.copyOf( bindings.requests );
-	}
-
-	private void initializeIndexes(
-			Dialect dialect,
-			JdbcMapping binaryType,
-			UnaryOperator<Expression> current,
-			@Nullable UnaryOperator<Expression> next,
-			UnaryOperator<Expression> write
-	) {
+		final JdbcMapping binaryType = types.getBasicTypeRegistry().resolve( StandardBasicTypes.BINARY );
+		final UnaryOperator<Expression> current = value -> jdbcType.index( value, binaryType, CURRENT_INDEX );
+		final UnaryOperator<Expression> next = versions.next() == null ? null
+				: value -> jdbcType.index( value, binaryType, NEXT_INDEX );
+		final UnaryOperator<Expression> write = value -> jdbcType.index( value, binaryType, WRITE_INDEX );
 		final var name = indexColumn.getQuotedName( dialect );
 		final var alternate = next == null ? null : new BlindIndex( name, binaryType, next, null );
 		index = new BlindIndex( name, binaryType, current, alternate );
@@ -201,27 +118,15 @@ public final class EncryptionTransformer implements ColumnValueTransformer {
 
 	@Override
 	public Expression read(ColumnReference column) {
-		if ( jvm != null ) {
-			throw new SemanticException( "Cannot use JVM-encrypted attribute '" + context + "' in a SQL expression" );
-		}
-		return new EncryptedExpression( column, decrypt, readKeys, false, column.getExpressionType(), null );
+		throw new SemanticException( "Cannot use encrypted attribute '" + context + "' in a SQL expression" );
 	}
 
 	@Override
 	public Expression write(Expression value) {
-		if ( jvm != null ) {
-			if ( value instanceof ColumnValueParameter ) {
-				return value;
-			}
-			throw new SemanticException( "Cannot assign JVM-encrypted attribute '" + context + "' in bulk DML" );
+		if ( value instanceof ColumnValueParameter ) {
+			return value;
 		}
-		return new EncryptedExpression( value, encrypt, writeKeys, rotating, value.getExpressionType(), null );
-	}
-
-	@Override
-	public Expression write(Expression value, ColumnReference rowIdentifier) {
-		return bulkEncrypt == null ? write( value )
-				: new EncryptedExpression( value, bulkEncrypt, writeKeys, rotating, value.getExpressionType(), rowIdentifier );
+		throw new SemanticException( "Cannot assign encrypted attribute '" + context + "' in bulk DML" );
 	}
 
 	@Override
@@ -239,52 +144,6 @@ public final class EncryptionTransformer implements ColumnValueTransformer {
 
 	public boolean binary() {
 		return binary;
-	}
-
-	/// Number the parameters of the combined pattern, keeping the key
-	/// material of the two branches separate.
-	private final class Bindings {
-		private final List<Request> keys = new ArrayList<>();
-		private final Set<Request> requests = new HashSet<>();
-		private final List<KeyMaterial> materials;
-
-		Bindings(EncryptionSupport support) {
-			materials = support.getKeyMaterial();
-		}
-
-		Request key(KeyMaterial material, boolean secondary) {
-			final var request = new Request( entityName, context, material, secondary );
-			requests.add( request );
-			return request;
-		}
-
-		String bind(String pattern, boolean secondary) {
-			return ARGUMENT.matcher( pattern ).replaceAll( match -> {
-				final var argument = match.group( 1 );
-				if ( argument.equals( "1" ) ) {
-					return "?1";
-				}
-				final KeyMaterial material;
-				if ( argument.equals( "header" ) ) {
-					material = KeyMaterial.HEADER;
-				}
-				else if ( argument.equals( "version" ) ) {
-					material = KeyMaterial.KEY_VERSION;
-				}
-				else {
-					final int position = Integer.parseInt( argument ) - 2;
-					if ( position == materials.size() ) {
-						return "?row";
-					}
-					material = materials.get( position );
-				}
-				final var key = key( material, secondary );
-				if ( !keys.contains( key ) ) {
-					keys.add( key );
-				}
-				return "?" + ( keys.indexOf( key ) + 2 );
-			} );
-		}
 	}
 
 	/// An HMAC-SHA256 of the value, keyed by a key derived for the encryption context

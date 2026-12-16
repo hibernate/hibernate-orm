@@ -4,7 +4,6 @@ import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.KeyStore;
-import java.sql.SQLException;
 import java.util.Arrays;
 import java.util.Base64;
 import javax.crypto.Cipher;
@@ -12,13 +11,8 @@ import javax.crypto.Mac;
 import javax.crypto.spec.IvParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 
-import org.hibernate.dialect.OracleDialect;
-import org.hibernate.dialect.PostgreSQLDialect;
-import org.hibernate.testing.orm.junit.SessionFactoryScope;
-
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 final class EncryptionTestSupport {
 	private EncryptionTestSupport() {
@@ -44,31 +38,6 @@ final class EncryptionTestSupport {
 		return path;
 	}
 
-	static void prepare(SessionFactoryScope scope) {
-		final var dialect = scope.getSessionFactory().getJdbcServices().getDialect();
-		if ( dialect instanceof PostgreSQLDialect ) {
-			scope.inTransaction( session -> session.doWork( connection -> {
-				try ( var statement = connection.createStatement() ) {
-					statement.execute( "create extension if not exists pgcrypto" );
-				}
-			} ) );
-		}
-		else if ( dialect instanceof OracleDialect ) {
-			scope.inSession( session -> session.doWork( connection -> {
-				try ( var statement = connection.createStatement() ) {
-					statement.execute( "select dbms_crypto.randombytes(1) from dual" );
-				}
-				catch (SQLException e) {
-					// Test Pilot provisions users without this grant and exposes no admin connection.
-					// The container database grants it in db.sh, so these tests run there.
-					assumeTrue( e.getErrorCode() != 904 && e.getErrorCode() != 1031,
-							"Oracle encryption tests require GRANT EXECUTE ON SYS.DBMS_CRYPTO to the test user" );
-					throw e;
-				}
-			} ) );
-		}
-	}
-
 	static byte[] encryptionKey(String context) throws Exception {
 		final var masterKey = Base64.getDecoder().decode( EncryptedAttributeTest.KEY );
 		return hmacSha256( masterKey, ("org.hibernate.encryption.enc.v1:" + context).getBytes( UTF_8 ) );
@@ -92,10 +61,9 @@ final class EncryptionTestSupport {
 		cipher.init(
 				Cipher.DECRYPT_MODE,
 				new SecretKeySpec( encryptionKey( context ), "AES" ),
-				new IvParameterSpec( new byte[16] )
+				new IvParameterSpec( stored, 2, 16 )
 		);
-		final var plaintext = cipher.doFinal( stored, 2, stored.length - 34 );
-		return Arrays.copyOfRange( plaintext, 16, plaintext.length );
+		return cipher.doFinal( stored, 18, stored.length - 50 );
 	}
 
 	static void verifyMac(String context, byte[] stored) throws Exception {

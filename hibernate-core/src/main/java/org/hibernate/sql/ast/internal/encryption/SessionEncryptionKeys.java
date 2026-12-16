@@ -9,8 +9,7 @@ import jakarta.transaction.Synchronization;
 
 import org.hibernate.HibernateException;
 import org.hibernate.SessionEventListener;
-import org.hibernate.dialect.encryption.CiphertextFormat;
-import org.hibernate.dialect.encryption.EncryptionOperations;
+import org.hibernate.encryption.internal.EncryptionOperations;
 import org.hibernate.encryption.internal.KeySource;
 import org.hibernate.encryption.internal.KeyVersions;
 import org.hibernate.engine.extension.spi.Extension;
@@ -23,7 +22,6 @@ final class SessionEncryptionKeys implements Extension, SessionEventListener {
 		return session.getOrCreateExtension( SessionEncryptionKeys.class, SessionEncryptionKeys::new );
 	}
 
-	private transient DerivedKeys tenantKey;
 	private transient EncryptionOperations[] operations;
 	private Boolean useNext;
 
@@ -71,30 +69,18 @@ final class SessionEncryptionKeys implements Extension, SessionEventListener {
 	EncryptionOperations[] operations(
 			SharedSessionContractImplementor session,
 			KeyVersions versions,
-			CiphertextFormat format,
 			List<String> contexts
 	) {
 		if ( operations == null ) {
 			final var source = session.getFactory().getServiceRegistry().requireService( KeySource.class );
-			operations = source.open( versions, tenant( session ), format, contexts );
+			operations = source.open( versions, tenant( session ), contexts );
 			session.getEventListenerManager().addListener( this );
 		}
 		return operations;
 	}
 
-	DerivedKeys tenantKey(SharedSessionContractImplementor session, KeyVersions versions) {
-		if ( tenantKey == null ) {
-			final var tenant = tenant( session );
-			final var source = session.getFactory().getServiceRegistry().requireService( KeySource.class );
-			tenantKey = new DerivedKeys( source, versions, tenant );
-			session.getEventListenerManager().addListener( this );
-		}
-		return tenantKey;
-	}
-
 	@Override
 	public void end() {
-		tenantKey = null;
 		operations = null;
 	}
 }

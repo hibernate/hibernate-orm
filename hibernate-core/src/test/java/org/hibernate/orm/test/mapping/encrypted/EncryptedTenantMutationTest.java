@@ -18,7 +18,6 @@ import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.hibernate.testing.orm.junit.Setting;
 
 import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -52,11 +51,6 @@ class EncryptedTenantMutationTest {
 		}
 	}
 
-	@BeforeAll
-	void prepare(SessionFactoryScope scope) {
-		EncryptionTestSupport.prepare( scope );
-	}
-
 	@AfterEach
 	void cleanup(SessionFactoryScope scope) {
 		scope.getSessionFactory().getSchemaManager().truncate();
@@ -72,24 +66,24 @@ class EncryptedTenantMutationTest {
 	@Test
 	void insertIdentifier(SessionFactoryScope scope) {
 		scope.inTransaction( session -> session.createMutationQuery(
-				"insert into Document (docId, tenant, note) values (1, 5L, 'first')"
+				"insert into Document (docId, tenant) values (1, 5L)"
 		).executeUpdate() );
 		scope.inTransaction( session -> session.createMutationQuery(
-				"insert into Document (docId, tenant, note) select docId+1, :tenant, note from Document"
+				"insert into Document (docId, tenant) select docId+1, :tenant from Document"
 		).setParameter( "tenant", 5L ).executeUpdate() );
 		scope.inSession( session -> assertThat( session.find( Document.class, new Key( 2, 5L ) ).note )
-				.isEqualTo( "first" ) );
+				.isNull() );
 		assertThatThrownBy( () -> scope.inTransaction( session -> session.createMutationQuery(
-				"insert into Document (docId, tenant, note) values (3, 6L, 'second')"
+				"insert into Document (docId, tenant) values (3, 6L)"
 		).executeUpdate() ) ).hasStackTraceContaining( "session tenant id" );
 	}
 
 	@Test
 	void tenantAsIdentifier(SessionFactoryScope scope) {
 		scope.inTransaction( session -> session.createMutationQuery(
-				"insert into TenantSettings (tenant, note) values (5L, 'first')"
+				"insert into TenantSettings (tenant) values (5L)"
 		).executeUpdate() );
-		scope.inSession( session -> assertThat( session.find( TenantSettings.class, 5L ).note ).isEqualTo( "first" ) );
+		scope.inSession( session -> assertThat( session.find( TenantSettings.class, 5L ).note ).isNull() );
 		assertThatThrownBy( () -> scope.inTransaction( session -> session.createMutationQuery(
 				"update TenantSettings set tenant = 6L"
 		).executeUpdate() ) ).hasStackTraceContaining( "Cannot change the tenant" );
@@ -105,13 +99,13 @@ class EncryptedTenantMutationTest {
 	@Test
 	void integerLiteral(SessionFactoryScope scope) {
 		scope.inTransaction( session -> assertThat( session.createMutationQuery(
-				"insert into SecretPaper (id, tenant, note) values (1, 5, 'first')"
+				"insert into SecretPaper (id, tenant) values (1, 5)"
 		).executeUpdate() ).isOne() );
 	}
 
 	@Test
 	void integerParameter(SessionFactoryScope scope) {
-		final var hql = "insert into SecretPaper (id, tenant, note) values (1, :tenant, 'first')";
+		final var hql = "insert into SecretPaper (id, tenant) values (1, :tenant)";
 		scope.inTransaction( session -> assertThat( session.createMutationQuery( hql )
 				.setParameter( "tenant", 5 ).executeUpdate() ).isOne() );
 		assertThatThrownBy( () -> scope.inTransaction( session -> session.createMutationQuery( hql )

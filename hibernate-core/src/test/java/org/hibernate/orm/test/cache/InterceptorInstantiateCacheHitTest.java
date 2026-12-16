@@ -1,5 +1,7 @@
 package org.hibernate.orm.test.cache;
 
+import jakarta.annotation.Nonnull;
+import jakarta.annotation.Nullable;
 import org.hibernate.Interceptor;
 import org.hibernate.annotations.Cache;
 import org.hibernate.annotations.CacheConcurrencyStrategy;
@@ -77,7 +79,10 @@ public class InterceptorInstantiateCacheHitTest {
 
 	public static class InstantiatingInterceptor implements Interceptor {
 		@Override
-		public Object instantiate(String entityName, RepresentationMode representationMode, Object id) {
+		public Object instantiate(
+				@Nonnull String entityName,
+				@Nonnull RepresentationMode representationMode,
+				@Nullable Object id) {
 			if ( CachedEntity.class.getName().equals( entityName ) ) {
 				final CachedEntity entity = new CachedEntity();
 				entity.id = (Long) id;

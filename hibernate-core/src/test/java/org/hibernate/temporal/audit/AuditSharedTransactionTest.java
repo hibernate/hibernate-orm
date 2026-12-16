@@ -4,6 +4,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
+import jakarta.annotation.Nonnull;
 import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -394,7 +395,7 @@ class AuditSharedTransactionTest {
 			var events = new java.util.ArrayList<String>();
 			try (var child = parent.sessionWithOptions().connection().interceptor( new org.hibernate.Interceptor() {
 				@Override
-				public void beforeTransactionCompletion(org.hibernate.Transaction transaction) {
+				public void beforeTransactionCompletion(@Nonnull org.hibernate.Transaction transaction) {
 					events.add( "child" );
 				}
 			} ).openSession()) {

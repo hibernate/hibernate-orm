@@ -9,6 +9,7 @@ import jakarta.annotation.Nullable;
 import jakarta.persistence.RollbackException;
 import jakarta.transaction.Status;
 
+import org.hibernate.exception.AfterTransactionCompletionException;
 import org.hibernate.resource.transaction.backend.jta.internal.StatusTranslator;
 import org.hibernate.resource.transaction.spi.IsolationDelegate;
 import org.hibernate.jpa.spi.JpaCompliance;
@@ -24,6 +25,7 @@ import org.hibernate.resource.transaction.spi.TransactionStatus;
 
 import static java.util.Collections.emptyList;
 import static org.hibernate.engine.jdbc.JdbcLogging.JDBC_LOGGER;
+import static org.hibernate.resource.transaction.internal.TransactionCompletion.notifyAfterCompletion;
 
 /**
  * An implementation of {@link TransactionCoordinator} based on managing a
@@ -196,11 +198,7 @@ public class JdbcResourceLocalTransactionCoordinatorImpl implements TransactionC
 	private void afterCompletionCallback(int status) {
 		JDBC_LOGGER.notifyingResourceLocalObserversAfterCompletion();
 		synchronizationRegistry.notifySynchronizationsAfterTransactionCompletion( status );
-		final boolean successful = status == Status.STATUS_COMMITTED;
-		transactionCoordinatorOwner.afterTransactionCompletion( successful, false );
-		for ( var transactionObserver : observers() ) {
-			transactionObserver.afterCompletion( successful, false );
-		}
+		notifyAfterCompletion( transactionCoordinatorOwner, this::observers, status == Status.STATUS_COMMITTED, false );
 	}
 
 	@Override
@@ -302,10 +300,17 @@ public class JdbcResourceLocalTransactionCoordinatorImpl implements TransactionC
 
 		private void commitRollbackOnly() {
 			JDBC_LOGGER.onCommitMarkedRollbackOnlyRollingBack();
-			rollback();
 			if ( jpaCompliance.isJpaTransactionComplianceEnabled() ) {
-				throw new RollbackException( "Transaction was marked for rollback only" );
+				final var failure = new RollbackException( "Transaction was marked for rollback only" );
+				try {
+					rollback();
+				}
+				catch (AfterTransactionCompletionException e) {
+					failure.addSuppressed( e );
+				}
+				throw failure;
 			}
+			rollback();
 		}
 
 		@Override

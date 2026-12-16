@@ -3,7 +3,9 @@ package org.hibernate.internal;
 import java.io.Serializable;
 import java.sql.SQLException;
 
+import org.hibernate.exception.AfterTransactionCompletionException;
 import org.hibernate.AssertionFailure;
+import org.hibernate.exception.BeforeTransactionCompletionException;
 import org.hibernate.HibernateException;
 import org.hibernate.JDBCException;
 import org.hibernate.LockOptions;
@@ -60,6 +62,9 @@ public class ExceptionConverterImpl implements ExceptionConverter {
 	@Override
 	@Nonnull
 	public RuntimeException convertCommitException(@Nonnull RuntimeException exception) {
+		if ( exception instanceof AfterTransactionCompletionException ) {
+			return exception;
+		}
 		if ( isJpaBootstrap ) {
 			try {
 				//as per the spec we should roll back if commit fails
@@ -67,6 +72,13 @@ public class ExceptionConverterImpl implements ExceptionConverter {
 			}
 			catch (Exception re) {
 				//swallow
+			}
+			if ( exception instanceof BeforeTransactionCompletionException ) {
+				final var failure = new RollbackException( exception.getMessage(), exception.getCause() );
+				for ( var suppressed : exception.getSuppressed() ) {
+					failure.addSuppressed( suppressed );
+				}
+				return failure;
 			}
 			return new RollbackException( "Error while committing the transaction [" + exception.getMessage() + "]",
 					exception instanceof HibernateException hibernateException

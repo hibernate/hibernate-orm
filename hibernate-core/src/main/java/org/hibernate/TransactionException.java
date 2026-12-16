@@ -1,8 +1,13 @@
 package org.hibernate;
 
+import org.hibernate.exception.AfterTransactionCompletionException;
+import org.hibernate.exception.BeforeTransactionCompletionException;
+
 /**
- * Indicates that a transaction could not be begun, committed
- * or rolled back.
+ * Indicates a failure while beginning or completing a transaction.
+ *
+ * @see BeforeTransactionCompletionException
+ * @see AfterTransactionCompletionException
  *
  * @author Anton van Straaten
  */

@@ -3,7 +3,6 @@ package org.hibernate.orm.test.interceptor;
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 
-import org.hibernate.CallbackException;
 import org.hibernate.Interceptor;
 import org.hibernate.metamodel.RepresentationMode;
 

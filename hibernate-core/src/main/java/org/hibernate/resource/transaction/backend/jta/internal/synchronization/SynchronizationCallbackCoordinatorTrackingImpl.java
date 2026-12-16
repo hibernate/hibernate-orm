@@ -3,6 +3,7 @@ package org.hibernate.resource.transaction.backend.jta.internal.synchronization;
 import jakarta.transaction.Status;
 
 import org.hibernate.HibernateException;
+import org.hibernate.exception.AfterTransactionCompletionException;
 
 import static org.hibernate.engine.transaction.internal.jta.JtaStatusHelper.isRollback;
 import static org.hibernate.resource.transaction.backend.jta.internal.JtaLogging.JTA_LOGGER;
@@ -81,10 +82,14 @@ public class SynchronizationCallbackCoordinatorTrackingImpl extends Synchronizat
 			final int status = delayedCompletionStatus;
 			delayedCompletionHandling = false;
 
-			doAfterCompletion( status, true );
-
-			// NOTE: doAfterCompletion calls reset
-			throw new HibernateException( "Transaction was rolled back in a different thread" );
+			final var rollback = new HibernateException( "Transaction was rolled back in a different thread" );
+			try {
+				doAfterCompletion( status, true );
+			}
+			catch (AfterTransactionCompletionException e) {
+				rollback.addSuppressed( e );
+			}
+			throw rollback;
 		}
 	}
 }

@@ -1,5 +1,8 @@
 package org.hibernate.orm.test.tm;
 
+import java.util.concurrent.TimeUnit;
+
+import jakarta.annotation.Nonnull;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.Id;
@@ -7,15 +10,19 @@ import jakarta.transaction.RollbackException;
 import jakarta.transaction.Status;
 import jakarta.transaction.Transaction;
 import org.hibernate.HibernateException;
+import org.hibernate.Interceptor;
 import org.hibernate.action.spi.AfterTransactionCompletionProcess;
 import org.hibernate.action.spi.BeforeTransactionCompletionProcess;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.engine.spi.SessionImplementor;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.event.spi.EventSource;
+import org.hibernate.exception.AfterTransactionCompletionException;
 import org.hibernate.testing.jta.TestingJtaBootstrap;
 import org.hibernate.testing.jta.TestingJtaPlatformImpl;
+import org.hibernate.testing.orm.AsyncExecutor;
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.SessionFactory;
@@ -24,12 +31,18 @@ import org.hibernate.testing.orm.junit.Setting;
 import org.hibernate.testing.orm.junit.SettingConfiguration;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.hibernate.cfg.TransactionSettings.ALLOW_JTA_TRANSACTION_ACCESS;
 import static org.hibernate.cfg.TransactionSettings.TRANSACTION_COORDINATOR_STRATEGY;
 import static org.hibernate.testing.orm.junit.ExtraAssertions.assertTyping;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrowsExactly;
 
 /**
  * @author Chris Cranford
@@ -48,6 +61,44 @@ public class JtaAfterCompletionTest {
 	@AfterEach
 	void tearDown(SessionFactoryScope factoryScope) {
 		factoryScope.dropData();
+	}
+
+	@ParameterizedTest
+	@ValueSource(booleans = { false, true })
+	@Jira("https://hibernate.atlassian.net/browse/HHH-8585")
+	void interceptorFailureDuringDelayedRollback(boolean onClose, SessionFactoryScope scope) throws Exception {
+		final var failure = new IllegalStateException( "after completion failed" );
+		final var interceptor = new Interceptor() {
+			@Override
+			public void afterTransactionCompletion(@Nonnull org.hibernate.Transaction tx) {
+				throw failure;
+			}
+		};
+		try ( var session = scope.getSessionFactory().withOptions().interceptor( interceptor ).openSession() ) {
+			final var tm = TestingJtaPlatformImpl.transactionManager();
+			tm.begin();
+			try {
+				session.joinTransaction();
+				final var transaction = tm.getTransaction();
+				AsyncExecutor.executeAsync( 30, TimeUnit.SECONDS, () -> assertDoesNotThrow( transaction::rollback ) );
+				assertEquals( Status.STATUS_ROLLEDBACK, tm.getStatus() );
+
+				final var thrown = assertThrowsExactly(
+						HibernateException.class,
+						onClose ? session::close : session::isOpen
+				);
+				assertEquals( "Transaction was rolled back in a different thread", thrown.getMessage() );
+				assertEquals( 1, thrown.getSuppressed().length );
+				final var suppressed = assertInstanceOf(
+						AfterTransactionCompletionException.class,
+						thrown.getSuppressed()[0]
+				);
+				assertSame( failure, suppressed.getCause() );
+			}
+			finally {
+				tm.suspend();
+			}
+		}
 	}
 
 	@Test

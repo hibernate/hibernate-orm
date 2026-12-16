@@ -501,6 +501,18 @@ an entity lifecycle callback, or from an `Interceptor` method called during the 
 could corrupt the state of the flush in progress, and the flush could then fail with a `NullPointerException`. It now fails with
 a `HibernateException` which reports the unsafe use of the session. This applies whatever the flush mode of the session.
 
+[[interceptor-transaction-completion]]
+=== Exceptions from transaction completion interceptors
+
+A runtime exception from `Interceptor.beforeTransactionCompletion()` now aborts the commit. For resource-local
+transactions, Hibernate reports the exception as the cause of `RollbackException` with JPA bootstrap or
+`BeforeTransactionCompletionException`, a subtype of `TransactionException`, with native bootstrap.
+
+A runtime exception from `Interceptor.afterTransactionCompletion()` is reported as the cause of
+`AfterTransactionCompletionException`, a subtype of `TransactionException`. The transaction has already completed and its
+outcome still applies. If completion already failed, the callback exception is attached as a suppressed exception.
+For container-managed JTA transactions, the transaction manager controls which exceptions reach the application.
+
 // ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 // XSD changes
 // ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

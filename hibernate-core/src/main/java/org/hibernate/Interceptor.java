@@ -6,6 +6,8 @@ import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 import jakarta.persistence.EntityAgent;
 import jakarta.persistence.EntityManager;
+import org.hibernate.exception.AfterTransactionCompletionException;
+import org.hibernate.exception.BeforeTransactionCompletionException;
 import org.hibernate.metamodel.RepresentationMode;
 import org.hibernate.metamodel.spi.EntityRepresentationStrategy;
 import org.hibernate.type.Type;
@@ -385,6 +387,11 @@ public interface Interceptor extends EntityManager.CreationOption, EntityAgent.C
 
 	/**
 	 * Called before a transaction is committed (but not before rollback).
+	 * <p>
+	 * A runtime exception thrown by this method aborts the transaction.
+	 * For a resource-local transaction, the exception is reported as the
+	 * cause of a {@link BeforeTransactionCompletionException}, which may
+	 * ultimately result in a {@link jakarta.persistence.RollbackException}.
 	 *
 	 * @param tx The Hibernate transaction facade
 	 */
@@ -392,6 +399,10 @@ public interface Interceptor extends EntityManager.CreationOption, EntityAgent.C
 
 	/**
 	 * Called after a transaction is committed or rolled back.
+	 * <p>
+	 * A runtime exception thrown by this method happens too late to abort
+	 * the transaction. For a resource-local transaction, the exception is
+	 * reported as the cause of an {@link AfterTransactionCompletionException}.
 	 *
 	 * @param tx The Hibernate transaction facade
 	 */

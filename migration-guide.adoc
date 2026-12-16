@@ -241,6 +241,13 @@ Schema validation now reports every difference it finds, instead of stopping at 
 If there is a single difference, the message of the exception is the message of that difference, as before.
 If there are several, the message lists all of them, and `getProblems()` returns one message per difference.
 
+[[named-constraint-validation]]
+=== Validation of explicitly named constraints
+
+When `hibernate.tooling.schema.index_validation` or `hibernate.tooling.schema.unique_key_validation` is set to `named`, validation now selects the indexes and unique keys whose names were explicitly specified in the mapping.
+Previously, it skipped those whose names started with `IDX` or `UK`, assuming they were generated.
+So an explicitly named index or unique key such as `UK_code` is now validated, while one named by a custom `ImplicitNamingStrategy` is no longer validated, whatever its name.
+
 [[parenthesized-query-pagination]]
 === Pagination of parenthesized queries
 

@@ -137,6 +137,7 @@ import org.hibernate.dialect.type.spi.DirectJavaTimeJdbcSupport;
 import org.hibernate.dialect.type.spi.DirectJavaTimeJdbcSupports;
 import org.hibernate.type.spi.TypeConfiguration;
 
+import java.sql.DatabaseMetaData;
 import java.sql.SQLException;
 import java.sql.Types;
 import java.time.Instant;
@@ -1038,5 +1039,11 @@ public class SpannerPostgreSQLDialect extends PostgreSQLDialect implements Curre
 
 	public boolean useIntegerForPrimaryKey() {
 		return useIntegerForPrimaryKey;
+	}
+
+	@Override
+	public boolean areQuotedColumnNamesCaseSensitive(DatabaseMetaData metadata) {
+		// column names are case-insensitive, even when quoted
+		return false;
 	}
 }

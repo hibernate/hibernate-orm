@@ -69,6 +69,9 @@ public abstract class AbstractInformationExtractorImpl implements InformationExt
 	private String currentSchemaFilter;
 	private final ForeignKeyMetadataPolicy foreignKeyMetadataPolicy;
 
+	// resolved once, when the first table is extracted
+	private Boolean quotedColumnNamesCaseSensitive;
+
 
 	public AbstractInformationExtractorImpl(ExtractionContext extractionContext) {
 		this( extractionContext, ForeignKeyMetadataPolicy.importedKeysOnly() );
@@ -343,8 +346,33 @@ public abstract class AbstractInformationExtractorImpl implements InformationExt
 				getIdentifierHelper(),
 				extractTableName( resultSet ),
 				isPhysicalTableType( resultSet.getString( getResultSetTableTypeLabel() ) ),
-				resultSet.getString( getResultSetRemarksLabel() )
+				resultSet.getString( getResultSetRemarksLabel() ),
+				quotedColumnNamesCaseSensitive()
 		);
+	}
+
+	private boolean quotedColumnNamesCaseSensitive() {
+		if ( quotedColumnNamesCaseSensitive == null ) {
+			quotedColumnNamesCaseSensitive = areQuotedColumnNamesCaseSensitive();
+		}
+		return quotedColumnNamesCaseSensitive;
+	}
+
+	/**
+	 * Whether the database is known to compare quoted column names case-sensitively,
+	 * so that a quoted column name only matches a column with exactly that name.
+	 * Called once per extraction.
+	 * <p>
+	 * Returns {@code false} by default, so that a quoted column name may match a
+	 * column whose name differs only in case, since extractors which do not read
+	 * JDBC metadata cannot determine this.
+	 *
+	 * @see Dialect#areQuotedColumnNamesCaseSensitive
+	 *
+	 * @since 8.1
+	 */
+	protected boolean areQuotedColumnNamesCaseSensitive() {
+		return false;
 	}
 
 	private Connection getConnection() {

@@ -146,6 +146,19 @@ qualifiers without rewriting mapped object names. Existing accepted archives kee
 their stored physical names; rebuild older products which embedded global names
 into objects to obtain the corrected fallback behavior.
 
+==== Encryption archive and settings integration
+
+Encryption mappings in metadata archives retain declarative mapping state and
+recreate their runtime SQL and keys using the restoring consumer's configuration.
+Rebuild archives produced before this encryption handoff was introduced. Archive
+format remains 3; the format number does not guarantee payload compatibility across
+arbitrary ORM builds.
+
+`ResolvedSessionFactorySettings` now also carries `preferLocaleLanguageTagEnabled`,
+following `preferJavaTimeJdbcTypesEnabled` in its constructor. Recompile custom code
+which calls that record constructor. Locale storage follows
+`hibernate.type.prefer_locale_language_tag` independently of the native-enum setting.
+
 ==== Resolved settings and namespace readiness
 
 `ResolvedSessionFactorySettings` now includes `preferredSqlTypeCodeForArray`.

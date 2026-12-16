@@ -1,0 +1,32 @@
+import groovy.json.JsonOutput
+import org.gradle.api.tasks.testing.Test
+
+gradle.projectsEvaluated {
+    def core = gradle.rootProject.findProject(':hibernate-core')
+    if (core == null) { return }
+    core.tasks.named('test', Test).configure { task ->
+        def buffer = new StringBuilder()
+        def guard = new Object()
+        def record = { kind, descriptor, result ->
+            def row = [kind: kind, name: descriptor.name, className: descriptor.className,
+                       composite: descriptor.composite, parent: descriptor.parent?.name,
+                       resultType: result.resultType.name(), tests: result.testCount,
+                       successful: result.successfulTestCount, failures: result.failedTestCount,
+                       skipped: result.skippedTestCount]
+            synchronized (guard) {
+                buffer.append(JsonOutput.toJson(row)).append('\n')
+            }
+        }
+        task.afterTest { descriptor, result -> record('test', descriptor, result) }
+        task.afterSuite { descriptor, result -> record('suite', descriptor, result) }
+        task.doLast {
+            new File('/tmp/latest-main-full-h2-events.jsonl').text = buffer.toString()
+        }
+        // Test.doLast is skipped on failure, so preserve diagnostic events at build completion too.
+        gradle.buildFinished {
+            synchronized (guard) {
+                new File('/tmp/latest-main-full-h2-events.jsonl').text = buffer.toString()
+            }
+        }
+    }
+}

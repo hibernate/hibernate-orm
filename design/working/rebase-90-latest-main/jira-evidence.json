@@ -1,0 +1,758 @@
+{
+  "scope": "All available fields retrieved; retained decision-relevant fields and complete comment bodies. Attachments listed; legacy bag repro attachments deferred unless implementation needs them.",
+  "records": [
+    {
+      "key": "HHH-10624",
+      "url": "https://hibernate.atlassian.net/browse/HHH-10624",
+      "retrievedFields": "*all",
+      "summary": "Inconsistent result on case of cascaded join fetching",
+      "description": "I encountered a bug when performing a join fetch across two relations. \n\nThe structure shall reflect a hierarchical tree consisting of Node objects.   \nNode (name:String, children:List<Node>)\n\nAdditionally, there's a second entity that flattens out the tree nodes for quicker access.  \nNodeRelation (ancestor:Node, descendant:Node, distance:int)\n\nNow, I perform a query that fetches all node relations join fetching the descendant node (its a -to-one relation) and all of its children (to-many). Depending on the data I end up in the situation that the node objects are duplicated in their parents children list.\n\nMore details can be found in the attached unit test.\n\nI've successfully tested the same query with two other JPA implementations, so I consider this Hibernate-related.",
+      "updated": "2026-12-14T17:53:55.290-0800",
+      "attachments": [
+        {
+          "id": "31833",
+          "filename": "hibernate-orm-5.zip",
+          "url": "https://jira-prod-us-62-2.prod.atl-paas.net/rest/api/3/attachment/content/31833"
+        }
+      ],
+      "links": [
+        "HHH-12023",
+        "HHH-16186"
+      ],
+      "comments": [
+        {
+          "id": "76076",
+          "body": "The test case uses a bag. When I change it to use a List, it works correctly."
+        }
+      ],
+      "commentTotal": 1,
+      "commentPagesComplete": true
+    },
+    {
+      "key": "HHH-15547",
+      "url": "https://hibernate.atlassian.net/browse/HHH-15547",
+      "retrievedFields": "*all",
+      "summary": "Multi-fetch with a single bag returns duplicates",
+      "description": "Fetching multiple bags isn't allowed and throws a 'MultipleBagFetchException'.  However multi-fetching a bag with a non-bag collection is allowed even though it also produces indeterminable duplicate values (i.e. can't differentiate deliberate vs cartesian duplicates).  Logically this operation should also be illegal, otherwise it yields an incorrect representation of the object state.\n\n‌\n\n1. ```java\n  package org.hibernate.bugs;\r\n  \r\n  import static org.junit.jupiter.api.Assertions.assertEquals;\r\n  \r\n  import java.util.List;\r\n  import java.util.Set;\r\n  import java.util.function.Consumer;\r\n  \r\n  import org.junit.jupiter.api.AfterEach;\r\n  import org.junit.jupiter.api.BeforeEach;\r\n  import org.junit.jupiter.api.Test;\r\n  \r\n  import jakarta.persistence.ElementCollection;\r\n  import jakarta.persistence.Entity;\r\n  import jakarta.persistence.EntityManager;\r\n  import jakarta.persistence.EntityManagerFactory;\r\n  import jakarta.persistence.Id;\r\n  import jakarta.persistence.Persistence;\r\n  import jakarta.persistence.TypedQuery;\r\n  \r\n  public class HHH15547 {\r\n  \tprivate EntityManagerFactory entityManagerFactory;\r\n  \t\r\n  \t@Entity(name = \"Library\")\r\n  \tpublic static class Library {\r\n  \t\t@Id\r\n  \t\tpublic Long id;\r\n  \t\t@ElementCollection\r\n  \t\tpublic Set<String> books;\r\n  \t\t@ElementCollection\r\n  \t\tpublic List<String> movies;\r\n  \t}\r\n  \t\r\n  \t@BeforeEach\r\n  \tpublic void init() {\r\n  \t\tentityManagerFactory = Persistence.createEntityManagerFactory( \"templatePU\" );\r\n  \t}\r\n  \r\n  \t@AfterEach\r\n  \tpublic void destroy() {\r\n  \t\tentityManagerFactory.close();\r\n  \t}\r\n  \t\r\n  \t@Test\r\n  \tpublic void hhh15547_test() {\r\n  \t\tdoInEM(em -> {\r\n  \t\t\tLibrary lib = new Library();\r\n  \t\t\tlib.id = 1L;\r\n  \t\t\tlib.books = Set.of(\"b1\", \"b2\");\r\n  \t\t\tlib.movies = List.of(\"m1\", \"m2\");\r\n  \t\t\tem.persist(lib);\r\n  \t\t});\r\n  \t\t\r\n  \t\tdoInEM(em -> {\r\n  \t\t\tTypedQuery<Library> query = em.createQuery(\r\n  \t\t\t\t\t\"SELECT l FROM Library AS l \"\r\n  \t\t\t\t\t+ \"LEFT JOIN FETCH l.books \"\r\n  \t\t\t\t\t+ \"LEFT JOIN FETCH l.movies\", \r\n  \t\t\t\t\tLibrary.class);\r\n  \t\t\tLibrary lib = query.getSingleResult();\r\n  \t\t\tlib.movies.add(\"m3\");\r\n  \t\t});\r\n  \t\t\r\n  \t\tdoInEM(em -> {\r\n  \t\t\tLibrary lib = em.find(Library.class, 1L);\r\n  \t\t\t// fails, is actually \"m1\", \"m2\", \"m1\", \"m2\", \"m3\"\r\n  \t\t\tassertEquals(List.of(\"m1\", \"m2\", \"m3\"), lib.movies);\r\n  \t\t});\r\n  \t}\r\n  \t\r\n  \tvoid doInEM(Consumer<EntityManager> function) {\r\n  \t\tEntityManager entityManager = entityManagerFactory.createEntityManager();\r\n  \t\tentityManager.getTransaction().begin();\r\n  \t\tfunction.accept(entityManager);\r\n  \t\tentityManager.getTransaction().commit();\r\n  \t\tentityManager.close();\r\n  \t}\r\n  }\r\n  \n  ```\n\n",
+      "updated": "2026-12-14T17:54:07.385-0800",
+      "attachments": [
+        {
+          "id": "50061",
+          "filename": "HHH15547.java",
+          "url": "https://jira-prod-us-62-2.prod.atl-paas.net/rest/api/3/attachment/content/50061"
+        }
+      ],
+      "links": [
+        "HHH-16186"
+      ],
+      "comments": [],
+      "commentTotal": 0,
+      "commentPagesComplete": true
+    },
+    {
+      "key": "HHH-16186",
+      "url": "https://hibernate.atlassian.net/browse/HHH-16186",
+      "retrievedFields": "*all",
+      "summary": "Duplicate entries in OneToMany relation after manual eagerly loading of entries",
+      "description": "I’m not sure if the title fits. I had trouble finding a good one.\n\nThis bug leads to multiple duplicates appear in the list of a `OneToMany` relation that was initialized manually in order to prevent N+1 query problem.\n\nThere are three entities, `A`, `B` and `C`.\n\n`A <-1--1-> B`  \n`B <-1--N-> C`\n\nA has one B, B has multiple C. Loading is configured as lazy.\n\n**Given situation**: I have 4 `A`which all point to the same `B`. This `B`has two `C`. So if I do `a.getB().getCList()`the size should be 2. This works out of the box with lazy loading.\n\nHowever, if I add the following query, in order to load all `C`into the cache and a prevent N+1 query problem, then suddenly each `B`has **eight** entries of `C`.\n\n```java\nList<A> resultNotNeeded = entityManager.createQuery(\"\"\"\n                select distinct a from A a\n                join fetch a.b b\n                left join fetch b.cList\n                where a in (:aList)\n                \"\"\", A.class)\n                .setParameter(\"aList\", aList)\n                .setHint(org.hibernate.jpa.QueryHints.HINT_PASS_DISTINCT_THROUGH, \"false\")\n                .getResultList();\n```\n\nIt doesn’t make a difference if I remove the distinct and query hint. `aList`is just the list of the four a entities.\n\nA test case is attached.",
+      "updated": "2026-12-14T17:54:07.330-0800",
+      "attachments": [
+        {
+          "id": "50216",
+          "filename": "bug.zip",
+          "url": "https://jira-prod-us-62-2.prod.atl-paas.net/rest/api/3/attachment/content/50216"
+        }
+      ],
+      "links": [
+        "HHH-10624",
+        "HHH-15547"
+      ],
+      "comments": [
+        {
+          "id": "135739",
+          "body": "This happens because of the serial `join fetch` involving a bag, which is something  we simply have no way to make work. (I thought we usually detect this and throw a meaningful exception, but apparently not in this case.)\n\nThe problem can be avoided by either:\n\n1. adding an `@OrderColumn` to the `List` attribute, or \n2. using a `Set` instead of a `List`.\n\nWe should probably “fix” this by throwing a meaningful error here."
+        },
+        {
+          "id": "149814",
+          "body": "I was wrong when I said we couldn't make this fetch join work. I assumed we'd need to identify each occurrence of an element of the bag. In fact, it's enough to identify what's causing the whole bag to be repeated.\n\nIn the test case, four distinct instances of `A` refer to the same `B`. Each contributes a complete copy of `B.cList` to the result set, giving us 4 × 2 = 8 rows. The query already gives us the identifier of each `A`.\n\nSo for each `B`, Hibernate remembers the first `A` it encounters and uses all the rows for that `A` to populate `B.cList`. All four instances of `A` are still returned. This works even if the rows are interleaved, and if the bag contains `[x, x, y]`, we keep both occurrences of `x`.\n\nThe ambiguity I had in mind really does arise when fetching two bags in parallel with no way to identify individual collection rows. For example, `[x, x] × [y, y, y]` and `[x, x, x] × [y, y]` both produce six identical rows. That's why we still have `MultipleBagFetchException`.\n\nHere there's only one bag. [Hibernate ORM PR #14406](https://github.com/hibernate/hibernate-orm/pull/14406) fixes this case without requiring an `@OrderColumn` or a change to `Set`."
+        }
+      ],
+      "commentTotal": 2,
+      "commentPagesComplete": true
+    },
+    {
+      "key": "HHH-16588",
+      "url": "https://hibernate.atlassian.net/browse/HHH-16588",
+      "retrievedFields": "*all",
+      "summary": "scroll() / getResultStream() and collection fetching",
+      "description": "Using “join fetch” together with getResultStream delivers incomplete entities (multiplie times) depending on the order of the db result rows.\n\n### **How to reproduce**\n\n**Setup:**\n\nEntites:\n\n```java\n@Getter\n@Setter\n@Entity\n@Table(name = \"notification_list\")\n@ToString\npublic class NotificationListEntity {\n\n    @Id\n    @Column(name = \"id\")\n    private UUID id;\n\n    @Column(name = \"name\")\n    private String name;\n\n    @OneToMany(mappedBy = \"notificationList\")\n    private Set<RoomEntity> roomIds;\n}\n\n@Getter\n@Setter\n@Entity\n@Table(name = \"notification_list_room\")\n@ToString\npublic class RoomEntity {\n    @Id\n    @Column(name = \"room_id\")\n    UUID roomId;\n\n    @ManyToOne\n    @JoinColumn(name = \"notification_list_id\")\n    @ToString.Exclude\n    NotificationListEntity notificationList;\n}\n```\n\nPrefill the db with:\n\n```sql\ninsert into notification_list (id, name) values ('99006f27-a59f-491f-b7f8-7e83b8fc02b0', 'A');\ninsert into notification_list (id, name) values ('d5d3bbcc-1c00-4aa5-af80-4ecd2aedfb99', 'B');\ninsert into notification_list (id, name) values ('73af7a07-1a6b-4f65-b77f-ab1613e7849d', 'C');\n\ninsert into notification_list_room (notification_list_id, room_id) values ('99006f27-a59f-491f-b7f8-7e83b8fc02b0', '8f2890bb-79ef-4b09-9f04-1d1a2024cfe1');\ninsert into notification_list_room (notification_list_id, room_id) values ('99006f27-a59f-491f-b7f8-7e83b8fc02b0', 'ec7f587d-13c7-4f1f-105d-312ee5d655e8');\ninsert into notification_list_room (notification_list_id, room_id) values ('d5d3bbcc-1c00-4aa5-af80-4ecd2aedfb99', '31197476-222e-47ef-87e2-4f0fefb0b97a');\ninsert into notification_list_room (notification_list_id, room_id) values ('99006f27-a59f-491f-b7f8-7e83b8fc02b0', '92b12b36-8c00-4951-10db-263facfcb214');\ninsert into notification_list_room (notification_list_id, room_id) values ('73af7a07-1a6b-4f65-b77f-ab1613e7849d', 'd3acc6a1-e223-421d-a135-4142f159d548');\ninsert into notification_list_room (notification_list_id, room_id) values ('99006f27-a59f-491f-b7f8-7e83b8fc02b0', 'b0b12a45-0e1b-4b0d-9fb1-fab948835605');\ninsert into notification_list_room (notification_list_id, room_id) values ('99006f27-a59f-491f-b7f8-7e83b8fc02b0', '8be1d3b3-2f1d-48b2-9982-77814003ce97');\ninsert into notification_list_room (notification_list_id, room_id) values ('99006f27-a59f-491f-b7f8-7e83b8fc02b0', 'df2ba159-92b5-4e78-1008-b181e5406a91');\n```\n\nMethods:\n\n```java\n    public List<NotificationListEntity> streamAll() {\n        return entityManager\n                .createQuery(\n                        \"\"\"\n                                 SELECT nle FROM NotificationListEntity nle\n                                 JOIN fetch nle.roomIds\n                                \"\"\",\n                        NotificationListEntity.class)\n                .getResultStream();\n    }\n\n    public List<NotificationListEntity> listAll() {\n        return entityManager\n                .createQuery(\n                        \"\"\"\n                                 SELECT nle FROM NotificationListEntity nle\n                                 JOIN fetch nle.roomIds\n                                \"\"\",\n                        NotificationListEntity.class)\n                .getResultList();\n    }\n```\n\n**Result:**\n\nCalling the “listAll()” delivers correct entities:\n\n```\nNotificationListEntity(id=99006f27-a59f-491f-b7f8-7e83b8fc02b0, name=A, roomIds=[RoomEntity(roomId=b0b12a45-0e1b-4b0d-9fb1-fab948835605), RoomEntity(roomId=df2ba159-92b5-4e78-1008-b181e5406a91), RoomEntity(roomId=8be1d3b3-2f1d-48b2-9982-77814003ce97), RoomEntity(roomId=ec7f587d-13c7-4f1f-105d-312ee5d655e8), RoomEntity(roomId=8f2890bb-79ef-4b09-9f04-1d1a2024cfe1), RoomEntity(roomId=92b12b36-8c00-4951-10db-263facfcb214)])\nNotificationListEntity(id=d5d3bbcc-1c00-4aa5-af80-4ecd2aedfb99, name=B, roomIds=[RoomEntity(roomId=31197476-222e-47ef-87e2-4f0fefb0b97a)])\nNotificationListEntity(id=73af7a07-1a6b-4f65-b77f-ab1613e7849d, name=C, roomIds=[RoomEntity(roomId=d3acc6a1-e223-421d-a135-4142f159d548)])\n```\n\nCalling the “streamAll()” delivers wrong entities:\n\n```\nNotificationListEntity(id=99006f27-a59f-491f-b7f8-7e83b8fc02b0, name=A, roomIds=[RoomEntity(roomId=8f2890bb-79ef-4b09-9f04-1d1a2024cfe1), RoomEntity(roomId=ec7f587d-13c7-4f1f-105d-312ee5d655e8)])\nNotificationListEntity(id=d5d3bbcc-1c00-4aa5-af80-4ecd2aedfb99, name=B, roomIds=[RoomEntity(roomId=31197476-222e-47ef-87e2-4f0fefb0b97a)])\nNotificationListEntity(id=99006f27-a59f-491f-b7f8-7e83b8fc02b0, name=A, roomIds=[RoomEntity(roomId=8f2890bb-79ef-4b09-9f04-1d1a2024cfe1), RoomEntity(roomId=ec7f587d-13c7-4f1f-105d-312ee5d655e8)])\nNotificationListEntity(id=73af7a07-1a6b-4f65-b77f-ab1613e7849d, name=C, roomIds=[RoomEntity(roomId=d3acc6a1-e223-421d-a135-4142f159d548)])\nNotificationListEntity(id=99006f27-a59f-491f-b7f8-7e83b8fc02b0, name=A, roomIds=[RoomEntity(roomId=8f2890bb-79ef-4b09-9f04-1d1a2024cfe1), RoomEntity(roomId=ec7f587d-13c7-4f1f-105d-312ee5d655e8)])\n```\n\n‌\n\nWhen adding a “order by [nle.id](http://nle.id)” it also works correctly with the steam.\n\nSo the getResultStream should somehow handle this correctly or warn that fetch is not allowed. ",
+      "updated": "2026-12-07T09:44:49.789-0800",
+      "attachments": [],
+      "links": [
+        "HHH-14527"
+      ],
+      "comments": [
+        {
+          "id": "111606",
+          "body": "This is expected behavior - https://docs.jboss.org/hibernate/orm/6.0/userguide/html_single/Hibernate_User_Guide.html#hql-api-scroll \n\n> If you plan to use `Query#scroll` with collection fetching, it’s important that your query explicitly order the results so that the JDBC results contain the related rows sequentially."
+        },
+        {
+          "id": "111612",
+          "body": "I see this is expected behavior, but I think it is quite dangerous. Many of the user probably don’t read the manual really carefully when using this method (as we did neither). They probably just want to get a java-stream, and in the javadoc of the method (jakarta.persistence.TypeQuery) there seems to be no danger.\n\nAdditionally, that occurs is not the fault easy to find as it relays on the sorting of the data in the DB. When creating unit-test most often with the small amount of data it is not triggered or the data is added the same order as it is read.\n\nI see multiple possibilities that could help to reduce the risk for this error:\n\n* Fail on executing the query if it is not sorted by entity\n* Log a warning if it occurs that a database-row is ignored because the entity was already created\n* Only allow to use the streaming if a certain flag is set, this would force to read the doc.\n\n"
+        },
+        {
+          "id": "111623",
+          "body": "Sure, feel free to come up with a _**performant**_ algorithm to detect this situation and we can apply some logging.  \n\nPersonally I am not going to spend time on this.  "
+        },
+        {
+          "id": "111624",
+          "body": "One thing we could do though is to mention this in the Javadocs.  E.g.\n\n```\n/**\n * ...\n *\n * @apiNote ... Also, when join fetching collections it is expected \n * the results are explicitly sorted to group the related rows sequentially.\n */\nScrollableResults<R> scroll();\n\n/**\n * Delegates to {@link #scroll} and returns a Stream over the ScrollableResults.\n */\nStream<R> stream();\n```"
+        },
+        {
+          "id": "143416",
+          "body": "Please add somewhere in the documentation a big WARNING on   \nhow to use the getResultStream because the actual implementation violates the standard Java Stream<T> contract and   \nthe default Jakarta persistence API implementation (which is getResultList().stream())  \nand create a lot of confusion…   \n  \nProbably is the API itself that is wrong because it uses a java standard api Stream<T> while   \nit has a completely different lifecycle and meaning, probably a Scrollable<T> could be more appropriate"
+        },
+        {
+          "id": "149749",
+          "body": "This was fixed by \n\n1\\. documenting the cases where the result set cannot be processed incrementally  \n2\\. detecting that in code  \n3\\. falling back to a full-materialized list in such cases"
+        }
+      ],
+      "commentTotal": 6,
+      "commentPagesComplete": true
+    },
+    {
+      "key": "HHH-17945",
+      "url": "https://hibernate.atlassian.net/browse/HHH-17945",
+      "retrievedFields": "*all",
+      "summary": "Multi-table delete doesn't use temporary table",
+      "description": "We have a test `org.hibernate.orm.test.bulkid.DefaultMutationStrategyCompositeIdTest#testDeleteFromPerson` which currently does not use a temporary table for the delete, which is IMO risky, because the result of the source query could change due to some deletion. These are the current queries that are run:\n\n```\n[Hibernate]\n    delete\n    from\n        Engineer to_delete_\n    where\n        (\n            to_delete_.companyName, to_delete_.id\n        ) in (select\n            p1_0.companyName, p1_0.id\n        from\n            Person p1_0\n        where\n            p1_0.employed=?)\n[subsystem] TRACE g.hibernate.orm.jdbc.bind JdbcBindingLogging:24 - binding parameter (1:BOOLEAN) <- [false]\n[Hibernate]\n    delete\n    from\n        Doctor to_delete_\n    where\n        (\n            to_delete_.companyName, to_delete_.id\n        ) in (select\n            p1_0.companyName, p1_0.id\n        from\n            Person p1_0\n        where\n            p1_0.employed=?)\n```\n\nThat should IMO use a temporary table, just like the other test `testDeleteFromEngineer` does.",
+      "updated": "2026-12-15T14:28:02.424-0800",
+      "attachments": [],
+      "links": [],
+      "comments": [
+        {
+          "id": "149818",
+          "body": "The risk arises when a subquery reads rows that an earlier delete removes. For example, deleting an `Engineer` row may cascade to a `Badge` row used by the subquery, leaving the corresponding `Person` row behind.\n\nThe table-based strategy now saves the matching IDs before deleting any rows when the restriction contains a subquery. The original `Person.employed` example can still use the direct path because that column belongs to the root table and remains unchanged until the final delete.\n\nFixed for Hibernate ORM 8.1 in [PR #14413](https://github.com/hibernate/hibernate-orm/pull/14413)."
+        }
+      ],
+      "commentTotal": 1,
+      "commentPagesComplete": true
+    },
+    {
+      "key": "HHH-18047",
+      "url": "https://hibernate.atlassian.net/browse/HHH-18047",
+      "retrievedFields": "*all",
+      "summary": "The $$_hibernate_read_property_name() methods are generated incorrectly by the Gradle plugin for val properties in Kotlin entity classes, causing NullPointerExceptions during runtime",
+      "description": "The `$$_hibernate_read_property_name()` methods are generated incorrectly for `val` (getter-only) properties in Kotlin classes by the Gradle plugin when bytecode enhancement is enabled. The generated methods appear to merely return the underlying field instead of using the `PersistentAttributeInterceptor` to read the uninitialized values from the database.\n\nThe issue affects Spring Boot versions 3.2.1-4.0.0-M2 (Hibernate 6.4.1 - Hibernate 7.1.0). The latest unaffected version is Spring Boot 3.2.0 (Hibernate 6.3.1).\n\nThe problem does not seem to affect analogous Java entities (entities where some properties lack setters).\n\n‌\n\nExample entities:\n\n```\n@Entity\nclass Person(\n    @Id\n    val id: String,\n    val name: String,\n)\n```\n\n```\n@Entity\nclass Car(\n    @Id\n    val id: String,\n    val model: String,\n    @ManyToOne\n    val owner: Person,\n)\n```\n\n‌\n\nGenerated bytecode for `Car` class with `val` properties (the `$$_hibernate_read_model()` and `$$_hibernate_read_owner()` methods simply return the underlying field):\n\n```\npublic final java.lang.String getModel();\n  Code:\n     0: aload_0\n     1: invokevirtual #77                 // Method $$_hibernate_read_model:()Ljava/lang/String;\n     4: areturn\n\npublic final com.example.demo.person.Person getOwner();\n  Code:\n     0: aload_0\n     1: invokevirtual #80                 // Method $$_hibernate_read_owner:()Lcom/example/demo/person/Person;\n     4: areturn\n```\n\n```\npublic java.lang.String $$_hibernate_read_model();\n  Code:\n     0: aload_0\n     1: getfield      #27                 // Field model:Ljava/lang/String;\n     4: areturn\n\npublic com.example.demo.person.Person $$_hibernate_read_owner();\n  Code:\n     0: aload_0\n     1: getfield      #30                 // Field owner:Lcom/example/demo/person/Person;\n     4: areturn\n```\n\n‌\n\nGenerated bytecode for `Car` class with `var` properties:\n\n```\npublic final java.lang.String getModel();\n  Code:\n     0: aload_0\n     1: invokevirtual #93                 // Method $$_hibernate_read_model:()Ljava/lang/String;\n     4: areturn\n\npublic final com.example.demo.person.Person getOwner();\n  Code:\n     0: aload_0\n     1: invokevirtual #96                 // Method $$_hibernate_read_owner:()Lcom/example/demo/person/Person;\n     4: areturn\n```\n\n```\npublic java.lang.String $$_hibernate_read_model();\n  Code:\n     0: aload_0\n     1: invokevirtual #179                // Method $$_hibernate_getInterceptor:()Lorg/hibernate/engine/spi/PersistentAttributeInterceptor;\n     4: ifnull        30\n     7: aload_0\n     8: aload_0\n     9: invokevirtual #179                // Method $$_hibernate_getInterceptor:()Lorg/hibernate/engine/spi/PersistentAttributeInterceptor;\n    12: aload_0\n    13: ldc           #18                 // String model\n    15: aload_0\n    16: getfield      #27                 // Field model:Ljava/lang/String;\n    19: invokeinterface #185,  4          // InterfaceMethod org/hibernate/engine/spi/PersistentAttributeInterceptor.readObject:(Ljava/lang/Object;Ljava/lang/String;Ljava/lang/Object;)Ljava/lang/Object;\n    24: checkcast     #187                // class java/lang/String\n    27: putfield      #27                 // Field model:Ljava/lang/String;\n    30: aload_0\n    31: getfield      #27                 // Field model:Ljava/lang/String;\n    34: areturn\n\npublic com.example.demo.person.Person $$_hibernate_read_owner();\n  Code:\n     0: aload_0\n     1: invokevirtual #179                // Method $$_hibernate_getInterceptor:()Lorg/hibernate/engine/spi/PersistentAttributeInterceptor;\n     4: ifnull        30\n     7: aload_0\n     8: aload_0\n     9: invokevirtual #179                // Method $$_hibernate_getInterceptor:()Lorg/hibernate/engine/spi/PersistentAttributeInterceptor;\n    12: aload_0\n    13: ldc           #19                 // String owner\n    15: aload_0\n    16: getfield      #30                 // Field owner:Lcom/example/demo/person/Person;\n    19: invokeinterface #185,  4          // InterfaceMethod org/hibernate/engine/spi/PersistentAttributeInterceptor.readObject:(Ljava/lang/Object;Ljava/lang/String;Ljava/lang/Object;)Ljava/lang/Object;\n    24: checkcast     #201                // class com/example/demo/person/Person\n    27: putfield      #30                 // Field owner:Lcom/example/demo/person/Person;\n    30: aload_0\n    31: getfield      #30                 // Field owner:Lcom/example/demo/person/Person;\n```\n\n‌\n\nThe full `build.gradle.kts` file:\n\n```\nimport org.jetbrains.kotlin.gradle.tasks.KotlinCompile\n\nplugins {\n    id(\"org.springframework.boot\") version \"3.2.5\"\n    id(\"io.spring.dependency-management\") version \"1.1.4\"\n    kotlin(\"jvm\") version \"1.9.23\"\n    kotlin(\"plugin.spring\") version \"1.9.23\"\n    kotlin(\"plugin.jpa\") version \"1.9.23\"\n    id(\"org.hibernate.orm\") version \"6.4.4.Final\"\n}\n\ngroup = \"com.example\"\nversion = \"0.0.1-SNAPSHOT\"\n\njava {\n    sourceCompatibility = JavaVersion.VERSION_17\n}\n\nrepositories {\n    mavenCentral()\n}\n\ndependencies {\n    implementation(\"org.springframework.boot:spring-boot-starter-data-jpa\")\n    implementation(\"org.jetbrains.kotlin:kotlin-reflect\")\n    testImplementation(\"org.springframework.boot:spring-boot-starter-test\")\n}\n\nhibernate {\n    enhancement {\n        enableDirtyTracking = true\n        enableLazyInitialization = true\n        enableAssociationManagement = false\n        enableExtendedEnhancement = false\n    }\n}\n\ntasks.withType<KotlinCompile> {\n    kotlinOptions {\n        freeCompilerArgs += \"-Xjsr305=strict\"\n        jvmTarget = \"17\"\n    }\n}\n\ntasks.withType<Test> {\n    useJUnitPlatform()\n}\n```",
+      "updated": "2026-12-15T06:18:48.479-0800",
+      "attachments": [],
+      "links": [],
+      "comments": [
+        {
+          "id": "115208",
+          "body": "This person seems to have run into the same issue: https://discourse.hibernate.org/t/hibernate-enhance-maven-plugin-6-2-5-final-6-4-4-final-changes-behaviour-for-kotlin-val-fields/9446 "
+        },
+        {
+          "id": "115435",
+          "body": "Spring Boot 3.3.0 (Hibernate 6.5.2) is also affected."
+        }
+      ],
+      "commentTotal": 2,
+      "commentPagesComplete": true
+    },
+    {
+      "key": "HHH-18967",
+      "url": "https://hibernate.atlassian.net/browse/HHH-18967",
+      "retrievedFields": "*all",
+      "summary": "Deletion of table with @ElementCollection set is wrong",
+      "description": "Hi,\n\nWhen using `@ElementCollection`, the order of deletions looks wrong. From the app output:\n\nWe have a table named `FinalLog`, which has as field a `String` set annotated with `@ElementCollection`.\n\n```java\n@Entity\npublic class FinalLog extends PanacheEntity {\n\n    @ElementCollection\n    public Set<String> tags;\n}\n```\n\nAs per [HHH-5529](https://hibernate.atlassian.net/browse/HHH-5529), a deletion on a `FinalLog` will trigger a deletion on the collection table also.\n\nWe try to delete using:\n\n```java\n    public String delete() {\n        Parameters parameters =Parameters.with(\"tag\", \"yu\");\n        FinalLog.delete(\"from FinalLog where :tag in elements(tags)\", parameters);\n        return \"here\";\n    }\n```\n\nThe Hibernate logs though seems to delete from the finallog_tags table first, and then delete from the finallog table by querying for the already deleted tags (which are now gone), and thus the finallog row is never deleted.\n\n```\n[Hibernate] \n    delete \n    from\n        FinalLog_tags to_delete_ \n    where\n        to_delete_.FinalLog_id in (select\n            fl1_0.id \n        from\n            FinalLog fl1_0 \n        where\n            ? in (select\n                t1_0.tags \n            from\n                FinalLog_tags t1_0 \n            where\n                fl1_0.id=t1_0.FinalLog_id))\n[Hibernate] \n    delete \n    from\n        FinalLog fl1_0 \n    where\n        ? in (select\n            t1_0.tags \n        from\n            FinalLog_tags t1_0 \n        where\n            fl1_0.id=t1_0.FinalLog_id)\n```\n\nI was expecting Hibernate to instead delete from the finallog table first, and then in the finallog_tags table (for the cascade delete operation).\n\nReproducer here: https://github.com/thescouser89/elementtest  (using Quarkus)",
+      "updated": "2026-12-15T14:28:03.970-0800",
+      "attachments": [],
+      "links": [
+        "HHH-5529"
+      ],
+      "comments": [
+        {
+          "id": "117925",
+          "body": "Actually, Hibernate ORM should rather create a temporary table here and then delete based on that data instead. This should IMO be the default behavior to be safe, if one of the “affected tables” of a query contains one of the collection tables."
+        },
+        {
+          "id": "118105",
+          "body": "Hi Christian! Happy new year!\n\nI thought I caught a Hibernate bug but now based on your reply I’m not so sure what I should change to make Hibernate behave. The actual FinalLog row (in this example) that I wanted to delete is never deleted.\n\n‌\n\nIs there a particular annotation that I should use instead for elements? Or a particular delete method call to do it the right way?\n\n‌\n\nThanks for your help!"
+        },
+        {
+          "id": "118106",
+          "body": "You could workaround this by first fetching a list of ids and delete based on that list instead."
+        },
+        {
+          "id": "118107",
+          "body": "Thanks! That works! I’ll leave the Jira open though because I feel this is an unexpected behaviour that delete query doesn’t lead to the “correct” scenario."
+        },
+        {
+          "id": "149820",
+          "body": "The collection rows must be deleted first to satisfy the foreign key. The problem was that Hibernate then evaluated `:tag in elements(tags)` again, after the matching tags were gone.\n\nHibernate now uses the configured bulk mutation strategy to identify the matching `FinalLog` IDs before removing any tags. Both deletes use that same set of IDs, so the application no longer needs to fetch them in a separate query.\n\nFixed for Hibernate ORM 8.1 in [PR #14413](https://github.com/hibernate/hibernate-orm/pull/14413)."
+        }
+      ],
+      "commentTotal": 5,
+      "commentPagesComplete": true
+    },
+    {
+      "key": "HHH-18994",
+      "url": "https://hibernate.atlassian.net/browse/HHH-18994",
+      "retrievedFields": "*all",
+      "summary": "Illegal SQL query in criteria delete when using entity with element collection and a join in the where clause",
+      "description": "Given the following entities:\n\n```java\n@Entity\n@Table(name = \"COMPANY_TABLE\")\npublic class Company {\n\n\t@Id\n\tprivate Integer id;\n\n\tprivate String name;\n\n\tCompany() {\n\t}\n\n\tpublic Company(Integer id, String name) {\n\t\tthis.id = id;\n\t\tthis.name = name;\n\t}\n\n\tpublic Integer getId() {\n\t\treturn id;\n\t}\n\n\tpublic String getName() {\n\t\treturn name;\n\t}\n}\n```\n\n```java\n@Entity\n@Table(name = \"PERSON_TABLE\")\npublic class Person {\n\n\t@Id\n\tprivate Integer id;\n\n\tprivate String name;\n\n\t@ManyToOne\n\tprivate Company company;\n\n\t@ElementCollection\n\t@CollectionTable(name = \"person_codes\", joinColumns = @JoinColumn(name = \"person_id\", nullable = false))\n\tprivate List<String> codes = new ArrayList<>();\n\n\tPerson() {\n\t}\n\n\tpublic Person(Integer id, String name, Company company) {\n\t\tthis.id = id;\n\t\tthis.name = name;\n\t\tthis.company = company;\n\t}\n\n\tpublic Integer getId() {\n\t\treturn id;\n\t}\n\n\tpublic String getName() {\n\t\treturn name;\n\t}\n}\n```\n\nThe following delete query produces a wrong SQL statement since version `6.6.4`. It worked in version `6.6.3`:\n\n```java\n@Test\npublic void testDeleteQuery(EntityManagerFactoryScope scope) {\n\tscope.inTransaction(\n\t\t\tentityManager -> {\n\t\t\t\tCriteriaBuilder criteriaBuilder = entityManager.getCriteriaBuilder();\n\t\t\t\tCriteriaDelete<Person> criteriaDelete = criteriaBuilder\n\t\t\t\t\t\t.createCriteriaDelete( Person.class );\n\t\t\t\tRoot<Person> person = criteriaDelete.from( Person.class );\n\t\t\t\tcriteriaDelete.where( person.join( \"company\" ).get( \"id\" ).in( List.of( 1 ) ) );;\n\n\t\t\t\tQuery q = entityManager.createQuery( criteriaDelete );\n\n\t\t\t\tassertEquals( 1, q.executeUpdate() );\n\t\t\t}\n\t);\n}\n```\n\n```\ncould not prepare statement [Column \"C1_0.ID\" not found; SQL statement:\ndelete from person_codes to_delete_ where to_delete_.person_id in (select p1_0.id from PERSON_TABLE p1_0 where c1_0.id in (?)) [42122-224]] [delete from person_codes to_delete_ where to_delete_.person_id in (select p1_0.id from PERSON_TABLE p1_0 where c1_0.id in (?))]\n```\n\nThe generated SQL query is correct when using `person.get(\"company\").get(\"id\")` instead of `person.join(\"company\").get(\"id\")`",
+      "updated": "2026-12-15T14:28:00.780-0800",
+      "attachments": [],
+      "links": [],
+      "comments": [
+        {
+          "id": "149816",
+          "body": "The subquery that deleted rows from `person_codes` used the company alias in its `where` clause but omitted the join that defined it. Hibernate now uses the same joins and restriction as the `Person` delete when selecting IDs for collection cleanup. This also preserves the effect of an inner join when there is no `where` clause.\n\nFixed for Hibernate ORM 8.1 in [PR #14413](https://github.com/hibernate/hibernate-orm/pull/14413)."
+        }
+      ],
+      "commentTotal": 1,
+      "commentPagesComplete": true
+    },
+    {
+      "key": "HHH-19332",
+      "url": "https://hibernate.atlassian.net/browse/HHH-19332",
+      "retrievedFields": "*all",
+      "summary": "Figure out BulkManipulationTest issues with CockroachDB",
+      "description": "`BulkManipulationTest.testInsertWithManyToOne` is failing on CockroachDB with a strange error:\n\n```\norg.hibernate.exception.SQLGrammarException: JDBC exception executing SQL [insert into HTE_Animal as temptable_(description,body_weight,mother_id,rn_,hib_sess_id) select h1_1.description,h1_1.body_weight,h1_1.mother_id,row_number() over(),? from Human h1_0 join Animal h1_1 on h1_0.mammal=h1_1.id] [ERROR: column \"description\" does not exist] [n/a]\n\tat app//org.hibernate.exception.internal.SQLStateConversionDelegate.convert(SQLStateConversionDelegate.java:63)\n\tat app//org.hibernate.exception.internal.StandardSQLExceptionConverter.convert(StandardSQLExceptionConverter.java:34)\n\tat app//org.hibernate.engine.jdbc.spi.SqlExceptionHelper.convert(SqlExceptionHelper.java:108)\n\tat app//org.hibernate.engine.jdbc.spi.SqlExceptionHelper.convert(SqlExceptionHelper.java:94)\n\tat app//org.hibernate.sql.exec.internal.StandardJdbcMutationExecutor.handleException(StandardJdbcMutationExecutor.java:102)\n\tat app//org.hibernate.sql.exec.internal.StandardJdbcMutationExecutor.execute(StandardJdbcMutationExecutor.java:91)\n\tat app//org.hibernate.query.sqm.mutation.internal.temptable.ExecuteWithTemporaryTableHelper.saveIntoTemporaryTable(ExecuteWithTemporaryTableHelper.java:159)\n\tat app//org.hibernate.query.sqm.mutation.internal.temptable.InsertExecutionDelegate.execute(InsertExecutionDelegate.java:193)\n\tat app//org.hibernate.query.sqm.mutation.internal.temptable.TableBasedInsertHandler.execute(TableBasedInsertHandler.java:111)\n\tat app//org.hibernate.query.sqm.mutation.internal.temptable.PersistentTableInsertStrategy.executeInsert(PersistentTableInsertStrategy.java:41)\n\tat app//org.hibernate.query.sqm.internal.MultiTableInsertQueryPlan.executeUpdate(MultiTableInsertQueryPlan.java:33)\n\tat app//org.hibernate.query.sqm.internal.QuerySqmImpl.doExecuteUpdate(QuerySqmImpl.java:510)\n\tat app//org.hibernate.query.sqm.internal.QuerySqmImpl.executeUpdate(QuerySqmImpl.java:482)\n\tat app//org.hibernate.orm.test.hql.BulkManipulationTest.testInsertWithManyToOne(BulkManipulationTest.java:481)\n\tat java.base@17.0.14/java.lang.reflect.Method.invoke(Method.java:569)\n\tat app//org.hibernate.testing.junit4.ExtendedFrameworkMethod.invokeExplosively(ExtendedFrameworkMethod.java:43)\n\tat java.base@17.0.14/java.util.concurrent.FutureTask.run(FutureTask.java:264)\n\tat java.base@17.0.14/java.lang.Thread.run(Thread.java:840)\nCaused by: org.postgresql.util.PSQLException: ERROR: column \"description\" does not exist\n\tat app//org.postgresql.core.v3.QueryExecutorImpl.receiveErrorResponse(QueryExecutorImpl.java:2733)\n\tat app//org.postgresql.core.v3.QueryExecutorImpl.processResults(QueryExecutorImpl.java:2420)\n\tat app//org.postgresql.core.v3.QueryExecutorImpl.execute(QueryExecutorImpl.java:372)\n\tat app//org.postgresql.jdbc.PgStatement.executeInternal(PgStatement.java:517)\n\tat app//org.postgresql.jdbc.PgStatement.execute(PgStatement.java:434)\n\tat app//org.postgresql.jdbc.PgPreparedStatement.executeWithFlags(PgPreparedStatement.java:194)\n\tat app//org.postgresql.jdbc.PgPreparedStatement.executeUpdate(PgPreparedStatement.java:155)\n\tat app//org.hibernate.sql.exec.internal.StandardJdbcMutationExecutor.execute(StandardJdbcMutationExecutor.java:77)\n\t... 12 more\n```\n\n‌\n\nKarel mentioned something about CockroachDB getting confused about the schema:\n\n> It only fails when all tests are executed but not when it is run individually. So, it looks like CocroachDB loses track of the schema because it gets overloaded. I also noticed that the mapping file \"/org/hibernate/orm/test/legacy/Multi.hbm.xml\" leads to create-table statements that fail (the table for leafsubsubclass has 2 columns with the name 'dupe', one of type float, and the other of type varchar). Strangely, these errors are logged by the database but do not lead to a test run failure. Haven't yet been able to understand why that is.\n\nFor now, we disable the test, but ultimately, it would be great to understand what is going on. It could simply be a bug in CockroachDB, but it’s good to know nonetheless.",
+      "updated": "2026-12-15T14:28:03.210-0800",
+      "attachments": [],
+      "links": [],
+      "comments": [
+        {
+          "id": "149819",
+          "body": "An earlier test using a different mapping of `Animal` could leave behind a persistent `HTE_Animal` table without the `description` column. This explains why the insert failed in the suite but succeeded in isolation.\n\nThe core test configuration now sets `hibernate.query.mutation_strategy.persistent.drop_tables=true` so each `SessionFactory` drops its persistent staging tables at shutdown. Both affected bulk insert tests are enabled again on CockroachDB.\n\nFixed for Hibernate ORM 8.1 in [PR #14413](https://github.com/hibernate/hibernate-orm/pull/14413)."
+        }
+      ],
+      "commentTotal": 1,
+      "commentPagesComplete": true
+    },
+    {
+      "key": "HHH-19344",
+      "url": "https://hibernate.atlassian.net/browse/HHH-19344",
+      "retrievedFields": "*all",
+      "summary": "Entity enhanced with dirty tracking fails with ClassCastException for an embedded value whose class is not enhanced with dirty tracking",
+      "description": "An entity enhanced with dirty tracking fails on the first write of an embedded attribute, when the class of the embedded value was not itself enhanced with dirty tracking.\n\n```\njava.lang.ClassCastException: Object of type 'class my.package.MyEmbedded' can't be cast to CompositeTracker\n\n\tat org.hibernate.engine.internal.ManagedTypeHelper.asCompositeTracker(ManagedTypeHelper.java:352)\n\tat my.package.MyEntity.setMyEmbedded(MyEntity.java:398)\n```\n\n### How it arises\n\nThe entity is enhanced with dirty tracking and the class of the embedded value is not. That happens when:\n\n* the enhancer declines the embeddable but enhances the entity which holds it. Since 6.6.12 (HHH-16572) the enhancer declines a class in which a getter or setter has no field of the corresponding name, because it cannot know whether an embeddable will be used with field or property access. This is the case originally reported here: it worked in 6.6.11 and failed in 6.6.12;\n* the embeddable is not enhanced at all, or is enhanced without dirty tracking, because only part of the model is enhanced or modules are enhanced with different options;\n* the class cannot be enhanced, as with an attribute declared `@Embedded` and `@CompositeType` over a class which is not an embeddable (HHH-21456).\n\nThe holder may also be an embeddable enhanced with dirty tracking which holds a nested embedded value, and the attribute may be inherited from a mapped superclass.\n\nWorkaround for the first case: annotate the embeddable `@Access(AccessType.FIELD)`, so that the enhancer does not decline it.\n\n### Cause\n\nThe writer generated for an embedded attribute of a class enhanced with dirty tracking (`CodeTemplates.CompositeFieldDirtyCheckingHandler`) cast the value to `CompositeTracker` without testing it, to make the holder the owner of the value.\n\nThe persister made the matching assumption: embedded attributes were left out of the set of mutable attributes which an entity enhanced with dirty tracking compares with the loaded state on flush, on the ground that component types are always dirty-tracked.\n\n### Fix\n\nA value which does not track its own changes is treated as what it is: a mutable value whose changes can only be found by comparison.\n\n* **Generated writer:** the holder is made the owner of the value, and released from the old one, only if the value is a `CompositeTracker`. Otherwise the value is simply written.\n* **Persister** (`BaseEntityPersister`): an embedded attribute is a mutable attribute, compared with the loaded state on flush, unless its class and the class of every embedded value nested in it is a `CompositeTracker`.\n\nThe two belong together. With the first alone, the exception would become a silently lost update for a change made inside the value.\n\n### Effects\n\n* A model which failed now works, with no change to the application. A change made inside the embedded value is written, as is replacing it. The other attributes of the entity keep their dirty tracking.\n* A model enhanced with dirty tracking throughout is unaffected, as are embeddable records and entities which are not enhanced.\n* An entity enhanced with dirty tracking now also finds a change made inside a mutable `CompositeUserType` value. Before, it did not.\n* Cost: an entity with such an attribute is no longer skipped on flush on its own word that nothing changed, and that attribute is compared with the loaded state.\n* Each such attribute is logged once at `DEBUG` (`org.hibernate.bytecode.enhance`) when the persister is built.\n* The generated code changes only for classes enhanced from the fixed version on; the entity must be enhanced again.\n\n### Not changed\n\n* The enhancer still declines the classes it declines. Which classes it enhances, and a way to make the build tools fail where it declines one, are not part of this issue.\n* Polymorphic embeddables are judged by the class the component type returns.\n* Embedded values held in collections.\n* A mapped superclass which the enhancer declines: the entity beneath it is then declined too, and nothing fails. A hierarchy which is enhanced with dirty tracking only in part is refused at startup by HHH-21454.\n\nCovered by `UntrackedEmbeddedValueTests`, which enhances real classes with the real enhancer under different options per class, including an embeddable which the enhancer itself declines.\n\n### Original report\n\n> Hi,\n>\n> It seems that the bytecode enhancer is broken in 6.6.12 (compared to 6.6.11).\n>\n> I'm getting a lot of errors like this one: (the `ClassCastException` above)\n>\n> Here `MyEmbedded` is `@Embeddable` and is used for a field annotated with `@Embedded` in `MyEntity`.\n>\n> I have an extensive test suite for my application and a lot of things are failing and some of them are even failing silently as if some behaviour changed. I will try to reproduce but I wanted to create a ticket first to make you aware of the issue.",
+      "updated": "2026-12-15T12:46:41.539-0800",
+      "attachments": [],
+      "links": [
+        "HHH-21454"
+      ],
+      "comments": [
+        {
+          "id": "120232",
+          "body": "<p>Hello <span data-local-id=\"36b5afae-f7e4-4d38-885f-162424d69dc6\" data-type=\"mention\" data-user-id=\"5eb0793ec5c6230baa257e72\">@Victor Noël</span>, your <code>MyEmbedded</code> class probably has getter methods which do not correspond to fields, which goes against the Java Beans convention and is not supported for <code>AccessType.PROPERTY</code>. See also the <a href=\"https://jakarta.ee/specifications/persistence/3.1/jakarta-persistence-spec-3.1.html#a487\">JPA specification</a> requirements for embeddable classes. This is causing bytecode enhancement to skip those classes, eventually leading to the error.</p><p>Determining an <code>@Embeddable</code>’s access-type is not easy, since it is derived from the entities where it is used at runtime. For this reason, we always check methods for consistency as if property access was possible (see <a href=\"https://jakarta.ee/specifications/persistence/3.1/jakarta-persistence-spec-3.1.html#defaulted-access-types-of-embeddable-classes-and-mapped-superclasses\">this spec paragraph</a>).<br><br>If you are using field-access, a possible workaround is to explicitly annotate your embeddable classes with <code>@Access( AccessType.FIELD )</code> to prevent the check from skipping enhancement of those classes.</p>"
+        },
+        {
+          "id": "120233",
+          "body": "<p><span data-local-id=\"b715633d-02a5-48b0-9740-4f5c3e4f7806\" data-type=\"mention\" data-user-id=\"637b480e9e48f2b9a6119795\">@Marco Belladelli</span> ok, thank you for the explanation, I will investigate that! And would there be a way to have the bytecode enhancer to fail instead of silently skipping classes?</p>"
+        },
+        {
+          "id": "120234",
+          "body": "<p><span data-type=\"mention\" data-user-id=\"5eb0793ec5c6230baa257e72\">@Victor Noël</span> It depends on how the enhancement is executed, but yes there the new <code>org.hibernate.bytecode.enhance.spi.UnsupportedEnhancementStrategy</code> SPI, but that is really only meant to be defined by the environment initializing Hibernate ORM.</p>"
+        },
+        {
+          "id": "120235",
+          "body": "<p><span data-type=\"mention\" data-user-id=\"637b480e9e48f2b9a6119795\">@Marco Belladelli</span> I am using the maven plugin to do the enhancement.</p>"
+        },
+        {
+          "id": "120236",
+          "body": "<p><span data-type=\"mention\" data-user-id=\"5eb0793ec5c6230baa257e72\">@Victor Noël</span> I’m afraid there’s no way of specifying the strategy via the plugin, but that is a possible improvement we could implement.</p><p>This is being discussed, and we might revert to the previous behavior of ignoring this possible errors until we find a better solution for property access + bytecode enhancement.</p><p>For now, I suggest either using explicit <code>@Access( AccessType.FIELD )</code> for your embeddable classes, or temporarily downgrade to 6.6.11 until we find a way forward.</p>"
+        },
+        {
+          "id": "120237",
+          "body": "<p><span data-type=\"mention\" data-user-id=\"637b480e9e48f2b9a6119795\">@Marco Belladelli</span> Yep, it looks good to me. Using the Access annotation is totally ok now but having a way to detect if we forgot it during the maven plugin execution would be great just to avoid mistakes or surprises. Thanks again for all the explanation <span data-type=\"emoji\" data-shortname=\":slight_smile:\" data-emoji-id=\"1f642\" data-emoji-text=\"🙂\">🙂</span> </p>"
+        },
+        {
+          "id": "120238",
+          "body": "<p><span data-type=\"mention\" data-user-id=\"5eb0793ec5c6230baa257e72\">@Victor Noël</span> thank you for reporting the issue! </p>"
+        },
+        {
+          "id": "120927",
+          "body": "<p><span data-local-id=\"56d651f7-0f35-45b4-a8c1-66bbea585361\" data-type=\"mention\" data-user-id=\"637b480e9e48f2b9a6119795\">@Marco Belladelli</span> I have been investigating another issue related to the bytecode enhancer in 6.6.12 that does not happen in 6.6.11 but I couldn’t reproduce it yet. Basically I have a hierarchy of classes (the leaf is annotated with <code>@Entity</code> and the parents are annotated with <code>@MappedSuperclass</code>) and for some reason the root of the hierarchy does not get instrumented at all but all the other classes do. Adding <code>@Access(AccessType.FIELD)</code> annotation to that abstract class solved the problem but it feels like it’s not expected to be needed. I will continue to try to reproduce but wanted to share with you my findings.</p><p>Also, for anybody interested, I ended up writing an unit test to verify that all classes that should be instrumented (i.e., <code>@Entity</code>, <code>@MappedSuperclass</code> and <code>@Embeddable</code> classes) have the <code>@EnhancementInfo</code> annotation at runtime. This is useful until we can set up the maven plugin to fail when instrumentation is not possible.</p>"
+        },
+        {
+          "id": "120928",
+          "body": "<p><span data-type=\"mention\" data-user-id=\"5eb0793ec5c6230baa257e72\">@Victor Noël</span> that is most probably the same issue that is preventing your <code>@Embeddable</code> class from being enhanced: unless there is an <code>@Id</code> annotation on a field of your <code>@MappedSuperlcass</code>, we cannot assume either <code>AccessType.FIELD</code> or <code>AccessType.PROPERTY</code> will be used at runtime, as that will depend on the access type of the inheriting entity <a href=\"https://jakarta.ee/specifications/persistence/3.1/jakarta-persistence-spec-3.1.html#defaulted-access-types-of-embeddable-classes-and-mapped-superclasses\" data-card-appearance=\"inline\">https://jakarta.ee/specifications/persistence/3.1/jakarta-persistence-spec-3.1.html#defaulted-access-types-of-embeddable-classes-and-mapped-superclasses</a>. Thus, we need to perform the check on all methods that must correspond to a field, and if that’s not the case, bytecode enhancement is skipped.</p>"
+        },
+        {
+          "id": "120930",
+          "body": "<p><span data-type=\"mention\" data-user-id=\"637b480e9e48f2b9a6119795\">@Marco Belladelli</span> haha, indeed, I think you are spot on! That class does not have <code>@Id</code> (because it&#039;s defined in subclasses as we have 2 different strategies to generate ids). I didn’t realize in our earlier that it was the same problem in the <code>Embeddable</code> case <span data-type=\"emoji\" data-shortname=\":slight_smile:\" data-emoji-id=\"1f642\" data-emoji-text=\"🙂\">🙂</span> </p><p>Thanks for the explanation!</p>"
+        },
+        {
+          "id": "126080",
+          "body": "<p>I also have a similar problem, and but my embedded class is following java bean conventions.<br></p><pre><code>@Embeddable\npublic class Scale implements Serializable {\n\n  @Column(name = &quot;scalex&quot;)\n  private Double scaleX;\n\n  @Column(name = &quot;scaley&quot;)\n  private Double scaleY;\n\n  @Column(name = &quot;scalez&quot;)\n  private Double scaleZ;\n\n  public Scale(Double scaleX, Double scaleY, Double scaleZ) {\n\n    this.scaleX = scaleX;\n    this.scaleY = scaleY;\n    this.scaleZ = scaleZ;\n  }\n\n  public Scale() {}\n\n  public Double getScaleX() {\n    return scaleX;\n  }\n\n  public Double getScaleY() {\n    return scaleY;\n  }\n\n  public Double getScaleZ() {\n    return scaleZ;\n  }\n}</code></pre><p>It fails at the exact same version, and prevents us from upgrading to later versions of hibernate.</p>"
+        },
+        {
+          "id": "149811",
+          "body": "<blockquote data-local-id=\"34c15d103f69\"><p data-local-id=\"148c2ceb4deb\">would there be a way to have the bytecode enhancer to fail instead of silently skipping classes?</p></blockquote><p data-local-id=\"9309aa556dac\">See <a data-local-id=\"47e278102a72\" href=\"https://hibernate.atlassian.net/browse/HHH-21454\" data-card-appearance=\"inline\">https://hibernate.atlassian.net/browse/HHH-21454</a> </p>"
+        },
+        {
+          "id": "149812",
+          "body": "<p>Tommy Svendsen, the <code>Scale</code> class as posted in your comment is not one the enhancer declines.</p><p>I ran it, verbatim, through the enhancer on <code>main</code> (8.1.0-SNAPSHOT) under each <code>UnsupportedEnhancementStrategy</code> (<code>SKIP</code>, <code>FAIL</code>, <code>LEGACY</code>), together with a holder entity using field access and one using property access. <code>Scale</code> and both holders were enhanced in every case.</p><p>That matches the rule: a class is declined only when a getter or setter has no field of the corresponding name. <code>getScaleX</code>, <code>getScaleY</code> and <code>getScaleZ</code> correspond to <code>scaleX</code>, <code>scaleY</code> and <code>scaleZ</code>; missing setters play no part. The rule at the <code>6.6.12</code> tag reads the same as on <code>main</code>, though I only read that code and did not run it.</p><p>So something not shown in the comment is involved. To look further we would need:</p><ul><li><p>the exception and stack trace;</p></li><li><p>the class which holds the <code>Scale</code> attribute, and its superclasses, if any;</p></li><li><p>any other methods of <code>Scale</code> named <code>get...</code>, <code>is...</code> or <code>set...</code>, including inherited ones;</p></li><li><p>how enhancement is run (Maven or Gradle plugin and its configuration, or at runtime), and whether <code>Scale</code> is in the same module as the class which holds it.</p></li></ul><p>Running the enhancer with <code>org.hibernate.bytecode.enhance</code> logging at <code>DEBUG</code> shows which class is skipped and for which accessor method.</p><p>Separately: with the fix for this issue, an entity enhanced with dirty tracking works with an embedded value whose class was not, whatever the reason the class was not enhanced. The <code>ClassCastException</code> no longer occurs, and changes to such a value are found by comparing it with the loaded state on flush. See the description of this issue.</p>"
+        }
+      ],
+      "commentTotal": 13,
+      "commentPagesComplete": true
+    },
+    {
+      "key": "HHH-21230",
+      "url": "https://hibernate.atlassian.net/browse/HHH-21230",
+      "retrievedFields": "*all",
+      "summary": "Gate or adjust the new tests that CUBRID cannot run",
+      "description": "Some recent tests need SQL or database features that CUBRID does not have.\n\nSince HHH-21214 and HHH-21216, a join of a collection nests the joins of its tables in a group whenever a restriction can hide rows, for example soft delete, a filter, or temporal or audit state. For example, `TemporalEntityTxIdTest` renders:\n\n```sql\nleft join (TemporalChild1_TemporalChild1 f1_0 join TemporalChild1 f1_1 on f1_1.id=f1_0.friends_id) on tc1_0.id=f1_0.TemporalChild1_id and f1_1.effective_to is null and f1_0.superseded is null\n```\n\nCUBRID rejects a parenthesized join group as the right operand of a join:\n\n```\nSyntax error: unexpected 'join', expecting ')'\n```\n\nThe other tests that render such a group already require `DialectFeatureChecks.SupportsNestedJoinGroups`. These tests can use the same check:\n\n* `SoftDeleteManyToManyJoinTests`, `SoftDeleteJoinTableQueryTests`, `SoftDeleteCollectionJoinTests`, `RestrictedCollectionFetchTests` and `softdelete.collections.UsageTests`\n* `NullableMapKeyJoinTest` and `MapKeyEntityFilterTest`\n* `TemporalEntityHistoryTest`, `TemporalEntityHistoryXmlTest`, `TemporalEntityTxIdTest`, `AuditManyToManyTest`, `AuditBidirectionalOneToManyTest` and `MixedTemporalAssociationTest`\n* `BitemporalQueryTest.rootJoinWithOnClause` (HHH-21361), whose entity join condition navigates a temporal association\n* `EntityGraphOnJoinedEntityPaginationTest.unpaginated`, `maxResults` and `firstResultAndMaxResults` (HHH-21375), whose cases include an entity join condition that navigates an association (`join Holder g on g.owner.name = h.owner.name`). `firstResult` and `paginatesInDerivedTable` run the same case, but an unrelated CUBRID bug makes them fail first, so they are left out.\n\nWith the default audit strategy, a join to an audited entity at a changeset renders a subquery in the join condition, which selects the revision to read. For example, `AuditColumnFunctionJoinTest` renders:\n\n```sql\njoin Book_AUD b1_0 on b1_0.id=r1_0.book_id and b1_0.REV=(select max(b2_0.REV) from Book_AUD b2_0 where b2_0.id=b1_0.id and b2_0.REV<=r1_0.REV) and b1_0.REVTYPE<>2\n```\n\n```\nCannot use a subquery in join condition clause.\n```\n\nThe tests that do this can require a new `DialectFeatureChecks.SupportsAtChangesetJoin`, which delegates to `SupportsSubqueryInOnClause`:\n\n* the new ones (HHH-21216, HHH-21218, HHH-21228): `AllChangesetsOwnerChangesetTest`, `AllChangesetsRevisionStateTest`, `AuditColumnFunctionJoinTest`, `AuditMappedByIndexTest`, `AuditOneToManyIndexTest`, `AuditOneToManyLookupTest`, `AuditRevisionAssociationTest`, `AuditRevisionLookupTest`, `AuditBidirectionalManyToManyTest`, `AuditBidirectionalOneToManyTest`, `AuditManyToManyTest` and `TemporalLazyBasicTest`\n* the audit tests that already required `SupportsSubqueryInOnClause` for this reason: `AuditSecondaryTableTest`, `AuditStatelessSessionTest`, `AuditToOneAssociationTest` and the four tests in `org.hibernate.temporal.audit.inheritance`\n\n`LazyUniqueKeyAssociationTest` (HHH-21229) reads its `Catalog` table with native queries, and so does `PropertyRefMutationTest` (HHH-21321), which uses the same entity. CUBRID reserves `CATALOG`:\n\n```\nSyntax error: unexpected 'Catalog'\n```\n\nThe entity can use another name, as `MapKeyLookupTest` does for `Library` on MySQL.\n\n`LockingDecisionAcquisitionTest` (HHH-21242) checks from a second transaction whether rows are locked, with a `skip locked` query. CUBRID has no `skip locked`, so the check waits for the lock instead:\n\n```sql\nselect 1 from acquisition_item t where id = 1 for update\n```\n\nThe other tests in `org.hibernate.orm.test.locking` that check locks this way already require `DialectFeatureChecks.SupportsSkipLocked`.\n\n`SingleTableRequiredKeyInsertCycleTest.requiresTheKeyForTheRowsTheCheckCovers` and `SingleTableRequiredKeySharedColumnTest.requiresTheKeyForParserJobRowsOnly` (HHH-21336) read the check constraint that a single-table subclass adds for its required columns. CUBRID does not enforce check constraints, so `CUBRIDDialect` does not create them. These tests can require `DialectFeatureChecks.SupportsTableCheck`.\n\n`SingleTableRequiredKeyQuotedColumnInsertCycleTest` (HHH-21336) maps two columns whose quoted names differ only in case. CUBRID column names are case-insensitive, also when quoted, so the table cannot be created. The test already skips MySQL and Spanner for this reason.\n\n`CollectionFetchPaginationWindowFunctionTest.selectedWindowFunctionWithFrame` (HHH-21394) and `windowFrameOverJoinedElements` (HHH-21413) select a window function with a `rows` frame. CUBRID has window functions but no frame clause, so `CUBRIDDialect` does not declare `ROWS_FRAME`, and the queries fail before they reach the database:\n\n```\nWindow ROWS frames are not supported by this Dialect\n```\n\n`WindowFunctionTest.testFrame` and the frame tests in `CriteriaWindowFunctionTest` already require `DialectFeatureChecks.SupportsWindowFrames`. These two tests can use the same check.",
+      "updated": "2026-12-14T12:52:01.592-0800",
+      "attachments": [],
+      "links": [],
+      "comments": [],
+      "commentTotal": 0,
+      "commentPagesComplete": true
+    },
+    {
+      "key": "HHH-21309",
+      "url": "https://hibernate.atlassian.net/browse/HHH-21309",
+      "retrievedFields": "*all",
+      "summary": "AltibaseDialect renders invalid casts and ambiguous SET columns",
+      "description": "Two recent changes, both also on the `8.0` branch, make `AltibaseSqlAstTranslator` render SQL that Altibase rejects:\n\n* HHH-21257: a scalar subquery compared with an element of a join table which references a unique key is cast to the identifier type instead of the type of the rendered key column, and fails with \"Invalid literal\" (`UniqueKeyJoinTableComparisonTest`). The fix casts to the type of the rendered column.\n* HHH-13988: an update which assigns the target key of a to-one joins the target table to itself, but its SET columns stay unqualified, and fails with \"Ambiguous column name\" (`UpdateToOneTargetKeyTest`). The fix qualifies the SET columns of updates with joins.\n\nIt also adjusts a few recently added or changed tests for Altibase: `AltibaseJavaTimeTest`, `DirectForceIncrementOrderingTest`, `CorrelatedPathJoinTest`, `CorrelationRenderingTest`, `SoftDeleteCollectionJoinTests`, `FilteredOneToOneExplicitAliasTest`, and one case of `UniqueKeyJoinTableComparisonTest`, which appears to be an Altibase server issue with a prepared `col in (other_col, ?)`.",
+      "updated": "2026-12-15T04:51:23.939-0800",
+      "attachments": [],
+      "links": [],
+      "comments": [],
+      "commentTotal": 0,
+      "commentPagesComplete": true
+    },
+    {
+      "key": "HHH-21329",
+      "url": "https://hibernate.atlassian.net/browse/HHH-21329",
+      "retrievedFields": "*all",
+      "summary": "Query during a flush clears the CollectionFlushActionTracker of the flush in progress",
+      "description": "## Description\n\n`DefaultPreFlushEventListener.onAutoPreFlush()` and `DefaultAutoFlushEventListener.onAutoFlush()` call `clearFlushProcessing(persistenceContext)` in their finally block. This call sets the `CollectionFlushActionTracker` of the persistence context to null. It runs even when the listener did not call `beginFlushProcessing()`, for example when no pre-flush or auto-flush is needed (`FlushMode.COMMIT`).\n\nWhen a query runs while the session is flushing, these listeners run for the query and clear the tracker of the flush in progress. **The flush then fails with a** `NullPointerException `**in** `Collections.prepareCollectionForUpdate()`**, and the transaction is lost.**\n\nA query can run during a flush when the flush reads a property through its getter (property access) and the getter reads the database. Jakarta Persistence does not allow this, but Hibernate 5 and earlier accepted it, and the failure is a `NullPointerException` instead of a clear error.\n\n## Steps to reproduce\n\n1. Map an entity with property access, a Set element collection, and a getter that runs a query on the same session.\n2. In a session with `FlushMode.COMMIT`, load the entity, add an element to the collection, and commit.\n3. The flush reads the getter, the getter runs the query, and the flush fails.  \n  The attached FlushTrackerRepro.java does this on in-memory Derby.\n\n### Expected result\n\nThe query runs without flushing (`FlushMode.COMMIT`) and the commit flushes the collection change. If a query during a flush is not supported, a clear exception is thrown.\n\n### Actual result\n\n```\njava.lang.NullPointerException: Cannot invoke\n\"FlushProcessingContext.queueCollectionUpdate(...)\" because\n\"flushProcessingContext\" is null\n  at org.hibernate.engine.internal.Collections.prepareCollectionForUpdate(Collections.java:282)\n  at org.hibernate.engine.internal.Collections.processReachableCollection(Collections.java:186)\n  at org.hibernate.event.internal.FlushVisitor.processCollection(FlushVisitor.java:34)\n  ...\n  at org.hibernate.event.internal.DefaultFlushEntityEventListener.onFlushEntity(DefaultFlushEntityEventListener.java:156)\n  ...\n  at org.hibernate.engine.transaction.internal.TransactionImpl.commit(TransactionImpl.java:89)\n```\n\n## Suggested fix\n\nIn both listeners, keep the tracker that was set before the call and restore it in the finally block, or clear the tracker only when the listener called `beginFlushProcessing()` itself.",
+      "updated": "2026-12-15T13:12:07.434-0800",
+      "attachments": [
+        {
+          "id": "57378",
+          "filename": "FlushTrackerRepro.java",
+          "url": "https://jira-prod-us-62-2.prod.atl-paas.net/rest/api/3/attachment/content/57378"
+        },
+        {
+          "id": "57379",
+          "filename": "output-derby.txt",
+          "url": "https://jira-prod-us-62-2.prod.atl-paas.net/rest/api/3/attachment/content/57379"
+        }
+      ],
+      "links": [],
+      "comments": [
+        {
+          "id": "149804",
+          "body": "> Jakarta Persistence does not allow this, but Hibernate 5 and earlier accepted it, and the failure is a `NullPointerException` instead of a clear error.\n\nNot only does JPA disallow this, but every single version of Hibernate since before 1.0 also disallowed it, as is very clearly documented."
+        },
+        {
+          "id": "149805",
+          "body": "Note that, since the NPE is ugly, I will see if **Suvarna Sanapathi** wants to adjust her PR to detect this case and throw."
+        },
+        {
+          "id": "149806",
+          "body": "Thank you for the quick answer and for the clarification, Gavin.\n\nWe will fix our code: our mapped accessors will no longer use the session  \nduring a flush or a load. A clear exception instead of the  \nNullPointerException would help a lot to find these places, so thank you  \nalso for asking Suvarna about it."
+        },
+        {
+          "id": "149815",
+          "body": "**Suvarna**’s PR has added an exception to report this in a meaningful way."
+        }
+      ],
+      "commentTotal": 4,
+      "commentPagesComplete": true
+    },
+    {
+      "key": "HHH-21381",
+      "url": "https://hibernate.atlassian.net/browse/HHH-21381",
+      "retrievedFields": "*all",
+      "summary": "Explicit inner joins to derived map-key associations retain rows from preceding outer joins",
+      "description": "When an entity-valued map key is derived from an association using `@MapKey`, an explicit inner join to that association can reuse the SQL join already created for the map key. With a preceding outer join, the generated SQL does not always enforce the explicit inner join's row-filtering semantics.\n\nThis can return map entries whose key association is null, owners with no map entries, or unmatched rows introduced by an intervening right join.\n\n‌\n\nThe reproducer uses the following mapping (fields shown; identifiers are assigned):\n\n```java\n@Entity(name = \"Warehouse\")\nclass Warehouse {\n    @Id\n    Integer id;\n\n    @OneToMany\n    @JoinColumn(name = \"warehouse_id\")\n    @MapKey(name = \"product\")\n    Map<Product, StockItem> items = new HashMap<>();\n}\n\n@Entity(name = \"StockItem\")\nclass StockItem {\n    @Id\n    Integer id;\n\n    @ManyToOne\n    Product product;\n}\n\n@Entity(name = \"Product\")\nclass Product {\n    @Id\n    Integer id;\n\n    String name;\n}\n```\n\nThe same failures occur with a unidirectional `@ManyToMany` map using a join table and `@MapKey(name = \"product\")`.\n\n## Test data\n\n* Product `1`, named `Keyboard`.\n* Stock item `3`, associated with product `1`.\n* Stock item `2`, with a null `product` association.\n* Warehouse `4`, containing both stock items (one non-null map key and one null map key).\n* Warehouse `5`, with an empty map.\n\n## Example 1: Left map join followed by an inner join to the key association\n\n```hql\nselect w.id, s.id, p.id, key(s).name\nfrom Warehouse w\nleft join w.items s\njoin s.product p\n```\n\n### Actual behavior with main's join-reuse logic\n\nResults, disregarding order:\n\n```text\n(4, 3, 1, \"Keyboard\")\n(4, 2, null, null)\n(5, null, null, null)\n```\n\nThe explicit inner join incorrectly retains the null-key item and the empty warehouse.\n\n### Expected behavior\n\n```text\n(4, 3, 1, \"Keyboard\")\n```\n\n`join s.product p` must exclude rows without a matching product, even though the preceding map join is a left join.\n\nChanging the final join to `left join s.product p` should retain all three rows. This is a query join-semantics issue, not a request to reject null map keys.",
+      "updated": "2026-12-15T14:29:09.482-0800",
+      "attachments": [],
+      "links": [],
+      "comments": [
+        {
+          "id": "149821",
+          "body": "Fixed by Rafal Buczko. Thanks for the contribution!"
+        }
+      ],
+      "commentTotal": 1,
+      "commentPagesComplete": true
+    },
+    {
+      "key": "HHH-21385",
+      "url": "https://hibernate.atlassian.net/browse/HHH-21385",
+      "retrievedFields": "*all",
+      "summary": "NPE on Session.isDirty() after initializing a read-only PersistentList",
+      "description": "We’ve recently migrated from Hibernate ORM 6 to 7 and found that `Session.isDirty()` throws a `NullPointerException` in `PersistentList.equalsSnapshot()` after initializing a read-only list. A minimal JUnit test reproduces this by loading an entity with `setDefaultReadOnly(true)`:\n\n```java\npackage org.hibernate.orm.test.readonly;\n\nimport java.util.ArrayList;\nimport java.util.Date;\nimport java.util.List;\n\nimport jakarta.persistence.ElementCollection;\nimport jakarta.persistence.Entity;\nimport jakarta.persistence.Id;\nimport jakarta.persistence.OrderColumn;\n\nimport org.hibernate.Hibernate;\nimport org.hibernate.testing.orm.junit.DomainModel;\nimport org.hibernate.testing.orm.junit.SessionFactory;\nimport org.hibernate.testing.orm.junit.SessionFactoryScope;\nimport org.junit.jupiter.api.Test;\n\nimport static org.junit.jupiter.api.Assertions.assertFalse;\n\n@DomainModel(annotatedClasses = ReadOnlyListDirtyCheckTest.ListOwner.class)\n@SessionFactory\nclass ReadOnlyListDirtyCheckTest {\n    @Test\n    void initializingReadOnlyListDoesNotMakeSessionDirty(SessionFactoryScope scope) {\n        scope.inTransaction(session -> session.persist(new ListOwner()));\n\n        scope.inTransaction(session -> {\n            session.setDefaultReadOnly(true);\n            var owner = session.find(ListOwner.class, 1L);\n            Hibernate.initialize(owner.dates);\n\n            assertFalse(session.isDirty()); // BOOM!\n        });\n    }\n\n    @Entity(name = \"ListOwner\")\n    static class ListOwner {\n        @Id\n        Long id = 1L;\n\n        @ElementCollection\n        @OrderColumn(name = \"list_index\")\n        List<Date> dates = new ArrayList<>();\n    }\n}\n```\n\nThe test returns `false` as expected on 6.6.59, but on 7.4.17 the dirty checker attempts to compare the list against a `null` snapshot:\n\n```text\njava.lang.NullPointerException: Cannot invoke \"java.util.List.size()\" because \"sn\" is null\n\tat org.hibernate.collection.spi.PersistentList.equalsSnapshot(PersistentList.java:96)\n\tat org.hibernate.event.internal.DefaultDirtyCheckEventListener.isCollectionDirty(DefaultDirtyCheckEventListener.java:98)\n\tat org.hibernate.event.internal.DefaultDirtyCheckEventListener.onDirtyCheck(DefaultDirtyCheckEventListener.java:52)\n\tat org.hibernate.event.service.internal.EventListenerGroupImpl.fireEventOnEachListener(EventListenerGroupImpl.java:138)\n\tat org.hibernate.internal.SessionImpl.isDirty(SessionImpl.java:1451)\n\tat org.hibernate.orm.test.readonly.ReadOnlyListDirtyCheckTest.lambda$initializingReadOnlyListDoesNotMakeSessionDirty$1(ReadOnlyListDirtyCheckTest.java:31)\n\tat org.hibernate.testing.orm.transaction.TransactionUtil.wrapInTransaction(TransactionUtil.java:76)\n\tat org.hibernate.testing.orm.transaction.TransactionUtil.inTransaction(TransactionUtil.java:45)\n    ...\n```\n\nThis may be related to https://hibernate.atlassian.net/browse/HHH-19715.",
+      "updated": "2026-12-15T09:52:06.568-0800",
+      "attachments": [],
+      "links": [
+        "HHH-19715"
+      ],
+      "comments": [
+        {
+          "id": "149813",
+          "body": "Fixed by Roman."
+        }
+      ],
+      "commentTotal": 1,
+      "commentPagesComplete": true
+    },
+    {
+      "key": "HHH-21393",
+      "url": "https://hibernate.atlassian.net/browse/HHH-21393",
+      "retrievedFields": "*all",
+      "summary": "Batch API for JDBC batching of HQL and criteria mutation statements",
+      "description": "Create a Batch API to allow users to perform custom batches around HQL and Criteria and maybe native statements (and maybe named statements).\n\nWorking proposal:\n\n```java\ninterface SharedSessionContract {\n  ...\n\n  /// Create a batch based on HQL and the given options\n  Batch createBatch(String hql, Statement.Option... options);\n}\n\ninterface BatchResult {\n  /// number of rows executed\n  int size();\n  int getRowCount(int row);\n  ...\n}\n\ninterface Batch extends AutoCloseable {\n  /// Add a single row using the binder\n  Batch add(Consumer<? super Row> binder);\n\n  /// Add multiple rows using the binder\n  <T> Batch addAll(Iterable<? extends T> items, BiConsumer<? super Row, ? super T> binder);\n\n  /// Execute the batch\n  BatchResult execute();\n\n  /// Closes the Batch\n  @Override\n  void close();\n\n  /// The parameter-binding view of one row.\n  interface Row {\n    Row setParameter(String name, Object value);\n    Row setParameter(int position, Object value);\n  }\n  \n  interface Option extends Statement.Option {\n  }\n\n  record Size(int batchSize) implements Option {\n  }\n\n  /// Document the potential problems\n  enum MultiTable implements Option {\n    /// (the default) Disallow multi-table batches\n    DISALLOW,\n    /// Allow multi-table batches\n    ALLOW\n  }\n}\n```\n\nThis working proposal assumes all parameter types are known up-front.\n\nThe singularity/multiple forms allow for 2 paradigms of use -\n\nIncremental\n\n```java\nvar batch = session.createBatch( UPSERT_HQL, new Batch.Size( 500 ), Timeout.seconds( 30 ) );\nfor ( var m : matches ) {\n\tbatch.add( row -> row\n\t\t\t.setParameter( \"matchingDate\", m.date() )\n\t\t\t.setParameter( \"matchingCategory\", m.category() )\n\t\t\t.setParameter( \"foreignKey1\", m.fk1() )\n\t\t\t.setParameter( \"foreignKey2\", m.fk2() ) );\n}\nvar result = batch.execute();\n```\n\nand one-shot\n\n```java\nvar result = session.createBatch( UPSERT_HQL )\n\t\t.addAll( matches, (row, m) -> row\n\t\t\t\t.setParameter( \"matchingDate\", m.date() )\n\t\t\t\t.setParameter( \"matchingCategory\", m.category() )\n\t\t\t\t.setParameter( \"foreignKey1\", m.fk1() )\n\t\t\t\t.setParameter( \"foreignKey2\", m.fk2() ) )\n\t\t.execute();\n```",
+      "updated": "2026-12-15T09:56:07.945-0800",
+      "attachments": [],
+      "links": [],
+      "comments": [],
+      "commentTotal": 0,
+      "commentPagesComplete": true
+    },
+    {
+      "key": "HHH-21419",
+      "url": "https://hibernate.atlassian.net/browse/HHH-21419",
+      "retrievedFields": "*all",
+      "summary": "The order by, limit and offset after a parenthesized query fail or replace the query's own",
+      "description": "HQL accepts `order by`, `limit` and `offset` clauses after a parenthesized query, but handles them wrongly when the query is not a set operation.\n\n**1. A select item can't be referred to by position or alias.**\n\n```\n(select c.id from Cat c) order by 1 desc\n```\n\nfails with `Numeric literal '1' used in 'group by' does not match a registered select item`, and `(select c.id as x from Cat c) order by x desc` fails with `Could not interpret path expression 'x'`. The same happens in double parentheses and in a subquery. With a `union` inside the parentheses it works.\n\n**2. The outer clauses replace the query's own clauses, giving wrong results.** With cats 1, 2, 3 (and a dog 10):\n\n| Query | Expected | Actual |\n| --- | --- | --- |\n| `(select c.id from Cat c order by c.id desc limit 2) offset 1` | 2 | 2, 1 |\n| `(select c.id from Cat c order by c.id limit 2) limit 3` | 1, 2 | 1, 2, 3 |\n| `((select c.id from Cat c union all select d.id from Dog d) order by 1 limit 2) order by 1 desc` | 2, 1 | 10, 3 |\n| `((select c.id from Cat c union all select d.id from Dog d) order by 1 desc limit 2) offset 1` | 3 | 3, 2, 1 |\n| `select c.id from Cat c where c.id in ((select c.id from Cat c order by c.id desc limit 2) order by 1 offset 1)` | 3 | Position 1 rejected as in item 1 |\n\nThe clauses after the parentheses are set on the same query part as the clauses inside them, so they overwrite them.\n\n**3. The message for a position out of range always says 'group by'**, also for `select c.id from Cat c order by 5`.\n\nReproduced on H2, on main at f8a73882723. Once positions are accepted (1), the overwriting (2) also gives wrong results for queries like `(select c.id from Cat c order by c.id limit 2) order by 1 desc`.\n\n_Found and reproduced by an AI agent on behalf of the Hibernate team._",
+      "updated": "2026-12-12T00:19:19.189-0800",
+      "attachments": [],
+      "links": [],
+      "comments": [],
+      "commentTotal": 0,
+      "commentPagesComplete": true
+    },
+    {
+      "key": "HHH-21425",
+      "url": "https://hibernate.atlassian.net/browse/HHH-21425",
+      "retrievedFields": "*all",
+      "summary": "An order by clause which sorts by the same column twice fails on SQL Server and Sybase ASE",
+      "description": "SQL Server and Sybase ASE reject an `order by` clause which lists a column more than once. Hibernate generates such a clause for queries which are accepted by every other database:\n\n* ordering by the position of an entity, and by one of its attributes:\n\n    ```\n    select o, o.code from Owner o order by 2 desc, 1\n    ```\n\n    Ordering by the position of an entity sorts by every column selected for it, so `o.code` is sorted twice.\n\n\n* ordering by the position of an entity with a fetched collection which has an `@OrderBy`:\n\n    ```\n    select o from Owner o join fetch o.orderedChildren order by 1 desc\n    ```\n\n    The column named by the `@OrderBy` is one of the columns selected for the entity, and is then sorted again for the collection.\n\n\n* an HQL `order by` which itself repeats a path, for example `order by c.id desc, c.id`.\n\nOn SQL Server:\n\n```\nSQLGrammarException: A column has been specified more than once in the order by list. Columns in the order by list must be unique.\n```\n\nOn Sybase ASE:\n\n```\nGenericJDBCException: Expression '1' and '7' in the ORDER BY list are same. Expressions in the ORDER BY list must be unique.\n```\n\nBoth `getResultList()` and `getResultStream()` fail. A column which was already sorted never changes the order, so the later occurrence should not be rendered.",
+      "updated": "2026-12-12T00:08:48.027-0800",
+      "attachments": [],
+      "links": [],
+      "comments": [],
+      "commentTotal": 0,
+      "commentPagesComplete": true
+    },
+    {
+      "key": "HHH-21426",
+      "url": "https://hibernate.atlassian.net/browse/HHH-21426",
+      "retrievedFields": "*all",
+      "summary": "A limit on an operand of a set operation which fetches a collection gives repeated results, fails, or is ignored",
+      "description": "When an operand of a set operation has a `limit` or `offset` of its own, and fetches a collection, the limit is applied in a derived table over the root of the operand, with the fetched collection joined outside. The set operation then no longer recognizes the operand:\n\n```\n(select a from Author a join fetch a.books where a.id <= 2 order by a.id desc limit 1)\nunion all select a from Author a join fetch a.books where a.id >= 3\n```\n\n* With the limited operand first, `getResultList()` returns each author once for each fetched book, instead of once. Reproduced on H2 and SQL Server.\n* With the limited operand second, the query fails on H2:\n\n    ```\n    QueryException: Query fetches a collection, but the rows of the set operation cannot be identified, since an operand has no entity root\n    ```\n* On a database where the limit cannot be applied in a derived table, the limit of the operand is silently ignored. On Sybase ASE, `(select a from Author a join fetch a.books where a.id <= 2 limit 1) union all ...` returns both of authors 1 and 2.\n* The limit of the operand is also silently ignored on every database when the query has the hint `hibernate.query.limitInMemory`, which is only meant to affect the limit of the whole query.\n\nA set operation whose operands do not fetch a collection is not affected.",
+      "updated": "2026-12-12T00:09:08.241-0800",
+      "attachments": [],
+      "links": [],
+      "comments": [],
+      "commentTotal": 0,
+      "commentPagesComplete": true
+    },
+    {
+      "key": "HHH-21443",
+      "url": "https://hibernate.atlassian.net/browse/HHH-21443",
+      "retrievedFields": "*all",
+      "summary": "NullPointerException in InlineUpdateHandler for an HQL update of an optional secondary table",
+      "description": "With `hibernate.query.mutation_strategy` set to `org.hibernate.query.sqm.mutation.internal.inline.InlineMutationStrategy`, an HQL update which assigns a column of an optional secondary table fails before any SQL is executed.\n\n```java\n@Entity(name = \"Clinic\")\n@SecondaryTable(name = \"ClinicAddress\")\npublic static class Clinic {\n\t@Id\n\tprivate Integer id;\n\tprivate String name;\n\t@Column(table = \"ClinicAddress\")\n\tprivate String city;\n}\n```\n\n```java\nsession.createMutationQuery( \"update Clinic set name = :name, city = :city\" )\n\t\t.setParameter( \"name\", \"Hospital\" )\n\t\t.setParameter( \"city\", \"Vienna\" )\n\t\t.executeUpdate();\n```\n\n```\njava.lang.NullPointerException: Cannot invoke \"org.hibernate.sql.ast.spi.creation.SqlAstCreationState.getLoadQueryInfluencers()\" because \"creationState\" is null\n\tat org.hibernate.persister.entity.AbstractEntityPersister.createRootTableGroup(AbstractEntityPersister.java:3452)\n\tat org.hibernate.query.sqm.mutation.internal.inline.InlineUpdateHandler.createTableUpdater(InlineUpdateHandler.java:322)\n\tat org.hibernate.query.sqm.mutation.internal.inline.InlineUpdateHandler.<init>(InlineUpdateHandler.java:157)\n\tat org.hibernate.query.sqm.mutation.internal.inline.InlineMutationStrategy.buildHandler(InlineMutationStrategy.java:52)\n```\n\nReproduced on `main` (8.1.0-SNAPSHOT) on H2. Nothing in it is dialect-specific.\n\nThere are three defects in `InlineUpdateHandler`, all on the path which inserts the missing row of a nullable table. Each one is only reached once the previous one is fixed:\n\n1. `createTableUpdater()` passes `null` as the `SqlAstCreationState` to `createRootTableGroup()`.\n2. `createTableInsert()` iterates `QuerySpec.getSortSpecifications()`, which is `null` when the query has no sort specifications, giving a second `NullPointerException`.\n3. For an entity with a composite id, `createTableUpdater()` calls `getIdentifierMapping().getSingleJdbcMapping()`, which asserts that the id has a single column.\n\n`createRootTableGroup()` has evaluated `creationState.getSqlAliasBaseGenerator()` unconditionally since 6.2.0 (HHH-16198), and `InlineUpdateHandler` has passed `null` there since 6.2.0, so from reading the code the first `NullPointerException` exists in every release from 6.2 on. This was not run on the older branches.",
+      "updated": "2026-12-13T10:56:51.009-0800",
+      "attachments": [],
+      "links": [],
+      "comments": [],
+      "commentTotal": 0,
+      "commentPagesComplete": true
+    },
+    {
+      "key": "HHH-21444",
+      "url": "https://hibernate.atlassian.net/browse/HHH-21444",
+      "retrievedFields": "*all",
+      "summary": "Inline mutation strategy fails to delete an entity which has a collection table",
+      "description": "With `hibernate.query.mutation_strategy` set to `org.hibernate.query.sqm.mutation.internal.inline.InlineMutationStrategy`, an HQL `delete` of an entity which is mapped to more than one table and owns a collection table fails.\n\n```java\n@Entity(name = \"Clinic\")\n@SecondaryTable(name = \"ClinicAddress\")\npublic class Clinic {\n\t@Id\n\tInteger id;\n\t@Column(table = \"ClinicAddress\")\n\tString city;\n\t@ElementCollection\n\tSet<String> phones;\n}\n```\n\n`delete from Clinic where id = 2` executes\n\n```sql\ndelete from Clinic_phones to_delete_ where to_delete_.id in (2)\n```\n\nand fails with `Column \"TO_DELETE_.ID\" not found`. `InlineDeleteHandler` restricts the collection table by the columns which the collection key refers to in the table of the entity, where the key columns of the collection table are needed. An entity with a composite identifier fails the same way: `(to_delete_.id,to_delete_.company) in ((1,'acme'))`.\n\nWhen the collection key refers to columns which are not the primary key, for example\n\n```java\n@Column(unique = true, nullable = false)\nInteger code;\n\n@ElementCollection\n@CollectionTable(joinColumns = @JoinColumn(name = \"owner_code\", referencedColumnName = \"code\"))\nSet<String> nicks;\n```\n\nthe values of those columns are selected along with the identifiers, but the handler never uses them:\n\n* with a single-column identifier, the whole row `{id, code}` is used as the identifier literal, which is an `AssertionError` in `QueryLiteral`, thrown from `InPredicateRestrictionProducer.produceIdExpressionList`, when assertions are enabled;\n* with a composite identifier, the identifier values are compared with the key: `delete from OwnerI_nicks to_delete_ where to_delete_.code in ((1,'acme'))`.\n\n`MatchingIdSelectionHelper.createMatchingIdsSelect` and the handler also disagree about which collections have key values in each row: the key of a collection declared in an embeddable is not selected, and the key of a collection with `@OnDelete(action = OnDeleteAction.CASCADE)` is selected though the handler skips that collection.\n\nReproduced on H2 on the branch of the pull request for HHH-21443, that is, `main` (8.1.0-SNAPSHOT) with that fix applied.",
+      "updated": "2026-12-13T10:57:23.043-0800",
+      "attachments": [],
+      "links": [],
+      "comments": [],
+      "commentTotal": 0,
+      "commentPagesComplete": true
+    },
+    {
+      "key": "HHH-21446",
+      "url": "https://hibernate.atlassian.net/browse/HHH-21446",
+      "retrievedFields": "*all",
+      "summary": "ClassCastException in the inline mutation strategy for an entity whose identifier is not basic but has a single column",
+      "description": "With `hibernate.query.mutation_strategy` set to `org.hibernate.query.sqm.mutation.internal.inline.InlineMutationStrategy`, an HQL `update` or `delete` of an entity which is mapped to more than one table fails when its identifier is not a basic identifier but has a single column.\n\n```java\n@Embeddable\npublic class PharmacyId {\n\tInteger licence;\n}\n\n@Entity(name = \"Pharmacy\")\n@SecondaryTable(name = \"PharmacyAddress\")\npublic class Pharmacy {\n\t@EmbeddedId\n\tPharmacyId id;\n\tString name;\n\t@Column(table = \"PharmacyAddress\")\n\tString city;\n}\n```\n\n* `update Pharmacy set name = :name, city = :city` fails with `ClassCastException: EmbeddedIdentifierMappingImpl cannot be cast to BasicEntityIdentifierMapping` at `InlineUpdateHandler.createTableUpdater`, which builds the insert of the missing rows of the optional secondary table.\n* `delete from Pharmacy where id.licence = 2` fails with `ClassCastException: Integer cannot be cast to Object[]` in `InPredicateRestrictionProducer.produceIdExpressionList`, which handles every identifier which is not a `BasicValuedModelPart` as a tuple, but the select of a single identifier column returns the bare value. An `update` of a joined subclass and a `delete` of an entity with `@SoftDelete` fail the same way.\n\nThe same happens for an `@IdClass` with a single `@Id` and for `@Id` on a `@OneToOne` or `@ManyToOne` (with `NonAggregatedIdentifierMappingImpl` in the first case). The other mutation strategies handle these mappings.\n\nReproduced on H2 on `main` (8.1.0-SNAPSHOT) with the fixes for HHH-21443 and HHH-21444 applied.",
+      "updated": "2026-12-13T10:58:09.519-0800",
+      "attachments": [],
+      "links": [],
+      "comments": [],
+      "commentTotal": 0,
+      "commentPagesComplete": true
+    },
+    {
+      "key": "HHH-21447",
+      "url": "https://hibernate.atlassian.net/browse/HHH-21447",
+      "retrievedFields": "*all",
+      "summary": "Temporary table strategy update of a multi-table entity with a composite id updates every row on SQL Server and Sybase",
+      "description": "With a temporary table mutation strategy (the default on SQL Server and Sybase ASE), an HQL update of an entity with a composite identifier whose state spans several tables (joined inheritance, or a secondary table) restricts the update of each table by the key columns of that table. Those column references are created without a qualifier.\n\nOn a database with no support for a row value `in` subquery, the restriction `(k1, k2) in (select ... from HT_...)` is emulated as an `exists` subquery, and the unqualified key columns end up inside it. For a joined subclass `DogR` of `AnimalR`, both with two `@Id` attributes `id` and `companyName`, on SQL Server:\n\n```\nupdate DogR set name = 'Max', trick = 'beg' where id = 1\n```\n\nruns\n\n```sql\nupdate dr1_1 set name='Max' from AnimalR dr1_1\nwhere exists(select 1 from #HT_AnimalR temptable_\n             where (temptable_.id=id and temptable_.companyName=companyName))\n```\n\n* When the key columns have the same names as the identifier columns (the default), they resolve to the columns of the temporary table, the condition is always true, and every row of the table is updated. The query above returns 1, but both dogs are changed, in both tables.\n* For an optional secondary table, the same unrestricted update of the secondary table is executed. With assertions enabled it then fails with an `AssertionError` (`insertCount + updateCount == expectedUpdateCount` in `TableBasedUpdateHandler.updateTable`).\n* When the key columns have other names (`@PrimaryKeyJoinColumn(name = \"clinic_id\", ...)`), SQL Server resolves them to the updated table and the result is correct, but Sybase ASE rejects the statement: `Invalid column name 'clinic_company'`.\n\nReproduced on SQL Server and Sybase ASE on the current `main` branch. A single-column identifier is not affected (the scalar `in` subquery keeps the column outside the subquery), nor are databases with native row value `in` subqueries.\n\nFrom reading the code, these key columns have been created without a qualifier since 6.0 (`UpdateExecutionDelegate`, now `TableBasedUpdateHandler.resolveMutatingTableKeyExpression`). This was not run on the older branches.\n\nFound through the tests of HHH-21443, which renamed the key columns of a secondary table and then failed on Sybase.",
+      "updated": "2026-12-14T01:10:31.136-0800",
+      "attachments": [],
+      "links": [],
+      "comments": [],
+      "commentTotal": 0,
+      "commentPagesComplete": true
+    },
+    {
+      "key": "HHH-21448",
+      "url": "https://hibernate.atlassian.net/browse/HHH-21448",
+      "retrievedFields": "*all",
+      "summary": "HQL delete removes the wrong collection table rows, or fails, for an entity mapped to several tables or a subclass collection",
+      "description": "An HQL `delete` first deletes the rows of the collection tables of the entities it deletes. This goes wrong in several cases.\n\n### Collection key referring to a column which is not the primary key\n\n```java\n@Entity(name = \"Owner\")\n@SecondaryTable(name = \"OwnerDetails\")\npublic class Owner {\n\t@Id\n\tInteger id;\n\t@Column(unique = true, nullable = false)\n\tInteger code;\n\t@Column(table = \"OwnerDetails\")\n\tString details;\n\t@ElementCollection\n\t@CollectionTable(name = \"Owner_tags\",\n\t\t\tjoinColumns = @JoinColumn(name = \"owner_code\", referencedColumnName = \"code\"))\n\tSet<String> tags;\n}\n```\n\nWith the temporary table strategies (the default on H2, MySQL and others):\n\n* `delete from Owner where id = 1` executes `delete from Owner_tags to_delete_ where to_delete_.owner_code in (select o1_0.id from Owner o1_0 where o1_0.id=1)`. It deletes the elements of the owner whose `code` is `1`, and then the delete from `Owner` fails with a foreign key violation. With `TABLE_PER_CLASS` inheritance there is no foreign key, and the wrong rows are deleted silently.\n* When an id table is needed, for example for `delete from Owner where details = 'd'`, the id table has an extra column `owner_code` which is never filled: `insert into HT_Owner(id,owner_code) select o1_0.id from ...` fails with \"Column count does not match\". An `update` of `Owner` which uses the id table fails the same way. Two such collections with the same key column name give a temporary table with a duplicate column.\n* For a subclass in a `JOINED` hierarchy, with a collection keyed by a column of the subclass table, the collection table is restricted by `owner_code in (select temptable_.code from HT_Root temptable_)`, which fails with `Column \"TEMPTABLE_.CODE\" not found`.\n\nWith the CTE strategy (the default on PostgreSQL) the key values are selected into the id CTE, but:\n\n* with a composite identifier, the CTE of the collection table declares the identifier columns: `WITH query \"delete_cte_..._nicks\" has 1 columns available but 2 columns specified`;\n* two collections keyed by the same column fail with `column reference \"code\" is ambiguous`.\n\nWith the inline strategy, a key referring to a column of a subclass table in a `JOINED` hierarchy, in a `delete` from the root entity, fails with a `NullPointerException` in `SelectableMappingExpressionConverter`, the table reference of the subclass table being `null`.\n\n### Composite identifier\n\nWith the temporary table strategies, a `delete` of an entity which has a composite identifier (two `@Id` attributes, or an `@EmbeddedId`, even with a single column) and any collection table, fails with `AssertionError: Misuse of castNonNull` (a `NullPointerException` when assertions are disabled) in `MappingModelCreationHelper.buildColumnReferenceExpression`, called from the constructor of `TableBasedDeleteHandler`, which passes the whole `ForeignKeyDescriptor` where its key part is needed.\n\n### Collection declared by a subclass\n\n```java\n@Entity(name = \"Root\")\n@Inheritance(strategy = InheritanceType.JOINED)\npublic class Root {\n\t@Id\n\tInteger id;\n}\n\n@Entity(name = \"Sub\")\npublic class Sub extends Root {\n\t@ElementCollection\n\tSet<String> tags;\n}\n```\n\n`delete from Root where id = 1` does not delete the rows of `Sub_tags`, and fails with a foreign key violation. This happens with every mutation strategy, and with `SINGLE_TABLE` and `TABLE_PER_CLASS` inheritance too: `SqmMutationStrategyHelper.visitCollectionTables()` and `visitCollectionTableDeletes()` return early when the persister of the queried entity has no collection of its own, though they do visit the collections of the subclasses when it has one.\n\nReproduced on H2, PostgreSQL and MySQL on the branch of the pull request for HHH-21444, that is, `main` (8.1.0-SNAPSHOT) with the fixes for HHH-21443 and HHH-21444 applied.",
+      "updated": "2026-12-13T10:57:46.081-0800",
+      "attachments": [],
+      "links": [],
+      "comments": [],
+      "commentTotal": 0,
+      "commentPagesComplete": true
+    },
+    {
+      "key": "HHH-21450",
+      "url": "https://hibernate.atlassian.net/browse/HHH-21450",
+      "retrievedFields": "*all",
+      "summary": " Natural-id query statistics are recorded in nanoseconds instead of milliseconds",
+      "description": "`StatisticsImplementor#naturalIdQueryExecuted(String, long)` is passed a raw `System.nanoTime()` difference, but every consumer treats the value as milliseconds. As a result, `Statistics#getNaturalIdQueryExecutionMaxTime()`  \n  and `NaturalIdStatistics#getExecutionMaxTime()` / `getExecutionMinTime()` / `getExecutionAvgTime()` come out 10^6 too large.\n\n  `AbstractNaturalIdLoader#executeNaturalIdQuery` (7.4.15.Final, unchanged on `main`):\n\n```java\nfinal long startTime = statisticsEnabled ? System.nanoTime() : -1L;\n...\nif ( statisticsEnabled ) {\n        statistics.naturalIdQueryExecuted(\n                        entityDescriptor().getEntityPersister().getRootEntityName(),\n                        System.nanoTime() - startTime\n        );\n}\n```\n\n hibernate-micrometer makes the bug visible. `HibernateMetrics` registers `hibernate.query.natural.id.executions.max` with `TimeUnit.MILLISECONDS`, so a lookup of about 16 ms shows up on a Prometheus/Grafana dashboard as about 4.4 hours.\n\n**Suggested fix:** convert in `AbstractNaturalIdLoader` the same way `JdbcSelectExecutorStandardImpl` does:\n\n```java\nstatistics.naturalIdQueryExecuted(\n                entityDescriptor().getEntityPersister().getRootEntityName(),\n                TimeUnit.MILLISECONDS.convert( System.nanoTime() - startTime, TimeUnit.NANOSECONDS )\n);\n```",
+      "updated": "2026-12-15T17:09:50.087-0800",
+      "attachments": [],
+      "links": [],
+      "comments": [
+        {
+          "id": "149822",
+          "body": "Fixed by Simon. Thanks!"
+        }
+      ],
+      "commentTotal": 1,
+      "commentPagesComplete": true
+    },
+    {
+      "key": "HHH-21451",
+      "url": "https://hibernate.atlassian.net/browse/HHH-21451",
+      "retrievedFields": "*all",
+      "summary": "hibernate.type.prefer_locale_language_tag is ignored: Locale storage follows hibernate.type.prefer_native_enum_types instead",
+      "description": "`SessionFactoryOptionsBuilder` initializes `preferLocaleLanguageTagEnabled` from `MetadataBuildingContext.isPreferNativeEnumTypesEnabled()` instead of `isPreferLocaleLanguageTagEnabled()`. So:\n\n* with `hibernate.type.prefer_locale_language_tag=true`, persisting `Locale.US` still stores `en_US` instead of `en-US`\n* with `hibernate.type.prefer_native_enum_types=true`, `Locale` values are unexpectedly stored as language tags\n\nReading back hides the problem, since both formats are parsed to the same `Locale`, so only the stored string is wrong.\n\nIntroduced with the setting in HHH-14032 (7.2.0); present on 7.2, 7.3, 7.4 and main.",
+      "updated": "2026-12-14T05:44:59.025-0800",
+      "attachments": [],
+      "links": [
+        "HHH-14032"
+      ],
+      "comments": [],
+      "commentTotal": 0,
+      "commentPagesComplete": true
+    },
+    {
+      "key": "HHH-21455",
+      "url": "https://hibernate.atlassian.net/browse/HHH-21455",
+      "retrievedFields": "*all",
+      "summary": "Update Spanner JDBC driver to 2.51.0",
+      "description": null,
+      "updated": "2026-12-14T23:23:36.113-0800",
+      "attachments": [],
+      "links": [],
+      "comments": [],
+      "commentTotal": 0,
+      "commentPagesComplete": true
+    },
+    {
+      "key": "HHH-21463",
+      "url": "https://hibernate.atlassian.net/browse/HHH-21463",
+      "retrievedFields": "*all",
+      "summary": "Isolate creation and removal of bulk mutation tables from active JTA transactions",
+      "description": "GlobalTemporaryTableStrategy and PersistentTableStrategy obtain a JDBC connection directly when the SessionFactory starts or closes. If the calling thread has an active JTA transaction, the connection can be enlisted in that transaction.\n\nOn H2 this has two consequences.\n\n* If the factory starts inside a transaction, creating a global temporary table can hold the SYS lock. Schema generation then tries to acquire that lock on an isolated connection and times out.\n* If the factory closes inside a transaction with dropping of ID tables enabled, DROP TABLE can commit pending application inserts. Rolling back the transaction afterwards leaves those rows in the database.\n\nTo reproduce the second case, use JTA with H2, map an entity requiring a global temporary ID table, and enable hibernate.query.mutation_strategy.global_temporary.drop_tables. Begin a transaction, flush an insert, close the factory, roll back and check the row count using a separate connection. The expected count is zero.\n\nThis surfaced in FactoryClosedBeforeCompletionTest and both audit strategies of DeleteCollectionJtaSessionClosedBeforeCommitTest when [PR #14413](https://github.com/hibernate/hibernate-orm/pull/14413) extended the use of ID tables to more mappings. The underlying problem also applies to the existing multi-table strategies.\n\nThe DDL should run outside the surrounding transaction and Hibernate should resume that transaction afterwards, as it does for schema generation.",
+      "updated": "2026-12-15T14:28:01.529-0800",
+      "attachments": [],
+      "links": [],
+      "comments": [
+        {
+          "id": "149817",
+          "body": "Hibernate now suspends the active JTA transaction before obtaining a connection to create or drop global temporary or persistent mutation tables, and resumes it afterwards. This avoids the startup lock conflict on H2 and prevents table removal from committing application changes. The regression test verifies that a flushed insert can still be rolled back after the `SessionFactory` closes, with both strategies.\n\nFixed for Hibernate ORM 8.1 in [PR #14413](https://github.com/hibernate/hibernate-orm/pull/14413)."
+        }
+      ],
+      "commentTotal": 1,
+      "commentPagesComplete": true
+    },
+    {
+      "key": "HHH-21466",
+      "url": "https://hibernate.atlassian.net/browse/HHH-21466",
+      "retrievedFields": "*all",
+      "summary": "Tests using Mockito fail on JDK 28",
+      "description": "The `jdk_28_h2` stage of the Jenkins pipeline fails on tests which use Mockito. Two separate causes have been seen.\n\n### 1. Stubbing with an exception class\n\nSeen on 7.4 (pull request 14420) and on 8.0 (pull request 14272).\n\n`thenThrow(SomeException.class)` and `doThrow(SomeException.class)` have Mockito create the exception without calling a constructor, through Objenesis. JDK 28 disables the reflection method this relies on:\n\n```\norg.objenesis.ObjenesisException: java.lang.reflect.InvocationTargetException\nCaused by: java.lang.UnsupportedOperationException: Run with -Djdk.reflect.allowNonSerializableConstruction=true to temporarily re-enable this method\n\tat org.mockito.internal.creation.instance.ObjenesisInstantiator.newInstance\n\tat org.mockito.internal.stubbing.answers.ThrowsExceptionForClassType.getThrowable\n```\n\nAffected:\n\n* `org.hibernate.orm.test.jdbc.JdbcCoordinatorTest.testConnectionClose()` - `doThrow( IllegalStateException.class )` - 7.4, 8.0, main\n* `org.hibernate.orm.test.bootstrap.scanning.ScanningCoordinatorTest` (6 methods, the stubbing is in the shared setup) - `thenThrow( ClassLoadingException.class )` - 7.4 only; the test no longer exists on 8.0 and main\n\nFix: pass an instance of the exception rather than its class. The tests only check the type of the exception. Pull requests 14428 (main), 14429 (8.0) and 14430 (7.4).\n\n`NamedQueryTransactionFailureTest` uses `doThrow(MarkedForRollbackException.class)` on all three branches and has not been seen to fail.\n\n### 2. Mocking a record\n\nSeen on 8.0 (pull request 14272). Only 8.0 is affected: 7.4 does not have these tests, and main no longer mocks these records.\n\nTo mock a record, Mockito has to rewrite `java.lang.Record` as well. On JDK 28 that class has class file version 72, which the Byte Buddy version in use cannot read:\n\n```\norg.mockito.exceptions.base.MockitoException:\nMockito cannot mock this class: class org.hibernate.action.queue.spi.PlanningOptions.\nUnderlying exception : org.mockito.exceptions.base.MockitoException: Could not modify all classes [class org.hibernate.action.queue.spi.PlanningOptions, class java.lang.Record, interface java.io.Serializable, class java.lang.Object]\n...\nCaused by: java.lang.IllegalArgumentException: Unsupported class file version 72.65535\n```\n\nAffected:\n\n* `org.hibernate.action.queue.internal.FlushCoordinatorCollectionGroupingTest` - mocks `PlanningOptions`\n* `org.hibernate.action.queue.internal.decompose.collection.CollectionRowCompactionTest` - mocks `PreparedCollectionMutation`\n* `org.hibernate.orm.test.action.queue.ActionQueueCheckpointTest` - mocks `PlanningOptions`\n\nFix: create the records rather than mocking them. This was done on main in two commits, f9485e73a25 and 3d581e0fbe8. Only the first was backported to 8.0, as 1ad78703702. Pull request 14435 backports the second.\n\n### Notes\n\n* The JDK 26 and 27 stages pass.\n* No completed JDK 28 run was found for main.\n\n",
+      "updated": "2026-12-15T17:45:32.295-0800",
+      "attachments": [],
+      "links": [],
+      "comments": [],
+      "commentTotal": 0,
+      "commentPagesComplete": true
+    },
+    {
+      "key": "HHH-19127",
+      "url": "https://hibernate.atlassian.net/browse/HHH-19127",
+      "retrievedFields": "*all",
+      "summary": "Bytecode enhancement sanity checks on startup",
+      "description": "https://hibernate.atlassian.net/browse/HHH-16529 added a check during enhancement, such that if someone uses build-time enhancement, and their application then applies runtime enhancement on startup (possible e.g. on WildFly), the enhancer will skip “already-enhanced” classes, but will also check the build-time enhancement used the same version of Hibernate ORM as the one currently running.\n\nThat’s great, but only applies to very specific cases. Ideally, we’d run such checks on Hibernate ORM’s startup instead, so that _any_ build-time enhancement will be validated.\n\nI think we would need checks for:\n\n1. Hibernate ORM version mistmatches (build-time enhancer doesn’t match runtime ORM version)\n2. Inconsistent enhancement – e.g. an enhanced entity cannot use non-enhanced embeddables, see https://hibernate.zulipchat.com/#narrow/channel/132094-hibernate-orm-dev/topic/Bytecode.20error.20with.20latest.20ORM.20snapshot.20and.20Reactive/near/499225359  \n3. Maybe more?\n\n",
+      "updated": "2026-12-14T10:35:54.671-0800",
+      "attachments": [],
+      "links": [
+        "HHH-21423",
+        "HHH-21454",
+        "HHH-21453",
+        "HHH-21452"
+      ],
+      "comments": [
+        {
+          "id": "149807",
+          "body": "For the version-check part, see https://hibernate.atlassian.net/browse/HHH-21423 \n\nI’ll leave this open for the “Inconsistent enhancement” and “Maybe more” bits"
+        }
+      ],
+      "commentTotal": 1,
+      "commentPagesComplete": true
+    },
+    {
+      "key": "HHH-21416",
+      "url": "https://hibernate.atlassian.net/browse/HHH-21416",
+      "retrievedFields": "*all",
+      "summary": "Reject duplicate same-name persistent attributes in an inheritance hierarchy",
+      "description": "Hibernate currently accepts mappings in which a managed type has two persistent attributes with the same name on one inheritance path, typically a subclass redeclaring a field which its entity or mapped superclass already maps. Which declaration is used then depends on the code path: bytecode enhancement and bulk accessors use the subclass field, while identifier access and direct attribute-mapping access use the superclass field. See HHH-15874 and HHH-15505.\n\nJakarta Persistence 4.0 defines this case in its \"Duplicate Attributes in Inheritance Hierarchies\" section: an entity class must not have two persistent attributes, declared or inherited, with the same name.\n\n* With field access, persistent fields declared by distinct classes are always distinct attributes.\n* With property access, persistent properties declared by distinct classes are distinct unless the subtype's accessors override the supertype's accessors.\n\nFor 9.0, align with that rule and make the outcome deterministic:\n\n* Reject, at bootstrap and with a clear error, any mapping with two same-name persistent attributes on one inheritance path. This includes identifiers, versions, natural ids, and mapped-superclass attributes. No declaration is chosen as the winner.\n* Keep genuine property overriding working as a single attribute, and keep a same-name field which is not persistent out of the way of the mapped one.\n* Reject mapping annotations on an accessor which overrides an already persistent property. The specification leaves that case undefined.\n* Apply the same rule to embeddable inheritance, which the specification does not cover.\n* Make bytecode-enhancement field helpers specific to the declaring class, so that a subclass field can no longer intercept access to a same-name superclass field. This is a binary-incompatible change to enhanced classes.\n\nThis is a breaking change for mappings which rely on redeclaration today, including the HHH-15505 case, and needs a migration-guide entry.\n\nFor 8.x, such mappings keep working exactly as they do today. When Hibernate detects one, it logs a warning that the mapping will be rejected in 9.0 because of the Jakarta Persistence 4.0 clarification.",
+      "updated": "2026-12-11T10:14:48.111-0800",
+      "attachments": [],
+      "links": [
+        "HHH-15874",
+        "HHH-21422",
+        "HHH-21423"
+      ],
+      "comments": [],
+      "commentTotal": 0,
+      "commentPagesComplete": true
+    },
+    {
+      "key": "HHH-21453",
+      "url": "https://hibernate.atlassian.net/browse/HHH-21453",
+      "retrievedFields": "*all",
+      "summary": "Provide a Java agent for runtime bytecode enhancement outside of containers",
+      "description": "Runtime bytecode enhancement currently depends on a container calling `PersistenceUnitInfo.addTransformer()` (`PersistenceUnitInfoDescriptor`, `EnhancingClassTransformerImpl`). Outside a container nothing installs a transformer, so the only option is build-time enhancement through the Gradle, Maven, or Ant tooling.\n\nProvide a Java agent which installs the enhancing transformer, so that plain Java SE applications can enhance classes as they are loaded.\n\n### Motivation\n\nHHH-21423 makes Hibernate refuse to start with classes enhanced by a different Hibernate version. That is the long-standing rule (enhance again with every Hibernate release), now enforced. It leaves some setups without a good option:\n\n* a library which ships entities can no longer ship them enhanced, because they would work with exactly one Hibernate version;\n* an application whose Hibernate version is supplied or overridden by a platform after its classes were built.\n\nRuntime enhancement always uses the running version, so it satisfies the check by construction. An agent makes it available where there is no container.\n\n### Starting points\n\n* `hibernate-core` has an agent for its own tests only (`src/instrumentationTest`, `InstrumentationAgent`).\n* An agent sees a class before the boot model exists, so it needs its own way to know which classes to enhance and with which options.\n* A class which arrives already enhanced by another version makes the enhancer throw `VersionMismatchException`. The agent does not rescue stale classes; they have to be shipped unenhanced.\n* A transformer sees every class being loaded, which is one of the candidate ways to check client classes for HHH-21452.\n\n### History\n\nHHH-1824 asked for the same in 2006 and was closed as Won't Do.",
+      "updated": "2026-12-14T10:52:59.103-0800",
+      "attachments": [],
+      "links": [
+        "HHH-21423",
+        "HHH-19127"
+      ],
+      "comments": [],
+      "commentTotal": 0,
+      "commentPagesComplete": true
+    },
+    {
+      "key": "HHH-21358",
+      "url": "https://hibernate.atlassian.net/browse/HHH-21358",
+      "retrievedFields": "*all",
+      "summary": "Add @Encrypted for database-native column encryption",
+      "description": "Applications using database encryption functions currently need database-specific `@ColumnTransformer` expressions, and cannot supply an encryption key from runtime configuration as an extra JDBC parameter. Add an `@Encrypted` annotation, implemented using `AttributeBinder`, for basic `String` and `byte[]` attributes.\n\n```java\n@Encrypted\n@Column(name = \"secret\")\nString secret;\n```\n\nThe mapped column should store binary ciphertext. Hibernate should apply native encryption on writes and decryption when reading or referring to the attribute in HQL and Criteria expressions. Supply a Base64-encoded random 32-byte key through `hibernate.encryption.key`. Bind the key using JDBC parameters, exclude it from Hibernate's bind-value logging, and mask it in configuration logging.\n\nInitial database support:\n\n* PostgreSQL with the `pgcrypto` extension.\n* MySQL using the built-in AES functions, with Hibernate selecting and restoring the AES-256-CBC mode on managed connections.\n* MariaDB 11.2+ using the explicit AES-256-CBC function argument.\n* SQL Server 2017+ using `EncryptByPassPhrase` and `DecryptByPassPhrase`.\n\nSupport entity writes, batching, stateless sessions, optimistic dirty checking, secondary tables, and bulk HQL updates and inserts. Ciphertext should be randomized separately for every row, including constant bulk assignments and insert-select statements. Preserve plaintext semantics for expressions, predicates, distinct results, and derived tables.\n\nDocument database requirements, unsupported mappings and mutation forms, ciphertext size limits, and security boundaries. Encryption covers database column storage; application state and caches can still contain plaintext, and the JDBC connection must protect the key and plaintext in transit. MySQL and MariaDB CBC encryption does not authenticate ciphertext. Existing data and key changes require explicit migration.\n\nRelated prior request: [HHH-13827](https://hibernate.atlassian.net/browse/HHH-13827).",
+      "updated": "2026-12-13T02:00:00.407-0800",
+      "attachments": [],
+      "links": [],
+      "comments": [
+        {
+          "id": "149736",
+          "body": "Done! With key rotation as a plausible non-breaking future extension."
+        }
+      ],
+      "commentTotal": 1,
+      "commentPagesComplete": true
+    },
+    {
+      "key": "HHH-21074",
+      "url": "https://hibernate.atlassian.net/browse/HHH-21074",
+      "retrievedFields": "*all",
+      "summary": "The root-level <default-cascade> in <entity-mappings> is ignored in xml mapping",
+      "description": "The Hibernate extension `<default-cascade>`, declared directly under `<entity-mappings>`, is parsed but never applied. Associations with no explicit `<cascade>` end up with no cascade. ",
+      "updated": "2026-12-15T07:35:49.786-0800",
+      "attachments": [],
+      "links": [],
+      "comments": [],
+      "commentTotal": 0,
+      "commentPagesComplete": true
+    },
+    {
+      "key": "HHH-21423",
+      "url": "https://hibernate.atlassian.net/browse/HHH-21423",
+      "retrievedFields": "*all",
+      "summary": "Check @EnhancementInfo version at runtime and refuse classes enhanced by a different Hibernate version",
+      "description": "Bytecode-enhanced classes carry `@EnhancementInfo`, which records the Hibernate version that enhanced them. Today that version is only checked by the enhancer itself: `EnhancerImpl.verifyEnhancementVersion()` throws `VersionMismatchException` when it is asked to re-enhance a class, or to resolve client field access against a class, that was enhanced by a different version.\n\nNothing checks it at runtime. A class enhanced at build time by one Hibernate version and then loaded by a different Hibernate version is used as-is. When the generated code is incompatible, the result is a low-level failure such as `NoSuchMethodError` or `AbstractMethodError`, or silently wrong behavior, with nothing pointing the user at the real cause (stale enhanced classes that need to be rebuilt).\n\n### Proposal\n\nWhen a managed class is found to be enhanced during bootstrap, read its `@EnhancementInfo` and compare the recorded version with the running Hibernate version. On a mismatch, fail bootstrap with a message that names the class, both versions, and the remedy (re-run enhancement with the current version).\n\nTo be decided as part of this issue:\n\n* whether a mismatch is always an error or whether some differences (for example micro versions) are tolerated;\n* how the existing `\"ignore\"` version value used by tests is handled;\n* whether embeddables and mapped superclasses are checked as well as entities.\n\n### Motivation\n\nUseful on its own, and more so with HHH-21416, which changes the names of the generated field reader and writer helpers in 9.0. Classes enhanced by an earlier version will not be compatible, and without this check they fail in a confusing way.",
+      "updated": "2026-12-14T10:52:59.012-0800",
+      "attachments": [],
+      "links": [
+        "HHH-21416",
+        "HHH-19127",
+        "HHH-21452",
+        "HHH-21453"
+      ],
+      "comments": [
+        {
+          "id": "149779",
+          "body": "With regard to “whether a mismatch is always an error or whether some differences (for example micro versions) are tolerated”, I think that should only ever be a consideration if we decide to define a \"bytecode format version\" separate from the ORM version.  The “tolerance” would then be specific to “bytecode format version”.\n\nToday the enhancer's check is an exact match on the full ORM version string, so a class enhanced with one micro release is refused by the next even when nothing about the generated bytecode changed. A dedicated format version would make both that check and the runtime check proposed here less strict without making them unsafe.\n\n**Mechanism**\n\n* `@EnhancementInfo` gains an integer attribute (for example `formatVersion`), with a default so that classes enhanced before it existed read as \"unversioned\".\n* A constant alongside `EnhancerConstants` holds the current value, and the enhancer writes it.\n* The enhancer's existing check and the runtime check compare format versions rather than ORM version strings.\n\n**What the version has to cover**\n\nA change to any of these needs a bump:\n\n* enhanced class to runtime: the interfaces the class implements (`ManagedEntity`, `PersistentAttributeInterceptable`, `SelfDirtinessTracker`, ...) and the generated `$$_hibernate_*` members the runtime calls;\n* enhanced class to enhanced class: helper names and signatures used across a hierarchy and by client classes (the helper rename in HHH-21416 is this kind of change);\n* behavior: what the generated code does, for example when the interceptor is called or how dirty tracking records a write.\n\n**Keeping it honest**\n\nA version nobody remembers to increment is worse than none, since it asserts compatibility that does not hold.\n\n* A fingerprint test can enhance a fixed set of model classes, digest their structure (implemented interfaces, generated field and method names and descriptors), and fail the build when the digest changes without a version bump. That covers the first two contracts.\n* A purely behavioral change leaves the structure identical, and digesting method bodies is not viable because they shift with ByteBuddy and compiler upgrades. Those changes rely on review.\n\n**Strictness**\n\n* Exact match on the format version is the sensible starting point: it gives the benefit and costs nothing to support.\n* Accepting a range of older formats would oblige the runtime to keep honoring old helper names and semantics. That is an ongoing support commitment and should wait for a concrete need.\n\n**Who benefits**\n\nLibraries which ship pre-enhanced entities, and builds which enhance once and then upgrade Hibernate by a micro version. Environments which always enhance with the running version see no difference.\n\nNot yet known: how often the format has actually changed between releases, and so how much re-enhancement this would save in practice."
+        }
+      ],
+      "commentTotal": 1,
+      "commentPagesComplete": true
+    },
+    {
+      "key": "HHH-21454",
+      "url": "https://hibernate.atlassian.net/browse/HHH-21454",
+      "retrievedFields": "*all",
+      "summary": "Check at startup that classes used together were enhanced with consistent capabilities",
+      "description": "HHH-21423 refuses classes enhanced by another version of Hibernate. This issue covers classes enhanced by the right version, but with different options, or only partly enhanced.\n\n### Problem\n\nEach of the following was reproduced with the real enhancer on H2. \"Tracked\" means enhanced with dirty tracking.\n\n| Situation | Result before this change |\n| --- | --- |\n| An entity and an entity superclass differ on dirty tracking | Starts; changes to the attributes of the class without tracking are silently not written |\n| A tracked entity extends a mapped superclass which is not enhanced | Starts; changes to the inherited attributes are silently not written |\n\nThese mixtures arise when only some classes of a model are enhanced, or when modules are enhanced with different options.\n\n### Solution\n\nWhile a `SessionFactory` is built, after the version check of HHH-21423 has passed, the entity hierarchies of the boot model are verified. Whether a class is enhanced, and whether with dirty tracking, is read from its `@EnhancementInfo` (`includesDirtyChecking`), which is unchanged.\n\n* An entity and each entity superclass must both be tracked, or neither.\n* Every mapped superclass above a tracked entity which declares at least one persistent attribute must be enhanced; it need not be tracked.\n\nA violation fails bootstrap with the new `org.hibernate.bytecode.enhance.InconsistentEnhancementException`.\n\n* Every violation is listed, in order of class name, each naming the two classes and how each is enhanced.\n* The message ends with the remedy: enhance all classes of the model again, using the same options.\n* No setting disables the check.\n\n### Deliberately accepted\n\nMeasured to work, and so not refused:\n\n* a model in which no class is enhanced, or all are enhanced with the same options;\n* an entity which is not tracked, with embeddables or mapped superclasses in any state;\n* a mapped superclass enhanced without dirty tracking beneath a tracked entity;\n* a tracked mapped superclass above an entity which is not tracked;\n* a mapped superclass which declares no persistent attribute and is not enhanced. The enhancer itself declines some such classes;\n* a tracked entity or embeddable holding an embedded value whose class is not tracked. This used to fail with a `ClassCastException` (\"can't be cast to CompositeTracker\"). An earlier design of this issue refused it at startup; HHH-19344 instead makes it work, by comparing such an attribute with the loaded state, so embeddables are not verified here.\n\n### Not covered\n\n* Association management. It is deprecated for removal (HHH-19660). A class enhanced with association management whose partner in a bidirectional association is not enhanced still fails with a `NoSuchMethodError` on the first write; management on one side only works.\n* Lazy attribute loading across a partly enhanced hierarchy, which was not examined.\n* Client classes, which are outside the boot model.\n* Making the runtime tolerate inconsistent hierarchies.\n\n### Compatibility\n\nThe check stops applications which start today and silently lose updates. That is the intent; the migration guide describes it.\n\n### Related\n\n* HHH-19344 - an entity with dirty tracking holding an embedded value which does not track its changes. Fixed separately; this change is built on top of it.\n* HHH-21456 - the same failure for an `@Embedded @CompositeType` attribute; resolved by the HHH-19344 change.\n\n",
+      "updated": "2026-12-15T05:04:09.337-0800",
+      "attachments": [],
+      "links": [
+        "HHH-19127",
+        "HHH-19344"
+      ],
+      "comments": [],
+      "commentTotal": 0,
+      "commentPagesComplete": true
+    },
+    {
+      "key": "HHH-21452",
+      "url": "https://hibernate.atlassian.net/browse/HHH-21452",
+      "retrievedFields": "*all",
+      "summary": "Check the enhancement version of classes rewritten by client enhancement",
+      "description": "HHH-21423 adds a startup check that every class of the boot model carrying `@EnhancementInfo` was enhanced by the running Hibernate version. Client classes are outside that check.\n\nA client class is a class which is not managed but reads or writes persistent fields of a managed class. Client enhancement replaces each such field access with a call to the owner's generated `$$_hibernate_read_*` / `$$_hibernate_write_*` method.\n\n### Problem\n\n* The runtime never learns which classes are clients. They are not part of the boot model and nothing registers them, so a startup pass has nothing to iterate over.\n* Stamping was inconsistent. A client rewritten through `Enhancer.enhance()` (the legacy path, under the deprecated \"extended enhancement\" option) is annotated with `@EnhancementInfo`; a client rewritten through `Enhancer.enhanceClient()` was not annotated at all.\n* When a client is enhanced, the enhancer checks the version of the owner (`EnhancerImpl.isClientField`). Nothing checked the client's own version afterwards.\n* A stale client fails through linkage: it calls a helper by name and descriptor, and gets `NoSuchMethodError` once the owner, enhanced by a newer version, no longer has that method. HHH-18151 changed such a descriptor for some fields, and HHH-21416 renames the helpers.\n\n### Solution\n\nA client verifies itself.\n\n* `Enhancer.enhanceClient()` marks each client it rewrites with `@EnhancementInfo`.\n* It also adds a call to the client's static initializer, to the new SPI method `org.hibernate.bytecode.enhance.spi.EnhancementVersionVerifier.verify(String className, String enhancementVersion)`, passing the enhancing version as a constant. That method makes the same comparison as HHH-21423.\n* A client enhanced by another version of Hibernate therefore fails when it is initialized, with an `ExceptionInInitializerError` caused by a `VersionMismatchException` naming the class, the version which enhanced it, and the version in use.\n* A client which is already marked is not marked again. Its version is verified instead, so a stale client which passes through client enhancement again, at build time or through the runtime client transformer, is rejected with `VersionMismatchException`.\n* A class which is, or will be, enhanced as a managed class gets no client mark and no self-check. It is marked by managed enhancement and covered by the startup check of HHH-21423.\n* A `VersionMismatchException` raised inside `enhanceClient()`, including the existing check of the owner's version, now propagates as itself. Previously it was wrapped in a generic `EnhancementException`.\n\nThe name and signature of `EnhancementVersionVerifier.verify` are compiled into enhanced classes and must never change: a stale class has to be able to call the method in order to be reported as stale.\n\n### Limits\n\n* Clients enhanced by earlier versions of Hibernate carry no self-check and are not detected.\n* The check runs when the client class is first initialized, not at startup.\n* The legacy path (`Enhancer.enhance()` with the deprecated extended-enhancement option) is unchanged and adds no self-check.\n* Build-time class initialization, as used for native images, has not been tested with the generated initializer.\n\n### Alternatives not taken\n\n* A check during archive scanning at boot: covers only the persistence unit's own archives, and only when Hibernate does the scanning.\n* A build-time check in the Gradle and Maven plugins over the classpath: does not see what the application is finally run with.\n* A check in the class transformer alone: reaches only environments where a transformer is installed. The runtime enhancement path already verifies managed classes which arrive enhanced (HHH-16529); with this change it verifies marked clients as well.\n\n",
+      "updated": "2026-12-14T11:10:51.029-0800",
+      "attachments": [],
+      "links": [
+        "HHH-21423",
+        "HHH-19127"
+      ],
+      "comments": [],
+      "commentTotal": 0,
+      "commentPagesComplete": true
+    },
+    {
+      "key": "HHH-21401",
+      "url": "https://hibernate.atlassian.net/browse/HHH-21401",
+      "retrievedFields": "*all",
+      "summary": "Oracle temporary LOB locators can outlive their intended scope",
+      "description": "The Oracle LOB binders introduced for https://hibernate.atlassian.net/browse/HHH-20835, https://hibernate.atlassian.net/browse/HHH-21162 and https://hibernate.atlassian.net/browse/HHH-21359 create a temporary LOB locator when a large value (over 32767 bytes) is bound somewhere other than directly as a column value. Hibernate owns that locator and must free it. A source review found three cases where ownership is incomplete or has side effects. They affect BLOB, CLOB and NCLOB values, and JSON stored as BLOB since https://hibernate.atlassian.net/browse/HHH-21270.\n\n### Locator is not registered when binding without a session\n\nOracleBlobJdbcType.createTemporaryBlob() and the CLOB/NCLOB equivalents register the locator with the resource registry only when the WrapperOptions is a SharedSessionContractImplementor. For any other WrapperOptions the locator is bound and never freed by Hibernate, so the temporary LOB lives until the database session ends. On a pooled connection that can be a long time.\n\nNo caller in hibernate-core was found that binds a statement without a session. A third-party WrapperOptions implementation, or a user type that calls a binder with one, could.\n\n### Locators are not released at transaction completion with ON_CLOSE\n\nWith resource-local transactions, commit and rollback release registry resources in every connection release mode. With JTA, and for operations outside a transaction, release goes through JdbcCoordinatorImpl.afterTransaction(), whose switch omits ON_CLOSE. Registered locators then stay until the session closes or disconnects, so a long-lived session accumulates temporary LOBs across transactions.\n\nIt is not known whether omitting ON_CLOSE there is deliberate.\n\n### A registered locator blocks AFTER_STATEMENT connection release\n\nJdbcCoordinatorImpl.afterStatementExecution() skips connection release while the registry holds resources, and registered LOBs count. After one large non-direct LOB bind, the connection is held until transaction completion. This is needed for correctness, since the locator belongs to that connection, but it changes connection usage and should be documented.",
+      "updated": "2026-12-15T06:15:03.253-0800",
+      "attachments": [],
+      "links": [],
+      "comments": [],
+      "commentTotal": 0,
+      "commentPagesComplete": true
+    }
+  ]
+}

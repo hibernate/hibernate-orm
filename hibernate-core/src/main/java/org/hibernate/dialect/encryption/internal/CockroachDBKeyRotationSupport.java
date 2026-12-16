@@ -3,10 +3,10 @@ package org.hibernate.dialect.encryption.internal;
 import jakarta.annotation.Nullable;
 
 /// CockroachDB does not use PostgreSQL advisory locks during key rotation.
-public final class CockroachDBEncryptionSupport extends PostgreSQLEncryptionSupport {
-	public static final CockroachDBEncryptionSupport INSTANCE = new CockroachDBEncryptionSupport();
+public final class CockroachDBKeyRotationSupport extends PostgreSQLKeyRotationSupport {
+	public static final CockroachDBKeyRotationSupport INSTANCE = new CockroachDBKeyRotationSupport();
 
-	private CockroachDBEncryptionSupport() {
+	private CockroachDBKeyRotationSupport() {
 	}
 
 	@Override

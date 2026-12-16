@@ -1,7 +1,7 @@
 package org.hibernate.dialect;
 
-import org.hibernate.dialect.encryption.spi.EncryptionSupport;
-import org.hibernate.dialect.encryption.internal.OracleEncryptionSupport;
+import org.hibernate.dialect.encryption.spi.KeyRotationSupport;
+import org.hibernate.dialect.encryption.internal.OracleKeyRotationSupport;
 import org.hibernate.dialect.schema.spi.IndexDdlRequest;
 import org.hibernate.dialect.sql.ast.spi.ArithmeticSupport;
 import org.hibernate.type.descriptor.jdbc.OffsetDateTimeJdbcType;
@@ -397,8 +397,8 @@ public class OracleDialect extends Dialect implements CurrentTemporalSupport, Te
 	}
 
 	@Override
-	public EncryptionSupport getEncryptionSupport() {
-		return OracleEncryptionSupport.INSTANCE;
+	public KeyRotationSupport getKeyRotationSupport() {
+		return OracleKeyRotationSupport.INSTANCE;
 	}
 
 	public boolean isApplicationContinuity() {

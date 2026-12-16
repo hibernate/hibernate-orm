@@ -29,7 +29,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /// An encrypted attribute with a blind index is compared for equality using its blind
 /// index, which every write maintains.
-@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsEncryption.class)
+@RequiresDialectFeature(feature = DialectFeatureChecks.PreservesTrailingZeroBytes.class)
 @ServiceRegistry(settings = @Setting(name = AvailableSettings.ENCRYPTION_KEY, value = EncryptedAttributeTest.KEY))
 @DomainModel(annotatedClasses = { EncryptedBlindIndexTest.Account.class, EncryptedBlindIndexTest.Customer.class })
 @SessionFactory(useCollectingStatementInspector = true)

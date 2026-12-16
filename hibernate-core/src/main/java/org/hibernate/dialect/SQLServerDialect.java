@@ -1,7 +1,7 @@
 package org.hibernate.dialect;
 
-import org.hibernate.dialect.encryption.internal.SQLServerEncryptionSupport;
-import org.hibernate.dialect.encryption.spi.EncryptionSupport;
+import org.hibernate.dialect.encryption.internal.SQLServerKeyRotationSupport;
+import org.hibernate.dialect.encryption.spi.KeyRotationSupport;
 import org.hibernate.dialect.identifier.spi.KeywordRegistration;
 
 import org.hibernate.dialect.temporaltype.spi.CurrentTimestampSelection;
@@ -761,8 +761,8 @@ public class SQLServerDialect extends AbstractTransactSQLDialect implements Curr
 
 	@Override
 	@SPI({ IMPLEMENT, SUPPLY })
-	public EncryptionSupport getEncryptionSupport() {
-		return SQLServerEncryptionSupport.INSTANCE;
+	public KeyRotationSupport getKeyRotationSupport() {
+		return SQLServerKeyRotationSupport.INSTANCE;
 	}
 
 	@Override

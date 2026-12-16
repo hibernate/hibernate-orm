@@ -53,7 +53,7 @@ import static org.hibernate.cfg.SchemaToolingSettings.HBM2DDL_KEY_UPGRADE_TENANT
 import static org.hibernate.cfg.SchemaToolingSettings.JAKARTA_HBM2DDL_DATABASE_ACTION;
 import static org.hibernate.orm.test.mapping.encrypted.EncryptionTestSupport.hmacSha256;
 
-@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsEncryption.class)
+@RequiresDialectFeature(feature = DialectFeatureChecks.PreservesTrailingZeroBytes.class)
 @ServiceRegistry(settings = {
 		@Setting(name = ENCRYPTION_KEY, value = EncryptedAttributeTest.KEY),
 		@Setting(name = MULTI_TENANT_IDENTIFIER_RESOLVER,
@@ -103,6 +103,7 @@ class EncryptedTenantTest {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsKeyRotation.class)
 	void rotateSecondaryTableKey(SessionFactoryScope scope) {
 		inTenant( scope, "acme", session -> session.persist( new SplitSecret( 1 ) ) );
 		inTenant( scope, "globex", session -> session.persist( new SplitSecret( 2 ) ) );
@@ -127,6 +128,7 @@ class EncryptedTenantTest {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsKeyRotation.class)
 	void configuredTenantRotation(SessionFactoryScope scope) {
 		persistSecrets( scope );
 		scope.getSessionFactory().getSchemaManager().beginKeyRotation().toCompletableFuture().join();
@@ -150,6 +152,7 @@ class EncryptedTenantTest {
 	@ParameterizedTest
 	@ValueSource(booleans = { true, false })
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsKeyRotation.class)
 	void executeKeyRotation(boolean targeted, SessionFactoryScope scope) {
 		persistSecrets( scope );
 		inTenant( scope, "acme", session -> {
@@ -302,12 +305,13 @@ class EncryptedTenantTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
 	void copiedCiphertext(SessionFactoryScope scope) {
 		persistSecrets( scope );
 		scope.inTransaction( session -> session.createNativeMutationQuery(
 				"insert into tenant_secret (id, tenant, token, token_idx) "
-						+ "select 3, 'globex', token, token_idx from tenant_secret where id = 1"
-		).executeUpdate() );
+						+ "select 3, :tenant, token, token_idx from tenant_secret where id = 1"
+		).setParameter( "tenant", "globex" ).executeUpdate() );
 		assertThatThrownBy( () -> inTenant( scope, "globex", session ->
 				session.createSelectionQuery( "select token from TenantSecret where id = 3", byte[].class ).getSingleResult() ) )
 				.isInstanceOf( PersistenceException.class );
@@ -392,6 +396,7 @@ class EncryptedTenantTest {
 	@ParameterizedTest
 	@ValueSource(booleans = { true, false })
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsKeyRotation.class)
 	void standaloneTenantRotation(boolean targeted, SessionFactoryScope scope) {
 		inTenant( scope, "UTC", session -> session.persist( new TenantSecret( 1 ) ) );
 		inTenant( scope, "Europe/Paris", session -> session.persist( new TenantSecret( 2 ) ) );

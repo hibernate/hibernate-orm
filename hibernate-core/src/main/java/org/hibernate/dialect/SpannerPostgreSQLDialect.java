@@ -6,7 +6,7 @@ import org.hibernate.dialect.type.spi.TemporalPreservation;
 import java.time.LocalDate;
 
 import org.hibernate.dialect.sql.ast.spi.OptionalTableUpdateOperationRequest;
-import org.hibernate.dialect.encryption.spi.EncryptionSupport;
+import org.hibernate.dialect.encryption.spi.KeyRotationSupport;
 import org.hibernate.dialect.temporaltype.spi.TemporalOperationSupport;
 
 import org.hibernate.dialect.temporaltype.spi.CurrentTemporalSupport;
@@ -470,7 +470,7 @@ public class SpannerPostgreSQLDialect extends PostgreSQLDialect implements Curre
 	}
 
 	@Override
-	public EncryptionSupport getEncryptionSupport() {
+	public KeyRotationSupport getKeyRotationSupport() {
 		// Spanner does not implement PostgreSQL's rotation and locking queries.
 		return null;
 	}

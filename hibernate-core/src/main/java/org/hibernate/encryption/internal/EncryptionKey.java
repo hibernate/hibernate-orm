@@ -12,7 +12,7 @@ import org.hibernate.AssertionFailure;
 import org.hibernate.MappingException;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
-import static org.hibernate.dialect.encryption.spi.EncryptionSupport.FORMAT_VERSION;
+import static org.hibernate.encryption.internal.Ciphertext.FORMAT_VERSION;
 
 /// Derive a separate set of keys for each mapped context and tenant.
 public final class EncryptionKey {

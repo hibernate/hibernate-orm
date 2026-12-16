@@ -2,10 +2,14 @@ package org.hibernate.orm.test.mapping.encrypted;
 
 import java.util.List;
 
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
 import jakarta.persistence.PersistenceException;
+import jakarta.persistence.Table;
 
+import org.hibernate.annotations.Encrypted;
 import org.hibernate.cfg.AvailableSettings;
-import org.hibernate.dialect.OracleDialect;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.Jira;
@@ -14,18 +18,19 @@ import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.hibernate.testing.orm.junit.Setting;
-import org.hibernate.testing.orm.junit.SkipForDialect;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /// Check the stored format independently with the JDK and reject modified ciphertext.
-@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsEncryption.class)
+@RequiresDialectFeature(feature = DialectFeatureChecks.PreservesTrailingZeroBytes.class)
 @ServiceRegistry(settings = @Setting(name = AvailableSettings.ENCRYPTION_KEY, value = EncryptedAttributeTest.KEY))
-@DomainModel(annotatedClasses = EncryptedAttributeTest.Secret.class)
+@DomainModel(annotatedClasses = { EncryptedAttributeTest.Secret.class, EncryptedAuthenticationTest.LargeSecret.class })
 @SessionFactory
 class EncryptedAuthenticationTest {
 	private static final String TEXT = "role=user;name=alice";
@@ -33,7 +38,7 @@ class EncryptedAuthenticationTest {
 
 	@AfterEach
 	void clean(SessionFactoryScope scope) {
-		scope.inTransaction( session -> session.createMutationQuery( "delete from Secret" ).executeUpdate() );
+		scope.dropData();
 	}
 
 	@Test
@@ -77,20 +82,37 @@ class EncryptedAuthenticationTest {
 		} );
 	}
 
-	@Test
+	@ParameterizedTest
+	@ValueSource(ints = { 8192, 65536 })
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
-	@SkipForDialect(
-			dialectClass = OracleDialect.class,
-			matchSubTypes = true,
-			reason = "OracleEncryptedAttributeTest covers the RAW size limit"
-	)
-	void authenticatesLongCiphertext(SessionFactoryScope scope) throws Exception {
-		final var data = new byte[8192];
-		scope.inTransaction( session -> session.persist( new EncryptedAttributeTest.Secret( 1, TEXT, data ) ) );
-		scope.inTransaction( session -> assertThat( session.find( EncryptedAttributeTest.Secret.class, 1 ).data )
-				.isEqualTo( data ) );
-		EncryptionTestSupport.verifyMac( "encrypted_secret.secret_text", stored( scope, "secret_text" ) );
-		EncryptionTestSupport.verifyMac( "Secret.données", stored( scope, "secret_data" ) );
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsKeyRotation.class)
+	void authenticatesLongCiphertext(int length, SessionFactoryScope scope) throws Exception {
+		final var secret = new LargeSecret();
+		secret.id = 1;
+		secret.data = new byte[length];
+		scope.inTransaction( session -> session.persist( secret ) );
+		scope.inTransaction( session -> assertThat( session.find( LargeSecret.class, 1 ).data ).isEqualTo( secret.data ) );
+		EncryptionTestSupport.verifyMac( "large_secret.data", storedLargeValue( scope ) );
+		try ( var factory = EncryptedKeyRotationTest.factory( EncryptedKeyRotationTest.rotation(), LargeSecret.class ) ) {
+			factory.getSchemaManager().executeKeyRotation().toCompletableFuture().join();
+			assertThat( storedLargeValue( scope ) ).startsWith( 1, 2 );
+			factory.inTransaction( session ->
+					assertThat( session.find( LargeSecret.class, 1 ).data ).isEqualTo( secret.data ) );
+		}
+	}
+
+	private static byte[] storedLargeValue(SessionFactoryScope scope) {
+		return scope.fromSession( session -> session.createNativeQuery(
+				"select data from large_secret",
+				byte[].class
+		).getSingleResult() );
+	}
+
+	@Entity(name = "LargeSecret")
+	@Table(name = "large_secret")
+	static class LargeSecret {
+		@Id int id;
+		@Encrypted @Column(length = 65536) byte[] data;
 	}
 
 	@Test

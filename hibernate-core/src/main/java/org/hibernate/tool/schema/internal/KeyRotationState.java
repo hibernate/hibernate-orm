@@ -10,7 +10,7 @@ import jakarta.annotation.Nullable;
 import org.hibernate.LockMode;
 import org.hibernate.boot.model.relational.Database;
 import org.hibernate.boot.model.relational.SqlStringGenerationContext;
-import org.hibernate.dialect.encryption.spi.EncryptionSupport.KeyRotationLock;
+import org.hibernate.dialect.encryption.spi.KeyRotationSupport.KeyRotationLock;
 import org.hibernate.jdbc.Work;
 import org.hibernate.resource.transaction.spi.DdlTransactionIsolator;
 import org.hibernate.sql.SimpleSelect;
@@ -38,7 +38,7 @@ final class KeyRotationState {
 		this.context = context;
 		this.connection = connection;
 		name = KeyRotationPhase.tableName( context, TABLE );
-		rotationLock = context.getDialect().getEncryptionSupport().getKeyRotationLock();
+		rotationLock = context.getDialect().getKeyRotationSupport().getKeyRotationLock();
 	}
 
 	boolean exists() throws SQLException {
@@ -46,7 +46,7 @@ final class KeyRotationState {
 	}
 
 	private boolean exists(String tableName) throws SQLException {
-		final var query = context.getDialect().getEncryptionSupport().keyRotationTableQuery();
+		final var query = context.getDialect().getKeyRotationSupport().keyRotationTableQuery();
 		if ( query != null ) {
 			try ( var statement = connection.prepareStatement( query ) ) {
 				statement.setString( 1, KeyRotationPhase.tableName( context, tableName ) );
@@ -181,7 +181,7 @@ final class KeyRotationState {
 	}
 
 	void coordinate(Supplier<DdlTransactionIsolator> coordinator, Work work) throws SQLException {
-		final var support = context.getDialect().getEncryptionSupport();
+		final var support = context.getDialect().getKeyRotationSupport();
 		final var acquire = support.keyRotationLockQuery( false );
 		if ( acquire != null ) {
 			lock( acquire );

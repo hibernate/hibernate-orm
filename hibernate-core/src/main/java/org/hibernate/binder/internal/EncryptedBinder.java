@@ -3,12 +3,14 @@ package org.hibernate.binder.internal;
 import java.util.List;
 
 import org.hibernate.AnnotationException;
+import org.hibernate.Length;
 import org.hibernate.annotations.Encrypted;
 import org.hibernate.binder.AttributeBinder;
 import org.hibernate.boot.internal.EncryptionIntegrator;
 import org.hibernate.boot.model.naming.Identifier;
 import org.hibernate.boot.model.naming.ImplicitIndexNameSource;
 import org.hibernate.boot.spi.MetadataBuildingContext;
+import org.hibernate.encryption.internal.Ciphertext;
 import org.hibernate.engine.jdbc.Size;
 import org.hibernate.mapping.BasicValue;
 import org.hibernate.mapping.Column;
@@ -62,18 +64,18 @@ public class EncryptedBinder implements AttributeBinder<Encrypted> {
 		if ( javaType != String.class && javaType != byte[].class ) {
 			throw invalid( role, "requires String or byte[]" );
 		}
-		final var database = context.getMetadataCollector().getDatabase();
-		final var dialect = database.getDialect();
-		final var support = dialect.getEncryptionSupport();
-		if ( support == null ) {
-			throw invalid( role, "is not supported by " + dialect );
+		final var dialect = context.getMetadataCollector().getDatabase().getDialect();
+		if ( !dialect.preservesTrailingZeroBytes() ) {
+			throw invalid( role, "requires binary storage that preserves trailing zero bytes on " + dialect );
 		}
 		final boolean binary = javaType == byte[].class;
-		final int columnTypeCode = support.getColumnTypeCode();
-		column.setSqlTypeCode( columnTypeCode );
+		column.setSqlTypeCode( VARBINARY );
 		if ( column.getSqlType() == null ) {
-			column.setSqlType( types.getDdlTypeRegistry().getTypeName( columnTypeCode,
-					Size.length( dialect.getTypeSizingProfile().maxVarbinaryLength() ), null ) );
+			final long length = column.getLength() == null ? Length.DEFAULT : column.getLength();
+			// A Unicode code point occupies up to four bytes in UTF-8.
+			final long size = Math.min( Length.LONG32, Ciphertext.length( binary ? length : 4 * length ) );
+			column.setLength( size );
+			column.setSqlType( types.getDdlTypeRegistry().getTypeName( VARBINARY, Size.length( size ), null ) );
 		}
 		final var table = value.getTable();
 		final var indexColumn = indexed

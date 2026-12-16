@@ -158,10 +158,17 @@ import org.mockito.Mockito;
  */
 abstract public class DialectFeatureChecks {
 
-	public static class SupportsEncryption implements DialectFeatureCheck {
+	public static class PreservesTrailingZeroBytes implements DialectFeatureCheck {
 		@Override
 		public boolean apply(Dialect dialect) {
-			return dialect.getEncryptionSupport() != null;
+			return dialect.preservesTrailingZeroBytes();
+		}
+	}
+
+	public static class SupportsKeyRotation implements DialectFeatureCheck {
+		@Override
+		public boolean apply(Dialect dialect) {
+			return dialect.getKeyRotationSupport() != null;
 		}
 	}
 

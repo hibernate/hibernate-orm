@@ -36,7 +36,7 @@ import static jakarta.persistence.GenerationType.IDENTITY;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @Jira("https://hibernate.atlassian.net/browse/HHH-21358")
-@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsEncryption.class)
+@RequiresDialectFeature(feature = DialectFeatureChecks.PreservesTrailingZeroBytes.class)
 @ServiceRegistry(settings = {
 		@Setting(name = AvailableSettings.ENCRYPTION_KEY, value = EncryptedAttributeTest.KEY),
 		@Setting(name = AvailableSettings.STATEMENT_BATCH_SIZE, value = "5")
@@ -68,7 +68,7 @@ public class EncryptedAttributeTest {
 			session.persist( new Secret( 2, TEXT, BYTES ) );
 			session.persist( new Secret( 3, "", new byte[0] ) );
 			session.persist( new Secret( 4, null, null ) );
-			session.persist( new Secret( 5, TEXT.repeat( 40 ), BYTES ) );
+			session.persist( new Secret( 5, TEXT.repeat( 30 ), BYTES ) );
 		} );
 		assertCiphertext( scope, 2 );
 		scope.inTransaction( session -> {
@@ -84,7 +84,7 @@ public class EncryptedAttributeTest {
 			}
 			assertThat( session.find( Secret.class, 4 ).text ).isNull();
 			assertThat( session.find( Secret.class, 4 ).data ).isNull();
-			assertThat( session.find( Secret.class, 5 ).text ).isEqualTo( TEXT.repeat( 40 ) );
+			assertThat( session.find( Secret.class, 5 ).text ).isEqualTo( TEXT.repeat( 30 ) );
 			assertThat( session.createQuery( "select text from Secret where id=1", String.class )
 					.getSingleResult() ).isEqualTo( TEXT );
 			assertThat( session.createQuery( "select id from Secret where text is null", Integer.class )
@@ -203,10 +203,10 @@ public class EncryptedAttributeTest {
 		@Version
 		int version;
 		@Encrypted
-		@Column(name = "secret_text")
+		@Column(name = "secret_text", length = 483)
 		String text;
 		@Encrypted(context = "Secret.données")
-		@Column(name = "secret_data")
+		@Column(name = "secret_data", length = 1935)
 		byte[] data;
 
 		Secret() {

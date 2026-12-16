@@ -1,7 +1,7 @@
 package org.hibernate.dialect;
 
-import org.hibernate.dialect.encryption.internal.PostgreSQLEncryptionSupport;
-import org.hibernate.dialect.encryption.spi.EncryptionSupport;
+import org.hibernate.dialect.encryption.internal.PostgreSQLKeyRotationSupport;
+import org.hibernate.dialect.encryption.spi.KeyRotationSupport;
 import org.hibernate.dialect.schema.spi.IndexDdlRequest;
 import org.hibernate.dialect.sql.ast.spi.ArithmeticSupport;
 import org.hibernate.type.descriptor.jdbc.TimeUtcAsLocalTimeJdbcType;
@@ -1348,8 +1348,8 @@ public class PostgreSQLDialect extends Dialect implements CurrentTemporalSupport
 
 	@Override
 	@SPI({ IMPLEMENT, SUPPLY })
-	public EncryptionSupport getEncryptionSupport() {
-		return PostgreSQLEncryptionSupport.INSTANCE;
+	public KeyRotationSupport getKeyRotationSupport() {
+		return PostgreSQLKeyRotationSupport.INSTANCE;
 	}
 
 	@Override

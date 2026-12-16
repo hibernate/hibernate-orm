@@ -1,5 +1,6 @@
 package org.hibernate.tool.schema.internal;
 
+import java.io.ByteArrayInputStream;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
@@ -17,8 +18,9 @@ import org.hibernate.boot.model.relational.Database;
 import org.hibernate.boot.model.relational.SqlStringGenerationContext;
 import org.hibernate.boot.model.relational.internal.SqlStringGenerationContextImpl;
 import org.hibernate.context.spi.MultiTenancy;
-import org.hibernate.dialect.encryption.spi.EncryptionSupport.KeyRotationBatch;
+import org.hibernate.dialect.encryption.spi.KeyRotationSupport.KeyRotationBatch;
 import org.hibernate.dialect.pagination.spi.PaginationRequest;
+import org.hibernate.encryption.internal.Ciphertext;
 import org.hibernate.encryption.internal.EncryptionOperations;
 import org.hibernate.encryption.internal.KeySource;
 import org.hibernate.encryption.internal.KeyVersions;
@@ -81,6 +83,9 @@ final class EncryptionKeyRotation {
 		this.action = action;
 		this.metadata = metadata;
 		database = metadata.getDatabase();
+		if ( database.getDialect().getKeyRotationSupport() == null ) {
+			throw new SchemaManagementException( "Key rotation is not supported by " + database.getDialect() );
+		}
 		this.tenantId = tenantId;
 		this.tenantType = tenantType;
 		context = SqlStringGenerationContextImpl.fromConfigurationMapForMigration(
@@ -319,18 +324,21 @@ final class EncryptionKeyRotation {
 		private final EncryptedColumn target;
 		private final EncryptionOperations[] operations;
 		private final int slot;
+		private final boolean lob;
 
 		ColumnRotation(EncryptedColumn target, EncryptionOperations[] operations, int slot) {
 			this.target = target;
 			this.operations = operations;
 			this.slot = slot;
+			lob = target.column().isSqlTypeLob( metadata );
 		}
 
 		BatchedUpdate update(@Nullable Object id, int nextVersion) {
 			final var dialect = database.getDialect();
 			final var value = target.column().getQuotedName( dialect );
 			final var index = target.encryption().indexColumn();
-			final var headerMatches = dialect.getEncryptionSupport().headerMatches( value, nextVersion );
+			final var headerMatches = dialect.getKeyRotationSupport()
+					.headerMatches( value, Ciphertext.header( nextVersion ), lob );
 			final String restriction = "case when " + value + " is null then 0 when "
 					+ headerMatches + " then 0 else 1 end=1";
 			final var assignments = value + "=?" + ( index == null ? "" : "," + index.getQuotedName( dialect ) + "=?" );
@@ -357,7 +365,13 @@ final class EncryptionKeyRotation {
 				if ( batch.tenant != null ) {
 					batch.bindTenant( statement, position++ );
 				}
-				statement.setBytes( position++, value );
+				if ( lob ) {
+					// Oracle cannot bind a large byte array as RAW in the comparison predicate.
+					statement.setBlob( position++, new ByteArrayInputStream( value ) );
+				}
+				else {
+					statement.setBytes( position++, value );
+				}
 				for ( int i = 0; i < batch.idSize; i++ ) {
 					statement.setObject( position++, ids.get( idPosition++ ) );
 				}
@@ -409,7 +423,7 @@ final class EncryptionKeyRotation {
 					seek,
 					BATCH_SIZE
 			);
-			return dialect.getEncryptionSupport().keyRotationUpdate( batch );
+			return dialect.getKeyRotationSupport().keyRotationUpdate( batch );
 		}
 
 		void rotate(Connection connection, @Nullable Work setup) throws SQLException {
@@ -498,13 +512,15 @@ final class EncryptionKeyRotation {
 		}
 
 		private void rotateValues(Connection connection, @Nullable Work setup) throws SQLException {
-			final var value = rotation.target.column().getQuotedName( database.getDialect() );
+			final var dialect = database.getDialect();
+			final var value = rotation.target.column().getQuotedName( dialect );
+			final var matchValue = dialect.getKeyRotationSupport().ciphertextMatches( value, rotation.lob );
 			final var columns = String.join( ",", ids );
 			final var select = "select " + columns + "," + value + " from " + name + " where " + restriction;
 			final var matchId = ids.stream().map( key -> key + "=?" ).collect( joining( " and " ) );
 			// Don't overwrite a concurrent change made after reading this ciphertext.
 			final var update = "update " + name + " set " + assignments + " where " + restriction
-					+ " and " + value + "=? and " + matchId;
+					+ " and " + matchValue + " and " + matchId;
 			String comparison = ids.get( idSize - 1 ) + ">?";
 			for ( int i = idSize - 2; i >= 0; i-- ) {
 				comparison = ids.get( i ) + ">? or " + ids.get( i ) + "=? and (" + comparison + ")";

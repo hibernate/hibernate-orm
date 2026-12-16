@@ -12,6 +12,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import jakarta.annotation.Nullable;
 
 import org.hibernate.LockMode;
+import org.hibernate.MappingException;
 import org.hibernate.boot.Metadata;
 import org.hibernate.encryption.internal.EncryptionOperations;
 import org.hibernate.encryption.internal.KeySource;
@@ -59,6 +60,9 @@ public final class EncryptionKeys implements Extension {
 		final var sharedContexts = new LinkedHashMap<String, Integer>();
 		final var tenantContexts = new LinkedHashMap<String, Integer>();
 		final var dialect = factory.getJdbcServices().getDialect();
+		if ( versions.next() != null && dialect.getKeyRotationSupport() == null ) {
+			throw new MappingException( "Key rotation is not supported by " + dialect );
+		}
 		final var options = factory.getSessionFactoryOptions();
 		final boolean allTenantSpecific = options.isMultiTenancyEnabled() || options.getTenantSchemaMapper() != null;
 		final var tenantEntities = new HashSet<String>();

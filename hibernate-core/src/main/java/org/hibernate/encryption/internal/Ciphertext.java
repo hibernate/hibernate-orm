@@ -4,6 +4,7 @@ import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.util.Arrays;
+import java.util.HexFormat;
 
 import javax.crypto.Cipher;
 import javax.crypto.Mac;
@@ -12,11 +13,10 @@ import javax.crypto.spec.SecretKeySpec;
 
 import org.hibernate.HibernateException;
 
-import static org.hibernate.dialect.encryption.spi.EncryptionSupport.FORMAT_VERSION;
-
 /// Stored bytes are the format and key versions, a random IV, the CBC
 /// ciphertext, and an HMAC-SHA256 authenticating all preceding bytes.
-final class Ciphertext {
+public final class Ciphertext {
+	static final int FORMAT_VERSION = 1;
 	private static final SecureRandom RANDOM = new SecureRandom();
 	private static final int HEADER_SIZE = 2;
 	private static final int BLOCK_SIZE = 16;
@@ -25,6 +25,17 @@ final class Ciphertext {
 	private static final int OFFSET = HEADER_SIZE + BLOCK_SIZE;
 
 	private Ciphertext() {
+	}
+
+	/// The two header bytes as hexadecimal digits for key rotation predicates.
+	public static String header(int keyVersion) {
+		final var hex = HexFormat.of();
+		return hex.toHexDigits( (byte) FORMAT_VERSION ) + hex.toHexDigits( (byte) keyVersion );
+	}
+
+	/// The padding always adds at least one byte, even for a whole number of blocks.
+	public static long length(long plaintextLength) {
+		return OFFSET + ( plaintextLength / BLOCK_SIZE + 1 ) * BLOCK_SIZE + TAG_SIZE;
 	}
 
 	static byte[] encrypt(byte[] value, byte[] key, byte[] macKey, int version) {

@@ -1,7 +1,7 @@
 package org.hibernate.dialect;
 
-import org.hibernate.dialect.encryption.internal.MySQLEncryptionSupport;
-import org.hibernate.dialect.encryption.spi.EncryptionSupport;
+import org.hibernate.dialect.encryption.internal.MySQLKeyRotationSupport;
+import org.hibernate.dialect.encryption.spi.KeyRotationSupport;
 import org.hibernate.dialect.identifier.spi.KeywordRegistration;
 
 import org.hibernate.dialect.sql.ast.spi.ArithmeticSupport;
@@ -573,8 +573,8 @@ public class MySQLDialect extends Dialect implements CurrentTemporalSupport, Tem
 
 	@Override
 	@SPI({ IMPLEMENT, SUPPLY })
-	public EncryptionSupport getEncryptionSupport() {
-		return MySQLEncryptionSupport.INSTANCE;
+	public KeyRotationSupport getKeyRotationSupport() {
+		return MySQLKeyRotationSupport.INSTANCE;
 	}
 
 	private static int maxVarbinaryLength(DatabaseVersion version) {

@@ -1,7 +1,7 @@
 package org.hibernate.dialect;
 
-import org.hibernate.dialect.encryption.internal.H2EncryptionSupport;
-import org.hibernate.dialect.encryption.spi.EncryptionSupport;
+import org.hibernate.dialect.encryption.internal.H2KeyRotationSupport;
+import org.hibernate.dialect.encryption.spi.KeyRotationSupport;
 import org.hibernate.dialect.function.spi.ExpressionCoercionSupport;
 import org.hibernate.dialect.sql.ast.spi.ArithmeticSupport;
 import org.hibernate.type.descriptor.jdbc.OffsetDateTimeJdbcType;
@@ -369,8 +369,8 @@ public class H2Dialect extends Dialect implements CurrentTemporalSupport, Tempor
 
 	@Override
 	@SPI({ IMPLEMENT, SUPPLY })
-	public EncryptionSupport getEncryptionSupport() {
-		return H2EncryptionSupport.INSTANCE;
+	public KeyRotationSupport getKeyRotationSupport() {
+		return H2KeyRotationSupport.INSTANCE;
 	}
 
 	@Override

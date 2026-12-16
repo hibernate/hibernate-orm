@@ -2,7 +2,6 @@ package org.hibernate.dialect.encryption.spi;
 
 import java.sql.Connection;
 import java.sql.SQLException;
-import java.util.HexFormat;
 import java.util.List;
 
 import jakarta.annotation.Nullable;
@@ -10,27 +9,17 @@ import jakarta.annotation.Nullable;
 import org.hibernate.Incubating;
 import org.hibernate.SPI;
 
-import static org.hibernate.type.SqlTypes.LONG32VARBINARY;
-
-/** Binary storage and key rotation for {@link org.hibernate.annotations.Encrypted} attributes. */
+/** Key rotation for {@link org.hibernate.annotations.Encrypted} attributes. */
 @Incubating(since = "8.1")
 @SPI({ SPI.Role.USE, SPI.Role.IMPLEMENT, SPI.Role.SUPPLY })
-public interface EncryptionSupport {
+public interface KeyRotationSupport {
 
-	/** The first byte of every encrypted value, also used to derive encryption and MAC keys. */
-	int FORMAT_VERSION = 1;
+	/** A predicate matching the hexadecimal header of a stored value during rotation. */
+	String headerMatches(String column, String headerHex, boolean lob);
 
-	/** The SQL type code of the column storing the ciphertext. */
-	default int getColumnTypeCode() {
-		return LONG32VARBINARY;
-	}
-
-	/** A predicate matching the two header bytes of a stored value during rotation. */
-	String headerMatches(String column, int keyVersion);
-
-	static String header(int keyVersion) {
-		final var hex = HexFormat.of();
-		return hex.toHexDigits( (byte) FORMAT_VERSION ) + hex.toHexDigits( (byte) keyVersion );
+	/** Match the ciphertext read before re-encryption to avoid overwriting a concurrent change. */
+	default String ciphertextMatches(String column, boolean lob) {
+		return column + "=?";
 	}
 
 	/** The SQL fragments of a bounded update, in primary key order. */

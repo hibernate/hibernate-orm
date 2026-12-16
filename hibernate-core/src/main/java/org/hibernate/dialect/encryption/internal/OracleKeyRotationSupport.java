@@ -4,30 +4,28 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Types;
 
-import org.hibernate.dialect.encryption.spi.EncryptionSupport;
+import org.hibernate.dialect.encryption.spi.KeyRotationSupport;
 
-import static org.hibernate.dialect.encryption.spi.EncryptionSupport.header;
-import static org.hibernate.type.SqlTypes.VARBINARY;
+public final class OracleKeyRotationSupport implements KeyRotationSupport {
+	public static final OracleKeyRotationSupport INSTANCE = new OracleKeyRotationSupport();
 
-public final class OracleEncryptionSupport implements EncryptionSupport {
-	public static final OracleEncryptionSupport INSTANCE = new OracleEncryptionSupport();
-
-	private OracleEncryptionSupport() {
+	private OracleKeyRotationSupport() {
 	}
 
 	@Override
-	public String headerMatches(String column, int keyVersion) {
-		return "utl_raw.substr(" + column + ",1,2)=hextoraw('" + header( keyVersion ) + "')";
+	public String headerMatches(String column, String headerHex, boolean lob) {
+		final var prefix = lob ? "dbms_lob.substr(" + column + ",2,1)" : "utl_raw.substr(" + column + ",1,2)";
+		return prefix + "=hextoraw('" + headerHex + "')";
+	}
+
+	@Override
+	public String ciphertextMatches(String column, boolean lob) {
+		return lob ? "dbms_lob.compare(" + column + ",?)=0" : KeyRotationSupport.super.ciphertextMatches( column, false );
 	}
 
 	@Override
 	public KeyRotationLock getKeyRotationLock() {
 		return ROTATION_LOCK;
-	}
-
-	@Override
-	public int getColumnTypeCode() {
-		return VARBINARY;
 	}
 
 	@Override

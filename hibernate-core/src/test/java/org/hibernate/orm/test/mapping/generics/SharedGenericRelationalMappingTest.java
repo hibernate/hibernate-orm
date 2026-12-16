@@ -25,6 +25,7 @@ import jakarta.persistence.InheritanceType;
 import jakarta.persistence.Table;
 
 import org.hibernate.TypeMismatchException;
+import org.hibernate.Batch;
 import org.hibernate.annotations.ColumnTransformer;
 import org.hibernate.annotations.NaturalId;
 import org.hibernate.annotations.Parameter;
@@ -389,7 +390,10 @@ class SharedGenericRelationalMappingTest {
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21393")
 	void batchConcreteAssignmentsKeepSpecializedView(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
-			try ( var batch = session.createBatch( "update SharedGenericText g set g.payload = :value" ) ) {
+			try ( var batch = session.createBatch(
+					"update SharedGenericText g set g.payload = :value",
+					new Batch.Size( 2 )
+			) ) {
 				batch.add( row -> row.setParameter( "value", "updated" ) ).execute();
 			}
 			session.clear();

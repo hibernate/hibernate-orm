@@ -1,6 +1,9 @@
 package org.hibernate.orm.test.bytecode.enhancement.basic;
 
 import org.hibernate.testing.bytecode.enhancement.EnhancementOptions;
+import jakarta.persistence.Basic;
+import jakarta.persistence.FetchType;
+import org.hibernate.Hibernate;
 import jakarta.persistence.Access;
 import jakarta.persistence.AccessType;
 import jakarta.persistence.Entity;
@@ -30,7 +33,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 		SameNameFieldDispatchTest.Leaf.class,
 		SameNameFieldDispatchTest.LabelBase.class,
 		SameNameFieldDispatchTest.TransientHider.class,
-		SameNameFieldDispatchTest.PlainSub.class
+		SameNameFieldDispatchTest.PlainSub.class,
+		SameNameFieldDispatchTest.FinalBase.class,
+		SameNameFieldDispatchTest.FinalHider.class
 })
 @SessionFactory
 @BytecodeEnhanced
@@ -40,6 +45,51 @@ public class SameNameFieldDispatchTest {
 	@AfterEach
 	void cleanUp(SessionFactoryScope scope) {
 		scope.dropData();
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-18047")
+	void lazyFinalInheritedFieldKeepsItsDeclaration(SessionFactoryScope scope) {
+		scope.inTransaction( session -> session.persist( new FinalHider( 1, "persistent" ) ) );
+		scope.inTransaction( session -> {
+			final var entity = session.find( FinalHider.class, 1 );
+			assertThat( Hibernate.isPropertyInitialized( entity, "label" ) ).isFalse();
+			assertThat( entity.label ).isEqualTo( "hidden" );
+			assertThat( ((FinalBase) entity).label ).isEqualTo( "persistent" );
+			assertThat( entity.label ).isEqualTo( "hidden" );
+			assertThat( Hibernate.isPropertyInitialized( entity, "label" ) ).isTrue();
+		} );
+	}
+
+	@MappedSuperclass
+	@Access(AccessType.FIELD)
+	static class FinalBase {
+		@Id
+		Integer id;
+		@Basic(fetch = FetchType.LAZY)
+		final String label;
+
+		FinalBase() {
+			label = null;
+		}
+
+		FinalBase(Integer id, String label) {
+			this.id = id;
+			this.label = label;
+		}
+	}
+
+	@Entity(name = "FinalHider")
+	static class FinalHider extends FinalBase {
+		@Transient
+		final String label = "hidden";
+
+		FinalHider() {
+		}
+
+		FinalHider(Integer id, String label) {
+			super( id, label );
+		}
 	}
 
 	@Test

@@ -1,5 +1,17 @@
 package org.hibernate.orm.test.bytecode.enhance.version;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.util.Map;
+
+import org.hibernate.boot.serial.MetadataSerialization;
+import org.hibernate.bytecode.enhance.InconsistentEnhancementException;
+import org.hibernate.cfg.AvailableSettings;
+import org.hibernate.testing.util.ServiceRegistryUtil;
+
+import org.hibernate.testing.orm.junit.SessionFactoryUtil;
+import org.hibernate.boot.pipeline.internal.source.MappingSources;
+import org.hibernate.orm.test.boot.MetadataBuildingTestHelper;
 import jakarta.persistence.AttributeOverride;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;
@@ -8,7 +20,6 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.MappedSuperclass;
 import org.hibernate.Version;
-import org.hibernate.boot.MetadataSources;
 import org.hibernate.boot.spi.MetadataImplementor;
 import org.hibernate.bytecode.enhance.VersionMismatchException;
 import org.hibernate.bytecode.enhance.spi.EnhancementInfo;
@@ -18,6 +29,7 @@ import org.hibernate.testing.orm.junit.ServiceRegistryScope;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
 /// Tests for the check, made while a `SessionFactory` is built, that classes
@@ -69,12 +81,15 @@ public class EnhancementVersionStartupCheckTests {
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21423")
 	void staleXmlMappedEntityIsRejected(ServiceRegistryScope registryScope) {
-		final var sources = new MetadataSources( registryScope.getRegistry() )
-				.addResource( "org/hibernate/orm/test/bytecode/enhance/version/stale-entity.orm.xml" );
+		final var sources = new MappingSources()
+				.addMappingResource( "org/hibernate/orm/test/bytecode/enhance/version/stale-entity.orm.xml" );
 
 		final var mismatch = catchThrowableOfType(
 				VersionMismatchException.class,
-				() -> sources.buildMetadata().buildSessionFactory().close()
+				() -> SessionFactoryUtil.buildSessionFactory( MetadataBuildingTestHelper.buildMetadata(
+						registryScope.getRegistry(),
+						sources
+					) ).close()
 		);
 
 		assertThat( mismatch ).isNotNull();
@@ -125,10 +140,11 @@ public class EnhancementVersionStartupCheckTests {
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21423")
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21454")
-	void classesWhichCannotBeLoadedAreSkipped(ServiceRegistryScope registryScope) {
-		final var metadata = (MetadataImplementor) new MetadataSources( registryScope.getRegistry() )
-				.addResource( "org/hibernate/orm/test/bytecode/enhance/version/unloadable-entity.hbm.xml" )
-				.buildMetadata();
+	void classlessToolingMappingsSkipEnhancementChecks(ServiceRegistryScope registryScope) {
+		final var metadata = (MetadataImplementor) MetadataBuildingTestHelper.buildMetadata(
+				registryScope.getRegistry(),
+				new MappingSources().addMappingResource( "org/hibernate/orm/test/bytecode/enhance/version/unloadable-entity.orm.xml" )
+			);
 
 		// as schema export does
 		metadata.validate();
@@ -136,11 +152,63 @@ public class EnhancementVersionStartupCheckTests {
 		assertThat( metadata.getEntityBindings() ).hasSize( 1 );
 	}
 
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21423")
+	void staleClassesAreRejectedAfterIndependentArchiveRestores() {
+		final var models = Map.of(
+				StaleEntity.class, StaleEntity.class,
+				CleanSubEntity.class, StaleMappedSuperclass.class,
+				CleanOwnerEntity.class, StaleEmbeddable.class
+		);
+		for ( var model : models.entrySet() ) {
+			final var archive = archive( model.getKey() );
+			for ( var consumer = 0; consumer < 2; consumer++ ) {
+				try ( var registry = ServiceRegistryUtil.serviceRegistry() ) {
+					final var restored = MetadataSerialization.read( new ByteArrayInputStream( archive ) ).restore( registry );
+					final var mismatch = catchThrowableOfType(
+							VersionMismatchException.class,
+							() -> restored.buildSessionFactory().close()
+					);
+					assertThat( mismatch ).isNotNull();
+					assertThat( mismatch.getTypeName() ).isEqualTo( model.getValue().getName() );
+					assertThat( mismatch.getEnhancementVersion() ).isEqualTo( STALE_VERSION );
+				}
+			}
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21454")
+	void inconsistentEnhancementIsRejectedAfterIndependentArchiveRestores() {
+		final var archive = archive( CleanEntity.class, ArchiveTrackedChild.class );
+		for ( var consumer = 0; consumer < 2; consumer++ ) {
+			try ( var registry = ServiceRegistryUtil.serviceRegistry() ) {
+				final var restored = MetadataSerialization.read( new ByteArrayInputStream( archive ) ).restore( registry );
+				assertThatThrownBy( () -> restored.buildSessionFactory().close() )
+						.isInstanceOf( InconsistentEnhancementException.class )
+						.hasMessageContaining( CleanEntity.class.getName() )
+						.hasMessageContaining( ArchiveTrackedChild.class.getName() );
+			}
+		}
+	}
+
+	private static byte[] archive(Class<?>... classes) {
+		try ( var registry = ServiceRegistryUtil.serviceRegistryBuilder()
+				.applySetting( AvailableSettings.METADATA_SERIALIZATION_ENABLED, true ).build() ) {
+			final var metadata = MetadataBuildingTestHelper.buildMetadata( registry, classes );
+			final var output = new ByteArrayOutputStream();
+			MetadataSerialization.serialize( metadata ).writeTo( output );
+			return output.toByteArray();
+		}
+	}
+
+	@Entity(name = "ArchiveTrackedChild")
+	@EnhancementInfo(version = "ignore", includesDirtyChecking = true, includesAssociationManagement = false)
+	public static class ArchiveTrackedChild extends CleanEntity {
+	}
+
 	private static void boot(ServiceRegistryScope registryScope, Class<?>... classes) {
-		new MetadataSources( registryScope.getRegistry() )
-				.addAnnotatedClasses( classes )
-				.buildMetadata()
-				.buildSessionFactory()
+		SessionFactoryUtil.buildSessionFactory( MetadataBuildingTestHelper.buildMetadata( registryScope.getRegistry(), classes ) )
 				.close();
 	}
 

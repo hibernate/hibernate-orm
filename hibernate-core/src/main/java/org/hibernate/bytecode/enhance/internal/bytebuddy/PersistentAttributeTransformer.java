@@ -6,7 +6,6 @@ import static net.bytebuddy.matcher.ElementMatchers.anyOf;
 import static net.bytebuddy.matcher.ElementMatchers.nameStartsWith;
 import static net.bytebuddy.matcher.ElementMatchers.not;
 import static org.hibernate.bytecode.enhance.internal.BytecodeEnhancementLogging.ENHANCEMENT_LOGGER;
-import static org.hibernate.bytecode.enhance.spi.EnhancerConstants.PERSISTENT_FIELD_RAW_WRITER_PREFIX;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
@@ -417,7 +416,7 @@ final class PersistentAttributeTransformer implements AsmVisitorWrapper.ForDecla
 				// Unlike regular "writer" method, no wrappers like dirty tracking or interceptors are required
 				builder = builder
 						.defineMethod(
-								PERSISTENT_FIELD_RAW_WRITER_PREFIX + enhancedField.getName(),
+								PersistentFieldAccessorNames.rawWriterName( enhancedField.getDeclaringType().asErasure().getName(), enhancedField.getName() ),
 								constants.TypeVoid,
 								constants.modifierPUBLIC
 						)
@@ -683,7 +682,7 @@ final class PersistentAttributeTransformer implements AsmVisitorWrapper.ForDecla
 			methodVisitor.visitMethodInsn(
 					Opcodes.INVOKESPECIAL,
 					managedCtClass.getSuperClass().asErasure().getInternalName(),
-					PERSISTENT_FIELD_RAW_WRITER_PREFIX + persistentField.getName(),
+					PersistentFieldAccessorNames.rawWriterName( persistentField.getDeclaringType().asErasure().getName(), persistentField.getName() ),
 					Type.getMethodDescriptor( Type.getType( void.class ), Type.getType( descriptor ) ),
 					false
 			);

@@ -18,7 +18,6 @@ import net.bytebuddy.jar.asm.Type;
 import static net.bytebuddy.ClassFileVersion.JAVA_V6;
 import static org.hibernate.bytecode.enhance.internal.bytebuddy.EnhancerImpl.capitalize;
 import static org.hibernate.bytecode.enhance.spi.EnhancerConstants.INTERCEPTOR_GETTER_NAME;
-import static org.hibernate.bytecode.enhance.spi.EnhancerConstants.PERSISTENT_FIELD_RAW_WRITER_PREFIX;
 
 abstract class FieldReaderAppender implements ByteCodeAppender {
 
@@ -189,7 +188,7 @@ abstract class FieldReaderAppender implements ByteCodeAppender {
 					Opcodes.INVOKESPECIAL,
 					internalName,
 					persistentFieldAsDefined.isFinal()
-							? PERSISTENT_FIELD_RAW_WRITER_PREFIX + fieldName
+							? PersistentFieldAccessorNames.rawWriterName( persistentFieldAsDefined.getDeclaringType().getName(), fieldName )
 							: PersistentFieldAccessorNames.writerName( persistentFieldAsDefined.getDeclaringType().getName(), fieldName ),
 					Type.getMethodDescriptor( Type.getType( void.class ), Type.getType( descriptor ) ),
 					false

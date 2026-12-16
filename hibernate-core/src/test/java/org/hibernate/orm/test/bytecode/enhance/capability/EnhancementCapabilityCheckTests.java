@@ -1,5 +1,8 @@
 package org.hibernate.orm.test.bytecode.enhance.capability;
 
+import org.hibernate.testing.orm.junit.SessionFactoryUtil;
+import org.hibernate.boot.pipeline.internal.source.MappingSources;
+import org.hibernate.orm.test.boot.MetadataBuildingTestHelper;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -16,7 +19,6 @@ import jakarta.persistence.MappedSuperclass;
 import jakarta.persistence.OneToOne;
 import org.hibernate.SessionFactory;
 import org.hibernate.annotations.CompositeType;
-import org.hibernate.boot.MetadataSources;
 import org.hibernate.boot.registry.BootstrapServiceRegistryBuilder;
 import org.hibernate.bytecode.enhance.InconsistentEnhancementException;
 import org.hibernate.bytecode.enhance.VersionMismatchException;
@@ -161,10 +163,11 @@ public class EnhancementCapabilityCheckTests {
 		// StaleChild carries the annotation of a tracked class enhanced by another
 		// version, beneath an entity which is not enhanced: both checks object
 		try ( var registry = ServiceRegistryUtil.serviceRegistry() ) {
-			assertThatThrownBy( () -> new MetadataSources( registry )
-					.addAnnotatedClasses( StaleParent.class, StaleChild.class )
-					.buildMetadata()
-					.buildSessionFactory()
+			assertThatThrownBy( () -> SessionFactoryUtil.buildSessionFactory( MetadataBuildingTestHelper.buildMetadata(
+					registry,
+					StaleParent.class,
+					StaleChild.class
+				) )
 					.close() )
 					.isInstanceOf( VersionMismatchException.class );
 		}
@@ -284,11 +287,14 @@ public class EnhancementCapabilityCheckTests {
 				var registry = ServiceRegistryUtil.serviceRegistryBuilder( bootstrap )
 						.applySetting( "hibernate.hbm2ddl.auto", "create-drop" )
 						.build() ) {
-			final var metadataSources = new MetadataSources( registry );
+			final var metadataSources = new MappingSources();
 			for ( var entity : entities ) {
-				metadataSources.addAnnotatedClass( loader.loadClass( entity.getName() ) );
+				metadataSources.addManagedClass( loader.loadClass( entity.getName() ) );
 			}
-			try ( var factory = metadataSources.buildMetadata().buildSessionFactory() ) {
+			try ( var factory = SessionFactoryUtil.buildSessionFactory( MetadataBuildingTestHelper.buildMetadata(
+					registry,
+					metadataSources
+				) ) ) {
 				return scenario == null
 						? null
 						: ( (Scenario) loader.loadClass( scenario.getName() ).getConstructor().newInstance() ).run( factory );

@@ -1,5 +1,7 @@
 package org.hibernate.orm.test.bytecode.enhance.embedded;
 
+import org.hibernate.testing.orm.junit.SessionFactoryUtil;
+import org.hibernate.orm.test.boot.MetadataBuildingTestHelper;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.HashMap;
@@ -13,7 +15,6 @@ import jakarta.persistence.Id;
 import jakarta.persistence.MappedSuperclass;
 import org.hibernate.SessionFactory;
 import org.hibernate.annotations.CompositeType;
-import org.hibernate.boot.MetadataSources;
 import org.hibernate.boot.registry.BootstrapServiceRegistryBuilder;
 import org.hibernate.bytecode.enhance.spi.Enhancer;
 import org.hibernate.bytecode.internal.bytebuddy.ByteBuddyState;
@@ -181,10 +182,10 @@ public class UntrackedEmbeddedValueTests {
 						.applySetting( HBM2DDL_AUTO, "create-drop" )
 						.applySetting( GENERATE_STATISTICS, true )
 						.build();
-				var factory = new MetadataSources( registry )
-						.addAnnotatedClass( loader.loadClass( entity.getName() ) )
-						.buildMetadata()
-						.buildSessionFactory() ) {
+				var factory = SessionFactoryUtil.buildSessionFactory( MetadataBuildingTestHelper.buildMetadata(
+						registry,
+						loader.loadClass( entity.getName() )
+					) ) ) {
 			return ( (Scenario) loader.loadClass( scenario.getName() ).getConstructor().newInstance() ).run( factory );
 		}
 	}

@@ -1,6 +1,12 @@
 package org.hibernate.orm.test.namingstrategy;
 
 import java.util.ArrayList;
+import java.util.List;
+import java.util.Arrays;
+import java.util.regex.Pattern;
+import org.hibernate.boot.Metadata;
+
+import org.hibernate.boot.model.relational.internal.SqlStringGenerationContextImpl;
 import jakarta.annotation.Nonnull;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -67,7 +73,12 @@ class ImplicitUniqueKeyNamingTest {
 			final var sqlContext = org.hibernate.boot.model.relational.internal.SqlStringGenerationContextImpl.forTests( database.getJdbcEnvironment() );
 			final var exporter = database.getDialect().getTableExporter();
 			final var firstDdl = exporter.getSqlCreateStrings( (org.hibernate.mapping.NamedTable) table, metadata, sqlContext );
-			assertThat( String.join( " ", firstDdl ) ).contains( "constraint " + quoted( metadata, "uk_generated" ), "constraint uk_declared" );
+			final var uniqueDdl = uniqueKeyDdl( metadata, table );
+			assertThat( String.join( " ", firstDdl ) + " " + String.join( " ", uniqueDdl ) )
+					.containsPattern( "(?i)(?:constraint|unique(?:\\s+\\w+)*\\s+index)\\s+"
+							+ Pattern.quote( quoted( metadata, "uk_generated" ) ) )
+					.containsPattern( "(?i)(?:constraint|unique(?:\\s+\\w+)*\\s+index)\\s+uk_declared\\b" );
+			assertThat( uniqueKeyDdl( metadata, table ) ).containsExactlyElementsOf( uniqueDdl );
 			assertThat( exporter.getSqlCreateStrings( (org.hibernate.mapping.NamedTable) table, metadata, sqlContext ) ).containsExactly( firstDdl );
 			final var bytes = new java.io.ByteArrayOutputStream();
 			org.hibernate.boot.serial.MetadataSerialization.serialize( (org.hibernate.boot.spi.MetadataImplementor) metadata ).writeTo( bytes );
@@ -75,9 +86,21 @@ class ImplicitUniqueKeyNamingTest {
 					new java.io.ByteArrayInputStream( bytes.toByteArray() ) ).restore( registry ).getMetadata();
 			assertThat( restored.getEntityBinding( Pair.class.getName() ).getTable().getUniqueKeys().keySet() )
 					.containsExactlyInAnyOrderElementsOf( table.getUniqueKeys().keySet() );
+			assertThat( uniqueKeyDdl( restored, restored.getEntityBinding( Pair.class.getName() ).getTable() ) )
+					.containsExactlyElementsOf( uniqueDdl );
 			assertThat( inputs ).hasSize( 1 );
 			assertThat( physicalCalls ).hasSize( 2 );
 		}
+	}
+
+	private static List<String> uniqueKeyDdl(Metadata metadata, org.hibernate.mapping.Table table) {
+		final var database = metadata.getDatabase();
+		final var context = SqlStringGenerationContextImpl.forTests( database.getJdbcEnvironment() );
+		final var exporter = database.getDialect().getUniqueKeyExporter();
+		return table.getUniqueKeys().values().stream()
+				.flatMap( key -> Arrays.stream( exporter.getSqlCreateStrings( key, metadata, context ) ) )
+				.filter( sql -> sql != null && !sql.isEmpty() )
+				.toList();
 	}
 
 	@Test

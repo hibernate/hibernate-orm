@@ -847,9 +847,19 @@ public class GeneratorBinder {
 			) );
 		}
 		if ( !idGeneratorAnnotations.isEmpty() ) {
+			final var idGeneratorAnnotation = idGeneratorAnnotations.get(0);
+			final var generatedValue = idMemberDetails.getDirectAnnotationUsage( GeneratedValue.class );
+			if ( generatedValue != null && isNotEmpty( generatedValue.generator() ) ) {
+				throw new AnnotationException( String.format(
+						"Identifier attribute '%s' specifies '@GeneratedValue(generator=\"%s\")', but its generator is selected by '@%s'; remove the generator name",
+						getPath( propertyHolder, inferredData ),
+						generatedValue.generator(),
+						idGeneratorAnnotation.annotationType().getName()
+				) );
+			}
 			idValue.setCustomIdGeneratorCreator( identifierGeneratorCreator(
 					idMemberDetails,
-					idGeneratorAnnotations.get(0),
+					idGeneratorAnnotation,
 					idValue,
 					beanContainer( buildingContext )
 			) );

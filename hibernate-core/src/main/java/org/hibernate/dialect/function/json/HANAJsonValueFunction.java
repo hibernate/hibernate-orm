@@ -63,7 +63,7 @@ public class HANAJsonValueFunction extends JsonValueFunction {
 		switch ( sqlTypeCode ) {
 			case BOOLEAN:
 				sqlAppender.append( "case " );
-				super.render( sqlAppender, arguments, returnType, walker );
+				renderJsonValue( sqlAppender, arguments, returnType, walker );
 				final JdbcMapping type = arguments.returningType().getJdbcMapping();
 				//noinspection unchecked
 				final JdbcLiteralFormatter<Object> jdbcLiteralFormatter = type.getJdbcLiteralFormatter();
@@ -80,7 +80,7 @@ public class HANAJsonValueFunction extends JsonValueFunction {
 				break;
 			case UUID:
 				sqlAppender.append( "hextobin(replace(" );
-				super.render( sqlAppender, arguments, returnType, walker );
+				renderJsonValue( sqlAppender, arguments, returnType, walker );
 				sqlAppender.append( ",'-',''))" );
 				break;
 			case BINARY:
@@ -88,7 +88,7 @@ public class HANAJsonValueFunction extends JsonValueFunction {
 			case LONG32VARBINARY:
 			case BLOB:
 				sqlAppender.append( "hextobin(" );
-				super.render( sqlAppender, arguments, returnType, walker );
+				renderJsonValue( sqlAppender, arguments, returnType, walker );
 				sqlAppender.append( ')' );
 				break;
 			case TIMESTAMP:
@@ -104,15 +104,36 @@ public class HANAJsonValueFunction extends JsonValueFunction {
 			case OFFSET_TIME:
 			case ZONED_DATE_TIME:
 				sqlAppender.append( "cast(trim(trailing 'Z' from " );
-				super.render( sqlAppender, arguments, returnType, walker );
+				renderJsonValue( sqlAppender, arguments, returnType, walker );
 				sqlAppender.append( ") as " );
 				sqlAppender.append( getCastTypeName( arguments.returningType(), walker.getSessionFactory().getTypeConfiguration() ) );
 				sqlAppender.append( ')' );
 				break;
 			default:
-				super.render( sqlAppender, arguments, returnType, walker );
+				renderJsonValue( sqlAppender, arguments, returnType, walker );
 				break;
 		}
+	}
+
+	private void renderJsonValue(
+			SqlAppender sqlAppender,
+			JsonValueArguments arguments,
+			ReturnableType<?> returnType,
+			SqlAstTranslator<?> walker) {
+		super.render(
+				sqlAppender,
+				new JsonValueArguments(
+						arguments.jsonDocument(),
+						HANAJsonPathHelper.toHANAJsonPath( arguments.jsonPath(), walker ),
+						arguments.isJsonType(),
+						arguments.passingClause(),
+						arguments.returningType(),
+						arguments.errorBehavior(),
+						arguments.emptyBehavior()
+				),
+				returnType,
+				walker
+		);
 	}
 
 	@org.hibernate.SPI(org.hibernate.SPI.Role.USE)

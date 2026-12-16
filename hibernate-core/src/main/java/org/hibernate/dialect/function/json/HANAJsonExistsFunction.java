@@ -27,7 +27,7 @@ public class HANAJsonExistsFunction extends JsonExistsFunction {
 		sqlAppender.appendSql( "json_query(" );
 		arguments.jsonDocument().accept( walker );
 		sqlAppender.appendSql( ',' );
-		final Expression jsonPath = arguments.jsonPath();
+		final Expression jsonPath = HANAJsonPathHelper.toHANAJsonPath( arguments.jsonPath(), walker );
 		final JsonPathPassingClause passingClause = arguments.passingClause();
 		if ( passingClause == null ) {
 			sqlAppender.appendLiteral( walker.getLiteralValue( jsonPath ) );
@@ -36,7 +36,7 @@ public class HANAJsonExistsFunction extends JsonExistsFunction {
 			JsonPathHelper.appendInlinedJsonPathIncludingPassingClause(
 					sqlAppender,
 					"",
-					arguments.jsonPath(),
+					jsonPath,
 					passingClause,
 					walker
 			);

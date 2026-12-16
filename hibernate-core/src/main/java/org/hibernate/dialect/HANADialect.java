@@ -62,7 +62,7 @@ import org.hibernate.dialect.aggregate.internal.HANAAggregateSupport;
 import org.hibernate.dialect.function.CommonFunctionFactory;
 import org.hibernate.dialect.function.spi.WindowFunctionSupport;
 import org.hibernate.dialect.function.IntegralTimestampaddFunction;
-import org.hibernate.dialect.function.json.JsonQueryFunction;
+import org.hibernate.dialect.function.json.HANAJsonQueryFunction;
 import org.hibernate.dialect.identifier.spi.DelegatingIdentifierHelper;
 import org.hibernate.dialect.identity.internal.HANAIdentityColumnSupport;
 import org.hibernate.dialect.identity.spi.IdentityColumnSupport;
@@ -565,9 +565,8 @@ public class HANADialect extends Dialect implements CurrentTemporalSupport, Temp
 
 		// Introduced in 2.0 SPS 00
 		functionFactory.jsonValue_no_passing();
-		// HANA requires the JSON path to be a literal
 		functionContributions.getFunctionRegistry().register( "json_query",
-				new JsonQueryFunction( typeConfiguration, false, false ) );
+				new HANAJsonQueryFunction( typeConfiguration ) );
 		functionFactory.jsonExists_hana();
 
 		functionFactory.unnest_hana();

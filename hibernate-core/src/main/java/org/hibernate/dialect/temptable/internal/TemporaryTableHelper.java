@@ -16,6 +16,7 @@ import org.hibernate.engine.jdbc.internal.FormatStyle;
 import org.hibernate.engine.jdbc.spi.JdbcServices;
 import org.hibernate.engine.jdbc.spi.SqlExceptionHelper;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
+import org.hibernate.service.ServiceRegistry;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.engine.transaction.jta.platform.spi.JtaPlatform;
 import org.hibernate.jdbc.AbstractReturningWork;
@@ -60,14 +61,24 @@ public class TemporaryTableHelper {
 			Consumer<Connection> work,
 			Runnable connectionUnavailable
 	) {
-		final var registry = factory.getServiceRegistry();
+		return executeDdl( factory.getServiceRegistry(), factory.getJdbcServices(), connectionAccess, work, connectionUnavailable );
+	}
+
+	/// Runs construction-time DDL before a factory instance is available.
+	public static boolean executeDdl(
+			ServiceRegistry registry,
+			JdbcServices jdbcServices,
+			JdbcConnectionAccess connectionAccess,
+			Consumer<Connection> work,
+			Runnable connectionUnavailable
+	) {
 		if ( registry.requireService( TransactionCoordinatorBuilder.class ).isJta() ) {
 			final var platform = registry.requireService( JtaPlatform.class );
 			final var manager = platform.retrieveTransactionManager();
 			if ( manager != null ) {
 				final var delegate = new JtaIsolationDelegate(
 						connectionAccess,
-						factory.getJdbcServices().getSqlExceptionHelper(),
+						jdbcServices.getSqlExceptionHelper(),
 						manager
 				);
 				return delegate.delegateCallable(

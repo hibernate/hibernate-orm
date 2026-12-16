@@ -3,11 +3,7 @@
 # License: GNU Lesser General Public License (LGPL), version 2.1 or later.
 # See the lgpl.txt file in the root directory or <http://www.gnu.org/licenses/lgpl-2.1.html>.
 
-# See MAINTAINERS.md for details about all available CI jobs.
-#
-# Nightly CI: runs additional environments that are too expensive for every push/PR.
-# Uses the same reusable workflow as ci.yml for the build + test pattern.
-
+# Run the regular CI checks when the default branch dispatches the nightly workflow.
 name: Nightly
 run-name: Nightly (${{ github.ref_name }})
 
@@ -22,11 +18,28 @@ jobs:
     permissions:
       contents: read
     with:
-      # Nightly jobs use GitHub-hosted runners and retain the branch-specific preview flags.
+      # Omit runner properties so the nightly build and tests use GitHub-hosted runners.
       matrix-json: >-
         [
+          {"name": "h2", "rdbms": "h2", "gradle-args": "releasePrepare"},
+          {"name": "hsqldb", "rdbms": "hsqldb"},
+          {"name": "derby", "rdbms": "derby"},
+          {"name": "mysql", "rdbms": "mysql"},
+          {"name": "mariadb", "rdbms": "mariadb"},
+          {"name": "postgresql", "rdbms": "postgresql"},
+          {"name": "edb", "rdbms": "edb"},
+          {"name": "oracle", "rdbms": "oracle", "timeout": 120},
+          {"name": "db2", "rdbms": "db2", "timeout": 120},
+          {"name": "mssql", "rdbms": "mssql"},
+          {"name": "sybase", "rdbms": "sybase", "timeout": 120},
+          {"name": "JDK", "java-test-version": "17"},
           {"name": "JDK", "java-test-version": "21"},
           {"name": "JDK", "java-test-version": "25", "java-launcher-args": "--enable-preview"},
           {"name": "JDK", "java-test-version": "26", "java-launcher-args": "--enable-preview"}
         ]
     secrets: inherit
+
+  persistence-tck:
+    uses: ./.github/workflows/persistence-tck.yml
+    permissions:
+      contents: read

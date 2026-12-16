@@ -21,15 +21,24 @@ import jakarta.persistence.UniqueConstraint;
 import org.hibernate.annotations.Immutable;
 import org.hibernate.boot.Metadata;
 import org.hibernate.boot.MetadataSources;
+import org.hibernate.dialect.DB2Dialect;
+import org.hibernate.dialect.Dialect;
+import org.hibernate.dialect.H2Dialect;
+import org.hibernate.dialect.HSQLDialect;
+import org.hibernate.dialect.OracleDialect;
+import org.hibernate.dialect.PostgreSQLDialect;
+import org.hibernate.dialect.SpannerPostgreSQLDialect;
 import org.hibernate.engine.config.spi.ConfigurationService;
 import org.hibernate.engine.jdbc.env.spi.JdbcEnvironment;
 import org.hibernate.service.spi.ServiceRegistryImplementor;
 import org.hibernate.testing.jdbc.JdbcUtils;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.Jira;
+import org.hibernate.testing.orm.junit.RequiresDialect;
 import org.hibernate.testing.orm.junit.RequiresDialectFeature;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.ServiceRegistryScope;
+import org.hibernate.testing.orm.junit.SkipForDialect;
 import org.hibernate.tool.schema.Action;
 import org.hibernate.tool.schema.JdbcMetadataAccessStrategy;
 import org.hibernate.tool.schema.NullabilityValidation;
@@ -89,6 +98,10 @@ public class SchemaValidationProblemsTest {
 	private Metadata unconstrainedItemModel;
 	private Metadata constrainedItemModel;
 	private Metadata otherSchemaOwnerModel;
+	private Metadata quotedItemModel;
+	private Metadata quotedItemLowerModel;
+	private Metadata quotedItemUnconstrainedModel;
+	private Metadata quotedOwnerLowerKeyModel;
 
 	public SchemaValidationProblemsTest(JdbcMetadataAccessStrategy strategy) {
 		this.strategy = strategy;
@@ -147,6 +160,18 @@ public class SchemaValidationProblemsTest {
 		otherSchemaOwnerModel = new MetadataSources( registry )
 				.addAnnotatedClass( OtherSchemaOwner.class )
 				.buildMetadata();
+		quotedItemModel = new MetadataSources( registry )
+				.addAnnotatedClasses( QuotedOwner.class, QuotedItem.class )
+				.buildMetadata();
+		quotedItemLowerModel = new MetadataSources( registry )
+				.addAnnotatedClasses( QuotedOwner.class, QuotedItemLower.class )
+				.buildMetadata();
+		quotedItemUnconstrainedModel = new MetadataSources( registry )
+				.addAnnotatedClasses( QuotedOwner.class, QuotedItemUnconstrained.class )
+				.buildMetadata();
+		quotedOwnerLowerKeyModel = new MetadataSources( registry )
+				.addAnnotatedClass( QuotedOwnerLowerKey.class )
+				.buildMetadata();
 		dropAll( registry );
 		perform( Action.CREATE_ONLY, existingModel, registry, false );
 	}
@@ -156,27 +181,60 @@ public class SchemaValidationProblemsTest {
 		dropAll( (ServiceRegistryImplementor) scope.getRegistry() );
 	}
 
+	/// Drops every object the tests may have created. Objects which do not exist are
+	/// skipped rather than dropped with errors ignored, so that a failure to drop an
+	/// existing object, which would break the following tests, is reported.
 	private void dropAll(ServiceRegistryImplementor registry) {
-		execute( registry, true, "drop view fsv_item_view" );
+		if ( viewExists( registry, "fsv_item_view" ) ) {
+			execute( registry, "drop view fsv_item_view" );
+		}
 		for ( var model : List.of( changedModel, codeUniqueKeyModel, keyedAfterModel, sequencedAfterModel, pairModel,
-				constrainedItemModel, otherSchemaOwnerModel ) ) {
+				constrainedItemModel, otherSchemaOwnerModel, quotedItemModel, quotedOwnerLowerKeyModel ) ) {
 			perform( Action.DROP, model, registry, true );
 		}
-		execute( registry, true, "drop schema fsv_other" );
+		if ( schemaExists( registry, "fsv_other" ) ) {
+			execute( registry, dialect( registry ).getNamespaceSupport().getDropSchemaCommands( "fsv_other" ) );
+		}
+	}
+
+	private static Dialect dialect(ServiceRegistryImplementor registry) {
+		return registry.requireService( JdbcEnvironment.class ).getDialect();
+	}
+
+	/// Whether a view with the given name exists in the current schema, in any case.
+	private static boolean viewExists(ServiceRegistryImplementor registry, String name) {
+		final var exists = new boolean[1];
+		JdbcUtils.withConnection( registry, connection -> {
+			try ( var tables = connection.getMetaData()
+					.getTables( connection.getCatalog(), connection.getSchema(), null, new String[] { "VIEW" } ) ) {
+				while ( tables.next() ) {
+					exists[0] |= name.equalsIgnoreCase( tables.getString( "TABLE_NAME" ) );
+				}
+			}
+		} );
+		return exists[0];
+	}
+
+	/// Whether a schema with the given name exists, in any case.
+	private static boolean schemaExists(ServiceRegistryImplementor registry, String name) {
+		final var exists = new boolean[1];
+		JdbcUtils.withConnection( registry, connection -> {
+			try ( var schemas = connection.getMetaData().getSchemas() ) {
+				while ( schemas.next() ) {
+					exists[0] |= name.equalsIgnoreCase( schemas.getString( "TABLE_SCHEM" ) );
+				}
+			}
+		} );
+		return exists[0];
 	}
 
 	/// Executes SQL which the mappings cannot express, such as a view, or a foreign key
 	/// which differs from the mapped one.
-	private static void execute(ServiceRegistryImplementor registry, boolean ignoreErrors, String... statements) {
+	private static void execute(ServiceRegistryImplementor registry, String... statements) {
 		JdbcUtils.withConnection( registry, connection -> {
 			for ( var sql : statements ) {
 				try ( var statement = connection.createStatement() ) {
 					statement.execute( sql );
-				}
-				catch (java.sql.SQLException e) {
-					if ( !ignoreErrors ) {
-						throw e;
-					}
 				}
 			}
 		} );
@@ -321,7 +379,7 @@ public class SchemaValidationProblemsTest {
 	@Jira("https://hibernate.atlassian.net/browse/HHH-12208")
 	void singleDifferenceIsReportedByItsOwnMessage(ServiceRegistryScope scope) {
 		final var registry = (ServiceRegistryImplementor) scope.getRegistry();
-		execute( registry, false, "drop table fsv_owner" );
+		execute( registry, "drop table fsv_owner" );
 		try {
 			perform( Action.VALIDATE, existingModel, registry, false );
 			fail( "Expecting a SchemaValidationException" );
@@ -459,7 +517,7 @@ public class SchemaValidationProblemsTest {
 	void validationPassesForEntityMappedToView(ServiceRegistryScope scope) {
 		final var registry = (ServiceRegistryImplementor) scope.getRegistry();
 		// a view has no primary key or foreign keys, and does not declare the nullability of its columns
-		execute( registry, false, "create view fsv_item_view as select id, owner_id from fsv_item" );
+		execute( registry, "create view fsv_item_view as select id, owner_id from fsv_item" );
 		assertThatCode( () -> performWithSettings( Action.VALIDATE, viewModel, registry, allChecks(), false ) )
 				.doesNotThrowAnyException();
 	}
@@ -470,7 +528,7 @@ public class SchemaValidationProblemsTest {
 		final var registry = (ServiceRegistryImplementor) scope.getRegistry();
 		assumeForeignKeysAlterable( registry );
 		perform( Action.CREATE_ONLY, unconstrainedItemModel, registry, false );
-		execute( registry, false,
+		execute( registry,
 				"alter table fsv_fk_item add constraint fsv_fk_item_other_name foreign key (owner_id) references fsv_fk_owner (id)" );
 		assertThat( foreignKeyProblems( registry ) ).isEmpty();
 	}
@@ -481,7 +539,7 @@ public class SchemaValidationProblemsTest {
 		final var registry = (ServiceRegistryImplementor) scope.getRegistry();
 		assumeForeignKeysAlterable( registry );
 		perform( Action.CREATE_ONLY, unconstrainedItemModel, registry, false );
-		execute( registry, false,
+		execute( registry,
 				"alter table fsv_fk_item add constraint fsv_fk_item_owner_fk foreign key (other_owner_id) references fsv_fk_owner (id)" );
 		assertThat( foreignKeyProblems( registry ) )
 				.singleElement()
@@ -498,7 +556,7 @@ public class SchemaValidationProblemsTest {
 		final var registry = (ServiceRegistryImplementor) scope.getRegistry();
 		assumeForeignKeysAlterable( registry );
 		perform( Action.CREATE_ONLY, unconstrainedItemModel, registry, false );
-		execute( registry, false,
+		execute( registry,
 				"alter table fsv_fk_item add constraint fsv_fk_item_alt_fk foreign key (owner_id) references fsv_fk_owner (alt_id)" );
 		assertThat( foreignKeyProblems( registry ) )
 				.singleElement()
@@ -512,10 +570,10 @@ public class SchemaValidationProblemsTest {
 	void validationReportsForeignKeyReferencingTableInOtherSchema(ServiceRegistryScope scope) {
 		final var registry = (ServiceRegistryImplementor) scope.getRegistry();
 		assumeForeignKeysAlterable( registry );
-		execute( registry, false, "create schema fsv_other" );
+		execute( registry, dialect( registry ).getNamespaceSupport().getCreateSchemaCommands( "fsv_other" ) );
 		perform( Action.CREATE_ONLY, otherSchemaOwnerModel, registry, false );
 		perform( Action.CREATE_ONLY, unconstrainedItemModel, registry, false );
-		execute( registry, false,
+		execute( registry,
 				"alter table fsv_fk_item add constraint fsv_fk_item_other_fk foreign key (owner_id) references fsv_other.fsv_fk_owner (id)" );
 		assertThat( foreignKeyProblems( registry ) )
 				.singleElement()
@@ -540,9 +598,86 @@ public class SchemaValidationProblemsTest {
 						"missing foreign key [fsv_fk_item_owner_fk]" ) );
 	}
 
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-12208")
+	@RequiresDialect(H2Dialect.class)
+	@RequiresDialect(HSQLDialect.class)
+	@RequiresDialect(PostgreSQLDialect.class)
+	@RequiresDialect(OracleDialect.class)
+	@RequiresDialect(DB2Dialect.class)
+	@SkipForDialect(dialectClass = SpannerPostgreSQLDialect.class,
+			reason = "Spanner column names are case-insensitive, even when quoted")
+	void validationDistinguishesQuotedColumnsOfPrimaryKey(ServiceRegistryScope scope) {
+		final var registry = (ServiceRegistryImplementor) scope.getRegistry();
+		perform( Action.CREATE_ONLY, quotedItemModel, registry, false );
+		final var settings = settings( PRIMARY_KEY_VALIDATION, true );
+		// the primary key is on "Code"
+		assertThatCode( () -> performWithSettings( Action.VALIDATE, quotedItemModel, registry, settings, false ) )
+				.doesNotThrowAnyException();
+		// the primary key is mapped on "code"
+		assertThatThrownBy( () -> performWithSettings( Action.VALIDATE, quotedOwnerLowerKeyModel, registry, settings, false ) )
+				.isInstanceOfSatisfying( SchemaValidationException.class, e -> assertThat( e.getProblems() )
+						.singleElement()
+						.satisfies( p -> assertThat( p ).contains(
+								"primary key mismatch in table [fsv_quoted_owner]",
+								"found columns [Code]",
+								"expecting [code]"
+						) ) );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-12208")
+	@RequiresDialect(H2Dialect.class)
+	@RequiresDialect(HSQLDialect.class)
+	@RequiresDialect(PostgreSQLDialect.class)
+	@RequiresDialect(OracleDialect.class)
+	@RequiresDialect(DB2Dialect.class)
+	@SkipForDialect(dialectClass = SpannerPostgreSQLDialect.class,
+			reason = "Spanner column names are case-insensitive, even when quoted")
+	void validationDistinguishesQuotedReferencingColumnsOfForeignKey(ServiceRegistryScope scope) {
+		final var registry = (ServiceRegistryImplementor) scope.getRegistry();
+		assumeForeignKeysAlterable( registry );
+		// the foreign key is on "Owner", referencing "Code"
+		perform( Action.CREATE_ONLY, quotedItemModel, registry, false );
+		assertThat( foreignKeyProblems( registry, quotedItemModel, "all" ) ).isEmpty();
+		// the foreign key is mapped on "owner"
+		assertThat( foreignKeyProblems( registry, quotedItemLowerModel, "all" ) )
+				.singleElement()
+				.satisfies( p -> assertThat( p ).contains(
+						"wrong definition of foreign key [fsv_quoted_item_fk]",
+						"found columns [Owner -> Code]",
+						"expecting columns [owner -> Code]"
+				) );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-12208")
+	@RequiresDialect(H2Dialect.class)
+	@RequiresDialect(HSQLDialect.class)
+	@RequiresDialect(PostgreSQLDialect.class)
+	@RequiresDialect(OracleDialect.class)
+	@RequiresDialect(DB2Dialect.class)
+	@SkipForDialect(dialectClass = SpannerPostgreSQLDialect.class,
+			reason = "Spanner column names are case-insensitive, even when quoted")
+	void validationDistinguishesQuotedReferencedColumnsOfForeignKey(ServiceRegistryScope scope) {
+		final var registry = (ServiceRegistryImplementor) scope.getRegistry();
+		assumeForeignKeysAlterable( registry );
+		perform( Action.CREATE_ONLY, quotedItemUnconstrainedModel, registry, false );
+		// the foreign key on "Owner" references "code", the unique key, instead of "Code", the primary key
+		execute( registry,
+				"alter table fsv_quoted_item add constraint fsv_quoted_item_fk "
+						+ "foreign key (\"Owner\") references fsv_quoted_owner (\"code\")" );
+		assertThat( foreignKeyProblems( registry, quotedItemModel, "all" ) )
+				.singleElement()
+				.satisfies( p -> assertThat( p ).contains(
+						"wrong definition of foreign key [fsv_quoted_item_fk]",
+						"found columns [Owner -> code]",
+						"expecting columns [Owner -> Code]"
+				) );
+	}
+
 	private static void assumeForeignKeysAlterable(ServiceRegistryImplementor registry) {
-		assumeTrue( registry.requireService( JdbcEnvironment.class ).getDialect()
-				.getForeignKeySupport().supportsAlterTableConstraints() );
+		assumeTrue( dialect( registry ).getForeignKeySupport().supportsAlterTableConstraints() );
 	}
 
 	private List<String> foreignKeyProblems(ServiceRegistryImplementor registry) {
@@ -815,6 +950,63 @@ public class SchemaValidationProblemsTest {
 	public static class OtherSchemaOwner {
 		@Id
 		private Long id;
+	}
+
+	/// A table with distinct quoted columns whose names differ only in case.
+	@Entity(name = "QuotedOwner")
+	@Table(name = "fsv_quoted_owner")
+	public static class QuotedOwner {
+		@Id
+		@Column(name = "`Code`")
+		private Long upperCode;
+		@Column(name = "`code`", unique = true, nullable = false)
+		private Long lowerCode;
+	}
+
+	@Entity(name = "QuotedOwnerLowerKey")
+	@Table(name = "fsv_quoted_owner")
+	public static class QuotedOwnerLowerKey {
+		@Column(name = "`Code`")
+		private Long upperCode;
+		@Id
+		@Column(name = "`code`")
+		private Long lowerCode;
+	}
+
+	@Entity(name = "QuotedItem")
+	@Table(name = "fsv_quoted_item")
+	public static class QuotedItem {
+		@Id
+		private Long id;
+		@ManyToOne
+		@JoinColumn(name = "`Owner`", foreignKey = @ForeignKey(name = "fsv_quoted_item_fk"))
+		private QuotedOwner owner;
+		@Column(name = "`owner`")
+		private Long lowerOwner;
+	}
+
+	@Entity(name = "QuotedItemLower")
+	@Table(name = "fsv_quoted_item")
+	public static class QuotedItemLower {
+		@Id
+		private Long id;
+		@Column(name = "`Owner`")
+		private Long upperOwner;
+		@ManyToOne
+		@JoinColumn(name = "`owner`", foreignKey = @ForeignKey(name = "fsv_quoted_item_fk"))
+		private QuotedOwner owner;
+	}
+
+	/// Creates the referencing table without a foreign key, which the test adds by hand.
+	@Entity(name = "QuotedItemUnconstrained")
+	@Table(name = "fsv_quoted_item")
+	public static class QuotedItemUnconstrained {
+		@Id
+		private Long id;
+		@Column(name = "`Owner`")
+		private Long upperOwner;
+		@Column(name = "`owner`")
+		private Long lowerOwner;
 	}
 
 	@Entity(name = "MissingEntity")

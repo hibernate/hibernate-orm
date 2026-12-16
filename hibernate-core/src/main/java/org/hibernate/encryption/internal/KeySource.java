@@ -8,27 +8,25 @@ import java.util.List;
 import jakarta.annotation.Nullable;
 
 import org.hibernate.HibernateException;
-import org.hibernate.dialect.encryption.CiphertextFormat;
-import org.hibernate.dialect.encryption.EncryptionOperations;
 import org.hibernate.encryption.spi.KeyManager;
 import org.hibernate.encryption.spi.KeyRequest;
 import org.hibernate.service.Service;
 
-/// In JVM mode even the bound handle accepts only a [KeyRequest.Jvm].
+/// Bind the key manager to handles which return only versions or operations.
 public final class KeySource implements Service {
 	private final MethodHandle versions;
 	private final MethodHandle request;
 
-	public KeySource(KeyManager keyManager, boolean jvm) {
+	public KeySource(KeyManager keyManager) {
 		try {
 			final var lookup = MethodHandles.lookup();
 			final var constructor = MethodType.methodType( void.class, KeyManager.class );
 			versions = lookup.findConstructor( KeyVersions.class, constructor ).bindTo( keyManager );
-			// Native Image needs a constant receiver type at each lookup.
-			final var signature = MethodType.methodType( Object.class, KeyManager.class );
-			final var method = jvm
-					? lookup.findVirtual( KeyRequest.Jvm.class, "request", signature )
-					: lookup.findVirtual( KeyRequest.class, "request", signature );
+			final var method = lookup.findVirtual(
+					KeyRequest.class,
+					"request",
+					MethodType.methodType( EncryptionOperations.class, KeyManager.class )
+			);
 			request = MethodHandles.insertArguments( method, 1, keyManager );
 		}
 		catch (ReflectiveOperationException e) {
@@ -49,10 +47,9 @@ public final class KeySource implements Service {
 		}
 	}
 
-	@SuppressWarnings("unchecked")
-	public <T> T request(KeyRequest<T> key) {
+	public EncryptionOperations request(KeyRequest key) {
 		try {
-			return (T) request.invoke( key );
+			return (EncryptionOperations) request.invokeExact( key );
 		}
 		catch (RuntimeException | Error e) {
 			throw e;
@@ -65,14 +62,13 @@ public final class KeySource implements Service {
 	public EncryptionOperations[] open(
 			KeyVersions versions,
 			@Nullable String tenant,
-			CiphertextFormat format,
 			List<String> contexts
 	) {
-		final var current = request( new KeyRequest.Jvm( tenant, versions.current(), format, contexts ) );
+		final var current = request( new KeyRequest( tenant, versions.current(), contexts ) );
 		return versions.next() == null ? new EncryptionOperations[] { current }
 				: new EncryptionOperations[] {
 						current,
-						request( new KeyRequest.Jvm( tenant, versions.next(), format, contexts ) )
+						request( new KeyRequest( tenant, versions.next(), contexts ) )
 				};
 	}
 }

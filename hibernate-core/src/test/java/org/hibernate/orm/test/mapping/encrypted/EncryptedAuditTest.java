@@ -54,8 +54,7 @@ class EncryptedAuditTest {
 	}
 
 	@BeforeEach
-	void prepare(SessionFactoryScope scope) {
-		EncryptionTestSupport.prepare( scope );
+	void prepare() {
 		changeset = 0;
 	}
 

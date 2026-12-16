@@ -4,12 +4,9 @@ import java.sql.CallableStatement;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.util.Map;
 
-import org.hibernate.MappingException;
 import org.hibernate.dialect.Dialect;
-import org.hibernate.dialect.encryption.CiphertextFormat;
-import org.hibernate.dialect.encryption.EncryptionOperations;
+import org.hibernate.encryption.internal.EncryptionOperations;
 import org.hibernate.encryption.internal.KeyVersions;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.metamodel.mapping.JdbcMapping;
@@ -32,41 +29,21 @@ import org.hibernate.type.descriptor.jdbc.JdbcLiteralFormatter;
 import org.hibernate.type.descriptor.jdbc.JdbcType;
 import org.hibernate.type.internal.BasicTypeImpl;
 
-import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_EXECUTION;
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.hibernate.type.SqlTypes.VARBINARY;
 import static org.hibernate.type.SqlTypes.VARCHAR;
 
 /// Bind ciphertext or a blind index and authenticate ciphertext on extraction.
 /// Only key requests, never session keys, belong to the mapping or query plan.
-public final class JvmEncryption implements JdbcType {
-	public static boolean enabled(Map<String, Object> settings) {
-		final var execution = settings.get( ENCRYPTION_EXECUTION );
-		if ( execution == null || "database".equalsIgnoreCase( execution.toString() ) ) {
-			return false;
-		}
-		if ( "jvm".equalsIgnoreCase( execution.toString() ) ) {
-			return true;
-		}
-		throw new MappingException( "Expected 'database' or 'jvm' for " + ENCRYPTION_EXECUTION );
-	}
-
+final class EncryptedJdbcType implements JdbcType {
 	private final EncryptionTransformer transformer;
-	private final CiphertextFormat format;
 	private final boolean emptyIsNull;
 	private KeyVersions versions;
 	private int slot;
 
-	JvmEncryption(EncryptionTransformer transformer, Dialect dialect) {
+	EncryptedJdbcType(EncryptionTransformer transformer, Dialect dialect) {
 		this.transformer = transformer;
-		format = dialect.getEncryptionSupport().getCiphertextFormat();
-		if ( format == null ) {
-			throw new MappingException( "Unknown ciphertext format for JVM encryption" );
-		}
 		emptyIsNull = dialect.getStringValueSemantics().treatsEmptyStringAsNull();
-	}
-
-	public CiphertextFormat format() {
-		return format;
 	}
 
 	void initialize(KeyVersions versions, int slot) {
@@ -75,7 +52,7 @@ public final class JvmEncryption implements JdbcType {
 	}
 
 	private EncryptionOperations operations(SharedSessionContractImplementor session, boolean next) {
-		return EncryptionKeys.operations( session, transformer.entityName(), format )[next ? 1 : 0];
+		return EncryptionKeys.operations( session, transformer.entityName() )[next ? 1 : 0];
 	}
 
 	@Override
@@ -120,7 +97,7 @@ public final class JvmEncryption implements JdbcType {
 		if ( value == null ) {
 			return null;
 		}
-		final var bytes = transformer.binary() ? (byte[]) value : ( (String) value ).getBytes( format.charset() );
+		final var bytes = transformer.binary() ? (byte[]) value : ( (String) value ).getBytes( UTF_8 );
 		return emptyIsNull && bytes.length == 0 ? null : bytes;
 	}
 
@@ -131,7 +108,7 @@ public final class JvmEncryption implements JdbcType {
 		final var session = options.getSession();
 		final boolean next = versions.next() != null && stored.length >= 2 && stored[1] == versions.next().byteValue();
 		final var value = operations( session, next ).decrypt( slot, stored );
-		return transformer.binary() ? value : new String( value, format.charset() );
+		return transformer.binary() ? value : new String( value, UTF_8 );
 	}
 
 	@Override
@@ -214,7 +191,7 @@ public final class JvmEncryption implements JdbcType {
 		}
 		final var source = value instanceof SqmParameterInterpretation sqm ? sqm.getResolvedExpression() : value;
 		if ( !(source instanceof JdbcParameter || source instanceof Literal) ) {
-			throw new SemanticException( "A JVM blind index requires a parameter or literal" );
+			throw new SemanticException( "A blind index requires a parameter or literal" );
 		}
 		return new AbstractJdbcParameter( binaryType ) {
 			@Override

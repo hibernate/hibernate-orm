@@ -124,8 +124,7 @@ ext {
                     'jdbc.url'   : 'jdbc:mysql://' + dbHost + '/hibernate_orm_test_$worker?allowPublicKeyRetrieval=true',
                     'jdbc.datasource' : 'com.mysql.jdbc.Driver',
 //                        'jdbc.datasource' : 'com.mysql.cj.jdbc.MysqlDataSource',
-                    // Required by @Encrypted
-                    'connection.init_sql' : "set session block_encryption_mode='aes-256-cbc'"
+                    'connection.init_sql' : ''
             ],
             mariadb : [
                     'db.dialect' : 'org.hibernate.dialect.MariaDBDialect',

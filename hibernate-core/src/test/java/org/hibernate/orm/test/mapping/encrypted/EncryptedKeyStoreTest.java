@@ -10,7 +10,6 @@ import javax.security.auth.callback.PasswordCallback;
 import org.hibernate.MappingException;
 import org.hibernate.boot.MetadataSources;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
-import org.hibernate.dialect.encryption.StandardCiphertextFormat;
 import org.hibernate.encryption.internal.KeySource;
 import org.hibernate.encryption.spi.KeyRequest;
 import org.hibernate.testing.orm.junit.Jira;
@@ -52,16 +51,12 @@ class EncryptedKeyStoreTest {
 
 	// Compare deterministic indexes without asking the provider to return a key.
 	private static byte[] index(KeySource source, String tenant, int version) {
-		return source.request( new KeyRequest.Jvm(
-				tenant,
-				version,
-				StandardCiphertextFormat.INSTANCE,
-				List.of( "account.email" )
-		) ).index( 0, new byte[] { 1, 2, 3 } );
+		final var request = new KeyRequest( tenant, version, List.of( "account.email" ) );
+		return source.request( request ).index( 0, new byte[] { 1, 2, 3 } );
 	}
 
 	private static byte[] expected(String tenant, byte[] key) {
-		return index( new KeySource( request -> request.supply( key ), true ), tenant, 1 );
+		return index( new KeySource( request -> request.supply( key ) ), tenant, 1 );
 	}
 
 	private static byte[] index(StandardServiceRegistryBuilder builder) {

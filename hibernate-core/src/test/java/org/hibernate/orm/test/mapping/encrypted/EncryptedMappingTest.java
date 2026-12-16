@@ -40,16 +40,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class EncryptedMappingTest {
 	@Test
-	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
-	void unknownExecutionMode() {
-		try ( var registry = builder().applySetting( AvailableSettings.ENCRYPTION_EXECUTION, "unknown" ).build() ) {
-			final var sources = new MetadataSources( registry ).addAnnotatedClass( EncryptedAttributeTest.Secret.class );
-			assertThatThrownBy( sources::buildMetadata )
-					.hasStackTraceContaining( AvailableSettings.ENCRYPTION_EXECUTION );
-		}
-	}
-
-	@Test
 	void oracleRawStorage() {
 		for ( boolean extended : new boolean[] { false, true } ) {
 			try ( var registry = builder()
@@ -183,15 +173,13 @@ class EncryptedMappingTest {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
-	void h2AliasesOnlyForEncryptedAttributes() {
+	void h2NeedsNoEncryptionAliases() {
 		try ( var registry = builder().applySetting( AvailableSettings.DIALECT, H2Dialect.class.getName() ).build() ) {
 			final var plain = new MetadataSources( registry ).addAnnotatedClass( Unencrypted.class ).buildMetadata();
 			assertThat( plain.getDatabase().getAuxiliaryDatabaseObjects() ).isEmpty();
 			final var encrypted = new MetadataSources( registry )
 					.addAnnotatedClass( EncryptedAttributeTest.Secret.class ).buildMetadata();
-			assertThat( encrypted.getDatabase().getAuxiliaryDatabaseObjects() )
-					.extracting( object -> object.getExportIdentifier() )
-					.containsExactlyInAnyOrder( "hibernate_encrypt", "hibernate_decrypt", "hibernate_hmac" );
+			assertThat( encrypted.getDatabase().getAuxiliaryDatabaseObjects() ).isEmpty();
 		}
 	}
 
@@ -228,9 +216,8 @@ class EncryptedMappingTest {
 	void mysqlBeforeLateral() {
 		final var dialect = new MySQLDialect( DatabaseVersion.make( 8, 0, 13 ) );
 		try ( var registry = builder().applySetting( AvailableSettings.DIALECT, dialect ).build() ) {
-			assertThatThrownBy( () -> new MetadataSources( registry )
-					.addAnnotatedClass( EncryptedAttributeTest.Secret.class ).buildMetadata() )
-					.isInstanceOf( MappingException.class ).hasStackTraceContaining( "is not supported" );
+			new MetadataSources( registry )
+					.addAnnotatedClass( EncryptedAttributeTest.Secret.class ).buildMetadata();
 		}
 	}
 

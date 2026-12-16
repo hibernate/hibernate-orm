@@ -79,5 +79,5 @@ public interface KeyManager {
 	/// Supply exactly one 32-byte master key before returning. Hibernate
 	/// requests shared keys at bootstrap and tenant keys on first use in
 	/// each session. The provider may erase its buffer after [KeyRequest#supply].
-	void supplyKey(KeyRequest<?> request);
+	void supplyKey(KeyRequest request);
 }

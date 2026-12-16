@@ -1,4 +1,4 @@
-package org.hibernate.dialect.encryption;
+package org.hibernate.encryption.internal;
 
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
@@ -27,14 +27,8 @@ public final class EncryptionOperations {
 
 	private final MethodHandle apply;
 
-	public EncryptionOperations(
-			int version,
-			CiphertextFormat format,
-			byte[][] keys,
-			byte[][] macKeys,
-			byte[][] indexKeys
-	) {
-		apply = APPLY.bindTo( new Crypto( version, format, keys, macKeys, indexKeys ) );
+	EncryptionOperations(int version, byte[][] keys, byte[][] macKeys, byte[][] indexKeys) {
+		apply = APPLY.bindTo( new Crypto( version, keys, macKeys, indexKeys ) );
 	}
 
 	public byte[] encrypt(int slot, byte[] value) {
@@ -62,14 +56,12 @@ public final class EncryptionOperations {
 	}
 
 	private static final class Crypto {
-		private final CiphertextFormat format;
 		private final int version;
 		private final byte[][] keys;
 		private final byte[][] macKeys;
 		private final byte[][] indexKeys;
 
-		private Crypto(int version, CiphertextFormat format, byte[][] keys, byte[][] macKeys, byte[][] indexKeys) {
-			this.format = format;
+		private Crypto(int version, byte[][] keys, byte[][] macKeys, byte[][] indexKeys) {
 			this.version = version;
 			this.keys = keys;
 			this.macKeys = macKeys;
@@ -78,9 +70,9 @@ public final class EncryptionOperations {
 
 		private byte[] apply(Operation operation, int slot, byte[] value) {
 			return switch ( operation ) {
-				case ENCRYPT -> format.encrypt( value, keys[slot], macKeys[slot], version );
-				case DECRYPT -> format.decrypt( value, keys[slot], macKeys[slot], version );
-				case INDEX -> CiphertextFormat.hmac( value, indexKeys[slot] );
+				case ENCRYPT -> Ciphertext.encrypt( value, keys[slot], macKeys[slot], version );
+				case DECRYPT -> Ciphertext.decrypt( value, keys[slot], macKeys[slot], version );
+				case INDEX -> Ciphertext.hmac( value, indexKeys[slot] );
 			};
 		}
 	}

@@ -8,8 +8,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 import jakarta.annotation.Nullable;
 
@@ -19,13 +17,9 @@ import org.hibernate.boot.model.relational.Database;
 import org.hibernate.boot.model.relational.SqlStringGenerationContext;
 import org.hibernate.boot.model.relational.internal.SqlStringGenerationContextImpl;
 import org.hibernate.context.spi.MultiTenancy;
-import org.hibernate.dialect.encryption.EncryptionOperations;
-import org.hibernate.dialect.encryption.spi.EncryptionSupport;
-import org.hibernate.dialect.encryption.spi.EncryptionSupport.KeyMaterial;
 import org.hibernate.dialect.encryption.spi.EncryptionSupport.KeyRotationBatch;
-import org.hibernate.dialect.encryption.spi.EncryptionSupport.KeyRotationExpressions;
-import org.hibernate.dialect.encryption.spi.EncryptionSupport.KeyRotationUpdate;
 import org.hibernate.dialect.pagination.spi.PaginationRequest;
+import org.hibernate.encryption.internal.EncryptionOperations;
 import org.hibernate.encryption.internal.KeySource;
 import org.hibernate.encryption.internal.KeyVersions;
 import org.hibernate.jdbc.Work;
@@ -37,9 +31,6 @@ import org.hibernate.mapping.Table;
 import org.hibernate.metamodel.mapping.JdbcMapping;
 import org.hibernate.persister.state.internal.NativeTemporalStateManagement;
 import org.hibernate.resource.transaction.spi.DdlTransactionIsolator;
-import org.hibernate.sql.ast.internal.encryption.DerivedKeys;
-import org.hibernate.sql.ast.internal.encryption.EncryptionKeyParameter;
-import org.hibernate.sql.ast.internal.encryption.EncryptionKeys.Request;
 import org.hibernate.sql.ast.internal.encryption.EncryptionTransformer;
 import org.hibernate.sql.ast.internal.encryption.KeyRotationPhase;
 import org.hibernate.tool.schema.Action;
@@ -58,7 +49,6 @@ final class EncryptionKeyRotation {
 	private static final int BATCH_SIZE = 100;
 	// Amortize the cost of creating, populating, and dropping a temporary table.
 	private static final int BATCHES_BEFORE_BOOKMARKS = 4;
-	private static final Pattern ARGUMENT = Pattern.compile( "\\?(\\d+)" );
 
 	private final Action action;
 	private final boolean allTenantSpecific;
@@ -125,11 +115,6 @@ final class EncryptionKeyRotation {
 					? "No encrypted columns to re-encrypt"
 					: "No tenant-specific encrypted columns to re-encrypt" );
 		}
-	}
-
-	boolean usesDatabaseEncryption() {
-		return columns.values().stream().flatMap( List::stream )
-				.anyMatch( column -> column.encryption().jvm() == null );
 	}
 
 	void execute(
@@ -215,17 +200,14 @@ final class EncryptionKeyRotation {
 			final var id = entry.getKey();
 			final var tenant = id == null ? null : tenantType.toString( id );
 			final var group = entry.getValue();
-			final var jvm = group.get( 0 ).encryption().jvm();
-			final var keys = jvm == null ? new DerivedKeys( source, versions, tenant ) : null;
-			final var operations = jvm == null ? null : source.open(
+			final var operations = source.open(
 					versions,
 					tenant,
-					jvm.format(),
 					group.stream().map( c -> c.encryption().context() ).toList()
 			);
 			for ( int slot = 0; slot < group.size(); slot++ ) {
-				new ColumnRotation( group.get( slot ), keys, operations, slot )
-						.update( id, versions.next() ).execute( connection, setup );
+				new ColumnRotation( group.get( slot ), operations, slot )
+						.update( id, versions.next() ).rotate( connection, setup );
 			}
 		}
 	}
@@ -330,76 +312,31 @@ final class EncryptionKeyRotation {
 		final var mismatch = "(" + source + "<>" + target
 				+ " or " + source + " is null and " + target + " is not null"
 				+ " or " + target + " is null and " + source + " is not null)";
-		new BatchedUpdate( table, target + "=" + source, mismatch, null, null ).execute( connection, null );
+		new BatchedUpdate( table, target + "=" + source, mismatch, null, null ).copyIndexes( connection );
 	}
 
-	private final class ColumnRotation implements KeyRotationExpressions {
+	private final class ColumnRotation {
 		private final EncryptedColumn target;
-		private final EncryptionSupport support;
-		private final String value;
-		private final @Nullable DerivedKeys keys;
-		private final @Nullable EncryptionOperations[] operations;
+		private final EncryptionOperations[] operations;
 		private final int slot;
-		private final List<Request> requests = new ArrayList<>();
 
-		ColumnRotation(
-				EncryptedColumn target,
-				@Nullable DerivedKeys keys,
-				@Nullable EncryptionOperations[] operations,
-				int slot
-		) {
-			this.slot = slot;
-			this.operations = operations;
+		ColumnRotation(EncryptedColumn target, EncryptionOperations[] operations, int slot) {
 			this.target = target;
-			this.keys = keys;
-			final var dialect = database.getDialect();
-			support = dialect.getEncryptionSupport();
-			value = target.column().getQuotedName( dialect );
+			this.operations = operations;
+			this.slot = slot;
 		}
 
 		BatchedUpdate update(@Nullable Object id, int nextVersion) {
+			final var dialect = database.getDialect();
+			final var value = target.column().getQuotedName( dialect );
 			final var index = target.encryption().indexColumn();
-			final var indexColumn = index == null ? null : index.getQuotedName( database.getDialect() );
+			final var headerMatches = dialect.getEncryptionSupport().headerMatches( value, nextVersion );
 			final String restriction = "case when " + value + " is null then 0 when "
-					+ support.headerMatchesPattern( nextVersion ).replace( "?1", value ) + " then 0 else 1 end=1";
-			final var assignments = operations == null
-					? support.keyRotationAssignments( value, indexColumn, this )
-					: value + "=?" + (indexColumn == null ? "" : "," + indexColumn + "=?");
+					+ headerMatches + " then 0 else 1 end=1";
+			final var assignments = value + "=?" + ( index == null ? "" : "," + index.getQuotedName( dialect ) + "=?" );
 			return new BatchedUpdate( target.table(), assignments, restriction, this, id );
 		}
 
-		@Override
-		public String table() {
-			return target.table().getQualifiedName( context );
-		}
-
-		@Override
-		public String qualifier() {
-			return target.table().getQuotedName( database.getDialect() );
-		}
-
-		// Use the binary patterns even for strings. Rotation never needs to
-		// decode the plaintext bytes into characters and encode them again.
-		@Override
-		public String decrypt() {
-			final var pattern = support.decryptPattern( true, keys.currentVersion() );
-			return substitute( pattern, support.getKeyMaterial(), false, () -> value, null );
-		}
-
-		@Override
-		public String encrypt(Supplier<String> plaintext, @Nullable String row) {
-			final var pattern = row == null
-					? support.encryptPattern( true, keys.nextVersion() )
-					: support.bulkEncryptPattern( true, keys.nextVersion() );
-			return substitute( pattern, support.getKeyMaterial(), true, plaintext, row );
-		}
-
-		@Override
-		public String index(Supplier<String> plaintext) {
-			return substitute( support.indexPattern( true ), support.getIndexKeyMaterial(), true, plaintext, null );
-		}
-
-		// Re-encrypt the original bytes, preserving the database's character encoding.
 		void reencrypt(
 				PreparedStatement statement,
 				List<Object> ids,
@@ -427,30 +364,6 @@ final class EncryptionKeyRotation {
 				statement.addBatch();
 			}
 			statement.executeBatch();
-		}
-
-		// Decryption may occur more than once in the encryption pattern.
-		// Collect parameters in SQL order, including repeated occurrences.
-		private String substitute(
-				String pattern,
-				List<KeyMaterial> materials,
-				boolean secondary,
-				Supplier<String> input,
-				@Nullable String row
-		) {
-			return ARGUMENT.matcher( pattern ).replaceAll( match -> {
-				final int argument = Integer.parseInt( match.group( 1 ) );
-				if ( argument == 1 ) {
-					return Matcher.quoteReplacement( input.get() );
-				}
-				if ( row != null && argument == materials.size() + 2 ) {
-					return Matcher.quoteReplacement( row );
-				}
-				final var material = materials.get( argument - 2 );
-				final var encryption = target.encryption();
-				requests.add( new Request( encryption.entityName(), encryption.context(), material, secondary ) );
-				return "?";
-			} );
 		}
 	}
 
@@ -485,7 +398,7 @@ final class EncryptionKeyRotation {
 			this.restriction = scope == null ? restriction : restriction + " and " + scope.restriction();
 		}
 
-		private KeyRotationUpdate updateSql(String seek) {
+		private String updateSql(String seek) {
 			final var dialect = database.getDialect();
 			final var batch = new KeyRotationBatch(
 					name,
@@ -499,33 +412,13 @@ final class EncryptionKeyRotation {
 			return dialect.getEncryptionSupport().keyRotationUpdate( batch );
 		}
 
-		private int bindUpdate(PreparedStatement statement, KeyRotationUpdate update) throws SQLException {
-			int position = 1;
-			if ( rotation != null ) {
-				for ( var request : rotation.requests ) {
-					EncryptionKeyParameter.bind( statement, position++, rotation.keys.material( request ) );
-				}
-			}
-			if ( tenant != null ) {
-				for ( int i = 0; i < update.restrictionCount(); i++ ) {
-					bindTenant( statement, position++ );
-				}
-			}
-			return position;
-		}
-
-		void execute(Connection connection, @Nullable Work setup) throws SQLException {
+		void rotate(Connection connection, @Nullable Work setup) throws SQLException {
 			if ( setup != null ) {
 				// PostgreSQL's tenant setting lasts only for the current transaction.
 				connection.setAutoCommit( false );
 			}
 			try {
-				if ( rotation == null || rotation.operations == null ) {
-					executeDatabase( connection, setup );
-				}
-				else {
-					executeJvm( connection, setup );
-				}
+				rotateValues( connection, setup );
 			}
 			catch (SQLException | RuntimeException | Error failure) {
 				if ( setup != null ) {
@@ -545,32 +438,25 @@ final class EncryptionKeyRotation {
 			}
 		}
 
-		private void executeDatabase(Connection connection, @Nullable Work setup) throws SQLException {
+		void copyIndexes(Connection connection) throws SQLException {
 			// The first batches start at the beginning of the table. On large
 			// tables, seek directly to each subsequent batch using a sparse list
 			// of starting keys, instead of scanning an ever longer prefix.
 			final boolean canSeek = database.getDialect().getLocalTemporaryTableStrategy() != null;
 			final var update = updateSql( "" );
-			try ( var statement = connection.prepareStatement( update.sql() ) ) {
-				bindUpdate( statement, update );
+			try ( var statement = connection.prepareStatement( update ) ) {
 				for ( int batch = 1; ; batch++ ) {
-					if ( setup != null ) {
-						setup.execute( connection );
-					}
 					final int count = statement.executeUpdate();
 					// A concurrent writer may have deleted or replaced some or even
 					// all of the selected rows. A short update need not be the last.
 					final boolean done = count < BATCH_SIZE && !hasRemaining( connection );
-					if ( setup != null ) {
-						connection.commit();
-					}
 					if ( done ) {
 						return;
 					}
 					if ( canSeek && batch == BATCHES_BEFORE_BOOKMARKS ) {
-						try ( var bookmarks = bookmarks( connection, setup ) ) {
+						try ( var bookmarks = bookmarks( connection ) ) {
 							if ( bookmarks != null ) {
-								executeRemaining( connection, setup, bookmarks );
+								executeRemaining( connection, bookmarks );
 								return;
 							}
 						}
@@ -579,19 +465,13 @@ final class EncryptionKeyRotation {
 			}
 		}
 
-		private @Nullable KeyRotationBookmarks bookmarks(
-				Connection connection,
-				@Nullable Work setup
-		) throws SQLException {
+		private @Nullable KeyRotationBookmarks bookmarks(Connection connection) throws SQLException {
 			try {
 				return new KeyRotationBookmarks( connection, metadata, table, ids );
 			}
 			catch (SQLException e) {
 				// A user without temporary table privileges can still rotate keys.
 				// Only the DDL is optional. Never retry a failed data update here.
-				if ( setup != null ) {
-					connection.rollback();
-				}
 				SCHEMA_LOGGER.debug( "Could not create temporary table for key rotation", e );
 				return null;
 			}
@@ -599,38 +479,25 @@ final class EncryptionKeyRotation {
 
 		private void executeRemaining(
 				Connection connection,
-				@Nullable Work setup,
 				KeyRotationBookmarks bookmarks
 		) throws SQLException {
-			if ( setup != null ) {
-				setup.execute( connection );
-			}
 			final int batches;
 			try ( var insert = connection.prepareStatement( bookmarks.populate( name, restriction, BATCH_SIZE ) ) ) {
-				bindTenant( insert, 1 );
 				batches = insert.executeUpdate();
 			}
 			if ( batches != 0 ) {
 				final var update = updateSql( bookmarks.seek() );
-				try ( var statement = connection.prepareStatement( update.sql() ) ) {
-					final int position = bindUpdate( statement, update );
+				try ( var statement = connection.prepareStatement( update ) ) {
 					for ( int i = 0; i < batches; i++ ) {
-						if ( i > 0 && setup != null ) {
-							connection.commit();
-							setup.execute( connection );
-						}
-						bookmarks.bind( statement, position, 1L + (long) i * BATCH_SIZE );
+						bookmarks.bind( statement, 1, 1L + (long) i * BATCH_SIZE );
 						statement.executeUpdate();
 					}
 				}
 				verify( connection );
 			}
-			if ( setup != null ) {
-				connection.commit();
-			}
 		}
 
-		private void executeJvm(Connection connection, @Nullable Work setup) throws SQLException {
+		private void rotateValues(Connection connection, @Nullable Work setup) throws SQLException {
 			final var value = rotation.target.column().getQuotedName( database.getDialect() );
 			final var columns = String.join( ",", ids );
 			final var select = "select " + columns + "," + value + " from " + name + " where " + restriction;

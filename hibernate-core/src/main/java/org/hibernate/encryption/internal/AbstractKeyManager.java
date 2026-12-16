@@ -28,7 +28,7 @@ abstract class AbstractKeyManager implements KeyManager {
 		return next;
 	}
 
-	static void supply(KeyRequest<?> request, byte[] key) {
+	static void supply(KeyRequest request, byte[] key) {
 		try {
 			request.supply( key );
 		}

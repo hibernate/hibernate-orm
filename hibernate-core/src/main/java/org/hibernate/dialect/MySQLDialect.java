@@ -574,8 +574,7 @@ public class MySQLDialect extends Dialect implements CurrentTemporalSupport, Tem
 	@Override
 	@SPI({ IMPLEMENT, SUPPLY })
 	public EncryptionSupport getEncryptionSupport() {
-		// Earlier versions can reuse one ciphertext for every row of a bulk update.
-		return getSubquerySupport().supports( SubquerySupport.Feature.LATERAL ) ? MySQLEncryptionSupport.INSTANCE : null;
+		return MySQLEncryptionSupport.INSTANCE;
 	}
 
 	private static int maxVarbinaryLength(DatabaseVersion version) {

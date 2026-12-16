@@ -33,17 +33,14 @@ import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.hibernate.testing.orm.junit.Setting;
 import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_EXECUTION;
 import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_KEY;
 import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_KEY_ALIAS;
 import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_KEY_MANAGER;
@@ -90,11 +87,6 @@ class EncryptedTenantTest {
 		}
 	}
 
-	@BeforeAll
-	void prepareEncryption(SessionFactoryScope scope) {
-		EncryptionTestSupport.prepare( scope );
-	}
-
 	@AfterEach
 	void cleanup(SessionFactoryScope scope) {
 		scope.getSessionFactory().getSchemaManager().truncate();
@@ -109,15 +101,13 @@ class EncryptedTenantTest {
 		inTenant( scope, "globex", session -> session.persist( new TenantSecret( 2 ) ) );
 	}
 
-	@ParameterizedTest
-	@ValueSource(strings = { "database", "jvm" })
+	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
-	void rotateSecondaryTableKey(String execution, SessionFactoryScope scope) {
+	void rotateSecondaryTableKey(SessionFactoryScope scope) {
 		inTenant( scope, "acme", session -> session.persist( new SplitSecret( 1 ) ) );
 		inTenant( scope, "globex", session -> session.persist( new SplitSecret( 2 ) ) );
 		scope.getSessionFactory().getSchemaManager().beginKeyRotation().toCompletableFuture().join();
 		final var settings = EncryptedKeyRotationTest.rotation()
-				.applySetting( ENCRYPTION_EXECUTION, execution )
 				.applySetting( MULTI_TENANT_IDENTIFIER_RESOLVER, Resolver.class.getName() )
 				.applySetting( MULTI_TENANT_RLS_ENABLED, false );
 		try ( var factory = EncryptedKeyRotationTest.factory( settings, SplitSecret.class ) ) {
@@ -177,7 +167,7 @@ class EncryptedTenantTest {
 			}
 
 			@Override
-			public void supplyKey(KeyRequest<?> request) {
+			public void supplyKey(KeyRequest request) {
 				final var tenant = request.tenantIdentifier();
 				if ( request.version() == 1 ) {
 					request.supply( Base64.getDecoder().decode( EncryptedAttributeTest.KEY ) );
@@ -278,16 +268,16 @@ class EncryptedTenantTest {
 
 	@Test
 	void bulkMutations(SessionFactoryScope scope) {
-		final var insert = "insert into TenantSecret (id, tenant, token) values (:id, :tenant, :token)";
+		final var insert = "insert into TenantSecret (id, tenant) values (:id, :tenant)";
 		inTenant( scope, "acme", session -> session.createMutationQuery( insert )
-				.setParameter( "id", 1 ).setParameter( "tenant", "acme" ).setParameter( "token", TOKEN ).executeUpdate() );
+				.setParameter( "id", 1 ).setParameter( "tenant", "acme" ).executeUpdate() );
 		assertThatThrownBy( () -> inTenant( scope, "globex", session -> session.createMutationQuery( insert )
-				.setParameter( "id", 2 ).setParameter( "tenant", "acme" ).setParameter( "token", TOKEN ).executeUpdate() ) )
+				.setParameter( "id", 2 ).setParameter( "tenant", "acme" ).executeUpdate() ) )
 				.hasStackTraceContaining( "session tenant id" );
 		inTenant( scope, "acme", session -> session.createMutationQuery(
-				"insert into TenantSecret (id, tenant, token) select id+2, 'acme', token from TenantSecret"
+				"insert into TenantSecret (id, tenant) select id+2, 'acme' from TenantSecret"
 		).executeUpdate() );
-		inTenant( scope, "acme", session -> assertThat( session.find( TenantSecret.class, 3 ).token ).isEqualTo( TOKEN ) );
+		inTenant( scope, "acme", session -> assertThat( session.find( TenantSecret.class, 3 ).token ).isNull() );
 		assertThatThrownBy( () -> inTenant( scope, "acme", session -> session.createMutationQuery(
 				"update TenantSecret set tenant = 'globex'"
 		).executeUpdate() ) ).hasStackTraceContaining( "Cannot change the tenant" );
@@ -338,9 +328,9 @@ class EncryptedTenantTest {
 	}
 
 	@ParameterizedTest
-	@CsvSource({ "true,database", "false,database", "true,jvm", "false,jvm" })
+	@ValueSource(booleans = { true, false })
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
-	void sessionKeysWithoutDiscriminator(boolean schemaBased, String execution, SessionFactoryScope scope) {
+	void sessionKeysWithoutDiscriminator(boolean schemaBased, SessionFactoryScope scope) {
 		final String schema = scope.fromSession( session -> session.doReturningWork( connection ->
 				connection.getSchema() == null ? connection.getCatalog() : connection.getSchema() ) );
 		final var requests = new ArrayList<String>();
@@ -351,7 +341,6 @@ class EncryptedTenantTest {
 		};
 		try ( var registry = new StandardServiceRegistryBuilder()
 				.applySetting( ENCRYPTION_KEY_MANAGER, keyManager )
-				.applySetting( ENCRYPTION_EXECUTION, execution )
 				.build();
 				var factory = new MetadataSources( registry ).addAnnotatedClass( SharedSecret.class )
 						.buildMetadata().getSessionFactoryBuilder()
@@ -476,8 +465,11 @@ class EncryptedTenantTest {
 			}
 			try ( var session = factory.withOptions().tenantIdentifier( "unknown" ).openSession() ) {
 				assertThat( session.find( SharedSecret.class, 1 ).token ).isEqualTo( TOKEN );
-				assertThatThrownBy( () -> session.find( TenantSecret.class, 1 ) )
-						.hasStackTraceContaining( "hibernate-unknown" );
+				assertThat( session.find( TenantSecret.class, 1 ) ).isNull();
+				assertThatThrownBy( () -> session.createSelectionQuery(
+						"from TenantSecret where token = :token",
+						TenantSecret.class
+				).setParameter( "token", TOKEN ).getResultList() ).hasStackTraceContaining( "hibernate-unknown" );
 			}
 		}
 	}

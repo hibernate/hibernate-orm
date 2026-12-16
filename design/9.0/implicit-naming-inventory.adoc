@@ -92,7 +92,7 @@ Source: `EmbeddableAttributeBinder.bindDiscriminator`
 Implemented through `EmbeddableDiscriminatorColumnNamingInput`, with owner, type,
 full path, role, and effective declaration origin. Supplied strategies preserve
 terminal attribute names and `element_DTYPE`; explicit and generated names now receive
-physical naming. Verification is tracked in the replacement proposal.
+physical naming. The remaining aggregate archive limitation is tracked in the replacement proposal.
 
 === Aggregate container column
 
@@ -240,8 +240,8 @@ Implicit struct naming is the next slice.
 
 The earlier deferral has been reopened for named enums and arrays in
 link:named-sql-type-naming-proposal.adoc[the focused design proposal]. The findings below
-record the original investigation. The physical naming repair and its acceptance
-criteria are tracked in link:named-sql-type-physical-naming-spec.adoc[the implemented specification].
+record the original investigation. Delivered physical naming behavior is documented in the
+link:../../documentation/src/main/asciidoc/userguide/chapters/domain/naming.adoc[User Guide naming chapter].
 
 Named SQL types are a meaningful candidate for user naming control. They may be
 shared schema objects or types which already exist independently of Hibernate.

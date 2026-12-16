@@ -1,152 +1,23 @@
-= Named Enum And Array Type Naming
+= Named SQL Type Naming: Remaining Proposals
 :toc2:
 :sectanchors:
 
-Status: physical naming repair implemented and core tests passing. Enum and array
-implicit naming are implemented and verified by the core suite; struct implicit naming is the next slice.
-See link:named-sql-type-physical-naming-spec.adoc[Named SQL Type Physical Naming].
+Status: enum/array implicit naming and enum/array/struct physical naming are
+implemented. Their completed specifications, investigations, and verification records
+have been retired. This document retains implicit struct naming and unselected
+shared-definition, collision, explicit-name, and lifecycle proposals.
 
-The original `PhysicalNamingStrategy.toPhysicalTypeName()` contract covered SQL type
-names and has now been split into `toPhysicalEnumName()`, `toPhysicalArrayName()`,
-and `toPhysicalStructName()`. Enum bypass and incomplete array propagation were
-defects in the original contract.
-Repairing them does not require an opt-in feature. Existing implicit calculations
-remain unchanged. `ImplicitNamingStrategy` callbacks for enums and arrays are
-implemented separately from the completed physical repair.
+Delivered behavior is documented in the naming SPI Javadocs, the
+link:../../documentation/src/main/asciidoc/userguide/chapters/domain/naming.adoc[User Guide naming chapter],
+and link:../../migration-guide.adoc[Migration Guide].
 
-The final core suite passed with 18,076 tests, no failures or errors, and 1,526
-skipped tests. This includes 15 implicit SQL type naming tests and 21 physical
-named-type naming tests. Oracle/PostgreSQL coverage uses metadata and mocked JDBC
-in the local H2 profile; live Oracle/PostgreSQL integration was not run.
+== Implicit Struct Naming
 
-Implicit struct naming remains the next slice. Comprehensive SQL type-definition
-collision validation and explicit enum/array naming annotations remain separate
-follow-ups. The completed implicit enum/array proposal and specification have
-been retired; the implementation, tests, Javadoc, User Guide, and targeted
-custom-dialect migration note capture their delivered behavior.
-
-Preserve names under the standard physical strategy. The physical hook is new in 9.0, so fixing its coverage does not require a migration
-warning. Document its consistent named-type behavior in the contract.
-
-== Characterized Impact Of The Existing Hook
-
-The original `NamedSqlTypeNamingImpactTest` characterized six pre-fix cases: default naming and a physical
-strategy adding `p_`, for PostgreSQL named enums, Oracle named enums, and Oracle arrays.
-All six passed before implementation. The table records those original defects;
-the tests now assert consistent physical naming instead.
-
-[cols="1,2,2",options="header"]
-|===
-|Case |Default |Existing physical type-name override
-|PostgreSQL named enum
-|`State` in create/drop DDL, column and cast types, and enum literals
-|Unchanged; `toPhysicalTypeName()` is not called
-|Oracle named enum
-|`State` in create/drop DDL, column and cast types, and enum literals
-|Unchanged; `toPhysicalTypeName()` is not called
-|Oracle named array
-|`IntegerArray` in exported type, column and cast types; `INTEGERARRAY` in JDBC null binding
-|Exported type becomes `p_IntegerArray`, but column/cast types remain `IntegerArray`
-and JDBC null binding still uses `INTEGERARRAY`
-|===
-
-The Oracle harness selects version 23 and explicitly registers Hibernate's real
-`OracleArrayJdbcTypeConstructor` to bypass JDBC-driver discovery. It does not replace
-the naming or export implementations. These tests build metadata and generate SQL
-without a database connection; JDBC null binding uses a mocked statement. They do
-not establish successful database execution or cover non-null array binding,
-quoted/schema-qualified names, ordinal enums, converters, nested arrays, or collisions.
-
-=== Selected Next Boundary
-
-Fix both enum coverage and array propagation under the existing physical contract.
-The characterization above records pre-fix behavior; update its expectations as the
-repair is implemented. Do not preserve these mismatches as compatibility requirements.
-
-Enum and array implicit callbacks are now implemented in the focused specification.
-Explicit-name annotations, schema lifecycle controls, and the broader shared-definition
-redesign below remain unselected. Database type renaming
-and migration of existing dependent columns are not performed automatically.
-
-== Scope And Constraints
-
-Provide consistent naming of actual named SQL enum and array schema objects across
-boot, schema tooling, SQL generation, JDBC use, and metadata restoration.
-
-* Cover named textual and ordinal enums, and dialects requiring named array types.
-* Preserve existing explicit struct-name handling. Arrays of structs consume the
-  existing struct identity; they do not imply a struct naming redesign.
-* Do not name SQL type expressions such as `integer[]` or `varchar(50) array` as
-  schema identifiers. PostgreSQL array use still needs the resolved named element
-  type when that element is an enum.
-* Do not apply naming strategies to registered query functions or introduce helper
-  function callbacks. Dialect-generated array helper DDL and SQL references must
-  consistently derive from the resolved array identity under dialect control.
-* Use the dedicated enum, array, and struct physical callbacks, additive quoting, logical/physical
-  value types, explicit-name bypass, and no callback replay on restoration.
-
-== Pre-fix Source Findings
-
-Source paths below are relative to `hibernate-core/src/main/java`.
-
-=== Named Enums
-
-* `type/descriptor/sql/internal/NamedNativeEnumDdlTypeImpl` and
-  `NamedNativeOrdinalEnumDdlTypeImpl` derive column and cast type names from Java
-  simple names independently of schema-object registration.
-* `dialect/type/internal/PostgreSQLEnumJdbcType` and `OracleEnumJdbcType` derive
-  auxiliary-object names and create commands from Java simple names. Drop commands
-  use `EnumSupport`'s Class convenience, which derives the same default again.
-  Objects are contributed in the default namespace through `NamedAuxiliaryDatabaseObject`.
-* Enum literal formatters call `EnumSupport.getTypeDeclaration(Class)`, another
-  simple-name derivation. Naming must reach literals and casts as well as column DDL.
-* `dialect/type/spi/EnumSupport` already offers string-based declaration/create/drop
-  operations. Those are useful consumers of resolved names; Class conveniences
-  cannot be used where customized names must survive.
-* `mapping/BasicValue.finalizeResolution()` contributes auxiliary objects after
-  resolving column type/size. The current contribution API receives Java type,
-  converter, size, and database, not an owner-selected named SQL type identity.
-* `boot/model/relational/Database.addAuxiliaryDatabaseObject()` replaces entries by
-  export identifier. It does not itself validate enum definition equivalence.
-
-Consequences to characterize: same-simple-name enums from different packages,
-textual versus ordinal representations, converted relational values, repeated use,
-and defaults/qualification/quoting. Do not claim these are all demonstrated failures.
-Shared singleton enum JDBC descriptors must not acquire mutable per-mapping names.
-
-=== Named Arrays
-
-* `dialect/type/internal/OracleArrayJdbcTypeConstructor` uses
-  `ColumnTypeInformation.getTypeName()` when supplied, otherwise derives a name from
-  the element type. A supplied type name is not automatically proof of user provenance:
-  mapping input and JDBC metadata extraction must be distinguished.
-* `OracleArrayJdbcType` retains a string type name, creates an uppercase variant for
-  JDBC operations, and has fallback derivation paths. Binding, null binding, and
-  callable out-parameter registration consume these names.
-* Array defaults account for Java/JDBC element representations, converters, nested
-  arrays, and structured elements. `OracleDialect.getArrayTypeName()` adds `Array`.
-* `OracleArrayJdbcType.addAuxiliaryDatabaseObjects()` registers non-struct arrays
-  through `Namespace.createUserDefinedArrayType()`. Struct arrays use aggregate
-  support for registration; this path must join the same identity lifecycle.
-* `Namespace.createUserDefinedArrayType()` keys UDTs by logical `Identifier` and
-  applies `toPhysicalTypeName()` when creating the mapping object. The JDBC
-  descriptor does not obtain that resulting physical name from this call.
-* `type/descriptor/sql/internal/ArrayDdlTypeImpl` independently derives column and
-  cast declarations using element facts and `Dialect.getArrayTypeName()`.
-* `dialect/schema/internal/OracleUserDefinedTypeExporter` creates array support
-  objects. Renderers such as `OracleArrayPositionFunction` obtain a DDL type name
-  through `DdlTypeHelper` and append a helper suffix. These paths must agree even
-  with qualification and quoting; appending text after a rendered quoted name is
-  not a general identifier-composition solution.
-* `type/descriptor/jdbc/ArrayJdbcType.getElementTypeName()` derives the element's
-  SQL name for `createArrayOf()`. PostgreSQL arrays of renamed enums therefore
-  require the enum identity even though no separate user-named array object is added.
-
-Consequences to characterize: physical renaming may affect exported Oracle array
-objects without reaching every consumer; unconditional uppercasing is unsuitable
-for arbitrary quoted names; repeated registrations may reuse an object then set
-its definition from the current contributor. These are design risks established
-by separate source paths, not verified cross-dialect runtime outcomes.
+Implicit struct naming remains the next slice. Struct names currently come from
+explicit `@Struct` declarations. The implicit callback, inputs, and default algorithm
+require a working specification and explicit approval before implementation.
+Arrays of structs consume the existing struct identity; their completed naming
+support does not select an implicit struct-name algorithm.
 
 == Earlier Design Direction: Not Yet Selected
 
@@ -177,25 +48,6 @@ naming from `addAuxiliaryDatabaseObjects()` is too late to be the complete solut
 Array element dependencies must be settled first, including named enums and existing
 structs. Normal dialect array syntax continues through dialect rendering.
 
-=== Naming Contracts
-
-Recommend separate implicit enum and array callbacks on `ImplicitNamingStrategy`,
-returning non-null `LogicalName`, followed by the dedicated enum and array physical callbacks.
-Do not introduce a second physical naming SPI for SQL types.
-
-Candidate input facts, subject to the working specification:
-
-* Enum: Java type identity, textual/ordinal representation, ordered relational values,
-  and converter identity where relevant. No mutable mapping objects or broad contexts.
-* Array: Java/relational element identity, resolved named-element dependency when one
-  exists, converter facts, dimensions, and dialect-relevant length/precision/scale.
-  Distinguish an identifier dependency from an element SQL type expression.
-
-Inputs should describe a shared type definition, not whichever owning attribute was
-bound first. Preserve existing defaults for compatible ordinary mappings where possible;
-characterization must establish dialect-specific recipes before moving their calculation.
-Do not globally apply Oracle's `Array` recipe to dialects without named array objects.
-
 === Definition Reuse And Collisions
 
 Recommend reusing compatible definitions and rejecting different definitions mapped
@@ -222,41 +74,39 @@ Naming a type and deciding whether Hibernate owns its creation/drop are distinct
 The annotation/API shape, supported declaration locations, and lifecycle controls are
 open decisions, not approved additions.
 
-== Alternatives And Tradeoffs
+== Constraints For Future Work
 
-* Customize only exported DDL: small change, but leaves casts, literals, JDBC binding,
-  and helper references inconsistent. Not recommended.
-* Customize only the dialect string methods: keeps existing APIs but mixes actual
-  identifiers with SQL type syntax and does not resolve shared identity/provenance.
-* Retain one resolved identity per definition: wider JDBC/DDL/boot integration, but
-  makes naming, compatibility checks, sharing, and restoration coherent. Recommended.
-* Expose one generic implicit SQL-type callback: fewer methods, but requires a tagged
-  input family with different enum/array facts. Separate callbacks fit current role-specific
-  contracts; a common internal registration model may still serve both.
+Provide consistent naming of actual named SQL enum and array schema objects across
+boot, schema tooling, SQL generation, JDBC use, and metadata restoration.
 
-== Proposed Sequence And Verification
+* Cover named textual and ordinal enums, and dialects requiring named array types.
+* Preserve existing explicit struct-name handling. Arrays of structs consume the
+  existing struct identity; they do not imply a struct naming redesign.
+* Do not name SQL type expressions such as `integer[]` or `varchar(50) array` as
+  schema identifiers. PostgreSQL array use still needs the resolved named element
+  type when that element is an enum.
+* Do not apply naming strategies to registered query functions or introduce helper
+  function callbacks. Dialect-generated array helper DDL and SQL references must
+  consistently derive from the resolved array identity under dialect control.
+* Use the dedicated enum, array, and struct physical callbacks, additive quoting, logical/physical
+  value types, explicit-name bypass, and no callback replay on restoration.
 
-. Characterize current enum and array defaults and explicit-name behavior. Include
-  named ordinal/textual enums, converters/EnumeratedValue, arrays of enums/structs,
-  quoting, qualification, size differences, and reversed mapping registration order.
-. Specify shared-definition identity, explicit naming/provenance, collision rules,
-  finalized-name storage, and the JDBC/DDL consumption boundary.
-. Implement enums end-to-end, including PostgreSQL array element-name consumption.
-. Implement named arrays, including aggregate registration, JDBC binding/out parameters,
-  casts and dialect helper references. Preserve existing struct handling.
-. Verify schema metadata, exact create/drop/column/cast/literal SQL, callback counts,
-  independent boot contexts, and metadata restoration. Use JDBC boundary tests for
-  actual name arguments; run PostgreSQL/Oracle integration tests where available.
+== Sequence And Acceptance For The Remaining Proposals
 
-Existing tests include `PostgresNamedEnumTest`, `NamedEnumEnumerateValueTests`, array
-mapping/type tests, and struct-array tests. Extend these and the naming suite rather
-than creating another strategy matrix. DDL rendering and mocked JDBC checks alone
-must not be reported as successful PostgreSQL/Oracle database execution.
+Characterize shared-definition identity, explicit-name provenance, incompatible
+reuse, size differences, quoting, qualification, and reversed registration order
+before selecting new contracts. Specify ownership and lifecycle independently of naming.
+A broader shared-definition registry remains an unselected design direction.
+
+Future work must preserve consistent DDL, SQL/JDBC references, helper dependencies,
+independent boot contexts, and restoration without callback replay. Extend existing
+named-enum, array, and struct-array tests instead of creating another strategy matrix.
+DDL rendering and mocked JDBC checks alone do not establish database execution.
 
 == Decisions Before A Working Specification
 
-* Accept shared named-definition identity and reuse the existing physical type hook,
-  with separate implicit enum/array callbacks?
-* What explicit type-name declaration and namespace/lifecycle scope should be supported?
+* Whether a shared named-definition identity/registry is needed beyond the completed
+  resolved-name implementation.
+* What explicit type-name declaration and namespace/lifecycle scope should be supported.
 * Which definitions may share a name, especially different Java enums with equivalent
-  relational values and arrays whose dialect-relevant sizes differ?
+  relational values and arrays whose dialect-relevant sizes differ.

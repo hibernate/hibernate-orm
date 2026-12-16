@@ -1,5 +1,6 @@
 package org.hibernate.orm.test.schemavalidation;
 
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Index;
@@ -10,8 +11,12 @@ import org.hibernate.boot.Metadata;
 import org.hibernate.boot.MetadataSources;
 import org.hibernate.boot.registry.StandardServiceRegistry;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
+import org.hibernate.dialect.DB2Dialect;
 import org.hibernate.dialect.H2Dialect;
+import org.hibernate.dialect.HSQLDialect;
+import org.hibernate.dialect.OracleDialect;
 import org.hibernate.dialect.PostgreSQLDialect;
+import org.hibernate.dialect.SpannerPostgreSQLDialect;
 import org.hibernate.engine.config.spi.ConfigurationService;
 import org.hibernate.service.spi.ServiceRegistryImplementor;
 import org.hibernate.testing.jdbc.JdbcUtils;
@@ -20,6 +25,7 @@ import org.hibernate.testing.orm.junit.RequiresDialect;
 import org.hibernate.testing.orm.junit.ServiceRegistryFunctionalTesting;
 import org.hibernate.testing.orm.junit.ServiceRegistryProducer;
 import org.hibernate.testing.orm.junit.ServiceRegistryScope;
+import org.hibernate.testing.orm.junit.SkipForDialect;
 import org.hibernate.tool.schema.Action;
 import org.hibernate.tool.schema.JdbcMetadataAccessStrategy;
 import org.hibernate.tool.schema.internal.ConstraintValidationType;
@@ -343,6 +349,70 @@ public class ValidateConstraintTests implements ServiceRegistryProducer {
 				.buildMetadata();
 	}
 
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21459")
+	@RequiresDialect(H2Dialect.class)
+	@RequiresDialect(HSQLDialect.class)
+	@RequiresDialect(PostgreSQLDialect.class)
+	@RequiresDialect(OracleDialect.class)
+	@RequiresDialect(DB2Dialect.class)
+	@SkipForDialect(dialectClass = SpannerPostgreSQLDialect.class,
+			reason = "Spanner column names are case-insensitive, even when quoted")
+	void testValidationOfIndexOnQuotedColumn(ServiceRegistryScope registryScope) {
+		assertQuotedColumnsDistinguished( registryScope, QuotedColumns1.class, QuotedColumns2.class );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21459")
+	// the index backing the unique key must have the name of the constraint
+	@RequiresDialect(PostgreSQLDialect.class)
+	@RequiresDialect(OracleDialect.class)
+	@SkipForDialect(dialectClass = SpannerPostgreSQLDialect.class,
+			reason = "Spanner column names are case-insensitive, even when quoted")
+	void testValidationOfUniqueKeyOnQuotedColumn(ServiceRegistryScope registryScope) {
+		assertQuotedColumnsDistinguished( registryScope, QuotedColumns3.class, QuotedColumns4.class );
+	}
+
+	/**
+	 * Create the schema of the first entity, which has an index or unique key
+	 * on the quoted column {@code "code"}, and validate it against the second,
+	 * which has the same index or unique key on the distinct quoted column
+	 * {@code "Code"}.
+	 */
+	private void assertQuotedColumnsDistinguished(
+			ServiceRegistryScope registryScope,
+			Class<?> created,
+			Class<?> mismatched) {
+		final var registry = (ServiceRegistryImplementor) registryScope.getRegistry();
+		final var schema = new MetadataSources( registry ).addAnnotatedClass( created ).buildMetadata();
+		final var schemaTooling = new HibernateSchemaManagementTool();
+		schemaTooling.injectServices( registry );
+
+		createSchema( schema, schemaTooling, registry );
+		schemaToDrop = schema;
+
+		for ( var strategy : JdbcMetadataAccessStrategy.values() ) {
+			validateSchema( schema, schemaTooling, registry, strategy );
+			try {
+				validateSchema(
+						new MetadataSources( registry ).addAnnotatedClass( mismatched ).buildMetadata(),
+						schemaTooling,
+						registry,
+						strategy
+				);
+				if ( validationType == ConstraintValidationType.ALL ) {
+					fail( "Expecting an exception with " + strategy );
+				}
+			}
+			catch (SchemaManagementException expected) {
+				if ( validationType == ConstraintValidationType.NONE ) {
+					fail( "Not expecting an exception with " + strategy );
+				}
+				assertThat( expected.getMessage() ).contains( "mismatch" );
+			}
+		}
+	}
+
 	private void validateSchema(
 			Metadata schema,
 			HibernateSchemaManagementTool schemaTooling,
@@ -534,6 +604,54 @@ public class ValidateConstraintTests implements ServiceRegistryProducer {
 		private String name;
 		private Gender gender;
 		private Instant dob;
+	}
+
+	@Entity(name="QuotedColumns1")
+	@Table(name="quoted_columns",
+			indexes = @Index(name = "quoted_idx", columnList = "`code`"))
+	public static class QuotedColumns1 {
+		@Id
+		private Integer id;
+		@Column(name = "`Code`")
+		private String upperCode;
+		@Column(name = "`code`")
+		private String lowerCode;
+	}
+
+	@Entity(name="QuotedColumns2")
+	@Table(name="quoted_columns",
+			indexes = @Index(name = "quoted_idx", columnList = "`Code`"))
+	public static class QuotedColumns2 {
+		@Id
+		private Integer id;
+		@Column(name = "`Code`")
+		private String upperCode;
+		@Column(name = "`code`")
+		private String lowerCode;
+	}
+
+	@Entity(name="QuotedColumns3")
+	@Table(name="quoted_columns",
+			uniqueConstraints = @UniqueConstraint(name = "quoted_uk", columnNames = "`code`"))
+	public static class QuotedColumns3 {
+		@Id
+		private Integer id;
+		@Column(name = "`Code`")
+		private String upperCode;
+		@Column(name = "`code`")
+		private String lowerCode;
+	}
+
+	@Entity(name="QuotedColumns4")
+	@Table(name="quoted_columns",
+			uniqueConstraints = @UniqueConstraint(name = "quoted_uk", columnNames = "`Code`"))
+	public static class QuotedColumns4 {
+		@Id
+		private Integer id;
+		@Column(name = "`Code`")
+		private String upperCode;
+		@Column(name = "`code`")
+		private String lowerCode;
 	}
 
 	private static class Options implements ExecutionOptions, ExceptionHandler {

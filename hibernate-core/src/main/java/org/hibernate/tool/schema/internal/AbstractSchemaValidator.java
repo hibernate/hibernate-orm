@@ -215,7 +215,7 @@ public abstract class AbstractSchemaValidator implements SchemaValidator {
 				for ( int i = 0; i < index.getSelectables().size(); i++ ) {
 					final Selectable column = index.getSelectables().get( i );
 					final ColumnInformation columnInfo = indexInformation.getIndexedColumns().get( i );
-					if ( columnInfo == null || !column.getText().equalsIgnoreCase( columnInfo.getColumnIdentifier().getText() ) ) {
+					if ( !isIndexedColumn( column, columnInfo, tableInformation ) ) {
 						indicesMatch = false;
 						break;
 					}
@@ -260,7 +260,7 @@ public abstract class AbstractSchemaValidator implements SchemaValidator {
 
 			// the order of the columns does not affect uniqueness
 			assert uk.getColumns().size() == uk.getColumnSpan();
-			final var columnNames = sorted( columnNames( uk.getColumns() ) );
+			final var columnNames = sorted( columnNames( uk.getColumns(), tableInformation ) );
 			final var name = metadata.getDatabase().toIdentifier( rawName );
 			final var namedIndex = tableInformation.getIndex( name );
 			if ( !hasBackingIndex( tableInformation, namedIndex, columnNames ) ) {
@@ -287,6 +287,10 @@ public abstract class AbstractSchemaValidator implements SchemaValidator {
 			TableInformation tableInformation,
 			IndexInformation namedIndex,
 			List<String> columnNames) {
+		if ( columnNames.contains( null ) ) {
+			// a mapped column is missing from the table
+			return false;
+		}
 		if ( namedIndex != null && backsUniqueKey( namedIndex, columnNames, false ) ) {
 			return true;
 		}
@@ -337,25 +341,56 @@ public abstract class AbstractSchemaValidator implements SchemaValidator {
 	private static List<String> indexedColumnNames(IndexInformation index) {
 		final var columnNames = new ArrayList<String>();
 		for ( var columnInformation : index.getIndexedColumns() ) {
-			columnNames.add( columnInformation == null
-					? null
-					: normalize( columnInformation.getColumnIdentifier().getText() ) );
+			columnNames.add( columnName( columnInformation ) );
 		}
 		return columnNames;
 	}
 
-	private static List<String> columnNames(List<Column> columns) {
-		return columns.stream().map( Column::getName ).map( AbstractSchemaValidator::normalize ).toList();
+	/**
+	 * The names of the mapped columns in the database, or {@code null} for a
+	 * column missing from the table. A mapped column is resolved like the
+	 * columns of the table, as in {@link #isIndexedColumn}.
+	 */
+	private static List<String> columnNames(List<Column> columns, TableInformation tableInformation) {
+		final var columnNames = new ArrayList<String>();
+		for ( var column : columns ) {
+			columnNames.add( columnName( tableInformation.getColumn( toIdentifier( column.getQuotedName() ) ) ) );
+		}
+		return columnNames;
 	}
 
-	private static String normalize(String name) {
-		return name.toLowerCase( ROOT );
+	private static String columnName(ColumnInformation columnInformation) {
+		return columnInformation == null ? null : columnInformation.getColumnIdentifier().getText();
 	}
 
 	private static List<String> sorted(List<String> columnNames) {
 		final var sorted = new ArrayList<>( columnNames );
 		sorted.sort( Comparator.nullsFirst( Comparator.naturalOrder() ) );
 		return sorted;
+	}
+
+	/**
+	 * Whether the indexed column is the mapped column. The mapped column is
+	 * resolved like the columns of the table, so that its name may be case-folded
+	 * by the database, unless it is quoted and the table has a column with exactly
+	 * that name.
+	 */
+	private static boolean isIndexedColumn(
+			Selectable selectable,
+			ColumnInformation indexedColumn,
+			TableInformation tableInformation) {
+		if ( indexedColumn == null ) {
+			return false;
+		}
+		final String indexedColumnName = indexedColumn.getColumnIdentifier().getText();
+		if ( selectable instanceof Column column ) {
+			final var mappedColumn = tableInformation.getColumn( toIdentifier( column.getQuotedName() ) );
+			return mappedColumn != null
+				&& mappedColumn.getColumnIdentifier().getText().equals( indexedColumnName );
+		}
+		else {
+			return selectable.getText().equals( indexedColumnName );
+		}
 	}
 
 	protected void validateSequence(Sequence sequence, SequenceInformation sequenceInformation) {

@@ -64,7 +64,7 @@ class SharedGenericInheritanceTest {
 			for ( var restriction : List.of( "", " where type(g) = SharedSingleText" ) ) {
 				try ( var batch = session.createBatch(
 						"update SharedSingleRoot g set g.payload = :value" + restriction,
-						new Batch.JdbcStatementLimit( 2 )
+						new Batch.Size( 2 )
 				) ) {
 					observer.clear();
 					assertThatThrownBy( () -> batch.add( row -> row.setParameter( "value", "invalid for Number" ) ) )
@@ -84,7 +84,7 @@ class SharedGenericInheritanceTest {
 			assertThatThrownBy( () -> {
 				try ( var batch = session.createBatch(
 						"update SharedSingleRoot g set g.payload = 'invalid for Number'",
-						new Batch.JdbcStatementLimit( 2 )
+						new Batch.Size( 2 )
 				) ) {
 					batch.add( row -> {} ).execute();
 				}
@@ -101,7 +101,10 @@ class SharedGenericInheritanceTest {
 			session.persist( row( new SingleNumber(), 2L, 42 ) );
 		} );
 		scope.inTransaction( session -> {
-			try ( var batch = session.createBatch( "update SharedSingleRoot g set g.payload = :value" ) ) {
+			try ( var batch = session.createBatch(
+					"update SharedSingleRoot g set g.payload = :value",
+					new Batch.Size( 2 )
+			) ) {
 				batch.add( row -> row.setParameter( "value", null ) ).execute();
 			}
 			assertThat( session.find( SingleText.class, 1L ).payload ).isNull();

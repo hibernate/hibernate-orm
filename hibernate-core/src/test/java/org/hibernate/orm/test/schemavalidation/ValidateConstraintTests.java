@@ -2,13 +2,22 @@ package org.hibernate.orm.test.schemavalidation;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.ForeignKey;
 import jakarta.persistence.Id;
 import jakarta.persistence.Index;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import org.hibernate.annotations.NaturalId;
 import org.hibernate.boot.Metadata;
 import org.hibernate.boot.MetadataSources;
+import org.hibernate.boot.model.naming.Identifier;
+import org.hibernate.boot.model.naming.ImplicitForeignKeyNameSource;
+import org.hibernate.boot.model.naming.ImplicitIndexNameSource;
+import org.hibernate.boot.model.naming.ImplicitNamingStrategy;
+import org.hibernate.boot.model.naming.ImplicitNamingStrategyJpaCompliantImpl;
+import org.hibernate.boot.model.naming.ImplicitUniqueKeyNameSource;
 import org.hibernate.boot.model.naming.PhysicalNamingStrategySnakeCaseImpl;
 import org.hibernate.boot.registry.StandardServiceRegistry;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
@@ -19,6 +28,7 @@ import org.hibernate.dialect.OracleDialect;
 import org.hibernate.dialect.PostgreSQLDialect;
 import org.hibernate.dialect.SpannerPostgreSQLDialect;
 import org.hibernate.engine.config.spi.ConfigurationService;
+import org.hibernate.engine.jdbc.env.spi.JdbcEnvironment;
 import org.hibernate.service.spi.ServiceRegistryImplementor;
 import org.hibernate.testing.jdbc.JdbcUtils;
 import org.hibernate.testing.orm.junit.Jira;
@@ -37,6 +47,7 @@ import org.hibernate.tool.schema.spi.ExceptionHandler;
 import org.hibernate.tool.schema.spi.ExecutionOptions;
 import org.hibernate.tool.schema.spi.SchemaManagementException;
 import org.hibernate.tool.schema.spi.SchemaManagementToolCoordinator;
+import org.hibernate.tool.schema.spi.SchemaValidationException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
@@ -49,7 +60,10 @@ import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.fail;
+import static org.hibernate.cfg.SchemaToolingSettings.FOREIGN_KEY_VALIDATION;
 import static org.hibernate.cfg.SchemaToolingSettings.HBM2DDL_JDBC_METADATA_EXTRACTOR_STRATEGY;
 import static org.hibernate.cfg.SchemaToolingSettings.INDEX_VALIDATION;
 import static org.hibernate.cfg.SchemaToolingSettings.UNIQUE_KEY_VALIDATION;
@@ -77,6 +91,7 @@ public class ValidateConstraintTests implements ServiceRegistryProducer {
 	public StandardServiceRegistry produceServiceRegistry(StandardServiceRegistryBuilder builder) {
 		return builder.applySetting( INDEX_VALIDATION, validationType )
 				.applySetting( UNIQUE_KEY_VALIDATION, validationType )
+				.applySetting( FOREIGN_KEY_VALIDATION, validationType )
 				.build();
 	}
 
@@ -356,23 +371,147 @@ public class ValidateConstraintTests implements ServiceRegistryProducer {
 		schemaToDrop = schema;
 
 		// the unique constraint names the column [badgenumber], which does not exist
-		try {
-			validateSchema(
-					buildSnakeCaseSchema( registryScope, BadgeWithUnknownColumn.class ),
-					schemaTooling,
-					registry
-			);
-			if ( validationType == ConstraintValidationType.ALL ) {
-				fail( "Expecting an exception" );
+		for ( var strategy : JdbcMetadataAccessStrategy.values() ) {
+			for ( var badge : List.of( BadgeWithUnknownColumn.class, BadgeWithPrefixedUnknownColumn.class ) ) {
+				// the unique constraint is explicitly named, even if its name starts with UK
+				assertValidation(
+						true,
+						"refers to columns [badgenumber], which are not columns of the table",
+						() -> validateSchema(
+								buildSnakeCaseSchema( registryScope, badge ),
+								schemaTooling,
+								registry,
+								strategy
+						)
+				);
 			}
 		}
-		catch (SchemaManagementException expected) {
-			if ( validationType == ConstraintValidationType.NONE ) {
-				fail( "Not expecting an exception" );
-			}
-			assertThat( expected.getMessage() )
-					.contains( "refers to columns [badgenumber]" )
-					.contains( "which are not columns of the table" );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-12208")
+	void testNamedValidationOfExplicitlyNamedConstraints(ServiceRegistryScope registryScope) {
+		final var registry = (ServiceRegistryImplementor) registryScope.getRegistry();
+		final var schema = buildShelfSchema( registryScope, UnconstrainedShelf.class, null );
+		final var schemaTooling = new HibernateSchemaManagementTool();
+		schemaTooling.injectServices( registry );
+
+		createSchema( schema, schemaTooling, registry );
+		schemaToDrop = schema;
+
+		// the names are explicit, although they start like the names Hibernate generates
+		for ( var strategy : JdbcMetadataAccessStrategy.values() ) {
+			assertShelfConstraintsValidated(
+					validationType != ConstraintValidationType.NONE,
+					List.of( "IDX_explicit", "UK_explicit", "FK_shelf_library" ),
+					registry,
+					strategy,
+					() -> validateSchema(
+							buildShelfSchema( registryScope, ExplicitlyNamedShelf.class, null ),
+							schemaTooling,
+							registry,
+							strategy
+					)
+			);
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-12208")
+	void testNamedValidationOfConstraintsWithGeneratedNames(ServiceRegistryScope registryScope) {
+		final var registry = (ServiceRegistryImplementor) registryScope.getRegistry();
+		final var schema = buildShelfSchema( registryScope, UnconstrainedShelf.class, null );
+		final var schemaTooling = new HibernateSchemaManagementTool();
+		schemaTooling.injectServices( registry );
+
+		createSchema( schema, schemaTooling, registry );
+		schemaToDrop = schema;
+
+		// the names are generated, although they do not start like the names Hibernate generates
+		for ( var strategy : JdbcMetadataAccessStrategy.values() ) {
+			assertShelfConstraintsValidated(
+					validationType == ConstraintValidationType.ALL,
+					List.of( "custom_generated_index", "custom_generated_unique", "custom_generated_fk" ),
+					registry,
+					strategy,
+					() -> validateSchema(
+							buildShelfSchema( registryScope, ImplicitlyNamedShelf.class, new CustomGeneratedNames() ),
+							schemaTooling,
+							registry,
+							strategy
+					)
+			);
+		}
+	}
+
+	/**
+	 * Assert that validation reports the missing index, unique key, and foreign key
+	 * with the given names, or nothing if the constraints are not validated. The
+	 * foreign key is only expected on databases where it is created by
+	 * {@code alter table}, since it is not validated on the others.
+	 *
+	 * @param strategy the strategy for reading JDBC metadata which the validation uses
+	 */
+	private static void assertShelfConstraintsValidated(
+			boolean validated,
+			List<String> names,
+			ServiceRegistryImplementor registry,
+			JdbcMetadataAccessStrategy strategy,
+			Runnable validation) {
+		final boolean foreignKeysValidated = registry.requireService( JdbcEnvironment.class ).getDialect()
+				.getForeignKeySupport().supportsAlterTableConstraints();
+		final var expectedNames = foreignKeysValidated ? names : names.subList( 0, 2 );
+		if ( validated ) {
+			assertThatThrownBy( validation::run )
+					.as( "with %s", strategy )
+					.isInstanceOfSatisfying( SchemaValidationException.class, e -> {
+						assertThat( e.getProblems() ).as( "with %s", strategy ).hasSize( expectedNames.size() );
+						for ( var name : expectedNames ) {
+							assertThat( e.getProblems() ).as( "with %s", strategy ).anyMatch( p -> p.contains( name ) );
+						}
+					} );
+		}
+		else {
+			assertThatCode( validation::run ).as( "with %s", strategy ).doesNotThrowAnyException();
+		}
+	}
+
+	private static Metadata buildShelfSchema(
+			ServiceRegistryScope registryScope,
+			Class<?> shelf,
+			ImplicitNamingStrategy implicitNamingStrategy) {
+		final var metadataBuilder = new MetadataSources( registryScope.getRegistry() )
+				.addAnnotatedClasses( Library.class, shelf )
+				.getMetadataBuilder();
+		if ( implicitNamingStrategy != null ) {
+			metadataBuilder.applyImplicitNamingStrategy( implicitNamingStrategy );
+		}
+		return metadataBuilder.build();
+	}
+
+	/**
+	 * Generates names which do not start like the names Hibernate generates.
+	 */
+	public static class CustomGeneratedNames extends ImplicitNamingStrategyJpaCompliantImpl {
+		@Override
+		public Identifier determineIndexName(ImplicitIndexNameSource source) {
+			return source.getUserProvidedIdentifier() == null
+					? Identifier.toIdentifier( "custom_generated_index" )
+					: super.determineIndexName( source );
+		}
+
+		@Override
+		public Identifier determineUniqueKeyName(ImplicitUniqueKeyNameSource source) {
+			return source.getUserProvidedIdentifier() == null
+					? Identifier.toIdentifier( "custom_generated_unique" )
+					: super.determineUniqueKeyName( source );
+		}
+
+		@Override
+		public Identifier determineForeignKeyName(ImplicitForeignKeyNameSource source) {
+			return source.getUserProvidedIdentifier() == null
+					? Identifier.toIdentifier( "custom_generated_fk" )
+					: super.determineForeignKeyName( source );
 		}
 	}
 
@@ -708,6 +847,64 @@ public class ValidateConstraintTests implements ServiceRegistryProducer {
 		@Id
 		private Integer id;
 		private String badgeNumber;
+	}
+
+	@Entity(name="BadgeWithPrefixedUnknownColumn")
+	@Table(name="badges",
+			uniqueConstraints = @UniqueConstraint(name = "UK_badge_number", columnNames = "badgenumber"))
+	public static class BadgeWithPrefixedUnknownColumn {
+		@Id
+		private Integer id;
+		private String badgeNumber;
+	}
+
+	@Entity(name="Library")
+	@Table(name="libraries")
+	public static class Library {
+		@Id
+		private Integer id;
+	}
+
+	/**
+	 * Creates the table of shelves without an index, a unique key, or a foreign key.
+	 */
+	@Entity(name="UnconstrainedShelf")
+	@Table(name="shelves")
+	public static class UnconstrainedShelf {
+		@Id
+		private Integer id;
+		private String code;
+		private String label;
+		@Column(name = "library_id")
+		private Integer libraryId;
+	}
+
+	@Entity(name="ExplicitlyNamedShelf")
+	@Table(name="shelves",
+			indexes = @Index(name = "IDX_explicit", columnList = "code"),
+			uniqueConstraints = @UniqueConstraint(name = "UK_explicit", columnNames = "label"))
+	public static class ExplicitlyNamedShelf {
+		@Id
+		private Integer id;
+		private String code;
+		private String label;
+		@ManyToOne
+		@JoinColumn(name = "library_id", foreignKey = @ForeignKey(name = "FK_shelf_library"))
+		private Library library;
+	}
+
+	@Entity(name="ImplicitlyNamedShelf")
+	@Table(name="shelves",
+			indexes = @Index(columnList = "code"),
+			uniqueConstraints = @UniqueConstraint(columnNames = "label"))
+	public static class ImplicitlyNamedShelf {
+		@Id
+		private Integer id;
+		private String code;
+		private String label;
+		@ManyToOne
+		@JoinColumn(name = "library_id")
+		private Library library;
 	}
 
 	private static class Options implements ExecutionOptions, ExceptionHandler {

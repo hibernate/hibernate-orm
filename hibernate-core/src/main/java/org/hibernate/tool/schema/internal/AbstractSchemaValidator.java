@@ -413,10 +413,7 @@ public abstract class AbstractSchemaValidator implements SchemaValidator {
 	private boolean isForeignKeyValidated(ForeignKey foreignKey) {
 		return switch ( foreignKeyValidation ) {
 			case NONE -> false;
-			// this is not a great check as the user could very well
-			// have explicitly chosen a name that starts with this as well,
-			// but...
-			case NAMED -> foreignKey.getName() != null && !foreignKey.getName().startsWith( "FK" );
+			case NAMED -> foreignKey.isNameExplicit();
 			case ALL -> true;
 		};
 	}
@@ -907,13 +904,8 @@ public abstract class AbstractSchemaValidator implements SchemaValidator {
 			if ( validationType == ConstraintValidationType.NONE ) {
 				return;
 			}
-			else if ( validationType == ConstraintValidationType.NAMED ) {
-				if ( rawName.startsWith( "IDX" ) ) {
-					// this is not a great check as the user could very well
-					// have explicitly chosen a name that starts with this as well,
-					// but...
-					return;
-				}
+			else if ( validationType == ConstraintValidationType.NAMED && !index.isNameExplicit() ) {
+				return;
 			}
 
 			var name = metadata.getDatabase().toIdentifier( rawName );
@@ -1001,13 +993,8 @@ public abstract class AbstractSchemaValidator implements SchemaValidator {
 			if ( validationType == ConstraintValidationType.NONE ) {
 				return;
 			}
-			else if ( validationType == ConstraintValidationType.NAMED ) {
-				if ( rawName.startsWith( "UK" ) ) {
-					// this is not a great check as the user could very well
-					// have explicitly chosen a name that starts with this as well,
-					// but...
-					return;
-				}
+			else if ( validationType == ConstraintValidationType.NAMED && !uk.isNameExplicit() ) {
+				return;
 			}
 
 			final var name = metadata.getDatabase().toIdentifier( rawName );

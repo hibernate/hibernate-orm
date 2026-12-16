@@ -1,6 +1,7 @@
 package org.hibernate.bytecode.enhance.spi;
 
 import static org.hibernate.bytecode.enhance.spi.EnhancerConstants.PERSISTENT_FIELD_READER_PREFIX;
+import static org.hibernate.bytecode.enhance.spi.EnhancerConstants.PERSISTENT_FIELD_RAW_WRITER_PREFIX;
 import static org.hibernate.bytecode.enhance.spi.EnhancerConstants.PERSISTENT_FIELD_WRITER_PREFIX;
 
 /// Names of the reader and writer methods which enhancement generates for a
@@ -31,6 +32,11 @@ public final class PersistentFieldAccessorNames {
 	/// @param fieldName The name of the field
 	public static String writerName(String declaringClassName, String fieldName) {
 		return PERSISTENT_FIELD_WRITER_PREFIX + unqualified( declaringClassName ) + '$' + fieldName;
+	}
+
+	/// The internal writer used to initialize a lazy final field.
+	public static String rawWriterName(String declaringClassName, String fieldName) {
+		return PERSISTENT_FIELD_RAW_WRITER_PREFIX + unqualified( declaringClassName ) + '$' + fieldName;
 	}
 
 	private static String unqualified(String className) {

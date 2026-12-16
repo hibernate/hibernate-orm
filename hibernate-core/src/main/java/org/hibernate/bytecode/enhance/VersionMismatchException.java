@@ -30,7 +30,7 @@ public class VersionMismatchException extends EnhancementException {
 	 * @param enhancementVersion The version of Hibernate which enhanced the class
 	 * @param runtimeVersion The version of Hibernate in use
 	 *
-	 * @since 8.1
+	 * @since 8.0
 	 */
 	public VersionMismatchException(
 			String typeName,
@@ -71,7 +71,7 @@ public class VersionMismatchException extends EnhancementException {
 	 *
 	 * @param mismatches The mismatches found; must not be empty
 	 *
-	 * @since 8.1
+	 * @since 8.0
 	 */
 	public static VersionMismatchException combine(List<VersionMismatchException> mismatches) {
 		final var first = mismatches.get( 0 );

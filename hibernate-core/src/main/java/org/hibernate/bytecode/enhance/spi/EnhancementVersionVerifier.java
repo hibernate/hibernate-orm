@@ -18,7 +18,7 @@ import org.hibernate.bytecode.enhance.internal.EnhancementVersionCheck;
 ///
 /// @author Steve Ebersole
 ///
-/// @since 8.1
+/// @since 8.0
 public final class EnhancementVersionVerifier {
 	/// The name of [#verify(String, String)], for use by the enhancer.
 	public static final String VERIFY_METHOD_NAME = "verify";

@@ -9,7 +9,7 @@ import org.hibernate.bytecode.enhance.spi.EnhancementException;
 /// The remedy is to enhance all classes of the model with the same options.
 ///
 /// @author Steve Ebersole
-/// @since 8.1
+/// @since 8.0
 public class InconsistentEnhancementException extends EnhancementException {
 	public InconsistentEnhancementException(String message) {
 		super( message );

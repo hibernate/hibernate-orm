@@ -1,0 +1,156 @@
+= Independent 9.0 Rebase Integration Record
+:toc: left
+
+== Metadata
+
+Date:: 2026-12-15
+Issue:: HHH-20497
+Status:: Implementation accepted; required verification and architecture review complete; publication authorized
+Acceptance:: Steve replied "Do it" to final housekeeping, updating wip/9.0 and publication
+Original branch tip:: 9587bbe69c29f177e3f4647af5f078f9f4a73461
+Frozen main target:: 683835d00c5bcc898bd812d598014e7b7ca157c7
+Independent replay endpoint:: d6cc12439dcc90269f36cf233d1fae3851692afd
+Verified implementation:: bd10200170744f9a277f4b24413de155cf51b630
+Final reviewed revision:: 48cf49c270140539ebd404951c5c3e2e06d24ec4
+Publication branch:: wip/9.0 on upstream (hibernate/hibernate-orm)
+
+== Scope and provenance
+
+All 48 original commits were independently replayed onto the frozen main target.
+Main changes affected by 9.0 deletions were inventoried and ported at the tip in
+separate commits citing their original issue keys. Intermediate commits are not
+claimed to build independently. Range-diff accounts for all 48 original commits:
+25 identical patches, 23 adapted patches, and no unmatched commits.
+
+link:inventory.json[The complete inventory] retains all 364 candidates, source
+commits, blob identities, dispositions and follow-up evidence: 150 preserved
+exactly, 153 adapted, 33 imported contract uses and 28 intentional 9.0 removals.
+Historical entry-level statements describe their recorded checkpoint; completion
+and verification fields identify the accepted final result.
+
+link:architecture-review.adoc[The architecture review] retains both the initial
+four findings and the final review with no new actionable findings. The accepted
+result keeps external resolution, explicit producer/consumer boundaries, narrow
+extensions, specialized Java views with common relational storage, typed settings
+and explicit namespace readiness.
+
+Completed temporary SDD proposals, specifications and ledgers are removed from
+design/working. Historical paths in these records refer to files at the final
+reviewed revision above. Retrieve any such file with `git show REV:PATH`.
+Unrelated unfinished working designs are retained.
+
+Lasting implementation contracts are maintained in
+link:../../bootstrap-pipeline-guide.adoc[the bootstrap contributor guide],
+link:../../../migration-guide.adoc[the migration guide], and the existing User
+Guide type-mapping documentation. The migration guide includes metadata archive
+format 3/rebuild requirements, settings-record SPI constructor changes, binder
+boundaries and affected FK schema/data correction. The separate existing
+live-metadata reuse limitation remains documented.
+
+== Verification
+
+link:verification.json[The retained verification manifest] records exact argv,
+source manifests, task totals, environment, invocation reconciliation and the
+two init scripts used for event capture and legacy-queue selection. All gates
+have zero failures/errors and unchanged source manifests.
+
+[cols="2,1,1",options="header"]
+|===
+|Gate |XML cases |Skips
+|Full core H2 default |33,549 |1,846
+|H2 legacy |1,344 |2
+|PostgreSQL default |3,235 |77
+|PostgreSQL legacy |1,155 |4
+|MySQL default |1,452 |16
+|MariaDB default |1,452 |19
+|SQL Server default |1,452 |31
+|Oracle default, one worker |1,452 |18
+|All-module compile/format plus processor/Maven execution |355 |0
+|Supported-JDK-21 Gradle enhancement and source compilation |2 |0
+|Reverse-engineering/Ant/Ant legacy plus pipeline |295 |2
+|===
+
+The full H2 suite has 33,510 actual invocations: 31,697 successful and 1,813
+skipped. All 33,477 prior invocations and statuses remain, exactly 33 successful
+regressions are added, and none are lost. The same 39 XML-only markers account
+for the difference from XML totals. Other database runs are the approved focused
+selections, not complete core suites on every profile. Dialect skips are recorded
+separately from executed coverage.
+
+Temurin 25/default release 17, the supported Temurin 21 Gradle gate and Models
+2.0.0.Alpha3 are recorded with database versions in the manifest. Module evidence
+at f21325ea3ec remains applicable: the final code delta only changes a private
+core FK fixture annotation/XML and its working record. Final core gates compile
+and execute that fixture. Final housekeeping changes only documentation/records.
+
+An unresponsive shared Podman VM interrupted one PostgreSQL legacy attempt.
+Steve authorized its restart. The existing containers were retained; numbered
+PostgreSQL/MySQL/MariaDB worker databases on tmpfs were recreated with db.sh's
+setup. The full PostgreSQL legacy retry and remaining profiles pass. Partial
+interrupted/setup attempts are not counted as passing gates; their detailed
+history remains in the temporary ledger at the reviewed revision.
+
+== Publication boundary
+
+Publication replaces the clean local wip/9.0 result after retaining its previous
+tip in a local backup branch. The upstream branch was observed at the original
+9587bbe69c29 tip; the push uses an exact force-with-lease against that value.
+Any concurrent upstream change must stop publication instead of being overwritten.
+
+The accepted rebase is based on the frozen 683835d00c5 main target. Upstream main
+subsequently advanced (observed b221c5f18eae at publication preparation). Those
+later commits are outside this verified rebase. Publication does not silently
+rebase again, alter other branches or expand the verified scope.
+
+== Commit history reorganization
+
+Steve explicitly authorized reorganizing and publishing the accepted history.
+The previously published c57e6989ae7 tip is retained remotely under
+`archive/wip-9.0-before-history-cleanup-20261215`. Its original commits, temporary
+design records and verification hashes remain reachable.
+
+The original 48 replayed commits are unchanged. The subsequent 158 commits are
+consolidated into 65 implementation/fixture commits and one maintained
+documentation/provenance commit: 114 commits above the frozen main target,
+previously 206. Main ports remain separated by behavior and original issue key.
+Corrections and regression coverage are folded into their owning changes.
+
+Foreign-key correspondence and completed-target production remain distinct
+changes. The array workaround and typed-settings replacement become one final
+implementation. Qualifier/generator handoff and later namespace readiness remain
+separate lifecycle changes. Duplicate-field policy retains its corrections,
+while the independent nonmanaged-superclass and ambiguous-getter issues remain
+separate. Mixed fixture-adaptation commits are split across their owning ports.
+Temporary planning/progress churn is preserved in the archive; final maintained
+documentation and this complete integration record are retained here.
+
+link:history-reorganization.json[The history map] accounts for all 158 old
+commits, records split parts and new commit identities, and retains ordering
+resolutions. In the inventory, `tipPorts` uses reorganized implementation commits
+and `archivedTipPorts` preserves previous references. Historical verification,
+review and specification hashes continue to identify the actual evidence source.
+
+The entire tracked tree outside this integration-audit directory is identical
+to the archived published tip, including implementation, tests, resources, build
+files and maintained guides. The tree-manifest SHA-256 and equivalent code tip
+are recorded in the map. No implementation/API behavior changes in this rewrite.
+
+Nine fresh boundary runs pass with zero failures/errors and unchanged source
+manifests: main ports (131 cases), generic storage (83), qualifier/generator (163),
+hidden-field policy (72), identifier/settings (26), FK correspondence (34),
+completed FK targets (49), namespace readiness (24), and final all-module
+compilation/formatting plus naming/pipeline selection (513, two skips).
+These are selected feature boundaries; unselected intermediate commits are not
+claimed individually green.
+
+The JSON-preparation boundary uses source-equivalent prior verification: all
+production, build, resource, selected JSON/archive/producer fixtures and shared
+helper inputs match the previously passing accepted tree. Its remaining
+test-only differences are outside that selection. This reuse is explicitly
+recorded and is not counted as a new test execution. The existing full H2,
+six-profile, legacy and toolchain evidence remains applicable to the identical
+final implementation/test/build tree.
+
+Both borrowed verification checkouts are restored to their original verification
+branches after the checks. Publication of this reorganized history uses an exact
+force-with-lease against the previously published c57e6989ae7 tip.

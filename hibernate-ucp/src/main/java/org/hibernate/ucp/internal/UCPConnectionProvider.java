@@ -126,7 +126,7 @@ public class UCPConnectionProvider implements ConnectionProvider, Configurable, 
 							String[] propStrs = value.substring( 1, value.length() - 1 ).split( ", " );
 							for ( String onePropStr : propStrs ) {
 								// Separate the name and value strings for each property
-								String[] nvPair = onePropStr.split( "=" );
+								var nvPair = onePropStr.split( "=", 2 );
 								connProps.setProperty( nvPair[0], nvPair[1] );
 							}
 

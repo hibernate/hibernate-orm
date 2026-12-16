@@ -50,7 +50,7 @@ public class OneToManyAttributeProcessing {
 		applyTargetEntity( jaxbOneToMany, oneToManyAnn, memberDetails, xmlDocumentContext );
 
 		CommonPluralAttributeProcessing.applyPluralAttributeStructure( jaxbOneToMany, memberDetails, xmlDocumentContext );
-		XmlAnnotationHelper.applyCascading( jaxbOneToMany.getCascade(), oneToManyAnn, xmlDocumentContext );
+		XmlAnnotationHelper.applyCascading( jaxbOneToMany.getCascade(), memberDetails, oneToManyAnn, xmlDocumentContext );
 
 		XmlAnnotationHelper.applyAttributeOverrides(
 				jaxbOneToMany.getMapKeyAttributeOverrides(),

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<entity-mappings xmlns="https://www.hibernate.org/xsd/orm/mapping" version="8.0">
+    <persistence-unit-metadata>
+        <persistence-unit-defaults>
+            <default-cascade>persist</default-cascade>
+        </persistence-unit-defaults>
+    </persistence-unit-metadata>
+</entity-mappings>

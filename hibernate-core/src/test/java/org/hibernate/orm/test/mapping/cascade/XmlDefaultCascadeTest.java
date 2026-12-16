@@ -3,15 +3,17 @@ package org.hibernate.orm.test.mapping.cascade;
 import java.util.Set;
 
 import org.hibernate.boot.Metadata;
-import org.hibernate.boot.MetadataSources;
+import org.hibernate.boot.pipeline.internal.source.MappingSources;
 import org.hibernate.boot.registry.StandardServiceRegistry;
 import org.hibernate.cascade.spi.CascadingAction;
 import org.hibernate.cascade.spi.CascadingActions;
 import org.hibernate.mapping.PersistentClass;
 import org.hibernate.mapping.Property;
+import org.hibernate.orm.test.boot.MetadataBuildingTestHelper;
 
 import org.hibernate.testing.ServiceRegistryBuilder;
 import org.hibernate.testing.orm.junit.BaseUnitTest;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.junit.jupiter.api.Test;
 
@@ -60,13 +62,53 @@ class XmlDefaultCascadeTest {
 		assertCascades( items, false, true, false );
 	}
 
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21074")
+	void defaultsRetainTheirScopeWhenRegisteredLast() {
+		for ( var unitDefault : new boolean[] { false, true } ) {
+			final var resource = "org/hibernate/orm/test/mapping/cascade/"
+					+ ( unitDefault ? "pu-default-cascade.orm.xml" : "root-default-cascade.orm.xml" );
+			final var metadata = buildMetadata( resource, true );
+			verifyParent( metadata );
+			assertCascades( metadata.getEntityBinding( Holder.class.getName() ).getProperty( "items" ),
+					false, unitDefault, false );
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21074")
+	void documentDefaultOverridesPersistenceUnitDefault() {
+		for ( var reverse : new boolean[] { false, true } ) {
+			try ( var registry = ServiceRegistryBuilder.buildServiceRegistry() ) {
+				final var sources = new MappingSources();
+				final var resources = new String[] {
+						"pu-only-default-cascade.orm.xml",
+						"root-default-cascade.orm.xml",
+						"no-default-cascade.orm.xml"
+				};
+				for ( var index = 0; index < resources.length; index++ ) {
+					sources.addMappingResource( "org/hibernate/orm/test/mapping/cascade/"
+							+ resources[reverse ? resources.length - index - 1 : index] );
+				}
+				final var metadata = MetadataBuildingTestHelper.buildMetadata( registry, sources );
+				verifyParent( metadata );
+				assertCascades( metadata.getEntityBinding( Holder.class.getName() ).getProperty( "items" ),
+						true, false, false );
+			}
+		}
+	}
+
 	private static Metadata buildMetadata(String resource) {
+		return buildMetadata( resource, false );
+	}
+
+	private static Metadata buildMetadata(String resource, boolean reverse) {
 		final StandardServiceRegistry ssr = ServiceRegistryBuilder.buildServiceRegistry();
 		try {
-			return new MetadataSources( ssr )
-					.addResource( resource )
-					.addResource( NO_DEFAULT_CASCADE )
-					.buildMetadata();
+			final var sources = new MappingSources()
+					.addMappingResource( reverse ? NO_DEFAULT_CASCADE : resource )
+					.addMappingResource( reverse ? resource : NO_DEFAULT_CASCADE );
+			return MetadataBuildingTestHelper.buildMetadata( ssr, sources );
 		}
 		finally {
 			ServiceRegistryBuilder.destroy( ssr );

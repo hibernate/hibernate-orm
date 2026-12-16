@@ -72,7 +72,7 @@ public class AnyMappingAttributeProcessing {
 
 		applyDiscriminator( memberDetails, jaxbHbmAnyMapping, xmlDocumentContext );
 		applyKey( memberDetails, jaxbHbmAnyMapping, xmlDocumentContext );
-		XmlAnnotationHelper.applyCascading( jaxbHbmAnyMapping.getCascade(), anyAnn, xmlDocumentContext );
+		XmlAnnotationHelper.applyCascading( jaxbHbmAnyMapping.getCascade(), memberDetails, anyAnn, xmlDocumentContext );
 
 		return memberDetails;
 	}

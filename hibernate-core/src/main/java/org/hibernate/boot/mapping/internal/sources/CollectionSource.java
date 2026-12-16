@@ -757,9 +757,9 @@ public record CollectionSource(
 		return switch ( nature ) {
 			case MANY_TO_MANY -> manyToMany() == null
 					? EnumSet.noneOf( CascadeType.class )
-					: CascadeBinder.aggregateCascadeTypes( manyToMany().cascade(), false, bindingState );
-			case ONE_TO_MANY -> CascadeBinder.aggregateCascadeTypes( oneToMany().cascade(), oneToMany().orphanRemoval(), bindingState );
-			case MANY_TO_ANY -> CascadeBinder.aggregateCascadeTypes( manyToAny().cascade(), false, bindingState );
+					: CascadeBinder.aggregateCascadeTypes( member, manyToMany().cascade(), false, bindingState );
+			case ONE_TO_MANY -> CascadeBinder.aggregateCascadeTypes( member, oneToMany().cascade(), oneToMany().orphanRemoval(), bindingState );
+			case MANY_TO_ANY -> CascadeBinder.aggregateCascadeTypes( member, manyToAny().cascade(), false, bindingState );
 			case ELEMENT_COLLECTION -> EnumSet.noneOf( CascadeType.class );
 		};
 	}

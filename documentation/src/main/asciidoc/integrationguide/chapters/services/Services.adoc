@@ -115,8 +115,11 @@ Each specific type of registry defines its own `ServiceInitiator` specialization
 [[services-registry-types]]
 === Types of ServiceRegistries
 
-Currently Hibernate utilizes three different `ServiceRegistry` implementations forming a hierarchy.
-Each type is a specialization for the purpose of type safety, but they add no new functionality.
+Hibernate uses a `BootstrapServiceRegistry` and a `StandardServiceRegistry`,
+with the bootstrap registry as the standard registry's parent.
+Runtime components which require a `SessionFactory` are owned directly by the
+factory; there is no SessionFactory child service registry.
+See <<services-factory-owned>> for their extension and lifecycle boundaries.
 
 [[services-registry-boot]]
 ==== `BootstrapServiceRegistry`

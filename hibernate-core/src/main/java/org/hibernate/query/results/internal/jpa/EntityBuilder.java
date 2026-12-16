@@ -1,6 +1,7 @@
 package org.hibernate.query.results.internal.jpa;
 
 import jakarta.annotation.Nonnull;
+import jakarta.annotation.Nullable;
 import jakarta.persistence.sql.EmbeddedMapping;
 import jakarta.persistence.sql.EntityMapping;
 import jakarta.persistence.sql.FieldMapping;
@@ -44,7 +45,8 @@ public class EntityBuilder<T> extends AbstractMappingElementBuilder<T> implement
 	private final EntityPersister entityDescriptor;
 	private final NavigablePath rootPath;
 	private final LockMode lockMode;
-	private final FetchBuilder identifierFetchBuilder;
+	// null when the mapping has no field for the identifier, which is then read from its default column
+	private final @Nullable FetchBuilder identifierFetchBuilder;
 	private final FetchBuilderBasicValued discriminatorFetchBuilder;
 	private final Map<String,FetchBuilder> attributeFetchBuilders = new HashMap<>();
 
@@ -221,7 +223,7 @@ public class EntityBuilder<T> extends AbstractMappingElementBuilder<T> implement
 	private interface IdentifierFetchHandler {
 		boolean handleMember(FieldMapping<?,?> memberMapping);
 		boolean handleMember(EmbeddedMapping<?,?> memberMapping);
-		FetchBuilder buildFetchBuilder();
+		@Nullable FetchBuilder buildFetchBuilder();
 	}
 
 	private static class SimpleIdentifierFetchHandler implements IdentifierFetchHandler {
@@ -265,8 +267,12 @@ public class EntityBuilder<T> extends AbstractMappingElementBuilder<T> implement
 		}
 
 		@Override
-		public FetchBuilder buildFetchBuilder() {
-			if ( memberMapping instanceof FieldMapping<?,?> basicMapping ) {
+		public @Nullable FetchBuilder buildFetchBuilder() {
+			if ( memberMapping == null ) {
+				// no field for the identifier: it's read from its default column
+				return null;
+			}
+			else if ( memberMapping instanceof FieldMapping<?,?> basicMapping ) {
 				return new CompleteFetchBuilderBasicPart(
 						rootPath.append( basicMapping.name() ),
 						idMapping.asBasicValuedModelPart(),
@@ -325,7 +331,11 @@ public class EntityBuilder<T> extends AbstractMappingElementBuilder<T> implement
 		}
 
 		@Override
-		public FetchBuilder buildFetchBuilder() {
+		public @Nullable FetchBuilder buildFetchBuilder() {
+			if ( columnNames.isEmpty() ) {
+				// no field for the identifier: it's read from its default columns
+				return null;
+			}
 			return new CompleteFetchBuilderEmbeddableValuedModelPart(
 					rootPath.append( idMapping.getPartName() ),
 					idMapping,

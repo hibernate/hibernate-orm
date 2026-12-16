@@ -1,6 +1,7 @@
 package org.hibernate.dialect.sql.ast.spi;
 
 import org.hibernate.SPI;
+import org.hibernate.dialect.function.spi.WindowFunctionSupport;
 import org.hibernate.jdbc.Expectation;
 import org.hibernate.sql.ast.spi.Statement;
 import org.hibernate.sql.ast.spi.model.ColumnValueBinding;
@@ -53,17 +54,28 @@ public abstract class PostgreSQLFamilySqlAstTranslator<T extends JdbcOperation> 
 		return (key instanceof SqlTuple tuple ? tuple.getExpressions().get( 0 ) : key).getColumnReference();
 	}
 
+	private boolean supportsInsertSourceRowNumber() {
+		return getDialect().getWindowFunctionSupport().supports( WindowFunctionSupport.Feature.WINDOW_FUNCTIONS );
+	}
+
 	@Override
 	protected ColumnReference getInsertSourceRowIdentifier() {
-		return new ColumnReference( "src_", "rn_", false, null, getIntegerType() );
+		return supportsInsertSourceRowNumber()
+				? new ColumnReference( "src_", "rn_", false, null, getIntegerType() )
+				: null;
 	}
 
 	@Override
 	protected void renderTransformedInsertTable(QueryPartTableReference source) {
-		// Correlate encryption with each result row, even for a constant projection.
-		appendSql( "(select src_.*,row_number() over () rn_ from " );
-		super.renderTransformedInsertTable( source );
-		appendSql( ") src_" );
+		if ( supportsInsertSourceRowNumber() ) {
+			// Correlate the transformation with each result row, even for a constant projection.
+			appendSql( "(select src_.*,row_number() over () rn_ from " );
+			super.renderTransformedInsertTable( source );
+			appendSql( ") src_" );
+		}
+		else {
+			super.renderTransformedInsertTable( source );
+		}
 	}
 
 	@Override

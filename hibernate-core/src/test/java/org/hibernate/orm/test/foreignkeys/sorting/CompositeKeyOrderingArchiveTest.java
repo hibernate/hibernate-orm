@@ -6,6 +6,7 @@ import java.io.Serializable;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
@@ -27,16 +28,21 @@ import org.hibernate.cfg.MappingSettings;
 import org.hibernate.cfg.SchemaToolingSettings;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.mapping.Column;
+import org.hibernate.mapping.Component;
 import org.hibernate.mapping.Constraint;
 import org.hibernate.mapping.ForeignKeyColumnMapping;
 import org.hibernate.mapping.ForeignKeyColumnMappings;
+import org.hibernate.models.spi.MethodDetails;
 import org.hibernate.orm.test.boot.MetadataBuildingTestHelper;
 import org.hibernate.orm.test.cid.Customer;
 import org.hibernate.orm.test.cid.Order;
 import org.hibernate.orm.test.cid.Product;
+import org.hibernate.orm.test.onetoone.formula.Address;
+import org.hibernate.orm.test.onetoone.formula.Person;
 import org.hibernate.orm.test.unionsubclass.alias.CarBuyer;
 import org.hibernate.orm.test.unionsubclass.alias.PersonID;
 import org.hibernate.orm.test.unionsubclass.alias.Seller;
+import org.hibernate.testing.boot.MetadataBuildingContextTestingImpl;
 import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.SessionFactoryUtil;
 import org.hibernate.testing.util.ServiceRegistryUtil;
@@ -63,6 +69,32 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 ///
 /// @author Steve Ebersole
 public class CompositeKeyOrderingArchiveTest {
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20497")
+	void implicitCompositeIdentifierOrderIsIndependentOfGetterEnumeration() {
+		for ( var reverse : new boolean[] { false, true } ) {
+			try ( var registry = ServiceRegistryUtil.serviceRegistry() ) {
+				final var context = new MetadataBuildingContextTestingImpl( registry ).getModelsContext();
+				final var address = context.getClassDetailsRegistry().resolveClassDetails( Address.class.getName() );
+				final var person = context.getClassDetailsRegistry().resolveClassDetails( Person.class.getName() );
+				address.getMethods().sort( Comparator.comparing( MethodDetails::getName ) );
+				if ( reverse ) {
+					Collections.reverse( address.getMethods() );
+				}
+				final var metadata = MetadataBuildingTestHelper.buildMetadata(
+						registry,
+						new MappingSources().addClassDetails( address ).addClassDetails( person ).addMappingResource(
+								"org/hibernate/orm/test/onetoone/formula/Person.orm.xml"
+						)
+				);
+				final var identifier = (Component) metadata.getEntityBinding( address.getName() ).getIdentifier();
+				assertThat( identifier.getProperties() ).extracting( property -> property.getName() )
+						.as( "identifier order with reversed getters: %s", reverse )
+						.containsExactly( "person", "type" );
+			}
+		}
+	}
+
 	static Stream<Arguments> ordersAndQueues() {
 		return Stream.of( "standard", "identity", "reverse" ).flatMap( order ->
 				Stream.of( "graph", "legacy" ).map( queue -> Arguments.of( order, queue ) ) );

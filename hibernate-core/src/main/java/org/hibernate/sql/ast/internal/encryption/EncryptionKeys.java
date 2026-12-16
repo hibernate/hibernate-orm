@@ -62,7 +62,8 @@ public final class EncryptionKeys implements Extension {
 		final var tenantSuperclasses = new HashSet<String>();
 		DerivedKeys key = null;
 		for ( var transformer : transformers ) {
-			final var requests = transformer.initialize( dialect, factory.getTypeConfiguration(), versions );
+			final var requests = transformer.initialize( dialect, factory.getTypeConfiguration(), versions,
+					metadata.getDatabase().getJdbcEnvironment().getIdentifierHelper().getPhysicalNameFactory() );
 			final var entity = metadata.getEntityBinding( transformer.entityName() );
 			if ( entity.getTenantIdProperty() != null ) {
 				// Bulk mutations of a subclass also affect inherited encrypted attributes.

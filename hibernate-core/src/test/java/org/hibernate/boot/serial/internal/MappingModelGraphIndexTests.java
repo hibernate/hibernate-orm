@@ -8,6 +8,12 @@ import java.util.Set;
 import org.hibernate.boot.mapping.internal.jpa.JpaStaticMetamodelInjectionSource;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.metamodel.internal.FactoryScopedJsonRequirement;
+import org.hibernate.metamodel.internal.EncryptedAttributeDeclaration;
+import org.hibernate.annotations.Encrypted;
+import org.hibernate.boot.internal.EncryptionIntegrator;
+import org.hibernate.boot.pipeline.internal.ResolvedMappingImplementor;
+import org.hibernate.testing.orm.junit.RequiresDialectFeature;
+import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.orm.test.boot.MetadataBuildingTestHelper;
 import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.util.ServiceRegistryUtil;
@@ -15,6 +21,7 @@ import org.hibernate.type.SqlTypes;
 import org.hibernate.boot.spi.MetadataImplementor;
 import org.hibernate.boot.spi.MetadataBuildingContext;
 import org.hibernate.mapping.BasicValue;
+import org.hibernate.mapping.Column;
 import org.hibernate.mapping.AppliedMappingPart;
 import org.hibernate.boot.mapping.spi.MappingRole;
 import org.hibernate.metamodel.internal.AttributeUsageHandoff;
@@ -175,6 +182,55 @@ class MappingModelGraphIndexTests {
 			assertThatThrownBy( () -> extra.resolveAgainst( metadata ) )
 					.isInstanceOf( IllegalStateException.class ).hasMessageContaining( role.getFullPath() );
 		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsEncryption.class)
+	void missingAndExtraneousEncryptionDeclarationsAreRejected(DomainModelScope scope) {
+		try ( var registry = ServiceRegistryUtil.serviceRegistryBuilder().build() ) {
+			final var metadata = (MetadataImplementor) MetadataBuildingTestHelper.buildMetadata( registry, EncryptedEntity.class );
+			final var missing = new RuntimeMappingHandoffSnapshot(
+					Map.of(), Set.of(), Map.of(), new JpaStaticMetamodelInjectionSource( List.of() )
+			);
+			assertThatThrownBy( () -> missing.resolveAgainst( metadata ) )
+					.isInstanceOf( IllegalStateException.class ).hasMessageContaining( "encryption declarations" );
+			final var role = MappingRole.entity( "missing" ).appendAttribute( "secret" );
+			final var extra = new RuntimeMappingHandoffSnapshot(
+					Map.of(), Set.of(), Map.of(), new JpaStaticMetamodelInjectionSource( List.of() ),
+					Map.of( role, new EncryptedAttributeDeclaration( "missing", false, "context", null ) )
+			);
+			assertThatThrownBy( () -> extra.resolveAgainst( scope.getDomainModel() ) )
+					.isInstanceOf( IllegalStateException.class ).hasMessageContaining( "encryption declarations" );
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsEncryption.class)
+	void encryptionPreparationRejectsAnExtraneousIndexColumn() {
+		try ( var registry = ServiceRegistryUtil.serviceRegistryBuilder().build() ) {
+			final var metadata = (ResolvedMappingImplementor) MetadataBuildingTestHelper.buildMetadata( registry, EncryptedEntity.class );
+			final var value = (BasicValue) metadata.getEntityBinding( EncryptedEntity.class.getName() ).getProperty( "secret" ).getValue();
+			final var column = (Column) value.getColumn();
+			column.setIndexColumn( column );
+			try {
+				assertThatThrownBy( () -> EncryptionIntegrator.prepare(
+						metadata, metadata.getResolvedMapping().runtimeMappingHandoff(), Map.of()
+				) ).isInstanceOf( IllegalStateException.class ).hasMessageContaining( "noncanonical index column" );
+			}
+			finally {
+				column.setIndexColumn( null );
+			}
+		}
+	}
+
+	@Entity(name = "HandoffEncrypted")
+	static class EncryptedEntity {
+		@Id
+		Long id;
+		@Encrypted
+		String secret;
 	}
 
 	@Entity(name = "HandoffJsonRoot")

@@ -12,7 +12,8 @@ import java.util.Properties;
 
 import jakarta.annotation.Nullable;
 
-import org.hibernate.boot.MetadataSources;
+import org.hibernate.boot.pipeline.internal.MetadataBuildingHelper;
+import org.hibernate.boot.pipeline.internal.source.MappingSources;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.hibernate.boot.spi.MetadataImplementor;
 import org.hibernate.tool.schema.Action;
@@ -64,9 +65,9 @@ public final class KeyRotation {
 			}
 			else {
 				try ( var registry = new StandardServiceRegistryBuilder().applySettings( properties ).build() ) {
-					final var sources = new MetadataSources( registry );
-					managedClasses.forEach( sources::addAnnotatedClassName );
-					execute( export, action, (MetadataImplementor) sources.buildMetadata() );
+					final var sources = new MappingSources();
+					managedClasses.forEach( sources::addManagedClassName );
+					execute( export, action, MetadataBuildingHelper.buildMetadata( registry, sources ) );
 				}
 			}
 		}

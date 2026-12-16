@@ -6,19 +6,22 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 
+import jakarta.annotation.Nullable;
+
 import org.hibernate.boot.mapping.internal.jpa.JpaStaticMetamodelInjectionSource;
+import org.hibernate.boot.mapping.internal.materialize.FactoryScopedJsonResolution;
 import org.hibernate.boot.mapping.internal.model.AppliedAttributeMapping;
 import org.hibernate.boot.mapping.internal.model.BootBindingModel;
 import org.hibernate.boot.mapping.internal.model.EntityIdentifierBinding;
-import org.hibernate.boot.spi.MetadataImplementor;
 import org.hibernate.boot.mapping.spi.MappingRole;
+import org.hibernate.boot.spi.MetadataImplementor;
+import org.hibernate.mapping.Column;
 import org.hibernate.metamodel.internal.AttributeUsageHandoff;
+import org.hibernate.metamodel.internal.EncryptedAttributeDeclaration;
 import org.hibernate.metamodel.internal.FactoryScopedJsonRequirement;
-import org.hibernate.boot.mapping.internal.materialize.FactoryScopedJsonResolution;
 import org.hibernate.metamodel.internal.RuntimeMappingHandoff;
 import org.hibernate.models.spi.MemberDetails;
-
-import jakarta.annotation.Nullable;
+import org.hibernate.sql.ast.internal.encryption.EncryptionTransformer;
 
 import static org.hibernate.boot.mapping.spi.MappingRole.PartKind.IDENTIFIER;
 
@@ -38,12 +41,23 @@ public final class RuntimeMappingHandoffSnapshot implements RuntimeMappingHandof
 	private final Set<MappingRole> embeddableRoles;
 	private final Map<MappingRole, FactoryScopedJsonRequirement> factoryScopedJsonRequirements;
 	private final JpaStaticMetamodelInjectionSource staticMetamodelInjectionSource;
+	private final Map<MappingRole, EncryptedAttributeDeclaration> encryptionDeclarations;
 
 	RuntimeMappingHandoffSnapshot(
 			Map<MappingRole, AttributeUsageHandoff> attributes,
 			Set<MappingRole> embeddableRoles,
 			Map<MappingRole, FactoryScopedJsonRequirement> factoryScopedJsonRequirements,
 			JpaStaticMetamodelInjectionSource staticMetamodelInjectionSource) {
+		this( attributes, embeddableRoles, factoryScopedJsonRequirements, staticMetamodelInjectionSource, Map.of() );
+	}
+
+	RuntimeMappingHandoffSnapshot(
+			Map<MappingRole, AttributeUsageHandoff> attributes,
+			Set<MappingRole> embeddableRoles,
+			Map<MappingRole, FactoryScopedJsonRequirement> factoryScopedJsonRequirements,
+			JpaStaticMetamodelInjectionSource staticMetamodelInjectionSource,
+			Map<MappingRole, EncryptedAttributeDeclaration> encryptionDeclarations) {
+		this.encryptionDeclarations = Map.copyOf( encryptionDeclarations );
 		this.attributes = Map.copyOf( new LinkedHashMap<>( attributes ) );
 		this.embeddableRoles = Set.copyOf( embeddableRoles );
 		this.factoryScopedJsonRequirements = Map.copyOf( factoryScopedJsonRequirements );
@@ -67,12 +81,16 @@ public final class RuntimeMappingHandoffSnapshot implements RuntimeMappingHandof
 						.map( appliedMapping -> appliedMapping.role() )
 						.collect( java.util.stream.Collectors.toUnmodifiableSet() ),
 				collectJsonRequirements( MappingModelGraphIndex.from( metadata ) ),
-				bootBindingModel.staticMetamodelInjectionSource()
+				bootBindingModel.staticMetamodelInjectionSource(),
+				collectEncryptionDeclarations( MappingModelGraphIndex.from( metadata ) )
 		);
 		return result.resolveAgainst( metadata );
 	}
 
 	public RuntimeMappingHandoffSnapshot resolveAgainst(MetadataImplementor metadata) {
+		if ( encryptionDeclarations == null ) {
+			throw new IllegalStateException( "Archived encryption declarations are missing; rebuild the metadata archive" );
+		}
 		final MappingModelGraphIndex graphIndex = MappingModelGraphIndex.from( metadata );
 		for ( MappingRole role : attributes.keySet() ) {
 			if ( graphIndex.property( role ) == null ) {
@@ -93,7 +111,28 @@ public final class RuntimeMappingHandoffSnapshot implements RuntimeMappingHandof
 			throw new IllegalStateException( "Archived factory-scoped JSON requirements do not match rebuilt mapping roles: stored "
 					+ factoryScopedJsonRequirements + "; rebuilt " + rebuiltRequirements );
 		}
+		if ( !encryptionDeclarations.equals( collectEncryptionDeclarations( graphIndex ) ) ) {
+			throw new IllegalStateException( "Archived encryption declarations do not match the completed mapping graph" );
+		}
 		return this;
+	}
+
+	@Override
+	public Map<MappingRole, EncryptedAttributeDeclaration> encryptionDeclarations() {
+		return encryptionDeclarations;
+	}
+
+	private static Map<MappingRole, EncryptedAttributeDeclaration> collectEncryptionDeclarations(MappingModelGraphIndex graphIndex) {
+		final var declarations = new LinkedHashMap<MappingRole, EncryptedAttributeDeclaration>();
+		graphIndex.basicValuesByRole().forEach( (role, values) -> {
+			for ( var value : values ) {
+				if ( value.getColumn() instanceof Column column
+						&& column.getValueTransformer() instanceof EncryptionTransformer transformer ) {
+					putUnique( declarations, role, transformer.declaration(), "encrypted application" );
+				}
+			}
+		} );
+		return Map.copyOf( declarations );
 	}
 
 	@Override

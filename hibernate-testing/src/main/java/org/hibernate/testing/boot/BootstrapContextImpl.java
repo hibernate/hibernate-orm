@@ -1,6 +1,10 @@
 package org.hibernate.testing.boot;
 
+import java.util.Map;
+import java.util.function.Supplier;
+
 import jakarta.annotation.Nonnull;
+
 import org.hibernate.boot.archive.spi.ArchiveDescriptorFactory;
 import org.hibernate.boot.registry.StandardServiceRegistry;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
@@ -8,6 +12,7 @@ import org.hibernate.boot.registry.classloading.spi.ClassLoaderService;
 import org.hibernate.boot.spi.BootstrapContext;
 import org.hibernate.boot.spi.ClassLoaderAccess;
 import org.hibernate.engine.config.spi.ConfigurationService;
+import org.hibernate.engine.extension.internal.ExtensionSnapshotSource;
 import org.hibernate.engine.extension.spi.Extension;
 import org.hibernate.jpa.spi.MutableJpaCompliance;
 import org.hibernate.metamodel.internal.ManagedTypeRepresentationResolverStandard;
@@ -17,11 +22,10 @@ import org.hibernate.resource.beans.spi.BeanInstanceProducer;
 import org.hibernate.resource.beans.spi.ManagedBeanRegistry;
 import org.hibernate.type.spi.TypeConfiguration;
 
-import java.util.function.Supplier;
 /**
  * @author Andrea Boriero
  */
-public class BootstrapContextImpl implements BootstrapContext, AutoCloseable {
+public class BootstrapContextImpl implements BootstrapContext, ExtensionSnapshotSource, AutoCloseable {
 	private final BootstrapContext delegate;
 
 	public BootstrapContextImpl() {
@@ -55,6 +59,11 @@ public class BootstrapContextImpl implements BootstrapContext, AutoCloseable {
 	@Override
 	public <E extends Extension> @Nonnull E getOrCreateExtension(@Nonnull Class<E> extension, @Nonnull Supplier<? extends E> creator) {
 		return delegate.getOrCreateExtension( extension, creator );
+	}
+
+	@Override
+	public Map<Class<? extends Extension>, Extension> snapshotExtensions() {
+		return ((ExtensionSnapshotSource) delegate).snapshotExtensions();
 	}
 
 	@Override

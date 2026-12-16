@@ -1,5 +1,7 @@
 package org.hibernate.orm.test.mapping.encrypted;
 
+import org.hibernate.testing.orm.junit.SessionFactoryUtil;
+import org.hibernate.orm.test.boot.MetadataBuildingTestHelper;
 import java.nio.file.Path;
 import java.security.KeyStore;
 import java.util.Base64;
@@ -7,7 +9,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 import javax.security.auth.callback.PasswordCallback;
 
 import org.hibernate.MappingException;
-import org.hibernate.boot.MetadataSources;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.hibernate.encryption.spi.KeyManagementService;
 import org.hibernate.testing.orm.junit.Jira;
@@ -158,9 +159,10 @@ class EncryptedKeyStoreTest {
 				.applySetting( ENCRYPTION_KEY_STORE, builder )
 				.applySetting( ENCRYPTION_KEY_ALIAS, "hibernate" )
 				.build();
-				var factory = new MetadataSources( registry )
-						.addAnnotatedClass( EncryptedMappingTest.Unencrypted.class )
-						.buildMetadata().buildSessionFactory() ) {
+				var factory = SessionFactoryUtil.buildSessionFactory( MetadataBuildingTestHelper.buildMetadata(
+						registry,
+						EncryptedMappingTest.Unencrypted.class
+					) ) ) {
 			assertThat( factory.getProperties() ).containsEntry( ENCRYPTION_KEY_STORE, "****" );
 			final var kms = registry.requireService( KeyManagementService.class );
 			assertThat( requests ).hasValue( 0 );
@@ -223,7 +225,7 @@ class EncryptedKeyStoreTest {
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
 	void unusedKeyStoreIsNotOpened() {
 		try ( var registry = settings().applySetting( ENCRYPTION_KEY_STORE, "missing.p12" ).build() ) {
-			new MetadataSources( registry ).addAnnotatedClass( EncryptedMappingTest.Unencrypted.class ).buildMetadata();
+			MetadataBuildingTestHelper.buildMetadata( registry, EncryptedMappingTest.Unencrypted.class );
 		}
 	}
 }

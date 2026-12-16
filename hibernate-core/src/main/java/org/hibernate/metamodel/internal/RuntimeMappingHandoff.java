@@ -13,5 +13,7 @@ public interface RuntimeMappingHandoff {
 
 	Map<MappingRole, FactoryScopedJsonRequirement> factoryScopedJsonRequirements();
 
+	Map<MappingRole, EncryptedAttributeDeclaration> encryptionDeclarations();
+
 	JpaStaticMetamodelInjectionSource staticMetamodelInjectionSource();
 }

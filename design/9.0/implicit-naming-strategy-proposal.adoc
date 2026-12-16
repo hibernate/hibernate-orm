@@ -217,9 +217,8 @@ implemented; call out any deviation from this direction before making it.
 == Implemented Coverage
 
 Completed slice specifications have been retired. Public Javadocs describe the current
-contracts, the link:../../migration-guide.adoc[migration guide] describes compatibility
-impacts, and link:naming-strategy-verification.adoc[verification notes] identify regression
-coverage and its limits.
+contracts, and the link:../../migration-guide.adoc[migration guide] describes compatibility
+impacts.
 
 [cols="1,3",options="header"]
 |===
@@ -330,5 +329,4 @@ These failures predate the naming migration and are retained as expected-failure
   remains outstanding; the retained test requires names to survive without callback replay.
 
 Expected-failure validation confirms these failures remain reproducible. It is not
-successful runtime/archive acceptance. Detailed coverage and validation results remain in
-link:naming-strategy-verification.adoc[the verification notes].
+successful runtime/archive acceptance.

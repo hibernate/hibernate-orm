@@ -141,8 +141,6 @@ Source: `CollectionIdBinder`
 `determineCollectionIdColumnName` now receives owner-relative collection facts and
 the settled destination table. Supplied strategies retain `id`; explicit names bypass
 the implicit callback. Both forms receive physical naming and logical correspondence.
-Verification is recorded in
-link:naming-strategy-verification.adoc#_collection_identifier_and_soft_delete_naming[the verification notes].
 
 === Time-zone companion column
 
@@ -154,8 +152,6 @@ settled temporal logical/physical names, destination table, and original source 
 Supplied strategies calculate the defaults, retaining the absent/empty declaration
 distinction and original-source default derivation. Temporal source decisions are cached per use
 and generated names retain implicit provenance.
-Existing storage-support boundaries and verification are recorded in
-link:naming-strategy-verification.adoc#_time_zone_companion_naming[the verification notes].
 
 === Soft-delete column
 
@@ -165,8 +161,6 @@ Source: `SoftDeleteHelper`, `EntityTypeBinder`
 collection path, destination table, and effective soft-delete strategy. Entity and
 collection binding share name resolution, preserving explicit bypass and provenance.
 Supplied defaults remain `active` or `deleted`; physical naming applies once.
-Verification is recorded in
-link:naming-strategy-verification.adoc#_collection_identifier_and_soft_delete_naming[the verification notes].
 
 === Primary-key constraint
 

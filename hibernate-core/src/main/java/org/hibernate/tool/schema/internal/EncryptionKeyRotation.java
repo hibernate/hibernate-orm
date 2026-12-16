@@ -20,6 +20,8 @@ import org.hibernate.boot.model.relational.SqlStringGenerationContext;
 import org.hibernate.boot.model.relational.internal.SqlStringGenerationContextImpl;
 import org.hibernate.context.spi.MultiTenancy;
 import org.hibernate.dialect.encryption.spi.EncryptionSupport.KeyMaterial;
+import org.hibernate.dialect.encryption.spi.EncryptionSupport.KeyRotationBatch;
+import org.hibernate.dialect.encryption.spi.EncryptionSupport.KeyRotationUpdate;
 import org.hibernate.dialect.pagination.spi.PaginationRequest;
 import org.hibernate.encryption.internal.Ciphertext;
 import org.hibernate.encryption.internal.KeyVersions;
@@ -45,9 +47,6 @@ import org.hibernate.type.descriptor.WrapperOptions;
 import org.hibernate.type.descriptor.java.JavaType;
 
 import static java.util.stream.Collectors.joining;
-import static org.hibernate.dialect.encryption.internal.NativeEncryptionSupport.MARIADB;
-import static org.hibernate.dialect.encryption.internal.NativeEncryptionSupport.MYSQL;
-import static org.hibernate.dialect.encryption.internal.NativeEncryptionSupport.SQL_SERVER;
 import static org.hibernate.tool.schema.internal.SchemaManagementLogging.SCHEMA_LOGGER;
 
 /// Re-encrypt physical columns directly, including copies in audit and history
@@ -467,32 +466,21 @@ final class EncryptionKeyRotation {
 			this.restriction = scope == null ? restriction : restriction + " and " + scope.restriction();
 		}
 
-		// Select the batch inside the update. Recheck the version and tenant on
-		// the target row, since a writer might have replaced a selected value.
-		private String updateSql(String seek) {
-			final var support = database.getDialect().getEncryptionSupport();
-			final var columns = String.join( ",", ids );
-			final var order = " order by " + columns;
-			final var update = "update " + name + " set " + assignments;
-			final var where = " where " + restriction;
-			if ( support == MYSQL || support == MARIADB ) {
-				return update + where + seek + order + " limit " + BATCH_SIZE;
-			}
-			if ( support == SQL_SERVER ) {
-				// SQL Server does not support row constructors in an IN predicate.
-				final var target = table.getQuotedName( database.getDialect() );
-				final var alias = table.getName().equalsIgnoreCase( "batch_" ) ? "page_" : "batch_";
-				final var match = ids.stream().map( key -> alias + "." + key + "=" + target + "." + key )
-						.collect( joining( " and " ) );
-				return update + where + " and exists (select 1 from (select top (" + BATCH_SIZE + ") " + columns
-						+ " from " + name + where + seek + order + ") " + alias + " where " + match + ")";
-			}
-			final var key = idSize == 1 ? columns : "(" + columns + ")";
-			return update + where + " and " + key + " in (select " + columns + " from " + name
-					+ where + seek + order + " fetch first " + BATCH_SIZE + " rows only)";
+		private KeyRotationUpdate updateSql(String seek) {
+			final var dialect = database.getDialect();
+			final var batch = new KeyRotationBatch(
+					name,
+					table.getQuotedName( dialect ),
+					ids,
+					assignments,
+					restriction,
+					seek,
+					BATCH_SIZE
+			);
+			return dialect.getEncryptionSupport().keyRotationUpdate( batch );
 		}
 
-		private int bindUpdate(PreparedStatement statement) throws SQLException {
+		private int bindUpdate(PreparedStatement statement, KeyRotationUpdate update) throws SQLException {
 			int position = 1;
 			for ( var key : bindings ) {
 				if ( key instanceof String text ) {
@@ -503,9 +491,7 @@ final class EncryptionKeyRotation {
 				}
 			}
 			if ( tenant != null ) {
-				bindTenant( statement, position++ );
-				final var support = database.getDialect().getEncryptionSupport();
-				if ( support != MYSQL && support != MARIADB ) {
+				for ( int i = 0; i < update.restrictionCount(); i++ ) {
 					bindTenant( statement, position++ );
 				}
 			}
@@ -548,8 +534,9 @@ final class EncryptionKeyRotation {
 			// tables, seek directly to each subsequent batch using a sparse list
 			// of starting keys, instead of scanning an ever longer prefix.
 			final boolean canSeek = database.getDialect().getLocalTemporaryTableStrategy() != null;
-			try ( var statement = connection.prepareStatement( updateSql( "" ) ) ) {
-				bindUpdate( statement );
+			final var update = updateSql( "" );
+			try ( var statement = connection.prepareStatement( update.sql() ) ) {
+				bindUpdate( statement, update );
 				for ( int batch = 1; ; batch++ ) {
 					if ( setup != null ) {
 						setup.execute( connection );
@@ -608,15 +595,16 @@ final class EncryptionKeyRotation {
 				batches = insert.executeUpdate();
 			}
 			if ( batches != 0 ) {
-				try ( var update = connection.prepareStatement( updateSql( bookmarks.seek() ) ) ) {
-					final int position = bindUpdate( update );
+				final var update = updateSql( bookmarks.seek() );
+				try ( var statement = connection.prepareStatement( update.sql() ) ) {
+					final int position = bindUpdate( statement, update );
 					for ( int i = 0; i < batches; i++ ) {
 						if ( i > 0 && setup != null ) {
 							connection.commit();
 							setup.execute( connection );
 						}
-						bookmarks.bind( update, position, 1L + (long) i * BATCH_SIZE );
-						update.executeUpdate();
+						bookmarks.bind( statement, position, 1L + (long) i * BATCH_SIZE );
+						statement.executeUpdate();
 					}
 				}
 				verify( connection );

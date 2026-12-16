@@ -1,6 +1,6 @@
 package org.hibernate.dialect;
 
-import org.hibernate.dialect.encryption.internal.NativeEncryptionSupport;
+import org.hibernate.dialect.encryption.internal.PostgreSQLEncryptionSupport;
 import org.hibernate.dialect.encryption.spi.EncryptionSupport;
 import org.hibernate.dialect.schema.spi.IndexDdlRequest;
 import org.hibernate.dialect.sql.ast.spi.ArithmeticSupport;
@@ -1293,7 +1293,7 @@ public class PostgreSQLDialect extends Dialect implements CurrentTemporalSupport
 	@Override
 	@SPI({ IMPLEMENT, SUPPLY })
 	public EncryptionSupport getEncryptionSupport() {
-		return NativeEncryptionSupport.POSTGRESQL;
+		return PostgreSQLEncryptionSupport.INSTANCE;
 	}
 
 	@Override

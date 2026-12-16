@@ -60,7 +60,7 @@ import org.hibernate.boot.model.FunctionContributions;
 import org.hibernate.boot.model.TypeContributions;
 import org.hibernate.dialect.aggregate.spi.AggregateSupport;
 import org.hibernate.dialect.aggregate.internal.CockroachDBAggregateSupport;
-import org.hibernate.dialect.encryption.internal.NativeEncryptionSupport;
+import org.hibernate.dialect.encryption.internal.CockroachDBEncryptionSupport;
 import org.hibernate.dialect.encryption.spi.EncryptionSupport;
 import org.hibernate.dialect.function.CommonFunctionFactory;
 import org.hibernate.dialect.function.spi.WindowFunctionSupport;
@@ -789,7 +789,7 @@ public class CockroachDialect extends Dialect implements CurrentTemporalSupport,
 	@Override
 	@SPI({ IMPLEMENT, SUPPLY })
 	public EncryptionSupport getEncryptionSupport() {
-		return NativeEncryptionSupport.COCKROACHDB;
+		return CockroachDBEncryptionSupport.INSTANCE;
 	}
 
 	@Override

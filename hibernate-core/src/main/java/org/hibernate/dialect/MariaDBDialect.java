@@ -1,6 +1,6 @@
 package org.hibernate.dialect;
 
-import org.hibernate.dialect.encryption.internal.NativeEncryptionSupport;
+import org.hibernate.dialect.encryption.internal.MariaDBEncryptionSupport;
 import org.hibernate.dialect.encryption.spi.EncryptionSupport;
 import org.hibernate.dialect.temporaltype.spi.TemporalValueSemantics;
 
@@ -226,7 +226,7 @@ public class MariaDBDialect extends MySQLDialect {
 	@Override
 	@SPI({ IMPLEMENT, SUPPLY })
 	public EncryptionSupport getEncryptionSupport() {
-		return getVersion().isSameOrAfter( 11, 2 ) ? NativeEncryptionSupport.MARIADB : null;
+		return getVersion().isSameOrAfter( 11, 2 ) ? MariaDBEncryptionSupport.INSTANCE : null;
 	}
 
 	@Override

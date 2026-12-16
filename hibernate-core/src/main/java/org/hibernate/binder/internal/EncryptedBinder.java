@@ -90,7 +90,7 @@ public class EncryptedBinder implements AttributeBinder<Encrypted> {
 				: annotation.context();
 		final var transformer = new EncryptionTransformer( entity.getEntityName(), binary, encryptionContext, indexColumn );
 		if ( JvmEncryption.enabled( context.getBootstrapContext().getConfigurationService().getSettings() ) ) {
-			final var jdbcType = transformer.useJvmEncryption( support );
+			final var jdbcType = transformer.useJvmEncryption( dialect );
 			value.setExplicitJdbcTypeAccess( ignored -> jdbcType );
 		}
 		else if ( support instanceof ExportableProducer producer ) {

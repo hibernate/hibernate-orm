@@ -52,6 +52,12 @@ and a compatible mapping environment.  Service-loaded function contributors
 are replayed during restoration, while instance-only customizations without a
 declarative representation make the mapping ineligible for serialization.
 
+Metadata archives now use format 3, retaining resolved foreign-key column
+correspondences and explicit shared-JSON factory requirements. Rebuild format-1
+and format-2 archives from mapping sources; the reader rejects both versions.
+Format-2 products may contain an incorrectly resolved joined-hierarchy FK target.
+Mapped identifier values and entity-data encodings retain their existing formats.
+
 
 // ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 // API changes
@@ -125,6 +131,41 @@ are no longer recognized.
 
 Hibernate ORM 9 replaces the public staged bootstrap workflow with direct
 bootstrap entry points backed by one internal pipeline.
+
+==== Catalog and schema defaults
+
+Global implicit mapping options and persistence-unit XML catalog/schema defaults
+supply SQL fallback qualification. They are not copied into every object's stored
+name. Explicit object and applicable XML document qualifiers remain fixed,
+including declarations equal to global defaults. Catalog and schema fall back
+independently: object qualification, active factory/export settings, metadata
+implicit defaults, then no qualification.
+
+Factories and independent metadata-archive restores may supply different default
+qualifiers without rewriting mapped object names. Existing accepted archives keep
+their stored physical names; rebuild older products which embedded global names
+into objects to obtain the corrected fallback behavior.
+
+==== Resolved settings and namespace readiness
+
+`ResolvedSessionFactorySettings` now includes `preferredSqlTypeCodeForArray`.
+Direct SPI constructor callers must supply the resolved value and recompile.
+The compatibility options getter and settings copies retain this snapshot;
+changing configuration after resolution does not change it.
+
+Internal callers using `Database.createForMappingResolution()` must explicitly
+initialize its implicit namespace after effective source defaults are ready.
+Physical-name getters and serialization no longer perform that work. Direct
+`Database` constructors initialize from their prepared inputs. Explicit namespace
+adjustment and already-physical tooling setters remain supported.
+
+==== Foreign-key targets in joined hierarchies
+
+Explicit referenced columns resolve in the target table scope before ancestor
+identifier matching. A subclass unique column remains distinct from an equally
+named ancestor identifier. Inspect schemas created with the previous erroneous
+interpretation: rebuild incorrect constraints and correct stored association key
+values where necessary. Hibernate does not automatically migrate those values.
 
 ==== Removed staged bootstrap APIs
 
@@ -381,9 +422,9 @@ void bind(A annotation, AttributeBindingContext context);
 
 `AttributeBindingContext` provides the read-only categorized domain model and
 the concrete `AttributeApplication`, together with the mutable
-`PersistentClass` and `Property`.  Its
-`getMetadataBuildingContext()` method is a deprecated compatibility escape
-hatch and should not be used by new binders.
+`PersistentClass` and `Property`. Binder contexts do not expose
+`MetadataBuildingContext`; integrations needing an additional capability should
+use a focused SPI rather than depend on internal binding state.
 
 A `TypeBinder` previously implemented separate methods receiving a
 `MetadataBuildingContext` and either `PersistentClass` or `Component`.  It now
@@ -399,6 +440,13 @@ The methods are default methods which report a standard unsupported-placement
 error.  Implement only the entity or embeddable placements supported by the
 custom annotation.  An embeddable binder is invoked for each concrete
 embeddable usage.
+
+An entity binder may inspect the resolved temporal strategy through
+`EntityBindingContext.getTemporalTableStrategy()`. Work requiring completed
+collections and table keys may be registered with `afterMappingBound()` during
+the early entity callback. Its late context exposes only the same entity and
+its hierarchy's collections. Registration closes when the early callback
+returns; factory construction and archive restoration do not replay the callback.
 
 The read-only categorized and declaration/usage/application contracts used by
 these contexts are in `org.hibernate.boot.mapping.spi`.  Do not replace the
@@ -525,6 +573,19 @@ are coordinated as one lifecycle.  Custom generators must not assume that a
 new instance will be created separately for schema export and runtime use.
 Container-managed generators retain the managed reference through factory
 construction.
+
+For framework-managed early preparation, annotation initialization,
+`Configurable.configure()` and `ExportableProducer.registerExportables()` occur
+during metadata construction. The final
+`Configurable.initialize(SqlStringGenerationContext)` callback occurs once at
+factory handoff, on that same instance, with the actual factory defaults.
+Metadata-only schema generation does not invoke this runtime SQL callback.
+Custom generators must expose mapping semantics needed for relational preparation
+after annotation initialization/configuration, and prepare schema commands from
+their supplied export context. An initialization failure now fails factory
+construction. Direct complete-preparation calls and opaque internal descriptors
+retain their complete behavior; internal descriptors opt into deferred SQL
+initialization through `prepareGeneratorForBoot()`.
 
 `GeneratorCreator` is retained only as a deprecated compatibility alias for
 the internal `GeneratorDescriptor` contract.  Integrations should continue to
@@ -1198,6 +1259,107 @@ Duplicate object keys have no deterministic equality guarantee.
 Invalid non-null JSON raises a database error when evaluated by the comparison.
 No schema or data migration is required. Ordering and subquery membership are outside this change.
 
+[[duplicate-persistent-attributes]]
+=== Duplicate persistent attributes are rejected
+
+Jakarta Persistence 4.0 clarifies that an entity class must not have two
+persistent attributes, declared or inherited, with the same name. Hibernate
+now rejects such a mapping when it bootstraps. Earlier versions silently used
+one of the declarations and ignored the other, and did not always choose the
+same one for every kind of access.
+
+Two persistent members with the same attribute name are one attribute only
+when both are property accessors and the accessor of the subclass overrides
+the accessor of the superclass, in the ordinary Java sense. Anything else is
+two attributes, and is an error:
+
+[source,java]
+----
+@MappedSuperclass
+class Parent {
+    @Id Long id;
+    String name;
+}
+
+@Entity
+class Child extends Parent {
+    String name; // rejected: a second persistent attribute named "name"
+}
+----
+
+The same applies when the two declarations are a field and a property
+accessor, and when the superclass is an entity instead of a mapped
+superclass. It applies to identifiers and versions as well as to ordinary
+attributes. Sibling subclasses which each declare an attribute of the same
+name are not affected.
+
+The rule applies to embeddables in the same way, wherever they are used. An
+embeddable inherits persistent attributes from its mapped superclasses and
+embeddable superclasses. Since every subtype of an embeddable is stored in
+the one embedded value, two sibling subtypes of an embeddable may not
+declare attributes with the same name either.
+
+Hibernate 8 logs the warning `HHH90000049` for every mapping affected by
+this change, which is the easiest way to find them before upgrading.
+
+To migrate:
+
+* remove the redundant declaration from the subclass;
+* or, if the subclass field is deliberately separate, unmanaged state, mark
+  it `@Transient`;
+* or, where the subclass really needs to specialize the attribute, use
+  property access with read/write accessors and override them.
+
+A field which hides a field of a class which is not an entity, mapped
+superclass, or embeddable is unaffected, as is a `@Transient` field.
+
+==== Annotations on an overriding accessor
+
+An accessor which overrides the accessor of a persistent property inherits
+the mapping of that property. It may no longer carry mapping annotations of
+its own, whether from `jakarta.persistence` or `org.hibernate.annotations`.
+Previously they were ignored. Annotations such as `@Override`, Bean
+Validation constraints, and nullability annotations are still allowed.
+
+This affects the pattern where a mapped superclass using property access
+declares `getId()`, and each entity overrides it to add `@Id` and a
+generator. Mark the accessor of the mapped superclass `@Transient`, or
+declare it in an interface or in a class which is not a mapped superclass, so
+that the accessor of the entity is the only persistent declaration.
+
+==== A field and an accessor of the same class
+
+A field and a property accessor of one class with the same attribute name
+are rejected when both are explicitly annotated `@Access`. When only one of
+them is, it is the persistent member and the other is ignored, as before.
+
+==== Kotlin
+
+In Kotlin, `override val` in a subclass creates a second backing field, and
+so a second persistent attribute under field access. Pass the value to the
+superclass as a plain constructor parameter instead, or declare the property
+`abstract` in a mapped superclass so that only the subclass has a field.
+
+==== Bytecode enhancement
+
+The names of the field reader and writer methods generated by bytecode
+enhancement now include the name of the class which declares the field, for
+example `$$_hibernate_read_Parent$name`. Code which composed such a name from
+`EnhancerConstants.PERSISTENT_FIELD_READER_PREFIX` and a field name must use
+`PersistentFieldAccessorNames.readerName()` and
+`PersistentFieldAccessorNames.writerName()`. As with every major version, classes enhanced
+at build time must be enhanced again with Hibernate 9.
+
+Enhancement fails if two classes of one inheritance hierarchy have the same
+simple name and each declares an enhanced field with the same name and type.
+
+==== Static metamodel generator
+
+The Hibernate processor reports a compiler warning, never an error, when it
+sees an entity or mapped superclass which declares a persistent attribute
+with the name of one it inherits.
+
+
 [[timezone-storage-property-access]]
 === Timezone column storage with property access
 
@@ -1334,6 +1496,46 @@ classes, or assumes that the attribute field is declared only by the generic
 superclass must account for the new hiding field.  Code which worked around
 the previous raw or `Object` result should remove the workaround and use the
 specialized metamodel type.
+
+[[generic-basic-relational-representation]]
+=== Shared relational representation of generic basic attributes
+
+An inherited generic basic attribute keeps the Java type resolved for each
+entity application, while sharing one relational mapping within the entity
+hierarchy. The shared mapping includes its JDBC type, converter or codec, and
+null conversion rules. A mapped-superclass declaration reused by unrelated
+entity hierarchies has a separate storage choice in each hierarchy's root
+usage context.
+
+For example, `Base<T extends Serializable>` with `String` and `Integer`
+subclasses uses the declaration's existing Java serialization representation.
+The subclasses still expose `String` and `Integer` Java types. Polymorphic
+scalar reads and parameters use the common encoding, so the string `"42"` and
+the integer `42` remain distinct values.
+
+Existing binary column contents require attention when upgrading. Earlier
+specialized string mappings could write UTF-8 bytes directly to binary columns.
+For example, `"42"` was stored as `34 32`, while Java serialization produces
+`AC ED 00 05 74 00 02 34 32`. These formats are incompatible even though the
+column's SQL type may stay the same. Hibernate does not automatically rewrite
+the data or guess between formats while reading it.
+
+Migrate affected values using their known previous mapping and concrete type,
+or provide an explicit common converter or `UserType` which preserves the
+existing encoding and supports every application in the storage group.
+Include audit/history data in that assessment. Binary column lengths describe
+encoded bytes, including serialization overhead, rather than a number of
+characters in a specialized string value. Regenerate persisted metadata archives
+when rebuilding mappings for this change; archives retain the producer's
+resolved mapping recipes.
+
+Specialized query parameters and assignments retain their Java type checks.
+A bulk update of a root with `String` and `Integer` applications cannot assign
+a non-null string to the whole hierarchy. Such assignments fail before
+mutation SQL; updates targeting a compatible concrete application remain
+valid. Encoded storage also requires an appropriate SQL transformation for
+operations such as character length or numeric arithmetic. A specialized Java
+type alone does not make those operations available on serialized data.
 
 
 [[jdbc-resource-release-autocommit]]
@@ -1605,3 +1807,9 @@ On Db2 for Linux, UNIX and Windows, with `hibernate.type.java_time_use_direct_jd
 instead of being converted to a `java.sql.Time`.
 It is therefore no longer affected by the time zone of the JVM, nor by `hibernate.jdbc.time_zone`.
 Review existing rows if they were written with `hibernate.jdbc.time_zone` set to a zone other than that of the JVM, since Hibernate does not convert them.
+
+=== Generic native JSON views
+
+Generic native JSON attributes retain their subclass-specific Java views while sharing one JSON document representation. In particular, a String specialization continues to represent an already-encoded JSON document; it is not quoted as an ordinary Object-valued Java String. An Object-valued polymorphic scalar interprets that document as Object (for example, a Map for an object document), while a concrete String scalar returns document text. No stored-data rewrite or tagged format is introduced.
+
+Custom JSON descriptors participating in these shared mappings must explicitly implement the raw-document mapping capability. Custom FormatMapper implementations must declare support for conversions using factory-scoped WrapperOptions without an active session. Unsupported configurations fail during factory construction before schema export. Ordinary JSON attributes outside shared generic mappings are unaffected. Polymorphic bulk assignments which would produce different documents under different Java views reject before SQL; assign through a compatible concrete target instead.

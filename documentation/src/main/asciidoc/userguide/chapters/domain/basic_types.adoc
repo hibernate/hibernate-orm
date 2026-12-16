@@ -1889,6 +1889,53 @@ Hibernate 9 no longer supports legacy `hbm.xml` mappings or the `converted::` ty
 Migrate converter declarations to Jakarta Persistence `orm.xml` mappings or use the
 annotations and registrations described in <<basic-converter-selection>>.
 
+Consider the following application-specific `Money` type:
+
+[[basic-hbm-attribute-converter-mapping-money-example]]
+.Application-specific `Money` type
+====
+[source, java, indent=0]
+----
+include::{example-dir-basic-mapping}/converter/xml/Money.java[tags=basic-hbm-attribute-converter-mapping-money-example]
+----
+====
+
+The `Account` entity uses `Money` as an attribute type:
+
+[[basic-hbm-attribute-converter-mapping-account-example]]
+.`Account` entity using the `Money` type
+====
+[source, java, indent=0]
+----
+include::{example-dir-basic-mapping}/converter/xml/Account.java[tags=basic-hbm-attribute-converter-mapping-account-example]
+----
+====
+
+The following `MoneyConverter` implements `AttributeConverter` to convert `Money` values to `Long` values for persistence:
+
+[[basic-hbm-attribute-converter-mapping-moneyconverter-example]]
+.`MoneyConverter` implementing the Jakarta Persistence `AttributeConverter` interface
+====
+[source, java, indent=0]
+----
+include::{example-dir-basic-mapping}/converter/xml/MoneyConverter.java[tags=basic-hbm-attribute-converter-mapping-moneyconverter-example]
+----
+====
+
+The Jakarta Persistence mapping schema supports a `convert` element inside the `basic` element.
+The following example uses the same element in Hibernate's extended mapping schema.
+
+[[basic-hbm-attribute-converter-mapping-xml-config-example]]
+.XML mapping for `AttributeConverter`
+====
+[source,xml,indent=0]
+----
+include::{example-dir-resources}/mapping/converter/xml/MoneyConverterTest.orm.xml[]
+----
+====
+
+Mutability of converted values is discussed in <<basic-jpa-convert-mutability>>.
+
 Mutability of converted values is discussed in <<basic-jpa-convert-mutability>>.
 
 [[basic-attribute-converter-query-parameter]]

@@ -5,8 +5,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 import jakarta.annotation.Nullable;
-import org.hibernate.HibernateException;
 import org.hibernate.collection.spi.PersistentCollection;
+import org.hibernate.dialect.Dialect;
 import org.hibernate.engine.spi.CollectionKey;
 import org.hibernate.engine.spi.FetchOptions;
 import org.hibernate.metamodel.CollectionClassification;
@@ -23,11 +23,8 @@ import org.hibernate.sql.results.internal.InitializersList;
 import org.hibernate.sql.results.internal.LoadingCollectionEntryImpl;
 import org.hibernate.sql.results.internal.RowTransformerArrayImpl;
 import org.hibernate.sql.results.internal.StandardRowReader;
-import org.hibernate.sql.results.jdbc.internal.JsonArrayResultSet;
+import org.hibernate.sql.results.jdbc.spi.NestedRowFormat;
 import org.hibernate.sql.results.jdbc.spi.RowProcessingState;
-import org.hibernate.type.format.JsonDocumentItemType;
-import org.hibernate.type.format.JsonDocumentReader;
-import org.hibernate.type.format.StringJsonDocumentReader;
 
 import static org.hibernate.internal.log.LoggingHelper.toLoggableString;
 
@@ -35,8 +32,9 @@ import static org.hibernate.internal.log.LoggingHelper.toLoggableString;
  * Initializes a collection fetched {@linkplain NestedCollectionFetch nested}
  * from the aggregated value in the row of the owner. The rows of the nested
  * collection are read just as the rows of the query of a collection loader are
- * read: the selections of the subquery extract their JDBC values from a
- * {@link JsonArrayResultSet}, and a {@link StandardRowReader} drives the element
+ * read: the selections of the subquery extract their JDBC values from the
+ * {@linkplain NestedRowFormat.Aggregate#rows result set of the rows} of the
+ * aggregated value, and a {@link StandardRowReader} drives the element
  * initializers through a {@link NestedCollectionRowProcessingState}. Every element
  * is added to the loading collection.
  *
@@ -48,10 +46,10 @@ public class NestedCollectionInitializer
 		extends AbstractNonJoinCollectionInitializer<NestedCollectionInitializer.NestedCollectionInitializerData> {
 
 	private final SqlSelection aggregateSelection;
-	private final boolean counted;
+	private final NestedRowFormat.Aggregate aggregate;
 	private final SqlSelection[] rowSelections;
 	private final int[] rowColumnTypes;
-	private final boolean javaTimeCalendar;
+	private final Dialect dialect;
 	private final DomainResultAssembler<?>[] elementAssemblers;
 	private final Initializer<?>[] elementRootInitializers;
 	private final InitializersList elementInitializers;
@@ -87,7 +85,7 @@ public class NestedCollectionInitializer
 			InitializerParent<?> parent,
 			@Nullable DomainResult<?> collectionKeyResult,
 			SqlSelection aggregateSelection,
-			boolean counted,
+			NestedRowFormat.Aggregate aggregate,
 			List<SqlSelection> rowSelections,
 			Fetch elementFetch,
 			@Nullable Fetch indexFetch,
@@ -95,11 +93,10 @@ public class NestedCollectionInitializer
 			AssemblerCreationState creationState) {
 		super( fetchedPath, fetchedMapping, parent, collectionKeyResult, false, fetchOptions, creationState );
 		this.aggregateSelection = aggregateSelection;
-		this.counted = counted;
+		this.aggregate = aggregate;
 		this.rowSelections = rowSelections.toArray( new SqlSelection[0] );
 		this.rowColumnTypes = columnTypes( rowSelections );
-		this.javaTimeCalendar =
-				creationState.getSqlAstCreationContext().getDialect().convertsJdbcTemporalsUsingJavaTime();
+		this.dialect = creationState.getSqlAstCreationContext().getDialect();
 		this.classification = fetchedMapping.getMappedType().getCollectionSemantics().getCollectionClassification();
 		final var indexMetadata = fetchedMapping.getIndexMetadata();
 		this.listIndexBase = indexMetadata == null ? 0 : indexMetadata.getListIndexBase();
@@ -222,35 +219,24 @@ public class NestedCollectionInitializer
 			);
 			rowProcessingState.getJdbcValuesSourceProcessingState()
 					.registerLoadingCollection( collectionKey, loadingEntry );
-			final Object json = rowProcessingState.getJdbcValue( aggregateSelection );
-			if ( json != null ) {
-				readRows( (String) json, data, loadingEntry );
+			final Object value = rowProcessingState.getJdbcValue( aggregateSelection );
+			if ( value != null ) {
+				readRows( value, data, loadingEntry );
 			}
 		}
 	}
 
 	/**
-	 * Reads {@code [[1,"a",null],[2,"b",3]]}, or {@code [2,[[1,"a",null],[2,"b",3]]]} when the
-	 * number of rows is aggregated too. The JDBC values of a row are extracted by the selections
+	 * Reads the rows of the aggregated value, in the {@link NestedRowFormat} of the dialect. The JDBC
+	 * values of a row are extracted by the selections
 	 * of the subquery, just as the values of a row of a result set are, and its element is added
 	 * to the loading collection.
 	 */
-	private void readRows(String json, NestedCollectionInitializerData data, LoadingCollectionEntryImpl loadingEntry) {
+	private void readRows(Object value, NestedCollectionInitializerData data, LoadingCollectionEntryImpl loadingEntry) {
 		final var session = data.getRowProcessingState().getSession();
 		final var elementRowProcessingState = data.elementRowProcessingState;
-		final var reader = new StringJsonDocumentReader( json );
 		try {
-			final int count;
-			if ( counted ) {
-				expect( reader, JsonDocumentItemType.ARRAY_START );
-				expect( reader, JsonDocumentItemType.NUMERIC_VALUE );
-				count = reader.getIntegerValue();
-			}
-			else {
-				count = -1;
-			}
-			final var rows = new JsonArrayResultSet( reader, rowColumnTypes, javaTimeCalendar );
-			int read = 0;
+			final var rows = aggregate.rows( value, rowColumnTypes, dialect );
 			while ( rows.next() ) {
 				final var row = new Object[rowSelections.length];
 				for ( var selection : rowSelections ) {
@@ -260,19 +246,8 @@ public class NestedCollectionInitializer
 				}
 				elementRowProcessingState.setCurrentRow( row );
 				addElement( data.elementRowReader.readRow( elementRowProcessingState ), loadingEntry );
-				read++;
 			}
 			elementRowProcessingState.setCurrentRow( null );
-			if ( counted ) {
-				if ( read != count ) {
-					throw new HibernateException(
-							"Nested collection '" + getCollectionAttributeMapping().getNavigableRole().getFullPath()
-									+ "' was truncated, " + read + " of " + count
-									+ " rows were read, group_concat_max_len must be increased"
-					);
-				}
-				expect( reader, JsonDocumentItemType.ARRAY_END );
-			}
 		}
 		catch (SQLException e) {
 			throw session.getJdbcServices().getSqlExceptionHelper().convert(
@@ -305,13 +280,6 @@ public class NestedCollectionInitializer
 	public void endLoading(NestedCollectionInitializerData data) {
 		super.endLoading( data );
 		data.elementRowReader.finishUp( data.elementRowProcessingState );
-	}
-
-	private static void expect(JsonDocumentReader reader, JsonDocumentItemType expected) throws SQLException {
-		if ( !reader.hasNext() || reader.next() != expected ) {
-			// the JSON itself is not part of the message, since it contains the values of every element
-			throw new SQLException( "Malformed nested collection, expected " + expected );
-		}
 	}
 
 	@Override

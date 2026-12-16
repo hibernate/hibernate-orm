@@ -132,13 +132,6 @@ class ColumnsBuilder {
 					buildingContext
 			);
 		}
-
-		if ( nullability == Nullability.FORCED_NOT_NULL ) {
-			//force columns to not null
-			for ( AnnotatedColumn column : columns.getColumns() ) {
-				column.forceNotNull();
-			}
-		}
 		return this;
 	}
 

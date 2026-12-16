@@ -1,6 +1,7 @@
 package org.hibernate.orm.test.version;
 
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
@@ -13,6 +14,8 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.MapsId;
 import jakarta.persistence.OneToOne;
 import jakarta.persistence.Version;
+
+import static org.assertj.core.api.Assertions.assertThat;
 
 @DomainModel(
 		annotatedClasses = {
@@ -27,6 +30,15 @@ public class EntityWithNullVersionAndMapsIdTest {
 	@AfterEach
 	public void tearDown(SessionFactoryScope scope) {
 		scope.getSessionFactory().getSchemaManager().truncate();
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20382")
+	void versionColumnIsNotNullable(SessionFactoryScope scope) {
+		var person = scope.getMetadataImplementor().getEntityBinding( Person.class.getName() );
+		var version = person.getVersion();
+		assertThat( version.isOptional() ).isFalse();
+		assertThat( version.getColumns().get( 0 ).isNullable() ).isFalse();
 	}
 
 	@Test

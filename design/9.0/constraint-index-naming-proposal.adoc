@@ -6,8 +6,8 @@ Status: PK, FK, UK, and index contracts are implemented, including column resolu
 finalization, PK absorption, and UK name emission. Deferred temporal naming and aggregate
 UK behavior are recorded in
 link:foreign-unique-key-naming-spec.adoc[the FK/UK working specification]. Completed index
-and column-reference contracts are summarized below; verification is recorded in
-link:naming-strategy-verification.adoc[the verification record]. Existing default hashes are preserved except for the documented
+and column-reference contracts are summarized below. Existing default hashes are preserved
+except for the documented
 logical-dependency corrections and removal of the defective exporter UK fallback.
 Implicit PK names are stored but remain omitted from DDL under existing exporter policy.
 

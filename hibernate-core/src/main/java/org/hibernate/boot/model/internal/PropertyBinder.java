@@ -1099,7 +1099,7 @@ public class PropertyBinder {
 			boolean isIdentifierMapper,
 			AnnotatedColumns columns) {
 		checkVersionProperty( propertyHolder, isIdentifierMapper );
-		forceColumnsNotNull( propertyHolder, inferredData, columns );
+		forceColumnsNotNull( "Version property", propertyHolder, inferredData, columns );
 		final var rootClass = (RootClass) propertyHolder.getPersistentClass();
 		setColumns( columns );
 		final var property = makePropertyValueAndBind();
@@ -1176,7 +1176,7 @@ public class PropertyBinder {
 
 		// Apply the constraint to the columns selected by @MapsId or @IdClass.
 		if ( nullability == Nullability.FORCED_NOT_NULL ) {
-			forceColumnsNotNull( propertyHolder, inferredData, actualColumns );
+			forceColumnsNotNull( "Identifier property", propertyHolder, inferredData, actualColumns );
 		}
 
 		final var propertyBinder = propertyBinder(
@@ -1396,7 +1396,12 @@ public class PropertyBinder {
 			MemberDetails property,
 			AnnotatedColumns columns) {
 		if ( isId() || nullability == Nullability.NO_CONSTRAINT && !isExplicitlyOptional( property ) ) {
-			forceColumnsNotNull( propertyHolder, inferredData, columns );
+			forceColumnsNotNull(
+					isId() ? "Identifier property" : "Non-optional property",
+					propertyHolder,
+					inferredData,
+					columns
+			);
 		}
 
 		setLazy( isLazy( property ) );
@@ -1404,14 +1409,15 @@ public class PropertyBinder {
 		makePropertyValueAndBind();
 	}
 
-	private void forceColumnsNotNull(
+	private static void forceColumnsNotNull(
+			String kind,
 			PropertyHolder holder,
 			PropertyData data,
 			AnnotatedColumns columns) {
 		for ( AnnotatedColumn column : columns.getColumns() ) {
-			if ( isId() && column.isFormula() ) {
-				throw new CannotForceNonNullableException( "Identifier property '"
-						+ getPath( holder, data ) + "' cannot map to a '@Formula'" );
+			if ( column.isFormula() ) {
+				throw new CannotForceNonNullableException( kind + " '"
+						+ getPath( holder, data ) + "' cannot map to a formula" );
 			}
 			column.forceNotNull();
 		}

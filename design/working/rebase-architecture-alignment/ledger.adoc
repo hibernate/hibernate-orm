@@ -990,3 +990,29 @@ ownership lookup also recognizes the exact retained identifier declaration membe
 in its root entity, covering aliases not stored in identifierMapperValue. It does
 not compare column names or select another entity's declaration. Retry manifests
 are H2 9 and MySQL 3, with identical selector scope.
+
+== Reused identifier applications and complete unique-key export
+
+* H2 combined attempt 9 passes 3,231 XML cases, zero failures/errors, 57 skips,
+  frozen source. Both full-suite regressions and the new association-ID CASCADE
+  assertion pass.
+* Add a reused embeddable identifier case with left_owner and right_owner. Both
+  declared joins disable FKs; inverse CASCADE requires only the left application.
+  Before repair it creates the right FK: exact diagnostic
+  `/tmp/rebase90-align-reused-id-cascade-h2-before-summary.json`, one of two tests
+  fails. This is an observable sibling-application ownership defect, not a count
+  adjustment or an implementation-mirroring test.
+* Prefer an exact pending FK value. Resolve identifier aliases through retained
+  identifier data with the same canonical local table/column set and target entity;
+  fail ambiguous candidates instead of taking an iteration-order winner. Formula
+  associations retain their physical-constraint exclusion. No broad SPI/context
+  or new completion phase is introduced.
+* MySQL attempt 3 passes all but one of 1,451 cases (16 skips). The remaining test
+  assumes UK SQL is inline in CREATE TABLE; MySQL uses the existing alter-table
+  unique delegate. Aggregate the table and unique-key exporters, require the exact
+  expected names on constraint/unique-index operations, and verify stable repeated
+  and restored unique-key DDL. All callback, quoted/text and dependency assertions
+  remain. No SQL is silently skipped and no production DDL policy changes.
+* Retry normal frozen gates: combined H2 10 and MySQL 4, unchanged selectors.
+  The reused-application regression adds one invocation, making 33 intentional
+  additions relative to full-core checkpoint 6.

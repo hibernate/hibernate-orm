@@ -262,20 +262,50 @@ class InversePluralAssociationBinder {
 		final OnDeleteAction onDeleteAction = resolveOnDeleteAction( inverseBinding );
 		if ( onDeleteAction != null ) {
 			owningToOne.setOnDeleteAction( onDeleteAction );
-			final var constraintOwner = new AtomicReference<ToOne>( owningToOne );
-			bindingState.forEachAssociationIdentifierBinding( identifier -> {
-				if ( identifier.identifierMapperValue().get() == owningToOne
-						|| identifier.ownerBinding() == owningEntity.getRootClass()
-								&& owningProperty.getMemberDetails() != null
-								&& identifier.property().getMemberDetails() == owningProperty.getMemberDetails() ) {
-					constraintOwner.set( identifier.value() );
+			if ( owningToOne.hasFormula() ) {
+				return;
+			}
+			final var constraintOwner = new AtomicReference<ToOne>();
+			bindingState.forEachForeignKeyBinding( binding -> {
+				if ( binding.value() == owningToOne ) {
+					constraintOwner.set( owningToOne );
 				}
 			} );
-			constraintOwner.get().setOnDeleteAction( onDeleteAction );
+			if ( constraintOwner.get() == null ) {
+				bindingState.forEachAssociationIdentifierBinding( identifier -> {
+					if ( identifier.identifierMapperValue().get() == owningToOne
+							|| identifier.ownerBinding() == owningEntity.getRootClass()
+									&& owningProperty.getMemberDetails() != null
+									&& identifier.property().getMemberDetails() == owningProperty.getMemberDetails()
+									&& sameLocalApplication( identifier.value(), owningToOne ) ) {
+						if ( constraintOwner.get() != null && constraintOwner.get() != identifier.value() ) {
+							throw new MappingException( "Ambiguous owning identifier FK for inverse cascade: " + owningProperty.getMappingRole() );
+						}
+						constraintOwner.set( identifier.value() );
+					}
+				} );
+			}
+			final var owner = constraintOwner.get() == null ? owningToOne : constraintOwner.get();
+			owner.setOnDeleteAction( onDeleteAction );
 			if ( onDeleteAction == OnDeleteAction.CASCADE ) {
-				bindingState.requireForeignKeyConstraint( constraintOwner.get() );
+				bindingState.requireForeignKeyConstraint( owner );
 			}
 		}
+	}
+
+	private static boolean sameLocalApplication(ToOne first, ToOne second) {
+		final var table = first.getColumnContainer().requireTable();
+		return table == second.getColumnContainer().requireTable()
+				&& first.getReferencedEntityName().equals( second.getReferencedEntityName() )
+				&& first.getColumns().size() == second.getColumns().size()
+				&& first.getColumns().stream().allMatch( column -> {
+					final var canonical = table.getColumn( column );
+					return canonical != null && second.getColumns().stream().anyMatch( other -> table.getColumn( other ) == canonical );
+				} )
+				&& second.getColumns().stream().allMatch( column -> {
+					final var canonical = table.getColumn( column );
+					return canonical != null && first.getColumns().stream().anyMatch( other -> table.getColumn( other ) == canonical );
+				} );
 	}
 
 	private boolean isNoConstraint(Property owningProperty, ManyToOne owningElement) {

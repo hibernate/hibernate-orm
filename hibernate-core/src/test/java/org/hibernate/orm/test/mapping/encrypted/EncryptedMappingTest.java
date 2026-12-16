@@ -40,6 +40,16 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class EncryptedMappingTest {
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void unknownExecutionMode() {
+		try ( var registry = builder().applySetting( AvailableSettings.ENCRYPTION_EXECUTION, "unknown" ).build() ) {
+			final var sources = new MetadataSources( registry ).addAnnotatedClass( EncryptedAttributeTest.Secret.class );
+			assertThatThrownBy( sources::buildMetadata )
+					.hasStackTraceContaining( AvailableSettings.ENCRYPTION_EXECUTION );
+		}
+	}
+
+	@Test
 	void oracleRawStorage() {
 		for ( boolean extended : new boolean[] { false, true } ) {
 			try ( var registry = builder()

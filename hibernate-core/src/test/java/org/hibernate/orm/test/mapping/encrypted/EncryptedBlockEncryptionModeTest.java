@@ -63,6 +63,18 @@ class EncryptedBlockEncryptionModeTest {
 		}
 	}
 
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void jvmIgnoresConnectionMode() {
+		try ( var registry = builder( "aes-128-ecb" )
+				.applySetting( AvailableSettings.ENCRYPTION_EXECUTION, "jvm" ).build();
+				var factory = new MetadataSources( registry )
+						.addAnnotatedClass( EncryptedBlindIndexTest.Account.class )
+						.buildMetadata().buildSessionFactory() ) {
+			assertThat( factory.isOpen() ).isTrue();
+		}
+	}
+
 	private static StandardServiceRegistryBuilder builder(String mode) {
 		// Not the shared connection pool, so that every connection has the mode
 		return new StandardServiceRegistryBuilder()

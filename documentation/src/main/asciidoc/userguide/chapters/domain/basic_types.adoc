@@ -1994,7 +1994,7 @@ include::{domain-basic-types-extrasdir}/basic/mapping-column-formula-persistence
 ==== Encrypted columns
 
 Annotate a basic `String` or `byte[]` attribute with `@Encrypted` to store its value as binary ciphertext.
-Hibernate calls SQL encryption functions when writing the column and decryption functions when reading it.
+By default, Hibernate calls SQL encryption functions when writing the column and decryption functions when reading it.
 HQL and Criteria expressions, including predicates, operate on the decrypted value.
 
 [source,java]
@@ -2004,11 +2004,33 @@ HQL and Criteria expressions, including predicates, operate on the decrypted val
 String secret;
 ----
 
+The setting `hibernate.encryption.execution` applies to every encrypted attribute in the persistence unit.
+With the default value `database`, the database receives plaintext and derived keys.
+To perform encryption, authentication, and blind indexing in the JVM instead, set the following property.
+
+[source,properties]
+----
+hibernate.encryption.execution=jvm
+----
+
+In this mode, Hibernate encrypts each value before binding it to a JDBC statement and authenticates and decrypts it on extraction.
+Hibernate binds only ciphertext and blind indexes for these attributes.
+On the same database, both modes can read each other's writes, including during key rotation.
+Keep the same keys, key versions, tenant identifiers, and encryption contexts when switching modes.
+No conversion of existing ciphertext or blind indexes is necessary.
+
+With JVM encryption, use a direct projection to select an encrypted attribute.
+Null checks need no index. Equality comparisons against parameters or literals require a <<mapping-column-encrypted-blind-index,blind index>>.
+SQL functions, range comparisons, `like`, sorting, grouping, and `distinct` on encrypted values require database encryption.
+Bulk HQL and Criteria assignments to an encrypted attribute also require database encryption.
+Use entity operations to encrypt each row separately in the JVM.
+Use a version attribute for optimistic locking, since checking the previous plaintext of an encrypted attribute would require decryption in SQL.
+
 Every application reading the same encrypted data must use the same randomly generated 32-byte master key.
 Hibernate requests the master key for shared data once when building the `SessionFactory`, and only if a shared attribute is encrypted.
 It requests the master key for tenant-specific data when a session first needs it.
 Hibernate derives separate keys for encryption, authentication, and blind indexes.
-It binds only derived key material to JDBC parameters and excludes it from Hibernate's own bind-value logging.
+In database mode, Hibernate binds only derived key material to JDBC parameters and excludes it from Hibernate's own bind-value logging.
 
 One way to supply the master key is to store it in a Java `KeyStore`.
 For example, the following JDK command generates a new master key in a PKCS12 file and prompts for a password.
@@ -2076,7 +2098,9 @@ Since indexes on encrypted columns are useless, the table may be augmented by a 
 String secret;
 ----
 
-Here, `secret` holds the encrypted ciphertext, and `secret_indexed` holds an indexed hash used in equality comparisons.
+Here, `secret` holds the ciphertext, and `secret_indexed` holds an indexed hash used in equality comparisons.
+
+The following SQL functions, permissions, and connection settings are needed only for database encryption.
 
 [cols="1,2",options="header"]
 |===
@@ -2109,12 +2133,14 @@ The first byte identifies the ciphertext format, and the second identifies the k
 The default header is `01 01` in hexadecimal. Hibernate rejects unknown format or key versions.
 The header is followed by the ciphertext and a 32-byte authentication tag.
 The tag is the HMAC-SHA256 of both header bytes followed by the ciphertext.
-The database verifies the tag before decrypting the ciphertext.
+In either mode, Hibernate verifies the tag before decrypting the ciphertext.
 
 On PostgreSQL, CockroachDB, MySQL, MariaDB, and Oracle, the ciphertext is the AES-256-CBC encryption, with a zero IV and PKCS#7 padding, of a fresh random 16-byte block followed by the value.
 The first ciphertext block acts as an unpredictable IV for the remaining ciphertext and decryption discards the random prefix.
-H2 produces the same format by generating the IV directly and prepending it to the AES-256-CBC ciphertext.
+H2 generates the IV directly and prepends it to the AES-256-CBC ciphertext.
+The JVM implementation uses this equivalent representation for all six databases.
 On SQL Server, `EncryptByPassPhrase` encrypts the random block followed by the value.
+The JVM implementation uses version 2 of this SQL Server format, an implementation detail of SQL Server 2017 and later.
 Strings are encoded as UTF-8, except on SQL Server where they are encoded as UTF-16LE.
 
 [[mapping-column-encrypted-context]]
@@ -2155,8 +2181,8 @@ The following table gives the inputs for the context `customer.email`.
 |Blind index |`org.hibernate.encryption.index:customer.email`
 |===
 
-CockroachDB, H2, MySQL, MariaDB, and Oracle receive the 32 bytes of the derived encryption key directly.
-PostgreSQL and SQL Server receive the Base64 encoding of these bytes as a passphrase.
+In database mode, PostgreSQL, CockroachDB, H2, MySQL, MariaDB, and Oracle receive the 32 bytes of the derived encryption key directly.
+SQL Server receives the Base64 encoding of these bytes as a passphrase.
 
 [[mapping-column-encrypted-tenants]]
 ===== Tenant-specific encryption
@@ -2390,7 +2416,8 @@ Allow a second connection for the coordinator lock. PostgreSQL uses a session ad
 The rotation processes the mapped tables, including Hibernate audit logs and history tables.
 Each table must have a mapped primary key and, for discriminator multitenancy, an unambiguous way to identify the tenant.
 Database-managed temporal history requires a database-specific migration.
-Each update recomputes the blind index and re-encrypts the value in the same statement.
+Each update replaces the ciphertext and blind index together.
+In JVM mode, Hibernate reads the ciphertext and updates the row only if the ciphertext has not changed in the meantime.
 Null values and ciphertext already using the next key are left untouched.
 If a rotation fails, correct the problem and run it again with the same keys.
 
@@ -2444,16 +2471,17 @@ String email;
 ----
 
 The named column holds the _blind index_ of the attribute, the HMAC-SHA256 of the value, keyed by the blind index key of its <<mapping-column-encrypted-context,encryption context>>.
-Hibernate writes the blind index wherever it writes the attribute, including in HQL `insert` and `update` statements, and audit and history tables hold a copy of it.
+Hibernate writes the blind index wherever it writes the attribute, and audit and history tables hold a copy of it.
+This includes HQL `insert` and `update` statements in database mode.
 
 A predicate comparing the attribute with a value using `=`, `<>`, `in`, or `is distinct from` compares the blind index with the HMAC of the value instead, and so may use a database index.
 Hibernate creates an index on the blind index, or a unique constraint, when the attribute is unique or a natural id.
 Loading by natural id uses the blind index.
-Other comparisons, including `like`, ordering, and comparisons of grouped values, decrypt the column.
+In database mode, other comparisons, including `like`, ordering, and comparisons of grouped values, decrypt the column.
 Comparison is exact: two strings are equal only if their bytes are equal, whatever the collation of the database.
 
 The HMAC is computed from the UTF-8 bytes of a string, or on SQL Server, from the UTF-16LE bytes of an `NVARCHAR`.
-When adding a blind index to an existing encrypted attribute, execute `update Entity set attribute = attribute` to populate the index for existing rows.
+When adding a blind index to an existing encrypted attribute in database mode, execute `update Entity set attribute = attribute` to populate the index for existing rows.
 
 [IMPORTANT]
 ====
@@ -2465,7 +2493,8 @@ Native SQL which writes the column does not maintain its blind index.
 [IMPORTANT]
 ====
 This feature encrypts database column storage. Entity state, caches, query parameters, and application logs may still contain plaintext.
-Use an encrypted JDBC connection since the database receives both the plaintext and derived key material.
+Use query parameters for sensitive values since SQL comments may include the original HQL text.
+Use an encrypted JDBC connection, especially in database mode where the database receives both the plaintext and derived key material.
 Native SQL bypasses the transformations.
 Adding `@Encrypted` to an existing column requires migrating existing plaintext. To change keys, see <<mapping-column-encrypted-key-rotation>>.
 ====
@@ -2477,7 +2506,7 @@ A single logged parameter might disclose a key used to decrypt many rows.
 Make sure that the driver, connection pool, database, and monitoring tools do not record these values.
 Check slow-query logs, error reports, execution plans, and replication logs as well as ordinary statement logs.
 
-For mappings with `@Encrypted`, Hibernate checks one connection when building the `SessionFactory`, unless JDBC metadata access at startup is disabled.
+In database mode, Hibernate checks one connection when building the `SessionFactory`, unless JDBC metadata access at startup is disabled.
 Hibernate also checks the connection used to execute a key rotation.
 These checks never change the database settings.
 

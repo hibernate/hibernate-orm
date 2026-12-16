@@ -17,6 +17,7 @@ import org.hibernate.mapping.PersistentClass;
 import org.hibernate.mapping.Property;
 import org.hibernate.mapping.Table;
 import org.hibernate.sql.ast.internal.encryption.EncryptionTransformer;
+import org.hibernate.sql.ast.internal.encryption.JvmEncryption;
 
 import static org.hibernate.type.SqlTypes.VARBINARY;
 
@@ -73,7 +74,7 @@ public class EncryptedBinder implements AttributeBinder<Encrypted> {
 		if ( indexed && support.indexPattern( binary ) == null ) {
 			throw invalid( role, "cannot have an index column on " + dialect );
 		}
-		// The JDBC type describes the plaintext, the column the ciphertext
+		// Both execution modes store binary ciphertext.
 		final int columnTypeCode = support.getColumnTypeCode();
 		column.setSqlTypeCode( columnTypeCode );
 		if ( column.getSqlType() == null ) {
@@ -87,10 +88,14 @@ public class EncryptedBinder implements AttributeBinder<Encrypted> {
 		final var encryptionContext = annotation.context().isEmpty()
 				? escape( table.getNameIdentifier().getCanonicalName() ) + '.' + escape( column.getCanonicalName() )
 				: annotation.context();
-		if ( support instanceof ExportableProducer producer ) {
+		final var transformer = new EncryptionTransformer( entity.getEntityName(), binary, encryptionContext, indexColumn );
+		if ( JvmEncryption.enabled( context.getBootstrapContext().getConfigurationService().getSettings() ) ) {
+			final var jdbcType = transformer.useJvmEncryption( support );
+			value.setExplicitJdbcTypeAccess( ignored -> jdbcType );
+		}
+		else if ( support instanceof ExportableProducer producer ) {
 			producer.registerExportables( database );
 		}
-		final var transformer = new EncryptionTransformer( entity.getEntityName(), binary, encryptionContext, indexColumn );
 		EncryptionIntegrator.registerTransformer( context.getBootstrapContext(), transformer );
 		column.setValueTransformer( transformer );
 	}

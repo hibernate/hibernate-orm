@@ -4,7 +4,7 @@ import org.hibernate.Incubating;
 import org.hibernate.encryption.spi.KeyManagementService;
 
 /**
- * Settings related to database encryption of
+ * Settings related to encryption of
  * {@link org.hibernate.annotations.Encrypted} attributes.
  *
  * @since 8.1
@@ -13,6 +13,27 @@ import org.hibernate.encryption.spi.KeyManagementService;
  */
 @Incubating(since = "8.1")
 public interface EncryptionSettings {
+
+	/**
+	 * Where Hibernate encrypts and decrypts {@code Encrypted} attributes and
+	 * computes blind indexes.
+	 * <ul>
+	 * <li>For the default setting, {@code database}, encryption is performed
+	 *     on the database server, allowing encrypted columns to be queried
+	 *     as normal using HQL or criteria queries, but risking exposure of
+	 *     derived keys and plaintext values when statement logging is
+	 *     enabled on the database server.
+	 * <li>For {@code jvm}, encryption is performed in Java, but use of
+	 *     encrypted attributes in queries is limited, and re-encryption
+	 *     during key rotation is much more expensive.
+	 * </ul>
+	 * For a given database, the stored encrypted format is identical for
+	 * both settings, allowing interoperation or migration between the two
+	 * options.
+	 *
+	 * @see org.hibernate.annotations.Encrypted
+	 */
+	String ENCRYPTION_EXECUTION = "hibernate.encryption.execution";
 
 	/**
 	 * A Base64-encoded, randomly generated 32-byte master key from which

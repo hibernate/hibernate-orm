@@ -38,7 +38,9 @@ public final class EncryptionIntegrator implements Integrator {
 					EncryptionKeys.class,
 					() -> EncryptionKeys.create( metadata, factory, encryption.transformers )
 			);
-			checkConnection( factory );
+			if ( encryption.transformers.stream().anyMatch( transformer -> transformer.jvm() == null ) ) {
+				checkConnection( factory );
+			}
 		}
 	}
 

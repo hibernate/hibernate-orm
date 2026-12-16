@@ -42,6 +42,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_EXECUTION;
 import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_KEY;
 import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_KEY_ALIAS;
 import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_KEY_MANAGEMENT_SERVICE;
@@ -107,13 +108,15 @@ class EncryptedTenantTest {
 		inTenant( scope, "globex", session -> session.persist( new TenantSecret( 2 ) ) );
 	}
 
-	@Test
+	@ParameterizedTest
+	@ValueSource(strings = { "database", "jvm" })
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
-	void rotateSecondaryTableKey(SessionFactoryScope scope) {
+	void rotateSecondaryTableKey(String execution, SessionFactoryScope scope) {
 		inTenant( scope, "acme", session -> session.persist( new SplitSecret( 1 ) ) );
 		inTenant( scope, "globex", session -> session.persist( new SplitSecret( 2 ) ) );
 		scope.getSessionFactory().getSchemaManager().beginKeyRotation().toCompletableFuture().join();
 		final var settings = EncryptedKeyRotationTest.rotation()
+				.applySetting( ENCRYPTION_EXECUTION, execution )
 				.applySetting( MULTI_TENANT_IDENTIFIER_RESOLVER, Resolver.class.getName() )
 				.applySetting( MULTI_TENANT_RLS_ENABLED, false );
 		try ( var factory = EncryptedKeyRotationTest.factory( settings, SplitSecret.class ) ) {

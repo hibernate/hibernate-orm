@@ -7,6 +7,9 @@ name: Persistence TCK
 on:
   workflow_call:
     inputs:
+      runner-property:
+        description: Optional repository property selecting the runner
+        type: string
       tck-url:
         description: Optional staged Persistence TCK ZIP URL
         type: string
@@ -19,7 +22,10 @@ permissions: { }
 jobs:
   test:
     name: Persistence TCK 3.2 (PostgreSQL)
-    runs-on: ubuntu-latest
+    # Forks may select a hosted runner; Hibernate’s RunsOn fleet is only available upstream.
+    runs-on: >-
+      ${{ (github.repository == 'hibernate/hibernate-orm' || !contains(github.event.repository.custom_properties[inputs.runner-property], 'runs-on'))
+          && github.event.repository.custom_properties[inputs.runner-property] || 'ubuntu-latest' }}
     permissions:
       contents: read
     env:
@@ -27,6 +33,9 @@ jobs:
       TCK_URL: ${{ inputs.tck-url || 'https://download.eclipse.org/jakartaee/persistence/3.2/jakarta-persistence-tck-3.2.1.zip' }}
       TCK_SHA256: ${{ inputs.tck-sha256 || '1d282675f43fa13cf8ab2537d6dbfb1e1c95f7b838ab7cdd053e185c363a6519' }}
     steps:
+      - name: Set up RunsOn
+        if: github.repository == 'hibernate/hibernate-orm' && contains(github.event.repository.custom_properties[inputs.runner-property], 'runs-on')
+        uses: runs-on/action@17b59092eb37ebfdbb034460892887c09100eaa3 # v2.5.0
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false

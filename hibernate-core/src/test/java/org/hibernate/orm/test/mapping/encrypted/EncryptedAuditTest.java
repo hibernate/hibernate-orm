@@ -67,7 +67,13 @@ class EncryptedAuditTest {
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
 	void executeKeyRotation(SessionFactoryScope scope) {
-		scope.inTransaction( session -> session.persist( new AuditedSecret( 1, "first", FIRST_DATA ) ) );
+		// Exercise seeking by the composite primary key of the audit table.
+		scope.inTransaction( session -> {
+			session.setJdbcBatchSize( 50 );
+			for ( int i = 1; i <= 501; i++ ) {
+				session.persist( new AuditedSecret( i, "first", FIRST_DATA ) );
+			}
+		} );
 		scope.inTransaction( session -> session.find( AuditedSecret.class, 1 ).text = "second" );
 		scope.getSessionFactory().getSchemaManager().beginKeyRotation().toCompletableFuture().join();
 		final var settings = EncryptedKeyRotationTest.rotation()
@@ -77,7 +83,7 @@ class EncryptedAuditTest {
 			factory.inTransaction( session -> {
 				final var revisions = session.createNativeQuery(
 						"select secret_text from encrypted_audited_secret_log", byte[].class ).getResultList();
-				assertThat( revisions ).hasSize( 2 ).allSatisfy( bytes -> assertThat( bytes[1] ).isEqualTo( (byte) 2 ) );
+				assertThat( revisions ).hasSize( 502 ).allSatisfy( bytes -> assertThat( bytes[1] ).isEqualTo( (byte) 2 ) );
 			} );
 		}
 		scope.getSessionFactory().getSchemaManager().endKeyRotation().toCompletableFuture().join();

@@ -29,6 +29,7 @@ import org.hibernate.boot.model.naming.Identifier;
 import org.hibernate.boot.model.naming.NamingHelper;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.hibernate.boot.spi.SessionFactoryBuilderService;
+import org.hibernate.dialect.H2Dialect;
 import org.hibernate.dialect.OracleDialect;
 import org.hibernate.dialect.PostgreSQLDialect;
 import org.hibernate.encryption.spi.KeyManagementService;
@@ -720,26 +721,102 @@ class EncryptedKeyRotationTest {
 	void multipleBatches(SessionFactoryScope scope) {
 		scope.getSessionFactory().getSchemaManager().beginKeyRotation().toCompletableFuture().join();
 		scope.inTransaction( session -> {
-			for ( int i = 1; i <= 105; i++ ) {
+			session.setJdbcBatchSize( 50 );
+			for ( int i = 1; i <= 605; i++ ) {
 				session.persist( new Customer( i ) );
 			}
 		} );
-		try ( var switched = factory( rotation(), Customer.class ) ) {
+		final var provider = new PreparedStatementSpyConnectionProvider();
+		final var settings = rotation().applySetting( CONNECTION_PROVIDER, provider );
+		try ( var switched = factory( settings, Customer.class ) ) {
+			provider.clear();
+			final var batches = new ArrayList<Integer>();
+			provider.spyContext.registerCallback( (statement, method, args, result) -> {
+				if ( method.getName().equals( "executeUpdate" ) ) {
+					final var sql = provider.getPreparedStatementsAndSql().get( statement );
+					if ( sql != null && sql.startsWith( "update encrypted_customer set email_idx=" ) ) {
+						batches.add( (Integer) result );
+					}
+				}
+			} );
 			switched.getSchemaManager().executeKeyRotation().toCompletableFuture().join();
+			assertThat( batches ).containsExactly( 100, 100, 100, 100, 100, 100, 5 );
+			// No page of identifiers should cross the JDBC connection, even
+			// while copying the temporary unique blind index.
+			assertThat( provider.getPreparedSQLStatements() )
+					.noneMatch( sql -> sql.startsWith( "select id from encrypted_customer" ) )
+					.filteredOn( sql -> sql.startsWith( "update encrypted_customer set " ) )
+					.isNotEmpty()
+					.allSatisfy( sql -> assertThat( sql ).doesNotContain( "id=?" ) );
 		}
 		try ( var retired = retiredFactory() ) {
 			retired.inTransaction( session -> {
 				assertThat( session.createSelectionQuery( "from Customer", Customer.class ).getResultList() )
-						.hasSize( 105 );
+						.hasSize( 605 );
 				// All non-null binary values have identical plaintext.
 				assertThat( session.createNativeQuery(
 						"select data from encrypted_customer where data is not null", byte[].class ).getResultList() )
-						.hasSize( 104 )
+						.hasSize( 604 )
 						.extracting( Base64.getEncoder()::encodeToString )
 						.doesNotHaveDuplicates();
 			} );
 		}
 		scope.getSessionFactory().getSchemaManager().endKeyRotation().toCompletableFuture().join();
+	}
+
+	@ParameterizedTest
+	@ValueSource(ints = { 1, 100 })
+	@RequiresDialect(H2Dialect.class)
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void concurrentDeleteH2(int count, SessionFactoryScope scope) {
+		concurrentDelete( scope, count, "select 1 from information_schema.sessions where blocker_id=session_id()" );
+	}
+
+	@ParameterizedTest
+	@ValueSource(ints = { 1, 100 })
+	@RequiresDialect(value = PostgreSQLDialect.class, matchSubTypes = false)
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void concurrentDeletePostgreSQL(int count, SessionFactoryScope scope) {
+		concurrentDelete(
+				scope,
+				count,
+				"select 1 from pg_stat_activity where pg_backend_pid()=any(pg_blocking_pids(pid))"
+		);
+	}
+
+	private static void concurrentDelete(SessionFactoryScope scope, int count, String blocked) {
+		final var manager = scope.getSessionFactory().getSchemaManager();
+		manager.beginKeyRotation().toCompletableFuture().join();
+		scope.inTransaction( session -> {
+			session.setJdbcBatchSize( 50 );
+			for ( int i = 1; i <= 101; i++ ) {
+				session.persist( new Customer( i ) );
+			}
+		} );
+		try ( var switched = factory( rotation(), Customer.class ) ) {
+			final var rotation = scope.fromTransaction( session -> session.doReturningWork( connection -> {
+				try ( var statement = connection.createStatement() ) {
+					statement.executeUpdate( "delete from encrypted_customer where id<=" + count );
+					final var result = switched.getSchemaManager().executeKeyRotation().toCompletableFuture();
+					// Commit the delete only after rotation has selected its first 100 rows.
+					final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos( 5 );
+					do {
+						try ( var rows = statement.executeQuery( blocked ) ) {
+							if ( rows.next() ) {
+								return result;
+							}
+						}
+					}
+					while ( !result.isDone() && System.nanoTime() < deadline );
+					throw new AssertionError( "Rotation did not wait for the delete" );
+				}
+			} ) );
+			rotation.join();
+		}
+		manager.endKeyRotation().toCompletableFuture().join();
+		try ( var retired = retiredFactory() ) {
+			check( retired, 101 );
+		}
 	}
 
 	@Test

@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.UnaryOperator;
 import java.util.regex.Pattern;
 
 import jakarta.annotation.Nonnull;
@@ -18,14 +19,20 @@ import org.hibernate.mapping.Column;
 import org.hibernate.mapping.Table;
 import org.hibernate.metamodel.mapping.ColumnValueTransformer;
 import org.hibernate.metamodel.mapping.JdbcMapping;
+import org.hibernate.query.SemanticException;
 import org.hibernate.query.sqm.produce.function.internal.PatternRenderer;
+import org.hibernate.sql.ast.spi.model.ColumnValueParameter;
 import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
 import org.hibernate.sql.ast.spi.query.expression.Expression;
 import org.hibernate.type.StandardBasicTypes;
 import org.hibernate.type.spi.TypeConfiguration;
 
+import static org.hibernate.sql.ast.internal.encryption.JvmEncryption.Binding.CURRENT_INDEX;
+import static org.hibernate.sql.ast.internal.encryption.JvmEncryption.Binding.NEXT_INDEX;
+import static org.hibernate.sql.ast.internal.encryption.JvmEncryption.Binding.WRITE_INDEX;
+
 /// Encrypts the values of an [@Encrypted][org.hibernate.annotations.Encrypted]
-/// column using the native encryption functions of the database.
+/// column in the database or when binding and extracting JDBC values.
 ///
 /// Reject stored values with an unknown format or key version.
 public final class EncryptionTransformer implements ColumnValueTransformer {
@@ -42,8 +49,9 @@ public final class EncryptionTransformer implements ColumnValueTransformer {
 	private PatternRenderer decrypt;
 	private List<KeyValue> writeKeys;
 	private List<KeyValue> readKeys;
-	private @Nullable BlindIndex index;
-	private List<Index> writes;
+	private @Nullable Index index;
+	private @Nullable JvmEncryption jvm;
+	private List<Index> writes = List.of();
 	private @Nullable Set<EncryptionKeys.Request> keyRequests;
 
 	/// @param binary whether the plaintext is binary, rather than character, data
@@ -59,6 +67,14 @@ public final class EncryptionTransformer implements ColumnValueTransformer {
 		this.context = context;
 		this.binary = binary;
 		this.indexColumn = indexColumn;
+	}
+
+	public JvmEncryption useJvmEncryption(EncryptionSupport support) {
+		return jvm = new JvmEncryption( this, support );
+	}
+
+	public @Nullable JvmEncryption jvm() {
+		return jvm;
 	}
 
 	// Standalone schema actions only need the mapping. Build the SQL once,
@@ -78,6 +94,18 @@ public final class EncryptionTransformer implements ColumnValueTransformer {
 		final int writeVersion = rotating ? 0 : primary;
 		final var registry = types.getBasicTypeRegistry();
 		final JdbcMapping binaryType = registry.resolve( StandardBasicTypes.BINARY );
+		if ( jvm != null ) {
+			if ( indexColumn != null ) {
+				initializeIndexes(
+						dialect,
+						binaryType,
+						value -> jvm.index( value, binaryType, CURRENT_INDEX ),
+						rotating ? value -> jvm.index( value, binaryType, NEXT_INDEX ) : null,
+						value -> jvm.index( value, binaryType, WRITE_INDEX )
+				);
+			}
+			return keyRequests = jvm.initialize( versions );
+		}
 		final var bindings = new Bindings( support, requests, types );
 		this.encrypt = new PatternRenderer( bindings.bind( support.encryptPattern( binary, writeVersion ), false ) );
 		final var bulkPattern = support.bulkEncryptPattern( binary, writeVersion );
@@ -94,52 +122,42 @@ public final class EncryptionTransformer implements ColumnValueTransformer {
 		}
 		this.decrypt = new PatternRenderer( read );
 		this.readKeys = List.copyOf( bindings.keys );
-		if ( indexColumn == null ) {
-			this.index = null;
-			writes = List.of();
-		}
-		else {
-			final String indexPattern = support.indexPattern( binary );
+		if ( indexColumn != null ) {
+			final var indexPattern = support.indexPattern( binary );
 			if ( indexPattern == null ) {
 				throw new IllegalArgumentException( "Blind indexes are not supported" );
 			}
-			final var name = indexColumn.getQuotedName( dialect );
 			final var pattern = new PatternRenderer( indexPattern );
 			final var materials = support.getIndexKeyMaterial();
-			final var alternate = !rotating ? null : new BlindIndex(
-					name,
+			final var current = materials.stream().map( material -> bindings.key( material, false ) ).toList();
+			final var next = rotating ? materials.stream().map( material -> bindings.key( material, true ) ).toList() : null;
+			final var write = bindings.writeKeys( current, rotating );
+			initializeIndexes(
+					dialect,
 					binaryType,
-					pattern,
-					materials.stream().map( material -> bindings.key( material, true ) ).toList(),
-					null
-			);
-			index = new BlindIndex(
-					name,
-					binaryType,
-					pattern,
-					materials.stream().map( material -> bindings.key( material, false ) ).toList(),
-					alternate
-			);
-			final var permanent = new BlindIndex(
-					name,
-					binaryType,
-					pattern,
-					bindings.writeKeys( index.keyMaterial(), rotating ),
-					null
-			);
-			writes = !rotating ? List.of( permanent ) : List.of(
-					permanent,
-					new BlindIndex(
-							temporaryColumn( indexColumn, dialect ).getQuotedName( dialect ),
-							binaryType,
-							pattern,
-							index.keyMaterial(),
-							null
-					)
+					value -> new EncryptedExpression( value, pattern, current, binaryType, null ),
+					rotating ? value -> new EncryptedExpression( value, pattern, next, binaryType, null ) : null,
+					value -> new EncryptedExpression( value, pattern, write, binaryType, null )
 			);
 		}
-		keyRequests = Set.copyOf( requests );
-		return keyRequests;
+		return keyRequests = Set.copyOf( requests );
+	}
+
+	private void initializeIndexes(
+			Dialect dialect,
+			JdbcMapping binaryType,
+			UnaryOperator<Expression> current,
+			@Nullable UnaryOperator<Expression> next,
+			UnaryOperator<Expression> write
+	) {
+		final var name = indexColumn.getQuotedName( dialect );
+		final var alternate = next == null ? null : new BlindIndex( name, binaryType, next, null );
+		index = new BlindIndex( name, binaryType, current, alternate );
+		final var permanent = new BlindIndex( name, binaryType, write, null );
+		writes = next == null ? List.of( permanent ) : List.of(
+				permanent,
+				new BlindIndex( temporaryColumn( indexColumn, dialect ).getQuotedName( dialect ), binaryType, current, null )
+		);
 	}
 
 	public @Nullable Column indexColumn() {
@@ -174,11 +192,20 @@ public final class EncryptionTransformer implements ColumnValueTransformer {
 
 	@Override
 	public Expression read(ColumnReference column) {
+		if ( jvm != null ) {
+			throw new SemanticException( "Cannot use JVM-encrypted attribute '" + context + "' in a SQL expression" );
+		}
 		return new EncryptedExpression( column, decrypt, readKeys, column.getExpressionType(), null );
 	}
 
 	@Override
 	public Expression write(Expression value) {
+		if ( jvm != null ) {
+			if ( value instanceof ColumnValueParameter ) {
+				return value;
+			}
+			throw new SemanticException( "Cannot assign JVM-encrypted attribute '" + context + "' in bulk DML" );
+		}
 		return new EncryptedExpression( value, encrypt, writeKeys, value.getExpressionType(), null );
 	}
 
@@ -281,8 +308,7 @@ public final class EncryptionTransformer implements ColumnValueTransformer {
 	private record BlindIndex(
 			String columnName,
 			JdbcMapping jdbcMapping,
-			PatternRenderer pattern,
-			List<KeyValue> keyMaterial,
+			UnaryOperator<Expression> expression,
 			@Nullable Index alternate
 	) implements Index {
 		@Override
@@ -297,7 +323,7 @@ public final class EncryptionTransformer implements ColumnValueTransformer {
 
 		@Override
 		public Expression of(Expression value) {
-			return new EncryptedExpression( value, pattern, keyMaterial, jdbcMapping, null );
+			return expression.apply( value );
 		}
 	}
 }

@@ -13,6 +13,7 @@ import org.hibernate.LockOptions;
 import org.hibernate.Locking;
 import org.hibernate.SPI;
 import org.hibernate.Timeouts;
+import org.hibernate.sql.ast.internal.encryption.EncryptionTransformer;
 import org.hibernate.sql.ast.internal.TransformedColumnsQuery;
 import org.hibernate.sql.ast.spi.query.SqlAstTreeHelper;
 import org.hibernate.sql.spi.StringBuilderDialectSqlAppender;
@@ -49,6 +50,7 @@ import org.hibernate.metamodel.mapping.SqlTypedMapping;
 import org.hibernate.metamodel.model.domain.ReturnableType;
 import org.hibernate.persister.entity.EntityPersister;
 import org.hibernate.sql.ast.spi.query.predicate.SqlFragmentPredicate;
+import org.hibernate.query.SemanticException;
 import org.hibernate.query.IllegalQueryOperationException;
 import org.hibernate.query.SortDirection;
 import org.hibernate.query.common.FetchClauseType;
@@ -1222,8 +1224,8 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 
 	protected void renderColumnWrite(@Nonnull ColumnValueBinding selectionBinding) {
 		final var columnWriteFragment = selectionBinding.getValueExpression();
-		// A value transformer determines the type of the value written
-		if ( selectionBinding.getColumnReference().getValueTransformer() != null
+		// A transformer that returns the bare parameter leaves its SQL type undetermined.
+		if ( columnWriteFragment.isTransformed()
 				|| columnWriteFragment.getExpressionType().getJdbcType().isWriteExpressionTyped( getDialect() ) ) {
 			columnWriteFragment.accept( this );
 		}
@@ -5872,6 +5874,9 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	@Override
 	public final void visitSortSpecification(SortSpecification sortSpecification) {
 		final var sortExpression = sortSpecification.getSortExpression();
+		if ( jvmEncrypted( sortExpression ) ) {
+			throw new SemanticException( "Cannot order by a JVM-encrypted attribute" );
+		}
 		final var nullPrecedence = sortSpecification.getNullPrecedence();
 		final var sortOrder = sortSpecification.getSortOrder();
 		final boolean ignoreCase = sortSpecification.isIgnoreCase();
@@ -6919,7 +6924,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 					final var expressions = sqlTuple.getExpressions();
 					for ( var e : expressions ) {
 						appendSql( separator );
-						renderSelectExpression( e );
+						renderProjectedExpression( e );
 						appendSql( WHITESPACE );
 						if ( columnAliases == null ) {
 							appendSql( 'c' );
@@ -6934,7 +6939,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 				}
 				else {
 					appendSql( separator );
-					renderSelectExpression( expression );
+					renderProjectedExpression( expression );
 					appendSql( WHITESPACE );
 					if ( columnAliases == null ) {
 						appendSql( 'c' );
@@ -7376,8 +7381,27 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 				else {
 					appendSql( ',' );
 				}
-				renderSelectExpression( e );
+				renderProjectedExpression( e );
 			}
+		}
+		else {
+			renderProjectedExpression( expression );
+		}
+	}
+
+	private static boolean jvmEncrypted(Expression expression) {
+		final var column = expression.getColumnReference();
+		return column != null && column.getValueTransformer() instanceof EncryptionTransformer encryption
+				&& encryption.jvm() != null;
+	}
+
+	private void renderProjectedExpression(Expression expression) {
+		if ( jvmEncrypted( expression ) ) {
+			if ( !(getCurrentQueryPart() instanceof QuerySpec query) || !query.isRoot()
+					|| query.getSelectClause().isDistinct() || !(getStatement() instanceof SelectStatement) ) {
+				throw new SemanticException( "A JVM-encrypted attribute requires a direct, non-distinct projection" );
+			}
+			expression.getColumnReference().withoutValueTransformer().accept( this );
 		}
 		else {
 			renderSelectExpression( expression );
@@ -11303,7 +11327,12 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			}
 			return;
 		}
-		expression.accept( this );
+		if ( jvmEncrypted( expression ) ) {
+			expression.getColumnReference().withoutValueTransformer().accept( this );
+		}
+		else {
+			expression.accept( this );
+		}
 		appendSql( predicateValue );
 	}
 

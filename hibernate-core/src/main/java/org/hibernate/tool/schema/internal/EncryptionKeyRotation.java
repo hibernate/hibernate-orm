@@ -21,6 +21,7 @@ import org.hibernate.boot.model.relational.internal.SqlStringGenerationContextIm
 import org.hibernate.context.spi.MultiTenancy;
 import org.hibernate.dialect.encryption.spi.EncryptionSupport.KeyMaterial;
 import org.hibernate.dialect.pagination.spi.PaginationRequest;
+import org.hibernate.encryption.internal.Ciphertext;
 import org.hibernate.encryption.internal.KeyVersions;
 import org.hibernate.encryption.spi.KeyManagementService;
 import org.hibernate.jdbc.Work;
@@ -117,6 +118,11 @@ final class EncryptionKeyRotation {
 					? "No encrypted columns to re-encrypt"
 					: "No tenant-specific encrypted columns to re-encrypt" );
 		}
+	}
+
+	boolean usesDatabaseEncryption() {
+		return columns.values().stream().flatMap( List::stream )
+				.anyMatch( column -> column.encryption().jvm() == null );
 	}
 
 	void execute(
@@ -306,7 +312,7 @@ final class EncryptionKeyRotation {
 		final var mismatch = "(" + source + "<>" + target
 				+ " or " + source + " is null and " + target + " is not null"
 				+ " or " + target + " is null and " + source + " is not null)";
-		new BatchedUpdate( table, target + "=" + source, mismatch, List.of(), null, null ).execute( connection, null );
+		new BatchedUpdate( table, target + "=" + source, mismatch, List.of(), null, null, null ).execute( connection, null );
 	}
 
 	private final class ColumnRotation {
@@ -326,6 +332,19 @@ final class EncryptionKeyRotation {
 			final var encryption = target.encryption();
 			final String restriction = "case when " + value + " is null then 0 when "
 					+ support.headerMatchesPattern( keys.nextVersion() ).replace( "?1", value ) + " then 0 else 1 end=1";
+			if ( encryption.jvm() != null ) {
+				final var index = encryption.indexColumn();
+				final var assignments = value + "=?" + (index == null ? "" : "," + index.getQuotedName( dialect ) + "=?");
+				return new BatchedUpdate(
+						target.table(),
+						assignments,
+						restriction,
+						List.of(),
+						target.scope(),
+						id,
+						this
+				);
+			}
 			final var decrypt = support.decryptPattern( encryption.binary(), keys.currentVersion() );
 			final var encrypt = support.encryptPattern( encryption.binary(), keys.nextVersion() );
 			final Supplier<String> plaintext = () ->
@@ -345,7 +364,46 @@ final class EncryptionKeyRotation {
 			}
 			final var expression = substitute( encrypt, support.getKeyMaterial(), true, plaintext );
 			assignments.append( value ).append( '=' ).append( expression );
-			return new BatchedUpdate( target.table(), assignments.toString(), restriction, bindings, target.scope(), id );
+			return new BatchedUpdate( target.table(), assignments.toString(), restriction, bindings, target.scope(), id, null );
+		}
+
+		private byte[] key(KeyMaterial material, boolean next) {
+			final var encryption = target.encryption();
+			return (byte[]) keys.material( new Request( encryption.entityName(), encryption.context(), material, next ) );
+		}
+
+		// Re-encrypt the original bytes, preserving the database's character encoding.
+		void reencrypt(
+				PreparedStatement statement,
+				List<Object> ids,
+				List<byte[]> stored,
+				BatchedUpdate batch
+		) throws SQLException {
+			final var encryption = target.encryption();
+			final var format = encryption.jvm().format();
+			final var oldKey = key( KeyMaterial.KEY, false );
+			final var oldMac = key( KeyMaterial.MAC_KEY, false );
+			final var newKey = key( KeyMaterial.KEY, true );
+			final var newMac = key( KeyMaterial.MAC_KEY, true );
+			final var indexKey = encryption.indexColumn() == null ? null : key( KeyMaterial.INDEX_KEY, true );
+			int idPosition = 0;
+			for ( var value : stored ) {
+				final var bytes = format.decrypt( value, oldKey, oldMac, keys.currentVersion() );
+				statement.setBytes( 1, format.encrypt( bytes, newKey, newMac, keys.nextVersion() ) );
+				int position = 2;
+				if ( indexKey != null ) {
+					statement.setBytes( position++, Ciphertext.hmac( bytes, indexKey ) );
+				}
+				if ( batch.tenant != null ) {
+					batch.bindTenant( statement, position++ );
+				}
+				statement.setBytes( position++, value );
+				for ( int i = 0; i < batch.idSize; i++ ) {
+					statement.setObject( position++, ids.get( idPosition++ ) );
+				}
+				statement.addBatch();
+			}
+			statement.executeBatch();
 		}
 
 		// Decryption may occur more than once in the encryption pattern.
@@ -371,6 +429,7 @@ final class EncryptionKeyRotation {
 	}
 
 	private final class BatchedUpdate {
+		private final @Nullable ColumnRotation rotation;
 		private final String select;
 		private final String update;
 		private final String matchId;
@@ -387,8 +446,10 @@ final class EncryptionKeyRotation {
 				String restriction,
 				List<Object> bindings,
 				@Nullable TenantScope scope,
-				@Nullable Object id
+				@Nullable Object id,
+				@Nullable ColumnRotation rotation
 		) {
+			this.rotation = rotation;
 			this.id = id;
 			this.bindings = bindings;
 			tenant = scope == null ? null : scope.mapping();
@@ -408,7 +469,13 @@ final class EncryptionKeyRotation {
 			if ( scope != null ) {
 				restriction += " and " + scope.restriction();
 			}
-			select = "select " + String.join( ",", ids ) + " from " + name + " where " + restriction;
+			final var value = rotation == null ? null : rotation.target.column().getQuotedName( dialect );
+			select = "select " + String.join( ",", ids ) + (value == null ? "" : "," + value)
+					+ " from " + name + " where " + restriction;
+			if ( value != null ) {
+				// Don't overwrite a concurrent change made after reading this ciphertext.
+				restriction += " and " + value + "=?";
+			}
 			update = "update " + name + " set " + assignments + " where " + restriction + " and (";
 		}
 
@@ -466,6 +533,7 @@ final class EncryptionKeyRotation {
 
 		private boolean batch(Connection connection, List<Object> last) throws SQLException {
 			final var ids = new ArrayList<>( BATCH_SIZE * idSize );
+			final var stored = rotation == null ? null : new ArrayList<byte[]>( BATCH_SIZE );
 			final var query = select + ( last.isEmpty() ? "" : afterId ) + orderBy;
 			final var pagination = database.getDialect().getLimitHandler().processSql(
 					new PaginationRequest( query, null, BATCH_SIZE, -1, null )
@@ -496,6 +564,9 @@ final class EncryptionKeyRotation {
 						for ( int i = 1; i <= idSize; i++ ) {
 							ids.add( rows.getObject( i ) );
 						}
+						if ( stored != null ) {
+							stored.add( rows.getBytes( idSize + 1 ) );
+						}
 					}
 				}
 			}
@@ -506,6 +577,12 @@ final class EncryptionKeyRotation {
 			last.addAll( ids.subList( ids.size() - idSize, ids.size() ) );
 			// Recheck the version and tenant in the update itself. A concurrent
 			// writer may have already replaced a selected value with a new one.
+			if ( rotation != null ) {
+				try ( var statement = connection.prepareStatement( update + matchId + ")" ) ) {
+					rotation.reencrypt( statement, ids, stored, this );
+				}
+				return ids.size() == BATCH_SIZE * idSize;
+			}
 			final var sql = update + String.join( " or ", nCopies( ids.size() / idSize, matchId ) ) + ")";
 			try ( var statement = connection.prepareStatement( sql ) ) {
 				int position = 1;

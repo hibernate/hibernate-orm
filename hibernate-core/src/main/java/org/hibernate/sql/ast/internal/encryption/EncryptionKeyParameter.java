@@ -27,7 +27,7 @@ public class EncryptionKeyParameter extends SessionJdbcParameter {
 		return resolve( session, request );
 	}
 
-	private static Object resolve(SharedSessionContractImplementor session, EncryptionKeys.Request request) {
+	static Object resolve(SharedSessionContractImplementor session, EncryptionKeys.Request request) {
 		final var keys = session.getFactory().getExtension( EncryptionKeys.class );
 		assert keys != null;
 		final var shared = keys.get( request );

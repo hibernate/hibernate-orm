@@ -408,6 +408,7 @@ public class OptionalTableUpdateOperation implements SelfExecutingUpdateOperatio
 	}
 
 	private record StatementPlan(JdbcMutationOperation operation, int[][] jdbcPositions, int parameterOffset) {
+		@SuppressWarnings("unchecked")
 		void bind(BindingGroup group, PreparedStatement statement, SharedSessionContractImplementor session)
 				throws SQLException {
 			final var binders = operation.getParameterBinders();
@@ -418,7 +419,16 @@ public class OptionalTableUpdateOperation implements SelfExecutingUpdateOperatio
 					final int[] destinations = jdbcPositions[position];
 					if ( destinations != null ) {
 						for ( int destination : destinations ) {
-							binding.getValueBinder().bind( statement, binding.getValue(), destination, session );
+							// The same value may be bound as ciphertext and as a blind index.
+							// Use the binder of each occurrence in the translated statement.
+							final var parameter = (ColumnValueParameter) binders.get( destination - parameterOffset - 1 );
+							parameter.getJdbcMapping().getJdbcValueBinder().bind(
+									statement,
+									binding.getValue(),
+									destination,
+									session,
+									parameter.getParameterContext()
+							);
 							bound++;
 						}
 					}

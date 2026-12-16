@@ -74,7 +74,7 @@ class TemporalCollectionHistoryCopyTest {
 		@ElementCollection
 		@CollectionTable(name = "tch_steps", joinColumns = @JoinColumn(name = "doc_id"))
 		@OrderColumn(name = "pos")
-		@Column(name = "step")
+		@Column(name = "step_name")
 		List<String> steps = new ArrayList<>();
 
 		@ElementCollection
@@ -140,7 +140,7 @@ class TemporalCollectionHistoryCopyTest {
 			}
 		} );
 		assertEquals( List.of( "x" ), history( scope, "tch_tags", "tag" ) );
-		assertEquals( List.of( "0:s0", "1:s1" ), history( scope, "tch_steps", "pos", "step" ) );
+		assertEquals( List.of( "0:s0", "1:s1" ), history( scope, "tch_steps", "pos", "step_name" ) );
 		assertEquals( List.of( "p:1" ), history( scope, "tch_props", "prop", "val" ) );
 		assertEquals( List.of( "i" ), history( scope, "tch_items", "item" ) );
 	}
@@ -159,7 +159,7 @@ class TemporalCollectionHistoryCopyTest {
 			doc.props.remove( "q" );
 		} );
 		assertEquals( List.of( "x" ), history( scope, "tch_tags", "tag" ) );
-		assertEquals( List.of( "0:s0", "1:s1" ), history( scope, "tch_steps", "pos", "step" ) );
+		assertEquals( List.of( "0:s0", "1:s1" ), history( scope, "tch_steps", "pos", "step_name" ) );
 		assertEquals( List.of( "p:1" ), history( scope, "tch_props", "prop", "val" ) );
 	}
 
@@ -178,7 +178,7 @@ class TemporalCollectionHistoryCopyTest {
 		} );
 		// a row which is deleted and inserted again is a new revision of the row
 		assertEquals( List.of( "(x)", "x" ), history( scope, "tch_tags", "tag" ) );
-		assertEquals( List.of( "(1:s1)", "0:s0", "1:s1" ), history( scope, "tch_steps", "pos", "step" ) );
+		assertEquals( List.of( "(1:s1)", "0:s0", "1:s1" ), history( scope, "tch_steps", "pos", "step_name" ) );
 		assertEquals( List.of( "(p:1)", "p:1" ), history( scope, "tch_props", "prop", "val" ) );
 	}
 
@@ -193,7 +193,7 @@ class TemporalCollectionHistoryCopyTest {
 			doc.steps.set( 0, "first" );
 			doc.props.put( "p", "uno" );
 		} );
-		assertEquals( List.of( "(0:s0)", "1:s1", "0:first" ), history( scope, "tch_steps", "pos", "step" ) );
+		assertEquals( List.of( "(0:s0)", "1:s1", "0:first" ), history( scope, "tch_steps", "pos", "step_name" ) );
 		assertEquals( List.of( "(p:1)", "p:uno" ), history( scope, "tch_props", "prop", "val" ) );
 	}
 
@@ -202,10 +202,10 @@ class TemporalCollectionHistoryCopyTest {
 		change( scope, session -> session.persist( Doc.create() ) );
 		change( scope, session -> session.find( Doc.class, 1 ).steps.add( 0, "first" ) );
 		assertEquals( List.of( "(0:s0)", "(1:s1)", "0:first", "1:s0", "2:s1" ),
-				history( scope, "tch_steps", "pos", "step" ) );
+				history( scope, "tch_steps", "pos", "step_name" ) );
 		change( scope, session -> session.find( Doc.class, 1 ).steps.remove( 0 ) );
 		assertEquals( List.of( "(0:s0)", "(1:s1)", "(0:first)", "(1:s0)", "(2:s1)", "0:s0", "1:s1" ),
-				history( scope, "tch_steps", "pos", "step" ) );
+				history( scope, "tch_steps", "pos", "step_name" ) );
 	}
 
 	@Test
@@ -236,7 +236,7 @@ class TemporalCollectionHistoryCopyTest {
 			doc.steps = new ArrayList<>( List.of( "only" ) );
 		} );
 		assertEquals( List.of( "(x)", "w", "x" ), history( scope, "tch_tags", "tag" ) );
-		assertEquals( List.of( "(0:s0)", "(1:s1)", "0:only" ), history( scope, "tch_steps", "pos", "step" ) );
+		assertEquals( List.of( "(0:s0)", "(1:s1)", "0:only" ), history( scope, "tch_steps", "pos", "step_name" ) );
 	}
 
 	@Test
@@ -249,7 +249,7 @@ class TemporalCollectionHistoryCopyTest {
 			session.remove( doc );
 		} );
 		assertEquals( List.of( "(x)" ), history( scope, "tch_tags", "tag" ) );
-		assertEquals( List.of( "(0:s0)", "(1:s1)" ), history( scope, "tch_steps", "pos", "step" ) );
+		assertEquals( List.of( "(0:s0)", "(1:s1)" ), history( scope, "tch_steps", "pos", "step_name" ) );
 		assertEquals( List.of( "(p:1)" ), history( scope, "tch_props", "prop", "val" ) );
 		assertEquals( List.of( "(i)" ), history( scope, "tch_items", "item" ) );
 	}

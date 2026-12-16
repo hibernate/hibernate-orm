@@ -386,6 +386,19 @@ class SharedGenericRelationalMappingTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21393")
+	void batchConcreteAssignmentsKeepSpecializedView(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			try ( var batch = session.createBatch( "update SharedGenericText g set g.payload = :value" ) ) {
+				batch.add( row -> row.setParameter( "value", "updated" ) ).execute();
+			}
+			session.clear();
+			assertThat( session.find( Text.class, 1L ).payload ).isEqualTo( "updated" );
+			assertThat( session.find( Number.class, 2L ).payload ).isEqualTo( 42 );
+		} );
+	}
+
+	@Test
 	void rootBulkAssignmentsValidateEveryConcreteApplication(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			final var inspector = scope.getCollectingStatementObserver();

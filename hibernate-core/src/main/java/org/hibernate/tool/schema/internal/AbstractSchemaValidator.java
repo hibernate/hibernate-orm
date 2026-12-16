@@ -73,7 +73,7 @@ public abstract class AbstractSchemaValidator implements SchemaValidator {
 	private NullabilityValidation nullabilityValidation = NullabilityValidation.NONE;
 	private boolean lengthValidation;
 	private boolean primaryKeyValidation;
-	private boolean foreignKeyValidation;
+	private ConstraintValidationType foreignKeyValidation = ConstraintValidationType.NONE;
 	private boolean unmappedObjectValidation;
 
 	/**
@@ -129,7 +129,7 @@ public abstract class AbstractSchemaValidator implements SchemaValidator {
 		nullabilityValidation = NullabilityValidation.interpret( configurationValues );
 		lengthValidation = getBoolean( LENGTH_VALIDATION, configurationValues, false );
 		primaryKeyValidation = getBoolean( PRIMARY_KEY_VALIDATION, configurationValues, false );
-		foreignKeyValidation = getBoolean( FOREIGN_KEY_VALIDATION, configurationValues, false );
+		foreignKeyValidation = ConstraintValidationType.interpret( FOREIGN_KEY_VALIDATION, configurationValues );
 		unmappedObjectValidation = getBoolean( UNMAPPED_OBJECT_VALIDATION, configurationValues, false );
 		problems = new ArrayList<>();
 		this.databaseInformation = databaseInformation;
@@ -144,7 +144,7 @@ public abstract class AbstractSchemaValidator implements SchemaValidator {
 			nullabilityValidation = NullabilityValidation.NONE;
 			lengthValidation = false;
 			primaryKeyValidation = false;
-			foreignKeyValidation = false;
+			foreignKeyValidation = ConstraintValidationType.NONE;
 			unmappedObjectValidation = false;
 			this.databaseInformation = null;
 			referencedTables.clear();
@@ -242,7 +242,7 @@ public abstract class AbstractSchemaValidator implements SchemaValidator {
 			if ( primaryKeyValidation ) {
 				validatePrimaryKey( table, tableInformation );
 			}
-			if ( foreignKeyValidation ) {
+			if ( foreignKeyValidation != ConstraintValidationType.NONE ) {
 				validateForeignKeys( table, tableInformation, dialect );
 			}
 		}
@@ -373,7 +373,8 @@ public abstract class AbstractSchemaValidator implements SchemaValidator {
 			return;
 		}
 		for ( var foreignKey : table.getForeignKeyCollection() ) {
-			if ( isValidatedForeignKey( foreignKey )
+			if ( isForeignKeyValidated( foreignKey )
+					&& isValidatedForeignKey( foreignKey )
 					&& !hasMatchingForeignKey( foreignKey, tableInformation ) ) {
 				final var namedForeignKey = foreignKey.getName() == null
 						? null
@@ -404,6 +405,21 @@ public abstract class AbstractSchemaValidator implements SchemaValidator {
 				}
 			}
 		}
+	}
+
+	/**
+	 * Whether foreign key validation is enabled for the mapped foreign key: with
+	 * {@link ConstraintValidationType#NAMED}, only for one with an explicit name.
+	 */
+	private boolean isForeignKeyValidated(ForeignKey foreignKey) {
+		return switch ( foreignKeyValidation ) {
+			case NONE -> false;
+			// this is not a great check as the user could very well
+			// have explicitly chosen a name that starts with this as well,
+			// but...
+			case NAMED -> foreignKey.getName() != null && !foreignKey.getName().startsWith( "FK" );
+			case ALL -> true;
+		};
 	}
 
 	/**
@@ -670,7 +686,7 @@ public abstract class AbstractSchemaValidator implements SchemaValidator {
 						&& ( matches( foreignKey, existingForeignKey )
 								// a foreign key with the mapped name, but another definition,
 								// is reported as wrong by foreign key validation already
-								|| foreignKeyValidation && isPhysicalTable( table, tableInformation )
+								|| isForeignKeyValidated( foreignKey ) && isPhysicalTable( table, tableInformation )
 										&& foreignKey.getName() != null
 										&& toIdentifier( foreignKey.getName() )
 												.equals( existingForeignKey.getForeignKeyIdentifier() ) ) ) {

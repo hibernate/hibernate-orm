@@ -11,6 +11,7 @@ import java.util.Map;
 ///
 /// @see org.hibernate.cfg.SchemaToolingSettings#INDEX_VALIDATION
 /// @see org.hibernate.cfg.SchemaToolingSettings#UNIQUE_KEY_VALIDATION
+/// @see org.hibernate.cfg.SchemaToolingSettings#FOREIGN_KEY_VALIDATION
 ///
 /// @since 7.3
 ///

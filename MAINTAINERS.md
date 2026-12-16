@@ -46,6 +46,8 @@ propagate to included builds (`local-build-plugins`).
 [CI](.github/workflows/ci.yml) runs the database and JDK matrices on every pull request, on fork branch pushes (except Dependabot), and on manual dispatch.
 [Nightly](.github/workflows/nightly.yml) runs the regular PR checks except the dedicated formatting job, and also checks build reproducibility and tests Informix. Use the `tidb` or `informix` PR label to request that database on a PR. Nightly uses GitHub-hosted runners for the build matrix and the persistence TCK.
 
+The regular CI persistence TCK runner is selected by the repository custom property `RUNNER_TCK` (default `ubuntu-latest`). Formatting checks use `RUNNER_FORMATTING` (default `ubuntu-slim`).
+
 CI runs the Jakarta Persistence 3.2 TCK against PostgreSQL on pull requests. To test a staged TCK, dispatch CI on this branch with its ZIP URL and SHA-256. Download the reports from the workflow run’s artifacts.
 
 [Quarkus compatibility](.github/workflows/quarkus.yml) tests this checkout against Quarkus 3.40.

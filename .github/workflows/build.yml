@@ -458,11 +458,17 @@ jobs:
   formatting-checks:
     name: Code formatting checks
     if: inputs.run-formatting-checks
-    runs-on: ubuntu-slim
+    # Forks may select a hosted runner; Hibernate’s RunsOn fleet is only available upstream.
+    runs-on: >-
+      ${{ (github.repository == 'hibernate/hibernate-orm' || !contains(github.event.repository.custom_properties.RUNNER_FORMATTING, 'runs-on'))
+          && github.event.repository.custom_properties.RUNNER_FORMATTING || 'ubuntu-slim' }}
     timeout-minutes: 30
     permissions:
       contents: read
     steps:
+      - name: Set up RunsOn
+        if: github.repository == 'hibernate/hibernate-orm' && contains(github.event.repository.custom_properties.RUNNER_FORMATTING, 'runs-on')
+        uses: runs-on/action@17b59092eb37ebfdbb034460892887c09100eaa3 # v2.5.0
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false

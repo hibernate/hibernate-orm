@@ -41,6 +41,7 @@ import org.hibernate.boot.cfgxml.spi.CfgXmlAccessService;
 import org.hibernate.boot.registry.classloading.spi.ClassLoaderService;
 import org.hibernate.boot.spi.BasicTypeRegistration;
 import org.hibernate.boot.spi.MetadataBuildingContext;
+import org.hibernate.cfg.MappingSettings;
 import org.hibernate.dialect.Dialect;
 import org.hibernate.dialect.type.spi.DirectJavaTimeJdbcSupport;
 import org.hibernate.dialect.type.spi.DirectJavaTimeJdbcSupports;
@@ -133,6 +134,7 @@ public class TypeConfiguration implements SessionFactoryObserver, Serializable {
 
 	private final transient Map<Integer, Set<String>> jdbcToHibernateTypeContributionMap = new HashMap<>();
 	private final transient Set<Class<?>> loggedDirectJavaTimeJdbcFallbacks = ConcurrentHashMap.newKeySet();
+	private final transient Set<String> loggedJavaSerializedTypes = ConcurrentHashMap.newKeySet();
 
 	public TypeConfiguration() {
 		this( JAVA_TIME_USE_DIRECT_JDBC_DEFAULT, DirectJavaTimeJdbcSupports.jdbc42() );
@@ -179,6 +181,17 @@ public class TypeConfiguration implements SessionFactoryObserver, Serializable {
 
 	public Map<Integer, Set<String>> getJdbcToHibernateTypeContributionMap() {
 		return jdbcToHibernateTypeContributionMap;
+	}
+
+	/// Registers that a warning about the Java serialization of values of the given type was logged.
+	/// The warning should be logged at most once by this type configuration.
+	///
+	/// @return `true` if the type was not registered yet
+	///
+	/// @see MappingSettings#JAVA_SERIALIZATION
+	@Internal
+	public boolean registerJavaSerializedType(String typeName) {
+		return loggedJavaSerializedTypes.add( typeName );
 	}
 
 	/// Logs a Dialect-driven fallback from inferred direct Java Time JDBC access.

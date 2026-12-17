@@ -44,6 +44,7 @@ import org.hibernate.batch.internal.BatchImpl;
 import org.hibernate.batch.internal.BatchRegistry;
 import org.hibernate.bytecode.enhance.spi.interceptor.SessionAssociationMarkers;
 import org.hibernate.cache.spi.CacheTransactionSynchronization;
+import org.hibernate.cfg.JavaSerializationHandling;
 import org.hibernate.dialect.Dialect;
 import org.hibernate.dialect.rowsecurity.spi.RowLevelSecurity;
 import org.hibernate.engine.creation.internal.ParentSessionObserver;
@@ -1612,6 +1613,11 @@ abstract class AbstractSharedSessionContract
 	@Override
 	public boolean useLanguageTagForLocale() {
 		return factoryOptions.isPreferLocaleLanguageTagEnabled();
+	}
+
+	@Override
+	public JavaSerializationHandling getJavaSerializationHandling() {
+		return factoryOptions.getJavaSerializationHandling();
 	}
 
 	@Override

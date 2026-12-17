@@ -39,6 +39,8 @@ import static java.lang.reflect.Array.get;
 import static java.lang.reflect.Array.getLength;
 import static java.lang.reflect.Array.newInstance;
 import static java.lang.reflect.Array.set;
+import static org.hibernate.type.internal.JavaSerializationHelper.checkRead;
+import static org.hibernate.type.internal.JavaSerializationHelper.checkWrite;
 
 
 /**
@@ -355,10 +357,12 @@ public class BasicCollectionJavaType<C extends Collection<E>, E>
 		}
 		else if ( type == byte[].class ) {
 			// byte[] can only be requested if the value should be serialized
+			checkWrite( this, value, options );
 			return type.cast( SerializationHelper.serialize( asArrayList( value ) ) );
 		}
 		else if ( type == BinaryStream.class ) {
 			// BinaryStream can only be requested if the value should be serialized
+			checkWrite( this, value, options );
 			return type.cast( new ArrayBackedBinaryStream( SerializationHelper.serialize( asArrayList( value ) ) ) );
 		}
 		else if ( type == Object[].class ) {
@@ -423,11 +427,13 @@ public class BasicCollectionJavaType<C extends Collection<E>, E>
 		}
 		else if ( value instanceof byte[] bytes ) {
 			// When the value is a byte[], this is a deserialization request
+			checkRead( this, options );
 			//noinspection unchecked
 			return fromCollection( (ArrayList<E>) SerializationHelper.deserialize( bytes ), options );
 		}
 		else if ( value instanceof BinaryStream stream ) {
 			// When the value is a BinaryStream, this is a deserialization request
+			checkRead( this, options );
 			//noinspection unchecked
 			return fromCollection( (ArrayList<E>) SerializationHelper.deserialize( stream.getBytes() ), options );
 		}

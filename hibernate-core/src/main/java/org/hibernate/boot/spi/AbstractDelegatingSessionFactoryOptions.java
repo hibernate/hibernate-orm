@@ -11,6 +11,7 @@ import org.hibernate.CacheMode;
 import org.hibernate.CustomEntityDirtinessStrategy;
 import org.hibernate.EntityNameResolver;
 import org.hibernate.cfg.CheckHandling;
+import org.hibernate.cfg.JavaSerializationHandling;
 import org.hibernate.FlushMode;
 import org.hibernate.GraphParserMode;
 import org.hibernate.callback.spi.ConfiguredInterceptor;
@@ -469,6 +470,11 @@ public class AbstractDelegatingSessionFactoryOptions implements SessionFactoryOp
 	@Override
 	public CheckHandling getFinalPersistentFieldsHandling() {
 		return delegate.getFinalPersistentFieldsHandling();
+	}
+
+	@Override
+	public JavaSerializationHandling getJavaSerializationHandling() {
+		return delegate.getJavaSerializationHandling();
 	}
 
 	@Override

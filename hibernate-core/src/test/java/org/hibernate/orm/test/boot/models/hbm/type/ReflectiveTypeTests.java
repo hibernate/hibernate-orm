@@ -41,6 +41,7 @@ public class ReflectiveTypeTests {
 	@Test
 	@ServiceRegistry(settings = {
 			@Setting(name = MappingSettings.JAVA_TIME_USE_DIRECT_JDBC, value = "true"),
+			@Setting(name = MappingSettings.JAVA_SERIALIZATION, value = "allow"),
 			@Setting(name = MappingSettings.PREFERRED_INSTANT_JDBC_TYPE, value = "INSTANT")
 	} )
 	@DomainModel(xmlMappings = "mappings/models/hbm/type/basics.xml")

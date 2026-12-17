@@ -460,4 +460,12 @@ public interface BootLogging extends BasicLogger {
 	@LogMessage(level = TRACE)
 	@Message(id = 160248, value = "Binding named native mutation query '%s' to [%s]")
 	void bindingNamedNativeMutation(String queryName, String bindingTarget);
+
+	@LogMessage(level = WARN)
+	@Message(id = 160249, value = "Java serialization is used to store %s (consider another mapping, or set '%s' to 'allow' to disable this warning)")
+	void javaSerializationOfAttribute(String attributeDescription, String settingName);
+
+	@LogMessage(level = WARN)
+	@Message(id = 160250, value = "Java serialization is used to convert a value of type '%s' (consider another mapping, or set '%s' to 'allow' to disable this warning)")
+	void javaSerializationOfValue(String typeName, String settingName);
 }

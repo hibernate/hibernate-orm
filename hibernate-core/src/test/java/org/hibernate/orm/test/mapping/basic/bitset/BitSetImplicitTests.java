@@ -1,5 +1,6 @@
 package org.hibernate.orm.test.mapping.basic.bitset;
 
+import org.hibernate.cfg.MappingSettings;
 import java.sql.Types;
 import java.util.BitSet;
 import jakarta.persistence.Entity;
@@ -11,8 +12,10 @@ import org.hibernate.metamodel.spi.MappingMetamodelImplementor;
 import org.hibernate.persister.entity.EntityPersister;
 
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
+import org.hibernate.testing.orm.junit.Setting;
 import org.junit.jupiter.api.Test;
 
 import static org.hamcrest.MatcherAssert.assertThat;
@@ -25,6 +28,7 @@ import static org.hamcrest.Matchers.nullValue;
  *
  * @author Steve Ebersole
  */
+@ServiceRegistry(settings = @Setting(name = MappingSettings.JAVA_SERIALIZATION, value = "allow"))
 @DomainModel(annotatedClasses = BitSetImplicitTests.Product.class)
 @SessionFactory
 public class BitSetImplicitTests {

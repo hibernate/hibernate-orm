@@ -1,5 +1,6 @@
 package org.hibernate.orm.test.envers.integration.data;
 
+import org.hibernate.cfg.MappingSettings;
 import org.hibernate.envers.AuditReaderFactory;
 import org.hibernate.testing.envers.junit.EnversTest;
 import org.hibernate.testing.orm.junit.BeforeClassTemplate;
@@ -20,7 +21,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 @RequiresDialectFeature(feature = DialectFeatureChecks.SupportsExpectedLobUsagePattern.class)
 @EnversTest
 @Jpa(annotatedClasses = {LobSerializableTestEntity.class},
-		integrationSettings = @Setting(name = "hibernate.connection.autocommit", value = "false"))
+		integrationSettings = {
+				@Setting(name = "hibernate.connection.autocommit", value = "false"),
+				@Setting(name = MappingSettings.JAVA_SERIALIZATION, value = "allow")
+		})
 public class LobSerializables {
 	private Integer id1;
 

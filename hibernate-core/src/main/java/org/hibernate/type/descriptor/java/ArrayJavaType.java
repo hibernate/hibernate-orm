@@ -20,6 +20,8 @@ import org.hibernate.type.spi.TypeConfiguration;
 
 import static java.lang.reflect.Array.newInstance;
 import static org.hibernate.internal.util.ReflectHelper.arrayClass;
+import static org.hibernate.type.internal.JavaSerializationHelper.checkRead;
+import static org.hibernate.type.internal.JavaSerializationHelper.checkWrite;
 
 /**
  * Descriptor for {@code T[]} handling.
@@ -261,10 +263,10 @@ public class ArrayJavaType<T> extends AbstractArrayJavaType<T[], T> {
 			return type.cast( value );
 		}
 		else if ( type == byte[].class ) {
-			return type.cast( toBytes( value ) );
+			return type.cast( toBytes( value, options ) );
 		}
 		else if ( type == BinaryStream.class ) {
-			return type.cast( new ArrayBackedBinaryStream( toBytes( value ) ) );
+			return type.cast( new ArrayBackedBinaryStream( toBytes( value, options ) ) );
 		}
 		else if ( type.isArray() ) {
 		final var preferredJavaTypeClass = type.getComponentType();
@@ -299,12 +301,12 @@ public class ArrayJavaType<T> extends AbstractArrayJavaType<T[], T> {
 			return wrapObjectArray( value, array, options );
 		}
 		else if ( value instanceof byte[] bytes ) {
-			return fromBytes( bytes );
+			return fromBytes( bytes, options );
 		}
 		else if ( value instanceof BinaryStream binaryStream ) {
 			// When the value is a BinaryStream,
 			// this is a deserialization request
-			return fromBytes( binaryStream.getBytes() );
+			return fromBytes( binaryStream.getBytes(), options );
 		}
 		else if ( value instanceof Collection<?> collection ) {
 			return wrapCollection( collection, options );
@@ -360,7 +362,7 @@ public class ArrayJavaType<T> extends AbstractArrayJavaType<T[], T> {
 		return arrayClass.cast( newInstance( elementJavaType.getJavaTypeClass(), length ) );
 	}
 
-	private static <T> byte[] toBytes(T[] array) {
+	private byte[] toBytes(T[] array, WrapperOptions options) {
 		if ( array.getClass().getComponentType().isEnum() ) {
 			final byte[] bytes = new byte[array.length];
 			for (int i = 0; i < array.length; i++ ) {
@@ -373,11 +375,12 @@ public class ArrayJavaType<T> extends AbstractArrayJavaType<T[], T> {
 		}
 		else {
 			// byte[] can only be requested if the value should be serialized
+			checkWrite( this, array, options );
 			return SerializationHelper.serialize( array );
 		}
 	}
 
-	private T[] fromBytes(byte[] bytes) {
+	private T[] fromBytes(byte[] bytes, WrapperOptions options) {
 		final var elementClass = getElementJavaType().getJavaTypeClass();
 		final var arrayClass = getJavaTypeClass();
 		if ( elementClass.isEnum() ) {
@@ -391,6 +394,7 @@ public class ArrayJavaType<T> extends AbstractArrayJavaType<T[], T> {
 		}
 		else {
 			// When the value is a byte[], this is a deserialization request
+			checkRead( this, options );
 			return arrayClass.cast( SerializationHelper.deserialize( bytes ) );
 		}
 	}

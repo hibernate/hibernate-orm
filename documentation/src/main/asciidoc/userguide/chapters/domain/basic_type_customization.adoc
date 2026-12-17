@@ -51,7 +51,8 @@ For example, enum and temporal types require specialized mappings.
 
 The fallback is to map the value to the "recommended" JDBC type.
 
-If no other mapping is found and the Java type implements `Serializable`, Hibernate falls back to binary serialization.
+If no other mapping is found and the Java type implements `Serializable`, Hibernate falls back to Java serialization.
+This fallback is rejected by default. See <<basic-java-serialization>>.
 
 For cases where the Java type is not a standard type or if some specialized handling is desired, Hibernate
 provides two approaches to influence this mapping resolution:
@@ -217,6 +218,7 @@ When no descriptor is registered for a class, Hibernate creates one:
 The relational Java type also needs a JDBC mapping.
 Unless an explicit JDBC type is supplied, Hibernate asks its `JavaType` descriptor to recommend one.
 `SerializableJavaType` recommends `VARBINARY`, or `BLOB` for a LOB mapping.
+Such a mapping stores the converted value using Java serialization, and is rejected by default. See <<basic-java-serialization>>.
 `UnknownBasicJavaType` cannot recommend a JDBC type and throws `JdbcTypeRecommendationException` during mapping resolution.
 An explicit JDBC type can bypass this recommendation, but the relational `JavaType` must still support
 the wrapping and unwrapping required by that JDBC type to read and bind values.
@@ -227,12 +229,53 @@ The descriptors also determine equality and hashing, including comparisons used 
 Without overrides of `equals()` and `hashCode()`, these provide identity semantics rather than value semantics.
 * `SerializableJavaType` compares serialized bytes when `equals()` returns false and computes hashes from serialized bytes.
 This serialization can be expensive during equality checks and hashing.
+It happens in memory, and is not affected by the setting `hibernate.type.java_serialization`.
 
-Hibernate does not emit a warning when these fallback descriptors are used.
+Hibernate does not emit a warning when these fallback descriptors are used only for equality, hashing, or mutability.
 Implement value-based `equals()` and `hashCode()` where appropriate, and register a custom `JavaType`
 when the defaults do not provide the required equality, mutability, or JDBC conversion behavior.
 See <<basic-mapping-composition>> and <<basic-type-contributor>> for descriptor registration and customization.
 
+
+[[basic-java-serialization]]
+===== Java serialization of persistent values
+
+Two kinds of mapping store values using Java serialization:
+
+* An attribute of a type which implements `java.io.Serializable` and has no other mapping.
+This includes attributes explicitly mapped using `SerializableJavaType`, with or without `@Lob`.
+* An array or collection stored as `SqlTypes.VARBINARY`, except `byte[]` and `char[]`.
+See <<basic-mapping-array>>.
+
+Deserialization of data which an attacker can modify is a well-known security risk, and serialized values
+depend on the implementation of the Java class.
+Hibernate therefore rejects these mappings by default.
+The setting `hibernate.type.java_serialization` controls this:
+
+`disallow`:: (the default) Building the `SessionFactory` fails with an exception which lists every affected column.
+`warn`:: Java serialization is used, and a warning is logged for each affected column.
+`allow`:: Java serialization is used without a warning.
+
+Some uses are only found when a value is converted, for example, when a query parameter has a `Serializable` type
+which is otherwise unknown to Hibernate.
+With `disallow`, such a conversion fails and nothing is deserialized.
+With `warn`, a warning is logged once for each Java type.
+
+To avoid Java serialization, use one of the following:
+
+* An `AttributeConverter`. See <<basic-jpa-convert>>.
+* `@JdbcTypeCode(SqlTypes.JSON)`. See <<basic-json>>.
+* An embeddable type. See <<embeddables>>.
+* For arrays and collections, another array type. This can be selected for all attributes using
+the setting `hibernate.type.preferred_array_jdbc_type`.
+
+[NOTE]
+====
+The setting does not apply to copies and comparisons of values in memory.
+For a mutable `Serializable` type, including a type mapped as JSON or using a converter, Hibernate might
+serialize a value and deserialize the result to detect changes.
+The setting also does not apply to the serialization of sessions, detached entities, or second-level cache entries.
+====
 
 [[domain-custom-value-types]]
 ==== Custom basic and composite types

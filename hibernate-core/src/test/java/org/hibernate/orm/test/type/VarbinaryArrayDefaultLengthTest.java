@@ -18,7 +18,10 @@ import jakarta.persistence.Id;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@ServiceRegistry(settings = @Setting(name = MappingSettings.PREFERRED_ARRAY_JDBC_TYPE, value = "VARBINARY"))
+@ServiceRegistry(settings = {
+		@Setting(name = MappingSettings.PREFERRED_ARRAY_JDBC_TYPE, value = "VARBINARY"),
+		@Setting(name = MappingSettings.JAVA_SERIALIZATION, value = "allow")
+})
 @DomainModel(annotatedClasses = VarbinaryArrayDefaultLengthTest.EntityWithArray.class)
 // Clear the type cache, otherwise we might run into ORA-21700: object does not exist or is marked for delete
 @BootstrapServiceRegistry(integrators = SharedDriverManagerTypeCacheClearingIntegrator.class)

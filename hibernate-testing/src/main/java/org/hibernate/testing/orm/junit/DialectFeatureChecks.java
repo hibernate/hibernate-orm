@@ -92,6 +92,7 @@ import org.hibernate.dialect.lock.spi.PessimisticLockKind;
 import org.hibernate.engine.spi.FilterDefinition;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.jpa.boot.spi.PersistenceUnitCallbackDefinition;
+import org.hibernate.mapping.BasicValue;
 import org.hibernate.mapping.Collection;
 import org.hibernate.mapping.Column;
 import org.hibernate.mapping.Component;
@@ -2055,6 +2056,11 @@ abstract public class DialectFeatureChecks {
 
 		@Override
 		public void registerValueMappingResolver(Function<MetadataBuildingContext, Boolean> resolver) {
+
+		}
+
+		@Override
+		public void registerSerializedValue(BasicValue value) {
 
 		}
 

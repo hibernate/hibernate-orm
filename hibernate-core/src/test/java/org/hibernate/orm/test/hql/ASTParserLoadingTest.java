@@ -7,6 +7,7 @@ import org.hibernate.QueryException;
 import org.hibernate.ScrollableResults;
 import org.hibernate.TypeMismatchException;
 import org.hibernate.cfg.Environment;
+import org.hibernate.cfg.MappingSettings;
 import org.hibernate.community.dialect.DerbyDialect;
 import org.hibernate.community.dialect.InformixDialect;
 import org.hibernate.dialect.CockroachDialect;
@@ -117,6 +118,7 @@ import static org.junit.Assert.assertEquals;
 @SessionFactory
 @ServiceRegistry(
 		settings = {
+		@Setting(name = MappingSettings.JAVA_SERIALIZATION, value = "allow"),
 				@Setting(name = Environment.USE_QUERY_CACHE, value = "true"),
 				@Setting(name = Environment.GENERATE_STATISTICS, value = "true"),
 		}

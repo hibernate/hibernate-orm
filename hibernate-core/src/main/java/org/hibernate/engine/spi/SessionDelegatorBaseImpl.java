@@ -48,6 +48,7 @@ import org.hibernate.Transaction;
 import org.hibernate.UnknownProfileException;
 import org.hibernate.bytecode.enhance.spi.interceptor.SessionAssociationMarkers;
 import org.hibernate.cache.spi.CacheTransactionSynchronization;
+import org.hibernate.cfg.JavaSerializationHandling;
 import org.hibernate.collection.spi.PersistentCollection;
 import org.hibernate.engine.extension.spi.Extension;
 import org.hibernate.engine.jdbc.LobCreator;
@@ -1521,6 +1522,11 @@ public class SessionDelegatorBaseImpl implements SessionImplementor {
 	@Override
 	public boolean useLanguageTagForLocale() {
 		return delegate.useLanguageTagForLocale();
+	}
+
+	@Override
+	public JavaSerializationHandling getJavaSerializationHandling() {
+		return delegate.getJavaSerializationHandling();
 	}
 
 	@Override

@@ -1,6 +1,8 @@
 package org.hibernate.type.descriptor;
 
 import jakarta.annotation.Nonnull;
+import org.hibernate.Incubating;
+import org.hibernate.cfg.JavaSerializationHandling;
 import org.hibernate.dialect.Dialect;
 import org.hibernate.engine.jdbc.LobCreator;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
@@ -72,6 +74,19 @@ public interface WrapperOptions {
 	 */
 	default boolean useLanguageTagForLocale() {
 		return getSessionFactory().getSessionFactoryOptions().isPreferLocaleLanguageTagEnabled();
+	}
+
+	/**
+	 * Whether Java serialization may be used to convert a value to or from
+	 * its representation in the database.
+	 *
+	 * @see org.hibernate.cfg.MappingSettings#JAVA_SERIALIZATION
+	 *
+	 * @since 8.0
+	 */
+	@Incubating(since = "8.0")
+	default JavaSerializationHandling getJavaSerializationHandling() {
+		return getSessionFactory().getSessionFactoryOptions().getJavaSerializationHandling();
 	}
 
 	/**

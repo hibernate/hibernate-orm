@@ -1,0 +1,259 @@
+package org.hibernate.orm.test.type.serialization;
+
+import java.io.Serializable;
+import java.util.BitSet;
+import java.util.List;
+import java.util.Map;
+
+import org.hibernate.MappingException;
+import org.hibernate.annotations.JavaType;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.boot.MetadataSources;
+import org.hibernate.cfg.MappingSettings;
+import org.hibernate.type.SqlTypes;
+import org.hibernate.type.descriptor.java.ByteArrayJavaType;
+import org.hibernate.type.descriptor.java.CharacterArrayJavaType;
+
+import org.hibernate.testing.orm.junit.Jira;
+import org.hibernate.testing.util.ServiceRegistryUtil;
+
+import org.junit.jupiter.api.Test;
+
+import jakarta.persistence.Convert;
+import jakarta.persistence.ElementCollection;
+import jakarta.persistence.Embeddable;
+import jakarta.persistence.Embedded;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.Lob;
+import jakarta.persistence.MappedSuperclass;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/// Tests which mappings are rejected at startup by default.
+///
+/// @author Steve Ebersole
+/// @see MappingSettings#JAVA_SERIALIZATION
+@Jira("https://hibernate.atlassian.net/browse/HHH-21484")
+public class JavaSerializationMappingTest {
+
+	@Test
+	void testImplicitMapping() {
+		assertRejected( ImplicitEntity.class, 1, "ImplicitEntity.amount", Amount.class.getName() );
+	}
+
+	@Test
+	void testJdkType() {
+		assertRejected( BitSetEntity.class, 1, "BitSetEntity.bits", BitSet.class.getName() );
+	}
+
+	@Test
+	void testExplicitMapping() {
+		assertRejected( ExplicitEntity.class, 1, "ExplicitEntity.amount", Amount.class.getName() );
+	}
+
+	@Test
+	void testLob() {
+		assertRejected( LobEntity.class, 1, "LobEntity.amount", Amount.class.getName() );
+	}
+
+	@Test
+	void testEmbedded() {
+		assertRejected( EmbeddedEntity.class, 1, "Holder.amount", Amount.class.getName() );
+	}
+
+	@Test
+	void testElementCollection() {
+		assertRejected( ElementCollectionEntity.class, 1, "amounts", Amount.class.getName() );
+	}
+
+	@Test
+	void testMapKey() {
+		assertRejected( MapKeyEntity.class, 1, "amounts", Amount.class.getName() );
+	}
+
+	@Test
+	void testArraysAndCollection() {
+		// the message names every column
+		final String message = assertRejected( ArrayEntity.class, 9, "ArrayEntity.ints", "int[]" );
+		assertThat( message ).contains(
+				"ArrayEntity.booleans",
+				"ArrayEntity.shorts",
+				"ArrayEntity.longs",
+				"ArrayEntity.floats",
+				"ArrayEntity.doubles",
+				"ArrayEntity.strings",
+				"ArrayEntity.bytes",
+				"ArrayEntity.list"
+		);
+	}
+
+	@Test
+	void testMessage() {
+		final String message = assertRejected( ImplicitEntity.class, 1, "ImplicitEntity.amount", Amount.class.getName() );
+		assertThat( message ).contains(
+				"column 'ImplicitEntity.amount'",
+				"attribute converter",
+				"@JdbcTypeCode(SqlTypes.JSON)",
+				"embeddable",
+				MappingSettings.PREFERRED_ARRAY_JDBC_TYPE,
+				MappingSettings.JAVA_SERIALIZATION
+		);
+	}
+
+	@Test
+	void testNotSerialized() {
+		build( UnaffectedEntity.class );
+	}
+
+	@Test
+	void testGenericDeclaration() {
+		build( GenericEntity.class );
+	}
+
+	private static String assertRejected(Class<?> entity, int columns, String attribute, String typeName) {
+		final String[] message = new String[1];
+		assertThatThrownBy( () -> build( entity ) )
+				.isInstanceOf( MappingException.class )
+				.hasMessageContaining( attribute )
+				.hasMessageContaining( "Java type '" + typeName + "'" )
+				.satisfies( e -> message[0] = e.getMessage() );
+		assertThat( message[0].lines().filter( line -> line.startsWith( "  - " ) ) ).hasSize( columns );
+		return message[0];
+	}
+
+	// Also builds the SessionFactory, as this resolves further values
+	private static void build(Class<?> entity) {
+		try ( var registry = ServiceRegistryUtil.serviceRegistryBuilder()
+				.applySetting( MappingSettings.JAVA_SERIALIZATION, "disallow" )
+				.applySetting( MappingSettings.PREFERRED_ARRAY_JDBC_TYPE, "VARBINARY" )
+				.build();
+				var sessionFactory = new MetadataSources( registry )
+						.addAnnotatedClass( entity )
+						.buildMetadata()
+						.buildSessionFactory() ) {
+			assertThat( sessionFactory.getMetamodel().entity( entity ) ).isNotNull();
+		}
+	}
+
+	@Entity(name = "ImplicitEntity")
+	static class ImplicitEntity {
+		@Id
+		Long id;
+		Amount amount;
+	}
+
+	@Entity(name = "BitSetEntity")
+	static class BitSetEntity {
+		@Id
+		Long id;
+		BitSet bits;
+	}
+
+	@Entity(name = "ExplicitEntity")
+	static class ExplicitEntity {
+		@Id
+		Long id;
+		@JdbcTypeCode(SqlTypes.VARBINARY)
+		Amount amount;
+	}
+
+	@Entity(name = "LobEntity")
+	static class LobEntity {
+		@Id
+		Long id;
+		@Lob
+		Amount amount;
+	}
+
+	@Embeddable
+	static class Holder {
+		String name;
+		Amount amount;
+	}
+
+	@Entity(name = "EmbeddedEntity")
+	static class EmbeddedEntity {
+		@Id
+		Long id;
+		@Embedded
+		Holder holder;
+	}
+
+	@Entity(name = "ElementCollectionEntity")
+	static class ElementCollectionEntity {
+		@Id
+		Long id;
+		@ElementCollection
+		List<Amount> amounts;
+	}
+
+	@Entity(name = "MapKeyEntity")
+	static class MapKeyEntity {
+		@Id
+		Long id;
+		@ElementCollection
+		Map<Amount, String> amounts;
+	}
+
+	@Entity(name = "ArrayEntity")
+	static class ArrayEntity {
+		@Id
+		Long id;
+		boolean[] booleans;
+		short[] shorts;
+		int[] ints;
+		long[] longs;
+		float[] floats;
+		double[] doubles;
+		String[] strings;
+		@JdbcTypeCode(SqlTypes.VARBINARY)
+		Byte[] bytes;
+		@JdbcTypeCode(SqlTypes.VARBINARY)
+		List<String> list;
+	}
+
+	enum Color { RED, GREEN }
+
+	@Embeddable
+	static class SerializableHolder implements Serializable {
+		String name;
+	}
+
+	@Entity(name = "UnaffectedEntity")
+	static class UnaffectedEntity implements Serializable {
+		@Id
+		Long id;
+		@JdbcTypeCode(SqlTypes.JSON)
+		Amount json;
+		@JdbcTypeCode(SqlTypes.SQLXML)
+		SerializableXml xml;
+		@Convert(converter = Amount.Converter.class)
+		Amount converted;
+		@Embedded
+		SerializableHolder holder;
+		Color[] colors;
+		byte[] primitiveBytes;
+		char[] primitiveChars;
+		@JavaType(ByteArrayJavaType.class)
+		Byte[] legacyBytes;
+		@JavaType(CharacterArrayJavaType.class)
+		Character[] legacyCharacters;
+	}
+
+	public static class SerializableXml implements Serializable {
+		public String name;
+	}
+
+	@MappedSuperclass
+	static abstract class GenericBase<ID extends Serializable, V extends Serializable> {
+		@Id
+		ID id;
+		V value;
+	}
+
+	@Entity(name = "GenericEntity")
+	static class GenericEntity extends GenericBase<Long, String> {
+	}
+}

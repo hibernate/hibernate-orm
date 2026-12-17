@@ -57,13 +57,16 @@ import org.hibernate.boot.spi.MetadataBuildingOptions;
 import org.hibernate.boot.spi.NaturalIdUniqueKeyBinder;
 import org.hibernate.boot.spi.PropertyData;
 import org.hibernate.boot.spi.SecondPass;
+import org.hibernate.cfg.JavaSerializationHandling;
 import org.hibernate.cfg.JpaComplianceSettings;
+import org.hibernate.cfg.MappingSettings;
 import org.hibernate.dialect.Dialect;
 import org.hibernate.engine.config.spi.ConfigurationService;
 import org.hibernate.engine.config.spi.StandardConverters;
 import org.hibernate.engine.spi.FilterDefinition;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.jpa.boot.spi.PersistenceUnitCallbackDefinition;
+import org.hibernate.mapping.BasicValue;
 import org.hibernate.mapping.Collection;
 import org.hibernate.mapping.Column;
 import org.hibernate.mapping.Component;
@@ -166,6 +169,7 @@ public class InFlightMetadataCollectorImpl
 	private final Map<String, SqmFunctionDescriptor> sqlFunctionMap;
 
 	final ConfigurationService configurationService;
+	private final SerializedValueCollector serializedValues;
 
 	// ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 	// All the annotation-processing-specific state :(
@@ -201,6 +205,10 @@ public class InFlightMetadataCollectorImpl
 				.forEach( getDatabase()::addAuxiliaryDatabaseObject );
 
 		configurationService = bootstrapContext.getConfigurationService();
+
+		serializedValues = new SerializedValueCollector(
+				JavaSerializationHandling.interpret(
+						configurationService.getSettings().get( MappingSettings.JAVA_SERIALIZATION ) ) );
 	}
 
 	private Dialect getDialect() {
@@ -1773,6 +1781,11 @@ public class InFlightMetadataCollectorImpl
 		}
 	}
 
+	@Override
+	public void registerSerializedValue(BasicValue value) {
+		serializedValues.register( value );
+	}
+
 	private void processValueResolvers(MetadataBuildingContext buildingContext) {
 		if ( valueResolvers != null ) {
 			while ( !valueResolvers.isEmpty() ) {
@@ -2023,6 +2036,7 @@ public class InFlightMetadataCollectorImpl
 		processExportableProducers();
 
 		try {
+			serializedValues.report( bootstrapContext.getTypeConfiguration() );
 			return new MetadataImpl(
 					uuid,
 					options,

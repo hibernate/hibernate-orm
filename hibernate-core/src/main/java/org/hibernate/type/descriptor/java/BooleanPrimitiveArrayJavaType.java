@@ -14,6 +14,9 @@ import org.hibernate.internal.build.AllowReflection;
 import org.hibernate.internal.util.SerializationHelper;
 import org.hibernate.type.descriptor.WrapperOptions;
 
+import static org.hibernate.type.internal.JavaSerializationHelper.checkRead;
+import static org.hibernate.type.internal.JavaSerializationHelper.checkWrite;
+
 /**
  * Descriptor for {@code boolean[]} handling.
  *
@@ -114,10 +117,12 @@ public class BooleanPrimitiveArrayJavaType extends AbstractArrayJavaType<boolean
 		}
 		else if ( type == byte[].class ) {
 			// byte[] can only be requested if the value should be serialized
+			checkWrite( this, value, options );
 			return type.cast( SerializationHelper.serialize( value ) );
 		}
 		else if ( type == BinaryStream.class ) {
 			// BinaryStream can only be requested if the value should be serialized
+			checkWrite( this, value, options );
 			return type.cast( new ArrayBackedBinaryStream( SerializationHelper.serialize( value ) ) );
 		}
 		else if ( type.isArray() ) {
@@ -154,10 +159,12 @@ public class BooleanPrimitiveArrayJavaType extends AbstractArrayJavaType<boolean
 		}
 		else if ( value instanceof byte[] bytes ) {
 			// When the value is a byte[], this is a deserialization request
+			checkRead( this, options );
 			return (boolean[]) SerializationHelper.deserialize( bytes );
 		}
 		else if ( value instanceof BinaryStream binaryStream ) {
 			// When the value is a BinaryStream, this is a deserialization request
+			checkRead( this, options );
 			return (boolean[]) SerializationHelper.deserialize( binaryStream.getBytes() );
 		}
 		else if ( value.getClass().isArray() ) {

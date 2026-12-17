@@ -20,6 +20,9 @@ import org.hibernate.type.descriptor.jdbc.VarbinaryJdbcType;
  * The important distinction has to do with locating the appropriate {@link ClassLoader} to use during deserialization.
  * In the fist form we are always using the {@link ClassLoader} of the JVM (Hibernate will always fallback to trying
  * its classloader as well).  The second and third forms are better at targeting the needed {@link ClassLoader} actually needed.
+ * <p>
+ * This type stores values using Java serialization, which is rejected by default. See
+ * {@link org.hibernate.cfg.MappingSettings#JAVA_SERIALIZATION}.
  *
  * @author Gavin King
  * @author Steve Ebersole

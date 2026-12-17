@@ -1,5 +1,6 @@
 package org.hibernate.orm.test.envers.integration.customtype;
 
+import org.hibernate.cfg.MappingSettings;
 import java.util.Arrays;
 
 import org.hibernate.envers.AuditReaderFactory;
@@ -22,7 +23,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 @EnversTest
 @Jpa(
 		annotatedClasses = {ObjectUserTypeEntity.class},
-		integrationSettings = @Setting(name = EnversSettings.STORE_DATA_AT_DELETE, value = "true")
+		integrationSettings = {
+				@Setting(name = EnversSettings.STORE_DATA_AT_DELETE, value = "true"),
+				@Setting(name = MappingSettings.JAVA_SERIALIZATION, value = "allow")
+		}
 )
 public class ObjectUserTypeTest {
 	private int id;

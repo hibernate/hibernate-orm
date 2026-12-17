@@ -65,7 +65,7 @@ The Jakarta Persistence specification strictly limits the Java types that can be
 | Deprecated date/time types from | `java.sql` | `Date`, `Time`, `Timestamp`
 | Byte and character arrays | | `byte[]` or `char[]`
 | Java enumerated types | | Any `enum`
-| Serializable types | | Any type that implements ``java.io.Serializable``footnote:[Jakarta Persistence's support for Serializable types is to directly serialize their state to the database]
+| Serializable types | | Any type that implements ``java.io.Serializable``footnote:[Jakarta Persistence's support for Serializable types is to directly serialize their state to the database. Hibernate rejects such mappings by default, see <<basic-java-serialization>>.]
 |===
 
 Use these basic types for portability across Jakarta Persistence providers.
@@ -1621,6 +1621,7 @@ which maps to the SQL standard `array` type if possible,
 as determined by `Dialect#getArraySupport()` and `Dialect#getArrayTypeName()`.
 If SQL standard array types are not available, data will be modeled as `SqlTypes.JSON`, `SqlTypes.SQLXML` or `SqlTypes.VARBINARY`,
 depending on the database support as determined by `Dialect#getPreferredSqlTypeCodeForArray()`.
+Storing such values as `SqlTypes.VARBINARY` requires Java serialization, which is rejected by default. See <<basic-java-serialization>>.
 
 [[basic-array-example]]
 .Mapping basic arrays
@@ -1662,6 +1663,7 @@ map to the type code `SqlTypes.ARRAY` by default, which maps to the SQL standard
 as determined by `Dialect#getArraySupport()` and `Dialect#getArrayTypeName()`.
 If SQL standard array types are not available, data will be modeled as `SqlTypes.JSON`, `SqlTypes.SQLXML` or `SqlTypes.VARBINARY`,
 depending on the database support as determined by `Dialect#getPreferredSqlTypeCodeForArray()`.
+Storing such values as `SqlTypes.VARBINARY` requires Java serialization, which is rejected by default. See <<basic-java-serialization>>.
 
 [[basic-collection-example]]
 .Mapping basic collections

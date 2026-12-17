@@ -862,6 +862,44 @@ This operates quite differently from the older Hibernate `Session.get()` methods
 
 Applications which use(d) `Session.get()` should be aware of this change in behavior.
 
+[[java-serialization]]
+=== Java serialization of persistent values
+
+Hibernate no longer uses Java serialization to store and read persistent values by default.
+Deserializing data which an attacker can modify is a well-known security risk.
+An application which depends on such a mapping now fails at startup, with an exception which lists every affected column.
+The affected mappings are:
+
+* attributes of a type which implements `Serializable` and has no other mapping, for example `BitSet`, including attributes explicitly mapped using `SerializableJavaType`,
+* arrays and basic collections stored in a binary column, which is the default for the generic `SybaseDialect` and for several community dialects, including those for Derby, Firebird, and Informix, and
+* attributes of type `YearMonth` or `MonthDay`, including those annotated `@CreationTimestamp`, `@UpdateTimestamp`, or `@CurrentTimestamp`.
+
+A query parameter or a query result of an otherwise unknown `Serializable` type is also affected.
+In this case, the query fails.
+
+The recommended solution is another mapping: an `AttributeConverter`, `@JdbcTypeCode(SqlTypes.JSON)`, or an embeddable type.
+For `YearMonth` and `MonthDay`, use a converter.
+For arrays and collections, another array type can be selected with `hibernate.type.preferred_array_jdbc_type`.
+
+Another mapping can't read the values which are already stored. To migrate a column:
+
+. Set `hibernate.type.java_serialization=warn`. The application runs as before, and a warning is logged for every affected column.
+. For each of these, add an attribute with the new mapping and a new column, and copy the values using the application.
+. Remove the old attribute and column.
+. Remove the setting, so that any remaining use is rejected.
+
+To restore the earlier behavior without the warnings, use
+
+[source,properties]
+----
+hibernate.type.java_serialization=allow
+----
+
+This is only advisable if every value in the affected columns can be trusted.
+
+The setting does not affect copies and comparisons of values in memory, for which Hibernate might still use Java serialization.
+See the link:{userGuideBase}#basic-java-serialization[User Guide] for details.
+
 [[graph-flushing-behavior]]
 === Graph-based Flushing
 

@@ -10,6 +10,7 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 
 import jakarta.annotation.Nonnull;
+import jakarta.annotation.Nullable;
 import org.hibernate.AnnotationException;
 import org.hibernate.AssertionFailure;
 import org.hibernate.Incubating;
@@ -91,6 +92,7 @@ import static org.hibernate.internal.util.collections.CollectionHelper.isEmpty;
 import static org.hibernate.internal.util.collections.CollectionHelper.isNotEmpty;
 import static org.hibernate.mapping.MappingHelper.classForName;
 import static org.hibernate.mapping.MappingHelper.injectParameters;
+import static org.hibernate.type.internal.JavaSerializationHelper.isStoredSerialized;
 
 /**
  * @author Steve Ebersole
@@ -405,6 +407,9 @@ public class BasicValue extends SimpleValue
 						getMetadataCollector().getDatabase(),
 						this
 				);
+				if ( isStoredSerialized( resolution.getRelationalJavaType(), resolution.getJdbcType() ) ) {
+					getMetadataCollector().registerSerializedValue( this );
+				}
 				return resolution;
 			}
 		}
@@ -460,6 +465,14 @@ public class BasicValue extends SimpleValue
 		return aggregateColumn != null
 				? aggregateColumn.getSelectablePath().append( selectableName )
 				: new SelectablePath( selectableName );
+	}
+
+	@Internal
+	public @Nullable String getQualifiedAttributeName() {
+		final var member = getMemberDetails();
+		final String owner = member == null ? ownerName : member.getDeclaringType().getName();
+		final String property = member == null ? propertyName : member.resolveAttributeName();
+		return owner == null || property == null ? null : owner + "." + property;
 	}
 
 	protected Resolution<?> buildResolution() {

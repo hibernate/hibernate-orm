@@ -1,8 +1,9 @@
 package org.hibernate.agent;
 
-import java.io.File;
 import java.net.URL;
 import java.net.URLClassLoader;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashSet;
@@ -34,8 +35,8 @@ public class LookupSafetyTests {
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21453")
 	void noClassLoadedByTheLookupStartsALookup() throws Exception {
 		final var urls = new ArrayList<URL>();
-		for ( var entry : System.getProperty( "hibernate.agent.test.classpath" ).split( File.pathSeparator ) ) {
-			urls.add( new File( entry ).toURI().toURL() );
+		for ( var entry : Files.readAllLines( Path.of( System.getProperty( "hibernate.agent.test.classpath.file" ) ) ) ) {
+			urls.add( Path.of( entry ).toUri().toURL() );
 		}
 		final var arguments = AgentArguments.parse( "client=true" );
 		try ( var loader = new RecordingLoader( urls.toArray( URL[]::new ) ) ) {

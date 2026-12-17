@@ -16,6 +16,8 @@ import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.util.NoSuchElementException;
 
+import static org.hibernate.type.internal.JavaSerializationHelper.fromEncodedString;
+
 /**
  * Implementation of <code>JsonDocumentReader</code> for String representation of JSON objects.
  */
@@ -472,7 +474,7 @@ public class StringJsonDocumentReader extends StringJsonDocument implements Json
 
 	@Override
 	public <T> T getValue(JavaType<T> javaType, WrapperOptions options) {
-		return javaType.fromEncodedString( this.jsonString.subSequence( this.jsonValueStart,this.jsonValueEnd ));
+		return fromEncodedString( javaType, this.jsonString, this.jsonValueStart, this.jsonValueEnd, options );
 	}
 
 	/**

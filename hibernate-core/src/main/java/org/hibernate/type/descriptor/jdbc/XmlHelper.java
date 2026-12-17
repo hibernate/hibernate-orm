@@ -37,6 +37,8 @@ import static java.lang.Character.isLetter;
 import static java.lang.Character.isLetterOrDigit;
 import static org.hibernate.type.descriptor.jdbc.StructHelper.getSubPart;
 import static org.hibernate.type.descriptor.jdbc.StructHelper.instantiate;
+import static org.hibernate.type.internal.JavaSerializationHelper.appendEncodedString;
+import static org.hibernate.type.internal.JavaSerializationHelper.fromEncodedString;
 
 /**
  * A Helper for serializing and deserializing XML, based on an {@link EmbeddableMappingType}.
@@ -170,10 +172,12 @@ public class XmlHelper {
 			case SqlTypes.DOUBLE:
 			case SqlTypes.DECIMAL:
 			case SqlTypes.NUMERIC:
-				return jdbcJavaType.fromEncodedString(
+				return fromEncodedString(
+						jdbcJavaType,
 						string,
 						start,
-						end
+						end,
+						options
 				);
 			case SqlTypes.DATE:
 				return jdbcJavaType.wrap(
@@ -263,7 +267,7 @@ public class XmlHelper {
 					return subValues;
 				}
 				final String unescaped = unescape( string, start, end );
-				return jdbcJavaType.fromEncodedString( unescaped, 0, unescaped.length() );
+				return fromEncodedString( jdbcJavaType, unescaped, 0, unescaped.length(), options );
 		}
 	}
 
@@ -819,9 +823,11 @@ public class XmlHelper {
 			JdbcType jdbcType) {
 		if ( jdbcType instanceof JavaTimeJdbcType ) {
 			appender.startEscaping();
-			jdbcJavaType.appendEncodedString(
+			appendEncodedString(
+					jdbcJavaType,
 					appender,
-					jdbcJavaType.unwrap( value, jdbcJavaType.getJavaTypeClass(), options )
+					jdbcJavaType.unwrap( value, jdbcJavaType.getJavaTypeClass(), options ),
+					options
 			);
 			appender.endEscaping();
 			return;
@@ -849,13 +855,15 @@ public class XmlHelper {
 			case SqlTypes.NUMERIC:
 			case SqlTypes.DURATION:
 			case SqlTypes.UUID:
-				jdbcJavaType.appendEncodedString(
+				appendEncodedString(
+						jdbcJavaType,
 						appender,
 						jdbcJavaType.unwrap(
 								value,
 								jdbcJavaType.getJavaTypeClass(),
 								options
-						)
+						),
+						options
 				);
 				break;
 			case SqlTypes.CHAR:
@@ -878,13 +886,15 @@ public class XmlHelper {
 			case SqlTypes.ENUM:
 			case SqlTypes.NAMED_ENUM:
 				appender.startEscaping();
-				jdbcJavaType.appendEncodedString(
+				appendEncodedString(
+						jdbcJavaType,
 						appender,
 						jdbcJavaType.unwrap(
 								value,
 								jdbcJavaType.getJavaTypeClass(),
 								options
-						)
+						),
+						options
 				);
 				appender.endEscaping();
 				break;

@@ -472,7 +472,8 @@ public interface MappingSettings {
 	 * persistent values. Java serialization is required by
 	 * <ul>
 	 *     <li>an attribute of a {@link java.io.Serializable} type which has no
-	 *         other mapping, and
+	 *         other mapping, also if it is part of a JSON, XML, or struct aggregate,
+	 *     <li>an array or basic collection with elements of such a type, and
 	 *     <li>an array or basic collection which is stored in a binary column.
 	 * </ul>
 	 * <p>

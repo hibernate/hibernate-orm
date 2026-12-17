@@ -107,24 +107,19 @@ The `@Encrypted` annotation specifies that a basic attribute of type `String` or
 String nationalId;
 ----
 
-By default, the database encrypts and decrypts the value, so HQL and criteria queries operate on the plaintext.
-An attribute annotated `@Encrypted(indexColumn = "...")` also has a blind index, an HMAC of its value, which is used in equality predicates, natural ids, and unique constraints.
-
-Hibernate derives separate keys for encryption, authentication, and blind indexes for each _encryption context_.
-In database mode, Hibernate passes only derived key material to the database via JDBC parameters.
-
-Set `hibernate.encryption.execution=jvm` to encrypt and decrypt values and compute blind indexes in the JVM.
-Both modes use the same stored format for a given database.
-JVM mode supports direct projections, null checks, and equality comparisons using a blind index.
-Operations requiring plaintext in SQL and bulk assignments to encrypted attributes require database mode.
+Hibernate encrypts and decrypts values in Java and derives separate keys for encryption, authentication, and blind indexes for each _encryption context_.
+Only ciphertext and optional blind indexes are sent to the database.
+Queries may select an encrypted attribute directly or test it for null.
+For equality predicates, natural ids, and unique constraints, specify a blind index with `@Encrypted(indexColumn = "...")`.
+Operations requiring plaintext in SQL and bulk assignments to encrypted attributes are unsupported.
 
 The application must supply a random 32-byte master key from a Java `KeyStore`, via a `KeyManager`, or as a Base64-encoded value of `hibernate.encryption.key`.
 To use a key store file, set `hibernate.encryption.key_store`, `hibernate.encryption.key_store_password`, and one or both key aliases.
 
-This feature is currently supported on PostgreSQL, MySQL 8.0.14+, MariaDB 11.2+, Oracle, SQL Server 2017+, CockroachDB, and embedded H2.
-Database encryption on PostgreSQL requires `pgcrypto`.
+Encrypted attributes require binary columns that preserve trailing zero bytes.
+Hibernate supports key rotation on PostgreSQL, MySQL, MariaDB, Oracle, SQL Server, CockroachDB, and H2.
 
-See the link:{userGuideBase}#mapping-column-encrypted[user guide] for database setup, limitations, and security considerations.
+See the link:{userGuideBase}#mapping-column-encrypted[user guide] for configuration, limitations, and security considerations.
 
 [[statement-batch]]
 == JDBC batching of HQL and criteria mutation statements

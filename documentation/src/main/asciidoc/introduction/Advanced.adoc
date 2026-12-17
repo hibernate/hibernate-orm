@@ -728,14 +728,10 @@ String secret;
 Encryption protects confidentiality and detects tampering.
 Encryption is preserved when data is replicated in an <<audit-logs,audit log>> or <<temporal-data,history table>>.
 
-- On MySQL, MariaDB, Oracle, SQL Server, or Cockroach, the encrypted form uses a random IV and an HMAC-SHA256 tag authenticating the format version, key version, and ciphertext.
-- On PostgreSQL, OpenPGP symmetric encryption is used, so `pgcrypto` must be installed.
+The encrypted format uses a 128-bit random IV and an HMAC-SHA256 tag authenticating the format version, key version, and ciphertext.
 
-[WARNING]
-====
-The entity field holds plaintext, and the text is not encrypted until it reaches the database.
-Therefore, the JDBC driver should be configured to communicate with the database via TLS.
-====
+Encryption and decryption is performed in Java so that derived  keys and plaintext values never leave the JVM.
+This protects sensitive data and the keys themselves from exposure in database logs.
 
 ==== Master keys
 
@@ -761,7 +757,7 @@ var entityManagerFactory =
                 .jdbcUrl(jdbcUrl)
                 .jdbcCredentials(username, password)
                 .managedClass(Customer.class)
-                .property(ENCRYPTION_KEY_STORE, builder)
+                .property(ENCRYPTION_KEY_STORE, keyStoreBuilder)
                 .property(ENCRYPTION_KEY_ALIAS, "hibernate")
                 .property(ENCRYPTION_TENANT_KEY_ALIAS, "hibernate-{tenant}")
                 .createEntityManagerFactory();
@@ -770,7 +766,7 @@ var entityManagerFactory =
 Neither the master key nor the key store password should be stored in Java source code or `persistence.xml`.
 All programs which read and write the same encrypted data must use the same master key.
 Hibernate derives separate keys for encryption, authentication, and blind indexes for each _encryption context_.
-Only derived key material is sent to the database.
+The derived keys never leave the JVM.
 
 .Encryption configuration
 [%breakable,cols="36,~"]
@@ -880,15 +876,16 @@ String email;
 
 ==== Blind indexes
 
-An encrypted column cannot be efficiently indexed, and so, optionally, a _blind index_ may be added to the field.
+A ciphertext column cannot be used directly in a comparison predicate in a query, and so, optionally, a _blind index_ may be added to the encrypted field.
 
 [source,java]
 @Encrypted(indexColumn = "secret_text_hmac")
 @Column(name = "secret_text")
 String secret;
 
-The blind index is an additional column holding an HMAC-SHA256 hash of the value with a key derived for the same encryption context.
+The blind index is an additional column holding an HMAC-SHA256 hash of the value with a separate key derived for the same encryption context.
 It is used automatically in queries for equality and inequality comparisons involving the encrypted field.
+An encrypted field can never be used in any other kind of comparison predicate; nor may it be used in a bulk assignment.
 
 [CAUTION]
 A blind index reveals statistical correlations between values: which rows hold equal values, and how often each value occurs.

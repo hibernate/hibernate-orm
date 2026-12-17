@@ -15,7 +15,6 @@ import org.hibernate.metamodel.mapping.ColumnValueTransformer;
 import org.hibernate.metamodel.mapping.JdbcMapping;
 import org.hibernate.query.SemanticException;
 import org.hibernate.sql.ast.spi.model.ColumnValueParameter;
-import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
 import org.hibernate.sql.ast.spi.query.expression.Expression;
 import org.hibernate.type.BasicType;
 import org.hibernate.type.StandardBasicTypes;
@@ -28,7 +27,7 @@ import static org.hibernate.sql.ast.internal.encryption.EncryptedJdbcType.Bindin
 
 /// Maintain blind indexes and restrict SQL operations on encrypted columns.
 /// The JDBC type encrypts and authenticates the values.
-public final class EncryptionTransformer implements ColumnValueTransformer {
+public final class EncryptionTransformer implements ColumnValueTransformer.Jdbc {
 	private final String entityName;
 	private final String context;
 	private final boolean binary;
@@ -132,8 +131,8 @@ public final class EncryptionTransformer implements ColumnValueTransformer {
 	}
 
 	@Override
-	public Expression read(ColumnReference column) {
-		throw new SemanticException( "Cannot use encrypted attribute '" + context + "' in a SQL expression" );
+	public String getValueDescription() {
+		return "encrypted attribute '" + context + "'";
 	}
 
 	@Override
@@ -141,7 +140,7 @@ public final class EncryptionTransformer implements ColumnValueTransformer {
 		if ( value instanceof ColumnValueParameter ) {
 			return value;
 		}
-		throw new SemanticException( "Cannot assign encrypted attribute '" + context + "' in bulk DML" );
+		throw new SemanticException( "Cannot assign " + getValueDescription() + " in bulk DML" );
 	}
 
 	@Override

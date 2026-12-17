@@ -206,6 +206,7 @@ class EncryptedJdbcTypeTest {
 			for ( var query : List.of(
 					"select distinct email from Account",
 					"select email from Account order by 1",
+					"select note from Account order by email",
 					"select email from Account group by email"
 			) ) {
 				assertThatThrownBy( () -> factory.inTransaction( session ->

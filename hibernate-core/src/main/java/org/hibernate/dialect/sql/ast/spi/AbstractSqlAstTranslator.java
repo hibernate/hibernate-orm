@@ -13,7 +13,6 @@ import org.hibernate.LockOptions;
 import org.hibernate.Locking;
 import org.hibernate.SPI;
 import org.hibernate.Timeouts;
-import org.hibernate.sql.ast.internal.encryption.EncryptionTransformer;
 import org.hibernate.sql.ast.internal.TransformedColumnsQuery;
 import org.hibernate.sql.ast.spi.query.SqlAstTreeHelper;
 import org.hibernate.sql.spi.StringBuilderDialectSqlAppender;
@@ -5874,8 +5873,9 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	@Override
 	public final void visitSortSpecification(SortSpecification sortSpecification) {
 		final var sortExpression = sortSpecification.getSortExpression();
-		if ( isEncrypted( sortExpression ) ) {
-			throw new SemanticException( "Cannot order by an encrypted attribute" );
+		final var transformer = jdbcTransformer( sortExpression );
+		if ( transformer != null ) {
+			throw new SemanticException( "Cannot order by " + transformer.getValueDescription() );
 		}
 		final var nullPrecedence = sortSpecification.getNullPrecedence();
 		final var sortOrder = sortSpecification.getSortOrder();
@@ -7389,16 +7389,20 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		}
 	}
 
-	private static boolean isEncrypted(Expression expression) {
+	private static @Nullable ColumnValueTransformer.Jdbc jdbcTransformer(Expression expression) {
 		final var column = expression.getColumnReference();
-		return column != null && column.getValueTransformer() instanceof EncryptionTransformer;
+		return column != null && column.getValueTransformer() instanceof ColumnValueTransformer.Jdbc transformer
+				? transformer
+				: null;
 	}
 
 	private void renderProjectedExpression(Expression expression) {
-		if ( isEncrypted( expression ) ) {
+		final var transformer = jdbcTransformer( expression );
+		if ( transformer != null ) {
 			if ( !(getCurrentQueryPart() instanceof QuerySpec query) || !query.isRoot()
 					|| query.getSelectClause().isDistinct() || !(getStatement() instanceof SelectStatement) ) {
-				throw new SemanticException( "An encrypted attribute requires a direct, non-distinct projection" );
+				throw new SemanticException( "A direct, non-distinct projection is required for "
+						+ transformer.getValueDescription() );
 			}
 			expression.getColumnReference().withoutValueTransformer().accept( this );
 		}
@@ -11326,7 +11330,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			}
 			return;
 		}
-		if ( isEncrypted( expression ) ) {
+		if ( jdbcTransformer( expression ) != null ) {
 			expression.getColumnReference().withoutValueTransformer().accept( this );
 		}
 		else {
@@ -11415,7 +11419,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	private @Nullable ColumnReference indexedColumn(Expression expression) {
 		final var column = expression.getColumnReference();
 		return column != null && index( column ) != null
-				// A column projected by a derived table is compared after decryption
+				// A column projected by a derived table is compared after transformation
 				&& ( transformedColumnsQuery == null || transformedColumnsQuery.resolveColumn( column ) == null )
 						? column
 						: null;

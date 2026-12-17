@@ -136,8 +136,9 @@ have been adapted for multiple dialects. Here is a quick outline of the behavior
 
 To protect applications against XML External Entity (XXE) attacks, Hibernate no longer processes DTDs or
 resolves external entities when parsing XML. This applies to `hibernate.cfg.xml`, `orm.xml` and `hbm.xml`
-mapping documents, `persistence.xml`, values read by the JAXB-based `FormatMapper` (`JaxbXmlFormatMapper`),
-and the XML files read by the reverse engineering tooling.
+mapping documents (including those contributed by an `AdditionalMappingContributor`), `persistence.xml`, values
+read by the JAXB-based `FormatMapper` (`JaxbXmlFormatMapper`), and the XML files read by the reverse engineering
+tooling.
 
 A document that only declares a `DOCTYPE` is still accepted, though the referenced DTD is never fetched.
 Predefined entities (such as `&amp;`) and character references keep working. However, a document now fails to
@@ -156,7 +157,9 @@ parse if it uses internal entities, external entities, or entities declared in a
 For documents coming from a trusted source, the previous behavior can be restored by setting
 `hibernate.xml.allow_dtd_and_external_entities` to `true`:
 
-* for `orm.xml` and `hbm.xml` documents, the setting can be specified like any other configuration setting;
+* for `orm.xml` and `hbm.xml` documents, including those contributed via
+`AdditionalMappingContributions#contributeBinding(InputStream)`, the setting can be specified like any other
+configuration setting;
 * for `hibernate.cfg.xml`, the setting has to be known before the file is read. With native bootstrap, it must
 be specified as a system property or in `hibernate.properties`. With JPA bootstrap, it may also be specified as
 a persistence unit property or passed as an integration setting when creating the `EntityManagerFactory`;

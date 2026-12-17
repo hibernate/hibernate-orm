@@ -456,6 +456,20 @@ public class FunctionTests {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21480")
+	@SkipForDialect(dialectClass = SpannerPostgreSQLDialect.class, reason = "Spanner PostgreSQL does not support chr()")
+	public void testChrQuote(SessionFactoryScope scope) {
+		scope.inTransaction(
+				session -> {
+					final var cb = session.getCriteriaBuilder();
+					final var query = cb.createQuery( Character.class );
+					query.select( cb.function( "chr", Character.class, cb.literal( 39 ) ) );
+					assertThat( session.createQuery( query ).getSingleResult(), is( '\'' ) );
+				}
+		);
+	}
+
+	@Test
 	public void testConcatFunction(SessionFactoryScope scope) {
 		scope.inTransaction(
 				session -> {

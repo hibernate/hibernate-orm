@@ -165,12 +165,12 @@ public class FloatPrimitiveArrayJavaType extends AbstractArrayJavaType<float[], 
 		else if ( value instanceof byte[] bytes ) {
 			// When the value is a byte[], this is a deserialization request
 			checkRead( this, options );
-			return (float[]) SerializationHelper.deserialize( bytes );
+			return SerializationHelper.deserializePrimitiveArray( bytes, float[].class );
 		}
 		else if ( value instanceof BinaryStream binaryStream ) {
 			// When the value is a BinaryStream, this is a deserialization request
 			checkRead( this, options );
-			return (float[]) SerializationHelper.deserialize( binaryStream.getBytes() );
+			return SerializationHelper.deserializePrimitiveArray( binaryStream.getBytes(), float[].class );
 		}
 		else if ( value.getClass().isArray() ) {
 			final float[] wrapped = new float[Array.getLength( value )];

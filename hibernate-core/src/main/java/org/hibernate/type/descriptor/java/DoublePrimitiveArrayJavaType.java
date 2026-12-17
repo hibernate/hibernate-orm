@@ -165,12 +165,12 @@ public class DoublePrimitiveArrayJavaType extends AbstractArrayJavaType<double[]
 		else if ( value instanceof byte[] bytes ) {
 			// When the value is a byte[], this is a deserialization request
 			checkRead( this, options );
-			return (double[]) SerializationHelper.deserialize( bytes );
+			return SerializationHelper.deserializePrimitiveArray( bytes, double[].class );
 		}
 		else if ( value instanceof BinaryStream binaryStream ) {
 			// When the value is a BinaryStream, this is a deserialization request
 			checkRead( this, options );
-			return (double[]) SerializationHelper.deserialize( binaryStream.getBytes() );
+			return SerializationHelper.deserializePrimitiveArray( binaryStream.getBytes(), double[].class );
 		}
 		else if ( value.getClass().isArray() ) {
 			final double[] wrapped = new double[Array.getLength( value )];

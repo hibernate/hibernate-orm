@@ -39,7 +39,8 @@ import org.hibernate.metamodel.mapping.AttributeMapping;
 import org.hibernate.metamodel.mapping.BasicValuedMapping;
 import org.hibernate.metamodel.mapping.CollectionPart;
 import org.hibernate.metamodel.mapping.ColumnValueTransformer;
-import org.hibernate.metamodel.mapping.ColumnValueTransformer.Index;
+import org.hibernate.metamodel.mapping.ColumnValueTransformer.AdditionalWrite;
+import org.hibernate.metamodel.mapping.ColumnValueTransformer.Equality;
 import org.hibernate.metamodel.mapping.SelectableMapping;
 import org.hibernate.metamodel.mapping.EntityVersionMapping;
 import org.hibernate.metamodel.mapping.EmbeddableValuedModelPart;
@@ -247,7 +248,6 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 
 import static java.util.Collections.emptyList;
-import static org.hibernate.internal.util.NullnessUtil.castNonNull;
 import static org.hibernate.internal.util.StringHelper.isNotEmpty;
 import static org.hibernate.internal.util.collections.CollectionHelper.isEmpty;
 import static org.hibernate.persister.entity.DiscriminatorHelper.jdbcLiteral;
@@ -1465,7 +1465,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 
 	protected final void renderUpdateStatementDirect(UpdateStatement statement) {
 		visitUpdateClause( statement );
-		renderSetClause( assignmentsWithIndexes( statement ) );
+		renderSetClause( assignmentsWithAdditionalWrites( statement ) );
 		renderFromClauseAfterUpdateSet( statement );
 		renderMutationWhereClause( statement.getRestriction(), MutationKind.UPDATE );
 	}
@@ -1493,7 +1493,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		final @Nullable String previousTargetAlias = setAssignmentJoinEmulationTargetAlias;
 		try {
 			setAssignmentJoinEmulationTargetAlias = targetAlias;
-			renderSetClause( assignmentsWithIndexes( statement ) );
+			renderSetClause( assignmentsWithAdditionalWrites( statement ) );
 		}
 		finally {
 			setAssignmentJoinEmulationTargetAlias = previousTargetAlias;
@@ -1528,7 +1528,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		appendSql(" set");
 
 		boolean first = true;
-		for ( var assignment : assignmentsWithIndexes( statement ) ) {
+		for ( var assignment : assignmentsWithAdditionalWrites( statement ) ) {
 			if (!first) {
 				appendSql(',');
 			}
@@ -2013,11 +2013,11 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			appendSql( targetColumn.getColumnExpression() );
 			separator = COMMA_SEPARATOR_CHAR;
 		}
-		// The index columns follow the target columns, in the same order as in renderTransformedInsertSource()
+		// The additional columns follow the target columns, in the same order as in renderTransformedInsertSource()
 		for ( ColumnReference targetColumn : targetColumns ) {
-			for ( var index : writeIndexes( targetColumn ) ) {
+			for ( var write : additionalWrites( targetColumn ) ) {
 				appendSql( separator );
-				appendSql( index.getColumnName() );
+				appendSql( write.getColumn().getSelectionExpression() );
 			}
 		}
 		appendSql( ") " );
@@ -2074,8 +2074,8 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 					expressions.add( transformWrite( columns.get( i ), row.getExpressions().get( i ), null ) );
 				}
 				for ( int i = 0; i < columns.size(); i++ ) {
-					for ( var index : writeIndexes( columns.get( i ) ) ) {
-						expressions.add( index.of( row.getExpressions().get( i ) ) );
+					for ( var write : additionalWrites( columns.get( i ) ) ) {
+						expressions.add( write.write( row.getExpressions().get( i ) ) );
 					}
 				}
 				values.add( new Values( expressions ) );
@@ -2101,9 +2101,9 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			}
 			for ( int i = 0; i < columns.size(); i++ ) {
 				final var column = columns.get( i );
-				for ( var index : writeIndexes( column ) ) {
+				for ( var write : additionalWrites( column ) ) {
 					appendSql( ',' );
-					index.of( new ColumnReference( "src_", aliases.get( i ), false, null, column.getJdbcMapping() ) )
+					write.write( new ColumnReference( "src_", aliases.get( i ), false, null, column.getJdbcMapping() ) )
 							.accept( this );
 				}
 			}
@@ -2159,37 +2159,23 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		return rowIdentifier == null ? transformer.write( value ) : transformer.write( value, rowIdentifier );
 	}
 
-	/// The [index][ColumnValueTransformer.Index] of the given column, if any
-	private static @Nullable Index index(ColumnReference column) {
+	private static List<AdditionalWrite> additionalWrites(ColumnReference column) {
 		final var transformer = column.getValueTransformer();
-		return transformer == null ? null : transformer.getIndex();
+		return transformer == null ? List.of() : transformer.getAdditionalWrites();
 	}
 
-	private static List<Index> writeIndexes(ColumnReference column) {
-		final var transformer = column.getValueTransformer();
-		return transformer == null ? List.of() : transformer.getWriteIndexes();
-	}
-
-	/// A reference to the column holding the given index of the given column
-	private static ColumnReference indexColumn(ColumnReference column, Index index) {
-		return new ColumnReference( column.getQualifier(), index.getColumnName(), false, null, index.getJdbcMapping() );
-	}
-
-	/// The assignments of the given statement, with an assignment of the index
-	/// to the [index column][ColumnValueTransformer.Index] of each assigned column
-	/// which has one. The index assignment precedes the assignment of the column,
-	/// since MySQL evaluates assignments in order, so that a later assignment
-	/// sees the new value of a column assigned earlier.
-	private static List<Assignment> assignmentsWithIndexes(UpdateStatement statement) {
+	/// Additional assignments precede the assignment of the column, since MySQL
+	/// evaluates assignments in order and a later assignment sees the new value.
+	private static List<Assignment> assignmentsWithAdditionalWrites(UpdateStatement statement) {
 		final List<Assignment> assignments = statement.getAssignments();
 		List<Assignment> result = null;
 		for ( int i = 0; i < assignments.size(); i++ ) {
 			final var assignment = assignments.get( i );
 			final var columns = assignment.getAssignable().getColumnReferences();
-			final List<Assignment> indexAssignments = new ArrayList<>();
+			final List<Assignment> additionalAssignments = new ArrayList<>();
 			for ( int j = 0; j < columns.size(); j++ ) {
 				final var column = columns.get( j );
-				for ( var index : writeIndexes( column ) ) {
+				for ( var write : additionalWrites( column ) ) {
 					final Expression value;
 					if ( columns.size() == 1 ) {
 						value = assignment.getAssignedValue();
@@ -2198,18 +2184,21 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 						final var tuple = getSqlTuple( assignment.getAssignedValue() );
 						if ( tuple == null ) {
 							throw new UnsupportedOperationException(
-									"A tuple assignment to indexed columns requires individual value expressions" );
+									"A tuple assignment with additional writes requires individual value expressions" );
 						}
 						value = tuple.getExpressions().get( j );
 					}
-					indexAssignments.add( new Assignment( indexColumn( column, index ), index.of( value ) ) );
+					additionalAssignments.add( new Assignment(
+							new ColumnReference( column.getQualifier(), write.getColumn() ),
+							write.write( value )
+					) );
 				}
 			}
-			if ( !indexAssignments.isEmpty() && result == null ) {
+			if ( !additionalAssignments.isEmpty() && result == null ) {
 				result = new ArrayList<>( assignments.subList( 0, i ) );
 			}
 			if ( result != null ) {
-				result.addAll( indexAssignments );
+				result.addAll( additionalAssignments );
 				result.add( assignment );
 			}
 		}
@@ -2373,7 +2362,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		appendSql( " when matched then update set" );
 		char separator = ' ';
 		int column = 0;
-		for ( var assignment : assignmentsWithIndexes( statement ) ) {
+		for ( var assignment : assignmentsWithAdditionalWrites( statement ) ) {
 			final var columnReferences = assignment.getAssignable().getColumnReferences();
 			for ( int j = 0; j < columnReferences.size(); j++ ) {
 				appendSql( separator );
@@ -2389,7 +2378,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	private QueryPartTableReference updateSourceAsSubquery(UpdateStatement statement, boolean correlated) {
 		final var inlineView = new QuerySpec( !correlated );
 		final var selectClause = inlineView.getSelectClause();
-		final var assignments = assignmentsWithIndexes( statement );
+		final var assignments = assignmentsWithAdditionalWrites( statement );
 		final var columnNames = new ArrayList<String>( assignments.size() );
 		for ( var assignment : assignments ) {
 			final var columnReferences = assignment.getAssignable().getColumnReferences();
@@ -2517,7 +2506,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		char separator = '(';
 		try {
 			clauseStack.push( Clause.SET );
-			for ( var assignment : assignmentsWithIndexes( statement ) ) {
+			for ( var assignment : assignmentsWithAdditionalWrites( statement ) ) {
 				final var columnReferences = assignment.getAssignable().getColumnReferences();
 				for ( var columnReference : columnReferences ) {
 					appendSql( separator );
@@ -2538,7 +2527,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	private QueryPartTableReference updateSourceAsInlineView(UpdateStatement statement) {
 		final var inlineView = new QuerySpec( true );
 		final var selectClause = inlineView.getSelectClause();
-		final var assignments = assignmentsWithIndexes( statement );
+		final var assignments = assignmentsWithAdditionalWrites( statement );
 		final var columnNames = new ArrayList<String>( assignments.size() );
 		for ( var assignment : assignments ) {
 			final var columnReferences = assignment.getAssignable().getColumnReferences();
@@ -10742,18 +10731,19 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 
 	@Override
 	public final void visitInListPredicate(InListPredicate inListPredicate) {
-		final var column = indexedColumn( inListPredicate.getTestExpression() );
-		if ( column != null && inListPredicate.getListExpressions().stream().allMatch( AbstractSqlAstTranslator::isSingleValue ) ) {
-			final var index = castNonNull( index( column ) );
-			final List<Expression> indexes = new ArrayList<>( inListPredicate.getListExpressions().size() );
+		final var operand = inListPredicate.getTestExpression();
+		final var equality = equalityComparison( operand );
+		if ( equality != null && inListPredicate.getListExpressions().stream().allMatch( AbstractSqlAstTranslator::isSingleValue ) ) {
+			final List<Expression> values = new ArrayList<>( inListPredicate.getListExpressions().size() );
 			for ( var expression : inListPredicate.getListExpressions() ) {
-				indexes.add( index.of( expression ) );
-				if ( index.alternate() != null ) {
-					indexes.add( index.alternate().of( expression ) );
-				}
+				values.addAll( equality.values( expression ) );
 			}
-			renderInListPredicate( new InListPredicate( indexColumn( column, index ), indexes,
-					inListPredicate.isNegated(), inListPredicate.getExpressionType() ) );
+			renderInListPredicate( new InListPredicate(
+					equality.column( operand.getColumnReference().withoutValueTransformer() ),
+					values,
+					inListPredicate.isNegated(),
+					inListPredicate.getExpressionType()
+			) );
 		}
 		else {
 			renderInListPredicate( inListPredicate );
@@ -11462,14 +11452,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			case EQUAL, NOT_EQUAL, DISTINCT_FROM, NOT_DISTINCT_FROM -> {
 				final var lhs = comparisonPredicate.getLeftHandExpression();
 				final var rhs = comparisonPredicate.getRightHandExpression();
-				final var lhsColumn = indexedColumn( lhs );
-				if ( lhsColumn != null && isSingleValue( rhs ) ) {
-					renderIndexedComparison( lhsColumn, operator, rhs );
-					return;
-				}
-				final var rhsColumn = indexedColumn( rhs );
-				if ( rhsColumn != null && isSingleValue( lhs ) ) {
-					renderIndexedComparison( rhsColumn, operator, lhs );
+				if ( renderEqualityComparison( lhs, operator, rhs ) || renderEqualityComparison( rhs, operator, lhs ) ) {
 					return;
 				}
 			}
@@ -11477,36 +11460,39 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		renderRelationalPredicate( comparisonPredicate );
 	}
 
-	private void renderIndexedComparison(ColumnReference column, ComparisonOperator operator, Expression value) {
-		final var index = castNonNull( index( column ) );
-		final var reference = indexColumn( column, index );
-		final var comparison = new ComparisonPredicate( reference, operator, index.of( value ) );
-		final var alternate = index.alternate();
-		if ( alternate == null ) {
-			renderRelationalPredicate( comparison );
+	private boolean renderEqualityComparison(Expression operand, ComparisonOperator operator, Expression value) {
+		final var equality = equalityComparison( operand );
+		if ( equality == null || !isSingleValue( value ) ) {
+			return false;
+		}
+		final var column = equality.column( operand.getColumnReference().withoutValueTransformer() );
+		final var values = equality.values( value );
+		if ( values.size() == 1 ) {
+			renderRelationalPredicate( new ComparisonPredicate( column, operator, values.get( 0 ) ) );
 		}
 		else {
+			final boolean matchAny = operator == ComparisonOperator.EQUAL || operator == ComparisonOperator.NOT_DISTINCT_FROM;
 			appendSql( '(' );
-			renderRelationalPredicate( comparison );
-			appendSql( operator == ComparisonOperator.EQUAL || operator == ComparisonOperator.NOT_DISTINCT_FROM
-					? " or " : " and " );
-			renderRelationalPredicate( new ComparisonPredicate( reference, operator, alternate.of( value ) ) );
+			for ( int i = 0; i < values.size(); i++ ) {
+				if ( i > 0 ) {
+					appendSql( matchAny ? " or " : " and " );
+				}
+				renderRelationalPredicate( new ComparisonPredicate( column, operator, values.get( i ) ) );
+			}
 			appendSql( ')' );
 		}
+		return true;
 	}
 
-	/// The given expression, if it is a column with an [index][ColumnValueTransformer.Index]
-	/// which may be compared here
-	private @Nullable ColumnReference indexedColumn(Expression expression) {
-		final var column = expression.getColumnReference();
-		return column != null && index( column ) != null
-				// A column projected by a derived table is compared after transformation
-				&& ( transformedColumnsQuery == null || transformedColumnsQuery.resolveColumn( column ) == null )
-						? column
-						: null;
+	private @Nullable Equality equalityComparison(Expression operand) {
+		final var column = operand.getColumnReference();
+		// A column projected by a derived table is already transformed.
+		return column == null || column.getValueTransformer() == null
+				|| transformedColumnsQuery != null && transformedColumnsQuery.resolveColumn( column ) != null
+				? null
+				: column.getValueTransformer().getEqualityComparison();
 	}
 
-	/// Whether the given expression is a single value, of which an index may be computed
 	private static boolean isSingleValue(Expression expression) {
 		if ( expression instanceof SelectStatement || expression instanceof Any || expression instanceof Every ) {
 			return false;

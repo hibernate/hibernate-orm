@@ -26,7 +26,7 @@ import static org.hibernate.SPI.Role.USE;
 /// the column, including HQL `insert` and `update` statements. The JDBC type of
 /// the column describes the value before it is written and after it is read.
 ///
-/// Since each read expression may contain distinct JDBC parameters, a query
+/// Since a [parameterized read][#hasParameterizedRead] may introduce distinct JDBC parameters, a query
 /// which groups by a transformed column, or which eliminates duplicates and
 /// sorts its results, reads the column in a derived table.
 ///
@@ -44,6 +44,12 @@ public interface ColumnValueTransformer extends ColumnValueTransformerFactory {
 	/// rendered without any transformation.
 	Expression read(ColumnReference column);
 
+	/// Can the read expression introduce JDBC parameters? When it can, Hibernate
+	/// may need to project the expression once in a derived table.
+	default boolean hasParameterizedRead() {
+		return true;
+	}
+
 	/// The expression writing the given value to the column.
 	Expression write(Expression value);
 
@@ -56,7 +62,7 @@ public interface ColumnValueTransformer extends ColumnValueTransformerFactory {
 	/// A transformation whose logical value is available only after JDBC extraction.
 	/// A direct, non-distinct projection reads the stored value. The transformation
 	/// must preserve nulls so that SQL nullness predicates may test the column itself.
-	/// Equality comparisons may still use an [index][Index].
+	/// Equality comparisons may still use a [different column][Equality].
 	@Incubating(since = "8.1")
 	@SPI({ USE, IMPLEMENT, SUPPLY })
 	interface Jdbc extends ColumnValueTransformer {
@@ -64,49 +70,49 @@ public interface ColumnValueTransformer extends ColumnValueTransformerFactory {
 		String getValueDescription();
 
 		@Override
+		default boolean hasParameterizedRead() {
+			return false;
+		}
+
+		@Override
 		default Expression read(ColumnReference column) {
 			throw new SemanticException( "Cannot use " + getValueDescription() + " in a SQL expression" );
 		}
 	}
 
-	/// The [index][Index] of the values of the column, if any.
-	default @Nullable Index getIndex() {
+	/// An alternative to comparing the [read expression][#read] with a value
+	/// for equality, inequality, distinctness, or membership in a list.
+	default @Nullable Equality getEqualityComparison() {
 		return null;
 	}
 
-	/// All index columns to maintain on writes, including temporary
-	/// columns used during a migration.
-	default List<Index> getWriteIndexes() {
-		final var index = getIndex();
-		return index == null ? List.of() : List.of( index );
+	/// Other columns of the same table to populate whenever this column is written.
+	default List<AdditionalWrite> getAdditionalWrites() {
+		return List.of();
 	}
 
-	/// A column of the same table which holds an index of each value written
-	/// to a transformed column, so that values may be compared for equality
-	/// without reading the transformed column.
-	///
-	/// Wherever Hibernate writes a value to the transformed column, it also
-	/// writes the [index][#of] of the value to the index column, and wherever
-	/// it compares the transformed column for equality with a value, it compares
-	/// the index column with the index of the value instead. Equal values must
-	/// therefore have equal indexes, and an index must never be null for a value
-	/// which is not null.
+	/// Compare the stored value, or a value in another column of the same table,
+	/// with one or more representations of a logical value.
 	@Incubating(since = "8.1")
 	@SPI({ USE, IMPLEMENT, SUPPLY })
-	interface Index {
-		/// The name of the index column
-		String getColumnName();
-
-		/// The JDBC mapping of the index column
-		JdbcMapping getJdbcMapping();
-
-		/// The expression computing the index of the given value
-		Expression of(Expression value);
-
-		/// An alternative representation to match in the same column
-		/// during a migration.
-		default @Nullable Index alternate() {
-			return null;
+	@FunctionalInterface
+	interface Equality {
+		/// The column to compare, given the untransformed column reference.
+		default ColumnReference column(ColumnReference column) {
+			return column;
 		}
+
+		/// A nonempty list of equivalent representations. Equality holds if any
+		/// one matches. Each representation must preserve nulls.
+		List<Expression> values(Expression value);
+	}
+
+	/// An additional assignment computed from the original logical value.
+	@Incubating(since = "8.1")
+	@SPI({ USE, IMPLEMENT, SUPPLY })
+	interface AdditionalWrite {
+		SelectableMapping getColumn();
+
+		Expression write(Expression value);
 	}
 }

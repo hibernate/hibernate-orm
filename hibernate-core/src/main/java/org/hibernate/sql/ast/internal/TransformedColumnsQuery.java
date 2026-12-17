@@ -127,7 +127,8 @@ public final class TransformedColumnsQuery extends AbstractSqlAstWalker {
 	@Override
 	public void visitColumnReference(ColumnReference column) {
 		if ( qualifiers.contains( column.getQualifier() ) ) {
-			transformed |= column.getValueTransformer() != null;
+			final var transformer = column.getValueTransformer();
+			transformed |= transformer != null && transformer.hasParameterizedRead();
 			columns.computeIfAbsent( column, original -> {
 				final String name = "col" + columnNames.size();
 				columnNames.add( name );

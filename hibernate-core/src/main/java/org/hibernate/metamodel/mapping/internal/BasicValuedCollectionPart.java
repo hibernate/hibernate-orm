@@ -135,11 +135,6 @@ public class BasicValuedCollectionPart
 	}
 
 	@Override
-	public @Nullable String getWriteExpression() {
-		return selectableMapping.getWriteExpression();
-	}
-
-	@Override
 	public @Nullable Long getLength() {
 		return selectableMapping.getLength();
 	}

@@ -23,8 +23,11 @@ public final class ConditionalVersionAssignment extends ColumnValueBinding {
 	private final List<SelectableMapping> comparedColumns;
 
 	public ConditionalVersionAssignment(ColumnReference column, EntityVersionMapping version, List<SelectableMapping> comparedColumns) {
-		super( column, new ColumnWriteFragment( "?", new ColumnValueParameter( column, ParameterUsage.SET ),
-				version.getVersionAttribute() ) );
+		super(
+				column,
+				version.getVersionAttribute(),
+				new ColumnValueParameter( column, ParameterUsage.SET, version.getVersionAttribute() )
+		);
 		this.version = version;
 		this.comparedColumns = comparedColumns;
 	}
@@ -54,7 +57,6 @@ public final class ConditionalVersionAssignment extends ColumnValueBinding {
 		final var expression = new CaseSearchedExpression( version );
 		expression.when( changed, nextVersion );
 		expression.otherwise( versionColumn );
-		return new ColumnValueBinding( getColumnReference(),
-				new ColumnWriteFragment( parameters, version.getVersionAttribute(), expression ) );
+		return new ColumnValueBinding( getColumnReference(), version.getVersionAttribute(), expression, parameters );
 	}
 }

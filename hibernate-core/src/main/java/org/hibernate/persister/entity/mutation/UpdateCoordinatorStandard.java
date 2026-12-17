@@ -920,7 +920,7 @@ public class UpdateCoordinatorStandard extends AbstractMutationCoordinator imple
 		if ( selectable != null && !selectable.isFormula() && isColumnIncludedInSet( attribute, selectable )
 				&& analysis.filteredAssociations.includesColumn( selectable ) ) {
 			final var tableMapping = physicalTableMappingForMutation( entityPersister(), selectable );
-			analysis.registerColumnSet( tableMapping, selectable.getSelectionExpression(), selectable.getWriteExpression() );
+			analysis.registerColumnSet( tableMapping );
 			if ( needsDynamicUpdate ) {
 				analysis.getTablesNeedingDynamicUpdate().add( tableMapping );
 			}
@@ -1806,9 +1806,9 @@ public class UpdateCoordinatorStandard extends AbstractMutationCoordinator imple
 		/**
 		 * Callback to register the setting of a column value
 		 */
-		public void registerColumnSet(@Nonnull EntityTableMapping table, @Nonnull String readExpression, @Nullable String writeExpression) {
+		public void registerColumnSet(@Nonnull EntityTableMapping table) {
 			final var includedAttributeAnalysis = (IncludedAttributeAnalysis) castNonNull( currentAttributeAnalysis );
-			includedAttributeAnalysis.columnValueAnalyses.add( new ColumnSetAnalysis( readExpression, writeExpression ) );
+			includedAttributeAnalysis.includeInSet = true;
 
 			if ( !dirtyChecked ) {
 				final var attribute = includedAttributeAnalysis.attribute;
@@ -1913,7 +1913,7 @@ public class UpdateCoordinatorStandard extends AbstractMutationCoordinator imple
 	private static class IncludedAttributeAnalysis implements AttributeAnalysisImplementor {
 		private final SingularAttributeMapping attribute;
 
-		private final List<ColumnSetAnalysis> columnValueAnalyses;
+		private boolean includeInSet;
 		private final List<ColumnLockingAnalysis> columnLockingAnalyses;
 
 		private DirtynessStatus dirty = DirtynessStatus.NOT_DIRTY;
@@ -1922,7 +1922,6 @@ public class UpdateCoordinatorStandard extends AbstractMutationCoordinator imple
 		public IncludedAttributeAnalysis(@Nonnull SingularAttributeMapping attribute) {
 			this.attribute = attribute;
 
-			this.columnValueAnalyses = arrayList( attribute.getJdbcTypeCount() );
 			this.columnLockingAnalyses = arrayList( attribute.getJdbcTypeCount() );
 		}
 
@@ -1934,7 +1933,7 @@ public class UpdateCoordinatorStandard extends AbstractMutationCoordinator imple
 
 		@Override
 		public boolean includeInSet() {
-			return !columnValueAnalyses.isEmpty();
+			return includeInSet;
 		}
 
 		@Override
@@ -1974,29 +1973,6 @@ public class UpdateCoordinatorStandard extends AbstractMutationCoordinator imple
 					"IncludedAttributeAnalysis(`%s`)",
 					attribute.getNavigableRole().getFullPath()
 			);
-		}
-	}
-
-	private static class ColumnSetAnalysis {
-		private final String readExpression;
-		@Nullable
-		private final String writeExpression;
-
-		public ColumnSetAnalysis(@Nonnull String readExpression, @Nullable String writeExpression) {
-			this.readExpression = readExpression;
-			this.writeExpression = writeExpression;
-		}
-
-		@Nonnull
-		@SuppressWarnings("unused")
-		public String getReadExpression() {
-			return readExpression;
-		}
-
-		@Nullable
-		@SuppressWarnings("unused")
-		public String getWriteExpression() {
-			return writeExpression;
 		}
 	}
 

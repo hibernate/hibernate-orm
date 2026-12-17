@@ -332,12 +332,11 @@ public class SybaseASEAggregateSupport extends AggregateSupportImpl {
 							k -> new AggregateXmlWriteExpression( embeddableMappingType.getJdbcValueSelectable( selectableIndex ) )
 					);
 				}
-				final String customWriteExpression = column.getWriteExpression();
 				currentAggregate.subExpressions.put(
 						parts[parts.length - 1].getSelectableName(),
 						new BasicXmlWriteExpression(
 								column,
-								customWriteExpression( customWriteExpression, column.getJdbcMapping() )
+								customWriteExpression( "?", column.getJdbcMapping() )
 						)
 				);
 			}

@@ -15,12 +15,9 @@ import org.hibernate.encryption.internal.KeySource;
 import org.hibernate.encryption.internal.KeyVersions;
 import org.hibernate.engine.extension.spi.Extension;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
-import org.hibernate.metamodel.mapping.ColumnValueTransformer;
 import org.hibernate.metamodel.mapping.ColumnValueTransformer.AdditionalWrite;
 import org.hibernate.metamodel.mapping.ColumnValueTransformer.Equality;
-import org.hibernate.query.SemanticException;
-import org.hibernate.sql.ast.spi.model.ColumnValueParameter;
-import org.hibernate.sql.ast.spi.query.expression.Expression;
+import org.hibernate.metamodel.mapping.OpaqueColumnValueTransformer;
 
 /// Immutable mapping decisions for one session factory. The boot model and
 /// its JDBC types never retain key versions, slots, or runtime indexes.
@@ -31,18 +28,10 @@ public final class EncryptionPlan implements Extension {
 			String context,
 			@Nullable Equality equality,
 			List<AdditionalWrite> additionalWrites
-	) implements ColumnValueTransformer.Jdbc {
+	) implements OpaqueColumnValueTransformer {
 		@Override
 		public String getValueDescription() {
 			return "encrypted attribute '" + context + "'";
-		}
-
-		@Override
-		public Expression write(Expression value) {
-			if ( value instanceof ColumnValueParameter ) {
-				return value;
-			}
-			throw new SemanticException( "Cannot assign " + getValueDescription() + " in bulk DML" );
 		}
 
 		@Override

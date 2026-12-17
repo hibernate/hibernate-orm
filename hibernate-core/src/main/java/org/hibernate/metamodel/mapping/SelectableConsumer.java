@@ -36,7 +36,6 @@ public interface SelectableConsumer {
 	 * The expectation here is for the following details to be available:<ul>
 	 *     <li>{@link SelectableMapping#getContainingTableExpression()}</li>
 	 *     <li>{@link SelectableMapping#getSelectionExpression()} (the column name)</li>
-	 *     <li>{@link SelectableMapping#getWriteExpression()}</li>
 	 *     <li>{@link SelectableMapping#getJdbcMapping()}</li>
 	 * </ul>
 	 */
@@ -57,7 +56,6 @@ public interface SelectableConsumer {
 	 * The expectation here is for the following details to be available:<ul>
 	 *     <li>{@link SelectableMapping#getContainingTableExpression()}</li>
 	 *     <li>{@link SelectableMapping#getSelectionExpression()} (the column name)</li>
-	 *     <li>{@link SelectableMapping#getWriteExpression()}</li>
 	 *     <li>{@link SelectableMapping#getJdbcMapping()}</li>
 	 * </ul>
 	 */
@@ -109,6 +107,11 @@ public interface SelectableConsumer {
 			@Override
 			public SelectablePath getSelectablePath() {
 				return getDelegate().getSelectablePath();
+			}
+
+			@Override
+			public @Nullable ColumnValueTransformer getValueTransformer() {
+				return getDelegate().getValueTransformer();
 			}
 
 			@Override

@@ -1,7 +1,6 @@
 package org.hibernate.sql.ast.spi.transform;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
@@ -11,7 +10,6 @@ import java.util.Set;
 
 import jakarta.annotation.Nullable;
 import org.hibernate.Internal;
-import org.hibernate.metamodel.mapping.ColumnValueTransformer;
 import org.hibernate.sql.ast.spi.SqlAstNode;
 import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
 import org.hibernate.sql.ast.spi.query.expression.Expression;
@@ -29,16 +27,15 @@ import org.hibernate.type.descriptor.java.JavaType;
 /// not change a query. The caller decides which expressions must be evaluated
 /// inside, and when to apply the selections to the inner query.
 ///
-/// Column references which render the same SQL and have the same value
-/// transformer share a selection. Other expressions are shared only by object
-/// identity, so separate occurrences of a function are not combined.
+/// Equal column references share a selection even when their JDBC mappings
+/// differ. Other expressions are shared only by object identity, so separate
+/// occurrences of a function are not combined.
 @Internal
 public final class DerivedTableProjection {
 	private final String alias;
 	private final List<Projection> projections = new ArrayList<>();
 	private final Set<String> columnNames = new HashSet<>();
 	private final Map<ColumnReference, Projection> columns = new LinkedHashMap<>();
-	private final Map<ColumnKey, Projection> columnsBySql = new HashMap<>();
 	private final Map<Expression, Projection> expressions = new IdentityHashMap<>();
 
 	public DerivedTableProjection(String alias) {
@@ -49,14 +46,11 @@ public final class DerivedTableProjection {
 	public record Projection(SqlSelection selection, ColumnReference reference) {
 	}
 
-	private record ColumnKey(String sql, @Nullable ColumnValueTransformer valueTransformer) {
-	}
-
 	public Projection projectColumn(ColumnReference column) {
-		return columns.computeIfAbsent( column, ignored -> columnsBySql.computeIfAbsent(
-				new ColumnKey( column.getExpressionText(), column.getValueTransformer() ),
-				key -> append( column, "hibernate_col_" + columnsBySql.size() )
-		) );
+		return columns.computeIfAbsent(
+				column,
+				key -> append( key, "hibernate_col_" + columns.size() )
+		);
 	}
 
 	/// Evaluate the whole expression inside, replacing outer references to this

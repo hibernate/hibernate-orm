@@ -199,12 +199,6 @@ public record TableDescriptorAsTableMapping(
 			return columnDescriptor.getValueTransformer();
 		}
 
-		@Nullable
-		@Override
-		public String getWriteExpression() {
-			return columnDescriptor.getWriteExpression();
-		}
-
 		@Override
 		public boolean isFormula() {
 			return columnDescriptor.isFormula();

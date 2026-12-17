@@ -19,15 +19,21 @@ import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.metamodel.mapping.SelectableMapping;
 import org.hibernate.metamodel.mapping.TemporalMapping;
 import org.hibernate.persister.entity.EntityPersister;
+import org.hibernate.query.sqm.ComparisonOperator;
+import org.hibernate.spi.NavigablePath;
 import org.hibernate.sql.ast.spi.model.builder.RestrictedTableMutationBuilder;
-import org.hibernate.sql.SimpleSelect;
 import org.hibernate.sql.ast.spi.model.ColumnValueBinding;
 import org.hibernate.sql.ast.spi.model.ColumnValueParameterList;
-import org.hibernate.sql.ast.spi.model.ColumnWriteFragment;
 import org.hibernate.sql.ast.spi.model.MutatingTableReference;
 import org.hibernate.sql.ast.spi.model.builder.TableUpdateBuilderStandard;
 import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
+import org.hibernate.sql.ast.spi.query.from.NamedTableReference;
+import org.hibernate.sql.ast.spi.query.from.StandardTableGroup;
+import org.hibernate.sql.ast.spi.query.predicate.ComparisonPredicate;
+import org.hibernate.sql.ast.spi.query.select.QuerySpec;
+import org.hibernate.sql.ast.spi.query.select.SelectStatement;
 import org.hibernate.sql.model.MutationOperationGroup;
+import org.hibernate.sql.results.internal.SqlSelectionImpl;
 import org.hibernate.sql.spi.mutation.MutationOperation;
 import org.hibernate.sql.spi.mutation.MutationType;
 import org.hibernate.sql.spi.mutation.TableMapping;
@@ -261,14 +267,30 @@ public final class HistoryRevisionWriter extends AbstractAuxiliaryRowWriter {
 	private ColumnValueBinding currentValueBinding(MutatingTableReference target, SelectableMapping column) {
 		final var keys = currentTableMapping.getKeyMapping();
 		final var parameters = new ColumnValueParameterList( target, ParameterUsage.RESTRICT, keys.getColumnCount() );
-		final var select = new SimpleSelect( dialect() )
-				.setTableName( currentTableMapping.getTableName() )
-				.addColumn( column.getSelectionExpression() );
-		keys.forEachKeyColumn( (position, key) -> {
-			select.addRestriction( key.getColumnName() );
-			parameters.addColumValueParameter( key );
-		} );
-		return new ColumnValueBinding( new ColumnReference( target, column ),
-				new ColumnWriteFragment( "(" + select.toStatementString() + ")", parameters, column ) );
+		final var current = new NamedTableReference( currentTableMapping.getTableName(), "c" );
+		final var query = new QuerySpec( false, 1 );
+		query.getFromClause().addRoot( new StandardTableGroup(
+				true,
+				new NavigablePath( entityPersister().getEntityName() ),
+				entityPersister(),
+				"c",
+				current,
+				null,
+				factory()
+		) );
+		// Copy the stored value directly, without applying the column transformation.
+		final var value = new ColumnReference( current, column.getSelectionExpression(), column.getJdbcMapping() );
+		query.getSelectClause().addSqlSelection( new SqlSelectionImpl( value ) );
+		keys.forEachKeyColumn( (position, key) -> query.applyPredicate( new ComparisonPredicate(
+				new ColumnReference( current, key ),
+				ComparisonOperator.EQUAL,
+				parameters.addColumValueParameter( key )
+		) ) );
+		return new ColumnValueBinding(
+				new ColumnReference( target, column ),
+				column,
+				new SelectStatement( query ),
+				parameters
+		);
 	}
 }

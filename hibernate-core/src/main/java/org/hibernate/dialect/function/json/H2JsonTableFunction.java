@@ -23,6 +23,7 @@ import org.hibernate.query.sqm.tree.spi.SqmTypedNode;
 import org.hibernate.query.sqm.tree.spi.expression.SqmExpression;
 import org.hibernate.query.sqm.tree.spi.expression.SqmJsonTableFunction;
 import org.hibernate.spi.NavigablePath;
+import org.hibernate.sql.Template;
 import org.hibernate.sql.ast.spi.query.from.SqlAstJoinType;
 import org.hibernate.sql.ast.spi.translation.SqlAstTranslator;
 import org.hibernate.sql.spi.SqlAppender;
@@ -125,6 +126,18 @@ public class H2JsonTableFunction extends JsonTableFunction {
 		};
 	}
 
+	private static Expression documentExpression(Expression document, String tableIdentifierVariable) {
+		return document.getColumnReference() == null
+				? new ColumnReference(
+						tableIdentifierVariable + "_",
+						"d",
+						false,
+						null,
+						document.getExpressionType().getSingleJdbcMapping()
+				)
+				: document;
+	}
+
 	private static class JsonTableQueryTransformer implements QueryTransformer {
 		private final FunctionTableGroup functionTableGroup;
 		private final JsonTableArguments arguments;
@@ -164,19 +177,10 @@ public class H2JsonTableFunction extends JsonTableFunction {
 				final BasicType<Integer> integerType = converter.getSqmCreationContext()
 						.getNodeBuilder()
 						.getIntegerType();
-				final Expression jsonDocument;
-				if ( arguments.jsonDocument().getColumnReference() == null ) {
-					jsonDocument = new ColumnReference(
-							functionTableGroup.getPrimaryTableReference().getIdentificationVariable() + "_",
-							"d",
-							false,
-							null,
-							arguments.jsonDocument().getExpressionType().getSingleJdbcMapping()
-					);
-				}
-				else {
-					jsonDocument = arguments.jsonDocument();
-				}
+				final var jsonDocument = documentExpression(
+						arguments.jsonDocument(),
+						functionTableGroup.getPrimaryTableReference().getIdentificationVariable()
+				);
 				final Expression lhs = new ArrayLengthExpression( jsonDocument, integerType );
 				final Expression rhs = new ColumnReference(
 						functionTableGroup.getPrimaryTableReference().getIdentificationVariable(),
@@ -195,19 +199,10 @@ public class H2JsonTableFunction extends JsonTableFunction {
 				// for every nested path for arrays
 				final String tableIdentifierVariable = functionTableGroup.getPrimaryTableReference()
 						.getIdentificationVariable();
-				final Expression jsonDocument;
-				if ( arguments.jsonDocument().getColumnReference() == null ) {
-					jsonDocument = new ColumnReference(
-							tableIdentifierVariable + "_",
-							"d",
-							false,
-							null,
-							arguments.jsonDocument().getExpressionType().getSingleJdbcMapping()
-					);
-				}
-				else {
-					jsonDocument = arguments.jsonDocument();
-				}
+				final var jsonDocument = documentExpression(
+						arguments.jsonDocument(),
+						tableIdentifierVariable
+				);
 				final TableGroup tableGroup = new FunctionTableGroup(
 						functionTableGroup.getNavigablePath().append( "{synthetic}" ),
 						null,
@@ -602,16 +597,6 @@ public class H2JsonTableFunction extends JsonTableFunction {
 				boolean withOrdinality,
 				SqmToSqlAstConverter converter) {
 			final JsonTableArguments arguments = JsonTableArguments.extract( sqlAstNodes );
-			final Expression jsonDocument = arguments.jsonDocument();
-			final String documentPath;
-			final ColumnReference columnReference = jsonDocument.getColumnReference();
-			if ( columnReference != null ) {
-				documentPath = columnReference.getExpressionText();
-			}
-			else {
-				documentPath = tableIdentifierVariable + "_." + "d";
-			}
-
 			final String parentPath;
 			final boolean isArray;
 			if ( arguments.jsonPath() != null ) {
@@ -621,12 +606,18 @@ public class H2JsonTableFunction extends JsonTableFunction {
 				final String rawJsonPath = (String) literal.getLiteralValue();
 				isArray = isArrayAccess( rawJsonPath );
 				final String jsonPath = isArray ? rawJsonPath.substring( 0, rawJsonPath.length() - 3 ) : rawJsonPath;
-				parentPath = H2JsonValueFunction.applyJsonPath( documentPath, true, arguments.isJsonType(), jsonPath, arguments.passingClause() );
+				parentPath = H2JsonValueFunction.applyJsonPath(
+						Template.TEMPLATE,
+						true,
+						arguments.isJsonType(),
+						jsonPath,
+						arguments.passingClause()
+				);
 			}
 			else {
 				// We have to assume this is an array
 				isArray = true;
-				parentPath = documentPath;
+				parentPath = Template.TEMPLATE;
 			}
 
 			final String parentReadExpression;
@@ -636,43 +627,59 @@ public class H2JsonTableFunction extends JsonTableFunction {
 			else {
 				parentReadExpression = '(' + parentPath + ')';
 			}
-			final List<JsonTableColumnDefinition> columnDefinitions = arguments.columnsClause().getColumnDefinitions();
-			final List<SelectableMapping> selectableMappings = new ArrayList<>( columnDefinitions.size() );
-			addSelectableMappings( selectableMappings, tableIdentifierVariable, arguments.columnsClause(), 0, parentReadExpression, converter );
-			return selectableMappings.toArray( new SelectableMapping[0] );
+			final var columns = new Columns(
+					documentExpression( arguments.jsonDocument(), tableIdentifierVariable ),
+					tableIdentifierVariable,
+					converter,
+					new ArrayList<>( arguments.columnsClause().getColumnDefinitions().size() )
+			);
+			columns.addSelectableMappings( arguments.columnsClause(), 0, parentReadExpression );
+			return columns.selectableMappings().toArray( new SelectableMapping[0] );
 		}
+	}
 
-		protected int addSelectableMappings(List<SelectableMapping> selectableMappings, String tableIdentifierVariable, JsonTableColumnsClause columnsClause, int clauseLevel, String parentReadExpression, SqmToSqlAstConverter converter) {
+	private record Columns(
+			Expression document,
+			String tableIdentifierVariable,
+			SqmToSqlAstConverter converter,
+			List<SelectableMapping> selectableMappings
+	) {
+		private int addSelectableMappings(
+				JsonTableColumnsClause columnsClause,
+				int clauseLevel,
+				String parentReadExpression
+		) {
 			int currentClauseLevel = clauseLevel;
 			for ( JsonTableColumnDefinition columnDefinition : columnsClause.getColumnDefinitions() ) {
 				if ( columnDefinition instanceof JsonTableExistsColumnDefinition definition ) {
-					addSelectableMappings( selectableMappings, definition, parentReadExpression, converter );
+					addSelectableMappings( definition, parentReadExpression );
 				}
 				else if ( columnDefinition instanceof JsonTableQueryColumnDefinition definition ) {
-					addSelectableMappings( selectableMappings, definition, parentReadExpression, converter );
+					addSelectableMappings( definition, parentReadExpression );
 				}
 				else if ( columnDefinition instanceof JsonTableValueColumnDefinition definition ) {
-					addSelectableMappings( selectableMappings, definition, parentReadExpression, converter );
+					addSelectableMappings( definition, parentReadExpression );
 				}
 				else if ( columnDefinition instanceof JsonTableOrdinalityColumnDefinition definition ) {
-					addSelectableMappings( selectableMappings, tableIdentifierVariable, definition, clauseLevel, converter );
+					addSelectableMappings( definition, clauseLevel );
 				}
 				else {
 					final JsonTableNestedColumnDefinition definition = (JsonTableNestedColumnDefinition) columnDefinition;
 					currentClauseLevel = addSelectableMappings(
-							selectableMappings,
-							tableIdentifierVariable,
 							definition,
 							currentClauseLevel,
-							parentReadExpression,
-							converter
+							parentReadExpression
 					);
 				}
 			}
 			return currentClauseLevel;
 		}
 
-		protected int addSelectableMappings(List<SelectableMapping> selectableMappings, String tableIdentifierVariable, JsonTableNestedColumnDefinition columnDefinition, int clauseLevel, String parentReadExpression, SqmToSqlAstConverter converter) {
+		private int addSelectableMappings(
+				JsonTableNestedColumnDefinition columnDefinition,
+				int clauseLevel,
+				String parentReadExpression
+		) {
 			final String rawJsonPath = columnDefinition.jsonPath();
 			final boolean isArray = isArrayAccess( rawJsonPath );
 			final String jsonPath = isArray ? rawJsonPath.substring( 0, rawJsonPath.length() - 3 ) : rawJsonPath;
@@ -688,19 +695,21 @@ public class H2JsonTableFunction extends JsonTableFunction {
 				nextClauseLevel = clauseLevel;
 				readExpression = parentPath;
 			}
-			return addSelectableMappings( selectableMappings, tableIdentifierVariable, columnDefinition.columns(), nextClauseLevel, readExpression, converter );
+			return addSelectableMappings( columnDefinition.columns(), nextClauseLevel, readExpression );
 		}
 
-		protected void addSelectableMappings(List<SelectableMapping> selectableMappings, String tableIdentifierVariable, JsonTableOrdinalityColumnDefinition definition, int clauseLevel, SqmToSqlAstConverter converter) {
+		private void addSelectableMappings(JsonTableOrdinalityColumnDefinition definition, int clauseLevel) {
 			addSelectableMapping(
-					selectableMappings,
 					definition.name(),
 					ordinalityExpression( tableIdentifierVariable, clauseLevel ),
 					converter.getCreationContext().getTypeConfiguration().getBasicTypeForJavaType( Long.class )
 			);
 		}
 
-		protected void addSelectableMappings(List<SelectableMapping> selectableMappings, JsonTableValueColumnDefinition definition, String parentReadExpression, SqmToSqlAstConverter converter) {
+		private void addSelectableMappings(
+				JsonTableValueColumnDefinition definition,
+				String parentReadExpression
+		) {
 			final JsonValueEmptyBehavior emptyBehavior = definition.emptyBehavior();
 			final Literal defaultExpression;
 			if ( emptyBehavior != null && emptyBehavior.getDefaultExpression() != null ) {
@@ -713,17 +722,24 @@ public class H2JsonTableFunction extends JsonTableFunction {
 				defaultExpression = null;
 			}
 			final String baseReadExpression = determineElementReadExpression( definition.name(), definition.jsonPath(), parentReadExpression );
-			final String elementReadExpression = castValueExpression( baseReadExpression, definition.type(), defaultExpression, converter );
+			final var elementReadExpression = castValueExpression(
+					baseReadExpression,
+					definition.type(),
+					defaultExpression
+			);
 
 			addSelectableMapping(
-					selectableMappings,
 					definition.name(),
 					elementReadExpression,
 					definition.type().getJdbcMapping()
 			);
 		}
 
-		private String castValueExpression(String baseReadExpression, CastTarget castTarget, @Nullable Literal defaultExpression, SqmToSqlAstConverter converter) {
+		private String castValueExpression(
+				String baseReadExpression,
+				CastTarget castTarget,
+				@Nullable Literal defaultExpression
+		) {
 			final var sb = new StringBuilder( baseReadExpression.length() + 200 );
 			if ( defaultExpression != null ) {
 				sb.append( "coalesce(" );
@@ -757,12 +773,18 @@ public class H2JsonTableFunction extends JsonTableFunction {
 			return sb.toString();
 		}
 
-		protected void addSelectableMappings(List<SelectableMapping> selectableMappings, JsonTableQueryColumnDefinition definition, String parentReadExpression, SqmToSqlAstConverter converter) {
+		private void addSelectableMappings(
+				JsonTableQueryColumnDefinition definition,
+				String parentReadExpression
+		) {
 			final String baseReadExpression = determineElementReadExpression( definition.name(), definition.jsonPath(), parentReadExpression );
-			final String elementReadExpression = castQueryExpression( baseReadExpression, definition.emptyBehavior(), definition.wrapMode(), converter );
+			final var elementReadExpression = castQueryExpression(
+					baseReadExpression,
+					definition.emptyBehavior(),
+					definition.wrapMode()
+			);
 
 			addSelectableMapping(
-					selectableMappings,
 					definition.name(),
 					elementReadExpression,
 					converter.getCreationContext().getTypeConfiguration().getBasicTypeRegistry()
@@ -770,7 +792,11 @@ public class H2JsonTableFunction extends JsonTableFunction {
 			);
 		}
 
-		private String castQueryExpression(String baseReadExpression, JsonQueryEmptyBehavior emptyBehavior, JsonQueryWrapMode wrapMode, SqmToSqlAstConverter converter) {
+		private String castQueryExpression(
+				String baseReadExpression,
+				JsonQueryEmptyBehavior emptyBehavior,
+				JsonQueryWrapMode wrapMode
+		) {
 			final var sb = new StringBuilder( baseReadExpression.length() + 200 );
 			if ( emptyBehavior == JsonQueryEmptyBehavior.EMPTY_ARRAY || emptyBehavior == JsonQueryEmptyBehavior.EMPTY_OBJECT ) {
 				sb.append( "coalesce(" );
@@ -794,31 +820,37 @@ public class H2JsonTableFunction extends JsonTableFunction {
 			return sb.toString();
 		}
 
-		protected void addSelectableMappings(List<SelectableMapping> selectableMappings, JsonTableExistsColumnDefinition definition, String parentReadExpression, SqmToSqlAstConverter converter) {
+		private void addSelectableMappings(
+				JsonTableExistsColumnDefinition definition,
+				String parentReadExpression
+		) {
 			final String baseReadExpression = determineElementReadExpression( definition.name(), definition.jsonPath(), parentReadExpression );
 			final String elementReadExpression = parentReadExpression + " is not null and " + baseReadExpression + " is not null";
 
 			addSelectableMapping(
-					selectableMappings,
 					definition.name(),
 					elementReadExpression,
 					converter.getCreationContext().getTypeConfiguration().getBasicTypeForJavaType( Boolean.class )
 			);
 		}
 
-		protected String determineElementReadExpression(String name, @Nullable String jsonPath, String parentReadExpression) {
+		private String determineElementReadExpression(
+				String name,
+				@Nullable String jsonPath,
+				String parentReadExpression
+		) {
 			return jsonPath == null
 					? H2JsonValueFunction.applyJsonPath( parentReadExpression, false, true, "$." + name, null )
 					: H2JsonValueFunction.applyJsonPath( parentReadExpression, false, true, jsonPath, null );
 		}
 
-		protected void addSelectableMapping(List<SelectableMapping> selectableMappings, String name, String elementReadExpression, JdbcMapping type) {
+		private void addSelectableMapping(String name, String elementReadExpression, JdbcMapping type) {
+			final var read = SqlColumnTransformer.readExpression( elementReadExpression, document, type );
 			selectableMappings.add( new SelectableMappingImpl(
 					"",
 					name,
 					new SelectablePath( name ),
-					SqlColumnTransformer.forRead( elementReadExpression ),
-					null,
+					SqlColumnTransformer.forRead( read ),
 					null,
 					null,
 					null,

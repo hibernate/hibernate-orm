@@ -21,6 +21,7 @@ import org.hibernate.metamodel.mapping.BasicEntityIdentifierMapping;
 import org.hibernate.metamodel.mapping.ColumnValueTransformer;
 import org.hibernate.metamodel.mapping.EntityMappingType;
 import org.hibernate.metamodel.mapping.MappingModelExpressible;
+import org.hibernate.metamodel.mapping.SqlColumnValueTransformer;
 import org.hibernate.persister.entity.EntityPersister;
 import org.hibernate.query.SemanticException;
 import org.hibernate.query.SortDirection;
@@ -176,13 +177,9 @@ public class TableBasedInsertHandler extends AbstractMutationHandler implements 
 						insertStatement.addTargetColumnReference( new ColumnReference(
 								entityTableReference.getIdentificationVariable(),
 								column.getColumnName(),
-								null,
 								false,
-								null,
-								column.getJdbcMapping(),
-								// The staging table stores transformed values, but
-								// not their indexes, which are computed when copied
-								forStaging( column.getValueTransformer() )
+								forStaging( column.getValueTransformer() ),
+								column.getJdbcMapping()
 						) );
 					}
 					targetPathColumns.add( new Assignment( assignable, (Expression) assignable ) );
@@ -906,14 +903,12 @@ public class TableBasedInsertHandler extends AbstractMutationHandler implements 
 							null,
 							temporaryTableColumn.getJdbcMapping()
 					);
-					// The staging insert has already transformed the values of transformed
-					// columns. Copy the stored values directly, so that encrypted values,
-					// for example, remain encrypted at rest in the temporary table as well.
+					// The staging insert already applied the SQL transformation.
+					// Copy the stored values directly.
 					insertStatement.addTargetColumnReference( columnReference.withoutValueTransformer() );
 					selectClause.addSqlSelection( new SqlSelectionImpl( stagedValue ) );
 					// Compute additional assignments from the staged value.
-					final var transformer = columnReference.getValueTransformer();
-					if ( transformer == null ) {
+					if ( !(columnReference.getValueTransformer() instanceof SqlColumnValueTransformer transformer) ) {
 						continue;
 					}
 					for ( var write : transformer.getAdditionalWrites() ) {
@@ -929,12 +924,13 @@ public class TableBasedInsertHandler extends AbstractMutationHandler implements 
 
 	/// Additional columns belong to the target table, not the staging table.
 	private static @Nullable ColumnValueTransformer forStaging(@Nullable ColumnValueTransformer transformer) {
-		return transformer == null || transformer.getAdditionalWrites().isEmpty()
-				? transformer
-				: new StagingTransformer( transformer );
+		return transformer instanceof SqlColumnValueTransformer sql && !sql.getAdditionalWrites().isEmpty()
+				? new StagingTransformer( sql )
+				: transformer;
 	}
 
-	private record StagingTransformer(@Nonnull ColumnValueTransformer transformer) implements ColumnValueTransformer {
+	private record StagingTransformer(@Nonnull SqlColumnValueTransformer transformer)
+			implements SqlColumnValueTransformer {
 		@Override
 		public boolean hasParameterizedRead() {
 			return transformer.hasParameterizedRead();
@@ -943,6 +939,11 @@ public class TableBasedInsertHandler extends AbstractMutationHandler implements 
 		@Override
 		public @Nonnull Expression read(@Nonnull ColumnReference column) {
 			return transformer.read( column );
+		}
+
+		@Override
+		public boolean hasWriteTransformation() {
+			return transformer.hasWriteTransformation();
 		}
 
 		@Override

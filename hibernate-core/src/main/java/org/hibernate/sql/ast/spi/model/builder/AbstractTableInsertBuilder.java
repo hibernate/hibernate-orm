@@ -87,11 +87,6 @@ public abstract class AbstractTableInsertBuilder
 	}
 
 	@Override
-	public void addColumnAssignment(SelectableMapping columnMapping) {
-		addColumnAssignment( columnMapping, columnMapping.getWriteExpression() );
-	}
-
-	@Override
 	public void addColumnAssignment(SelectableMapping columnMapping, String assignment) {
 		addColumnAssignment( createValueBinding( assignment, columnMapping ) );
 	}

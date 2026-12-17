@@ -1,7 +1,5 @@
 package org.hibernate.dialect.function;
 
-import org.hibernate.dialect.sql.ast.spi.SqlAstTranslationRequest;
-
 import jakarta.annotation.Nullable;
 import org.hibernate.internal.util.NullnessHelper;
 import org.hibernate.metamodel.mapping.BasicValuedMapping;
@@ -13,9 +11,7 @@ import org.hibernate.metamodel.mapping.SelectablePath;
 import org.hibernate.metamodel.mapping.SqlTypedMapping;
 import org.hibernate.metamodel.mapping.internal.SelectableMappingImpl;
 import org.hibernate.metamodel.mapping.internal.SqlColumnTransformer;
-import org.hibernate.metamodel.model.domain.ReturnableType;
 import org.hibernate.sql.ast.spi.query.SetReturningFunctionType;
-import org.hibernate.query.spi.QueryOptions;
 import org.hibernate.query.sqm.BinaryArithmeticOperator;
 import org.hibernate.query.sqm.ComparisonOperator;
 import org.hibernate.query.sqm.function.FunctionRenderer;
@@ -23,10 +19,8 @@ import org.hibernate.query.sqm.function.SelfRenderingFunctionSqlAstExpression;
 import org.hibernate.query.sqm.produce.function.SetReturningFunctionTypeResolver;
 import org.hibernate.query.sqm.sql.spi.SqmToSqlAstConverter;
 import org.hibernate.query.sqm.tree.spi.expression.NumericTypeCategory;
-import org.hibernate.sql.Template;
 import org.hibernate.sql.ast.spi.translation.SqlAstTranslator;
 import org.hibernate.sql.spi.SqlAppender;
-import org.hibernate.sql.ast.spi.creation.SqlAstCreationContext;
 import org.hibernate.sql.ast.spi.SqlAstNode;
 import org.hibernate.sql.ast.spi.query.cte.CteContainer;
 import org.hibernate.sql.ast.spi.query.expression.BinaryArithmeticExpression;
@@ -37,7 +31,6 @@ import org.hibernate.sql.ast.spi.query.expression.Expression;
 import org.hibernate.sql.ast.spi.query.expression.Literal;
 import org.hibernate.sql.ast.spi.query.expression.QueryLiteral;
 import org.hibernate.sql.ast.spi.query.expression.QueryTransformer;
-import org.hibernate.sql.ast.spi.query.expression.SelfRenderingSqlFragmentExpression;
 import org.hibernate.sql.ast.spi.query.expression.UnparsedNumericLiteral;
 import org.hibernate.sql.ast.spi.query.from.FunctionTableGroup;
 import org.hibernate.sql.ast.spi.query.from.TableGroup;
@@ -46,9 +39,6 @@ import org.hibernate.sql.ast.spi.query.predicate.Junction;
 import org.hibernate.sql.ast.spi.query.predicate.Predicate;
 import org.hibernate.sql.ast.spi.query.predicate.PredicateContainer;
 import org.hibernate.sql.ast.spi.query.select.QuerySpec;
-import org.hibernate.sql.ast.spi.query.select.SelectStatement;
-import org.hibernate.sql.exec.spi.JdbcSelect;
-import org.hibernate.sql.results.internal.SqlSelectionImpl;
 import org.hibernate.type.BasicType;
 import org.hibernate.type.SqlTypes;
 import org.hibernate.type.descriptor.jdbc.JdbcType;
@@ -93,14 +83,28 @@ public abstract class NumberSeriesGenerateSeriesFunction extends GenerateSeriesF
 	/**
 	 * Returns whether a variable (e.g. through values clause) shall be introduced for an expression,
 	 * which is passed as argument to the {@code generate_series} function.
-	 * Since the selection expression of the value column that this function returns must be transformed
-	 * to the form {@code start + step * ( iterationVariable - 1 )}, it is vital that {@code start} and {@code step}
-	 * can be rendered to a {@code String} during SQL AST build time for {@link SelectableMapping#getSelectionExpression()}.
-	 * If that isn't possible because the expression is too complex, a variable needs to be introduced which is then used
-	 * instead of the original expression.
+	 * The iteration expression can reuse literals and column references directly.
+	 * Other arguments are evaluated once in a derived table.
 	 */
 	protected static boolean needsVariable(Expression expression) {
-		return !( expression instanceof Literal || expression instanceof ColumnReference );
+		return !( expression instanceof Literal ) && expression.getColumnReference() == null;
+	}
+
+	// The select list and the range predicate must compute the same value.
+	private static Expression seriesValue(
+			Expression start,
+			@Nullable Expression step,
+			Expression ordinal,
+			SqmToSqlAstConverter converter
+	) {
+		final var integerType = converter.getSqmCreationContext().getNodeBuilder().getIntegerType();
+		final var index = new BinaryArithmeticExpression(
+				ordinal,
+				BinaryArithmeticOperator.SUBTRACT,
+				new QueryLiteral<>( 1, integerType ),
+				integerType
+		);
+		return add( start, step == null ? index : multiply( step, index ), converter );
 	}
 
 	public static Expression add(Expression left, Expression right, SqmToSqlAstConverter converter) {
@@ -221,17 +225,7 @@ public abstract class NumberSeriesGenerateSeriesFunction extends GenerateSeriesF
 					null,
 					integerType
 			);
-			final Expression one = new QueryLiteral<>( 1, integerType );
-			final Expression zeroBasedOrdinal = new BinaryArithmeticExpression(
-					oneBasedOrdinal,
-					BinaryArithmeticOperator.SUBTRACT,
-					one,
-					integerType
-			);
-			final Expression stepExpression = explicitStep != null
-					? multiply( explicitStep, zeroBasedOrdinal )
-					: zeroBasedOrdinal;
-			final Expression nextValue = add( start, stepExpression, converter );
+			final var nextValue = seriesValue( start, explicitStep, oneBasedOrdinal, converter );
 
 			// Add a predicate to ensure the current value is valid
 			if ( explicitStep == null ) {
@@ -303,7 +297,7 @@ public abstract class NumberSeriesGenerateSeriesFunction extends GenerateSeriesF
 								new ComparisonPredicate(
 										oneBasedOrdinal,
 										ComparisonOperator.EQUAL,
-										one
+										new QueryLiteral<>( 1, integerType )
 								)
 						),
 						booleanType
@@ -335,7 +329,7 @@ public abstract class NumberSeriesGenerateSeriesFunction extends GenerateSeriesF
 				boolean withOrdinality,
 				SqmToSqlAstConverter converter) {
 			final Expression start = (Expression) arguments.get( 0 );
-			final Expression stop = (Expression) arguments.get( 0 );
+			final Expression stop = (Expression) arguments.get( 1 );
 			final JdbcMappingContainer expressionType = NullnessHelper.coalesce(
 					start.getExpressionType(),
 					stop.getExpressionType()
@@ -359,7 +353,6 @@ public abstract class NumberSeriesGenerateSeriesFunction extends GenerateSeriesF
 					null,
 					null,
 					null,
-					null,
 					false,
 					false,
 					false,
@@ -369,17 +362,20 @@ public abstract class NumberSeriesGenerateSeriesFunction extends GenerateSeriesF
 					converter.getCreationContext().getTypeConfiguration().getBasicTypeForJavaType( Long.class )
 			) : null;
 
-			//t.x+(1*(s.x-1))
-			final String startExpression = getStartExpression( start, tableIdentifierVariable, converter );
-			final String stepExpression = getStepExpression( explicitStep, tableIdentifierVariable, converter );
-			final String customReadExpression;
-			if ( type.getJdbcType().isTemporal() ) {
-				final org.hibernate.sql.ast.spi.query.expression.Duration step = (org.hibernate.sql.ast.spi.query.expression.Duration) explicitStep;
-				customReadExpression = timestampadd( startExpression, stepExpression, type, step, converter );
-			}
-			else {
-				customReadExpression = startExpression + "+" + stepExpression;
-			}
+			final var ordinal = new ColumnReference(
+					tableIdentifierVariable,
+					defaultIndexSelectionExpression,
+					false,
+					null,
+					converter.getSqmCreationContext().getNodeBuilder().getIntegerType()
+			);
+			final var value = seriesValue(
+					argument( start, tableIdentifierVariable, "b" ),
+					explicitStep == null ? null : argument( explicitStep, tableIdentifierVariable, "s" ),
+					ordinal,
+					converter
+			);
+			final var transformer = SqlColumnTransformer.forRead( value );
 			final String elementSelectionExpression = defaultValueColumnName == null
 					? tableIdentifierVariable
 					: defaultValueColumnName;
@@ -389,8 +385,7 @@ public abstract class NumberSeriesGenerateSeriesFunction extends GenerateSeriesF
 						"",
 						elementSelectionExpression,
 						new SelectablePath( CollectionPart.Nature.ELEMENT.getName() ),
-						SqlColumnTransformer.forRead( customReadExpression ),
-						null,
+						transformer,
 						typedMapping.getLength(),
 						typedMapping.getArrayLength(),
 						typedMapping.getPrecision(),
@@ -410,8 +405,7 @@ public abstract class NumberSeriesGenerateSeriesFunction extends GenerateSeriesF
 						"",
 						elementSelectionExpression,
 						new SelectablePath( CollectionPart.Nature.ELEMENT.getName() ),
-						SqlColumnTransformer.forRead( customReadExpression ),
-						null,
+						transformer,
 						null,
 						null,
 						null,
@@ -436,66 +430,31 @@ public abstract class NumberSeriesGenerateSeriesFunction extends GenerateSeriesF
 			return returnType;
 		}
 
-		private static String timestampadd(String startExpression, String stepExpression, JdbcMapping type, org.hibernate.sql.ast.spi.query.expression.Duration duration, SqmToSqlAstConverter converter) {
-			final SqlAstCreationContext creationContext = converter.getCreationContext();
-
-			final FunctionRenderer renderer = (FunctionRenderer) creationContext.getSqmFunctionRegistry()
-					.findFunctionDescriptor( "timestampadd" );
-			final QuerySpec fakeQuery = new QuerySpec( true );
-			fakeQuery.getSelectClause().addSqlSelection( new SqlSelectionImpl(
-					new SelfRenderingFunctionSqlAstExpression(
-							"timestampadd",
-							renderer,
-							List.of(
-									new DurationUnit( duration.getUnit(), duration.getExpressionType() ),
-									new SelfRenderingSqlFragmentExpression( stepExpression, duration.getExpressionType() ),
-									new SelfRenderingSqlFragmentExpression( startExpression, type )
-							),
-							(ReturnableType<?>) type,
-							type
-					)
-			) );
-			final SqlAstTranslator<JdbcSelect> translator =
-					creationContext.getDialect().getSqlAstTranslatorFactory()
-							.buildTranslator( new SqlAstTranslationRequest.Select( creationContext.getSessionFactory(), new SelectStatement( fakeQuery ) ) );
-			final JdbcSelect operation = translator.translate( null, QueryOptions.NONE );
-			final String sqlString = operation.getSqlString();
-			assert sqlString.startsWith( "select " );
-
-			final int startIndex = "select ".length();
-			final int fromIndex = sqlString.lastIndexOf( " from" );
-			return fromIndex == -1
-					? sqlString.substring( startIndex )
-					: sqlString.substring( startIndex, fromIndex );
-		}
-
-		private String getStartExpression(Expression expression, String tableIdentifierVariable, SqmToSqlAstConverter walker) {
-			return getExpression( expression, tableIdentifierVariable, "b", walker );
-		}
-
-		private String getStepExpression(@Nullable Expression explicitStep, String tableIdentifierVariable, SqmToSqlAstConverter walker) {
-			if ( explicitStep == null ) {
-				return "(" + Template.TEMPLATE + "." + defaultIndexSelectionExpression + "-1)";
+		private static Expression argument(Expression expression, String alias, String name) {
+			if ( !needsVariable( expression ) ) {
+				return expression;
 			}
-			else {
-				return "(" + getExpression( explicitStep, tableIdentifierVariable, "s", walker ) + "*(" + Template.TEMPLATE + "." + defaultIndexSelectionExpression + "-1))";
+			if ( expression instanceof org.hibernate.sql.ast.spi.query.expression.Duration duration ) {
+				final var magnitude = new ColumnReference(
+						alias + "_",
+						name,
+						false,
+						null,
+						duration.getMagnitude().getExpressionType().getSingleJdbcMapping()
+				);
+				return new org.hibernate.sql.ast.spi.query.expression.Duration(
+						magnitude,
+						duration.getUnit(),
+						duration.getExpressionType()
+				);
 			}
-		}
-
-		private String getExpression(Expression expression, String tableIdentifierVariable, String syntheticColumnName, SqmToSqlAstConverter walker) {
-			if ( expression instanceof Literal literal ) {
-				final SqlAstCreationContext creationContext = walker.getCreationContext();
-				//noinspection unchecked
-				return literal.getJdbcMapping().getJdbcLiteralFormatter()
-						.toJdbcLiteral( literal.getLiteralValue(), creationContext.getDialect(),
-								creationContext.getWrapperOptions() );
-			}
-			else if ( expression instanceof ColumnReference columnReference ) {
-				return columnReference.getExpressionText();
-			}
-			else {
-				return tableIdentifierVariable + "_." + syntheticColumnName;
-			}
+			return new ColumnReference(
+					alias + "_",
+					name,
+					false,
+					null,
+					expression.getExpressionType().getSingleJdbcMapping()
+			);
 		}
 	}
 }

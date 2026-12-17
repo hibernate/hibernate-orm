@@ -160,6 +160,7 @@ public class EmbeddableMappingTypeImpl extends AbstractEmbeddableMapping impleme
 	@Nullable private final Map<Object, ConcreteEmbeddableTypeImpl> concreteEmbeddableByDiscriminator;
 
 	@Nullable private final SelectableMapping aggregateMapping;
+	private final @Nullable String aggregateWriteExpression;
 	private final boolean aggregateMappingRequiresColumnWriter;
 	private final boolean preferSelectAggregateMapping;
 	private final boolean preferBindAggregateMapping;
@@ -208,6 +209,7 @@ public class EmbeddableMappingTypeImpl extends AbstractEmbeddableMapping impleme
 					&& ( componentProperty == null || componentProperty.isInsertable() );
 			final boolean updatable = aggregateValue.isColumnUpdateable( 0 )
 					&& ( componentProperty == null || componentProperty.isUpdatable() );
+			this.aggregateWriteExpression = aggregateColumn.getCustomWrite();
 			this.aggregateMapping = SelectableMappingImpl.from(
 					bootDescriptor.getOwner().getTable()
 							.getQualifiedName( creationContext.getSqlStringGenerationContext() ),
@@ -237,6 +239,7 @@ public class EmbeddableMappingTypeImpl extends AbstractEmbeddableMapping impleme
 		}
 		else {
 			this.aggregateMapping = null;
+			this.aggregateWriteExpression = null;
 			this.aggregateMappingRequiresColumnWriter = false;
 			this.preferSelectAggregateMapping = false;
 			this.preferBindAggregateMapping = false;
@@ -361,6 +364,7 @@ public class EmbeddableMappingTypeImpl extends AbstractEmbeddableMapping impleme
 		this.concreteEmbeddableBySubclass = null;
 		this.concreteEmbeddableByDiscriminator = null;
 		this.aggregateMapping = null;
+		this.aggregateWriteExpression = null;
 		this.aggregateMappingRequiresColumnWriter = false;
 		this.preferSelectAggregateMapping = false;
 		this.preferBindAggregateMapping = false;
@@ -518,11 +522,6 @@ public class EmbeddableMappingTypeImpl extends AbstractEmbeddableMapping impleme
 						columnExpression,
 						selectablePath,
 						selectable.isFormula(),
-						selectable.getWriteExpr(
-								basicValue.getResolution().getJdbcMapping(),
-								dialect,
-								creationContext.getBootModel()
-						),
 						length,
 						arrayLength,
 						precision,
@@ -741,7 +740,7 @@ public class EmbeddableMappingTypeImpl extends AbstractEmbeddableMapping impleme
 			final var column = discriminator.getColumns().get( 0 );
 			assert column != null : "Embeddable discriminators require a column";
 			final var size = column.getColumnSize( creationContext.getDialect(), creationContext.getMetadata() );
-			discriminatorColumnExpression = column.getReadExpr( creationContext.getDialect() );
+			discriminatorColumnExpression = column.getText( creationContext.getDialect() );
 			name = column.getName();
 			length = size.getLength();
 			arrayLength = size.getArrayLength();
@@ -758,7 +757,7 @@ public class EmbeddableMappingTypeImpl extends AbstractEmbeddableMapping impleme
 				isFormula,
 				!isFormula,
 				!isFormula,
-				selectable.getCustomReadExpression(),
+				SelectableMappingImpl.valueTransformer( selectable, creationContext.getSessionFactory() ),
 				length,
 				arrayLength,
 				precision,
@@ -1150,6 +1149,11 @@ public class EmbeddableMappingTypeImpl extends AbstractEmbeddableMapping impleme
 	@Override
 	public boolean shouldSelectAggregateMapping() {
 		return preferSelectAggregateMapping;
+	}
+
+	@Override
+	public @Nullable String getAggregateWriteExpression() {
+		return aggregateWriteExpression;
 	}
 
 	@Override

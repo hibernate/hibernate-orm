@@ -82,9 +82,9 @@ import static org.hibernate.sql.ast.spi.query.from.SqlAstJoinType.LEFT;
  * expression has a generated column name, and a walker rewrites outer
  * references to use that name. Formulas and custom read expressions are
  * therefore evaluated in the inner query and read as columns by the outer
- * query. Unused lazy attributes are not added to the projection. References
- * which render the same SQL share a column of the derived table, and each is
- * still read according to its own mapping.
+ * query. Unused lazy attributes are not added to the projection. Equal column
+ * references share a column of the derived table, and each is still read
+ * according to its own mapping.
  * <p>
  * A selected value which involves a subquery, and which does not depend on a
  * fetched collection, is computed in the derived table, and exposed as one of
@@ -790,7 +790,7 @@ public class CollectionFetchPaginationQueryTransformer {
 			public void visitColumnReference(ColumnReference columnReference) {
 				if ( caseExpressions > 0
 						&& ( columnReference.isColumnExpressionFormula()
-								|| columnReference.getReadExpression() != null ) ) {
+								|| columnReference.getValueTransformer() != null ) ) {
 					found = true;
 				}
 			}

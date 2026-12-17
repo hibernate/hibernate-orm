@@ -23,11 +23,11 @@ import org.hibernate.metamodel.mapping.SelectableMapping;
 import org.hibernate.persister.entity.EntityPersister;
 import org.hibernate.sql.ast.spi.model.ColumnValueBinding;
 import org.hibernate.sql.ast.spi.model.ColumnValueParameter;
-import org.hibernate.sql.ast.spi.model.ColumnWriteFragment;
 import org.hibernate.sql.ast.spi.model.MutatingTableReference;
 import org.hibernate.sql.ast.spi.model.TableMutation;
 import org.hibernate.sql.ast.spi.model.builder.TableUpdateBuilderStandard;
 import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
+import org.hibernate.sql.ast.spi.query.expression.SelfRenderingSqlFragmentExpression;
 import org.hibernate.sql.model.MutationOperationGroup;
 import org.hibernate.sql.spi.mutation.MutationOperation;
 import org.hibernate.sql.spi.mutation.MutationType;
@@ -252,14 +252,16 @@ public class EntityAuditSupport extends AbstractAuxiliaryRowWriter {
 	private ColumnValueBinding changesetIdBinding(MutatingTableReference target, SelectableMapping mapping) {
 		return currentTimestampFunctionName == null
 				? parameterBinding( target, mapping )
-				: new ColumnValueBinding( new ColumnReference( target, mapping ),
-						new ColumnWriteFragment( currentTimestampFunctionName, List.of(), mapping ) );
+				: new ColumnValueBinding(
+						new ColumnReference( target, mapping ),
+						mapping,
+						new SelfRenderingSqlFragmentExpression( currentTimestampFunctionName, mapping.getJdbcMapping() )
+				);
 	}
 
 	private static ColumnValueBinding parameterBinding(MutatingTableReference target, SelectableMapping mapping) {
 		final var column = new ColumnReference( target, mapping );
-		return new ColumnValueBinding( column,
-				new ColumnWriteFragment( "?", new ColumnValueParameter( column ), mapping ) );
+		return new ColumnValueBinding( column, mapping, new ColumnValueParameter( column, ParameterUsage.SET, mapping ) );
 	}
 
 	@Nullable

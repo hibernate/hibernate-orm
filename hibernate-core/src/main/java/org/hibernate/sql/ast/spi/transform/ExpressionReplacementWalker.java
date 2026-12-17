@@ -38,6 +38,7 @@ import org.hibernate.sql.ast.spi.query.expression.ModifiedSubQueryExpression;
 import org.hibernate.sql.ast.spi.query.expression.NestedColumnReference;
 import org.hibernate.sql.ast.spi.query.expression.Over;
 import org.hibernate.sql.ast.spi.query.expression.Overflow;
+import org.hibernate.sql.ast.spi.query.expression.ParameterizedSqlExpression;
 import org.hibernate.sql.ast.spi.query.expression.QueryLiteral;
 import org.hibernate.sql.ast.spi.query.expression.SelfRenderingExpression;
 import org.hibernate.sql.ast.spi.query.expression.SqlSelectionExpression;
@@ -81,7 +82,6 @@ import org.hibernate.sql.ast.spi.query.select.SqlSelection;
 import org.hibernate.sql.ast.spi.query.select.SortSpecification;
 import org.hibernate.sql.ast.spi.query.update.Assignment;
 import org.hibernate.sql.ast.spi.query.update.UpdateStatement;
-import org.hibernate.sql.ast.spi.model.ColumnWriteFragment;
 import org.hibernate.sql.ast.spi.model.OptionalTableUpdate;
 import org.hibernate.sql.ast.spi.model.TableDeleteCustomSql;
 import org.hibernate.sql.ast.spi.model.TableDeleteStandard;
@@ -432,6 +432,23 @@ public class ExpressionReplacementWalker implements SqlAstWalker {
 			else {
 				returnedNode = aliasedExpression;
 			}
+		}
+		else if ( expression instanceof ParameterizedSqlExpression template ) {
+			final var arguments = template.arguments();
+			List<Expression> replacements = null;
+			for ( int i = 0; i < arguments.size(); i++ ) {
+				final var argument = arguments.get( i );
+				final var replacement = replaceExpressions( argument );
+				if ( replacement != argument ) {
+					if ( replacements == null ) {
+						replacements = new ArrayList<>( arguments );
+					}
+					replacements.set( i, replacement );
+				}
+			}
+			returnedNode = replacements == null
+					? template
+					: new ParameterizedSqlExpression( template.template(), replacements, template.getExpressionType() );
 		}
 		else if ( expression instanceof SelfRenderingFunctionSqlAstExpression<?> functionExpression ) {
 			final var arguments = functionExpression.getArguments();
@@ -1040,11 +1057,6 @@ public class ExpressionReplacementWalker implements SqlAstWalker {
 
 	@Override
 	public void visitCustomTableDelete(TableDeleteCustomSql tableDelete) {
-		throw new UnsupportedOperationException();
-	}
-
-	@Override
-	public void visitColumnWriteFragment(ColumnWriteFragment columnWriteFragment) {
 		throw new UnsupportedOperationException();
 	}
 }

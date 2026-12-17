@@ -11,6 +11,7 @@ import jakarta.annotation.Nullable;
 
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.metamodel.mapping.EntityValuedModelPart;
+import org.hibernate.metamodel.mapping.SqlColumnValueTransformer;
 import org.hibernate.sql.ast.spi.AbstractSqlAstWalker;
 import org.hibernate.sql.ast.spi.SqlAstNode;
 import org.hibernate.sql.ast.spi.query.expression.AggregateFunctionExpression;
@@ -127,8 +128,8 @@ public final class TransformedColumnsQuery extends AbstractSqlAstWalker {
 	@Override
 	public void visitColumnReference(ColumnReference column) {
 		if ( qualifiers.contains( column.getQualifier() ) ) {
-			final var transformer = column.getValueTransformer();
-			transformed |= transformer != null && transformer.hasParameterizedRead();
+			transformed |= column.getValueTransformer() instanceof SqlColumnValueTransformer transformer
+					&& transformer.hasParameterizedRead();
 			columns.computeIfAbsent( column, original -> {
 				final String name = "col" + columnNames.size();
 				columnNames.add( name );

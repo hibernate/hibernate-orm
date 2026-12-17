@@ -9,6 +9,6 @@ package org.hibernate.sql.ast.spi.model;
 public final class TenantIdColumnValueBinding extends ColumnValueBinding {
 
 	public TenantIdColumnValueBinding(ColumnValueBinding binding) {
-		super( binding.getColumnReference(), binding.getValueExpression() );
+		super( binding, binding.isAttributeInsertable() );
 	}
 }

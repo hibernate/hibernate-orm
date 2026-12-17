@@ -35,6 +35,7 @@ import org.hibernate.encryption.spi.KeyManager;
 import org.hibernate.encryption.spi.KeyRequest;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.metamodel.mapping.ColumnValueTransformer;
+import org.hibernate.metamodel.mapping.OpaqueColumnValueTransformer;
 import org.hibernate.sql.ast.spi.query.expression.QueryLiteral;
 import org.hibernate.testing.orm.junit.RequiresDialect;
 import org.hibernate.tool.hbm2ddl.KeyRotation;
@@ -336,7 +337,7 @@ class EncryptedKeyRotationTest {
 				final var customer = sessionFactory.getMappingMetamodel().getEntityDescriptor( Customer.class );
 				final var email = customer.findAttributeMapping( "email" ).asBasicValuedModelPart().getValueTransformer();
 				final var data = customer.findAttributeMapping( "data" ).asBasicValuedModelPart().getValueTransformer();
-				assertThat( email ).isInstanceOf( ColumnValueTransformer.Jdbc.class );
+				assertThat( email ).isInstanceOf( OpaqueColumnValueTransformer.class );
 				assertThat( column.getValueTransformer( sessionFactory ) ).isSameAs( email );
 				assertThat( email.forSessionFactory( sessionFactory ) ).isSameAs( email );
 				final var type = sessionFactory.getTypeConfiguration().getBasicTypeForJavaType( String.class );

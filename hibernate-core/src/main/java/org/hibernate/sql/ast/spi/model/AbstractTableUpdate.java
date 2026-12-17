@@ -66,12 +66,8 @@ public abstract class AbstractTableUpdate<O extends MutationOperation>
 			List<ColumnValueBinding> optLockRestrictionBindings) {
 		final List<ColumnValueParameter> params = new ArrayList<>();
 
-		final BiConsumer<Integer,ColumnValueBinding> intermediateConsumer = (index, binding) -> {
-			final ColumnWriteFragment valueExpression = binding.getValueExpression();
-			if ( valueExpression != null ) {
-				params.addAll( valueExpression.getParameters() );
-			}
-		};
+		final BiConsumer<Integer, ColumnValueBinding> intermediateConsumer =
+				(index, binding) -> params.addAll( binding.getParameters() );
 
 		forEachThing( valueBindings, intermediateConsumer );
 		forEachThing( keyRestrictionBindings, intermediateConsumer );
@@ -103,7 +99,7 @@ public abstract class AbstractTableUpdate<O extends MutationOperation>
 	@Override
 	public void forEachParameter(Consumer<ColumnValueParameter> consumer) {
 		final BiConsumer<Integer,ColumnValueBinding> intermediateConsumer = (index, binding) -> {
-			for ( ColumnValueParameter parameter : binding.getValueExpression().getParameters() ) {
+			for ( ColumnValueParameter parameter : binding.getParameters() ) {
 				consumer.accept( parameter );
 			}
 		};

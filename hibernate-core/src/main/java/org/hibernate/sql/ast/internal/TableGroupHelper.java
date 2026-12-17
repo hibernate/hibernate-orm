@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Map;
 
 import org.hibernate.internal.util.collections.CollectionHelper;
+import org.hibernate.sql.ast.spi.query.expression.ParameterizedSqlExpression;
 import org.hibernate.sql.ast.spi.query.predicate.SqlFragmentPredicate;
 import org.hibernate.sql.ast.spi.AbstractSqlAstWalker;
 import org.hibernate.sql.ast.spi.query.expression.AggregateColumnWriteExpression;
@@ -22,7 +23,6 @@ import org.hibernate.sql.ast.spi.query.predicate.ComparisonPredicate;
 import org.hibernate.sql.ast.spi.query.predicate.FilterPredicate;
 import org.hibernate.sql.ast.spi.query.predicate.Junction;
 import org.hibernate.sql.ast.spi.query.predicate.Predicate;
-import org.hibernate.sql.ast.spi.model.ColumnWriteFragment;
 
 /**
  * A simple walker that checks if a predicate contains qualifiers.
@@ -223,6 +223,10 @@ public class TableGroupHelper extends AbstractSqlAstWalker {
 		if ( expression instanceof SelfRenderingSqlFragmentExpression selfRenderingSqlFragmentExpression ) {
 			checkSql( selfRenderingSqlFragmentExpression.getExpression() );
 		}
+		else if ( expression instanceof ParameterizedSqlExpression template ) {
+			checkSql( template.template() );
+			super.visitSelfRenderingExpression( expression );
+		}
 		else {
 			super.visitSelfRenderingExpression( expression );
 		}
@@ -258,10 +262,5 @@ public class TableGroupHelper extends AbstractSqlAstWalker {
 	@Override
 	public void visitSqlFragmentPredicate(SqlFragmentPredicate predicate) {
 		checkSql( predicate.getSqlFragment() );
-	}
-
-	@Override
-	public void visitColumnWriteFragment(ColumnWriteFragment columnWriteFragment) {
-		checkSql( columnWriteFragment.getFragment() );
 	}
 }

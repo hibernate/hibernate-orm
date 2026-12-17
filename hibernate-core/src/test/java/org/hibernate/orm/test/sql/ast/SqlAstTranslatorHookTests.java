@@ -37,21 +37,26 @@ import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.metamodel.mapping.BasicValuedModelPart;
 import org.hibernate.metamodel.mapping.EntityMappingType;
 import org.hibernate.metamodel.mapping.EntityRowIdMapping;
+import org.hibernate.metamodel.mapping.internal.MutableSelectableMapping;
 import org.hibernate.query.IllegalQueryOperationException;
 import org.hibernate.query.internal.QueryOptionsImpl;
 import org.hibernate.query.sqm.ComparisonOperator;
 import org.hibernate.spi.NavigablePath;
 import org.hibernate.sql.ast.internal.ParameterMarkerStrategyStandard;
 import org.hibernate.sql.ast.spi.SqlAstNode;
+import org.hibernate.sql.ast.spi.SqlAstWalker;
 import org.hibernate.sql.ast.spi.Statement;
 import org.hibernate.sql.ast.spi.model.ColumnValueBinding;
-import org.hibernate.sql.ast.spi.model.ColumnWriteFragment;
+import org.hibernate.sql.ast.spi.model.ColumnValueParameter;
 import org.hibernate.sql.ast.spi.model.MutatingTableReference;
 import org.hibernate.sql.ast.spi.model.TableDeleteStandard;
+import org.hibernate.sql.ast.spi.model.TableUpdateStandard;
 import org.hibernate.sql.ast.spi.query.MutationStatement;
 import org.hibernate.sql.ast.spi.query.SetReturningFunctionType;
 import org.hibernate.sql.ast.spi.query.delete.DeleteStatement;
 import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
+import org.hibernate.sql.ast.spi.query.expression.Expression;
+import org.hibernate.sql.ast.spi.query.expression.ParameterizedSqlExpression;
 import org.hibernate.sql.ast.spi.query.expression.QueryLiteral;
 import org.hibernate.sql.ast.spi.query.from.FromClause;
 import org.hibernate.sql.ast.spi.query.from.NamedTableReference;
@@ -82,6 +87,7 @@ import org.hibernate.sql.exec.spi.JdbcOperationQueryMutation;
 import org.hibernate.sql.exec.spi.JdbcParameterBinder;
 import org.hibernate.sql.exec.spi.JdbcSelect;
 import org.hibernate.sql.results.internal.SqlSelectionImpl;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.type.StandardBasicTypes;
 import org.hibernate.type.spi.TypeConfiguration;
 
@@ -185,20 +191,28 @@ class SqlAstTranslatorHookTests {
 
 	@ParameterizedTest
 	@ValueSource(booleans = { false, true })
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21491")
 	void deleteHookOwnsBodyInsideFinalDeleteScope(boolean replace) {
 		final var translator = select();
 		translator.replace = replace;
-		final var table = mock( MutatingTableReference.class );
-		when( table.getTableName() ).thenReturn( "work_item" );
-		final var id = column( "id" );
-		final var deletion = new TableDeleteStandard( table, null, null,
-				List.of( new ColumnValueBinding( id, new ColumnWriteFragment( "1", null ) ) ),
-				List.of( new ColumnValueBinding( column( "version" ), null ),
-						new ColumnValueBinding( column( "tenant_id" ), null ) ), List.of(), "active=1 or archived=1" );
+		final var table = workItemTable();
+		final var deletion = new TableDeleteStandard(
+				table,
+				null,
+				null,
+				List.of( binding( "id", literal( 1 ) ) ),
+				List.of(
+						binding( "version", literal( null ) ),
+						binding( "status", literal( 2 ) ),
+						binding( "tenant_id", literal( null ) )
+				),
+				List.of(),
+				"active=1 or archived=1"
+		);
 		translator.visitStandardTableDelete( deletion );
 		assertThat( translator.events ).containsExactly( "delete:DELETE" );
 		assertThat( translator.sql() ).isEqualTo( "/*delete*/delete from work_item where id=1 and version is null"
-				+ " and tenant_id=7 and (active=1 or archived=1)" );
+				+ " and status=2 and tenant_id=7 and (active=1 or archived=1)" );
 		assertThat( translator.getAffectedTableNames() ).containsExactly( "work_item" );
 		assertThat( translator.getCurrentQueryPart() ).isNull();
 		assertThat( translator.getCurrentClause() ).isNull();
@@ -450,18 +464,59 @@ class SqlAstTranslatorHookTests {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21491")
+	void updateDistinguishesNullAndNonNullOptimisticLockValues() {
+		final var translator = select();
+		final var update = new TableUpdateStandard(
+				workItemTable(),
+				null,
+				null,
+				List.of( binding( "status", literal( null ) ) ),
+				List.of( binding( "id", literal( 1 ) ) ),
+				List.of( binding( "status", literal( 2 ) ), binding( "priority", literal( null ) ) )
+		);
+		translator.visitStandardTableUpdate( update );
+		assertThat( translator.sql() )
+				.isEqualTo( "update work_item set status=null where id=1 and status=2 and priority is null" );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21491")
+	void columnWriteTemplatePreservesQuotedMarkersAndBinderOrder() {
+		final var translator = select();
+		final var first = new ColumnValueParameter( column( "first_value" ) );
+		final var second = new ColumnValueParameter( column( "second_value" ) );
+		final var expression = new ParameterizedSqlExpression(
+				"coalesce('?', ?, \"?\", ?, ?, ?)",
+				List.of( literal( 1 ), first, literal( 2 ), second ),
+				first.getJdbcMapping()
+		);
+		expression.accept( translator );
+		assertThat( translator.sql() ).isEqualTo( "coalesce('?', 1, \"?\", ?, 2, ?)" );
+		assertThat( translator.getParameterBindersForTest() ).containsExactly( first, second );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21491")
 	void deleteRestrictionFailureUnwindsBothWhereAndDelete() {
 		final var translator = select();
-		final var table = mock( MutatingTableReference.class );
-		when( table.getTableName() ).thenReturn( "work_item" );
-		final var value = mock( ColumnWriteFragment.class );
-		final RuntimeException failure = new RuntimeException( "delete restriction" );
-		doAnswer( invocation -> {
-			assertThat( translator.getCurrentClause() ).isEqualTo( Clause.WHERE );
-			throw failure;
-		} ).when( value ).accept( translator );
-		final var deletion = new TableDeleteStandard( table, null, null,
-				List.of( new ColumnValueBinding( column( "id" ), value ) ), List.of(), List.of() );
+		final var table = workItemTable();
+		final var failure = new RuntimeException( "delete restriction" );
+		final var value = new QueryLiteral<>( 1, TYPES.getBasicTypeRegistry().resolve( StandardBasicTypes.INTEGER ) ) {
+			@Override
+			public void accept(SqlAstWalker walker) {
+				assertThat( translator.getCurrentClause() ).isEqualTo( Clause.WHERE );
+				throw failure;
+			}
+		};
+		final var deletion = new TableDeleteStandard(
+				table,
+				null,
+				null,
+				List.of( binding( "id", value ) ),
+				List.of(),
+				List.of()
+		);
 		translator.withClause( Clause.SELECT, () -> {
 			assertThatThrownBy( () -> translator.visitStandardTableDelete( deletion ) ).isSameAs( failure );
 			assertThat( translator.getCurrentClause() ).isEqualTo( Clause.SELECT );
@@ -691,8 +746,20 @@ class SqlAstTranslatorHookTests {
 		assertThat( translator.getCurrentClause() ).isNull();
 	}
 
-	private static QueryLiteral<Integer> literal(int value) {
+	private static QueryLiteral<Integer> literal(Integer value) {
 		return new QueryLiteral<>( value, TYPES.getBasicTypeRegistry().resolve( StandardBasicTypes.INTEGER ) );
+	}
+
+	private static MutatingTableReference workItemTable() {
+		final var table = mock( MutatingTableReference.class );
+		when( table.getTableName() ).thenReturn( "work_item" );
+		return table;
+	}
+
+	private static ColumnValueBinding binding(String name, Expression value) {
+		final var column = column( name );
+		final var mapping = new MutableSelectableMapping( "work_item", column.getJdbcMapping(), new String[] { name } );
+		return new ColumnValueBinding( column, mapping, value );
 	}
 
 	private static ColumnReference column(String name) {

@@ -3,6 +3,7 @@ package org.hibernate.metamodel.mapping.internal;
 import jakarta.annotation.Nonnull;
 
 import jakarta.annotation.Nullable;
+import org.hibernate.metamodel.mapping.ColumnValueTransformer;
 import org.hibernate.metamodel.mapping.DiscriminatorConverter;
 import org.hibernate.metamodel.mapping.DiscriminatorType;
 import org.hibernate.metamodel.mapping.EmbeddableDiscriminatorMapping;
@@ -15,7 +16,6 @@ import org.hibernate.sql.ast.spi.query.expression.Expression;
 import org.hibernate.sql.ast.spi.query.from.TableGroup;
 import org.hibernate.type.BasicType;
 
-import static org.hibernate.internal.util.NullnessUtil.castNonNull;
 import static org.hibernate.sql.ast.spi.creation.SqlExpressionResolver.createColumnReferenceKey;
 
 
@@ -26,11 +26,11 @@ public class ExplicitColumnDiscriminatorMappingImpl extends AbstractDiscriminato
 		implements EmbeddableDiscriminatorMapping {
 	private final String name;
 	private final String tableExpression;
-	@Nullable private final String columnName;
-	@Nullable private final String columnFormula;
+	private final String columnExpression;
+	private final boolean isFormula;
 	private final boolean isPhysical;
 	private final boolean isUpdateable;
-	private final @Nullable SqlColumnTransformer transformer;
+	private final @Nullable ColumnValueTransformer transformer;
 	private final @Nullable Long length;
 	private final @Nullable Integer arrayLength;
 	private final @Nullable Integer precision;
@@ -44,63 +44,28 @@ public class ExplicitColumnDiscriminatorMappingImpl extends AbstractDiscriminato
 			boolean isFormula,
 			boolean isPhysical,
 			boolean isUpdateable,
-			String customReadExpression,
-			Long length,
-			Integer precision,
-			Integer scale,
-			DiscriminatorType<?> discriminatorType) {
-		this(
-				mappingType,
-				name,
-				tableExpression,
-					columnExpression,
-					isFormula,
-					isPhysical,
-					isUpdateable,
-					customReadExpression,
-					length,
-					null,
-				precision,
-				scale,
-				discriminatorType );
-	}
-
-	public ExplicitColumnDiscriminatorMappingImpl(
-			ManagedMappingType mappingType,
-			String name,
-			String tableExpression,
-			String columnExpression,
-			boolean isFormula,
-			boolean isPhysical,
-			boolean isUpdateable,
-			@Nullable String customReadExpression,
+			@Nullable ColumnValueTransformer transformer,
 			@Nullable Long length,
 			@Nullable Integer arrayLength,
 			@Nullable Integer precision,
 			@Nullable Integer scale,
-			DiscriminatorType<?> discriminatorType) {
+			DiscriminatorType<?> discriminatorType
+	) {
 		//noinspection unchecked
 		super( mappingType,
 				(DiscriminatorType<Object>) discriminatorType,
 				(BasicType<Object>) discriminatorType.getUnderlyingJdbcMapping() );
 		this.name = name;
 		this.tableExpression = tableExpression;
+		this.columnExpression = columnExpression;
+		this.isFormula = isFormula;
 		this.isPhysical = isPhysical;
-		this.transformer = isFormula ? null : SqlColumnTransformer.forRead( customReadExpression );
+		this.isUpdateable = isUpdateable && !isFormula;
+		this.transformer = transformer;
 		this.length = length;
 		this.arrayLength = arrayLength;
 		this.precision = precision;
 		this.scale = scale;
-		if ( isFormula ) {
-			columnName = null;
-			columnFormula = columnExpression;
-			this.isUpdateable = false;
-		}
-		else {
-			columnName = columnExpression;
-			columnFormula = null;
-			this.isUpdateable = isUpdateable;
-		}
 	}
 
 	@Nonnull
@@ -146,11 +111,11 @@ public class ExplicitColumnDiscriminatorMappingImpl extends AbstractDiscriminato
 	@Nonnull
 	@Override
 	public String getSelectionExpression() {
-		return columnName == null ? castNonNull( columnFormula ) : columnName;
+		return columnExpression;
 	}
 
 	@Override
-	public @Nullable SqlColumnTransformer getValueTransformer() {
+	public @Nullable ColumnValueTransformer getValueTransformer() {
 		return transformer;
 	}
 
@@ -181,7 +146,7 @@ public class ExplicitColumnDiscriminatorMappingImpl extends AbstractDiscriminato
 
 	@Override
 	public boolean isFormula() {
-		return columnFormula != null;
+		return isFormula;
 	}
 
 	@Override

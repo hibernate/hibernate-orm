@@ -32,6 +32,7 @@ import org.hibernate.sql.ast.spi.query.expression.NestedColumnReference;
 import org.hibernate.sql.ast.spi.query.expression.OrderedSetAggregateFunctionExpression;
 import org.hibernate.sql.ast.spi.query.expression.Over;
 import org.hibernate.sql.ast.spi.query.expression.Overflow;
+import org.hibernate.sql.ast.spi.query.expression.ParameterizedSqlExpression;
 import org.hibernate.sql.ast.spi.query.expression.QueryLiteral;
 import org.hibernate.sql.ast.spi.query.expression.SelfRenderingExpression;
 import org.hibernate.sql.ast.spi.query.expression.SqlSelectionExpression;
@@ -77,7 +78,6 @@ import org.hibernate.sql.ast.spi.query.select.SqlSelection;
 import org.hibernate.sql.ast.spi.query.select.SortSpecification;
 import org.hibernate.sql.ast.spi.query.update.Assignment;
 import org.hibernate.sql.ast.spi.query.update.UpdateStatement;
-import org.hibernate.sql.ast.spi.model.ColumnWriteFragment;
 import org.hibernate.sql.ast.spi.model.OptionalTableUpdate;
 import org.hibernate.sql.ast.spi.model.TableDeleteCustomSql;
 import org.hibernate.sql.ast.spi.model.TableDeleteStandard;
@@ -139,6 +139,11 @@ public class AbstractSqlAstWalker implements SqlAstWalker {
 				if ( windowFunctionExpression.getFilter() != null ) {
 					windowFunctionExpression.getFilter().accept( this );
 				}
+			}
+		}
+		else if ( expression instanceof ParameterizedSqlExpression template ) {
+			for ( var argument : template.arguments() ) {
+				argument.accept( this );
 			}
 		}
 		else if ( expression instanceof AliasedExpression aliasedExpression ) {
@@ -628,11 +633,6 @@ public class AbstractSqlAstWalker implements SqlAstWalker {
 
 	@Override
 	public void visitCustomTableUpdate(TableUpdateCustomSql tableUpdate) {
-		throw new UnsupportedOperationException();
-	}
-
-	@Override
-	public void visitColumnWriteFragment(ColumnWriteFragment columnWriteFragment) {
 		throw new UnsupportedOperationException();
 	}
 

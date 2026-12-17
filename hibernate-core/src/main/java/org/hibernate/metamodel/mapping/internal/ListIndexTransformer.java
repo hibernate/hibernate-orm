@@ -2,7 +2,7 @@ package org.hibernate.metamodel.mapping.internal;
 
 import java.util.List;
 
-import org.hibernate.metamodel.mapping.ColumnValueTransformer;
+import org.hibernate.metamodel.mapping.SqlColumnValueTransformer;
 import org.hibernate.sql.ast.spi.query.expression.BinaryArithmeticExpression;
 import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
 import org.hibernate.sql.ast.spi.query.expression.Expression;
@@ -15,7 +15,7 @@ import static org.hibernate.query.sqm.BinaryArithmeticOperator.SUBTRACT;
 
 /// The order column stores the Java list or array index plus the
 /// [base][org.hibernate.annotations.ListIndexBase] of the collection.
-public record ListIndexTransformer(int base, BasicType<Integer> type) implements ColumnValueTransformer {
+public record ListIndexTransformer(int base, BasicType<Integer> type) implements SqlColumnValueTransformer {
 	@Override
 	public Expression read(ColumnReference column) {
 		return new BinaryArithmeticExpression( column, SUBTRACT, baseExpression(), type );

@@ -2,12 +2,9 @@ package org.hibernate.mapping;
 
 import org.hibernate.Incubating;
 import org.hibernate.dialect.Dialect;
-import org.hibernate.engine.jdbc.Size;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.metamodel.mapping.ColumnValueTransformer;
 import org.hibernate.metamodel.mapping.ColumnValueTransformerFactory;
-import org.hibernate.metamodel.mapping.JdbcMapping;
-import org.hibernate.type.MappingContext;
 import org.hibernate.type.spi.TypeConfiguration;
 
 import jakarta.annotation.Nullable;
@@ -86,19 +83,4 @@ public sealed interface Selectable permits Column, Formula {
 	String getAlias(Dialect dialect, Table table);
 
 	String getTemplate(Dialect dialect, TypeConfiguration typeConfiguration);
-
-	@Incubating(since = "6.2")
-	default String getWriteExpr() {
-		final String customWriteExpression = getCustomWriteExpression();
-		return customWriteExpression == null || customWriteExpression.isEmpty()
-				? "?"
-				: customWriteExpression;
-	}
-
-	@Incubating(since = "6.2")
-	@org.hibernate.SPI(org.hibernate.SPI.Role.USE)
-	default String getWriteExpr(JdbcMapping jdbcMapping, Dialect dialect, MappingContext mappingContext) {
-		final Size size = this instanceof Column column ? column.getColumnSize( dialect, mappingContext ) : null;
-		return jdbcMapping.getJdbcType().wrapWriteExpression( getWriteExpr(), size, dialect );
-	}
 }

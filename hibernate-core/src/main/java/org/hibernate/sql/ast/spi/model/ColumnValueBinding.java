@@ -1,12 +1,17 @@
 package org.hibernate.sql.ast.spi.model;
 
-import java.util.Locale;
+import java.util.List;
 import java.util.Objects;
 
 import jakarta.annotation.Nullable;
 
+import org.hibernate.Internal;
 import org.hibernate.metamodel.mapping.SelectableMapping;
+import org.hibernate.metamodel.mapping.SqlColumnValueTransformer;
 import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
+import org.hibernate.sql.ast.spi.query.expression.Expression;
+import org.hibernate.sql.ast.spi.query.expression.JdbcLiteral;
+import org.hibernate.sql.ast.spi.query.expression.Literal;
 
 /**
  * Represents the binding of a value to a column.
@@ -17,27 +22,75 @@ import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
  */
 public class ColumnValueBinding {
 	private final ColumnReference columnReference;
-	private final ColumnWriteFragment valueExpression;
+	private final SelectableMapping selectableMapping;
+	private final Expression valueExpression;
+	private final List<ColumnValueParameter> parameters;
 	private final boolean attributeInsertable;
-	private final boolean attributeUpdatable;
 
-	public ColumnValueBinding(ColumnReference columnReference, ColumnWriteFragment valueExpression) {
-		this( columnReference, valueExpression, determineAttributeInsertable( valueExpression ) );
+	public ColumnValueBinding(
+			ColumnReference columnReference,
+			SelectableMapping selectableMapping,
+			Expression valueExpression
+	) {
+		this(
+				columnReference,
+				selectableMapping,
+				valueExpression,
+				valueExpression instanceof ColumnValueParameter parameter ? List.of( parameter ) : List.of()
+		);
 	}
 
-	public ColumnValueBinding(ColumnReference columnReference, ColumnWriteFragment valueExpression, boolean insertable) {
+	public ColumnValueBinding(
+			ColumnReference columnReference,
+			SelectableMapping selectableMapping,
+			Expression valueExpression,
+			List<ColumnValueParameter> parameters
+	) {
+		this( columnReference, selectableMapping, valueExpression, parameters, selectableMapping.isInsertable() );
+	}
+
+	public ColumnValueBinding(
+			ColumnReference columnReference,
+			SelectableMapping selectableMapping,
+			Expression valueExpression,
+			List<ColumnValueParameter> parameters,
+			boolean insertable
+	) {
 		this.columnReference = columnReference;
-		this.valueExpression = valueExpression;
+		this.selectableMapping = selectableMapping;
+		this.valueExpression = Objects.requireNonNull( valueExpression );
+		this.parameters = parameters;
 		this.attributeInsertable = insertable;
-		this.attributeUpdatable = determineAttributeUpdatable( valueExpression );
+	}
+
+	public ColumnValueBinding(ColumnValueBinding binding, boolean insertable) {
+		this( binding.columnReference, binding.selectableMapping, binding.valueExpression, binding.parameters, insertable );
+	}
+
+	public static ColumnValueBinding nullValue(ColumnReference column, SelectableMapping mapping) {
+		return new ColumnValueBinding( column, mapping, new JdbcLiteral<>( null, mapping.getJdbcMapping() ) );
 	}
 
 	public ColumnReference getColumnReference() {
 		return columnReference;
 	}
 
-	public ColumnWriteFragment getValueExpression() {
+	public SelectableMapping getSelectableMapping() {
+		return selectableMapping;
+	}
+
+	public Expression getValueExpression() {
 		return valueExpression;
+	}
+
+	/// The mutation parameters supplied by the caller. A transformation may
+	/// also introduce its own parameters, bound by the session.
+	public List<ColumnValueParameter> getParameters() {
+		return parameters;
+	}
+
+	public boolean isNull() {
+		return valueExpression instanceof Literal literal && literal.getLiteralValue() == null;
 	}
 
 	public boolean isAttributeInsertable() {
@@ -45,7 +98,28 @@ public class ColumnValueBinding {
 	}
 
 	public boolean isAttributeUpdatable() {
-		return attributeUpdatable;
+		return selectableMapping.isUpdateable();
+	}
+
+	/// Apply the write transformation to a parameter being assigned to the column.
+	/// A merge can reuse a key restriction for its insert, while the restriction
+	/// itself must still bind the logical value.
+	@Internal
+	public ColumnValueBinding forAssignment() {
+		if ( valueExpression instanceof ColumnValueParameter parameter
+				&& selectableMapping.getValueTransformer() instanceof SqlColumnValueTransformer transformer ) {
+			final var value = transformer.write( parameter );
+			if ( value != parameter ) {
+				return new ColumnValueBinding(
+						columnReference,
+						selectableMapping,
+						value,
+						parameters,
+						attributeInsertable
+				);
+			}
+		}
+		return this;
 	}
 
 	/// The assignment made when an existing row is updated, which may differ
@@ -67,19 +141,7 @@ public class ColumnValueBinding {
 	/// Whether the value is an SQL expression which only an update assigns.
 	/// Such an expression may refer to the existing row.
 	public boolean isUpdateExpression() {
-		return !attributeInsertable && valueExpression != null && valueExpression.getParameters().isEmpty();
-	}
-
-	private static boolean determineAttributeInsertable(ColumnWriteFragment valueExpression) {
-		return valueExpression == null
-			|| !(valueExpression.getSqlTypedMapping() instanceof SelectableMapping selectableMapping)
-			|| selectableMapping.isInsertable();
-	}
-
-	private static boolean determineAttributeUpdatable(ColumnWriteFragment valueExpression) {
-		return valueExpression == null
-			|| !(valueExpression.getSqlTypedMapping() instanceof SelectableMapping selectableMapping)
-			|| selectableMapping.isUpdateable();
+		return !attributeInsertable && parameters.isEmpty();
 	}
 
 	public boolean matches(SelectableMapping selectableMapping) {
@@ -89,18 +151,7 @@ public class ColumnValueBinding {
 
 	@Override
 	public String toString() {
-		return String.format( Locale.ROOT, "ColumnValueBinding(%s=%s)",
-				columnReference.getColumnExpression(),
-				valueExpressionString( valueExpression )
-		);
-	}
-
-	private String valueExpressionString(ColumnWriteFragment valueExpression) {
-		return switch ( valueExpression.getParameters().size() ) {
-			case 0 -> valueExpression.getFragment();
-			case 1 -> "?";
-			default -> "(?,...)";
-		};
+		return "ColumnValueBinding(" + columnReference.getColumnExpression() + "=" + valueExpression + ")";
 	}
 
 	@Override

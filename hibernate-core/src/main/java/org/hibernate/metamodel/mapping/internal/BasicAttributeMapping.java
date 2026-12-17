@@ -49,7 +49,6 @@ public class BasicAttributeMapping
 	@Nullable private final Integer temporalPrecision;
 	private final SelectablePath selectablePath;
 	private final boolean isFormula;
-	private final @Nullable String writeExpression;
 	private final @Nullable ColumnValueTransformer valueTransformer;
 	private final @Nullable Long length;
 	private final @Nullable Integer arrayLength;
@@ -78,7 +77,6 @@ public class BasicAttributeMapping
 			String mappedColumnExpression,
 			@Nullable SelectablePath selectablePath,
 			boolean isFormula,
-			@Nullable String writeExpression,
 			@Nullable ColumnValueTransformer valueTransformer,
 			@Nullable Long length,
 			@Nullable Integer arrayLength,
@@ -123,7 +121,6 @@ public class BasicAttributeMapping
 		this.partitioned = partitioned;
 		this.jdbcMapping = jdbcMapping;
 		this.domainTypeDescriptor = jdbcMapping.getJavaTypeDescriptor();
-		this.writeExpression = isFormula ? null : writeExpression;
 		this.valueTransformer = isFormula ? null : valueTransformer;
 		this.isLazy =
 				declaringType != null
@@ -177,7 +174,6 @@ public class BasicAttributeMapping
 				selectableMapping.getSelectionExpression(),
 				selectableMapping.getSelectablePath(),
 				selectableMapping.isFormula(),
-				selectableMapping.getWriteExpression(),
 				selectableMapping.getValueTransformer(),
 				selectableMapping.getLength(),
 				selectableMapping.getArrayLength(),
@@ -268,12 +264,6 @@ public class BasicAttributeMapping
 	@Override
 	public @Nullable ColumnValueTransformer getValueTransformer() {
 		return valueTransformer;
-	}
-
-	@Nullable
-	@Override
-	public String getWriteExpression() {
-		return writeExpression;
 	}
 
 	@Override

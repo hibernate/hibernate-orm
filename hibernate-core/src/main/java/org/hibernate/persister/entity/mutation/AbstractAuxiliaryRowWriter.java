@@ -23,7 +23,6 @@ import org.hibernate.jdbc.Expectation;
 import org.hibernate.persister.entity.EntityPersister;
 import org.hibernate.sql.ast.spi.model.ColumnValueBinding;
 import org.hibernate.sql.ast.spi.model.ColumnValueParameter;
-import org.hibernate.sql.ast.spi.model.ColumnWriteFragment;
 import org.hibernate.sql.ast.spi.model.MutatingTableReference;
 import org.hibernate.sql.ast.spi.model.TableInsertSelect;
 import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
@@ -152,8 +151,11 @@ public abstract class AbstractAuxiliaryRowWriter extends AbstractMutationCoordin
 		final List<ColumnValueBinding> keyRestrictions = new ArrayList<>();
 		table.getKeyMapping().forEachKeyColumn( (position, key) -> {
 			final var column = new ColumnReference( target, key );
-			keyRestrictions.add( new ColumnValueBinding( column,
-					new ColumnWriteFragment( "?", new ColumnValueParameter( column, ParameterUsage.RESTRICT ), key ) ) );
+			keyRestrictions.add( new ColumnValueBinding(
+					column,
+					key,
+					new ColumnValueParameter( column, ParameterUsage.RESTRICT, key )
+			) );
 		} );
 		return keyRestrictions;
 	}

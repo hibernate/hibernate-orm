@@ -394,12 +394,11 @@ public class HANAAggregateSupport extends AggregateSupportImpl {
 							k -> new AggregateJsonWriteExpression( embeddableMappingType.getJdbcValueSelectable( selectableIndex ), aggregateTypeName )
 					);
 				}
-				final String customWriteExpression = column.getWriteExpression();
 				currentAggregate.subExpressions.put(
 						parts[parts.length - 1].getSelectableName(),
 						new BasicJsonWriteExpression(
 								column,
-								customWriteExpression( customWriteExpression, column.getJdbcMapping() )
+								customWriteExpression( "?", column.getJdbcMapping() )
 						)
 				);
 			}
@@ -670,12 +669,11 @@ public class HANAAggregateSupport extends AggregateSupportImpl {
 							k -> new AggregateXmlWriteExpression( embeddableMappingType.getJdbcValueSelectable( selectableIndex ), aggregateTypeName )
 					);
 				}
-				final String customWriteExpression = column.getWriteExpression();
 				currentAggregate.subExpressions.put(
 						parts[parts.length - 1].getSelectableName(),
 						new BasicXmlWriteExpression(
 								column,
-								customWriteExpression( customWriteExpression, column.getJdbcMapping() )
+								customWriteExpression( "?", column.getJdbcMapping() )
 						)
 				);
 			}

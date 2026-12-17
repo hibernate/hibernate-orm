@@ -34,7 +34,7 @@ import static org.hibernate.engine.internal.CacheHelper.addBasicValueToCacheKey;
 /// type, and the size of any cast of it.
 ///
 /// A session parameter may also occur in the expressions of a
-/// [org.hibernate.metamodel.mapping.ColumnValueTransformer], and therefore in
+/// [org.hibernate.metamodel.mapping.SqlColumnValueTransformer], and therefore in
 /// statements which are executed without parameter bindings, including entity
 /// mutations, which bind its value using [#bindSessionValue]. It is always
 /// rendered as a JDBC parameter, never as a literal.

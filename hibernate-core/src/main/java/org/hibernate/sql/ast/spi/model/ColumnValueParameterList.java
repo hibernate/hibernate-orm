@@ -35,18 +35,12 @@ public class ColumnValueParameterList extends ArrayList<ColumnValueParameter> im
 	}
 
 	public ColumnValueParameter addColumValueParameter(SelectableMapping selectableMapping) {
-		final ColumnValueParameter columnValueParameter =
-				new ColumnValueParameter( new ColumnReference( tableReference, selectableMapping ), parameterUsage );
+		final var columnValueParameter = new ColumnValueParameter(
+				new ColumnReference( tableReference, selectableMapping ),
+				parameterUsage,
+				selectableMapping
+		);
 		add( columnValueParameter );
 		return columnValueParameter;
-	}
-
-	public void apply(Object parameterRef) {
-		if ( parameterRef instanceof ColumnValueParameterList columnValueParameters ) {
-			addAll( columnValueParameters );
-		}
-		else {
-			add( (ColumnValueParameter) parameterRef );
-		}
 	}
 }

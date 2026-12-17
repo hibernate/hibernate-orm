@@ -14,6 +14,7 @@ import org.hibernate.Locking;
 import org.hibernate.SPI;
 import org.hibernate.Timeouts;
 import org.hibernate.sql.ast.internal.TransformedColumnsQuery;
+import org.hibernate.sql.ast.spi.model.ColumnValueParameter;
 import org.hibernate.sql.ast.spi.query.SqlAstTreeHelper;
 import org.hibernate.sql.spi.StringBuilderDialectSqlAppender;
 import org.hibernate.temporal.TemporalTableStrategy;
@@ -38,15 +39,16 @@ import org.hibernate.spi.StandardStack;
 import org.hibernate.metamodel.mapping.AttributeMapping;
 import org.hibernate.metamodel.mapping.BasicValuedMapping;
 import org.hibernate.metamodel.mapping.CollectionPart;
-import org.hibernate.metamodel.mapping.ColumnValueTransformer;
 import org.hibernate.metamodel.mapping.ColumnValueTransformer.AdditionalWrite;
 import org.hibernate.metamodel.mapping.ColumnValueTransformer.Equality;
+import org.hibernate.metamodel.mapping.OpaqueColumnValueTransformer;
 import org.hibernate.metamodel.mapping.SelectableMapping;
 import org.hibernate.metamodel.mapping.EntityVersionMapping;
 import org.hibernate.metamodel.mapping.EmbeddableValuedModelPart;
 import org.hibernate.metamodel.mapping.JdbcMapping;
 import org.hibernate.metamodel.mapping.JdbcMappingContainer;
 import org.hibernate.metamodel.mapping.MappingModelExpressible;
+import org.hibernate.metamodel.mapping.SqlColumnValueTransformer;
 import org.hibernate.metamodel.mapping.SqlTypedMapping;
 import org.hibernate.metamodel.model.domain.ReturnableType;
 import org.hibernate.persister.entity.EntityPersister;
@@ -74,7 +76,6 @@ import org.hibernate.sql.ast.spi.query.PathInterpretation;
 import org.hibernate.query.sqm.tree.spi.expression.Conversion;
 import org.hibernate.sql.ast.spi.query.SetReturningFunctionType;
 import org.hibernate.spi.NavigablePath;
-import org.hibernate.sql.Template;
 import org.hibernate.sql.ast.spi.SqlAstNode;
 import org.hibernate.sql.ast.spi.Statement;
 import org.hibernate.sql.ast.spi.analysis.AggregateFunctionChecker;
@@ -186,7 +187,6 @@ import org.hibernate.sql.exec.internal.FilterJdbcParameter;
 import org.hibernate.sql.exec.internal.JdbcParameterBindingImpl;
 import org.hibernate.sql.exec.internal.LimitJdbcParameter;
 import org.hibernate.sql.exec.internal.OffsetJdbcParameter;
-import org.hibernate.sql.exec.internal.SqlTypedMappingJdbcParameter;
 import org.hibernate.sql.exec.spi.ExecutionContext;
 import org.hibernate.sql.exec.spi.JdbcLockingApplication;
 import org.hibernate.sql.exec.spi.JdbcPaginationApplication;
@@ -206,8 +206,6 @@ import org.hibernate.sql.spi.ParameterMarkerStrategy;
 import org.hibernate.sql.spi.SqlAppender;
 import org.hibernate.sql.ast.spi.model.ColumnValueBinding;
 import org.hibernate.sql.ast.spi.model.TenantIdColumnValueBinding;
-import org.hibernate.sql.ast.spi.model.ColumnValueParameter;
-import org.hibernate.sql.ast.spi.model.ColumnWriteFragment;
 import org.hibernate.sql.ast.spi.model.LogicalTableUpdate;
 import org.hibernate.sql.ast.spi.model.TableMutation;
 import org.hibernate.sql.ast.spi.model.OptionalTableInsert;
@@ -249,7 +247,6 @@ import java.util.function.Function;
 
 import static java.util.Collections.emptyList;
 import static org.hibernate.internal.util.StringHelper.isNotEmpty;
-import static org.hibernate.internal.util.collections.CollectionHelper.isEmpty;
 import static org.hibernate.persister.entity.DiscriminatorHelper.jdbcLiteral;
 import static org.hibernate.query.common.TemporalUnit.DAY;
 import static org.hibernate.query.common.TemporalUnit.MONTH;
@@ -1224,14 +1221,15 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	}
 
 	protected void renderColumnWrite(@Nonnull ColumnValueBinding selectionBinding) {
-		final var columnWriteFragment = selectionBinding.getValueExpression();
+		final var value = selectionBinding.getValueExpression();
+		final var mapping = selectionBinding.getSelectableMapping();
 		// A transformer that returns the bare parameter leaves its SQL type undetermined.
-		if ( columnWriteFragment.isTransformed()
-				|| columnWriteFragment.getExpressionType().getJdbcType().isWriteExpressionTyped( getDialect() ) ) {
-			columnWriteFragment.accept( this );
+		if ( mapping.getValueTransformer() != null && !(value instanceof JdbcParameter)
+				|| mapping.getJdbcMapping().getJdbcType().isWriteExpressionTyped( getDialect() ) ) {
+			value.accept( this );
 		}
 		else {
-			renderCasted( columnWriteFragment );
+			renderCasted( value, castTarget( mapping ) );
 		}
 	}
 
@@ -2153,15 +2151,19 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			@Nullable ColumnReference rowIdentifier
 	) {
 		final var transformer = column.getValueTransformer();
-		if ( transformer == null ) {
-			return value;
+		if ( transformer instanceof OpaqueColumnValueTransformer opaque ) {
+			throw new SemanticException( "Cannot assign " + opaque.getValueDescription() + " in bulk DML" );
 		}
-		return rowIdentifier == null ? transformer.write( value ) : transformer.write( value, rowIdentifier );
+		if ( transformer instanceof SqlColumnValueTransformer sql ) {
+			return rowIdentifier == null ? sql.write( value ) : sql.write( value, rowIdentifier );
+		}
+		return value;
 	}
 
 	private static List<AdditionalWrite> additionalWrites(ColumnReference column) {
-		final var transformer = column.getValueTransformer();
-		return transformer == null ? List.of() : transformer.getAdditionalWrites();
+		return column.getValueTransformer() instanceof SqlColumnValueTransformer transformer
+				? transformer.getAdditionalWrites()
+				: List.of();
 	}
 
 	/// Additional assignments precede the assignment of the column, since MySQL
@@ -5919,7 +5921,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	@Override
 	public final void visitSortSpecification(SortSpecification sortSpecification) {
 		final var sortExpression = sortSpecification.getSortExpression();
-		final var transformer = jdbcTransformer( sortExpression );
+		final var transformer = opaqueTransformer( sortExpression );
 		if ( transformer != null ) {
 			throw new SemanticException( "Cannot order by " + transformer.getValueDescription() );
 		}
@@ -7294,9 +7296,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	}
 
 	public static boolean isParameter(Expression expression) {
-		return expression instanceof JdbcParameter
-			|| expression instanceof SqmParameterInterpretation
-			|| expression instanceof ColumnWriteFragment writeFragment && "?".equals( writeFragment.getFragment() );
+		return expression instanceof JdbcParameter || expression instanceof SqmParameterInterpretation;
 	}
 
 	/// Returns the version mapping when the expression is Hibernate's generated
@@ -7435,15 +7435,15 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		}
 	}
 
-	private static @Nullable ColumnValueTransformer.Jdbc jdbcTransformer(Expression expression) {
+	private static @Nullable OpaqueColumnValueTransformer opaqueTransformer(Expression expression) {
 		final var column = expression.getColumnReference();
-		return column != null && column.getValueTransformer() instanceof ColumnValueTransformer.Jdbc transformer
+		return column != null && column.getValueTransformer() instanceof OpaqueColumnValueTransformer transformer
 				? transformer
 				: null;
 	}
 
 	private void renderProjectedExpression(Expression expression) {
-		final var transformer = jdbcTransformer( expression );
+		final var transformer = opaqueTransformer( expression );
 		if ( transformer != null ) {
 			if ( !(getCurrentQueryPart() instanceof QuerySpec query) || !query.isRoot()
 					|| query.getSelectClause().isDistinct() || !(getStatement() instanceof SelectStatement) ) {
@@ -7521,29 +7521,33 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		if ( expression instanceof SqmParameterInterpretation parameterInterpretation ) {
 			expression = parameterInterpretation.getResolvedExpression();
 		}
-		final var arguments = new ArrayList<SqlAstNode>( 2 );
-		arguments.add( expression );
-		final CastTarget castTarget;
-		if ( expression instanceof SqlTypedExpression sqlTypedExpression ) {
-			final var sqlTypedMapping = sqlTypedExpression.getSqlTypedMapping();
-			// A transformed column's length describes the stored value, not the input.
-			final boolean transformed = sqlTypedMapping instanceof SelectableMapping selectable
-					&& selectable.getValueTransformer() != null;
-			castTarget = new CastTarget(
-					sqlTypedMapping.getJdbcMapping(),
-					transformed ? null : sqlTypedMapping.getLength(),
-					sqlTypedMapping.getArrayLength(),
-					sqlTypedMapping.getTemporalPrecision() != null
-							? sqlTypedMapping.getTemporalPrecision()
-							: sqlTypedMapping.getPrecision(),
-					sqlTypedMapping.getScale()
-			);
-		}
-		else {
-			castTarget = new CastTarget( expression.getExpressionType().getSingleJdbcMapping() );
-		}
-		arguments.add( castTarget );
-		castFunction().render( this, arguments, (ReturnableType<?>) castTarget.getJdbcMapping(), this );
+		final var target = expression instanceof SqlTypedExpression typed
+				? castTarget( typed.getSqlTypedMapping() )
+				: new CastTarget( expression.getExpressionType().getSingleJdbcMapping() );
+		renderCasted( expression, target );
+	}
+
+	private static CastTarget castTarget(SqlTypedMapping mapping) {
+		// A read template alone (for example, on an aggregate component) preserves the input length.
+		final boolean transformed = mapping instanceof SelectableMapping selectable
+				&& selectable.getValueTransformer() instanceof SqlColumnValueTransformer transformer
+				&& transformer.hasWriteTransformation();
+		return new CastTarget(
+				mapping.getJdbcMapping(),
+				transformed ? null : mapping.getLength(),
+				mapping.getArrayLength(),
+				mapping.getTemporalPrecision() != null ? mapping.getTemporalPrecision() : mapping.getPrecision(),
+				mapping.getScale()
+		);
+	}
+
+	protected void renderCasted(Expression expression, CastTarget target) {
+		castFunction().render(
+				this,
+				List.of( expression, target ),
+				(ReturnableType<?>) target.getJdbcMapping(),
+				this
+		);
 	}
 
 	@SuppressWarnings("unchecked")
@@ -8160,8 +8164,16 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		final boolean unionTableReference = tableReference instanceof UnionTableReference
 				&& tableExpression.startsWith( "(" )
 				&& tableExpression.endsWith( ")" );
+		final var pruningPredicate = nonemptyPredicate( tableReference.getPruningPredicate() );
 		if ( unionTableReference ) {
 			renderUnionTableExpression( tableExpression, lockMode );
+		}
+		else if ( pruningPredicate != null ) {
+			appendSql( "(select * from " );
+			appendSql( tableExpression );
+			renderTableReferenceAlias( NamedTableReference.PRUNING_ALIAS, TableReferenceAliasContext.FROM );
+			withClause( Clause.WHERE, () -> renderWhereClause( pruningPredicate, null ) );
+			appendSql( CLOSE_PARENTHESIS );
 		}
 		else {
 			appendSql( tableExpression );
@@ -9493,20 +9505,19 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 				return;
 			}
 		}
-		final var transformer = columnReference.getValueTransformer();
-		if ( transformer != null ) {
-			transformer.read( columnReference.withoutValueTransformer() ).accept( this );
+		if ( columnReference.getValueTransformer() != null ) {
+			renderColumnRead( columnReference, determineColumnReferenceQualifier( columnReference ) );
 		}
 		else if ( currentValuesRowReferenceStyle == ValuesRowReferenceStyle.VALUES_FUNCTION
 				&& "excluded".equals( columnReference.getQualifier() )
 				&& statementStack.getCurrent() instanceof InsertSelectStatement insertStatement
 				&& insertStatement.getSourceSelectStatement() == null ) {
 			appendSql( "values(" );
-			columnReference.appendReadExpression( this, null );
+			columnReference.appendColumnExpression( this, null );
 			appendSql( CLOSE_PARENTHESIS );
 		}
 		else {
-			columnReference.appendReadExpression( this, determineColumnReferenceQualifier( columnReference ) );
+			columnReference.appendColumnExpression( this, determineColumnReferenceQualifier( columnReference ) );
 		}
 	}
 
@@ -9516,15 +9527,14 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	}
 
 	protected void renderNestedColumnReference(NestedColumnReference nestedColumnReference) {
-		final String readExpression = nestedColumnReference.getReadExpression();
-		int start = 0;
-		int idx;
-		while ( ( idx = readExpression.indexOf( Template.TEMPLATE, start ) ) != -1 ) {
-			append( readExpression, start, idx );
-			nestedColumnReference.getBaseExpression().accept( this );
-			start = idx + Template.TEMPLATE.length();
+		if ( nestedColumnReference.getValueTransformer() != null ) {
+			renderColumnRead( nestedColumnReference, nestedColumnReference.getQualifier() );
 		}
-		append( readExpression, start, readExpression.length() );
+		else {
+			nestedColumnReference.getBaseExpression().accept( this );
+			appendSql( '.' );
+			appendSql( nestedColumnReference.getColumnExpression() );
+		}
 	}
 
 	@Override
@@ -10654,7 +10664,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 				lastEnd = processFilterParameter( parameter, sqlFragment, lastEnd );
 			}
 			if ( lastEnd < sqlFragment.length() ) {
-				appendSql( sqlFragment.substring( lastEnd ) );
+				append( sqlFragment, lastEnd, sqlFragment.length() );
 			}
 		}
 		appendSql( CLOSE_PARENTHESIS );
@@ -11377,7 +11387,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			}
 			return;
 		}
-		if ( jdbcTransformer( expression ) != null ) {
+		if ( opaqueTransformer( expression ) != null ) {
 			expression.getColumnReference().withoutValueTransformer().accept( this );
 		}
 		else {
@@ -11879,17 +11889,8 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 			for ( var binding : valueBindings ) {
 				appendSql( selectSeparator );
 				final var value = binding.getValueExpression();
-				final var parameters = value.getParameters();
-				if ( parameters.size() == 1 && "?".equals( value.getFragment() ) ) {
-					final var parameter = parameters.iterator().next();
-					// a dialect which casts a parameter of a select list
-					// must cast it to the type of the column it is written to
-					renderSelectExpression( new SqlTypedMappingJdbcParameter( value.getSqlTypedMapping() ) {
-						@Override
-						public JdbcParameterBinder getParameterBinder() {
-							return parameter;
-						}
-					} );
+				if ( value instanceof ColumnValueParameter ) {
+					renderSelectExpression( value );
 				}
 				else {
 					value.accept( this );
@@ -12111,20 +12112,23 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 						return;
 					}
 					renderRestrictionColumn( columnValueBinding.getColumnReference() );
-					if ( columnValueBinding.getValueExpression() == null
-							|| columnValueBinding.getValueExpression().getFragment() == null ) {
-						sqlBuffer.append( " is null" );
-					}
-					else {
-						sqlBuffer.append( "=" );
-						columnValueBinding.getValueExpression().accept( this );
-					}
+					renderRestrictionValue( columnValueBinding );
 				} );
 			}
 
 		}
 		finally {
 			clauseStack.pop();
+		}
+	}
+
+	protected final void renderRestrictionValue(ColumnValueBinding binding) {
+		if ( binding.isNull() ) {
+			appendSql( " is null" );
+		}
+		else {
+			appendSql( '=' );
+			binding.getValueExpression().accept( this );
 		}
 	}
 
@@ -12154,11 +12158,14 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	@Incubating(since = "8.1")
 	protected final void renderColumnRead(ColumnReference column, @Nullable String qualifier) {
 		final var transformer = column.getValueTransformer();
-		if ( transformer != null ) {
-			transformer.read( column.withoutValueTransformer( qualifier ) ).accept( this );
+		if ( transformer instanceof OpaqueColumnValueTransformer opaque ) {
+			throw new SemanticException( "Cannot use " + opaque.getValueDescription() + " in a SQL expression" );
+		}
+		if ( transformer instanceof SqlColumnValueTransformer sql ) {
+			sql.read( column.withoutValueTransformer( qualifier ) ).accept( this );
 		}
 		else {
-			column.appendReadExpression( this, qualifier );
+			column.appendColumnExpression( this, qualifier );
 		}
 	}
 
@@ -12170,11 +12177,11 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 	@SPI(IMPLEMENT)
 	protected boolean renderTenantRestriction(ColumnValueBinding binding, String qualifier) {
 		if ( binding instanceof TenantIdColumnValueBinding ) {
-			binding.getColumnReference().appendReadExpression( this, qualifier );
+			renderColumnRead( binding.getColumnReference(), qualifier );
 			appendSql( "=coalesce(" );
 			binding.getValueExpression().accept( this );
 			appendSql( ',' );
-			binding.getColumnReference().appendReadExpression( this, qualifier );
+			renderColumnRead( binding.getColumnReference(), qualifier );
 			appendSql( ')' );
 			return true;
 		}
@@ -12272,13 +12279,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 					return;
 				}
 				renderRestrictionColumn( columnValueBinding.getColumnReference() );
-				if ( columnValueBinding.getValueExpression() == null ) {
-					sqlBuffer.append( " is null" );
-				}
-				else {
-					sqlBuffer.append( "=" );
-					columnValueBinding.getValueExpression().accept( this );
-				}
+				renderRestrictionValue( columnValueBinding );
 
 				if ( columnPosition < tableDelete.getNumberOfOptimisticLockBindings() - 1 ) {
 					sqlBuffer.append( " and " );
@@ -12301,48 +12302,5 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		sqlBuffer.append( tableDelete.getCustomSql() );
 
 		tableDelete.forEachParameter( this::addParameterBinder );
-	}
-
-	@Override
-	public final void visitColumnWriteFragment(ColumnWriteFragment columnWriteFragment) {
-		renderColumnWriteFragment( columnWriteFragment );
-	}
-
-	protected void renderColumnWriteFragment(ColumnWriteFragment columnWriteFragment) {
-		// if there are no parameters or if we are using the standard parameter renderer
-		//		- the rendering is pretty simple
-		if ( isEmpty( columnWriteFragment.getParameters() )
-				|| ParameterMarkerStrategyStandard.isStandardRenderer( parameterMarkerStrategy ) ) {
-			simpleColumnWriteFragmentRendering( columnWriteFragment );
-			return;
-		}
-
-		// otherwise, render the fragment using the custom parameter renderer
-		final String sqlFragment = columnWriteFragment.getFragment();
-		int lastEnd = 0;
-
-		for ( var parameter : columnWriteFragment.getParameters() ) {
-			final int markerStart = sqlFragment.indexOf( '?', lastEnd );
-
-			// append the part of the fragment from the last-end position (start of string for first pass)
-			// to the index of the parameter marker
-			appendSql( sqlFragment.substring( lastEnd, markerStart ) );
-
-			// render the parameter marker and register the parameter handling
-			renderBoundParameter( parameter );
-
-			lastEnd = markerStart + 1;
-		}
-
-		if ( lastEnd < sqlFragment.length() ) {
-			appendSql( sqlFragment.substring( lastEnd ) );
-		}
-	}
-
-	protected void simpleColumnWriteFragmentRendering(ColumnWriteFragment columnWriteFragment) {
-		appendSql( columnWriteFragment.getFragment() );
-		for ( ColumnValueParameter parameter : columnWriteFragment.getParameters() ) {
-			addParameterBinder( parameter );
-		}
 	}
 }

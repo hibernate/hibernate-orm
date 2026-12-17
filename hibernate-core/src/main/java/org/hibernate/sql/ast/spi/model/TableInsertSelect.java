@@ -145,10 +145,10 @@ public final class TableInsertSelect extends AbstractTableInsert {
 			List<ColumnValueBinding> valueBindings, List<ColumnValueBinding> keyRestrictions) {
 		final List<ColumnValueParameter> parameters = new ArrayList<>();
 		for ( var binding : valueBindings ) {
-			parameters.addAll( binding.getValueExpression().getParameters() );
+			parameters.addAll( binding.getParameters() );
 		}
 		for ( var restriction : keyRestrictions ) {
-			parameters.addAll( restriction.getValueExpression().getParameters() );
+			parameters.addAll( restriction.getParameters() );
 		}
 		return parameters;
 	}

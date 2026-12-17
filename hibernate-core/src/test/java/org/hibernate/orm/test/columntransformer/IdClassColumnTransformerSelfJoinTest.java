@@ -4,6 +4,7 @@ import java.util.List;
 
 import org.hibernate.annotations.ColumnTransformer;
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
@@ -53,6 +54,27 @@ public class IdClassColumnTransformerSelfJoinTest {
 		} );
 	}
 
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21491")
+	void upsertTransformedKey(SessionFactoryScope scope) {
+		final var item = new Item( "C", 3, 1 );
+		scope.inStatelessTransaction( session -> session.upsert( item ) );
+		scope.inSession( session -> {
+			final var stored = session.createNativeQuery(
+					"select num from Item where code = 'C'",
+					Integer.class
+			).getSingleResult();
+			assertThat( stored ).isEqualTo( 13 );
+		} );
+
+		item.groupNumber = 2;
+		scope.inStatelessTransaction( session -> session.upsert( item ) );
+		scope.inSession( session -> {
+			final var updated = session.find( Item.class, new Item.Key( "C", 3 ) );
+			assertThat( updated.groupNumber ).isEqualTo( 2 );
+		} );
+	}
+
 	@Entity(name = "Item")
 	@IdClass(Item.Key.class)
 	public static class Item {
@@ -63,6 +85,7 @@ public class IdClassColumnTransformerSelfJoinTest {
 
 		@Id
 		@Column(name = "num")
+		@ColumnTransformer(read = "num - 10", write = "? + 10")
 		int number;
 
 		int groupNumber;

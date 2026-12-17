@@ -81,12 +81,12 @@ public final class MutableSelectableMapping implements SelectableMapping {
 
 	@Override
 	public @Nullable Long getLength() {
-		throw new UnsupportedOperationException();
+		return null;
 	}
 
 	@Override
 	public @Nullable Integer getArrayLength() {
-		throw new UnsupportedOperationException();
+		return null;
 	}
 
 	@Override

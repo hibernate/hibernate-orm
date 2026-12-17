@@ -3,13 +3,10 @@ package org.hibernate.dialect.function.array;
 import java.util.Arrays;
 import java.util.List;
 
-import org.hibernate.dialect.aggregate.spi.AggregateSupport;
 import org.hibernate.dialect.aggregate.spi.AggregateComponentReadRequest;
 import org.hibernate.dialect.function.UnnestSetReturningFunctionTypeResolver;
-import org.hibernate.engine.jdbc.Size;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.metamodel.mapping.CollectionPart;
-import org.hibernate.metamodel.mapping.EmbeddableMappingType;
 import org.hibernate.metamodel.mapping.JdbcMappingContainer;
 import org.hibernate.metamodel.mapping.SelectableMapping;
 import org.hibernate.metamodel.mapping.SelectablePath;
@@ -29,6 +26,7 @@ import org.hibernate.sql.ast.spi.creation.FromClauseAccess;
 import org.hibernate.sql.ast.spi.SqlAstNode;
 import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
 import org.hibernate.sql.ast.spi.query.expression.Expression;
+import org.hibernate.sql.ast.spi.query.expression.NestedColumnReference;
 import org.hibernate.sql.ast.spi.query.expression.SelfRenderingExpression;
 import org.hibernate.sql.ast.spi.query.from.FunctionTableGroup;
 import org.hibernate.sql.ast.spi.query.from.SqlAstJoinType;
@@ -46,8 +44,6 @@ import org.hibernate.type.descriptor.jdbc.AggregateJdbcType;
 
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
-import org.hibernate.type.descriptor.sql.DdlType;
-import org.hibernate.type.spi.TypeConfiguration;
 
 /**
  * H2 unnest function.
@@ -245,7 +241,6 @@ public class H2UnnestFunction extends UnnestFunction {
 					null,
 					null,
 					null,
-					null,
 					false,
 					false,
 					false,
@@ -255,31 +250,31 @@ public class H2UnnestFunction extends UnnestFunction {
 					converter.getCreationContext().getTypeConfiguration().getBasicTypeForJavaType( Long.class )
 			) : null;
 
-			final BasicType<?> elementType = pluralType.getElementType();
+			final var elementType = pluralType.getElementType();
+			final var array = expression.getColumnReference();
+			// A lateral unnest joins system_range(), whose x column indexes the source array.
+			final var element = array == null ? null : SqlColumnTransformer.readExpression(
+					Template.TEMPLATE + "[" + tableIdentifierVariable + ".x]",
+					array,
+					elementType
+			);
 			final SelectableMapping[] returnType;
 			if ( elementType.getJdbcType() instanceof AggregateJdbcType aggregateJdbcType
 					&& aggregateJdbcType.getEmbeddableMappingType() != null ) {
-				final ColumnReference arrayColumnReference = expression.getColumnReference();
-				if ( arrayColumnReference == null ) {
+				if ( element == null ) {
 					throw new IllegalArgumentException( "Argument passed to function 'unnest' is not a column reference, but an aggregate type, which is not yet supported." );
 				}
-				// For column references we render an emulation through system_range(),
-				// so we need to render an array access to get to the element
-				final String elementReadExpression = arrayColumnReference.getExpressionText() + "[" + Template.TEMPLATE + ".x]";
-				final EmbeddableMappingType embeddableMappingType = aggregateJdbcType.getEmbeddableMappingType();
+				final var embeddableMappingType = aggregateJdbcType.getEmbeddableMappingType();
 				final int jdbcValueCount = embeddableMappingType.getJdbcValueCount();
 				returnType = new SelectableMapping[jdbcValueCount + (indexMapping == null ? 0 : 1)];
 				for ( int i = 0; i < jdbcValueCount; i++ ) {
 					final SelectableMapping selectableMapping = embeddableMappingType.getJdbcValueSelectable( i );
-					// The array expression has to be replaced with the actual array_get read expression in this emulation
-					final var customReadExpression = new ColumnReference( elementReadExpression, selectableMapping )
-							.getExpressionText();
+					final var component = new NestedColumnReference( element, selectableMapping );
 					returnType[i] = new SelectableMappingImpl(
 							selectableMapping.getContainingTableExpression(),
 							selectableMapping.getSelectablePath().getSelectableName(),
 							new SelectablePath( selectableMapping.getSelectablePath().getSelectableName() ),
-							SqlColumnTransformer.forRead( customReadExpression ),
-							selectableMapping.getWriteExpression(),
+							SqlColumnTransformer.forRead( component ),
 							selectableMapping.getLength(),
 							selectableMapping.getArrayLength(),
 							selectableMapping.getPrecision(),
@@ -299,130 +294,55 @@ public class H2UnnestFunction extends UnnestFunction {
 				}
 			}
 			else {
-				final String elementSelectionExpression;
-				final String elementReadExpression;
-				final ColumnReference columnReference = expression.getColumnReference();
-				if ( columnReference != null ) {
-					// For column references we render an emulation through system_range(),
-					// so we need to render an array access to get to the element
-					elementSelectionExpression = columnReference.getColumnExpression();
-					elementReadExpression = columnReference.getExpressionText() + "[" + Template.TEMPLATE + ".x]";
+				final var type = expressionType instanceof SqlTypedMapping typed ? typed : null;
+				final var elementMappingType = type == null
+						? new SqlTypedMappingImpl( elementType )
+						: new SqlTypedMappingImpl(
+								type.getLength(),
+								type.getPrecision(),
+								type.getScale(),
+								type.getTemporalPrecision(),
+								elementType
+						);
+				final int sqlType = pluralType.getJdbcType().getDefaultSqlTypeCode();
+				final Expression read;
+				if ( element != null && ( sqlType == SqlTypes.JSON_ARRAY || sqlType == SqlTypes.XML_ARRAY ) ) {
+					final var context = converter.getCreationContext();
+					final var aggregateSupport = context.getDialect().getAggregateSupport();
+					final var template = aggregateSupport.aggregateComponentCustomReadExpression(
+							new AggregateComponentReadRequest(
+									"",
+									"",
+									"",
+									Template.TEMPLATE,
+									sqlType,
+									elementMappingType,
+									context.getTypeConfiguration()
+							)
+					);
+					read = SqlColumnTransformer.readExpression( template, element, elementType );
 				}
 				else {
-					elementSelectionExpression = defaultBasicArrayColumnName;
-					elementReadExpression = null;
+					read = element;
 				}
-				final TypeConfiguration typeConfiguration = converter.getCreationContext().getTypeConfiguration();
-				final DdlType ddlType = typeConfiguration.getDdlTypeRegistry()
-						.getDescriptor( elementType.getJdbcType().getDefaultSqlTypeCode() );
-				final AggregateSupport aggregateSupport =
-						converter.getCreationContext().getDialect().getAggregateSupport();
-				final SelectableMapping elementMapping;
-				final int pluralSqlTypeCode = pluralType.getJdbcType().getDefaultSqlTypeCode();
-				if ( expressionType instanceof SqlTypedMapping typedMapping ) {
-					final String columnTypeName = ddlType.getTypeName(
-							new Size(
-									typedMapping.getPrecision(),
-									typedMapping.getScale(),
-									typedMapping.getLength()
-							),
-							elementType,
-							typeConfiguration.getDdlTypeRegistry()
-					);
-					final String readExpression;
-					if ( pluralSqlTypeCode == SqlTypes.JSON_ARRAY || pluralSqlTypeCode == SqlTypes.XML_ARRAY ) {
-						readExpression = aggregateSupport.aggregateComponentCustomReadExpression(
-								new AggregateComponentReadRequest(
-										"",
-										"",
-										"",
-										elementReadExpression,
-										pluralSqlTypeCode,
-										new SqlTypedMappingImpl(
-												typedMapping.getLength(),
-												null,
-												typedMapping.getPrecision(),
-												typedMapping.getScale(),
-												typedMapping.getTemporalPrecision(),
-												elementType
-										),
-										typeConfiguration
-								)
-						);
-					}
-					else {
-						readExpression = elementReadExpression;
-					}
-					elementMapping = new SelectableMappingImpl(
-							"",
-							elementSelectionExpression,
-							new SelectablePath( CollectionPart.Nature.ELEMENT.getName() ),
-							SqlColumnTransformer.forRead( readExpression ),
-							null,
-							typedMapping.getLength(),
-							typedMapping.getArrayLength(),
-							typedMapping.getPrecision(),
-							typedMapping.getScale(),
-							typedMapping.getTemporalPrecision(),
-							typedMapping.isLob(),
-							true,
-							false,
-							false,
-							false,
-							false,
-							elementType
-					);
-				}
-				else {
-					final String columnTypeName = ddlType.getTypeName(
-							Size.nil(),
-							elementType,
-							typeConfiguration.getDdlTypeRegistry()
-					);
-					final String readExpression;
-					if ( pluralSqlTypeCode == SqlTypes.JSON_ARRAY || pluralSqlTypeCode == SqlTypes.XML_ARRAY ) {
-						readExpression = aggregateSupport.aggregateComponentCustomReadExpression(
-								new AggregateComponentReadRequest(
-										"",
-										"",
-										"",
-										elementReadExpression,
-										pluralSqlTypeCode,
-										new SqlTypedMappingImpl(
-												null,
-												null,
-												null,
-												null,
-												null,
-												elementType
-										),
-										typeConfiguration
-								)
-						);
-					}
-					else {
-						readExpression = elementReadExpression;
-					}
-					elementMapping = new SelectableMappingImpl(
-							"",
-							elementSelectionExpression,
-							new SelectablePath( CollectionPart.Nature.ELEMENT.getName() ),
-							SqlColumnTransformer.forRead( readExpression ),
-							null,
-							null,
-							null,
-							null,
-							null,
-							null,
-							false,
-							true,
-							false,
-							false,
-							false,
-							false,
-							elementType
-					);
-				}
+				final var elementMapping = new SelectableMappingImpl(
+						"",
+						array == null ? defaultBasicArrayColumnName : array.getColumnExpression(),
+						new SelectablePath( CollectionPart.Nature.ELEMENT.getName() ),
+						read == null ? null : SqlColumnTransformer.forRead( read ),
+						elementMappingType.getLength(),
+						type == null ? null : type.getArrayLength(),
+						elementMappingType.getPrecision(),
+						elementMappingType.getScale(),
+						elementMappingType.getTemporalPrecision(),
+						type != null && type.isLob(),
+						true,
+						false,
+						false,
+						false,
+						false,
+						elementType
+				);
 				if ( indexMapping == null ) {
 					returnType = new SelectableMapping[]{ elementMapping };
 				}

@@ -86,7 +86,7 @@ public class WriteIndexCoordinatorStandard implements WriteIndexCoordinator {
 		final var jdbcValueBindings = mutationExecutor.getJdbcValueBindings();
 		try {
 			final CollectionPersister persister = mutationTarget.getTargetPart().getCollectionDescriptor();
-			int nextIndex = getBaseIndex() + ( resetIndex ? 0 : persister.getSize( key, session ) );
+			int nextIndex = resetIndex ? 0 : persister.getSize( key, session );
 			while ( entries.hasNext() ) {
 				final Object entry = entries.next();
 				if ( entry != null && collection.entryExists( entry, nextIndex ) ) {
@@ -115,14 +115,5 @@ public class WriteIndexCoordinatorStandard implements WriteIndexCoordinator {
 		finally {
 			mutationExecutor.release();
 		}
-	}
-
-	private int getBaseIndex() {
-		return getBaseIndex(mutationTarget);
-	}
-
-	private static int getBaseIndex(@Nonnull CollectionMutationTarget mutationTarget) {
-		final var indexMetadata = mutationTarget.getTargetPart().getIndexMetadata();
-		return indexMetadata != null ? indexMetadata.getListIndexBase() : 0;
 	}
 }

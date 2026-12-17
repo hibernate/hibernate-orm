@@ -160,7 +160,6 @@ public class AuditStateManagement implements StateManagement, StateManagementLeg
 					standardLegacyIntegration.createInsertRowsCoordinator( persister ),
 					persister.getIndexColumnIsSettable(),
 					persister.getElementColumnIsSettable(),
-					persister.getIndexIncrementer(),
 					persister.getFactory()
 			);
 		}
@@ -193,7 +192,6 @@ public class AuditStateManagement implements StateManagement, StateManagementLeg
 				standardLegacyIntegration.createRemoveCoordinator( persister ),
 				persister.getIndexColumnIsSettable(),
 				persister.getElementColumnIsSettable(),
-				persister.getIndexIncrementer(),
 				persister.getFactory()
 		);
 	}

@@ -30,7 +30,6 @@ public class ArrayInitializer extends AbstractImmediateCollectionInitializer<Abs
 	private final DomainResultAssembler<Integer> listIndexAssembler;
 	private final DomainResultAssembler<?> elementAssembler;
 
-	private final int indexBase;
 
 	public ArrayInitializer(
 			NavigablePath navigablePath,
@@ -57,7 +56,6 @@ public class ArrayInitializer extends AbstractImmediateCollectionInitializer<Abs
 		//noinspection unchecked
 		listIndexAssembler = (DomainResultAssembler<Integer>) listIndexFetch.createAssembler( this, creationState );
 		elementAssembler = elementFetch.createAssembler( this, creationState );
-		indexBase = getCollectionAttributeMapping().getIndexMetadata().getListIndexBase();
 	}
 
 	@Override
@@ -77,8 +75,8 @@ public class ArrayInitializer extends AbstractImmediateCollectionInitializer<Abs
 	@Override
 	protected void readCollectionRow(ImmediateCollectionInitializerData data, List<Object> loadingState) {
 		final var rowProcessingState = data.getRowProcessingState();
-		final Integer indexValue = listIndexAssembler.assemble( rowProcessingState );
-		if ( indexValue == null ) {
+		final Integer index = listIndexAssembler.assemble( rowProcessingState );
+		if ( index == null ) {
 			throw new HibernateException( "Illegal null value for array index encountered while reading: "
 					+ getCollectionAttributeMapping().getNavigableRole() );
 		}
@@ -87,12 +85,6 @@ public class ArrayInitializer extends AbstractImmediateCollectionInitializer<Abs
 			// If element is null, then NotFoundAction must be IGNORE
 			return;
 		}
-		int index = indexValue;
-
-		if ( indexBase != 0 ) {
-			index -= indexBase;
-		}
-
 		for ( int i = loadingState.size(); i <= index; ++i ) {
 			loadingState.add( i, null );
 		}
@@ -132,13 +124,9 @@ public class ArrayInitializer extends AbstractImmediateCollectionInitializer<Abs
 			final var rowProcessingState = data.getRowProcessingState();
 			final Integer index = listIndexAssembler.assemble( rowProcessingState );
 			if ( index != null ) {
-				int i = index;
 				final var arrayHolder = getCollectionInstance( data );
 				assert arrayHolder != null;
-				if ( indexBase != 0 ) {
-					i -= indexBase;
-				}
-				initializer.resolveInstance( get( arrayHolder.getArray(), i ), rowProcessingState );
+				initializer.resolveInstance( get( arrayHolder.getArray(), index ), rowProcessingState );
 			}
 		}
 	}

@@ -434,7 +434,7 @@ public class BasicCollectionPersister extends AbstractCollectionPersister {
 				//		2) not BasicType from ValueMapping
 				//	essentially any basic or composite mapping of column(s)
 				indexDescriptor.decompose(
-						incrementIndexByBase( collection.getIndex( rowValue, rowPosition, this ) ),
+						collection.getIndex( rowValue, rowPosition, this ),
 						0,
 						indexColumnIsSettable,
 						jdbcValueBindings,
@@ -576,7 +576,7 @@ public class BasicCollectionPersister extends AbstractCollectionPersister {
 						collection.getIndex( entry, entryPosition,
 								attributeMapping.getCollectionDescriptor() );
 				indexDescriptor.decompose(
-						incrementIndexByBase( index ),
+						index,
 						0,
 						jdbcValueBindings,
 						null,
@@ -776,7 +776,7 @@ public class BasicCollectionPersister extends AbstractCollectionPersister {
 			);
 			if ( hasPhysicalIndexColumn() ) {
 				attributeMapping.getIndexDescriptor().decompose(
-						incrementIndexByBase( rowValue ),
+						rowValue,
 						0,
 						jdbcValueBindings,
 						null,

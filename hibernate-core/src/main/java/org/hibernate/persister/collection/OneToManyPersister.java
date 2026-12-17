@@ -986,7 +986,7 @@ public class OneToManyPersister extends AbstractCollectionPersister {
 		final var indexDescriptor = attributeMapping.getIndexDescriptor();
 		if ( indexDescriptor != null ) {
 			indexDescriptor.decompose(
-					incrementIndexByBase( collection.getIndex( rowValue, rowPosition, this ) ),
+					collection.getIndex( rowValue, rowPosition, this ),
 					0,
 					jdbcValueBindings,
 					null,

@@ -72,7 +72,7 @@ public class WriteIndexCoordinatorTablePerSubclass implements WriteIndexCoordina
 		// one executor for the table of each concrete subclass
 		final Map<EntityPersister, MutationExecutor> executors = new HashMap<>();
 		try {
-			int nextIndex = getBaseIndex() + ( resetIndex ? 0 : mutationTarget.getSize( key, session ) );
+			int nextIndex = resetIndex ? 0 : mutationTarget.getSize( key, session );
 			while ( entries.hasNext() ) {
 				final Object entry = entries.next();
 				if ( entry != null && collection.entryExists( entry, nextIndex ) ) {
@@ -106,11 +106,6 @@ public class WriteIndexCoordinatorTablePerSubclass implements WriteIndexCoordina
 		finally {
 			executors.values().forEach( MutationExecutor::release );
 		}
-	}
-
-	private int getBaseIndex() {
-		final var indexMetadata = mutationTarget.getTargetPart().getIndexMetadata();
-		return indexMetadata != null ? indexMetadata.getListIndexBase() : 0;
 	}
 
 	@Nonnull

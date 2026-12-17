@@ -1514,7 +1514,7 @@ public class BasicCollectionDecomposer implements CollectionDecomposer {
 			}
 			else if ( indexDescriptor != null ) {
 				indexDescriptor.decompose(
-						persister.incrementIndexByBase( collection.getIndex( rowValue, rowPosition, persister ) ),
+						collection.getIndex( rowValue, rowPosition, persister ),
 						(valueIndex, value, jdbcValueMapping) -> {
 							if ( persister.getIndexColumnIsSettable()[valueIndex] ) {
 								jdbcValueBindings.bindAssignment( valueIndex, value, jdbcValueMapping );
@@ -1742,7 +1742,7 @@ public class BasicCollectionDecomposer implements CollectionDecomposer {
 			// This identifies which row in the collection table to update
 			final Object indexValue = collection.getIndex( rowValue, rowPosition, persister );
 			indexDescriptor.decompose(
-					persister.incrementIndexByBase( indexValue ),
+					indexValue,
 					jdbcValueBindings::bindUpdateRestriction,
 					session
 			);
@@ -1783,7 +1783,7 @@ public class BasicCollectionDecomposer implements CollectionDecomposer {
 			// For UPDATE_ORDER values, rowPosition is the NEW position
 			// Use it directly rather than calling getIndex which may give incorrect results
 			indexDescriptor.decompose(
-					persister.incrementIndexByBase( rowPosition ),
+					rowPosition,
 					jdbcValueBindings::bindUpdateAssignment,
 					session
 			);
@@ -1810,7 +1810,7 @@ public class BasicCollectionDecomposer implements CollectionDecomposer {
 			// For UPDATE_ORDER restrictions, rowPosition is the OLD snapshot position
 			// Use it directly rather than calling getIndex which looks at current collection state
 			indexDescriptor.decompose(
-					persister.incrementIndexByBase( rowPosition ),
+					rowPosition,
 					jdbcValueBindings::bindUpdateRestriction,
 					session
 			);

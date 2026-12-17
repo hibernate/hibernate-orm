@@ -107,7 +107,6 @@ import org.hibernate.sql.spi.mutation.MutationType;
 import org.hibernate.sql.spi.mutation.TableMapping.MutationDetails;
 import org.hibernate.sql.ast.spi.model.ColumnValueBinding;
 import org.hibernate.sql.ast.spi.model.ColumnValueParameterList;
-import org.hibernate.sql.ast.spi.model.ColumnWriteFragment;
 import org.hibernate.sql.ast.spi.model.MutatingTableReference;
 import org.hibernate.sql.ast.spi.model.RestrictedTableMutation;
 import org.hibernate.sql.ast.spi.model.TableDeleteStandard;
@@ -217,9 +216,6 @@ public abstract class AbstractCollectionPersister
 	@Nullable
 	protected final boolean[] indexColumnIsUpdatable;
 	protected final String[] elementColumnNames;
-	protected final String[] elementColumnWriters;
-	protected final String[] elementColumnReaders;
-	protected final String[] elementColumnReaderTemplates;
 	protected final String[] elementFormulaTemplates;
 	protected final String[] elementFormulas;
 	protected final boolean[] elementColumnIsGettable;
@@ -387,9 +383,6 @@ public abstract class AbstractCollectionPersister
 		final int elementSpan = elementBootDescriptor.getColumnSpan();
 		elementColumnAliases = new String[elementSpan];
 		elementColumnNames = new String[elementSpan];
-		elementColumnWriters = new String[elementSpan];
-		elementColumnReaders = new String[elementSpan];
-		elementColumnReaderTemplates = new String[elementSpan];
 		elementFormulaTemplates = new String[elementSpan];
 		elementFormulas = new String[elementSpan];
 		elementColumnIsSettable = new boolean[elementSpan];
@@ -406,13 +399,6 @@ public abstract class AbstractCollectionPersister
 			}
 			else if ( selectable instanceof Column column ) {
 				elementColumnNames[j] = column.getQuotedName( dialect );
-				elementColumnWriters[j] = column.getWriteExpr(
-						elementBootDescriptor.getSelectableType( factory.getRuntimeMetamodels(), j ),
-						dialect,
-						creationContext.getBootModel()
-				);
-				elementColumnReaders[j] = column.getReadExpr( dialect );
-				elementColumnReaderTemplates[j] = column.getTemplate( dialect, typeConfiguration );
 				elementColumnIsGettable[j] = true;
 				if ( elementType instanceof ComponentType || elementType instanceof AnyType ) {
 					// Implements desired behavior specifically for @ElementCollection mappings.
@@ -2099,11 +2085,8 @@ public abstract class AbstractCollectionPersister
 			restrictionBindings.add(
 					new ColumnValueBinding(
 							columnValueParameter.getColumnReference(),
-							new ColumnWriteFragment(
-									"?",
-									columnValueParameter,
-									selectableMapping
-							)
+							selectableMapping,
+							columnValueParameter
 					)
 			);
 		});

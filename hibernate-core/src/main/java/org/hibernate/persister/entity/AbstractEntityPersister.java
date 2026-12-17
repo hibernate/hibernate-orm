@@ -190,7 +190,6 @@ import org.hibernate.query.sqm.mutation.spi.SqmMultiTableMutationStrategy;
 import org.hibernate.query.sqm.mutation.spi.SqmMultiTableMutationStrategyProvider;
 import org.hibernate.spi.NavigablePath;
 import org.hibernate.sql.Alias;
-import org.hibernate.sql.InFragment;
 import org.hibernate.sql.SimpleSelect;
 import org.hibernate.sql.Template;
 import org.hibernate.sql.ast.spi.creation.SimpleFromClauseAccessImpl;
@@ -289,7 +288,6 @@ import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
 import static org.hibernate.internal.util.ReflectHelper.isAbstractClass;
 import static org.hibernate.internal.util.StringHelper.isEmpty;
 import static org.hibernate.internal.util.StringHelper.qualify;
-import static org.hibernate.internal.util.StringHelper.qualifyConditionally;
 import static org.hibernate.internal.util.StringHelper.replace;
 import static org.hibernate.internal.util.StringHelper.root;
 import static org.hibernate.internal.util.StringHelper.unqualify;
@@ -363,8 +361,6 @@ public abstract class AbstractEntityPersister
 	private MultiNaturalIdLoader<?> multiNaturalIdLoader;
 
 	private final String[] rootTableKeyColumnNames;
-//	private final String[] rootTableKeyColumnReaders;
-//	private final String[] rootTableKeyColumnReaderTemplates;
 	private final String[] identifierAliases;
 	private final int identifierColumnSpan;
 	@Nullable
@@ -412,8 +408,6 @@ public abstract class AbstractEntityPersister
 	private final Type[] subclassPropertyTypeClosure;
 //	private final String[][] subclassPropertyFormulaTemplateClosure;
 	private final String[][] subclassPropertyColumnNameClosure;
-//	private final String[][] subclassPropertyColumnReaderClosure;
-//	private final String[][] subclassPropertyColumnReaderTemplateClosure;
 	private final FetchStyle[] subclassPropertyFetchStyleClosure;
 
 	private final StateManagement stateManagement;
@@ -541,8 +535,7 @@ public abstract class AbstractEntityPersister
 	@Nullable
 	protected final MultiValueWriter multiValueWriter;
 
-	protected final String[] fullDiscriminatorSQLValues;
-	private final DiscriminatorValue[] fullDiscriminatorValues;
+	private final List<DiscriminatorValue> fullDiscriminatorValues;
 
 	@Nullable
 	private List<UniqueKeyEntry> uniqueKeyEntries = null; //lazily initialized
@@ -645,8 +638,6 @@ public abstract class AbstractEntityPersister
 
 		identifierColumnSpan = persistentClass.getIdentifier().getColumnSpan();
 		rootTableKeyColumnNames = new String[identifierColumnSpan];
-//		rootTableKeyColumnReaders = new String[identifierColumnSpan];
-//		rootTableKeyColumnReaderTemplates = new String[identifierColumnSpan];
 		identifierAliases = new String[identifierColumnSpan];
 
 		final var rootTable = persistentClass.getRootTable();
@@ -661,8 +652,6 @@ public abstract class AbstractEntityPersister
 		for (int i = 0; i < columns.size(); i++ ) {
 			final var column = columns.get(i);
 			rootTableKeyColumnNames[i] = column.getQuotedName( dialect );
-//			rootTableKeyColumnReaders[i] = column.getReadExpr( dialect );
-//			rootTableKeyColumnReaderTemplates[i] = column.getTemplate( dialect, typeConfiguration );
 			identifierAliases[i] = column.getAlias( dialect, rootTable );
 		}
 
@@ -787,8 +776,6 @@ public abstract class AbstractEntityPersister
 //		final ArrayList<String[]> templates = new ArrayList<>();
 		final ArrayList<String[]> propColumns = new ArrayList<>();
 		final ArrayList<String[]> propColumnAliases = new ArrayList<>();
-//		final ArrayList<String[]> propColumnReaders = new ArrayList<>();
-//		final ArrayList<String[]> propColumnReaderTemplates = new ArrayList<>();
 		final ArrayList<FetchStyle> joinedFetchesList = new ArrayList<>();
 
 		if ( persistentClass.hasSubclasses() ) {
@@ -807,8 +794,6 @@ public abstract class AbstractEntityPersister
 			final int columnSpan = prop.getColumnSpan();
 			final String[] columnNames = new String[columnSpan];
 			final String[] columnAliases = new String[columnSpan];
-//			final String[] readers = new String[columnSpan];
-//			final String[] readerTemplates = new String[columnSpan];
 //			final String[] formulaTemplates = new String[columnSpan];
 
 			final var selectables = prop.getSelectables();
@@ -830,8 +815,6 @@ public abstract class AbstractEntityPersister
 					if ( prop.isSelectable() && !aliases.contains( columnAlias ) ) {
 						aliases.add( columnAlias );
 					}
-//					readers[i] = column.getReadExpr( dialect );
-//					readerTemplates[i] = column.getTemplate( dialect, typeConfiguration );
 					if ( thisClassProperties.contains( prop )
 							? persistentClass.hasSubclasses()
 							: persistentClass.isDefinedOnMultipleSubclasses( column ) ) {
@@ -841,8 +824,6 @@ public abstract class AbstractEntityPersister
 			}
 			propColumns.add( columnNames );
 			propColumnAliases.add( columnAliases );
-//			propColumnReaders.add( readers );
-//			propColumnReaderTemplates.add( readerTemplates );
 //			templates.add( formulaTemplates );
 
 			joinedFetchesList.add( prop.getValue().getFetchStyle() );
@@ -855,8 +836,6 @@ public abstract class AbstractEntityPersister
 //		subclassPropertyFormulaTemplateClosure = to2DStringArray( templates );
 		subclassPropertyColumnNameClosure = to2DStringArray( propColumns );
 		subclassPropertyColumnAliasClosure = to2DStringArray( propColumnAliases );
-//		subclassPropertyColumnReaderClosure = to2DStringArray( propColumnReaders );
-//		subclassPropertyColumnReaderTemplateClosure = to2DStringArray( propColumnReaderTemplates );
 
 		subclassPropertyFetchStyleClosure = new FetchStyle[joinedFetchesList.size()];
 		int j = 0;
@@ -877,12 +856,10 @@ public abstract class AbstractEntityPersister
 						&& shouldInvalidateCache( persistentClass, creationContext );
 
 		final List<DiscriminatorValue> values = new ArrayList<>();
-		final List<String> sqlValues = new ArrayList<>();
 
 		if ( persistentClass.isPolymorphic() && persistentClass.getDiscriminator() != null ) {
 			if ( !isAbstract() ) {
 				values.add( DiscriminatorHelper.getDiscriminatorValue( persistentClass ) );
-				sqlValues.add( DiscriminatorHelper.getDiscriminatorSQLValue( persistentClass, dialect ) );
 			}
 
 			final var subclasses = persistentClass.getSubclasses();
@@ -890,13 +867,11 @@ public abstract class AbstractEntityPersister
 				final var subclass = subclasses.get( k );
 				if ( !isAbstract( subclass ) ) {
 					values.add( DiscriminatorHelper.getDiscriminatorValue( subclass ) );
-					sqlValues.add( DiscriminatorHelper.getDiscriminatorSQLValue( subclass, dialect ) );
 				}
 			}
 		}
 
-		fullDiscriminatorSQLValues = toStringArray( sqlValues );
-		fullDiscriminatorValues = values.toArray( DiscriminatorValue[]::new );
+		fullDiscriminatorValues = List.copyOf( values );
 
 		if ( hasNamedQueryLoader() ) {
 			getNamedQueryMemento( creationContext.getBootModel() );
@@ -1169,11 +1144,6 @@ public abstract class AbstractEntityPersister
 	@Nullable
 	@Override
 	public String getDiscriminatorColumnName() {
-		return DISCRIMINATOR_ALIAS;
-	}
-
-	@Nullable
-	public String getDiscriminatorColumnReaders() {
 		return DISCRIMINATOR_ALIAS;
 	}
 
@@ -3437,10 +3407,6 @@ public abstract class AbstractEntityPersister
 
 	public abstract boolean needsDiscriminator();
 
-	protected boolean isDiscriminatorFormula() {
-		return false;
-	}
-
 	@Nonnull
 	@Override
 	public TableGroup createRootTableGroup(
@@ -3540,9 +3506,8 @@ public abstract class AbstractEntityPersister
 
 		if ( additionalPredicateCollector != null ) {
 			if ( needsDiscriminator() ) {
-				final String alias = tableGroup.getPrimaryTableReference().getIdentificationVariable();
 				additionalPredicateCollector.get()
-						.accept( createDiscriminatorPredicate( alias, tableGroup, creationState ) );
+						.accept( createDiscriminatorPredicate( tableGroup, creationState ) );
 			}
 
 			if ( auxiliaryMapping != null ) {
@@ -3588,165 +3553,98 @@ public abstract class AbstractEntityPersister
 
 	@Nonnull
 	private Predicate createDiscriminatorPredicate(
-			@Nonnull String alias,
 			@Nonnull TableGroup tableGroup,
-			@Nonnull SqlAstCreationState creationState) {
-		final String discriminatorExpression =
-				isDiscriminatorFormula()
-						? getDiscriminatorFormulaTemplate()
-						: getDiscriminatorColumnName();
-
-		final var discriminatorJdbcMapping =
-				(BasicType<?>)
-						getDiscriminatorMapping().getJdbcMapping();
-		final var sqlExpression =
-				creationState.getSqlExpressionResolver()
-						.resolveSqlExpression(
-								createColumnReferenceKey(
-										tableGroup.getPrimaryTableReference(),
-										discriminatorExpression,
-										getDiscriminatorType()
-								),
-								sqlAstProcessingState -> new ColumnReference(
-										alias,
-										discriminatorExpression,
-										isDiscriminatorFormula(),
-										null,
-										discriminatorJdbcMapping
-								)
-						);
-
-		return createDisciminatorPredicate( discriminatorJdbcMapping, sqlExpression );
-	}
-
-	@Nonnull
-	private Predicate createDisciminatorPredicate(@Nonnull BasicType<?> discriminatorType, @Nonnull Expression sqlExpression) {
-		if ( hasSubclasses() ) {
-			return createInListPredicate( discriminatorType, sqlExpression );
-		}
-		else {
-			final DiscriminatorValue value = getDiscriminatorValue();
-			if ( value == DiscriminatorValue.Special.NULL ) {
-				return new NullnessPredicate( sqlExpression );
-			}
-			else if ( value == DiscriminatorValue.Special.NOT_NULL ) {
-				return new NullnessPredicate( sqlExpression, true );
-			}
-			else if ( value instanceof DiscriminatorValue.Literal literal ) {
-				return new ComparisonPredicate(
-						sqlExpression,
-						ComparisonOperator.EQUAL,
-						new QueryLiteral<>( literal.value(), discriminatorType )
+			@Nonnull SqlAstCreationState creationState
+	) {
+		final var discriminator = castNonNull( getDiscriminatorMapping() );
+		final var tableReference = tableGroup.getPrimaryTableReference();
+		final var sqlExpression = creationState.getSqlExpressionResolver()
+				.resolveSqlExpression(
+						createColumnReferenceKey(
+								tableReference,
+								discriminator.getSelectionExpression(),
+								getDiscriminatorType()
+						),
+						processingState -> new ColumnReference( tableReference, discriminator )
 				);
-			}
-			else {
-				throw new IllegalStateException( "Unexpected discriminator value: " + value );
-			}
-		}
-	}
-
-	@Nonnull
-	private Predicate createInListPredicate(@Nonnull BasicType<?> discriminatorType, @Nonnull Expression sqlExpression) {
-		boolean hasNull = false, hasNonnull = false;
-		for ( DiscriminatorValue discriminatorValue : fullDiscriminatorValues ) {
-			if ( discriminatorValue == DiscriminatorValue.Special.NULL ) {
-				hasNull = true;
-			}
-			else if ( discriminatorValue == DiscriminatorValue.Special.NOT_NULL ) {
-				hasNonnull = true;
-			}
-		}
-		if ( hasNull && hasNonnull ) {
-			// This means we need to select all rows,
-			// and so we don't need a predicate at all
-			// Just return an empty Junction
-			return new Junction( Junction.Nature.DISJUNCTION );
-		}
-		else if ( hasNonnull ) {
-			// we need every row with a non-null discriminator
-			return new NullnessPredicate( sqlExpression, true );
-		}
-		else if ( hasNull ) {
-			final var junction = new Junction( Junction.Nature.DISJUNCTION );
-			junction.add( new NullnessPredicate( sqlExpression ) );
-			junction.add( discriminatorValuesPredicate( discriminatorType, sqlExpression ) );
-			return junction;
-		}
-		else {
-			return discriminatorValuesPredicate( discriminatorType, sqlExpression );
-		}
-	}
-
-	@Nonnull
-	private InListPredicate discriminatorValuesPredicate(@Nonnull BasicType<?> discriminatorType, @Nonnull Expression sqlExpression) {
-		final List<Expression> values = new ArrayList<>( fullDiscriminatorValues.length );
-		for ( DiscriminatorValue discriminatorValue : fullDiscriminatorValues ) {
-			if ( discriminatorValue instanceof DiscriminatorValue.Literal literal ) {
-				values.add( new QueryLiteral<>( literal.value(), discriminatorType ) );
-			}
-		}
-		return new InListPredicate( sqlExpression, values );
+		return discriminatorPredicate(
+				sqlExpression,
+				(BasicType<?>) discriminator.getJdbcMapping(),
+				hasSubclasses() ? fullDiscriminatorValues : List.of( castNonNull( getDiscriminatorValue() ) ),
+				fullDiscriminatorValues
+		);
 	}
 
 	@Nullable
-	protected String getPrunedDiscriminatorPredicate(
+	protected Predicate getPrunedDiscriminatorPredicate(
 			@Nonnull Map<String, EntityNameUse> entityNameUses,
-			@Nonnull MappingMetamodelImplementor mappingMetamodel,
-			@Nonnull String alias) {
-		final var fragment = new InFragment();
-		if ( isDiscriminatorFormula() ) {
-			fragment.setFormula( alias, getDiscriminatorFormulaTemplate() );
-		}
-		else {
-			fragment.setColumn( alias, getDiscriminatorColumnName() );
-		}
-		boolean containsNotNull = false;
+			@Nonnull MappingMetamodelImplementor mappingMetamodel
+	) {
+		final var values = new ArrayList<DiscriminatorValue>();
 		for ( var entry : entityNameUses.entrySet() ) {
 			final var useKind = entry.getValue().getKind();
 			if ( useKind == EntityNameUse.UseKind.PROJECTION || useKind == EntityNameUse.UseKind.EXPRESSION ) {
-				// We only care about treat and filter uses which allow to reduce the amount of rows to select
+				// Only treat and filter uses can reduce the rows to select.
 				continue;
 			}
 			final var persister = mappingMetamodel.getEntityDescriptor( entry.getKey() );
-			// Filtering for abstract entities makes no sense, so ignore that
-			// Also, it makes no sense to filter for any of the super types,
-			// as the query will contain a filter for that already anyway
+			// Abstract types have no rows and supertypes are already filtered by the query.
 			if ( !persister.isAbstract() && ( this == persister || !isTypeOrSuperType( persister ) ) ) {
-				containsNotNull = containsNotNull || InFragment.NOT_NULL.equals( persister.getDiscriminatorSQLValue() );
-				fragment.addValue( persister.getDiscriminatorSQLValue() );
+				values.add( castNonNull( persister.getDiscriminatorValue() ) );
 			}
 		}
-		final var rootEntityDescriptor = (AbstractEntityPersister) getRootEntityDescriptor();
-		final var discriminatorSQLValues = rootEntityDescriptor.fullDiscriminatorSQLValues;
-		if ( fragment.getValues().size() == discriminatorSQLValues.length ) {
-			// Nothing to prune if we filter for all subtypes
+		final var root = (AbstractEntityPersister) getRootEntityDescriptor();
+		if ( values.size() == root.fullDiscriminatorValues.size() ) {
 			return null;
 		}
-		else if ( containsNotNull ) {
-			final String lhs = isDiscriminatorFormula()
-					? replace( getDiscriminatorFormulaTemplate(), Template.TEMPLATE, alias )
-					: qualifyConditionally( alias, getDiscriminatorColumnName() );
-			final List<String> actualDiscriminatorSQLValues = new ArrayList<>( discriminatorSQLValues.length );
-			for ( String value : discriminatorSQLValues ) {
-				if ( !fragment.getValues().contains( value ) && !InFragment.NULL.equals( value ) ) {
-					actualDiscriminatorSQLValues.add( value );
-				}
+		final var discriminator = castNonNull( getDiscriminatorMapping() );
+		return discriminatorPredicate(
+				new ColumnReference( NamedTableReference.PRUNING_ALIAS, discriminator ),
+				(BasicType<?>) discriminator.getJdbcMapping(),
+				values,
+				root.fullDiscriminatorValues
+		);
+	}
+
+	@Nonnull
+	private static Predicate discriminatorPredicate(
+			Expression column,
+			BasicType<?> type,
+			List<DiscriminatorValue> values,
+			List<DiscriminatorValue> allValues
+	) {
+		final boolean includeNull = values.contains( DiscriminatorValue.Special.NULL );
+		final boolean negated = values.contains( DiscriminatorValue.Special.NOT_NULL );
+		// The "not null" mapping includes every non-null value except literals mapped to other types.
+		final var literals = new ArrayList<Expression>( values.size() );
+		for ( var value : negated ? allValues : values ) {
+			if ( value instanceof DiscriminatorValue.Literal literal && ( !negated || !values.contains( value ) ) ) {
+				literals.add( new QueryLiteral<>( literal.value(), type ) );
 			}
-			final var sql =
-					new StringBuilder( 70 + actualDiscriminatorSQLValues.size() * 10 )
-							.append( " or " );
-			if ( !actualDiscriminatorSQLValues.isEmpty() ) {
-				sql.append( lhs ).append( " is not in (" );
-				sql.append( String.join( ",", actualDiscriminatorSQLValues ) );
-				sql.append( ") and " );
+		}
+		if ( literals.isEmpty() ) {
+			if ( includeNull && negated ) {
+				// Every row matches.
+				return new Junction( Junction.Nature.DISJUNCTION );
 			}
-			sql.append( lhs ).append( " is not null" );
-			fragment.getValues().remove( InFragment.NOT_NULL );
-			return fragment.toFragmentString() + sql;
+			if ( includeNull || negated ) {
+				return new NullnessPredicate( column, negated );
+			}
 		}
-		else {
-			return fragment.toFragmentString();
+		final Predicate comparison = literals.size() == 1
+				? new ComparisonPredicate(
+						column,
+						negated ? ComparisonOperator.NOT_EQUAL : ComparisonOperator.EQUAL,
+						literals.get( 0 )
+				)
+				: new InListPredicate( column, literals, negated, null );
+		if ( includeNull ) {
+			final var junction = new Junction( Junction.Nature.DISJUNCTION );
+			junction.add( new NullnessPredicate( column ) );
+			junction.add( comparison );
+			return junction;
 		}
+		return comparison;
 	}
 
 	@Override
@@ -4030,7 +3928,7 @@ public abstract class AbstractEntityPersister
 				if ( !selectable.isFormula() && selectable.isUpdateable() ) {
 					if ( !isIdentifierTableSelectable( selectable )
 						|| !selectable.getJdbcMapping().getJdbcType().isComparable()
-						|| !"?".equals( selectable.getWriteExpression() ) ) {
+						|| selectable.getValueTransformer() != null ) {
 						return true;
 					}
 				}
@@ -6352,56 +6250,25 @@ public abstract class AbstractEntityPersister
 		if ( getDiscriminatorType() == null ) {
 			return null;
 		}
-		else {
-			final String discriminatorColumnExpression;
-			final Long length;
-			final Integer arrayLength;
-			final Integer precision;
-			final Integer scale;
-			final String discriminatorFormulaTemplate = getDiscriminatorFormulaTemplate();
-			if ( discriminatorFormulaTemplate == null ) {
-				final var discriminator = bootEntityDescriptor.getDiscriminator();
-				final Column column =
-						discriminator == null
-								? null
-								: discriminator.getColumns().get( 0 );
-				discriminatorColumnExpression = getDiscriminatorColumnReaders();
-				if ( column == null ) {
-					length = null;
-					arrayLength = null;
-					precision = null;
-					scale = null;
-				}
-				else {
-					length = column.getLength();
-					arrayLength = column.getArrayLength();
-					precision = column.getPrecision();
-					scale = column.getScale();
-				}
-			}
-			else {
-				discriminatorColumnExpression = discriminatorFormulaTemplate;
-				length = null;
-				arrayLength = null;
-				precision = null;
-				scale = null;
-			}
-			return new ExplicitColumnDiscriminatorMappingImpl(
-					this,
-					castNonNull( discriminatorColumnExpression ),
-					getTableName(),
-					castNonNull( discriminatorColumnExpression ),
-					discriminatorFormulaTemplate != null,
-					isPhysicalDiscriminator(),
-					false,
-					null,
-					length,
-					arrayLength,
-					precision,
-					scale,
-					castNonNull( getDiscriminatorDomainType() )
-			);
-		}
+		final var formula = getDiscriminatorFormulaTemplate();
+		final var discriminator = bootEntityDescriptor.getDiscriminator();
+		final var column = formula == null && discriminator != null ? discriminator.getColumns().get( 0 ) : null;
+		final var expression = formula == null ? castNonNull( getDiscriminatorColumnName() ) : formula;
+		return new ExplicitColumnDiscriminatorMappingImpl(
+				this,
+				expression,
+				getTableName(),
+				expression,
+				formula != null,
+				isPhysicalDiscriminator(),
+				false,
+				column == null ? null : column.getValueTransformer( factory ),
+				column == null ? null : column.getLength(),
+				column == null ? null : column.getArrayLength(),
+				column == null ? null : column.getPrecision(),
+				column == null ? null : column.getScale(),
+				castNonNull( getDiscriminatorDomainType() )
+		);
 	}
 
 	@Nullable
@@ -6709,7 +6576,6 @@ public abstract class AbstractEntityPersister
 					attrColumnNames[0],
 					null,
 					false,
-					"?",
 					length,
 					arrayLength,
 					precision,
@@ -6728,7 +6594,6 @@ public abstract class AbstractEntityPersister
 			final var role = getNavigableRole().append( bootProperty.getName() );
 			final String attrColumnExpression;
 			final boolean isAttrColumnExpressionFormula;
-			final String writeExpr;
 			final Long length;
 			final Integer arrayLength;
 			final Integer precision;
@@ -6740,7 +6605,6 @@ public abstract class AbstractEntityPersister
 			if ( value instanceof DependantValue ) {
 				attrColumnExpression = attrColumnNames[0];
 				isAttrColumnExpressionFormula = false;
-				writeExpr = "?";
 				Column column = value.getColumns().get( 0 );
 				final var size = column.getColumnSize( getDialect(), creationContext.getMetadata() );
 				length = size.getLength();
@@ -6758,20 +6622,9 @@ public abstract class AbstractEntityPersister
 					attrColumnExpression = attrColumnNames[ 0 ];
 					isAttrColumnExpressionFormula = false;
 
-					final var selectables = basicBootValue.getSelectables();
-					assert !selectables.isEmpty();
-					final var selectable = selectables.get(0);
-
 					final var dialect = creationContext.getDialect();
-
-					assert attrColumnExpression.equals( selectable.getText( dialect ) );
-
-					writeExpr = selectable.getWriteExpr(
-							(JdbcMapping) attrType,
-							dialect,
-							creationContext.getBootModel()
-					);
-					final var column = value.getColumns().get( 0 );
+					final var column = basicBootValue.getColumns().get( 0 );
+					assert attrColumnExpression.equals( column.getText( dialect ) );
 					final var size = column.getColumnSize( dialect, creationContext.getMetadata() );
 					length = size.getLength();
 					arrayLength = size.getArrayLength();
@@ -6785,7 +6638,6 @@ public abstract class AbstractEntityPersister
 				else {
 					attrColumnExpression = attrColumnNames[ 0 ];
 					isAttrColumnExpressionFormula = true;
-					writeExpr = null;
 					length = null;
 					arrayLength = null;
 					precision = null;
@@ -6808,7 +6660,6 @@ public abstract class AbstractEntityPersister
 					attrColumnExpression,
 					null,
 					isAttrColumnExpressionFormula,
-					writeExpr,
 					length,
 					arrayLength,
 					precision,

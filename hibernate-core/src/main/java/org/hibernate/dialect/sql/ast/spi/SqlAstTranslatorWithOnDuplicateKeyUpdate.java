@@ -114,7 +114,7 @@ public abstract class SqlAstTranslatorWithOnDuplicateKeyUpdate<T extends JdbcOpe
 		separator = '(';
 		for ( ColumnValueBinding keyBinding : keyBindings ) {
 			appendSql( separator );
-			keyBinding.getValueExpression().accept( this );
+			keyBinding.forAssignment().getValueExpression().accept( this );
 			separator = ',';
 		}
 

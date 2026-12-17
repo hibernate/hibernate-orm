@@ -5,7 +5,6 @@ import static org.hibernate.internal.util.NullnessUtil.castNonNull;
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 
-import java.util.List;
 
 import org.hibernate.action.queue.spi.decompose.collection.CollectionMutationTarget;
 import org.hibernate.audit.AuditStrategy;
@@ -18,7 +17,6 @@ import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
 import org.hibernate.sql.model.MutationOperationGroup;
 import org.hibernate.sql.spi.mutation.MutationType;
 import org.hibernate.sql.ast.spi.model.ColumnValueBinding;
-import org.hibernate.sql.ast.spi.model.ColumnWriteFragment;
 import org.hibernate.sql.ast.spi.model.builder.TableInsertBuilderStandard;
 import org.hibernate.sql.ast.spi.model.builder.TableUpdateBuilderStandard;
 import org.hibernate.type.descriptor.jdbc.internal.TemporalPreservationGuard;
@@ -235,10 +233,7 @@ public final class AuditCollectionHelper {
 		// WHERE REVEND IS NULL
 		final var revEndColumnRef = new ColumnReference(
 				updateBuilder.getMutatingTable(), transactionEndMapping );
-		updateBuilder.addNonKeyRestriction( new ColumnValueBinding(
-				revEndColumnRef,
-				new ColumnWriteFragment( null, List.of(), transactionEndMapping )
-		) );
+		updateBuilder.addNonKeyRestriction( ColumnValueBinding.nullValue( revEndColumnRef, transactionEndMapping ) );
 
 		final var tableUpdate = updateBuilder.buildMutation();
 		final var operation = tableUpdate.createMutationOperation( null, sessionFactory );

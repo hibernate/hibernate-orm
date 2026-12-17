@@ -28,6 +28,7 @@ import org.hibernate.sql.ast.spi.creation.SqlAstCreationState;
 import org.hibernate.sql.ast.spi.creation.SqlExpressionResolver;
 import org.hibernate.sql.ast.spi.query.select.SqlSelection;
 import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
+import org.hibernate.sql.ast.spi.query.expression.Expression;
 import org.hibernate.sql.ast.spi.query.expression.JdbcLiteral;
 import org.hibernate.sql.ast.spi.query.from.LazyTableGroup;
 import org.hibernate.sql.ast.spi.query.from.NamedTableReference;
@@ -39,7 +40,6 @@ import org.hibernate.sql.ast.spi.query.predicate.NullnessPredicate;
 import org.hibernate.sql.ast.spi.query.predicate.Predicate;
 import org.hibernate.sql.ast.spi.query.update.Assignment;
 import org.hibernate.sql.ast.spi.model.ColumnValueBinding;
-import org.hibernate.sql.ast.spi.model.ColumnWriteFragment;
 import org.hibernate.sql.ast.spi.model.builder.MutationGroupBuilder;
 import org.hibernate.sql.ast.spi.model.builder.TableInsertBuilder;
 import org.hibernate.sql.results.graph.DomainResult;
@@ -47,7 +47,6 @@ import org.hibernate.sql.results.graph.DomainResultCreationState;
 import org.hibernate.sql.results.graph.basic.BasicResult;
 import org.hibernate.type.descriptor.converter.spi.BasicValueConverter;
 import org.hibernate.type.descriptor.java.JavaType;
-import org.hibernate.type.descriptor.jdbc.JdbcLiteralFormatter;
 import org.hibernate.persister.state.spi.AuxiliaryMappingCreationContext;
 
 import java.time.Instant;
@@ -75,16 +74,8 @@ public class SoftDeleteMappingImpl implements SoftDeleteMapping, LegacyAuxiliary
 	private final JdbcMapping jdbcMapping;
 
 	private final Object deletionIndicator;
-
-	// TIMESTAMP
-	@Nullable private final String currentTimestampFunctionName;
-	@Nullable private final SelfRenderingFunctionSqlAstExpression<?> currentTimestampFunctionExpression;
-
-	// ACTIVE/DELETED
-	@Nullable private final Object deletedLiteralValue;
-	@Nullable private final String deletedLiteralText;
-	@Nullable private final Object nonDeletedLiteralValue;
-	@Nullable private final String nonDeletedLiteralText;
+	private final Expression deletedValue;
+	private final JdbcLiteral<?> nonDeletedValue;
 
 	public SoftDeleteMappingImpl(
 			SoftDeletableModelPart softDeletable,
@@ -107,8 +98,8 @@ public class SoftDeleteMappingImpl implements SoftDeleteMapping, LegacyAuxiliary
 		columnName = softDeleteColumn.getName();
 		jdbcMapping = resolution.getJdbcMapping();
 
-		if ( bootMapping.getSoftDeleteStrategy() == SoftDeleteType.TIMESTAMP ) {
-			currentTimestampFunctionName = currentInstantExpression(
+		if ( strategy == SoftDeleteType.TIMESTAMP ) {
+			final var currentTimestampFunctionName = currentInstantExpression(
 					dialect,
 					jdbcMapping,
 					modelCreationProcess.getCreationContext().getSessionFactory()
@@ -123,48 +114,27 @@ public class SoftDeleteMappingImpl implements SoftDeleteMapping, LegacyAuxiliary
 					currentTimestampFunctionName,
 					currentTimestampFunctionType
 			);
-			currentTimestampFunctionExpression = new SelfRenderingFunctionSqlAstExpression<>(
+			deletedValue = new SelfRenderingFunctionSqlAstExpression<>(
 					currentTimestampFunctionName,
 					currentTimestampFunction,
 					emptyList(),
 					currentTimestampFunctionType,
 					softDeletable
 			);
-
+			nonDeletedValue = new JdbcLiteral<>( null, jdbcMapping );
 			deletionIndicator = currentTimestampFunctionName;
-
-			deletedLiteralValue = null;
-			deletedLiteralText = null;
-
-			nonDeletedLiteralValue = null;
-			nonDeletedLiteralText = null;
 		}
 		else {
 			//noinspection unchecked
 			final var converter =
 					(BasicValueConverter<Boolean, ?>)
 							resolution.getValueConverter();
-			//noinspection unchecked
-			final JdbcLiteralFormatter<Object> literalFormatter =
-					resolution.getJdbcMapping().getJdbcLiteralFormatter();
-
-			if ( converter == null ) {
-				// the database column is BIT or BOOLEAN: pass-thru
-				deletedLiteralValue = true;
-				nonDeletedLiteralValue = false;
-			}
-			else {
-				deletedLiteralValue = converter.toRelationalValue( true );
-				nonDeletedLiteralValue = converter.toRelationalValue( false );
-			}
-
-			deletedLiteralText = castNonNull( literalFormatter ).toJdbcLiteral( deletedLiteralValue, dialect, null );
-			nonDeletedLiteralText = castNonNull( literalFormatter ).toJdbcLiteral( nonDeletedLiteralValue, dialect, null );
-
-			deletionIndicator = deletedLiteralValue;
-
-			currentTimestampFunctionName = null;
-			currentTimestampFunctionExpression = null;
+			deletionIndicator = converter == null ? true : converter.toRelationalValue( true );
+			deletedValue = new JdbcLiteral<>( deletionIndicator, jdbcMapping );
+			nonDeletedValue = new JdbcLiteral<>(
+					converter == null ? false : converter.toRelationalValue( false ),
+					jdbcMapping
+			);
 		}
 	}
 
@@ -186,12 +156,6 @@ public class SoftDeleteMappingImpl implements SoftDeleteMapping, LegacyAuxiliary
 		return tableName;
 	}
 
-	@Nullable
-	@Override
-	public String getWriteExpression() {
-		return strategy == SoftDeleteType.TIMESTAMP ? null : nonDeletedLiteralText;
-	}
-
 	public Object getDeletionIndicator() {
 		return deletionIndicator;
 	}
@@ -200,60 +164,40 @@ public class SoftDeleteMappingImpl implements SoftDeleteMapping, LegacyAuxiliary
 	@Override
 	public Assignment createSoftDeleteAssignment(@Nonnull TableReference tableReference) {
 		final var columnReference = new ColumnReference( tableReference, this );
-		final var valueExpression =
-				strategy == SoftDeleteType.TIMESTAMP
-						? currentTimestampFunctionExpression
-						: new JdbcLiteral<>( deletedLiteralValue, jdbcMapping );
-		return new Assignment( columnReference, valueExpression );
+		return new Assignment( columnReference, deletedValue );
 	}
 
 	@Nonnull
 	@Override
 	public Predicate createNonDeletedRestriction(@Nonnull TableReference tableReference) {
-		final var softDeleteColumn = new ColumnReference( tableReference, this );
-		if ( strategy == SoftDeleteType.TIMESTAMP ) {
-			return new NullnessPredicate( softDeleteColumn, false, jdbcMapping );
-		}
-		else {
-			final JdbcLiteral<?> notDeletedLiteral = new JdbcLiteral<>( nonDeletedLiteralValue, jdbcMapping );
-			return new ComparisonPredicate( softDeleteColumn, EQUAL, notDeletedLiteral );
-		}
+		return nonDeletedRestriction( new ColumnReference( tableReference, this ) );
 	}
 
 	@Nonnull
 	@Override
-	public Predicate createNonDeletedRestriction(@Nonnull TableReference tableReference, @Nonnull SqlExpressionResolver expressionResolver) {
-		final var softDeleteColumn = expressionResolver.resolveSqlExpression( tableReference, this );
-		if ( strategy == SoftDeleteType.TIMESTAMP ) {
-			return new NullnessPredicate( softDeleteColumn, false, jdbcMapping );
-		}
-		else {
-			return new ComparisonPredicate(
-					softDeleteColumn,
-					EQUAL,
-					new JdbcLiteral<>( nonDeletedLiteralValue, jdbcMapping )
-			);
-		}
+	public Predicate createNonDeletedRestriction(
+			@Nonnull TableReference tableReference,
+			@Nonnull SqlExpressionResolver expressionResolver
+	) {
+		return nonDeletedRestriction( expressionResolver.resolveSqlExpression( tableReference, this ) );
+	}
+
+	private Predicate nonDeletedRestriction(Expression column) {
+		return strategy == SoftDeleteType.TIMESTAMP
+				? new NullnessPredicate( column, false, jdbcMapping )
+				: new ComparisonPredicate( column, EQUAL, nonDeletedValue );
 	}
 
 	@Nonnull
 	@Override
 	public ColumnValueBinding createNonDeletedValueBinding(@Nonnull ColumnReference softDeleteColumnReference) {
-		final var nonDeletedFragment =
-				strategy == SoftDeleteType.TIMESTAMP
-						? new ColumnWriteFragment( null, emptyList(), this )
-						: new ColumnWriteFragment( nonDeletedLiteralText, emptyList(), this );
-		return new ColumnValueBinding( softDeleteColumnReference, nonDeletedFragment );
+		return new ColumnValueBinding( softDeleteColumnReference, this, nonDeletedValue );
 	}
 
 	@Nonnull
 	@Override
 	public ColumnValueBinding createDeletedValueBinding(@Nonnull ColumnReference softDeleteColumnReference) {
-		final ColumnWriteFragment deletedFragment =
-				strategy == SoftDeleteType.TIMESTAMP
-						? new ColumnWriteFragment( currentTimestampFunctionName, emptyList(), this )
-						: new ColumnWriteFragment( deletedLiteralText, emptyList(), this );
-		return new ColumnValueBinding( softDeleteColumnReference, deletedFragment );
+		return new ColumnValueBinding( softDeleteColumnReference, this, deletedValue );
 	}
 
 	@Nonnull

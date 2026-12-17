@@ -32,6 +32,7 @@ import org.hibernate.query.sqm.ComparisonOperator;
 import org.hibernate.query.common.FetchClauseType;
 import org.hibernate.query.common.FrameExclusion;
 import org.hibernate.query.common.FrameKind;
+import org.hibernate.sql.ast.spi.query.expression.CastTarget;
 import org.hibernate.sql.ast.spi.translation.Clause;
 import org.hibernate.sql.ast.spi.translation.SqlAstNodeRenderingMode;
 import org.hibernate.sql.ast.spi.query.select.SqlSelection;
@@ -683,20 +684,18 @@ public class OracleSqlAstTranslator<T extends JdbcOperation> extends SqlAstTrans
 	}
 
 	@Override
-	protected void renderCasted(Expression expression) {
-		final var expressionType = expression.getExpressionType();
-		if ( expressionType != null && expressionType.getJdbcTypeCount() == 1 ) {
-			final var jdbcType = expressionType.getSingleJdbcMapping().getJdbcType();
-			// Oracle doesn't like casting to blob. The cast function takes care of that for the BLOB cast type,
-			// but not for other types which are stored as BLOB, like JSON
-			if ( jdbcType.getDdlTypeCode() == SqlTypes.BLOB && jdbcType.getCastType() != CastType.BLOB ) {
-				appendSql( "to_blob(" );
-				expression.accept( this );
-				appendSql( CLOSE_PARENTHESIS );
-				return;
-			}
+	protected void renderCasted(Expression expression, CastTarget target) {
+		final var jdbcType = target.getJdbcMapping().getJdbcType();
+		// Oracle doesn't like casting to blob. The cast function handles the BLOB cast type,
+		// but not other types which are stored as BLOB, like JSON.
+		if ( jdbcType.getDdlTypeCode() == SqlTypes.BLOB && jdbcType.getCastType() != CastType.BLOB ) {
+			appendSql( "to_blob(" );
+			expression.accept( this );
+			appendSql( CLOSE_PARENTHESIS );
 		}
-		super.renderCasted( expression );
+		else {
+			super.renderCasted( expression, target );
+		}
 	}
 
 	@Override

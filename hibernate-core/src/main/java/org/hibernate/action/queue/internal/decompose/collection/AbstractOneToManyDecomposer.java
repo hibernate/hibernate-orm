@@ -19,7 +19,6 @@ import org.hibernate.jdbc.Expectation;
 import org.hibernate.sql.spi.mutation.MutationOperation;
 import org.hibernate.sql.ast.spi.model.ColumnValueBinding;
 import org.hibernate.sql.ast.spi.model.ColumnValueParameterList;
-import org.hibernate.sql.ast.spi.model.ColumnWriteFragment;
 import org.hibernate.sql.ast.spi.model.MutatingTableReference;
 import org.hibernate.sql.ast.internal.model.builder.CollectionRowDeleteByUpdateSetNullBuilder;
 import org.hibernate.sql.ast.spi.model.builder.TableUpdateBuilderStandard;
@@ -1563,7 +1562,8 @@ public abstract class AbstractOneToManyDecomposer implements OneToManyDecomposer
 				keyRestrictionBindings.add(
 						new ColumnValueBinding(
 								parameter.getColumnReference(),
-								new ColumnWriteFragment( "?", parameter, selectableMapping )
+								selectableMapping,
+								parameter
 						)
 				);
 			}

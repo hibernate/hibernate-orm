@@ -60,12 +60,12 @@ public class ColumnValueBindingList extends ArrayList<ColumnValueBinding> implem
 	public void addRestriction(SelectableMapping column) {
 		// A transformed column is compared using its read expression or its
 		// equality comparison. The parameter holds the original logical value.
-		add( createValueBinding( column, column.getValueTransformer() == null ? column.getWriteExpression() : "?" ) );
+		add( createValueBinding( column, "?" ) );
 	}
 
 	@Internal
 	public void addTenantRestriction(SelectableMapping column) {
-		add( ColumnValueBindingBuilder.createTenantRestriction( column, mutatingTable, parameters::apply ) );
+		add( ColumnValueBindingBuilder.createTenantRestriction( column, mutatingTable, parameters::add ) );
 	}
 
 	public void addNullRestriction(SelectableMapping column) {
@@ -79,7 +79,7 @@ public class ColumnValueBindingList extends ArrayList<ColumnValueBinding> implem
 				column,
 				mutatingTable,
 				parameterUsage,
-				parameters::apply
+				parameters::add
 		);
 	}
 

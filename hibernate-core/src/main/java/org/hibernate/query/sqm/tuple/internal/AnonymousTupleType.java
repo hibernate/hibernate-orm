@@ -155,7 +155,6 @@ public class AnonymousTupleType<T>
 						tupleType.getComponentName( i ),
 						null,
 						null,
-						null,
 						selectableMapping.getLength(),
 						selectableMapping.getArrayLength(),
 						selectableMapping.getPrecision(),

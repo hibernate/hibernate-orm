@@ -185,7 +185,7 @@ public abstract class SqlAstTranslatorWithMerge<T extends JdbcOperation> extends
 		char separator = ' ';
 		for ( ColumnValueBinding keyBinding : keyBindings ) {
 			appendSql( separator );
-			renderMergeUsingQuerySelection( keyBinding );
+			renderMergeUsingQuerySelection( keyBinding.forAssignment() );
 			separator = ',';
 		}
 		for ( ColumnValueBinding valueBinding : valueBindings ) {
@@ -216,9 +216,9 @@ public abstract class SqlAstTranslatorWithMerge<T extends JdbcOperation> extends
 		String separator = "";
 		for ( ColumnValueBinding keyBinding : optionalTableUpdate.getKeyBindings() ) {
 			appendSql( separator );
-			keyBinding.getColumnReference().appendReadExpression( this, "t" );
+			renderColumnRead( keyBinding.getColumnReference(), "t" );
 			appendSql( '=' );
-			keyBinding.getColumnReference().appendReadExpression( this, "s" );
+			renderColumnRead( keyBinding.getColumnReference(), "s" );
 			separator = " and ";
 		}
 
@@ -271,16 +271,17 @@ public abstract class SqlAstTranslatorWithMerge<T extends JdbcOperation> extends
 		}
 
 		appendSql( ") values " );
+		// The source query already applied the write transformations.
 		separator = '(';
 		for ( ColumnValueBinding keyBinding : keyBindings ) {
 			appendSql( separator );
-			keyBinding.getColumnReference().appendReadExpression( this, "s" );
+			keyBinding.getColumnReference().appendColumnForWrite( this, "s" );
 			separator = ',';
 		}
 		for ( ColumnValueBinding valueBinding : valueBindings ) {
 			if ( valueBinding.isAttributeInsertable() ) {
 				appendSql( ',' );
-				valueBinding.getColumnReference().appendReadExpression( this, "s" );
+				valueBinding.getColumnReference().appendColumnForWrite( this, "s" );
 			}
 		}
 		appendSql( ')' );
@@ -345,14 +346,7 @@ public abstract class SqlAstTranslatorWithMerge<T extends JdbcOperation> extends
 	protected final void renderMergeRestriction(ColumnValueBinding binding) {
 		if ( !renderTenantRestriction( binding, "t" ) ) {
 			renderColumnRead( binding.getColumnReference(), "t" );
-			final var expression = binding.getValueExpression();
-			if ( expression == null ) {
-				appendSql( " is null" );
-			}
-			else {
-				appendSql( '=' );
-				expression.accept( this );
-			}
+			renderRestrictionValue( binding );
 		}
 	}
 }

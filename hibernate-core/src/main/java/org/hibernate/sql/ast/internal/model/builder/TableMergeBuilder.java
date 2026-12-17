@@ -37,14 +37,14 @@ public class TableMergeBuilder<O extends MutationOperation> extends AbstractTabl
 
 	@Override
 	public void addUpdateOnlyColumn(SelectableMapping column) {
-		addUpdateOnlyColumn( column, column.getWriteExpression() );
+		addUpdateOnlyColumn( column, "?" );
 	}
 
 	@Override
 	public void addUpdateOnlyColumn(SelectableMapping column, String assignment) {
 		if ( includesColumn( column ) ) {
 			final var binding = createValueBinding( assignment, column );
-			addColumnAssignment( new ColumnValueBinding( binding.getColumnReference(), binding.getValueExpression(), false ) );
+			addColumnAssignment( new ColumnValueBinding( binding, false ) );
 		}
 	}
 

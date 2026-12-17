@@ -16,6 +16,7 @@ import org.hibernate.metamodel.mapping.ManagedMappingType;
 import org.hibernate.metamodel.mapping.MappingType;
 import org.hibernate.metamodel.mapping.SelectableMapping;
 import org.hibernate.metamodel.mapping.SelectablePath;
+import org.hibernate.metamodel.mapping.SqlColumnValueTransformer;
 import org.hibernate.persister.entity.EntityPersister;
 import org.hibernate.sql.ast.spi.query.expression.AggregateColumnWriteExpression;
 import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
@@ -113,7 +114,10 @@ public class AggregateColumnAssignmentHandler {
 				final List<ColumnReference> columnReferences = assignment.getAssignable().getColumnReferences();
 				assert columnReferences.size() == 1;
 				columnMappings[i] = findSelectable( aggregateType, columnReferences.get( 0 ) );
-				valueExpressions[i] = assignment.getAssignedValue();
+				final var value = assignment.getAssignedValue();
+				valueExpressions[i] = columnMappings[i].getValueTransformer() instanceof SqlColumnValueTransformer transformer
+						? transformer.write( value )
+						: value;
 				consumedPositions.set( assignmentPosition );
 			}
 

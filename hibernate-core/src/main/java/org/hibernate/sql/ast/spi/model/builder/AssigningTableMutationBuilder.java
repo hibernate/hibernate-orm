@@ -24,12 +24,12 @@ public interface AssigningTableMutationBuilder<M extends TableMutation<?>> exten
 	@Incubating(since = "6.0", group = "sql-mutation-model")
 	void addColumnAssignment(ColumnValueBinding columnValueBinding);
 
-	/// Adds a column assignment defined by `columnMapping = {columnMapping.getWriteExpression()}`
+	/// Assigns a bound parameter to the column, applying its value transformer.
 	@Incubating(since = "6.0", group = "sql-mutation-model")
 	default void addColumnAssignment(SelectableMapping columnMapping) {
 		// Formulas are read-only computed columns and cannot be included in UPDATE/INSERT statements
 		if ( !columnMapping.isFormula() ) {
-			addColumnAssignment( columnMapping, columnMapping.getWriteExpression() );
+			addColumnAssignment( columnMapping, "?" );
 		}
 	}
 
@@ -39,10 +39,7 @@ public interface AssigningTableMutationBuilder<M extends TableMutation<?>> exten
 
 	/// Acts as a [org.hibernate.metamodel.mapping.SelectableConsumer].
 	default void addColumnAssignment(int index, SelectableMapping selectableMapping) {
-		addValueColumn(
-				selectableMapping.getWriteExpression(),
-				selectableMapping
-		);
+		addColumnAssignment( selectableMapping );
 	}
 
 
@@ -64,8 +61,8 @@ public interface AssigningTableMutationBuilder<M extends TableMutation<?>> exten
 	///
 	/// @deprecated Use [#addColumnAssignment(SelectableMapping, String)] instead.
 	@Deprecated(since = "8.0")
-	default void addValueColumn(String columnWriteFragment, SelectableMapping selectableMapping) {
-		addColumnAssignment(  selectableMapping, columnWriteFragment );
+	default void addValueColumn(String assignment, SelectableMapping selectableMapping) {
+		addColumnAssignment( selectableMapping, assignment );
 	}
 
 	/// Add a column as part of the values list
@@ -73,13 +70,7 @@ public interface AssigningTableMutationBuilder<M extends TableMutation<?>> exten
 	/// @deprecated Use [#addColumnAssignment(SelectableMapping)] instead.
 	@Deprecated(since = "8.0")
 	default void addValueColumn(SelectableMapping selectableMapping) {
-		if ( !selectableMapping.isFormula() ) {
-//		if ( selectableMapping.isInsertable() || selectableMapping.isUpdateable() ) {
-			addValueColumn(
-					selectableMapping.getWriteExpression(),
-					selectableMapping
-			);
-		}
+		addColumnAssignment( selectableMapping );
 	}
 
 	/// Add a key column
@@ -87,10 +78,7 @@ public interface AssigningTableMutationBuilder<M extends TableMutation<?>> exten
 	/// @deprecated Use [#addColumnAssignment(int, SelectableMapping)] instead.
 	@Deprecated(since = "8.0")
 	default void addValueColumn(int index, SelectableMapping selectableMapping) {
-		addValueColumn(
-				selectableMapping.getWriteExpression(),
-				selectableMapping
-		);
+		addColumnAssignment( selectableMapping );
 	}
 
 	/// @deprecated Use [#hasAssignmentBindings()] instead.

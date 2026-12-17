@@ -69,7 +69,6 @@ public class AnonymousTupleBasicValuedModelPart implements OwnedValuedModelPart,
 						null,
 						null,
 						null,
-						null,
 						false,
 						true,
 						false,
@@ -148,12 +147,6 @@ public class AnonymousTupleBasicValuedModelPart implements OwnedValuedModelPart,
 	@Override
 	public SelectablePath getSelectablePath() {
 		return selectableMapping.getSelectablePath();
-	}
-
-	@Nullable
-	@Override
-	public String getWriteExpression() {
-		return selectableMapping.getWriteExpression();
 	}
 
 	@Nonnull

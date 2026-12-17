@@ -1,5 +1,6 @@
 package org.hibernate.orm.test.sql.ast;
 
+import org.hibernate.metamodel.mapping.internal.SqlColumnTransformer;
 import org.hibernate.query.sqm.BinaryArithmeticOperator;
 import org.hibernate.sql.ast.spi.query.expression.BinaryArithmeticExpression;
 import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
@@ -9,6 +10,7 @@ import org.hibernate.sql.ast.spi.query.select.SelectClause;
 import org.hibernate.sql.ast.spi.transform.DerivedTableProjection;
 import org.hibernate.sql.results.internal.ResultRowIdentifierSelection;
 import org.hibernate.sql.results.internal.SqlSelectionImpl;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.type.BasicType;
 import org.hibernate.type.StandardBasicTypes;
 import org.hibernate.type.descriptor.java.LongJavaType;
@@ -24,34 +26,50 @@ class DerivedTableProjectionTest {
 	private static final BasicType<Long> LONG = TYPES.getBasicTypeRegistry().resolve( StandardBasicTypes.LONG );
 
 	@Test
-	void sharesColumnSqlButPreservesEachReferencesMapping() {
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21491")
+	void sharesColumnProjectionAcrossJdbcMappings() {
 		final var projection = new DerivedTableProjection( "d" );
 		final var integerColumn = new ColumnReference( "t", "id", false, null, INTEGER );
 		final var longColumn = new ColumnReference( "t", "id", false, null, LONG );
-		final var formula = new ColumnReference( "t", "t.id", true, null, INTEGER );
 		final var exposed = projection.projectColumn( integerColumn );
 		assertThat( projection.projectColumn( longColumn ) ).isSameAs( exposed );
-		assertThat( projection.projectColumn( formula ) ).isSameAs( exposed );
 
 		final var rewriter = new DerivedTableProjection.Rewriter( projection );
 		final var rewrittenInteger = (ColumnReference) rewriter.rewrite( integerColumn );
 		final var rewrittenLong = (ColumnReference) rewriter.rewrite( longColumn );
-		assertThat( rewrittenInteger.getExpressionText() ).isEqualTo( rewrittenLong.getExpressionText() );
+		assertThat( rewrittenInteger.getQualifier() ).isEqualTo( "d" );
+		assertThat( rewrittenLong.getQualifier() ).isEqualTo( rewrittenInteger.getQualifier() );
+		assertThat( rewrittenLong.getColumnExpression() ).isEqualTo( rewrittenInteger.getColumnExpression() );
 		assertThat( rewrittenInteger.getJdbcMapping() ).isSameAs( INTEGER );
 		assertThat( rewrittenLong.getJdbcMapping() ).isSameAs( LONG );
 		assertThat( projection.size() ).isEqualTo( 1 );
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21491")
+	void distinguishesColumnFromFormulaWithSameSql() {
+		final var projection = new DerivedTableProjection( "d" );
+		final var column = new ColumnReference( "t", "id", false, null, INTEGER );
+		final var formula = new ColumnReference( "t", "t.id", true, null, INTEGER );
+		final var projectedColumn = projection.projectColumn( column );
+		final var projectedFormula = projection.projectColumn( formula );
+		assertThat( projectedFormula.reference() ).isNotEqualTo( projectedColumn.reference() );
+		assertThat( projectedFormula.selection().getExpression() ).isSameAs( formula );
+		assertThat( projection.size() ).isEqualTo( 2 );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21491")
 	void distinguishesRawColumnsFromCustomReads() {
 		final var projection = new DerivedTableProjection( "d" );
 		final var raw = new ColumnReference( "t", "amount", false, null, INTEGER );
-		final var transformed = new ColumnReference( "t", "amount", false, "t.amount / 100", INTEGER );
+		final var transformer = SqlColumnTransformer.forRead( "t.amount / 100" );
+		final var transformed = new ColumnReference( "t", "amount", false, transformer, INTEGER );
 		final var rawProjection = projection.projectColumn( raw );
 		final var transformedProjection = projection.projectColumn( transformed );
 		assertThat( transformedProjection.reference() ).isNotEqualTo( rawProjection.reference() );
 		assertThat( transformedProjection.selection().getExpression() ).isSameAs( transformed );
-		assertThat( transformedProjection.reference().getReadExpression() ).isNull();
+		assertThat( transformedProjection.reference().getValueTransformer() ).isNull();
 	}
 
 	@Test

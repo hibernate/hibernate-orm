@@ -12,6 +12,7 @@ import org.hibernate.spi.NavigablePath;
 import org.hibernate.sql.ast.spi.SqlAstWalker;
 import org.hibernate.sql.ast.spi.query.expression.Expression;
 import org.hibernate.sql.ast.spi.query.expression.SelfRenderingSqlFragmentExpression;
+import org.hibernate.sql.ast.spi.query.predicate.Predicate;
 import org.hibernate.sql.exec.internal.TemporalJdbcParameter;
 import org.hibernate.type.descriptor.jdbc.internal.TemporalPreservationGuard;
 
@@ -23,9 +24,13 @@ import static org.hibernate.internal.util.StringHelper.isEmpty;
  * @author Steve Ebersole
  */
 public class NamedTableReference extends AbstractTableReference {
+	/** The table alias inside the subquery that restricts the rows to selected subclasses. */
+	public static final String PRUNING_ALIAS = "t";
+
 	private final String tableExpression;
 
 	private String prunedTableExpression;
+	private Predicate pruningPredicate;
 	private Expression asOfTransactionIdentifier;
 
 	public NamedTableReference(
@@ -86,6 +91,14 @@ public class NamedTableReference extends AbstractTableReference {
 
 	public void setPrunedTableExpression(String prunedTableExpression) {
 		this.prunedTableExpression = prunedTableExpression;
+	}
+
+	public Predicate getPruningPredicate() {
+		return pruningPredicate;
+	}
+
+	public void setPruningPredicate(Predicate pruningPredicate) {
+		this.pruningPredicate = pruningPredicate;
 	}
 
 	@Override

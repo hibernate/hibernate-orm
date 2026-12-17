@@ -26,7 +26,6 @@ import org.hibernate.metamodel.mapping.TemporalMapping;
 import org.hibernate.persister.collection.CollectionPersister;
 import org.hibernate.sql.ast.spi.model.ColumnValueBinding;
 import org.hibernate.sql.ast.spi.model.ColumnValueParameter;
-import org.hibernate.sql.ast.spi.model.ColumnWriteFragment;
 import org.hibernate.sql.ast.spi.model.MutatingTableReference;
 import org.hibernate.sql.ast.spi.model.TableInsertSelect;
 import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
@@ -206,8 +205,11 @@ public final class CollectionHistoryWriter {
 		final List<ColumnValueBinding> keyRestrictions = new ArrayList<>();
 		attribute.getKeyDescriptor().getKeyPart().forEachSelectable( (position, key) -> {
 			final var column = new ColumnReference( target, key );
-			keyRestrictions.add( new ColumnValueBinding( column,
-					new ColumnWriteFragment( "?", new ColumnValueParameter( column, ParameterUsage.RESTRICT ), key ) ) );
+			keyRestrictions.add( new ColumnValueBinding(
+					column,
+					key,
+					new ColumnValueParameter( column, ParameterUsage.RESTRICT, key )
+			) );
 		} );
 		final var keyColumns = keyColumns();
 		final String currentTableName = mutationTarget.getCollectionTableMapping().getTableName();

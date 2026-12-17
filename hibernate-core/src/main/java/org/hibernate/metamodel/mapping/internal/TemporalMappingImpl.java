@@ -3,6 +3,7 @@ package org.hibernate.metamodel.mapping.internal;
 import jakarta.annotation.Nullable;
 
 import jakarta.annotation.Nonnull;
+import org.hibernate.engine.jdbc.mutation.ParameterUsage;
 import org.hibernate.mapping.Column;
 import org.hibernate.dialect.temporal.spi.TemporalRestrictionRequest;
 import org.hibernate.metamodel.spi.RuntimeModelCreationContext;
@@ -39,7 +40,6 @@ import org.hibernate.sql.ast.spi.query.predicate.NullnessPredicate;
 import org.hibernate.sql.ast.spi.query.predicate.Predicate;
 import org.hibernate.sql.ast.spi.model.ColumnValueBinding;
 import org.hibernate.sql.ast.spi.model.ColumnValueParameter;
-import org.hibernate.sql.ast.spi.model.ColumnWriteFragment;
 import org.hibernate.sql.exec.internal.TemporalJdbcParameter;
 import org.hibernate.sql.ast.spi.model.builder.MutationGroupBuilder;
 import org.hibernate.sql.ast.spi.model.builder.TableInsertBuilder;
@@ -50,7 +50,6 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 import static org.hibernate.type.descriptor.jdbc.internal.TemporalPreservationGuard.currentInstantExpression;
-import static java.util.Collections.emptyList;
 import static org.hibernate.metamodel.mapping.internal.CurrentState.ownerRevision;
 import static org.hibernate.boot.model.internal.TemporalHelper.ROW_END;
 import static org.hibernate.boot.model.internal.TemporalHelper.ROW_START;
@@ -72,7 +71,6 @@ public class TemporalMappingImpl implements TemporalMapping, LegacyAuxiliaryMuta
 	private final SelectableMapping startingColumnMapping;
 	private final SelectableMapping endingColumnMapping;
 	private final JdbcMapping jdbcMapping;
-	@Nullable private final String currentTimestampFunctionName;
 	@Nullable private final Expression currentTimestampExpression;
 	private final TemporalTableStrategy temporalTableStrategy;
 
@@ -135,7 +133,7 @@ public class TemporalMappingImpl implements TemporalMapping, LegacyAuxiliaryMuta
 		if ( creationContext.getSessionFactory()
 				.getChangesetCoordinator()
 				.useServerTimestamp( dialect ) ) {
-			currentTimestampFunctionName = currentInstantExpression(
+			final var currentTimestampFunctionName = currentInstantExpression(
 					dialect,
 					jdbcMapping,
 					creationContext.getSessionFactory().getSessionFactoryOptions().isTemporalPreservationEnabled(),
@@ -145,7 +143,6 @@ public class TemporalMappingImpl implements TemporalMapping, LegacyAuxiliaryMuta
 					new SelfRenderingSqlFragmentExpression( currentTimestampFunctionName, jdbcMapping );
 		}
 		else {
-			currentTimestampFunctionName = null;
 			currentTimestampExpression = null;
 		}
 	}
@@ -310,21 +307,20 @@ public class TemporalMappingImpl implements TemporalMapping, LegacyAuxiliaryMuta
 		return createTemporalValueBinding( endingColumnReference, endingColumnMapping );
 	}
 
-	private ColumnValueBinding createTemporalValueBinding(
-			ColumnReference endingColumnReference, SelectableMapping columnMapping) {
-		return new ColumnValueBinding( endingColumnReference,
-				currentTimestampFunctionName != null
-						? new ColumnWriteFragment( currentTimestampFunctionName, emptyList(), columnMapping )
-						: new ColumnWriteFragment( "?",
-								new ColumnValueParameter( endingColumnReference ),
-								columnMapping ) );
+	private ColumnValueBinding createTemporalValueBinding(ColumnReference column, SelectableMapping mapping) {
+		return new ColumnValueBinding(
+				column,
+				mapping,
+				currentTimestampExpression != null
+						? currentTimestampExpression
+						: new ColumnValueParameter( column, ParameterUsage.SET, mapping )
+		);
 	}
 
 	@Nonnull
 	@Override
 	public ColumnValueBinding createNullEndingValueBinding(@Nonnull ColumnReference endingColumnReference) {
-		return new ColumnValueBinding( endingColumnReference,
-				new ColumnWriteFragment( null, emptyList(), endingColumnMapping ) );
+		return ColumnValueBinding.nullValue( endingColumnReference, endingColumnMapping );
 	}
 
 	private Expression resolveColumn(

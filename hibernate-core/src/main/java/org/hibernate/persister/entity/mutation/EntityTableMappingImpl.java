@@ -426,7 +426,6 @@ public class EntityTableMappingImpl implements EntityTableMapping {
 					originalMapping.getSelectionExpression(),
 					null, // Leads to construction of a fresh path based on selection expression
 					originalMapping.getValueTransformer(),
-					originalMapping.getWriteExpression(),
 					originalMapping.getLength(),
 					originalMapping.getArrayLength(),
 					originalMapping.getPrecision(),

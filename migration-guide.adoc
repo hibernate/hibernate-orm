@@ -54,6 +54,37 @@ This section describes changes to contracts (classes, interfaces, methods, etc.)
 
 This section describes changes to contracts (classes, interfaces, methods, etc.) which are considered https://hibernate.org/community/compatibility-policy/#spi[SPI].
 
+[[column-value-transformer]]
+=== Column read and write expressions
+
+`SelectableMapping.getWriteExpression()` and the `Selectable.getWriteExpr()` overloads have been removed.
+`Column.getReadExpr()` and `AbstractEntityPersister.getDiscriminatorColumnReaders()` have also been removed.
+At boot time, `Selectable.getCustomReadExpression()` and `Selectable.getCustomWriteExpression()` return the configured SQL templates, if any.
+At runtime, `SelectableMapping.getValueTransformer()` exposes the column transformation.
+
+In a custom entity persister, check `isFormula()` on the discriminator mapping, if present, in place of `AbstractEntityPersister.isDiscriminatorFormula()`.
+`AbstractEntityPersister.getPrunedDiscriminatorPredicate()` now returns a SQL AST `Predicate` and no longer takes an alias.
+Use `NamedTableReference.PRUNING_ALIAS` for column references in this predicate.
+The `fullDiscriminatorSQLValues` field has been removed from `AbstractEntityPersister`.
+`AbstractCollectionPersister` no longer stores `elementColumnReaders`, `elementColumnReaderTemplates`, or `elementColumnWriters`.
+
+`ColumnReference` now accepts a `ColumnValueTransformer` in place of a custom read string.
+The `getExpressionText()`, `getReadExpression()`, and `appendReadExpression()` methods have been removed.
+Use `getQualifier()` and `getColumnExpression()` to inspect the reference.
+To render a read, pass the reference to the SQL AST translator using `column.accept(translator)`.
+The translator calls `SqlColumnValueTransformer.read()` with the untransformed column.
+
+`SqlColumnValueTransformer.write()` receives the SQL AST expression being assigned.
+
+The SQL AST translator applies `JdbcType.appendWriteExpression()` when it renders each JDBC parameter.
+`ColumnWriteFragment` and its walker and translator methods have been removed.
+`ColumnValueBinding.getValueExpression()` now returns a SQL AST `Expression`.
+Use `getSelectableMapping()` and `getParameters()` on the binding to access the target column and its mutation parameters.
+Use `isNull()` to recognize a null restriction.
+`ColumnValueBindingBuilder.createValueBinding()` now passes each `ColumnValueParameter` to its consumer individually.
+Use `parameters::add` in place of the removed `ColumnValueParameterList.apply()` method.
+Dialect implementations of `AggregateWriteExpressionRenderer` now receive the transformed component value from `AggregateColumnWriteExpression.getValueExpression()`.
+
 [[sqm-pagination-outcome]]
 === Pagination in custom SQM query plans
 
@@ -132,6 +163,15 @@ An audit row of an entity is no longer written from the state of an entity insta
 == Changes in Behavior
 
 This section describes changes in behavior that applications should be aware of.
+
+[[column-transformer-write-order]]
+=== Combining `@ColumnTransformer` with a custom JDBC type
+
+When a JDBC type wraps a parameter in SQL, Hibernate now applies `@ColumnTransformer(write = ...)` to the result of that wrapping.
+For example, if the JDBC type renders `cast(? as integer)` and the write expression is `abs(?)`, Hibernate renders `abs(cast(? as integer))`.
+Previously, entity writes could produce `cast(abs(?) as integer)`.
+Check mappings that rely on the previous order.
+In bulk assignments, the column transformation applies to the whole assigned expression and JDBC wrapping applies only to its parameters.
 
 [[parenthesized-query-pagination]]
 === Pagination of parenthesized queries

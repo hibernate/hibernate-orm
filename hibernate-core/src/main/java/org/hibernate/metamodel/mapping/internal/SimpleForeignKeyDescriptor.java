@@ -669,11 +669,6 @@ public class SimpleForeignKeyDescriptor implements ForeignKeyDescriptor, BasicVa
 	}
 
 	@Override
-	public @Nullable String getWriteExpression() {
-		return keySide.getModelPart().getWriteExpression();
-	}
-
-	@Override
 	public @Nullable Long getLength() {
 		return keySide.getModelPart().getLength();
 	}

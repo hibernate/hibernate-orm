@@ -46,15 +46,6 @@ public interface SelectableMapping extends SqlTypedMapping {
 	}
 
 	/**
-	 * The SQL fragment for binding a value to this column, including any
-	 * wrapping required by the JDBC type.
-	 */
-	@Nullable
-	default String getWriteExpression() {
-		return "?";
-	}
-
-	/**
 	 * Is the mapping a formula instead of a physical column?
 	 */
 	boolean isFormula();

@@ -17,7 +17,6 @@ import org.hibernate.spi.NavigablePath;
 import org.hibernate.sql.ast.spi.AbstractSqlAstWalker;
 import org.hibernate.sql.ast.spi.model.ColumnValueBinding;
 import org.hibernate.sql.ast.spi.model.ColumnValueParameter;
-import org.hibernate.sql.ast.spi.model.ColumnWriteFragment;
 import org.hibernate.sql.ast.spi.model.OptionalTableUpdate;
 import org.hibernate.sql.ast.spi.model.TableInsertCustomSql;
 import org.hibernate.sql.ast.spi.model.TableInsertStandard;
@@ -25,6 +24,7 @@ import org.hibernate.sql.ast.spi.model.TableMutation;
 import org.hibernate.sql.ast.spi.model.TableUpdateCustomSql;
 import org.hibernate.sql.ast.spi.model.TableUpdateStandard;
 import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
+import org.hibernate.sql.ast.spi.query.expression.DefaultExpression;
 import org.hibernate.sql.ast.spi.query.expression.Expression;
 import org.hibernate.sql.ast.spi.query.expression.QueryLiteral;
 import org.hibernate.sql.ast.spi.query.from.NamedTableReference;
@@ -151,16 +151,16 @@ public final class KeyLookupStatements {
 				final var expression = binding.getValueExpression();
 				final var selection = selections.remove( binding.getColumnReference().getColumnExpression() );
 				if ( selection != null ) {
-					if ( !isParameter( expression ) ) {
+					if ( !(expression instanceof ColumnValueParameter) ) {
 						return;
 					}
 					values.add( binding );
 					query.getSelectClause().addSqlSelection( new SqlSelectionImpl( selection ) );
 				}
 				// Omitting a DEFAULT target column applies its default to an INSERT ... SELECT
-				else if ( !"default".equalsIgnoreCase( expression.getFragment() ) ) {
+				else if ( !(expression instanceof DefaultExpression) ) {
 					values.add( binding );
-					parameters.addAll( expression.getParameters() );
+					parameters.addAll( binding.getParameters() );
 					query.getSelectClause().addSqlSelection( new SqlSelectionImpl( expression ) );
 				}
 			}
@@ -190,11 +190,15 @@ public final class KeyLookupStatements {
 						if ( position < 0 ) {
 							return;
 						}
-						bindings.set( position, new ColumnValueBinding(
-								bindings.get( position ).getColumnReference(),
-								new ColumnWriteFragment( source.parameters, lookup.keyColumn( column ),
-										source.select( source.reference( column ) ) )
-						) );
+						bindings.set(
+								position,
+								new ColumnValueBinding(
+										bindings.get( position ).getColumnReference(),
+										lookup.keyColumn( column ),
+										source.select( source.reference( column ) ),
+										source.parameters
+								)
+						);
 					}
 				}
 			}
@@ -205,14 +209,10 @@ public final class KeyLookupStatements {
 			for ( int i = 0; i < bindings.size(); i++ ) {
 				final var binding = bindings.get( i );
 				if ( column.equals( binding.getColumnReference().getColumnExpression() ) ) {
-					return isParameter( binding.getValueExpression() ) ? i : -1;
+					return binding.getValueExpression() instanceof ColumnValueParameter ? i : -1;
 				}
 			}
 			return -1;
-		}
-
-		private static boolean isParameter(ColumnWriteFragment expression) {
-			return expression != null && "?".equals( expression.getFragment() ) && expression.getParameters().size() == 1;
 		}
 	}
 

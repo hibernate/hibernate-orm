@@ -14,6 +14,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.UUID;
 
+import org.hibernate.annotations.ColumnTransformer;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.dialect.SpannerPostgreSQLDialect;
 import org.hibernate.testing.orm.junit.DomainModel;
@@ -22,6 +23,7 @@ import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.hibernate.testing.orm.domain.gambit.EntityOfBasics;
 import org.hibernate.testing.orm.domain.gambit.MutableValue;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.RequiresDialectFeature;
 import org.hibernate.testing.orm.junit.SkipForDialect;
@@ -30,6 +32,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import jakarta.persistence.Embeddable;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Tuple;
@@ -38,7 +41,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 @RequiresDialectFeature(feature = DialectFeatureChecks.SupportsJsonAggregate.class)
-@DomainModel(annotatedClasses = {JsonEmbeddableTest.JsonHolder.class})
+@DomainModel(annotatedClasses = { JsonEmbeddableTest.JsonHolder.class, JsonEmbeddableTest.Meter.class })
 @SessionFactory
 public class JsonEmbeddableTest {
 
@@ -300,6 +303,34 @@ public class JsonEmbeddableTest {
 					EmbeddableAggregate.assertEquals( EmbeddableAggregate.createAggregate1(), session.find( JsonHolder.class, 2L ).getAggregate() );
 				}
 		);
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21491")
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsJsonComponentUpdate.class)
+	void testTransformedAggregateMember(SessionFactoryScope scope) {
+		scope.inTransaction( session -> session.persist( new Meter() ) );
+		scope.inTransaction( session -> {
+			session.createMutationQuery( "update Meter set readings.amount = :amount" )
+					.setParameter( "amount", 7 )
+					.executeUpdate();
+			assertEquals( 14, session.find( Meter.class, 1 ).readings.amount );
+		} );
+	}
+
+	@Entity(name = "Meter")
+	static class Meter {
+		@Id
+		int id = 1;
+
+		@JdbcTypeCode(SqlTypes.JSON)
+		Readings readings = new Readings();
+	}
+
+	@Embeddable
+	static class Readings {
+		@ColumnTransformer(write = "? * 2")
+		int amount;
 	}
 
 	//tag::embeddable-json-type-mapping-example[]

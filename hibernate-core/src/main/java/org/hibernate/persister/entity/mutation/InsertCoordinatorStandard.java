@@ -602,10 +602,7 @@ public class InsertCoordinatorStandard extends AbstractMutationCoordinator imple
 					}
 					for ( int i = 0; i < keyColumnCount; i++ ) {
 						if ( columnInclusions[i] ) {
-							final String valueExpression =
-									columnValues == null
-											? keyMapping.getKeyColumn( i ).getWriteExpression()
-											: columnValues[i];
+							final String valueExpression = columnValues == null ? "?" : columnValues[i];
 							tableInsertBuilder.addColumnAssignment( keyMapping.getKeyColumn( i ), valueExpression );
 						}
 					}

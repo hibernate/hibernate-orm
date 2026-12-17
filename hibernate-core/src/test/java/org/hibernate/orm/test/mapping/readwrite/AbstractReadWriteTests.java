@@ -4,6 +4,7 @@ import org.hibernate.mapping.BasicValue;
 import org.hibernate.mapping.Column;
 import org.hibernate.mapping.Property;
 import org.hibernate.metamodel.mapping.EntityMappingType;
+import org.hibernate.metamodel.mapping.SqlColumnValueTransformer;
 import org.hibernate.metamodel.mapping.internal.BasicAttributeMapping;
 import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
 
@@ -14,10 +15,11 @@ import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.junit.jupiter.api.Test;
 
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.instanceOf;
 import static org.hamcrest.Matchers.is;
-import static org.hamcrest.Matchers.notNullValue;
 
-@SessionFactory
+@SessionFactory(useCollectingStatementObserver = true)
 public abstract class AbstractReadWriteTests {
 	@Test
 	public void verifyModel(DomainModelScope scope) {
@@ -42,16 +44,14 @@ public abstract class AbstractReadWriteTests {
 				.getEntityDescriptor( ReadWriteEntity.class );
 		final BasicAttributeMapping attribute = (BasicAttributeMapping) entityMapping.findAttributeMapping( "value" );
 		final var reference = new ColumnReference( "e", attribute );
-		assertThat( reference.getValueTransformer(), notNullValue() );
-		assertThat( reference.getExpressionText(), is( "e.conv * 1" ) );
-		assertThat( reference.withoutValueTransformer().getExpressionText(), is( "e.conv" ) );
-		assertThat( attribute.getWriteExpression(), is( "?" ) );
+		assertThat( reference.getValueTransformer(), instanceOf( SqlColumnValueTransformer.class ) );
+		assertThat( reference.getQualifier(), is( "e" ) );
+		assertThat( reference.getColumnExpression(), is( "conv" ) );
 
-		scope.inTransaction(
-				(session) -> {
-					session.createQuery(ReadWriteEntity.class, "from ReadWriteEntity" ).list();
-				}
-		);
+		final var observer = scope.getCollectingStatementObserver();
+		observer.clear();
+		scope.inSession( session -> session.createQuery( ReadWriteEntity.class, "from ReadWriteEntity" ).list() );
+		assertThat( observer.getSqlQueries().get( 0 ), containsString( ".conv * 1" ) );
 	}
 
 	@Test

@@ -84,28 +84,31 @@ public abstract class AbstractTableMutationBuilder<M extends TableMutation<?>> i
 	}
 
 	protected void addColumn(
-			String columnWriteFragment,
+			String assignment,
 			SelectableMapping selectableMapping,
-			List<ColumnValueBinding> list) {
-		final ColumnValueBinding valueBinding = createValueBinding( columnWriteFragment, selectableMapping );
-		list.add( valueBinding );
+			List<ColumnValueBinding> list
+	) {
+		list.add( createValueBinding( assignment, selectableMapping ) );
 	}
 
 	protected ColumnValueBinding createValueBinding(
-			String columnWriteFragment,
-			SelectableMapping selectableMapping) {
-		return createValueBinding( columnWriteFragment, selectableMapping, ParameterUsage.SET );
+			String assignment,
+			SelectableMapping selectableMapping
+	) {
+		return createValueBinding( assignment, selectableMapping, ParameterUsage.SET );
 	}
+
 	protected ColumnValueBinding createValueBinding(
-			String customWriteExpression,
+			String assignment,
 			SelectableMapping selectableMapping,
-			ParameterUsage parameterUsage) {
+			ParameterUsage parameterUsage
+	) {
 		return ColumnValueBindingBuilder.createValueBinding(
-				customWriteExpression,
+				assignment,
 				selectableMapping,
 				getMutatingTable(),
 				parameterUsage,
-				parameters::apply
+				parameters::add
 		);
 	}
 

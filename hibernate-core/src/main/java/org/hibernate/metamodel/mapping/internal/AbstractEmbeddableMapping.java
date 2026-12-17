@@ -370,11 +370,6 @@ public abstract class AbstractEmbeddableMapping implements EmbeddableMappingType
 						columnExpression,
 						selectablePath,
 						selectable.isFormula(),
-						selectable.getWriteExpr(
-								basicValue.getResolution().getJdbcMapping(),
-								dialect,
-								creationContext.getBootModel()
-						),
 						length,
 						arrayLength,
 						precision,

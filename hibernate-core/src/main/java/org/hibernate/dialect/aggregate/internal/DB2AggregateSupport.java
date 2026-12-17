@@ -475,14 +475,9 @@ public class DB2AggregateSupport extends AggregateSupportImpl implements Aggrega
 					);
 					currentMappingType = currentAggregate.embeddableMappingType;
 				}
-				final String customWriteExpression = column.getWriteExpression();
 				currentAggregate.subExpressions.put(
 						parts[parts.length - 1].getSelectableName(),
-						new BasicStructWriteExpression(
-								column,
-								typeName,
-								customWriteExpression
-						)
+						new BasicStructWriteExpression( column, typeName )
 				);
 			}
 		}
@@ -549,22 +544,10 @@ public class DB2AggregateSupport extends AggregateSupportImpl implements Aggrega
 
 		private final SelectableMapping selectableMapping;
 		private final String typeName;
-		private final String customWriteExpressionStart;
-		private final String customWriteExpressionEnd;
 
-		BasicStructWriteExpression(SelectableMapping selectableMapping, String typeName, String customWriteExpression) {
+		BasicStructWriteExpression(SelectableMapping selectableMapping, String typeName) {
 			this.selectableMapping = selectableMapping;
 			this.typeName = typeName;
-			if ( customWriteExpression.equals( "?" ) ) {
-				this.customWriteExpressionStart = "";
-				this.customWriteExpressionEnd = "";
-			}
-			else {
-				final String[] parts = StringHelper.split( "?", customWriteExpression );
-				assert parts.length == 2;
-				this.customWriteExpressionStart = parts[0];
-				this.customWriteExpressionEnd = parts[1];
-			}
 		}
 
 		@Override
@@ -574,9 +557,7 @@ public class DB2AggregateSupport extends AggregateSupportImpl implements Aggrega
 				SqlAstTranslator<?> translator,
 				AggregateColumnWriteExpression expression) {
 			sb.append( "cast(" );
-			sb.append( customWriteExpressionStart );
 			translator.render( expression.getValueExpression( selectableMapping ), SqlAstNodeRenderingMode.DEFAULT );
-			sb.append( customWriteExpressionEnd );
 			sb.append( " as " );
 			sb.append( typeName );
 			sb.append( ')' );
@@ -826,12 +807,11 @@ public class DB2AggregateSupport extends AggregateSupportImpl implements Aggrega
 							k -> new AggregateJsonWriteExpression()
 					);
 				}
-				final String customWriteExpression = column.getWriteExpression();
 				currentAggregate.subExpressions.put(
 						parts[parts.length - 1].getSelectableName(),
 						new BasicJsonWriteExpression(
 								column,
-								jsonCustomWriteExpression( customWriteExpression, column.getJdbcMapping() )
+								jsonCustomWriteExpression( "?", column.getJdbcMapping() )
 						)
 				);
 			}
@@ -1040,7 +1020,7 @@ public class DB2AggregateSupport extends AggregateSupportImpl implements Aggrega
 				appendColumn(
 						sqlAppender,
 						column,
-						xmlCustomWriteExpression( column.getWriteExpression(), column.getJdbcMapping() ),
+						xmlCustomWriteExpression( "?", column.getJdbcMapping() ),
 						translator,
 						aggregateColumnWriteExpression
 				);

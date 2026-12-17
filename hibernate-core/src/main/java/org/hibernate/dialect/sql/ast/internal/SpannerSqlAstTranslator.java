@@ -286,14 +286,7 @@ public class SpannerSqlAstTranslator<T extends JdbcOperation> extends AbstractSq
 					}
 					appendSql( alias + "." );
 					appendSql( columnValueBinding.getColumnReference().getColumnExpression() );
-					if ( columnValueBinding.getValueExpression() == null
-							|| columnValueBinding.getValueExpression().getFragment() == null ) {
-						appendSql( " is null" );
-					}
-					else {
-						appendSql( "=" );
-						columnValueBinding.getValueExpression().accept( this );
-					}
+					renderRestrictionValue( columnValueBinding );
 				} );
 			}
 		} );
@@ -450,7 +443,7 @@ public class SpannerSqlAstTranslator<T extends JdbcOperation> extends AbstractSq
 		separator = ' ';
 		for ( ColumnValueBinding keyBinding : keyBindings ) {
 			appendSql( separator );
-			keyBinding.getValueExpression().accept( this );
+			keyBinding.forAssignment().getValueExpression().accept( this );
 			separator = ',';
 		}
 

@@ -175,7 +175,7 @@ public class OptionalTableUpdate
 	@Override
 	public void forEachParameter(Consumer<ColumnValueParameter> consumer) {
 		final BiConsumer<Integer,ColumnValueBinding> intermediateConsumer = (index, binding) -> {
-			for ( ColumnValueParameter parameter : binding.getValueExpression().getParameters() ) {
+			for ( ColumnValueParameter parameter : binding.getParameters() ) {
 				consumer.accept( parameter );
 			}
 		};

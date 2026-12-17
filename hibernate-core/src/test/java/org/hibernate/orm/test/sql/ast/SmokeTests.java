@@ -28,6 +28,7 @@ import org.hibernate.sql.results.graph.basic.BasicResult;
 import org.hibernate.sql.results.graph.basic.BasicResultAssembler;
 import org.hibernate.sql.results.internal.SqlSelectionImpl;
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
@@ -98,6 +99,7 @@ public class SmokeTests {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21491")
 	public void testConvertedHqlInterpretation(SessionFactoryScope scope) {
 		scope.inTransaction(
 				session -> {
@@ -146,7 +148,8 @@ public class SmokeTests {
 					final Expression selectedExpression = sqlSelection.getExpression();
 					assertThat( selectedExpression, instanceOf( ColumnReference.class ) );
 					final ColumnReference columnReference = (ColumnReference) selectedExpression;
-					assertThat( columnReference.getExpressionText(), is( "se1_0.gender" ) );
+					assertThat( columnReference.getQualifier(), is( "se1_0" ) );
+					assertThat( columnReference.getColumnExpression(), is( "gender" ) );
 
 					final JdbcMapping selectedExpressible = selectedExpression.getExpressionType().getSingleJdbcMapping();
 					assertThat( selectedExpressible.getJdbcType().isInteger(), is( true ) );

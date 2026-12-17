@@ -639,15 +639,6 @@ public sealed class Column
 		return customRead != null;
 	}
 
-	public String getReadExpr(Dialect dialect) {
-		return hasCustomRead() ? customRead : getQuotedName( dialect );
-	}
-
-	@Override
-	public String getWriteExpr() {
-		return customWrite != null && !customWrite.isEmpty() ? customWrite : "?";
-	}
-
 	@Override
 	public boolean isFormula() {
 		return false;
@@ -756,7 +747,7 @@ public sealed class Column
 	@Incubating(since = "8.1")
 	public @Nullable ColumnValueTransformerFactory getValueTransformerFactory() {
 		if ( valueTransformerFactory == null && ( hasCustomRead() || customWrite != null )
-				// AggregateSupport handles the SQL for an aggregate and its components.
+				// An aggregate constructor may bind several component parameters.
 				&& assignmentExpression == null && !(this instanceof AggregateColumn) ) {
 			return this::sqlTransformer;
 		}
@@ -766,8 +757,9 @@ public sealed class Column
 	private ColumnValueTransformer sqlTransformer(SessionFactoryImplementor factory) {
 		final var dialect = factory.getJdbcServices().getDialect();
 		return new SqlColumnTransformer(
+				getQuotedName( dialect ),
 				hasCustomRead() ? getTemplate( dialect, factory.getTypeConfiguration() ) : null,
-				getWriteExpr( getType(), dialect, getMetadataCollector() )
+				getCustomWrite()
 		);
 	}
 

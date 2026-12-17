@@ -194,6 +194,7 @@ class EncryptedJdbcTypeTest {
 					"from Account where email like :value",
 					"from Account where upper(email) = :value",
 					"update Account set email = :value",
+					"update Account set email = lower(:value)",
 					"insert into Account (id,number,email) select id+10,number,:value from Account",
 					"insert into Account (id,number,email) values (1,'N1',:value)"
 			) ) {

@@ -7,6 +7,7 @@ import java.util.Locale;
 import jakarta.annotation.Nullable;
 import org.hibernate.dialect.Dialect;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
+import org.hibernate.mapping.AggregateColumn;
 import org.hibernate.mapping.Column;
 import org.hibernate.mapping.Selectable;
 import org.hibernate.metamodel.mapping.ColumnValueTransformer;
@@ -27,7 +28,6 @@ public class SelectableMappingImpl extends SqlTypedMappingImpl implements Select
 	private final String containingTableExpression;
 	private final String selectionExpression;
 	private final SelectablePath selectablePath;
-	private final String writeExpression;
 	private final @Nullable ColumnValueTransformer valueTransformer;
 	private final boolean isLob;
 	private final boolean nullable;
@@ -41,7 +41,6 @@ public class SelectableMappingImpl extends SqlTypedMappingImpl implements Select
 			String selectionExpression,
 			@Nullable SelectablePath selectablePath,
 			@Nullable ColumnValueTransformer valueTransformer,
-			@Nullable String writeExpression,
 			@Nullable Long length,
 			@Nullable Integer precision,
 			@Nullable Integer scale,
@@ -58,7 +57,6 @@ public class SelectableMappingImpl extends SqlTypedMappingImpl implements Select
 				selectionExpression,
 				selectablePath,
 				valueTransformer,
-				writeExpression,
 				length,
 				null,
 				precision,
@@ -79,7 +77,6 @@ public class SelectableMappingImpl extends SqlTypedMappingImpl implements Select
 			String selectionExpression,
 			@Nullable SelectablePath selectablePath,
 			@Nullable ColumnValueTransformer valueTransformer,
-			@Nullable String writeExpression,
 			@Nullable Long length,
 			@Nullable Integer arrayLength,
 			@Nullable Integer precision,
@@ -98,7 +95,6 @@ public class SelectableMappingImpl extends SqlTypedMappingImpl implements Select
 		this.containingTableExpression = containingTableExpression.intern();
 		this.selectionExpression = selectionExpression.intern();
 		this.selectablePath = selectablePath == null ? new SelectablePath( selectionExpression ) : selectablePath;
-		this.writeExpression = writeExpression == null || isFormula ? "?" : writeExpression.intern();
 		this.valueTransformer = isFormula ? null : valueTransformer;
 		this.isLob = isLob;
 		this.nullable = nullable;
@@ -159,7 +155,7 @@ public class SelectableMappingImpl extends SqlTypedMappingImpl implements Select
 
 			isNullable = !forceNotNullable && column.isNullable();
 			isLob = column.isSqlTypeLob( creationContext.getMetadata() );
-			valueTransformer = valueTransformer( selectable, columnExpression, creationContext.getSessionFactory() );
+			valueTransformer = valueTransformer( selectable, creationContext.getSessionFactory() );
 			selectablePath = parentPath == null
 					? null
 					: parentPath.append( column.getQuotedName( dialect ) );
@@ -169,7 +165,6 @@ public class SelectableMappingImpl extends SqlTypedMappingImpl implements Select
 				columnExpression,
 				selectablePath,
 				valueTransformer,
-				selectable.getWriteExpr( jdbcMapping, dialect, creationContext.getBootModel() ),
 				length,
 				arrayLength,
 				precision,
@@ -187,7 +182,6 @@ public class SelectableMappingImpl extends SqlTypedMappingImpl implements Select
 
 	static @Nullable ColumnValueTransformer valueTransformer(
 			Selectable selectable,
-			String columnExpression,
 			SessionFactoryImplementor factory
 	) {
 		if ( !(selectable instanceof Column column) ) {
@@ -197,22 +191,15 @@ public class SelectableMappingImpl extends SqlTypedMappingImpl implements Select
 		if ( transformer == null && column.hasCustomRead() ) {
 			// AggregateSupport supplies the read template for an aggregate component.
 			final var dialect = factory.getJdbcServices().getDialect();
-			return SqlColumnTransformer.forRead( customReadExpression( column, dialect ) );
-		}
-		if ( transformer instanceof SqlColumnTransformer sql && sql.readTemplate() != null ) {
-			// A joined subclass may rename a key column of the root table.
-			final var columnName = column.getQuotedName( factory.getJdbcServices().getDialect() );
-			if ( !columnName.equals( columnExpression ) ) {
-				return new SqlColumnTransformer(
-						sql.readTemplate().replace( TEMPLATE + '.' + columnName, TEMPLATE + '.' + columnExpression ),
-						sql.writeTemplate()
-				);
-			}
+			return new SqlColumnTransformer(
+					customReadExpression( column, dialect ),
+					column instanceof AggregateColumn ? null : column.getCustomWrite()
+			);
 		}
 		return transformer;
 	}
 
-	static @Nullable String customReadExpression(Column column, Dialect dialect) {
+	private static @Nullable String customReadExpression(Column column, Dialect dialect) {
 		final var expression = column.getCustomReadExpression();
 		return expression == null || expression.contains( TEMPLATE )
 				? expression
@@ -251,11 +238,6 @@ public class SelectableMappingImpl extends SqlTypedMappingImpl implements Select
 	@Override
 	public SelectablePath getSelectablePath() {
 		return selectablePath;
-	}
-
-	@Override
-	public String getWriteExpression() {
-		return writeExpression;
 	}
 
 	@Override

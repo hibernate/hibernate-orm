@@ -116,6 +116,17 @@ public interface EmbeddableMappingType extends ManagedMappingType, SelectableMap
 		return getAggregateMapping() != null;
 	}
 
+	/**
+	 * The dialect's SQL constructor for a complete aggregate, or {@code null}
+	 * for ordinary binding. When {@link #shouldBindAggregateMapping()} is
+	 * false, the constructor has one parameter for each component.
+	 *
+	 * @since 8.1
+	 */
+	default @Nullable String getAggregateWriteExpression() {
+		return null;
+	}
+
 	default boolean shouldBindAggregateMapping() {
 		return getAggregateMapping() != null;
 	}

@@ -360,13 +360,12 @@ public class SQLServerAggregateSupport extends AggregateSupportImpl {
 					);
 					currentMappingType = currentAggregate.embeddableMappingType;
 				}
-				final String customWriteExpression = column.getWriteExpression();
 				currentAggregate.subExpressions.put(
 						parts[parts.length - 1].getSelectableName(),
 						new BasicJsonWriteExpression(
 								column,
 								aggregateSupport.jsonCustomWriteExpression(
-										customWriteExpression,
+										"?",
 										column.getJdbcMapping()
 								)
 						)
@@ -506,12 +505,11 @@ public class SQLServerAggregateSupport extends AggregateSupportImpl {
 							k -> new AggregateXmlWriteExpression( embeddableMappingType.getJdbcValueSelectable( selectableIndex ) )
 					);
 				}
-				final String customWriteExpression = column.getWriteExpression();
 				currentAggregate.subExpressions.put(
 						parts[parts.length - 1].getSelectableName(),
 						new BasicXmlWriteExpression(
 								column,
-								xmlCustomWriteExpression( customWriteExpression, column.getJdbcMapping() )
+								xmlCustomWriteExpression( "?", column.getJdbcMapping() )
 						)
 				);
 			}

@@ -313,12 +313,11 @@ public class PostgreSQLAggregateSupport extends AggregateSupportImpl {
 							k -> new AggregateJsonWriteExpression()
 					);
 				}
-				final String customWriteExpression = column.getWriteExpression();
 				currentAggregate.subExpressions.put(
 						parts[parts.length - 1].getSelectableName(),
 						new BasicJsonWriteExpression(
 								column,
-								jsonCustomWriteExpression( customWriteExpression, column.getJdbcMapping() )
+								jsonCustomWriteExpression( "?", column.getJdbcMapping() )
 						)
 				);
 			}
@@ -457,12 +456,11 @@ public class PostgreSQLAggregateSupport extends AggregateSupportImpl {
 							k -> new AggregateXmlWriteExpression( embeddableMappingType.getJdbcValueSelectable( selectableIndex ) )
 					);
 				}
-				final String customWriteExpression = column.getWriteExpression();
 				currentAggregate.subExpressions.put(
 						parts[parts.length - 1].getSelectableName(),
 						new BasicXmlWriteExpression(
 								column,
-								xmlCustomWriteExpression( customWriteExpression, column.getJdbcMapping() )
+								xmlCustomWriteExpression( "?", column.getJdbcMapping() )
 						)
 				);
 			}

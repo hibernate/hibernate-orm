@@ -568,7 +568,7 @@ public class InformixDialect extends Dialect implements CurrentTemporalSupport, 
 			OptionalTableUpdate optionalTableUpdate,
 			SessionFactoryImplementor sessionFactory) {
 		for ( ColumnValueBinding valueBinding : optionalTableUpdate.getValueBindings() ) {
-			final SqlTypedMapping sqlTypedMapping = valueBinding.getValueExpression().getSqlTypedMapping();
+			final var sqlTypedMapping = valueBinding.getSelectableMapping();
 			switch ( DdlTypeHelper.getTypeName( sqlTypedMapping, sessionFactory.getTypeConfiguration() ) ) {
 				case "text":
 				case "byte":

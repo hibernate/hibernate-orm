@@ -38,8 +38,6 @@ import org.hibernate.sql.ast.spi.query.predicate.InArrayPredicate;
 import org.hibernate.sql.exec.spi.JdbcOperation;
 import org.hibernate.type.descriptor.jdbc.ArrayJdbcType;
 
-import static org.hibernate.sql.Template.TEMPLATE;
-
 /**
  * A SQL AST translator for HSQL.
  *
@@ -276,8 +274,7 @@ public class HSQLSqlAstTranslator<T extends JdbcOperation> extends SqlAstTransla
 		if ( column instanceof ColumnReference reference
 				&& reference.equals( sqlExpression( predicate.getLowerBound() ) )
 				&& !reference.isColumnExpressionFormula()
-				&& ( reference.getReadExpression() == null
-						|| ( TEMPLATE + '.' + reference.getColumnExpression() ).equals( reference.getReadExpression() ) ) ) {
+				&& reference.getValueTransformer() == null ) {
 			// HSQLDB 2.7.4 returns no rows for an indexed column in "col between col and ?".
 			// The upper-bound comparison alone also gives UNKNOWN for a null column.
 			visitRelationalPredicate( new ComparisonPredicate( expression,

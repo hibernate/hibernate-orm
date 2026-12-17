@@ -158,7 +158,7 @@ public abstract class PostgreSQLFamilySqlAstTranslator<T extends JdbcOperation> 
 				}
 				for ( ColumnValueBinding keyBinding : optionalTableUpdate.getKeyBindings() ) {
 					appendSql( valueSeparator );
-					keyBinding.getValueExpression().accept( this );
+					keyBinding.forAssignment().getValueExpression().accept( this );
 					valueSeparator = ',';
 				}
 			} );
@@ -198,13 +198,12 @@ public abstract class PostgreSQLFamilySqlAstTranslator<T extends JdbcOperation> 
 					String whereSeparator = " ";
 					for ( ColumnValueBinding optimisticLockBinding : optionalTableUpdate.getOptimisticLockBindings() ) {
 						appendSql( whereSeparator );
+						whereSeparator = " and ";
 						if ( renderTenantRestriction( optimisticLockBinding, optionalTableUpdate.getTableName() ) ) {
 							continue;
 						}
 						renderColumnRead( optimisticLockBinding.getColumnReference(), optionalTableUpdate.getTableName() );
-						appendSql( "=" );
-						optimisticLockBinding.getValueExpression().accept( this );
-						whereSeparator = " and ";
+						renderRestrictionValue( optimisticLockBinding );
 					}
 				}
 			}

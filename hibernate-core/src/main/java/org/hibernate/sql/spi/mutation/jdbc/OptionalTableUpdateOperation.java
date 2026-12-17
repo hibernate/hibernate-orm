@@ -14,7 +14,6 @@ import org.hibernate.engine.jdbc.spi.JdbcCoordinator;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.exception.ConstraintViolationException;
 import org.hibernate.jdbc.Expectation;
-import org.hibernate.metamodel.mapping.SelectableMapping;
 import org.hibernate.persister.entity.mutation.UpdateValuesAnalysis;
 import org.hibernate.sql.exec.spi.JdbcParameterBinder;
 import org.hibernate.sql.spi.mutation.MutationTarget;
@@ -25,7 +24,6 @@ import org.hibernate.sql.spi.mutation.ValuesAnalysis;
 import org.hibernate.sql.ast.spi.model.AbstractTableUpdate;
 import org.hibernate.sql.ast.spi.model.ColumnValueBinding;
 import org.hibernate.sql.ast.spi.model.ColumnValueParameter;
-import org.hibernate.sql.ast.spi.model.ColumnWriteFragment;
 import org.hibernate.sql.ast.spi.model.MutatingTableReference;
 import org.hibernate.sql.ast.spi.model.OptionalTableUpdate;
 import org.hibernate.sql.ast.spi.model.TableDeleteCustomSql;
@@ -120,7 +118,7 @@ public class OptionalTableUpdateOperation implements SelfExecutingUpdateOperatio
 		// Insert parameters keep their positions. The update additionally compares the old row.
 		for ( var binding : valueBindings ) {
 			if ( binding.isUpdateConditional() ) {
-				for ( var parameter : binding.forUpdate( null ).getValueExpression().getParameters() ) {
+				for ( var parameter : binding.forUpdate( null ).getParameters() ) {
 					if ( parameter.getUsage() == ParameterUsage.RESTRICT ) {
 						registerDescriptor( parameter, ++position );
 					}
@@ -287,14 +285,10 @@ public class OptionalTableUpdateOperation implements SelfExecutingUpdateOperatio
 	}
 
 	private static boolean hasValue(ColumnValueBinding binding, BindingGroup bindings) {
-		final var expression = binding.getValueExpression();
-		if ( expression == null ) {
-			return false;
+		if ( binding.getParameters().isEmpty() ) {
+			return !binding.isNull();
 		}
-		if ( expression.getParameters().isEmpty() ) {
-			return !"null".equalsIgnoreCase( expression.getFragment() );
-		}
-		for ( var parameter : expression.getParameters() ) {
+		for ( var parameter : binding.getParameters() ) {
 			if ( bindings.getBinding( parameter.getColumnReference().getColumnExpression(), parameter.getUsage() )
 					.getValue() != null ) {
 				return true;
@@ -605,7 +599,9 @@ public class OptionalTableUpdateOperation implements SelfExecutingUpdateOperatio
 				insertBindings.add( binding );
 			}
 		}
-		insertBindings.addAll( keyBindings );
+		for ( var binding : keyBindings ) {
+			insertBindings.add( binding.forAssignment() );
+		}
 		return insertBindings;
 	}
 
@@ -642,22 +638,15 @@ public class OptionalTableUpdateOperation implements SelfExecutingUpdateOperatio
 
 	private ColumnValueBinding buildNoOpBinding() {
 		final var referenceBinding = getReferenceBinding();
-		if ( referenceBinding != null ) {
-			final var referenceExpression = referenceBinding.getValueExpression();
-			if ( referenceExpression != null
-					&& referenceExpression.getSqlTypedMapping()
-							instanceof SelectableMapping selectableMapping ) {
-				final var columnReference = referenceBinding.getColumnReference();
-				return new ColumnValueBinding(
-						columnReference,
-						new ColumnWriteFragment(
-								columnReference.getColumnExpression(),
-								selectableMapping
-						)
-				);
-			}
+		if ( referenceBinding == null ) {
+			return null;
 		}
-		return null;
+		final var column = referenceBinding.getColumnReference();
+		return new ColumnValueBinding(
+				column,
+				referenceBinding.getSelectableMapping(),
+				column.withoutValueTransformer( null )
+		);
 	}
 
 	private ColumnValueBinding getReferenceBinding() {

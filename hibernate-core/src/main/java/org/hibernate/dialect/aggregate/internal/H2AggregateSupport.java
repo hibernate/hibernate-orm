@@ -220,12 +220,11 @@ public class H2AggregateSupport extends AggregateSupportImpl {
 							k -> new AggregateJsonWriteExpression()
 					);
 				}
-				final String customWriteExpression = column.getWriteExpression();
 				currentAggregate.subExpressions.put(
 						parts[parts.length - 1].getSelectableName(),
 						new BasicJsonWriteExpression(
 								column,
-								jsonCustomWriteExpression( customWriteExpression, column.getJdbcMapping() )
+								jsonCustomWriteExpression( "?", column.getJdbcMapping() )
 						)
 				);
 			}

@@ -393,11 +393,11 @@ public class InformixSqlAstTranslator<T extends JdbcOperation> extends SqlAstTra
 	@Override
 	protected boolean renderTenantRestriction(ColumnValueBinding binding, String qualifier) {
 		if ( binding instanceof TenantIdColumnValueBinding ) {
-			binding.getColumnReference().appendReadExpression( this, qualifier );
+			renderColumnRead( binding.getColumnReference(), qualifier );
 			appendSql( "=coalesce((select " );
 			renderCasted( binding.getValueExpression() );
 			appendSql( ")," );
-			binding.getColumnReference().appendReadExpression( this, qualifier );
+			renderColumnRead( binding.getColumnReference(), qualifier );
 			appendSql( ')' );
 			return true;
 		}
@@ -433,18 +433,13 @@ public class InformixSqlAstTranslator<T extends JdbcOperation> extends SqlAstTra
 			renderMergeOn( optionalTableUpdate );
 
 			appendSql( " where " );
-			optionalTableUpdate.getKeyBindings().get( 0 ).getColumnReference().appendReadExpression( this, "t" );
+			optionalTableUpdate.getKeyBindings().get( 0 ).getColumnReference().appendColumnForWrite( this, "t" );
 			appendSql( " is null or " );
 			String separator = "";
 			for ( ColumnValueBinding optimisticLockBinding : optionalTableUpdate.getOptimisticLockBindings() ) {
 				appendSql( separator );
 				separator = " and ";
-				if ( renderTenantRestriction( optimisticLockBinding, "t" ) ) {
-					continue;
-				}
-				renderColumnRead( optimisticLockBinding.getColumnReference(), "t" );
-				appendSql( '=' );
-				optimisticLockBinding.getValueExpression().accept( this );
+				renderMergeRestriction( optimisticLockBinding );
 			}
 		}
 

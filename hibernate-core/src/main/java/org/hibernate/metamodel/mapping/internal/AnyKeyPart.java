@@ -10,6 +10,7 @@ import org.hibernate.engine.FetchTiming;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.spi.IndexedConsumer;
 import org.hibernate.metamodel.mapping.BasicValuedModelPart;
+import org.hibernate.metamodel.mapping.ColumnValueTransformer;
 import org.hibernate.metamodel.mapping.DiscriminatedAssociationModelPart;
 import org.hibernate.metamodel.mapping.EntityMappingType;
 import org.hibernate.metamodel.mapping.JdbcMapping;
@@ -41,7 +42,7 @@ public class AnyKeyPart implements BasicValuedModelPart, FetchOptions {
 	private final String column;
 	private final SelectablePath selectablePath;
 	private final DiscriminatedAssociationModelPart anyPart;
-	private final @Nullable SqlColumnTransformer transformer;
+	private final @Nullable ColumnValueTransformer transformer;
 	private final @Nullable Long length;
 	private final @Nullable Integer arrayLength;
 	private final @Nullable Integer precision;
@@ -58,44 +59,7 @@ public class AnyKeyPart implements BasicValuedModelPart, FetchOptions {
 			String table,
 			String column,
 			SelectablePath selectablePath,
-			String customReadExpression,
-			String customWriteExpression,
-			Long length,
-			Integer precision,
-			Integer scale,
-			boolean nullable,
-			boolean insertable,
-			boolean updateable,
-			boolean partitioned,
-			JdbcMapping jdbcMapping) {
-		this(
-				navigableRole,
-				anyPart,
-				table,
-					column,
-					selectablePath,
-					customReadExpression,
-					customWriteExpression,
-					length,
-					null,
-					precision,
-				scale,
-				nullable,
-				insertable,
-				updateable,
-				partitioned,
-				jdbcMapping
-		);
-	}
-
-	public AnyKeyPart(
-			NavigableRole navigableRole,
-			DiscriminatedAssociationModelPart anyPart,
-			String table,
-			String column,
-			SelectablePath selectablePath,
-			@Nullable String customReadExpression,
-			@Nullable String customWriteExpression,
+			@Nullable ColumnValueTransformer transformer,
 			@Nullable Long length,
 			@Nullable Integer arrayLength,
 			@Nullable Integer precision,
@@ -104,15 +68,14 @@ public class AnyKeyPart implements BasicValuedModelPart, FetchOptions {
 			boolean insertable,
 			boolean updateable,
 			boolean partitioned,
-			JdbcMapping jdbcMapping) {
+			JdbcMapping jdbcMapping
+	) {
 		this.navigableRole = navigableRole;
 		this.table = table;
 		this.column = column;
 		this.selectablePath = selectablePath;
 		this.anyPart = anyPart;
-		this.transformer = customReadExpression == null && customWriteExpression == null
-				? null
-				: new SqlColumnTransformer( customReadExpression, customWriteExpression );
+		this.transformer = transformer;
 		this.length = length;
 		this.arrayLength = arrayLength;
 		this.precision = precision;
@@ -174,12 +137,7 @@ public class AnyKeyPart implements BasicValuedModelPart, FetchOptions {
 	}
 
 	@Override
-	public String getWriteExpression() {
-		return transformer == null || transformer.writeTemplate() == null ? "?" : transformer.writeTemplate();
-	}
-
-	@Override
-	public @Nullable SqlColumnTransformer getValueTransformer() {
+	public @Nullable ColumnValueTransformer getValueTransformer() {
 		return transformer;
 	}
 

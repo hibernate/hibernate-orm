@@ -195,7 +195,7 @@ public final class CUBRIDAggregateSupport extends StandardAggregateSupport {
 						parts[parts.length - 1].getSelectableName(),
 						new BasicJsonWriteExpression(
 								column,
-								jsonCustomWriteExpression( column.getWriteExpression(), column.getJdbcMapping() )
+								jsonCustomWriteExpression( "?", column.getJdbcMapping() )
 						)
 				);
 			}

@@ -108,7 +108,7 @@ public abstract class AbstractRestrictedTableMutationBuilder<O extends MutationO
 				restrictableMapping,
 				getMutatingTable(),
 				ParameterUsage.RESTRICT,
-				getParameters()::apply
+				getParameters()::add
 		) );
 	}
 

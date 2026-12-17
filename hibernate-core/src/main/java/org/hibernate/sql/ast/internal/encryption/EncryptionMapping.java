@@ -108,7 +108,6 @@ public final class EncryptionMapping implements ColumnValueTransformerFactory {
 				column.getQuotedName( dialect ),
 				null,
 				null,
-				null,
 				indexColumn.getLength(),
 				null,
 				null,

@@ -15,7 +15,6 @@ import org.hibernate.sql.ast.spi.translation.SqlAstTranslator;
 import org.hibernate.sql.spi.SqlAppender;
 import org.hibernate.sql.ast.spi.SqlAstNode;
 import org.hibernate.sql.ast.spi.query.expression.CastTarget;
-import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
 import org.hibernate.sql.ast.spi.query.expression.Literal;
 import org.hibernate.sql.ast.spi.query.expression.XmlTableColumnDefinition;
 import org.hibernate.sql.ast.spi.query.expression.XmlTableOrdinalityColumnDefinition;
@@ -101,14 +100,25 @@ public class SybaseASEXmlTableFunction extends XmlTableFunction {
 				SqmToSqlAstConverter converter) {
 			final XmlTableArguments arguments = XmlTableArguments.extract( sqlAstNodes );
 			final List<SelectableMapping> selectableMappings = new ArrayList<>( arguments.columnsClause().getColumnDefinitions().size() );
-			addSelectableMappings( selectableMappings, arguments, converter );
+			addSelectableMappings( selectableMappings, arguments, tableIdentifierVariable, converter );
 			return selectableMappings.toArray( new SelectableMapping[0] );
 		}
 
-		protected void addSelectableMappings(List<SelectableMapping> selectableMappings, XmlTableArguments arguments, SqmToSqlAstConverter converter) {
+		private void addSelectableMappings(
+				List<SelectableMapping> selectableMappings,
+				XmlTableArguments arguments,
+				String tableIdentifierVariable,
+				SqmToSqlAstConverter converter
+		) {
 			for ( XmlTableColumnDefinition columnDefinition : arguments.columnsClause().getColumnDefinitions() ) {
 				if ( columnDefinition instanceof XmlTableQueryColumnDefinition definition ) {
-					addSelectableMappings( selectableMappings, definition, arguments, converter );
+					addSelectableMappings(
+							selectableMappings,
+							definition,
+							arguments,
+							tableIdentifierVariable,
+							converter
+					);
 				}
 				else if ( columnDefinition instanceof XmlTableValueColumnDefinition definition ) {
 					addSelectableMappings( selectableMappings, definition, converter );
@@ -121,40 +131,31 @@ public class SybaseASEXmlTableFunction extends XmlTableFunction {
 			}
 		}
 
-		protected void addSelectableMappings(List<SelectableMapping> selectableMappings, XmlTableQueryColumnDefinition definition, XmlTableArguments arguments, SqmToSqlAstConverter converter) {
-			// Sybase ASE can't extract XML nodes via xmltable, so we select the ordinality instead and extract
-			// the XML nodes via xmlextract in select item. Unfortunately, this limits XPaths to literals
-			// and documents to columns or literals, since that is the only form that can be encoded in read expressions
-			final String documentFragment;
-			if ( arguments.xmlDocument() instanceof Literal documentLiteral ) {
-				documentFragment = documentLiteral.getJdbcMapping().getJdbcLiteralFormatter().toJdbcLiteral(
-						documentLiteral.getLiteralValue(),
-						converter.getCreationContext().getDialect(),
-						converter.getCreationContext().getWrapperOptions()
-				);
-			}
-			else if ( arguments.xmlDocument() instanceof ColumnReference columnReference ) {
-				documentFragment = columnReference.getExpressionText();
-			}
-			else {
-				throw new QueryException( "Sybase ASE only supports passing a literal or column reference as XML document for xmltable() when using query columns, but got: " + arguments.xmlDocument(), (String) null );
-			}
+		private void addSelectableMappings(
+				List<SelectableMapping> selectableMappings,
+				XmlTableQueryColumnDefinition definition,
+				XmlTableArguments arguments,
+				String tableIdentifierVariable,
+				SqmToSqlAstConverter converter
+		) {
+			// Sybase ASE can't extract XML nodes via xmltable. Select the ordinality instead
+			// and extract the node from the original document in the select list.
 			if ( !( arguments.xpath() instanceof Literal literal)) {
 				throw new QueryException( "Sybase ASE only supports passing an XPath literal to xmltable() when using query columns, but got: " + arguments.xpath(), (String) null );
 			}
 			final String xpathString = (String) literal.getLiteralValue();
 			final String definitionPath = definition.xpath() == null ? definition.name() : definition.xpath();
-
+			final var type = converter.getCreationContext().getTypeConfiguration().getBasicTypeRegistry()
+					.resolve( String.class, SqlTypes.SQLXML );
+			final var template = "xmlextract('" + xpathString + "['||cast("
+					+ tableIdentifierVariable + "." + definition.name() + " as varchar)||']/"
+					+ definitionPath + "'," + Template.TEMPLATE + ")";
+			final var read = SqlColumnTransformer.readExpression( template, arguments.xmlDocument(), type );
 			selectableMappings.add( new SelectableMappingImpl(
 					"",
 					definition.name(),
 					new SelectablePath( definition.name() ),
-					SqlColumnTransformer.forRead(
-							"xmlextract('" + xpathString + "['||cast("
-								+ Template.TEMPLATE + "." + definition.name() + " as varchar)||']/"
-								+ definitionPath + "'," + documentFragment + ")"
-					),
-					null,
+					SqlColumnTransformer.forRead( read ),
 					null,
 					null,
 					null,
@@ -166,8 +167,7 @@ public class SybaseASEXmlTableFunction extends XmlTableFunction {
 					false,
 					false,
 					false,
-					converter.getCreationContext().getTypeConfiguration().getBasicTypeRegistry()
-							.resolve( String.class, SqlTypes.SQLXML )
+					type
 			));
 		}
 
@@ -190,7 +190,6 @@ public class SybaseASEXmlTableFunction extends XmlTableFunction {
 								"case " + Template.TEMPLATE + "." + name
 									+ " when 'true' then " + trueFragment + " when 'false' then " + falseFragment + " end"
 						),
-						null,
 						null,
 						null,
 						null,

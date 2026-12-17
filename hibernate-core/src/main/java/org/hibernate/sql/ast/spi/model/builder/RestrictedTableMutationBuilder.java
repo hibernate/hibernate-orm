@@ -37,7 +37,7 @@ public interface RestrictedTableMutationBuilder<O extends MutationOperation, M e
 	 */
 	@Internal
 	default void addNonKeyRestriction(SelectableMapping restrictableMapping) {
-		addNonKeyRestriction( restrictableMapping, restrictableMapping.getWriteExpression() );
+		addNonKeyRestriction( restrictableMapping, "?" );
 	}
 
 	/**

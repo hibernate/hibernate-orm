@@ -95,9 +95,6 @@ public class SingleTableEntityPersister extends AbstractEntityPersister {
 	@Nullable
 	private final String discriminatorColumnName;
 	@Nullable
-	private final String discriminatorColumnReaders;
-//	private final String discriminatorColumnReaderTemplate;
-	@Nullable
 	private final String discriminatorFormulaTemplate;
 	@Nullable
 	private final BasicType<?> discriminatorType;
@@ -226,14 +223,10 @@ public class SingleTableEntityPersister extends AbstractEntityPersister {
 			if ( selectable instanceof Formula formula ) {
 				discriminatorFormulaTemplate = formula.getTemplate( dialect, typeConfiguration );
 				discriminatorColumnName = null;
-				discriminatorColumnReaders = null;
-//				discriminatorColumnReaderTemplate = null;
 				discriminatorAlias = "clazz_";
 			}
 			else if ( selectable instanceof Column column ) {
 				discriminatorColumnName = column.getQuotedName( dialect );
-				discriminatorColumnReaders = column.getReadExpr( dialect );
-//				discriminatorColumnReaderTemplate = column.getTemplate( dialect, typeConfiguration );
 				discriminatorAlias = column.getAlias( dialect, persistentClass.getRootTable() );
 				discriminatorFormulaTemplate = null;
 			}
@@ -245,8 +238,6 @@ public class SingleTableEntityPersister extends AbstractEntityPersister {
 			forceDiscriminator = false;
 			discriminatorInsertable = false;
 			discriminatorColumnName = null;
-			discriminatorColumnReaders = null;
-//			discriminatorColumnReaderTemplate = null;
 			discriminatorAlias = null;
 			discriminatorType = null;
 			discriminatorValue = null;
@@ -333,12 +324,6 @@ public class SingleTableEntityPersister extends AbstractEntityPersister {
 
 	@Nullable
 	@Override
-	public String getDiscriminatorColumnReaders() {
-		return discriminatorColumnReaders;
-	}
-
-	@Nullable
-	@Override
 	public String getDiscriminatorFormulaTemplate() {
 		return discriminatorFormulaTemplate;
 	}
@@ -389,11 +374,6 @@ public class SingleTableEntityPersister extends AbstractEntityPersister {
 	@Override
 	public String[] getPropertySpaces() {
 		return spaces;
-	}
-
-	@Override
-	protected boolean isDiscriminatorFormula() {
-		return discriminatorColumnName == null;
 	}
 
 	@Override
@@ -602,13 +582,8 @@ public class SingleTableEntityPersister extends AbstractEntityPersister {
 		if ( needsDiscriminator() || !entityNameUses.isEmpty() ) {// The following optimization is to add the discriminator filter fragment for all treated entity names
 			final var mappingMetamodel = getFactory().getMappingMetamodel();
 			if ( containsTreatUse( entityNameUses, mappingMetamodel ) ) {
-				final String discriminatorPredicate =
-						getPrunedDiscriminatorPredicate( entityNameUses, mappingMetamodel, "t" );
-				if ( discriminatorPredicate != null ) {
-					final var tableReference = (NamedTableReference) tableGroup.getPrimaryTableReference();
-					tableReference.setPrunedTableExpression(
-							"(select * from " + getTableName() + " t where " + discriminatorPredicate + ")" );
-				}
+				final var tableReference = (NamedTableReference) tableGroup.getPrimaryTableReference();
+				tableReference.setPruningPredicate( getPrunedDiscriminatorPredicate( entityNameUses, mappingMetamodel ) );
 			}
 			// Otherwise, if we only have FILTER uses, we don't have to do anything here because
 			// the BaseSqmToSqlAstConverter will already apply the type filter in the WHERE clause

@@ -6,9 +6,11 @@ import jakarta.annotation.Nullable;
 import org.hibernate.Incubating;
 import org.hibernate.engine.jdbc.mutation.ParameterUsage;
 import org.hibernate.metamodel.mapping.JdbcMapping;
+import org.hibernate.metamodel.mapping.SqlTypedMapping;
+import org.hibernate.metamodel.mapping.internal.SqlTypedMappingImpl;
 import org.hibernate.sql.ast.spi.SqlAstWalker;
 import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
-import org.hibernate.sql.exec.internal.AbstractJdbcParameter;
+import org.hibernate.sql.exec.internal.SqlTypedMappingJdbcParameter;
 import org.hibernate.sql.exec.spi.ExecutionContext;
 import org.hibernate.sql.exec.spi.JdbcParameterBinder;
 import org.hibernate.type.descriptor.ParameterContext;
@@ -35,20 +37,26 @@ import java.sql.SQLException;
 /// Hibernate.
 ///
 /// @author Steve Ebersole
-public class ColumnValueParameter extends AbstractJdbcParameter {
+public class ColumnValueParameter extends SqlTypedMappingJdbcParameter {
 	private final ColumnReference columnReference;
 	private final ParameterUsage usage;
 	private final ParameterContext parameterContext;
 
 	public ColumnValueParameter(ColumnReference columnReference, ParameterUsage usage) {
-		this( columnReference, usage, ParameterContext.OTHER );
+		this( columnReference, usage, new SqlTypedMappingImpl( columnReference.getJdbcMapping() ) );
+	}
+
+	public ColumnValueParameter(ColumnReference columnReference, ParameterUsage usage, SqlTypedMapping mapping) {
+		this( columnReference, usage, mapping, ParameterContext.OTHER );
 	}
 
 	private ColumnValueParameter(
 			ColumnReference columnReference,
 			ParameterUsage usage,
-			ParameterContext parameterContext) {
-		super( columnReference.getJdbcMapping() );
+			SqlTypedMapping mapping,
+			ParameterContext parameterContext
+	) {
+		super( mapping );
 		this.columnReference = columnReference;
 		this.usage = usage;
 		this.parameterContext = parameterContext;
@@ -88,7 +96,7 @@ public class ColumnValueParameter extends AbstractJdbcParameter {
 	public ColumnValueParameter withParameterContext(ParameterContext parameterContext) {
 		return this.parameterContext == parameterContext
 				? this
-				: new ColumnValueParameter( columnReference, usage, parameterContext );
+				: new ColumnValueParameter( columnReference, usage, getSqlTypedMapping(), parameterContext );
 	}
 
 	@Override

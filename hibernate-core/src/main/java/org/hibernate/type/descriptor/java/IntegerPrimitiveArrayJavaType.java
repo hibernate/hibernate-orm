@@ -159,11 +159,11 @@ public class IntegerPrimitiveArrayJavaType extends AbstractArrayJavaType<int[], 
 		}
 		else if ( value instanceof byte[] bytes ) {
 			// When the value is a byte[], this is a deserialization request
-			return (int[]) SerializationHelper.deserialize( bytes );
+			return SerializationHelper.deserializePrimitiveArray( bytes, int[].class );
 		}
 		else if ( value instanceof BinaryStream binaryStream ) {
 			// When the value is a BinaryStream, this is a deserialization request
-			return (int[]) SerializationHelper.deserialize( binaryStream.getBytes() );
+			return SerializationHelper.deserializePrimitiveArray( binaryStream.getBytes(), int[].class );
 		}
 		else if ( value.getClass().isArray() ) {
 			final int[] wrapped = new int[Array.getLength( value )];

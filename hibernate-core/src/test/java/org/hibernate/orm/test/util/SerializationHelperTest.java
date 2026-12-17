@@ -1,18 +1,33 @@
 package org.hibernate.orm.test.util;
 import java.io.InputStream;
+import java.io.ObjectInputStream;
+import java.io.Serial;
 import java.io.Serializable;
+import java.util.List;
 
 import org.hibernate.testing.orm.junit.BaseUnitTest;
+import org.hibernate.testing.orm.junit.Jira;
 
 import org.hibernate.LockMode;
 import org.hibernate.bytecode.spi.ByteCodeHelper;
 import org.hibernate.internal.util.SerializationHelper;
+import org.hibernate.type.SerializationException;
+import org.hibernate.type.descriptor.java.BooleanPrimitiveArrayJavaType;
+import org.hibernate.type.descriptor.java.DoublePrimitiveArrayJavaType;
+import org.hibernate.type.descriptor.java.FloatPrimitiveArrayJavaType;
+import org.hibernate.type.descriptor.java.IntegerPrimitiveArrayJavaType;
+import org.hibernate.type.descriptor.java.JavaType;
+import org.hibernate.type.descriptor.java.LongPrimitiveArrayJavaType;
+import org.hibernate.type.descriptor.java.ShortPrimitiveArrayJavaType;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
  * This is basically a test to assert the expectations of {@link org.hibernate.type.SerializableType}
@@ -77,6 +92,52 @@ public class SerializationHelperTest {
 		assertSame( instance.getClass().getClassLoader(), instance2.getClass().getClassLoader() );
 	}
 
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21481")
+	public void testPrimitiveArrays() {
+		assertArrayEquals( new int[] {1, 2}, readArray( IntegerPrimitiveArrayJavaType.INSTANCE, new int[] {1, 2} ) );
+		assertArrayEquals( new long[] {1, 2}, readArray( LongPrimitiveArrayJavaType.INSTANCE, new long[] {1, 2} ) );
+		assertArrayEquals( new short[] {1, 2}, readArray( ShortPrimitiveArrayJavaType.INSTANCE, new short[] {1, 2} ) );
+		assertArrayEquals( new double[] {1, 2}, readArray( DoublePrimitiveArrayJavaType.INSTANCE, new double[] {1, 2} ) );
+		assertArrayEquals( new float[] {1, 2}, readArray( FloatPrimitiveArrayJavaType.INSTANCE, new float[] {1, 2} ) );
+		assertArrayEquals( new boolean[] {true, false}, readArray( BooleanPrimitiveArrayJavaType.INSTANCE, new boolean[] {true, false} ) );
+		assertArrayEquals( new int[0], readArray( IntegerPrimitiveArrayJavaType.INSTANCE, new int[0] ) );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21481")
+	public void testPrimitiveArraysRejectOtherClasses() {
+		final List<JavaType<?>> javaTypes = List.of(
+				IntegerPrimitiveArrayJavaType.INSTANCE,
+				LongPrimitiveArrayJavaType.INSTANCE,
+				ShortPrimitiveArrayJavaType.INSTANCE,
+				DoublePrimitiveArrayJavaType.INSTANCE,
+				FloatPrimitiveArrayJavaType.INSTANCE,
+				BooleanPrimitiveArrayJavaType.INSTANCE
+		);
+		for ( Serializable content : List.of( new ReadTracker(), new ReadTracker[] {new ReadTracker()} ) ) {
+			final byte[] bytes = SerializationHelper.serialize( content );
+			for ( var javaType : javaTypes ) {
+				ReadTracker.read = false;
+				assertThrows( SerializationException.class, () -> javaType.wrap( bytes, null ) );
+				assertFalse( ReadTracker.read );
+			}
+		}
+	}
+
+	private static <T> T readArray(JavaType<T> javaType, T array) {
+		return javaType.wrap( SerializationHelper.serialize( (Serializable) array ), null );
+	}
+
+	public static class ReadTracker implements Serializable {
+		private static boolean read;
+
+		@Serial
+		private void readObject(ObjectInputStream in) {
+			read = true;
+		}
+	}
 
 	public static class CustomClassLoader extends ClassLoader {
 		public CustomClassLoader(ClassLoader parent) {

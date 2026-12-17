@@ -159,11 +159,11 @@ public class LongPrimitiveArrayJavaType extends AbstractArrayJavaType<long[], Lo
 		}
 		else if ( value instanceof byte[] bytes ) {
 			// When the value is a byte[], this is a deserialization request
-			return (long[]) SerializationHelper.deserialize( bytes );
+			return SerializationHelper.deserializePrimitiveArray( bytes, long[].class );
 		}
 		else if ( value instanceof BinaryStream binaryStream ) {
 			// When the value is a BinaryStream, this is a deserialization request
-			return (long[]) SerializationHelper.deserialize( binaryStream.getBytes() );
+			return SerializationHelper.deserializePrimitiveArray( binaryStream.getBytes(), long[].class );
 		}
 		else if ( value.getClass().isArray() ) {
 			final long[] wrapped = new long[Array.getLength( value )];

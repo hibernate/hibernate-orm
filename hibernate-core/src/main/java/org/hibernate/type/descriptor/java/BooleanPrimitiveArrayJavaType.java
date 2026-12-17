@@ -154,11 +154,11 @@ public class BooleanPrimitiveArrayJavaType extends AbstractArrayJavaType<boolean
 		}
 		else if ( value instanceof byte[] bytes ) {
 			// When the value is a byte[], this is a deserialization request
-			return (boolean[]) SerializationHelper.deserialize( bytes );
+			return SerializationHelper.deserializePrimitiveArray( bytes, boolean[].class );
 		}
 		else if ( value instanceof BinaryStream binaryStream ) {
 			// When the value is a BinaryStream, this is a deserialization request
-			return (boolean[]) SerializationHelper.deserialize( binaryStream.getBytes() );
+			return SerializationHelper.deserializePrimitiveArray( binaryStream.getBytes(), boolean[].class );
 		}
 		else if ( value.getClass().isArray() ) {
 			final boolean[] wrapped = new boolean[Array.getLength( value )];

@@ -159,11 +159,11 @@ public class ShortPrimitiveArrayJavaType extends AbstractArrayJavaType<short[], 
 		}
 		else if ( value instanceof byte[] bytes ) {
 			// When the value is a byte[], this is a deserialization request
-			return (short[]) SerializationHelper.deserialize( bytes );
+			return SerializationHelper.deserializePrimitiveArray( bytes, short[].class );
 		}
 		else if ( value instanceof BinaryStream binaryStream) {
 			// When the value is a BinaryStream, this is a deserialization request
-			return (short[]) SerializationHelper.deserialize( binaryStream.getBytes() );
+			return SerializationHelper.deserializePrimitiveArray( binaryStream.getBytes(), short[].class );
 		}
 		else if ( value.getClass().isArray() ) {
 			final short[] wrapped = new short[Array.getLength( value )];

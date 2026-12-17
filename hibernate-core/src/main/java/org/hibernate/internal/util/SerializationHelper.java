@@ -4,6 +4,7 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.ObjectInputFilter;
 import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
 import java.io.ObjectStreamClass;
@@ -218,6 +219,38 @@ public final class SerializationHelper {
 	 */
 	public static Object deserialize(byte[] objectData) throws SerializationException {
 		return doDeserialize( wrap( objectData ), defaultClassLoader(), hibernateClassLoader(), null );
+	}
+
+	/**
+	 * Deserializes an array of primitive values, refusing to instantiate any other class.
+	 * A cast of the result of {@link #deserialize(byte[])} happens only after the objects
+	 * in the stream were already instantiated, which is too late if the data is not trusted.
+	 *
+	 * @param objectData the serialized array, must not be null
+	 * @param arrayType the type of the primitive array
+	 *
+	 * @return the deserialized array
+	 *
+	 * @throws IllegalArgumentException if <code>objectData</code> is <code>null</code>
+	 * @throws SerializationException (runtime) if the serialization fails
+	 */
+	public static <T> T deserializePrimitiveArray(byte[] objectData, Class<T> arrayType) throws SerializationException {
+		assert arrayType.isArray() && arrayType.getComponentType().isPrimitive();
+		try ( var in = new CustomObjectInputStream( wrap( objectData ), hibernateClassLoader(), null, null ) ) {
+			in.setObjectInputFilter( info -> {
+				final var serialClass = info.serialClass();
+				if ( serialClass == null ) {
+					return ObjectInputFilter.Status.UNDECIDED;
+				}
+				return serialClass == arrayType
+						? ObjectInputFilter.Status.ALLOWED
+						: ObjectInputFilter.Status.REJECTED;
+			} );
+			return arrayType.cast( in.readObject() );
+		}
+		catch (ClassNotFoundException | IOException e) {
+			throw new SerializationException( "could not deserialize", e );
+		}
 	}
 
 	private static InputStream wrap(byte[] objectData) {

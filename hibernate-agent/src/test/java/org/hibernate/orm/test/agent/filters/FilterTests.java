@@ -1,6 +1,6 @@
 package org.hibernate.orm.test.agent.filters;
 
-import org.hibernate.boot.MetadataSources;
+import org.hibernate.cfg.Configuration;
 import org.hibernate.bytecode.enhance.internal.BytecodeEnhancementLogging;
 import org.hibernate.engine.spi.Managed;
 import org.hibernate.engine.spi.SelfDirtinessTracker;
@@ -58,12 +58,11 @@ public class FilterTests {
 		try ( var registry = ServiceRegistryUtil.serviceRegistryBuilder()
 				.applySetting( HBM2DDL_AUTO, "create-drop" )
 				.build();
-				var factory = new MetadataSources( registry )
+				var factory = new Configuration()
 						.addAnnotatedClass( AcmeModel.Included.class )
 						.addAnnotatedClass( ExcludedModel.Excluded.class )
 						.addAnnotatedClass( ElsewhereModel.Outside.class )
-						.buildMetadata()
-						.buildSessionFactory() ) {
+						.buildSessionFactory( registry ) ) {
 			factory.inTransaction( session -> {
 				final var excluded = new ExcludedModel.Excluded();
 				excluded.setId( 1L );

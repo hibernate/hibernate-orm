@@ -8,7 +8,7 @@ import net.bytebuddy.jar.asm.ClassVisitor;
 import net.bytebuddy.jar.asm.ClassWriter;
 import net.bytebuddy.jar.asm.Type;
 import net.bytebuddy.utility.OpenedClassReader;
-import org.hibernate.boot.MetadataSources;
+import org.hibernate.cfg.Configuration;
 import org.hibernate.boot.registry.BootstrapServiceRegistryBuilder;
 import org.hibernate.bytecode.enhance.spi.DefaultEnhancementModel;
 import org.hibernate.bytecode.enhance.spi.EnhancementEnvironment;
@@ -40,11 +40,11 @@ public final class AgentTestSupport {
 						.applySetting( HBM2DDL_AUTO, "create-drop" )
 						.applySetting( GENERATE_STATISTICS, true )
 						.build() ) {
-			final var sources = new MetadataSources( registry );
+			final var sources = new Configuration();
 			for ( var managedClass : managedClasses ) {
 				sources.addAnnotatedClass( loader.load( managedClass ) );
 			}
-			try ( var factory = sources.buildMetadata().buildSessionFactory() ) {
+			try ( var factory = sources.buildSessionFactory( registry ) ) {
 				return instance.run( factory );
 			}
 		}

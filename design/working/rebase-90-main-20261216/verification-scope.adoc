@@ -1,0 +1,294 @@
+= Frozen-main rebase verification scope
+:toc: left
+
+== Metadata
+
+Date:: 2026-12-16
+Issue:: HHH-20497
+Status:: Approved scope; all 17 gates and Oracle supplement passed
+Approval:: Granted 2026-12-16
+Contract:: link:specification.adoc[Working specification]
+
+== Execution environment and authorized fixture operations
+
+Execute from the wip-9.0 worktree on the frozen integrated target. The previous
+13-gate selection is retained below, extended with incoming mapping/encryption
+cases and four new gates. Previous passes prove only their previous inputs.
+
+Use installed Temurin 25 (default compiler/release 17) and Temurin 21.0.12 for the
+Gradle-plugin gate. Do not upgrade toolchains or database images as part of this
+scope. Record resolved wrapper/dependencies, source inputs and actual engine versions.
+
+Specification approval includes starting the existing stopped libkrun
+podman-machine-default VM and its existing PostgreSQL, MySQL, MariaDB, SQL Server
+and Oracle test containers. Reconfirm identities before use: previously postgres
+b11ab15b062f, mysql 767e40184545, mariadb 1d65751d0b90, mssql 8b705dc47fcf,
+oracle 55bef8ec7b92. Their last known engines were PG18.7, MySQL26.10.0,
+MariaDB11.4.10, SQL Server/Azure SQL Edge15.0.2000.1574 and Oracle23.26.1.
+Do not recreate containers or stop unrelated services. Confirm readiness with SQL,
+not merely a running-container status.
+
+Approval includes db.sh-equivalent setup of reserved Hibernate test databases,
+worker users/databases, encryption functions/extensions and fixture grants.
+For incoming logging tests, it includes MySQL's hibernate_test_logging role and
+session_variables_admin privileges, required general_log/sql_log_off configuration,
+and Oracle's hibernate_test_logging role (ALTER SESSION and V$SESSION/V$PARAMETER
+access), DBMS_CRYPTO grants and worker grants while preserving default-role
+exclusion used by inaccessible-view tests. Snapshot existing relevant settings and
+restore fixture changes after testing. Runtime logging checks themselves remain
+read-only. Diagnose missing privileges and repair only these test fixtures.
+
+The isolated MariaDB audit gate may install/use server_audit and change its required
+global settings. Snapshot plugin presence/settings and restore them even on failure;
+preserve a preexisting plugin rather than uninstalling it. Run no other MariaDB
+gate concurrently with it. Missing mandatory prerequisites block this gate.
+
+The SQL Server collation test may create/drop only its reserved
+hibernate_orm_test_temp_table database with SQL_Latin1_General_CP437_BIN collation.
+It must not put a shared worker database into SINGLE_USER mode. Verify shared
+worker databases remain usable after the test.
+
+Separate HANA and Spanner PostgreSQL gates are excluded at Steve's explicit direction.
+The SQL Server >=16 logging case legitimately cannot run on the existing v15 engine;
+report that version limitation. Do not claim it was verified or upgrade the engine.
+Inspect any extension/module/privilege skip individually, including PostgreSQL
+auto_explain; a missing required regression is unresolved, not a passing substitute.
+
+== Fresh execution and test accounting
+
+Before execution, materialize these temporary init scripts exactly. Force Test
+execution without discarding compilation caches. Add invocation/event recording or
+use equivalent Gradle events and XML reconciliation to distinguish discovered,
+executed, disabled and failed invocations, including nested disabled XML entries.
+Each gate needs actual Test tasks, nonempty intended coverage and zero failures.
+Check selectors against the final source; renaming a fixture requires preserving
+its assertions and updating the scope mapping, not silently losing selection.
+
+/tmp/rebase26-force-tests.gradle:
+
+[source,groovy]
+----
+allprojects {
+    tasks.withType(Test).configureEach {
+        outputs.upToDateWhen { false }
+    }
+}
+----
+
+/tmp/rebase26-legacy-flush.gradle:
+
+[source,groovy]
+----
+allprojects {
+    tasks.withType(Test).configureEach {
+        systemProperty 'hibernate.flush.queue.type', 'legacy'
+        doFirst {
+            logger.lifecycle('Rebase verification flush queue: ' +
+                    systemProperties['hibernate.flush.queue.type'])
+        }
+    }
+}
+----
+
+== Required regression expansion
+
+Expand existing fixtures where appropriate, retaining incoming positive/negative
+cases. Full H2 covers portable mapping/provider/agent validation cases. Focused
+native/default and legacy gates include encryption/archive, shared MapsId,
+generic specialization and settings regressions. SQL Server additionally covers
+the isolated collation fixture. UCP uses the real PoolDataSource without opening
+a database connection and verifies embedded equals and empty property values.
+
+Within encrypted and archive fixtures, parameterize applicable scenarios for both
+database and JVM execution. Require actual new-format native/JVM cross-read/write
+on all five supported engines, context ordering, independent original plus two
+archive restores, conflicting archive-mode rejection, key ownership/lifetimes,
+query support/rejection and concurrent rotation behavior described in the spec.
+Do not globally force JVM mode over native-only diagnostics. Include a PostgreSQL
+old-format rejection fixture. Use actual databases for dialect-specific behavior,
+not fake Dialects on H2. H2 covers only behavior it supports.
+
+Provider mismatch must cover factory and schema operations and absence of bootstrap
+side effects. MapsId covers update/delete, source ordering and both flush queues;
+generics verifies nearest specialization and fetchable indexes. Preserve version,
+capability, inherited/hidden/final field and unloadable-class agent assertions.
+
+New tests carry the relevant real Jira annotation where issue-associated; do not
+invent keys. New Java files have Steve Ebersole author Javadoc and project style.
+
+== Exact gate commands
+
+All commands below require fresh execution. The first 13 preserve the previous
+approved selection, with the described additions. Gates 14-17 cover distinct tasks
+or opt-in behavior absent from that baseline. Execute database gates serially where
+fixture/global state or worker databases overlap. No gate count implies a test
+count; report actual results and justified skips separately.
+
+=== 1. rebase26-full-h2-6
+
+[source,shell]
+----
+./gradlew formatChecks :hibernate-core:test -Pdb=h2 -Ptest.threads=2 --no-build-cache --continue --console=plain --max-workers=2 -I /tmp/rebase26-force-tests.gradle
+----
+
+=== 2. rebase26-h2-legacy-2
+
+[source,shell]
+----
+./gradlew formatChecks :hibernate-core:test -Pdb=h2 -Ptest.threads=2 --no-build-cache --continue --console=plain --tests 'org.hibernate.orm.test.foreignkeys.sorting.*' --tests org.hibernate.orm.test.immutable.ImmutableTest --tests org.hibernate.orm.test.query.hql.HqlDetachedCollectionCompositeIdTest --tests org.hibernate.orm.test.hql.ASTParserLoadingTest --tests 'org.hibernate.orm.test.onetoone.formula.*' --tests org.hibernate.orm.test.propertyref.basic.PropertyRefTest --tests 'org.hibernate.orm.test.annotations.refcolnames.*' --tests org.hibernate.orm.test.mapping.inheritance.joined.JoinedInheritanceSameAttributeNameTest --tests org.hibernate.orm.test.annotations.manytomany.ManyToManyTest --tests org.hibernate.orm.test.unionsubclass.alias.SellCarTest --tests 'org.hibernate.orm.test.mapping.joinformula.*' --tests 'org.hibernate.orm.test.event.collection.*' --tests org.hibernate.orm.test.cache.CollectionCacheEvictionTest --tests org.hibernate.orm.test.cache.CollectionCacheEvictionWithoutMappedByTest --tests org.hibernate.orm.test.cache.ManyToManyCollectionCacheEvictionTest --tests 'org.hibernate.orm.test.mapping.generics.SharedGeneric*' --tests org.hibernate.orm.test.inheritance.discriminator.NullableTypeParameterTest --tests org.hibernate.orm.test.inheritance.discriminator.SingleTableAndGenericsTest --tests 'org.hibernate.orm.test.mapping.basic.JsonMappingTests*' --tests org.hibernate.temporal.audit.inheritance.AuditTablePerClassFindTest --tests 'org.hibernate.orm.test.boot.database.qualfiedTableNaming.*' --tests 'org.hibernate.orm.test.namingstrategy.*' --tests 'org.hibernate.orm.test.idgen.descriptor.*' --tests org.hibernate.orm.test.boot.orchestration.SessionFactoryProducerTests --tests 'org.hibernate.orm.test.intg.AdditionalMappingContributor*' --tests 'org.hibernate.boot.serial.internal.*' --tests org.hibernate.orm.test.inheritance.repeatedtable.AlternativeToRepeatedTableTest --tests org.hibernate.orm.test.foreignkeys.disabled.OneToManyBidirectionalForeignKeyTest --tests org.hibernate.orm.test.entitygraph.EntityGraphAttributeNodesTest --tests 'org.hibernate.orm.test.batch.api.*' --tests 'org.hibernate.orm.test.bulkid.*' --tests 'org.hibernate.orm.test.query.mutationquery.*' --tests org.hibernate.orm.test.jpa.CriteriaUpdateAndDeleteWithJoinTest --tests org.hibernate.orm.test.jpa.FactoryClosedBeforeCompletionTest --tests 'org.hibernate.orm.test.mapping.encrypted.*' --tests 'org.hibernate.orm.test.dialect.OracleTemporaryLobScopeTest*' --tests 'org.hibernate.orm.test.query.hql.OracleJsonComparisonTest*' --tests org.hibernate.orm.test.resource.StatementLocatorRegistryTest --tests org.hibernate.orm.test.collection.bag.BagFetchJoinTest --tests org.hibernate.orm.test.query.hql.DerivedMapKeyJoinTest --tests 'org.hibernate.orm.test.pagination.*' --tests org.hibernate.orm.test.stream.CollectionFetchScrollValidationTest --tests org.hibernate.orm.test.mapping.basic.LocaleMappingTests --tests org.hibernate.orm.test.readonly.ReadOnlyCollectionDirtyCheckTest --tests 'org.hibernate.orm.test.flush.QueryDuring*Test' --tests org.hibernate.orm.test.mapping.cascade.XmlDefaultCascadeTest --tests 'org.hibernate.orm.test.bytecode.enhance.version.*' --tests 'org.hibernate.orm.test.bytecode.enhance.capability.*' --tests org.hibernate.orm.test.engine.spi.SessionExtensionTest --tests org.hibernate.boot.serial.internal.MappingModelGraphIndexTests --tests org.hibernate.orm.test.bytecode.enhancement.basic.SameNameFieldDispatchTest --tests 'org.hibernate.orm.test.annotations.derivedidentities.MapsIdSharedTable*' --tests org.hibernate.orm.test.inheritance.discriminator.GenericSpecializationInConsecutiveConcreteDescendantsTest --tests org.hibernate.orm.test.version.EntityWithNullVersionAndMapsIdTest --tests org.hibernate.orm.test.boot.settings.SessionFactorySettingsResolverTests --max-workers=2 -I /tmp/rebase26-force-tests.gradle -I /tmp/rebase26-legacy-flush.gradle
+----
+
+=== 3. rebase26-postgresql-6
+
+[source,shell]
+----
+./gradlew formatChecks :hibernate-core:test -Pdb=pgsql -Ptest.threads=2 --no-build-cache --continue --console=plain --tests 'org.hibernate.orm.test.foreignkeys.sorting.*' --tests org.hibernate.orm.test.immutable.ImmutableTest --tests org.hibernate.orm.test.query.hql.HqlDetachedCollectionCompositeIdTest --tests 'org.hibernate.orm.test.annotations.refcolnames.*' --tests org.hibernate.orm.test.mapping.inheritance.joined.JoinedInheritanceSameAttributeNameTest --tests org.hibernate.orm.test.annotations.manytomany.ManyToManyTest --tests org.hibernate.orm.test.unionsubclass.alias.SellCarTest --tests 'org.hibernate.orm.test.mapping.joinformula.*' --tests 'org.hibernate.orm.test.onetoone.formula.*' --tests org.hibernate.orm.test.boot.orchestration.SessionFactoryPipelineTests --tests org.hibernate.orm.test.boot.models.bind.GlobalRegistrationBindingTests --tests 'org.hibernate.orm.test.boot.models.bind.tenancy.*' --tests org.hibernate.orm.test.namingstrategy.ImplicitTenantColumnNamingTest --tests 'org.hibernate.orm.test.multitenancy.rowsecurity.*' --tests 'org.hibernate.temporal.*' --tests 'org.hibernate.orm.test.temporal.*' --tests org.hibernate.orm.test.mapping.identifier.SimpleNaturalIdTest --tests 'org.hibernate.boot.serial.internal.*' --tests org.hibernate.orm.test.mapping.BootModelSerializationTest --tests org.hibernate.orm.test.mapping.generics.SharedGenericArchiveTest --tests 'org.hibernate.orm.test.boot.database.qualfiedTableNaming.*' --tests 'org.hibernate.orm.test.mapping.encrypted.*' --tests 'org.hibernate.orm.test.mapping.naturalid.*' --tests org.hibernate.orm.test.boot.settings.SessionFactorySettingsResolverTests --tests 'org.hibernate.orm.test.mapping.inheritance.joined.*' --tests org.hibernate.orm.test.mapping.TableForeignKeyCorrespondenceTest --tests 'org.hibernate.orm.test.mapping.generics.*' --tests org.hibernate.orm.test.boot.orchestration.SessionFactoryProducerTests --tests 'org.hibernate.orm.test.namingstrategy.*' --tests 'org.hibernate.orm.test.idgen.descriptor.*' --tests 'org.hibernate.orm.test.mapping.attributebinder.*' --tests 'org.hibernate.orm.test.boot.models.categorize.*' --tests 'org.hibernate.orm.test.intg.AdditionalMappingContributor*' --tests 'org.hibernate.orm.test.mapping.generics.SharedGeneric*' --tests org.hibernate.orm.test.inheritance.discriminator.NullableTypeParameterTest --tests org.hibernate.orm.test.inheritance.discriminator.SingleTableAndGenericsTest --tests 'org.hibernate.orm.test.mapping.basic.JsonMappingTests*' --tests org.hibernate.temporal.audit.inheritance.AuditTablePerClassFindTest --tests org.hibernate.orm.test.type.IntegerArrayTest --tests org.hibernate.orm.test.type.StringArrayTest --tests org.hibernate.orm.test.mapping.basic.BasicArrayMappingTests --tests org.hibernate.orm.test.inheritance.repeatedtable.AlternativeToRepeatedTableTest --tests 'org.hibernate.orm.test.event.collection.*' --tests 'org.hibernate.orm.test.foreignkeys.*' --tests 'org.hibernate.orm.test.ondelete.*' --tests org.hibernate.orm.test.entitygraph.EntityGraphAttributeNodesTest --tests 'org.hibernate.orm.test.batch.api.*' --tests 'org.hibernate.orm.test.bulkid.*' --tests 'org.hibernate.orm.test.query.mutationquery.*' --tests org.hibernate.orm.test.jpa.CriteriaUpdateAndDeleteWithJoinTest --tests org.hibernate.orm.test.jpa.FactoryClosedBeforeCompletionTest --tests 'org.hibernate.orm.test.dialect.OracleTemporaryLobScopeTest*' --tests 'org.hibernate.orm.test.query.hql.OracleJsonComparisonTest*' --tests org.hibernate.orm.test.resource.StatementLocatorRegistryTest --tests org.hibernate.orm.test.collection.bag.BagFetchJoinTest --tests org.hibernate.orm.test.query.hql.DerivedMapKeyJoinTest --tests 'org.hibernate.orm.test.pagination.*' --tests org.hibernate.orm.test.stream.CollectionFetchScrollValidationTest --tests org.hibernate.orm.test.mapping.basic.LocaleMappingTests --tests org.hibernate.orm.test.readonly.ReadOnlyCollectionDirtyCheckTest --tests 'org.hibernate.orm.test.flush.QueryDuring*Test' --tests org.hibernate.orm.test.mapping.cascade.XmlDefaultCascadeTest --tests 'org.hibernate.orm.test.bytecode.enhance.version.*' --tests 'org.hibernate.orm.test.bytecode.enhance.capability.*' --tests org.hibernate.orm.test.engine.spi.SessionExtensionTest --tests org.hibernate.boot.serial.internal.MappingModelGraphIndexTests --tests org.hibernate.orm.test.bytecode.enhancement.basic.SameNameFieldDispatchTest --tests 'org.hibernate.orm.test.annotations.derivedidentities.MapsIdSharedTable*' --tests org.hibernate.orm.test.inheritance.discriminator.GenericSpecializationInConsecutiveConcreteDescendantsTest --tests org.hibernate.orm.test.version.EntityWithNullVersionAndMapsIdTest --max-workers=2 -I /tmp/rebase26-force-tests.gradle
+----
+
+=== 4. rebase26-pgsql-legacy-5
+
+[source,shell]
+----
+./gradlew formatChecks :hibernate-core:test -Pdb=pgsql -Ptest.threads=2 --no-build-cache --continue --console=plain --tests 'org.hibernate.orm.test.foreignkeys.sorting.*' --tests org.hibernate.orm.test.immutable.ImmutableTest --tests org.hibernate.orm.test.query.hql.HqlDetachedCollectionCompositeIdTest --tests org.hibernate.orm.test.hql.ASTParserLoadingTest --tests 'org.hibernate.orm.test.onetoone.formula.*' --tests org.hibernate.orm.test.propertyref.basic.PropertyRefTest --tests 'org.hibernate.orm.test.annotations.refcolnames.*' --tests org.hibernate.orm.test.mapping.inheritance.joined.JoinedInheritanceSameAttributeNameTest --tests org.hibernate.orm.test.annotations.manytomany.ManyToManyTest --tests org.hibernate.orm.test.unionsubclass.alias.SellCarTest --tests 'org.hibernate.orm.test.mapping.joinformula.*' --tests 'org.hibernate.orm.test.mapping.generics.SharedGeneric*' --tests org.hibernate.orm.test.inheritance.discriminator.NullableTypeParameterTest --tests org.hibernate.orm.test.inheritance.discriminator.SingleTableAndGenericsTest --tests 'org.hibernate.orm.test.mapping.basic.JsonMappingTests*' --tests org.hibernate.temporal.audit.inheritance.AuditTablePerClassFindTest --tests 'org.hibernate.orm.test.boot.database.qualfiedTableNaming.*' --tests 'org.hibernate.orm.test.namingstrategy.*' --tests 'org.hibernate.orm.test.idgen.descriptor.*' --tests org.hibernate.orm.test.boot.orchestration.SessionFactoryProducerTests --tests 'org.hibernate.orm.test.intg.AdditionalMappingContributor*' --tests 'org.hibernate.boot.serial.internal.*' --tests org.hibernate.orm.test.inheritance.repeatedtable.AlternativeToRepeatedTableTest --tests org.hibernate.orm.test.foreignkeys.disabled.OneToManyBidirectionalForeignKeyTest --tests org.hibernate.orm.test.entitygraph.EntityGraphAttributeNodesTest --tests 'org.hibernate.orm.test.batch.api.*' --tests 'org.hibernate.orm.test.bulkid.*' --tests 'org.hibernate.orm.test.query.mutationquery.*' --tests org.hibernate.orm.test.jpa.CriteriaUpdateAndDeleteWithJoinTest --tests org.hibernate.orm.test.jpa.FactoryClosedBeforeCompletionTest --tests 'org.hibernate.orm.test.mapping.encrypted.*' --tests 'org.hibernate.orm.test.dialect.OracleTemporaryLobScopeTest*' --tests 'org.hibernate.orm.test.query.hql.OracleJsonComparisonTest*' --tests org.hibernate.orm.test.resource.StatementLocatorRegistryTest --tests org.hibernate.orm.test.collection.bag.BagFetchJoinTest --tests org.hibernate.orm.test.query.hql.DerivedMapKeyJoinTest --tests 'org.hibernate.orm.test.pagination.*' --tests org.hibernate.orm.test.stream.CollectionFetchScrollValidationTest --tests org.hibernate.orm.test.mapping.basic.LocaleMappingTests --tests org.hibernate.orm.test.readonly.ReadOnlyCollectionDirtyCheckTest --tests 'org.hibernate.orm.test.flush.QueryDuring*Test' --tests org.hibernate.orm.test.mapping.cascade.XmlDefaultCascadeTest --tests 'org.hibernate.orm.test.bytecode.enhance.version.*' --tests 'org.hibernate.orm.test.bytecode.enhance.capability.*' --tests org.hibernate.orm.test.engine.spi.SessionExtensionTest --tests org.hibernate.boot.serial.internal.MappingModelGraphIndexTests --tests org.hibernate.orm.test.bytecode.enhancement.basic.SameNameFieldDispatchTest --tests 'org.hibernate.orm.test.annotations.derivedidentities.MapsIdSharedTable*' --tests org.hibernate.orm.test.inheritance.discriminator.GenericSpecializationInConsecutiveConcreteDescendantsTest --tests org.hibernate.orm.test.version.EntityWithNullVersionAndMapsIdTest --tests org.hibernate.orm.test.boot.settings.SessionFactorySettingsResolverTests --max-workers=2 -I /tmp/rebase26-force-tests.gradle -I /tmp/rebase26-legacy-flush.gradle
+----
+
+=== 5. rebase26-mysql-6
+
+[source,shell]
+----
+./gradlew formatChecks :hibernate-core:test -Pdb=mysql -Ptest.threads=2 --no-build-cache --continue --console=plain --tests '*SecondaryTableVersion*Test' --tests '*TemporalCollectionHistoryCopy*Test' --tests '*ConstrainedOneToOneTests' --tests 'org.hibernate.orm.test.mapping.encrypted.*' --tests 'org.hibernate.orm.test.mapping.naturalid.*' --tests 'org.hibernate.orm.test.multitenancy.rowsecurity.*' --tests 'org.hibernate.temporal.bitemporal.*' --tests 'org.hibernate.temporal.audit.auditoverrides.*' --tests '*AuditOneToManyIndexTest' --tests '*AuditMappedByIndex*' --tests '*TablePerClassHistoryTest' --tests '*TemporalOneToManyVersionedElementTest' --tests org.hibernate.temporal.TemporalNaturalIdTest --tests org.hibernate.orm.test.namingstrategy.ImplicitTenantColumnNamingTest --tests 'org.hibernate.orm.test.boot.models.bind.tenancy.*' --tests org.hibernate.orm.test.boot.orchestration.SessionFactoryPipelineTests --tests org.hibernate.orm.test.boot.models.bind.GlobalRegistrationBindingTests.testAuxiliaryDatabaseObjectUsesMetadataHandoffCarrier --tests org.hibernate.orm.test.query.hql.AnimalJoinedInheritanceBindingTest --tests 'org.hibernate.orm.test.mapping.generics.SharedGeneric*' --tests org.hibernate.orm.test.inheritance.discriminator.NullableTypeParameterTest --tests org.hibernate.orm.test.inheritance.discriminator.SingleTableAndGenericsTest --tests 'org.hibernate.orm.test.mapping.basic.JsonMappingTests*' --tests org.hibernate.temporal.audit.inheritance.AuditTablePerClassFindTest --tests 'org.hibernate.orm.test.boot.database.qualfiedTableNaming.*' --tests 'org.hibernate.orm.test.namingstrategy.*' --tests 'org.hibernate.orm.test.idgen.descriptor.*' --tests org.hibernate.orm.test.boot.orchestration.SessionFactoryProducerTests --tests 'org.hibernate.orm.test.intg.AdditionalMappingContributor*' --tests 'org.hibernate.boot.serial.internal.*' --tests 'org.hibernate.orm.test.foreignkeys.sorting.*' --tests org.hibernate.orm.test.inheritance.repeatedtable.AlternativeToRepeatedTableTest --tests org.hibernate.orm.test.foreignkeys.disabled.OneToManyBidirectionalForeignKeyTest --tests org.hibernate.orm.test.entitygraph.EntityGraphAttributeNodesTest --tests 'org.hibernate.orm.test.batch.api.*' --tests 'org.hibernate.orm.test.bulkid.*' --tests 'org.hibernate.orm.test.query.mutationquery.*' --tests org.hibernate.orm.test.jpa.CriteriaUpdateAndDeleteWithJoinTest --tests org.hibernate.orm.test.jpa.FactoryClosedBeforeCompletionTest --tests 'org.hibernate.orm.test.dialect.OracleTemporaryLobScopeTest*' --tests 'org.hibernate.orm.test.query.hql.OracleJsonComparisonTest*' --tests org.hibernate.orm.test.resource.StatementLocatorRegistryTest --tests org.hibernate.orm.test.collection.bag.BagFetchJoinTest --tests org.hibernate.orm.test.query.hql.DerivedMapKeyJoinTest --tests 'org.hibernate.orm.test.pagination.*' --tests org.hibernate.orm.test.stream.CollectionFetchScrollValidationTest --tests org.hibernate.orm.test.mapping.basic.LocaleMappingTests --tests org.hibernate.orm.test.readonly.ReadOnlyCollectionDirtyCheckTest --tests 'org.hibernate.orm.test.flush.QueryDuring*Test' --tests org.hibernate.orm.test.mapping.cascade.XmlDefaultCascadeTest --tests 'org.hibernate.orm.test.bytecode.enhance.version.*' --tests 'org.hibernate.orm.test.bytecode.enhance.capability.*' --tests org.hibernate.orm.test.engine.spi.SessionExtensionTest --tests org.hibernate.boot.serial.internal.MappingModelGraphIndexTests --tests org.hibernate.orm.test.bytecode.enhancement.basic.SameNameFieldDispatchTest --tests 'org.hibernate.orm.test.annotations.derivedidentities.MapsIdSharedTable*' --tests org.hibernate.orm.test.inheritance.discriminator.GenericSpecializationInConsecutiveConcreteDescendantsTest --tests org.hibernate.orm.test.version.EntityWithNullVersionAndMapsIdTest --tests org.hibernate.orm.test.boot.settings.SessionFactorySettingsResolverTests --max-workers=2 -I /tmp/rebase26-force-tests.gradle
+----
+
+=== 6. rebase26-mariadb-2
+
+[source,shell]
+----
+./gradlew formatChecks :hibernate-core:test -Pdb=mariadb -Ptest.threads=2 --no-build-cache --continue --console=plain -DdbHost=localhost:3307 --tests '*SecondaryTableVersion*Test' --tests '*TemporalCollectionHistoryCopy*Test' --tests '*ConstrainedOneToOneTests' --tests 'org.hibernate.orm.test.mapping.encrypted.*' --tests 'org.hibernate.orm.test.mapping.naturalid.*' --tests 'org.hibernate.orm.test.multitenancy.rowsecurity.*' --tests 'org.hibernate.temporal.bitemporal.*' --tests 'org.hibernate.temporal.audit.auditoverrides.*' --tests '*AuditOneToManyIndexTest' --tests '*AuditMappedByIndex*' --tests '*TablePerClassHistoryTest' --tests '*TemporalOneToManyVersionedElementTest' --tests org.hibernate.temporal.TemporalNaturalIdTest --tests org.hibernate.orm.test.namingstrategy.ImplicitTenantColumnNamingTest --tests 'org.hibernate.orm.test.boot.models.bind.tenancy.*' --tests org.hibernate.orm.test.boot.orchestration.SessionFactoryPipelineTests --tests org.hibernate.orm.test.boot.models.bind.GlobalRegistrationBindingTests.testAuxiliaryDatabaseObjectUsesMetadataHandoffCarrier --tests org.hibernate.orm.test.query.hql.AnimalJoinedInheritanceBindingTest --tests 'org.hibernate.orm.test.mapping.generics.SharedGeneric*' --tests org.hibernate.orm.test.inheritance.discriminator.NullableTypeParameterTest --tests org.hibernate.orm.test.inheritance.discriminator.SingleTableAndGenericsTest --tests 'org.hibernate.orm.test.mapping.basic.JsonMappingTests*' --tests org.hibernate.temporal.audit.inheritance.AuditTablePerClassFindTest --tests 'org.hibernate.orm.test.boot.database.qualfiedTableNaming.*' --tests 'org.hibernate.orm.test.namingstrategy.*' --tests 'org.hibernate.orm.test.idgen.descriptor.*' --tests org.hibernate.orm.test.boot.orchestration.SessionFactoryProducerTests --tests 'org.hibernate.orm.test.intg.AdditionalMappingContributor*' --tests 'org.hibernate.boot.serial.internal.*' --tests 'org.hibernate.orm.test.foreignkeys.sorting.*' --tests org.hibernate.orm.test.inheritance.repeatedtable.AlternativeToRepeatedTableTest --tests org.hibernate.orm.test.foreignkeys.disabled.OneToManyBidirectionalForeignKeyTest --tests org.hibernate.orm.test.entitygraph.EntityGraphAttributeNodesTest --tests 'org.hibernate.orm.test.batch.api.*' --tests 'org.hibernate.orm.test.bulkid.*' --tests 'org.hibernate.orm.test.query.mutationquery.*' --tests org.hibernate.orm.test.jpa.CriteriaUpdateAndDeleteWithJoinTest --tests org.hibernate.orm.test.jpa.FactoryClosedBeforeCompletionTest --tests 'org.hibernate.orm.test.dialect.OracleTemporaryLobScopeTest*' --tests 'org.hibernate.orm.test.query.hql.OracleJsonComparisonTest*' --tests org.hibernate.orm.test.resource.StatementLocatorRegistryTest --tests org.hibernate.orm.test.collection.bag.BagFetchJoinTest --tests org.hibernate.orm.test.query.hql.DerivedMapKeyJoinTest --tests 'org.hibernate.orm.test.pagination.*' --tests org.hibernate.orm.test.stream.CollectionFetchScrollValidationTest --tests org.hibernate.orm.test.mapping.basic.LocaleMappingTests --tests org.hibernate.orm.test.readonly.ReadOnlyCollectionDirtyCheckTest --tests 'org.hibernate.orm.test.flush.QueryDuring*Test' --tests org.hibernate.orm.test.mapping.cascade.XmlDefaultCascadeTest --tests 'org.hibernate.orm.test.bytecode.enhance.version.*' --tests 'org.hibernate.orm.test.bytecode.enhance.capability.*' --tests org.hibernate.orm.test.engine.spi.SessionExtensionTest --tests org.hibernate.boot.serial.internal.MappingModelGraphIndexTests --tests org.hibernate.orm.test.bytecode.enhancement.basic.SameNameFieldDispatchTest --tests 'org.hibernate.orm.test.annotations.derivedidentities.MapsIdSharedTable*' --tests org.hibernate.orm.test.inheritance.discriminator.GenericSpecializationInConsecutiveConcreteDescendantsTest --tests org.hibernate.orm.test.version.EntityWithNullVersionAndMapsIdTest --tests org.hibernate.orm.test.boot.settings.SessionFactorySettingsResolverTests --max-workers=2 -I /tmp/rebase26-force-tests.gradle
+----
+
+=== 7. rebase26-mssql-2
+
+[source,shell]
+----
+./gradlew formatChecks :hibernate-core:test -Pdb=mssql -Ptest.threads=2 --no-build-cache --continue --console=plain --tests '*SecondaryTableVersion*Test' --tests '*TemporalCollectionHistoryCopy*Test' --tests '*ConstrainedOneToOneTests' --tests 'org.hibernate.orm.test.mapping.encrypted.*' --tests 'org.hibernate.orm.test.mapping.naturalid.*' --tests 'org.hibernate.orm.test.multitenancy.rowsecurity.*' --tests 'org.hibernate.temporal.bitemporal.*' --tests 'org.hibernate.temporal.audit.auditoverrides.*' --tests '*AuditOneToManyIndexTest' --tests '*AuditMappedByIndex*' --tests '*TablePerClassHistoryTest' --tests '*TemporalOneToManyVersionedElementTest' --tests org.hibernate.temporal.TemporalNaturalIdTest --tests org.hibernate.orm.test.namingstrategy.ImplicitTenantColumnNamingTest --tests 'org.hibernate.orm.test.boot.models.bind.tenancy.*' --tests org.hibernate.orm.test.boot.orchestration.SessionFactoryPipelineTests --tests org.hibernate.orm.test.boot.models.bind.GlobalRegistrationBindingTests.testAuxiliaryDatabaseObjectUsesMetadataHandoffCarrier --tests org.hibernate.orm.test.query.hql.AnimalJoinedInheritanceBindingTest --tests 'org.hibernate.orm.test.mapping.generics.SharedGeneric*' --tests org.hibernate.orm.test.inheritance.discriminator.NullableTypeParameterTest --tests org.hibernate.orm.test.inheritance.discriminator.SingleTableAndGenericsTest --tests 'org.hibernate.orm.test.mapping.basic.JsonMappingTests*' --tests org.hibernate.temporal.audit.inheritance.AuditTablePerClassFindTest --tests 'org.hibernate.orm.test.boot.database.qualfiedTableNaming.*' --tests 'org.hibernate.orm.test.namingstrategy.*' --tests 'org.hibernate.orm.test.idgen.descriptor.*' --tests org.hibernate.orm.test.boot.orchestration.SessionFactoryProducerTests --tests 'org.hibernate.orm.test.intg.AdditionalMappingContributor*' --tests 'org.hibernate.boot.serial.internal.*' --tests 'org.hibernate.orm.test.foreignkeys.sorting.*' --tests org.hibernate.orm.test.inheritance.repeatedtable.AlternativeToRepeatedTableTest --tests org.hibernate.orm.test.foreignkeys.disabled.OneToManyBidirectionalForeignKeyTest --tests org.hibernate.orm.test.entitygraph.EntityGraphAttributeNodesTest --tests 'org.hibernate.orm.test.batch.api.*' --tests 'org.hibernate.orm.test.bulkid.*' --tests 'org.hibernate.orm.test.query.mutationquery.*' --tests org.hibernate.orm.test.jpa.CriteriaUpdateAndDeleteWithJoinTest --tests org.hibernate.orm.test.jpa.FactoryClosedBeforeCompletionTest --tests 'org.hibernate.orm.test.dialect.OracleTemporaryLobScopeTest*' --tests 'org.hibernate.orm.test.query.hql.OracleJsonComparisonTest*' --tests org.hibernate.orm.test.resource.StatementLocatorRegistryTest --tests org.hibernate.orm.test.collection.bag.BagFetchJoinTest --tests org.hibernate.orm.test.query.hql.DerivedMapKeyJoinTest --tests 'org.hibernate.orm.test.pagination.*' --tests org.hibernate.orm.test.stream.CollectionFetchScrollValidationTest --tests org.hibernate.orm.test.mapping.basic.LocaleMappingTests --tests org.hibernate.orm.test.readonly.ReadOnlyCollectionDirtyCheckTest --tests 'org.hibernate.orm.test.flush.QueryDuring*Test' --tests org.hibernate.orm.test.mapping.cascade.XmlDefaultCascadeTest --tests 'org.hibernate.orm.test.bytecode.enhance.version.*' --tests 'org.hibernate.orm.test.bytecode.enhance.capability.*' --tests org.hibernate.orm.test.engine.spi.SessionExtensionTest --tests org.hibernate.boot.serial.internal.MappingModelGraphIndexTests --tests org.hibernate.orm.test.bytecode.enhancement.basic.SameNameFieldDispatchTest --tests 'org.hibernate.orm.test.annotations.derivedidentities.MapsIdSharedTable*' --tests org.hibernate.orm.test.inheritance.discriminator.GenericSpecializationInConsecutiveConcreteDescendantsTest --tests org.hibernate.orm.test.version.EntityWithNullVersionAndMapsIdTest --tests org.hibernate.orm.test.boot.settings.SessionFactorySettingsResolverTests --tests org.hibernate.orm.test.dialect.functional.SQLServerDialectTempTableCollationTest --max-workers=2 -I /tmp/rebase26-force-tests.gradle
+----
+
+=== 8. rebase26-oracle-1
+
+[source,shell]
+----
+./gradlew formatChecks :hibernate-core:test -Pdb=oracle -Ptest.threads=1 --no-build-cache --continue --console=plain --tests '*SecondaryTableVersion*Test' --tests '*TemporalCollectionHistoryCopy*Test' --tests '*ConstrainedOneToOneTests' --tests 'org.hibernate.orm.test.mapping.encrypted.*' --tests 'org.hibernate.orm.test.mapping.naturalid.*' --tests 'org.hibernate.orm.test.multitenancy.rowsecurity.*' --tests 'org.hibernate.temporal.bitemporal.*' --tests 'org.hibernate.temporal.audit.auditoverrides.*' --tests '*AuditOneToManyIndexTest' --tests '*AuditMappedByIndex*' --tests '*TablePerClassHistoryTest' --tests '*TemporalOneToManyVersionedElementTest' --tests org.hibernate.temporal.TemporalNaturalIdTest --tests org.hibernate.orm.test.namingstrategy.ImplicitTenantColumnNamingTest --tests 'org.hibernate.orm.test.boot.models.bind.tenancy.*' --tests org.hibernate.orm.test.boot.orchestration.SessionFactoryPipelineTests --tests org.hibernate.orm.test.boot.models.bind.GlobalRegistrationBindingTests.testAuxiliaryDatabaseObjectUsesMetadataHandoffCarrier --tests org.hibernate.orm.test.query.hql.AnimalJoinedInheritanceBindingTest --tests 'org.hibernate.orm.test.mapping.generics.SharedGeneric*' --tests org.hibernate.orm.test.inheritance.discriminator.NullableTypeParameterTest --tests org.hibernate.orm.test.inheritance.discriminator.SingleTableAndGenericsTest --tests 'org.hibernate.orm.test.mapping.basic.JsonMappingTests*' --tests org.hibernate.temporal.audit.inheritance.AuditTablePerClassFindTest --tests 'org.hibernate.orm.test.boot.database.qualfiedTableNaming.*' --tests 'org.hibernate.orm.test.namingstrategy.*' --tests 'org.hibernate.orm.test.idgen.descriptor.*' --tests org.hibernate.orm.test.boot.orchestration.SessionFactoryProducerTests --tests 'org.hibernate.orm.test.intg.AdditionalMappingContributor*' --tests 'org.hibernate.boot.serial.internal.*' --tests 'org.hibernate.orm.test.foreignkeys.sorting.*' --tests org.hibernate.orm.test.inheritance.repeatedtable.AlternativeToRepeatedTableTest --tests org.hibernate.orm.test.foreignkeys.disabled.OneToManyBidirectionalForeignKeyTest --tests org.hibernate.orm.test.entitygraph.EntityGraphAttributeNodesTest --tests 'org.hibernate.orm.test.batch.api.*' --tests 'org.hibernate.orm.test.bulkid.*' --tests 'org.hibernate.orm.test.query.mutationquery.*' --tests org.hibernate.orm.test.jpa.CriteriaUpdateAndDeleteWithJoinTest --tests org.hibernate.orm.test.jpa.FactoryClosedBeforeCompletionTest --tests 'org.hibernate.orm.test.dialect.OracleTemporaryLobScopeTest*' --tests 'org.hibernate.orm.test.query.hql.OracleJsonComparisonTest*' --tests org.hibernate.orm.test.resource.StatementLocatorRegistryTest --tests org.hibernate.orm.test.collection.bag.BagFetchJoinTest --tests org.hibernate.orm.test.query.hql.DerivedMapKeyJoinTest --tests 'org.hibernate.orm.test.pagination.*' --tests org.hibernate.orm.test.stream.CollectionFetchScrollValidationTest --tests org.hibernate.orm.test.mapping.basic.LocaleMappingTests --tests org.hibernate.orm.test.readonly.ReadOnlyCollectionDirtyCheckTest --tests 'org.hibernate.orm.test.flush.QueryDuring*Test' --tests org.hibernate.orm.test.mapping.cascade.XmlDefaultCascadeTest --tests 'org.hibernate.orm.test.bytecode.enhance.version.*' --tests 'org.hibernate.orm.test.bytecode.enhance.capability.*' --tests org.hibernate.orm.test.engine.spi.SessionExtensionTest --tests org.hibernate.boot.serial.internal.MappingModelGraphIndexTests --tests org.hibernate.orm.test.bytecode.enhancement.basic.SameNameFieldDispatchTest --tests 'org.hibernate.orm.test.query.hql.OracleBlobJsonComparisonTest*' --tests 'org.hibernate.orm.test.annotations.derivedidentities.MapsIdSharedTable*' --tests org.hibernate.orm.test.inheritance.discriminator.GenericSpecializationInConsecutiveConcreteDescendantsTest --tests org.hibernate.orm.test.version.EntityWithNullVersionAndMapsIdTest --tests org.hibernate.orm.test.boot.settings.SessionFactorySettingsResolverTests --max-workers=2 -I /tmp/rebase26-force-tests.gradle
+----
+
+=== 9. rebase26-modules-1
+
+[source,shell]
+----
+./gradlew formatChecks compileJava compileTestJava :hibernate-processor:test :hibernate-processor:dataIntegrationTest :hibernate-processor:integrationTest :hibernate-processor:jakartaDataTest :hibernate-maven-plugin:test -Pdb=h2 -Ptest.threads=2 --no-build-cache --continue --console=plain --max-workers=2 -I /tmp/rebase26-force-tests.gradle
+----
+
+=== 10. rebase26-gradle21-1
+
+[source,shell]
+----
+./gradlew :hibernate-gradle-plugin:test -Ptest.jdk.version=21 -Porg.gradle.java.installations.paths=/Users/steveebersole/.sdkman/candidates/java/25-tem,/Users/steveebersole/.sdkman/candidates/java/21.0.12-tem -Pdb=h2 -Ptest.threads=2 --no-build-cache --continue --console=plain --max-workers=2 -I /tmp/rebase26-force-tests.gradle
+----
+
+=== 11. rebase26-reveng-ant-1
+
+[source,shell]
+----
+./gradlew formatChecks :hibernate-reveng:test --tests org.hibernate.tool.reveng.internal.export.java.Cfg2JavaToolTest --tests org.hibernate.tool.reveng.internal.core.strategy.SQLTypeMappingTest --tests org.hibernate.tool.hbm2ddl.SchemaExportExecutionTest :hibernate-ant:test :hibernate-core:test --tests org.hibernate.orm.test.boot.orchestration.SessionFactoryPipelineTests -Pdb=mysql -Ptest.threads=2 --no-build-cache --continue --console=plain --max-workers=2 -I /tmp/rebase26-force-tests.gradle
+----
+
+=== 12. rebase26-ant-legacy
+
+[source,shell]
+----
+./gradlew :hibernate-ant:legacyTest -Pdb=h2 --no-build-cache --continue --console=plain --max-workers=2 -I /tmp/rebase26-force-tests.gradle
+----
+
+=== 13. rebase26-kotlin
+
+[source,shell]
+----
+./gradlew :hibernate-kotlin-tests:test --tests org.hibernate.orm.test.kotlin.enhancement.LazyFinalPropertyTest -Pdb=h2 --no-build-cache --continue --console=plain --max-workers=2 -I /tmp/rebase26-force-tests.gradle
+----
+
+=== 14. rebase26-agent
+
+[source,shell]
+----
+./gradlew :hibernate-agent:test :hibernate-agent:testOnErrorLog :hibernate-agent:testFilters :hibernate-agent:testClient -Pdb=h2 -Ptest.threads=2 --no-build-cache --continue --console=plain --max-workers=2 -I /tmp/rebase26-force-tests.gradle
+----
+
+=== 15. rebase26-jpms
+
+[source,shell]
+----
+./gradlew :hibernate-integrationtest-java-modules:test :hibernate-integrationtest-java-modules:agentTest -Pdb=h2 -Ptest.threads=2 --no-build-cache --continue --console=plain --max-workers=2 -I /tmp/rebase26-force-tests.gradle
+----
+
+=== 16. rebase26-ucp
+
+[source,shell]
+----
+./gradlew :hibernate-ucp:test --tests org.hibernate.test.ucp.DatabaseAccessUcpTests -Pdb=h2 -Ptest.threads=2 --no-build-cache --continue --console=plain --max-workers=2 -I /tmp/rebase26-force-tests.gradle
+----
+
+=== 17. rebase26-mariadb-audit
+
+[source,shell]
+----
+./gradlew :hibernate-core:test --tests org.hibernate.orm.test.mapping.encrypted.EncryptedDatabaseLoggingTest.mariaDBAudit -Pdb=mariadb -DdbHost=localhost:3307 -Dhibernate.test.mariadb.audit=true -Ptest.threads=1 --no-build-cache --continue --console=plain --max-workers=2 -I /tmp/rebase26-force-tests.gradle
+----
+
+== Isolated audit fixture choice during implementation
+
+Automatic approval review rejected additional persistent SUPER/mysql.plugin grants.
+Gate 17 uses the existing disposable-container administrator instead, appending
+-Dhibernate.connection.username=root and its existing test password to the command.
+No new privileges are granted. Its selector, assertions, server and plugin restoration
+requirements are unchanged. This fixture choice was accepted by automatic approval
+review; the actual audit case executed successfully without a skip.
+
+== Oracle test-connection logging fixture
+
+The existing Oracle PDB defaults cursor_bind_capture_destination to memory+disk
+with statistics_level=TYPICAL. Native encryption correctly rejects that unsafe
+application configuration. Gate 8 appends this test-connection-only setting:
+
+[source,shell]
+----
+-Dhibernate.connection.init_sql="alter session set cursor_bind_capture_destination=off"
+----
+
+No server default or persistent grant changes. Logging regressions override the
+session setting to exercise unsafe capture/tracing, then use independent connections
+for safe and inaccessible-view assertions. Selectors and acceptance criteria remain
+unchanged. This is a routine fixture configuration within the approved logging
+verification, not a production behavior change or reduction in coverage.
+
+The default DB_DEVELOPER_ROLE exposes V$PARAMETER, so its conditional inaccessible
+view invocation aborts in the normal gate. A gate-8 supplement selects only
+EncryptedDatabaseLoggingTest.inaccessibleOracleView and uses
+-Dhibernate.connection.init_sql="set role none". This exercises both warning paths
+with an already-authenticated connection and no roles, without changing account
+grants, role defaults, server settings or production code. Preserve both actual
+invocations in the evidence; the normal privileged-role capture/tracing checks
+still execute in the main gate.
+
+== Result interpretation and completion
+
+Record command, relevant input manifest, task outcomes, invocation totals,
+skips with reasons, failures and repairs in temporary evidence referenced by the
+ledger. A gate passes only after intended assertions execute and results reconcile.
+Separate expected version/dialect exclusions from unavailable required coverage.
+Source or fixture changes require affected gates to run again; unchanged successful
+checks need not repeat. No network-failure injection, arbitrary cache purge or
+additional native platform is required.
+
+This scope verifies the integrated branch on these configurations; it cannot prove
+all databases, all application mappings or cross-build archive compatibility.
+Present remaining limitations with the acceptance request. Do not retain a permanent
+verification dossier after Steve accepts the implementation.

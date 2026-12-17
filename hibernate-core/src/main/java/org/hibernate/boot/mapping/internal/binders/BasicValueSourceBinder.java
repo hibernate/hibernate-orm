@@ -1,5 +1,8 @@
 package org.hibernate.boot.mapping.internal.binders;
 
+import org.hibernate.boot.model.internal.CannotForceNonNullableException;
+import jakarta.persistence.Basic;
+import jakarta.persistence.Version;
 import org.hibernate.boot.model.naming.internal.ColumnNameHelper;
 
 import java.io.Serial;
@@ -126,6 +129,19 @@ public class BasicValueSourceBinder {
 				source
 		);
 		basicValue.setMemberDetails( source.member() );
+		if ( basicValue.hasFormula() ) {
+			final var member = source.member();
+			final var basic = member.getDirectAnnotationUsage( Basic.class );
+			final var kind = member.hasDirectAnnotationUsage( Version.class ) ? "Version"
+					: basic != null && !basic.optional() ? "Non-optional" : null;
+			if ( kind != null ) {
+				throw new CannotForceNonNullableException(
+						kind + " property '" + member.getDeclaringType().getName() + "." + member.getName()
+								+ "' cannot map to a formula"
+				);
+			}
+		}
+
 		basicValue.setImplicitSourceJavaType( source.sourceJavaType() );
 		registerPluralAggregateElementJavaType( source, bindingState );
 		bindConversion( source, property, basicValue, resolutionInput, bindingOptions, bindingState, bindingContext );

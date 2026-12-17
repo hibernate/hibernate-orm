@@ -1,6 +1,7 @@
 package org.hibernate.boot.mapping.internal.materialize;
 
 import org.hibernate.boot.mapping.internal.binders.CustomMappingBinder;
+import org.hibernate.boot.model.internal.CannotForceNonNullableException;
 import org.hibernate.boot.mapping.internal.context.BindingContext;
 import org.hibernate.boot.mapping.internal.context.BindingOptions;
 import org.hibernate.boot.mapping.internal.context.BindingState;
@@ -26,6 +27,12 @@ public class VersionMappingMaterializer {
 			BindingOptions bindingOptions,
 			BindingState bindingState,
 			BindingContext bindingContext) {
+		if ( contribution.valueIntent().isFormula() ) {
+			throw new CannotForceNonNullableException(
+					"Version property '" + typeBinding.getEntityName() + "." + contribution.attributeName()
+							+ "' cannot map to a formula"
+			);
+		}
 		final Property property = new PropertyMappingMaterializer().createProperty(
 				contribution.attributeName(),
 				contribution.member()

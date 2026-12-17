@@ -10,6 +10,7 @@ import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
 import java.io.OutputStream;
 
+
 import org.hibernate.Version;
 import org.hibernate.boot.Metadata;
 import org.hibernate.boot.internal.MetadataImpl;
@@ -36,6 +37,7 @@ import org.hibernate.resource.beans.spi.ManagedBeanRegistry;
 import org.hibernate.service.Service;
 import org.hibernate.service.ServiceRegistry;
 import org.hibernate.type.spi.TypeConfiguration;
+
 
 /// Standard [MetadataArchive] implementation.
 ///

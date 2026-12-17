@@ -8,7 +8,8 @@ import jakarta.persistence.Inheritance;
 import jakarta.persistence.InheritanceType;
 import jakarta.persistence.Table;
 
-import org.hibernate.boot.MetadataSources;
+import org.hibernate.orm.test.boot.MetadataBuildingTestHelper;
+import org.hibernate.testing.orm.junit.SessionFactoryUtil;
 import org.hibernate.cfg.AvailableSettings;
 import org.hibernate.cfg.Environment;
 import org.hibernate.dialect.SQLServerDialect;
@@ -66,10 +67,9 @@ public class SQLServerDialectTempTableCollationTest {
 				.applySetting( AvailableSettings.KEYWORD_AUTO_QUOTING_ENABLED, true )
 				.applySetting( AvailableSettings.HBM2DDL_AUTO, "create" )
 				.build();
-				var sessionFactory = new MetadataSources( registry )
-						.addAnnotatedClasses( Human.class, Woman.class )
-						.buildMetadata()
-						.buildSessionFactory() ) {
+				var sessionFactory = SessionFactoryUtil.buildSessionFactory(
+						MetadataBuildingTestHelper.buildMetadata( registry, Human.class, Woman.class )
+				) ) {
 			sessionFactory.inTransaction( session -> {
 				// Temporary tables get the collation of tempdb by default, so there is only
 				// something to test when it differs from the collation of the database

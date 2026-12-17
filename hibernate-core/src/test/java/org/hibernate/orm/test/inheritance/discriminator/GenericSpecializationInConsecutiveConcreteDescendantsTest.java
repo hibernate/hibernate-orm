@@ -14,6 +14,7 @@ import org.hibernate.type.descriptor.java.StringJavaType;
 import org.junit.jupiter.api.Test;
 
 import static jakarta.persistence.InheritanceType.SINGLE_TABLE;
+import static org.assertj.core.api.Assertions.assertThat;
 
 @DomainModel(
 		annotatedClasses = {
@@ -27,7 +28,10 @@ import static jakarta.persistence.InheritanceType.SINGLE_TABLE;
 public class GenericSpecializationInConsecutiveConcreteDescendantsTest {
 	@Test
 	void specializationIsNotRepeatedForConcreteDescendant(SessionFactoryScope scope) {
-		scope.getSessionFactory();
+		final var descriptor = scope.getSessionFactory().getMappingMetamodel().getEntityDescriptor( Child.class );
+		assertThat( descriptor.getNumberOfAttributeMappings() ).isEqualTo( 1 );
+		assertThat( descriptor.findAttributeMapping( "property" ).getJavaType().getJavaTypeClass() )
+				.isEqualTo( String.class );
 	}
 
 	@Entity(name = "GenericParent")

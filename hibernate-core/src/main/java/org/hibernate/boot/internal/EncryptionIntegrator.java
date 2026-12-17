@@ -1,6 +1,7 @@
 package org.hibernate.boot.internal;
 
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
@@ -35,7 +36,10 @@ public final class EncryptionIntegrator implements Integrator {
 		final var encryption = new EncryptionMetadata();
 		final var graph = MappingModelGraphIndex.from( metadata );
 		final var remaining = new HashMap<>( handoff.encryptionDeclarations() );
-		graph.basicValuesByRole().forEach( (role, values) -> {
+		for ( var entry : graph.basicValuesByRole().entrySet().stream()
+				.sorted( Comparator.comparing( item -> item.getKey().getFullPath() ) ).toList() ) {
+			final var role = entry.getKey();
+			final var values = entry.getValue();
 			for ( var value : values ) {
 				if ( value.getColumn() instanceof Column column
 						&& column.getValueTransformerFactory() instanceof EncryptionMapping mapping ) {
@@ -45,6 +49,9 @@ public final class EncryptionIntegrator implements Integrator {
 									.noneMatch( candidate -> candidate == indexColumn ) ) {
 						throw new IllegalStateException( "Encryption application has a noncanonical index column for role " + role );
 					}
+					if ( value.getResolution().getJdbcType() != mapping.jdbcType() ) {
+						throw new IllegalStateException( "Encryption JDBC type does not match mapping role " + role );
+					}
 					final var declaration = handoff.encryptionDeclarations().get( role );
 					if ( !mapping.declaration().equals( declaration ) ) {
 						throw new IllegalStateException( "Encryption declaration does not match mapping role " + role );
@@ -53,7 +60,7 @@ public final class EncryptionIntegrator implements Integrator {
 					encryption.mappings.add( mapping );
 				}
 			}
-		} );
+		}
 		if ( !remaining.isEmpty() ) {
 			throw new IllegalStateException( "Encryption declarations reference missing mappings: " + remaining.keySet() );
 		}

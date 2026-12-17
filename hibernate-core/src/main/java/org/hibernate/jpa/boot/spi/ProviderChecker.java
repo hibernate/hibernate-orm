@@ -2,6 +2,8 @@ package org.hibernate.jpa.boot.spi;
 
 import java.util.Map;
 
+import jakarta.persistence.PersistenceConfiguration;
+
 import org.hibernate.cfg.AvailableSettings;
 import org.hibernate.internal.util.NullnessHelper;
 import org.hibernate.jpa.HibernatePersistenceProvider;
@@ -34,6 +36,19 @@ public final class ProviderChecker {
 	public static boolean isProvider(PersistenceUnitDescriptor persistenceUnit, Map integration) {
 		// See if we (Hibernate) are the persistence provider
 		return hibernateProviderNamesContain( extractRequestedProviderName( persistenceUnit, integration ) );
+	}
+
+	/**
+	 * Check configuration properties before its provider declaration, as for a persistence unit.
+	 */
+	public static boolean isProvider(PersistenceConfiguration configuration) {
+		var provider = extractProviderName( configuration.properties() );
+		if ( provider == null ) {
+			provider = configuration.provider();
+		}
+		return hibernateProviderNamesContain(
+				provider == null ? HibernatePersistenceProvider.class.getName() : provider.trim()
+		);
 	}
 
 	/**

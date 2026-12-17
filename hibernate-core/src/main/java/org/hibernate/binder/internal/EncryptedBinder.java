@@ -142,7 +142,7 @@ public class EncryptedBinder {
 				storage,
 				dialect
 		);
-		value.setExplicitJdbcTypeAccess( ignored -> mapping.jdbcType() );
+		details.setExplicitJdbcType( mapping.jdbcType() );
 		EncryptionIntegrator.registerMapping( context.getBootstrapContext(), mapping );
 		column.setValueTransformerFactory( mapping );
 	}

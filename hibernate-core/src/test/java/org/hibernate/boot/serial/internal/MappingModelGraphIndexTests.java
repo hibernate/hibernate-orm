@@ -198,7 +198,7 @@ class MappingModelGraphIndexTests {
 			final var role = MappingRole.entity( "missing" ).appendAttribute( "secret" );
 			final var extra = new RuntimeMappingHandoffSnapshot(
 					Map.of(), Set.of(), Map.of(), new JpaStaticMetamodelInjectionSource( List.of() ),
-					Map.of( role, new EncryptedAttributeDeclaration( "missing", false, "context", null ) )
+					Map.of( role, new EncryptedAttributeDeclaration( "missing", false, false, "context", null ) )
 			);
 			assertThatThrownBy( () -> extra.resolveAgainst( scope.getDomainModel() ) )
 					.isInstanceOf( IllegalStateException.class ).hasMessageContaining( "encryption declarations" );

@@ -49,7 +49,8 @@ which exposes the restored `Metadata` for inspection and may build a
 
 The archive is a trusted build artifact, not an interchange format for
 untrusted input.  Producer and consumer must use the same Hibernate ORM version
-and a compatible mapping environment.  Service-loaded function contributors
+and a compatible mapping environment. For snapshots, rebuild the archive when
+the Hibernate build changes. Service-loaded function contributors
 are replayed during restoration, while instance-only customizations without a
 declarative representation make the mapping ineligible for serialization.
 
@@ -57,7 +58,34 @@ Metadata archives now use format 3, retaining resolved foreign-key column
 correspondences and explicit shared-JSON factory requirements. Rebuild format-1
 and format-2 archives from mapping sources; the reader rejects both versions.
 Format-2 products may contain an incorrectly resolved joined-hierarchy FK target.
-Mapped identifier values and entity-data encodings retain their existing formats.
+Mapped identifier values retain their existing formats. See the experimental
+PostgreSQL encryption compatibility note below for its changed data encoding.
+
+
+[[encrypted-metadata-archives]]
+=== Encrypted metadata archives
+
+An archive retains the encryption execution mode resolved when its mappings were
+built (`database` or `jvm`). Restoration uses that mode when the consumer does not
+explicitly configure `hibernate.encryption.execution`. A conflicting explicit mode
+is rejected; rebuild mappings to change the mode. Consumer factories supply their
+own encryption keys or `KeyManager`. Archives do not retain provider instances,
+keys or initialized cipher state. Restore an implicit JVM-mode archive before the
+consumer registry initializes its encryption key service for database execution;
+use a separate registry if it has already initialized that service.
+
+[[experimental-postgresql-ciphertext]]
+=== Experimental PostgreSQL ciphertext compatibility
+
+Earlier experimental 9.0 snapshots stored PostgreSQL encrypted values in
+an OpenPGP representation. The current implementation uses AES-256-CBC with
+HMAC-SHA256 authentication, also used by JVM encryption. Both representations use
+a format-version byte of 1; that header does not establish compatibility.
+
+Before moving existing experimental PostgreSQL data to this build, decrypt it
+using the earlier build and reencrypt it using this build. The new reader and
+key-rotation operations do not migrate the earlier representation. Native/JVM
+interoperability applies to the current representation.
 
 
 // ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

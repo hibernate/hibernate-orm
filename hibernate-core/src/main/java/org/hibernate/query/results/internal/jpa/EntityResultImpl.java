@@ -4,6 +4,7 @@ import jakarta.annotation.Nullable;
 import org.hibernate.LockMode;
 import org.hibernate.annotations.NotFoundAction;
 import org.hibernate.engine.FetchTiming;
+import org.hibernate.metamodel.mapping.AttributeMapping;
 import org.hibernate.metamodel.mapping.EntityMappingType;
 import org.hibernate.metamodel.mapping.EntityValuedModelPart;
 import org.hibernate.query.results.spi.FetchBuilder;
@@ -51,7 +52,7 @@ class EntityResultImpl<E> implements EntityResult<E> {
 			LockMode lockMode,
 			@Nullable FetchBuilder identifierFetchBuilder,
 			FetchBuilderBasicValued discriminatorFetchBuilder,
-			Map<String, FetchBuilder> attributeFetchBuilders,
+			Map<AttributeMapping, FetchBuilder> attributeFetchBuilders,
 			JdbcValuesMetadata jdbcResultsMetadata,
 			DomainResultCreationState creationState) {
 		this.entityDescriptor = entityDescriptor;
@@ -79,7 +80,7 @@ class EntityResultImpl<E> implements EntityResult<E> {
 		final ImmutableFetchList.Builder fetchCollector = new ImmutableFetchList.Builder( entityDescriptor );
 		// the fetchables include the attributes of subclasses, which a polymorphic result needs
 		entityDescriptor.visitFetchables( (Fetchable fetchable) -> {
-			final FetchBuilder fetchBuilder = attributeFetchBuilders.get( fetchable.getFetchableName() );
+			final FetchBuilder fetchBuilder = attributeFetchBuilders.get( fetchable );
 			if ( fetchBuilder != null ) {
 				fetchCollector.add( fetchBuilder.buildFetch(
 						this,

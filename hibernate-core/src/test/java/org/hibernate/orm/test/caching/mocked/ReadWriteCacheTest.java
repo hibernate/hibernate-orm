@@ -15,6 +15,7 @@ import org.hibernate.cfg.Configuration;
 import org.hibernate.dialect.CockroachDialect;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.RequiresDialectFeature;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
@@ -27,13 +28,12 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * @author Frank Doherty
@@ -59,12 +59,12 @@ public class ReadWriteCacheTest {
 
 	private static long bookId;
 	private static CountDownLatch endLatch = new CountDownLatch( 1 );
-	private static AtomicBoolean interceptTransaction;
+	private static AtomicReference<Boolean> expectedCachePresence;
 
 	@BeforeEach
 	public void init() {
 		endLatch = new CountDownLatch( 1 );
-		interceptTransaction = new AtomicBoolean();
+		expectedCachePresence = new AtomicReference<>();
 	}
 
 	@AfterEach
@@ -78,6 +78,7 @@ public class ReadWriteCacheTest {
 	/// This is why this test requires that writer lock don't block readers, since an in-flight transaction with locks
 	/// will block the select statement happening in the {@link TransactionInterceptor}
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-13632")
 	@SkipForDialect(dialectClass = CockroachDialect.class,
 			reason = "CockroachDB uses SERIALIZABLE isolation, and does not support this")
 	@RequiresDialectFeature(feature = DialectFeatureChecks.DoesReadCommittedCauseWritersToBlockReadersCheck.class,
@@ -92,11 +93,10 @@ public class ReadWriteCacheTest {
 		scope.inTransaction( session -> {
 			Book book = session.get( Book.class, bookId );
 			session.remove( book );
-			interceptTransaction.set( true );
+			expectedCachePresence.set( false );
 		} );
 
 		endLatch.await();
-		interceptTransaction.set( false );
 
 		scope.inTransaction( session -> {
 			assertBookNotFound( bookId, session );
@@ -117,11 +117,10 @@ public class ReadWriteCacheTest {
 					.setParameter( "id", bookId )
 					.executeUpdate();
 			assertEquals( 1, numRows );
-			interceptTransaction.set( true );
+			expectedCachePresence.set( true );
 		} );
 
 		endLatch.await();
-		interceptTransaction.set( false );
 
 		scope.inTransaction( session -> {
 			assertBookNotFound( bookId, session );
@@ -143,11 +142,10 @@ public class ReadWriteCacheTest {
 					.addSynchronizedEntityClass( Book.class )
 					.executeUpdate();
 			assertEquals( 1, numRows );
-			interceptTransaction.set( true );
+			expectedCachePresence.set( true );
 		} );
 
 		endLatch.await();
-		interceptTransaction.set( false );
 
 		scope.inTransaction( session -> {
 			assertBookNotFound( bookId, session );
@@ -159,6 +157,7 @@ public class ReadWriteCacheTest {
 	/// This is why this test requires that writer lock don't block readers, since an in-flight transaction with locks
 	/// will block the select statement happening in the {@link TransactionInterceptor}
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-13632")
 	@SkipForDialect(dialectClass = CockroachDialect.class,
 			reason = "CockroachDB uses SERIALIZABLE isolation, and does not support this")
 	@RequiresDialectFeature(feature = DialectFeatureChecks.DoesReadCommittedCauseWritersToBlockReadersCheck.class,
@@ -174,11 +173,10 @@ public class ReadWriteCacheTest {
 			Book book = session.get( Book.class, bookId );
 			book.setTitle( UPDATED_TITLE );
 			session.persist( book );
-			interceptTransaction.set( true );
+			expectedCachePresence.set( false );
 		} );
 
 		endLatch.await();
-		interceptTransaction.set( false );
 
 		scope.inTransaction( session -> {
 			loadBook( bookId, session );
@@ -200,11 +198,10 @@ public class ReadWriteCacheTest {
 					.setParameter( "id", bookId )
 					.executeUpdate();
 			assertEquals( 1, numRows );
-			interceptTransaction.set( true );
+			expectedCachePresence.set( true );
 		} );
 
 		endLatch.await();
-		interceptTransaction.set( false );
 
 		scope.inTransaction( session -> {
 			loadBook( bookId, session );
@@ -227,11 +224,10 @@ public class ReadWriteCacheTest {
 					.addSynchronizedEntityClass( Book.class )
 					.executeUpdate();
 			assertEquals( 1, numRows );
-			interceptTransaction.set( true );
+			expectedCachePresence.set( true );
 		} );
 
 		endLatch.await();
-		interceptTransaction.set( false );
 
 		scope.inTransaction( session -> {
 			loadBook( bookId, session );
@@ -310,15 +306,15 @@ public class ReadWriteCacheTest {
 
 		@Override
 		public void beforeTransactionCompletion(@Nonnull Transaction tx) {
-			if ( interceptTransaction.get() ) {
+			final var expected = expectedCachePresence.getAndSet( null );
+			if ( expected != null ) {
 				try {
 					Session session = factory.openSession();
 					Book book = session.get( Book.class, bookId );
 					assertNotNull( book );
 					session.close();
 
-					assertTrue( factory.getCache()
-							.containsEntity( Book.class, bookId ) );
+					assertEquals( expected, factory.getCache().containsEntity( Book.class, bookId ) );
 				}
 				finally {
 					endLatch.countDown();

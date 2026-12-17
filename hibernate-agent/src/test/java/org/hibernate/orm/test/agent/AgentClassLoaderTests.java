@@ -1,8 +1,9 @@
 package org.hibernate.orm.test.agent;
 
-import java.io.File;
 import java.net.URL;
 import java.net.URLClassLoader;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.logging.Handler;
@@ -31,8 +32,8 @@ public class AgentClassLoaderTests {
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21453")
 	void hibernateVisibleOnlyToTheDefiningLoader() throws Exception {
 		final var urls = new ArrayList<URL>();
-		for ( var entry : System.getProperty( "hibernate.agent.test.classpath" ).split( File.pathSeparator ) ) {
-			urls.add( new File( entry ).toURI().toURL() );
+		for ( var entry : Files.readAllLines( Path.of( System.getProperty( "hibernate.agent.test.classpath.file" ) ) ) ) {
+			urls.add( Path.of( entry ).toUri().toURL() );
 		}
 		try ( var loader = new URLClassLoader( urls.toArray( URL[]::new ), ClassLoader.getPlatformClassLoader() ) ) {
 			final var entity = loader.loadClass( Solo.class.getName() );

@@ -1,10 +1,21 @@
 package org.hibernate.orm.test.mapping.encrypted;
 
 import java.nio.file.Path;
+import java.security.InvalidKeyException;
+import java.security.Key;
 import java.security.KeyStore;
+import java.security.NoSuchAlgorithmException;
+import java.security.Provider;
+import java.security.spec.AlgorithmParameterSpec;
 import java.util.Base64;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+
+import javax.crypto.Mac;
+import javax.crypto.MacSpi;
+import javax.crypto.SecretKey;
+import javax.crypto.spec.SecretKeySpec;
 import javax.security.auth.callback.PasswordCallback;
 
 import org.hibernate.MappingException;
@@ -18,6 +29,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -51,8 +63,7 @@ class EncryptedKeyStoreTest {
 
 	// Compare deterministic indexes without asking the provider to return a key.
 	private static byte[] index(KeySource source, String tenant, int version) {
-		final var request = new KeyRequest( tenant, version, List.of( "account.email" ) );
-		return source.request( request ).index( 0, new byte[] { 1, 2, 3 } );
+		return source.request( tenant, version, List.of( "account.email" ) ).index( 0, new byte[] { 1, 2, 3 } );
 	}
 
 	private static byte[] expected(String tenant, byte[] key) {
@@ -62,6 +73,111 @@ class EncryptedKeyStoreTest {
 	private static byte[] index(StandardServiceRegistryBuilder builder) {
 		try ( var registry = builder.build() ) {
 			return index( registry.requireService( KeySource.class ), null, 1 );
+		}
+	}
+
+	@ParameterizedTest
+	@NullSource
+	@ValueSource(strings = "acme")
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void nonExtractableMasterKey(String tenant) {
+		final var provider = new TokenProvider();
+		final var token = new KeySource( request -> {
+			request.supply( TokenKey.INSTANCE, provider );
+			assertThatThrownBy( () -> request.supply( KEY ) ).isInstanceOf( IllegalStateException.class );
+		} );
+		final var raw = new KeySource( request -> request.supply( KEY ) );
+		final var contexts = List.of( "account.email", "account.name" );
+		final var operations = token.request( tenant, 1, contexts );
+		final var reference = raw.request( tenant, 1, contexts );
+		final var value = new byte[] { 1, 2, 3 };
+		for ( int i = 0; i < contexts.size(); i++ ) {
+			assertThat( operations.index( i, value ) ).isEqualTo( reference.index( i, value ) );
+			assertThat( operations.decrypt( i, reference.encrypt( i, value ) ) ).isEqualTo( value );
+			assertThat( reference.decrypt( i, operations.encrypt( i, value ) ) ).isEqualTo( value );
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void incompatibleProvider() {
+		final var key = new SecretKeySpec( KEY, "HmacSHA256" );
+		final var retained = new AtomicReference<KeyRequest>();
+		final var source = new KeySource( request -> {
+			retained.set( request );
+			request.supply( key, new TokenProvider() );
+		} );
+		assertThatThrownBy( () -> index( source, null, 1 ) )
+				.isInstanceOf( MappingException.class )
+				.hasCauseInstanceOf( InvalidKeyException.class );
+		assertThatThrownBy( () -> retained.get().supply( KEY ) ).isInstanceOf( IllegalStateException.class );
+	}
+
+	// Only the explicitly supplied provider may use this key. No global provider registration.
+	private enum TokenKey implements SecretKey {
+		INSTANCE;
+
+		@Override
+		public String getAlgorithm() {
+			return "HmacSHA256";
+		}
+
+		@Override
+		public String getFormat() {
+			return null;
+		}
+
+		@Override
+		public byte[] getEncoded() {
+			throw new AssertionError( "Attempt to extract the master key" );
+		}
+	}
+
+	private static class TokenProvider extends Provider {
+		TokenProvider() {
+			super( "TestToken", "1.0", "Test token for non-extractable master keys" );
+			put( "Mac.HmacSHA256", TokenMac.class.getName() );
+		}
+	}
+
+	public static class TokenMac extends MacSpi {
+		private final Mac delegate;
+
+		public TokenMac() throws NoSuchAlgorithmException {
+			delegate = Mac.getInstance( "HmacSHA256" );
+		}
+
+		@Override
+		protected void engineInit(Key key, AlgorithmParameterSpec params) throws InvalidKeyException {
+			if ( key != TokenKey.INSTANCE ) {
+				throw new InvalidKeyException( "Expected a token key" );
+			}
+			delegate.init( new SecretKeySpec( KEY, "HmacSHA256" ) );
+		}
+
+		@Override
+		protected int engineGetMacLength() {
+			return delegate.getMacLength();
+		}
+
+		@Override
+		protected void engineUpdate(byte input) {
+			delegate.update( input );
+		}
+
+		@Override
+		protected void engineUpdate(byte[] input, int offset, int len) {
+			delegate.update( input, offset, len );
+		}
+
+		@Override
+		protected byte[] engineDoFinal() {
+			return delegate.doFinal();
+		}
+
+		@Override
+		protected void engineReset() {
+			delegate.reset();
 		}
 	}
 

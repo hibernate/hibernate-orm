@@ -22,12 +22,16 @@ public final class KeySource implements Service {
 			final var lookup = MethodHandles.lookup();
 			final var constructor = MethodType.methodType( void.class, KeyManager.class );
 			versions = lookup.findConstructor( KeyVersions.class, constructor ).bindTo( keyManager );
-			final var method = lookup.findVirtual(
-					KeyRequest.class,
-					"request",
-					MethodType.methodType( EncryptionOperations.class, KeyManager.class )
+			final var signature = MethodType.methodType(
+					EncryptionOperations.class,
+					KeyManager.class,
+					String.class,
+					int.class,
+					List.class
 			);
-			request = MethodHandles.insertArguments( method, 1, keyManager );
+			request = MethodHandles.privateLookupIn( KeyRequest.class, lookup )
+					.findStatic( KeyRequest.class, "request", signature )
+					.bindTo( keyManager );
 		}
 		catch (ReflectiveOperationException e) {
 			throw new HibernateException( "Could not initialize encryption key source", e );
@@ -47,9 +51,9 @@ public final class KeySource implements Service {
 		}
 	}
 
-	public EncryptionOperations request(KeyRequest key) {
+	public EncryptionOperations request(@Nullable String tenant, int version, List<String> contexts) {
 		try {
-			return (EncryptionOperations) request.invokeExact( key );
+			return (EncryptionOperations) request.invokeExact( tenant, version, contexts );
 		}
 		catch (RuntimeException | Error e) {
 			throw e;
@@ -64,11 +68,8 @@ public final class KeySource implements Service {
 			@Nullable String tenant,
 			List<String> contexts
 	) {
-		final var current = request( new KeyRequest( tenant, versions.current(), contexts ) );
+		final var current = request( tenant, versions.current(), contexts );
 		return versions.next() == null ? new EncryptionOperations[] { current }
-				: new EncryptionOperations[] {
-						current,
-						request( new KeyRequest( tenant, versions.next(), contexts ) )
-				};
+				: new EncryptionOperations[] { current, request( tenant, versions.next(), contexts ) };
 	}
 }

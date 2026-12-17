@@ -1,65 +1,43 @@
 package org.hibernate.encryption.spi;
 
+import java.security.Provider;
 import java.util.List;
+
+import javax.crypto.SecretKey;
 
 import jakarta.annotation.Nullable;
 
 import org.hibernate.Incubating;
-import org.hibernate.Internal;
-import org.hibernate.MappingException;
-import org.hibernate.encryption.internal.EncryptionKey;
 import org.hibernate.encryption.internal.EncryptionOperations;
 
-/// A single synchronous request for a master key. The key manager owns the
-/// supplied array and may erase it as soon as [#supply] returns.
+/// A single synchronous request for a master key. The key manager retains
+/// ownership of the key and may release it as soon as `supply()` returns.
 ///
 /// @since 8.1
 @Incubating(since = "8.1")
-public final class KeyRequest {
-	private final @Nullable String tenant;
-	private final int version;
-	private final List<String> contexts;
-	private @Nullable Thread owner = Thread.currentThread();
-	private @Nullable EncryptionOperations result;
-
-	@Internal
-	public KeyRequest(@Nullable String tenant, int version, List<String> contexts) {
-		this.tenant = tenant;
-		this.version = version;
-		this.contexts = List.copyOf( contexts );
-	}
-
+public sealed interface KeyRequest permits KeyRequestImpl {
 	/// The tenant identifier, or null for shared data.
-	public @Nullable String tenantIdentifier() {
-		return tenant;
-	}
+	@Nullable String tenantIdentifier();
 
 	/// The requested master key version.
-	public int version() {
-		return version;
-	}
+	int version();
 
-	/// Import the master key exactly once. Never retain the supplied array.
-	public void supply(byte[] masterKey) {
-		if ( owner != Thread.currentThread() ) {
-			throw new IllegalStateException( "Encryption key request is closed" );
-		}
-		owner = null;
-		result = EncryptionKey.of( masterKey, tenant ).operations( version, contexts );
-	}
+	/// Supply a 32-byte master key. Hibernate does not retain the array.
+	void supply(byte[] masterKey);
 
-	@Internal
-	public EncryptionOperations request(KeyManager keyManager) {
-		try {
-			keyManager.supplyKey( this );
-			if ( result == null ) {
-				throw new MappingException( "Key manager supplied no key" );
-			}
-			return result;
-		}
-		finally {
-			owner = null;
-			result = null;
-		}
+	/// Supply a 256-bit master key, which may be non-extractable. The
+	/// specified provider must support `HmacSHA256` with this key. For
+	/// a non-extractable key the key manager must ensure the key size.
+	/// Hibernate uses the provider only for derivation with the master key.
+	void supply(SecretKey masterKey, Provider provider);
+
+	// KeySource binds the manager to this method and never accepts a caller's request.
+	private static EncryptionOperations request(
+			KeyManager keyManager,
+			@Nullable String tenant,
+			int version,
+			List<String> contexts
+	) {
+		return new KeyRequestImpl( tenant, version, contexts ).execute( keyManager );
 	}
 }

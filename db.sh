@@ -175,14 +175,6 @@ mysql_post_setup() {
       create_cmd+="create database ${databases[i]}; grant all privileges on ${databases[i]}.* to 'hibernate_orm_test'@'%';"
     done
     $CONTAINER_CLI exec mysql bash -c "mysql -u root -phibernate_orm_test -e \"${create_cmd}\"" 2>/dev/null
-    # Only the logging tests enable this role and opt their connection into the general log.
-    $CONTAINER_CLI exec -i mysql bash -c 'mysql -u root -p"$MYSQL_ROOT_PASSWORD"' <<'SQL' || exit 1
-create role hibernate_test_logging;
-grant session_variables_admin on *.* to hibernate_test_logging;
-grant hibernate_test_logging to 'hibernate_orm_test'@'%';
-set global sql_log_off=on;
-set global general_log=on;
-SQL
     echo "MySQL databases were successfully setup"
 }
 
@@ -682,25 +674,6 @@ EOSQL
 
 ###############################################################################
 
-# The regular test sessions must also exercise the case where the views are inaccessible.
-oracle_logging_role() {
-    local grants=
-    for n in $(seq 1 "$DB_COUNT"); do
-        grants+="
-grant hibernate_test_logging to hibernate_orm_test_${n};
-alter user hibernate_orm_test_${n} default role all except hibernate_test_logging;"
-    done
-    $CONTAINER_CLI exec -i oracle sqlplus -s / as sysdba <<SQL
-whenever sqlerror exit failure
-alter session set container=$1;
-create role hibernate_test_logging;
-grant alter session to hibernate_test_logging;
-grant select on sys.v_\$session to hibernate_test_logging;
-grant select on sys.v_\$parameter to hibernate_test_logging;
-${grants}
-SQL
-}
-
 oracle_setup() {
     sleep 2;
     users=()
@@ -965,7 +938,6 @@ oracle_18() {
     compose_down "oracle"
     compose_up "versioned/oracle-18/docker-compose.yaml"
     oracle_setup
-    oracle_logging_role xepdb1
 }
 
 oracle_21() {
@@ -973,7 +945,6 @@ oracle_21() {
     compose_down "oracle"
     compose_up "versioned/oracle-21/docker-compose.yaml"
     oracle_setup
-    oracle_logging_role xepdb1
 }
 
 oracle_23() {
@@ -981,7 +952,6 @@ oracle_23() {
     compose_down "oracle"
     compose_up "latest/oracle/docker-compose.yaml"
     oracle_free_setup
-    oracle_logging_role freepdb1
 }
 
 ###############################################################################

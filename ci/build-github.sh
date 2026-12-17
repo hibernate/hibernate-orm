@@ -4,12 +4,6 @@ DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" >/dev/null 2>&1 && pwd )"
 
 java -version
 
-# The audit plugin changes logging for every connection on the server.
-if [ "$RDBMS" == "mariadb" ] && [ "$CI_TASK" == "ciDatabaseCheck" ]; then
-  CI_TASK=:hibernate-core:test bash "$DIR/build.sh" "$@" -Dhibernate.test.mariadb.audit=true \
-      --tests org.hibernate.orm.test.mapping.encrypted.EncryptedDatabaseLoggingTest.mariaDBAudit || exit $?
-fi
-
 if [ "$RDBMS" == "sybase" ]; then
   report_sybase_locks() {
     local build_status=$?

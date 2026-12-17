@@ -50,7 +50,9 @@ import static org.hibernate.audit.AuditLog.ALL_CHANGESETS;
 		AuditJoinTest.Client.class,
 		AuditJoinTest.Purchase.class,
 		AuditJoinTest.Tag.class,
-		AuditJoinTest.Campaign.class
+		AuditJoinTest.Campaign.class,
+		AuditJoinTest.Payment.class,
+		AuditJoinTest.CardPayment.class
 })
 @ServiceRegistry(settings = @Setting(name = StateManagementSettings.CHANGESET_ID_SUPPLIER,
 		value = "org.hibernate.temporal.audit.AuditJoinTest$TxIdSupplier"))
@@ -88,6 +90,7 @@ class AuditJoinTest {
 			purchase.subject = fragile;
 			session.persist( purchase );
 			session.persist( new Purchase( 2L, client, "draft" ) );
+			session.persist( new CardPayment( 1L, "pending" ) );
 		} );
 		revCreate = currentTxId;
 
@@ -103,6 +106,7 @@ class AuditJoinTest {
 			purchase.notes.remove( "ring" );
 			purchase.quantities.put( fragile, 2 );
 			session.remove( session.find( Purchase.class, 2L ) );
+			session.find( Payment.class, 1L ).status = "settled";
 		} );
 		revUpdate = currentTxId;
 
@@ -259,6 +263,16 @@ class AuditJoinTest {
 
 	@Test
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsAtChangesetJoin.class)
+	void tablePerClassEntityJoin(SessionFactoryScope scope) {
+		for ( String join : List.of( "join Payment x on x.id = 1", "left join Payment x on x.id = 1", "cross join Payment x" ) ) {
+			final String query = "select x.status from Purchase p " + join + " where p.id = 1";
+			assertThat( resultsAt( revCreate, query, scope ) ).containsExactly( "pending" );
+			assertThat( resultsAt( revUpdate, query, scope ) ).containsExactly( "settled" );
+		}
+	}
+
+	@Test
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsAtChangesetJoin.class)
 	void anyJoin(SessionFactoryScope scope) {
 		for ( String join : List.of( "join", "left join" ) ) {
 			final String query = "select s from Purchase p " + join + " p.subject s where p.id = 1";
@@ -373,6 +387,33 @@ class AuditJoinTest {
 		Campaign(long id, Client client) {
 			this.id = id;
 			clients.add( client );
+		}
+	}
+
+	@Audited
+	@Entity(name = "Payment")
+	@Inheritance(strategy = InheritanceType.TABLE_PER_CLASS)
+	static class Payment {
+		@Id
+		long id;
+		String status;
+
+		Payment() {
+		}
+
+		Payment(long id, String status) {
+			this.id = id;
+			this.status = status;
+		}
+	}
+
+	@Entity(name = "CardPayment")
+	static class CardPayment extends Payment {
+		CardPayment() {
+		}
+
+		CardPayment(long id, String status) {
+			super( id, status );
 		}
 	}
 }

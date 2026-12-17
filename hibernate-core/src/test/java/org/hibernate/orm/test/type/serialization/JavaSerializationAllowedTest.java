@@ -53,10 +53,15 @@ public class JavaSerializationAllowedTest {
 				session.createNativeQuery( "select id from Invoice where amount = ?", Long.class )
 						.setParameter( 1, new Other() )
 						.getResultList();
+				session.createNativeQuery( "select id from Invoice where amount = ?", Long.class )
+						.setParameter( 1, new Another() )
+						.getResultList();
 			}
 		} );
-		assertThat( messages( watcher, "HHH160250" ) ).hasSize( 1 );
-		assertThat( messages( watcher, "HHH160250" ).get( 0 ) ).contains( Other.class.getName() );
+		// one for each type
+		assertThat( messages( watcher, "HHH160250" ) ).hasSize( 2 );
+		assertThat( messages( watcher, "HHH160250" ).get( 0 ) ).contains( "'" + Other.class.getName() + "'" );
+		assertThat( messages( watcher, "HHH160250" ).get( 1 ) ).contains( "'" + Another.class.getName() + "'" );
 		scope.dropData();
 	}
 
@@ -96,6 +101,9 @@ public class JavaSerializationAllowedTest {
 	}
 
 	static class Other implements Serializable {
+	}
+
+	static class Another implements Serializable {
 	}
 
 	@Entity(name = "Invoice")

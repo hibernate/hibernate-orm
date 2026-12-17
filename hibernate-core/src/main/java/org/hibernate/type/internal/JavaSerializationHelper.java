@@ -4,9 +4,12 @@ import java.io.Serializable;
 
 import org.hibernate.HibernateException;
 import org.hibernate.cfg.MappingSettings;
+import org.hibernate.mapping.BasicValue;
+import org.hibernate.sql.spi.SqlAppender;
 import org.hibernate.type.SqlTypes;
 import org.hibernate.type.descriptor.WrapperOptions;
 import org.hibernate.type.descriptor.java.ArrayJavaType;
+import org.hibernate.type.descriptor.java.BasicPluralJavaType;
 import org.hibernate.type.descriptor.java.BooleanPrimitiveArrayJavaType;
 import org.hibernate.type.descriptor.java.DoublePrimitiveArrayJavaType;
 import org.hibernate.type.descriptor.java.FloatPrimitiveArrayJavaType;
@@ -16,7 +19,10 @@ import org.hibernate.type.descriptor.java.LongPrimitiveArrayJavaType;
 import org.hibernate.type.descriptor.java.SerializableJavaType;
 import org.hibernate.type.descriptor.java.ShortPrimitiveArrayJavaType;
 import org.hibernate.type.descriptor.java.spi.BasicCollectionJavaType;
+import org.hibernate.type.descriptor.jdbc.ArrayJdbcType;
 import org.hibernate.type.descriptor.jdbc.JdbcType;
+
+import jakarta.annotation.Nullable;
 
 import static org.hibernate.boot.BootLogging.BOOT_LOGGER;
 
@@ -27,14 +33,106 @@ public final class JavaSerializationHelper {
 	private JavaSerializationHelper() {
 	}
 
-	/// Whether values of the given Java type are stored using Java serialization
-	/// when they are mapped to the given JDBC type.
+	/// Determines whether values of a basic mapping are stored using Java serialization.
 	///
-	/// @param relationalJavaType the Java type of the value after applying any converter
-	public static boolean isStoredSerialized(JavaType<?> relationalJavaType, JdbcType jdbcType) {
+	/// @param inAggregate whether the value is part of a JSON, XML, or struct aggregate
+	///
+	/// @return the type which is serialized, that is, the type of the value after applying
+	///         any converter, or the type of its elements, or `null` if Java serialization
+	///         is not used
+	public static @Nullable JavaType<?> findSerializedType(BasicValue.Resolution<?> resolution, boolean inAggregate) {
+		return findSerializedType( getStoredJavaType( resolution ), resolution.getJdbcType(), inAggregate );
+	}
+
+	/// The Java type of the value after applying any converter.
+	public static JavaType<?> getStoredJavaType(BasicValue.Resolution<?> resolution) {
+		final var converter = resolution.getValueConverter();
+		// For an array or collection with converted elements, only the converter has the converted type
+		return converter == null
+				? resolution.getRelationalJavaType()
+				: converter.getRelationalJavaType();
+	}
+
+	private static @Nullable JavaType<?> findSerializedType(
+			JavaType<?> relationalJavaType,
+			JdbcType jdbcType,
+			boolean inAggregate) {
 		// The physical type is not significant: JSON, for example, might be stored in a BLOB
-		return isBinary( jdbcType.getDefaultSqlTypeCode() )
-			&& isSerializedAsBinary( relationalJavaType );
+		final int typeCode = jdbcType.getDefaultSqlTypeCode();
+		if ( isBinary( typeCode ) ) {
+			return isSerializedAsBinary( relationalJavaType ) ? relationalJavaType : null;
+		}
+		else if ( jdbcType instanceof ArrayJdbcType arrayJdbcType ) {
+			return relationalJavaType instanceof BasicPluralJavaType<?> pluralJavaType
+					? findSerializedType(
+							pluralJavaType.getElementJavaType(),
+							arrayJdbcType.getElementJdbcType(),
+							inAggregate || typeCode == SqlTypes.JSON_ARRAY || typeCode == SqlTypes.XML_ARRAY
+					)
+					: null;
+		}
+		else {
+			// Outside of aggregates, a serialized value can't be bound to a character type
+			return inAggregate && isCharacter( typeCode ) && isSerializedAsString( relationalJavaType )
+					? relationalJavaType
+					: null;
+		}
+	}
+
+	private static boolean isCharacter(int typeCode) {
+		return switch ( typeCode ) {
+			case SqlTypes.CHAR, SqlTypes.NCHAR, SqlTypes.VARCHAR, SqlTypes.NVARCHAR,
+					SqlTypes.LONGVARCHAR, SqlTypes.LONGNVARCHAR, SqlTypes.LONG32VARCHAR, SqlTypes.LONG32NVARCHAR,
+					SqlTypes.CLOB, SqlTypes.MATERIALIZED_CLOB, SqlTypes.NCLOB, SqlTypes.MATERIALIZED_NCLOB -> true;
+			default -> false;
+		};
+	}
+
+	/// Whether the string form of values of the given type contains serialized state.
+	private static boolean isSerializedAsString(JavaType<?> javaType) {
+		return javaType instanceof SerializableJavaType
+			|| javaType instanceof BasicPluralJavaType<?> pluralJavaType
+				&& isSerializedAsString( pluralJavaType.getElementJavaType() );
+	}
+
+	/// Appends the [encoded string form][JavaType#appendEncodedString] of a value which is sent
+	/// to the database.
+	///
+	/// @throws HibernateException if this requires Java serialization, which is disallowed
+	public static <T> void appendEncodedString(
+			JavaType<T> javaType,
+			SqlAppender appender,
+			T value,
+			WrapperOptions options) {
+		if ( isSerializedAsString( javaType ) ) {
+			checkWrite( javaType, value, options );
+		}
+		javaType.appendEncodedString( appender, value );
+	}
+
+	/// Obtains the [string form][JavaType#toString] of a value which is sent to the database.
+	///
+	/// @throws HibernateException if this requires Java serialization, which is disallowed
+	public static <T> String toString(JavaType<T> javaType, T value, WrapperOptions options) {
+		if ( isSerializedAsString( javaType ) ) {
+			checkWrite( javaType, value, options );
+		}
+		return javaType.toString( value );
+	}
+
+	/// Reads the [encoded string form][JavaType#fromEncodedString] of a value coming from the database.
+	///
+	/// @throws HibernateException if this requires Java serialization, which is disallowed
+	public static <T> T fromEncodedString(
+			JavaType<T> javaType,
+			CharSequence string,
+			int start,
+			int end,
+			WrapperOptions options) {
+		if ( isSerializedAsString( javaType ) ) {
+			checkRead( javaType, options );
+		}
+		return javaType.fromEncodedString( string, start, end );
 	}
 
 	private static boolean isBinary(int typeCode) {
@@ -85,9 +183,9 @@ public final class JavaSerializationHelper {
 								+ " (use another mapping, or set '" + MappingSettings.JAVA_SERIALIZATION
 								+ "' to 'allow' or 'warn')" );
 				case WARN -> {
-					if ( options.getTypeConfiguration().registerJavaSerializedType( javaType.getTypeName() ) ) {
-						BOOT_LOGGER.javaSerializationOfValue( typeName( javaType, value ),
-								MappingSettings.JAVA_SERIALIZATION );
+					final String typeName = typeName( javaType, value );
+					if ( options.getTypeConfiguration().registerJavaSerializedType( typeName ) ) {
+						BOOT_LOGGER.javaSerializationOfValue( typeName, MappingSettings.JAVA_SERIALIZATION );
 					}
 				}
 				case ALLOW -> {

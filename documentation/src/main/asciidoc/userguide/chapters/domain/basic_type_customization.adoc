@@ -240,10 +240,13 @@ See <<basic-mapping-composition>> and <<basic-type-contributor>> for descriptor 
 [[basic-java-serialization]]
 ===== Java serialization of persistent values
 
-Two kinds of mapping store values using Java serialization:
+These mappings store values using Java serialization:
 
 * An attribute of a type which implements `java.io.Serializable` and has no other mapping.
 This includes attributes explicitly mapped using `SerializableJavaType`, with or without `@Lob`.
+* An array or collection with elements of such a type, whichever array type is used.
+* An attribute of such a type in an embeddable which is mapped to JSON, XML, or a struct, even if the attribute
+is mapped to a character type.
 * An array or collection stored as `SqlTypes.VARBINARY`, except `byte[]` and `char[]`.
 See <<basic-mapping-array>>.
 

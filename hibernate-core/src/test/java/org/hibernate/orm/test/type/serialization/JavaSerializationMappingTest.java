@@ -8,13 +8,19 @@ import java.util.Map;
 import org.hibernate.MappingException;
 import org.hibernate.annotations.JavaType;
 import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.annotations.Struct;
 import org.hibernate.boot.MetadataSources;
 import org.hibernate.cfg.MappingSettings;
+import org.hibernate.dialect.H2Dialect;
+import org.hibernate.dialect.PostgreSQLDialect;
 import org.hibernate.type.SqlTypes;
 import org.hibernate.type.descriptor.java.ByteArrayJavaType;
 import org.hibernate.type.descriptor.java.CharacterArrayJavaType;
 
+import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.Jira;
+import org.hibernate.testing.orm.junit.RequiresDialect;
+import org.hibernate.testing.orm.junit.RequiresDialectFeature;
 import org.hibernate.testing.util.ServiceRegistryUtil;
 
 import org.junit.jupiter.api.Test;
@@ -90,6 +96,41 @@ public class JavaSerializationMappingTest {
 	}
 
 	@Test
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsTypedArrays.class)
+	void testNativeArrayElements() {
+		assertRejected( AmountArrayEntity.class, 2, "AmountArrayEntity.array", Amount[].class.getTypeName(), "ARRAY" );
+		build( OrdinaryArrayEntity.class, "ARRAY" );
+	}
+
+	@Test
+	@RequiresDialect(H2Dialect.class)
+	@RequiresDialect(PostgreSQLDialect.class)
+	void testDocumentArrayElements() {
+		for ( String arrayType : List.of( "JSON_ARRAY", "XML_ARRAY" ) ) {
+			assertRejected( AmountArrayEntity.class, 2, "AmountArrayEntity.array", Amount[].class.getTypeName(), arrayType );
+			build( OrdinaryArrayEntity.class, arrayType );
+		}
+	}
+
+	@Test
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsJsonAggregate.class)
+	void testJsonAggregate() {
+		assertRejected( JsonAggregateEntity.class, 2, "AmountAggregate.text", Amount.class.getName() );
+	}
+
+	@Test
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsXmlAggregate.class)
+	void testXmlAggregate() {
+		assertRejected( XmlAggregateEntity.class, 2, "AmountAggregate.text", Amount.class.getName() );
+	}
+
+	@Test
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsStructAggregate.class)
+	void testStructAggregate() {
+		assertRejected( StructAggregateEntity.class, 2, "AmountAggregate.text", Amount.class.getName() );
+	}
+
+	@Test
 	void testMessage() {
 		final String message = assertRejected( ImplicitEntity.class, 1, "ImplicitEntity.amount", Amount.class.getName() );
 		assertThat( message ).contains(
@@ -113,8 +154,17 @@ public class JavaSerializationMappingTest {
 	}
 
 	private static String assertRejected(Class<?> entity, int columns, String attribute, String typeName) {
+		return assertRejected( entity, columns, attribute, typeName, "VARBINARY" );
+	}
+
+	private static String assertRejected(
+			Class<?> entity,
+			int columns,
+			String attribute,
+			String typeName,
+			String arrayType) {
 		final String[] message = new String[1];
-		assertThatThrownBy( () -> build( entity ) )
+		assertThatThrownBy( () -> build( entity, arrayType ) )
 				.isInstanceOf( MappingException.class )
 				.hasMessageContaining( attribute )
 				.hasMessageContaining( "Java type '" + typeName + "'" )
@@ -123,11 +173,15 @@ public class JavaSerializationMappingTest {
 		return message[0];
 	}
 
-	// Also builds the SessionFactory, as this resolves further values
 	private static void build(Class<?> entity) {
+		build( entity, "VARBINARY" );
+	}
+
+	// Also builds the SessionFactory, as this resolves further values
+	private static void build(Class<?> entity, String arrayType) {
 		try ( var registry = ServiceRegistryUtil.serviceRegistryBuilder()
 				.applySetting( MappingSettings.JAVA_SERIALIZATION, "disallow" )
-				.applySetting( MappingSettings.PREFERRED_ARRAY_JDBC_TYPE, "VARBINARY" )
+				.applySetting( MappingSettings.PREFERRED_ARRAY_JDBC_TYPE, arrayType )
 				.build();
 				var sessionFactory = new MetadataSources( registry )
 						.addAnnotatedClass( entity )
@@ -212,6 +266,58 @@ public class JavaSerializationMappingTest {
 		Byte[] bytes;
 		@JdbcTypeCode(SqlTypes.VARBINARY)
 		List<String> list;
+	}
+
+	@Entity(name = "AmountArrayEntity")
+	static class AmountArrayEntity {
+		@Id
+		Long id;
+		Amount[] array;
+		List<Amount> list;
+	}
+
+	@Entity(name = "OrdinaryArrayEntity")
+	static class OrdinaryArrayEntity {
+		@Id
+		Long id;
+		int[] ints;
+		String[] strings;
+		List<Long> longs;
+		Color[] colors;
+		@Convert(converter = Amount.Converter.class)
+		List<Amount> converted;
+	}
+
+	@Embeddable
+	static class AmountAggregate {
+		String name;
+		Amount bytes;
+		@JdbcTypeCode(SqlTypes.VARCHAR)
+		Amount text;
+	}
+
+	@Entity(name = "JsonAggregateEntity")
+	static class JsonAggregateEntity {
+		@Id
+		Long id;
+		@JdbcTypeCode(SqlTypes.JSON)
+		AmountAggregate aggregate;
+	}
+
+	@Entity(name = "XmlAggregateEntity")
+	static class XmlAggregateEntity {
+		@Id
+		Long id;
+		@JdbcTypeCode(SqlTypes.SQLXML)
+		AmountAggregate aggregate;
+	}
+
+	@Entity(name = "StructAggregateEntity")
+	static class StructAggregateEntity {
+		@Id
+		Long id;
+		@Struct(name = "amount_aggregate")
+		AmountAggregate aggregate;
 	}
 
 	enum Color { RED, GREEN }

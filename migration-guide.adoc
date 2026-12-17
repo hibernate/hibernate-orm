@@ -871,6 +871,8 @@ An application which depends on such a mapping now fails at startup, with an exc
 The affected mappings are:
 
 * attributes of a type which implements `Serializable` and has no other mapping, for example `BitSet`, including attributes explicitly mapped using `SerializableJavaType`,
+* arrays and basic collections with elements of such a type,
+* attributes of such a type in an embeddable which is mapped to JSON, XML, or a struct,
 * arrays and basic collections stored in a binary column, which is the default for the generic `SybaseDialect` and for several community dialects, including those for Derby, Firebird, and Informix, and
 * attributes of type `YearMonth` or `MonthDay`, including those annotated `@CreationTimestamp`, `@UpdateTimestamp`, or `@CurrentTimestamp`.
 

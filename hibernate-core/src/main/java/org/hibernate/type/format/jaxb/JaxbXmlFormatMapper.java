@@ -45,6 +45,9 @@ import jakarta.xml.bind.annotation.XmlRootElement;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
 
+import static org.hibernate.type.internal.JavaSerializationHelper.appendEncodedString;
+import static org.hibernate.type.internal.JavaSerializationHelper.fromEncodedString;
+
 /**
  * @author Christian Beikov
  */
@@ -499,7 +502,8 @@ public final class JaxbXmlFormatMapper implements FormatMapper {
 					final JavaTypeJAXBElementTransformer transformer = new JavaTypeJAXBElementTransformer(
 							appender,
 							( (BasicPluralJavaType<?>) javaType ).getElementJavaType(),
-							collectionElementTagName
+							collectionElementTagName,
+							wrapperOptions
 					);
 					for ( int i = 0; i < length; i++ ) {
 						list.add( transformer.toJAXBElement( Array.get( value, i ) ) );
@@ -579,7 +583,7 @@ public final class JaxbXmlFormatMapper implements FormatMapper {
 		}
 		final QName elementName = exampleElement == null ? null : introspector.getElementName( exampleElement );
 		if ( elementName == null && elementJavaType.getJavaTypeClass() != String.class ) {
-			return new JavaTypeJAXBElementTransformer( appender, elementJavaType, tagName );
+			return new JavaTypeJAXBElementTransformer( appender, elementJavaType, tagName, wrapperOptions );
 		}
 		return new SimpleJAXBElementTransformer( elementJavaType.getJavaTypeClass(), tagName );
 	}
@@ -700,12 +704,15 @@ public final class JaxbXmlFormatMapper implements FormatMapper {
 		private final StringBuilderSqlAppender appender;
 		private final JavaType<Object> elementJavaType;
 		private final QName tagName;
+		private final WrapperOptions options;
 
 		public JavaTypeJAXBElementTransformer(
 				StringBuilderSqlAppender appender,
 				JavaType<?> elementJavaType,
-				String tagName) {
+				String tagName,
+				WrapperOptions options) {
 			this.appender = appender;
+			this.options = options;
 			//noinspection unchecked
 			this.elementJavaType = (JavaType<Object>) elementJavaType;
 			this.tagName = new QName( tagName );
@@ -718,7 +725,7 @@ public final class JaxbXmlFormatMapper implements FormatMapper {
 				value = null;
 			}
 			else {
-				elementJavaType.appendEncodedString( appender, o );
+				appendEncodedString( elementJavaType, appender, o, options );
 				value = appender.toString();
 				appender.getStringBuilder().setLength( 0 );
 			}
@@ -728,12 +735,12 @@ public final class JaxbXmlFormatMapper implements FormatMapper {
 		@Override
 		public Object fromJAXBElement(Object element, Unmarshaller unmarshaller) throws JAXBException {
 			final String value = element == null ? null : unmarshaller.unmarshal( (Node) element, String.class ).getValue();
-			return value == null ? null : elementJavaType.fromEncodedString( value, 0, value.length() );
+			return value == null ? null : fromEncodedString( elementJavaType, value, 0, value.length(), options );
 		}
 
 		@Override
 		public Object fromXmlContent(String content) {
-			return content == null ? null : elementJavaType.fromEncodedString( content, 0, content.length() );
+			return content == null ? null : fromEncodedString( elementJavaType, content, 0, content.length(), options );
 		}
 	}
 }

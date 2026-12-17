@@ -12,6 +12,7 @@ import org.hibernate.type.descriptor.WrapperOptions;
 import org.hibernate.type.descriptor.java.JavaType;
 import org.hibernate.type.descriptor.jdbc.JdbcType;
 import org.hibernate.type.descriptor.jdbc.JavaTimeJdbcType;
+import org.hibernate.type.internal.JavaSerializationHelper;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
@@ -191,7 +192,7 @@ public class OsonDocumentWriter implements JsonDocumentWriter {
 			case SqlTypes.MATERIALIZED_NCLOB:
 			case SqlTypes.ENUM:
 			case SqlTypes.NAMED_ENUM:
-				generator.write( javaType.toString( (T)value ) );
+				generator.write( JavaSerializationHelper.toString( javaType, (T) value, options ) );
 				break;
 			case SqlTypes.DATE:
 				DATE dd = new DATE(javaType.unwrap( (T)value,java.sql.Date.class,options ));
@@ -201,7 +202,7 @@ public class OsonDocumentWriter implements JsonDocumentWriter {
 			case SqlTypes.TIME:
 			case SqlTypes.TIME_WITH_TIMEZONE:
 			case SqlTypes.TIME_UTC:
-				generator.write( javaType.toString( (T)value ) );
+				generator.write( JavaSerializationHelper.toString( javaType, (T) value, options ) );
 				break;
 			case SqlTypes.TIMESTAMP:
 				TIMESTAMP TS = new TIMESTAMP(javaType.unwrap( (T)value, Timestamp.class, options ));
@@ -224,7 +225,7 @@ public class OsonDocumentWriter implements JsonDocumentWriter {
 
 			case SqlTypes.DURATION:
 			case SqlTypes.UUID:
-				generator.write( javaType.toString( (T)value ) );
+				generator.write( JavaSerializationHelper.toString( javaType, (T) value, options ) );
 				break;
 			case SqlTypes.BINARY:
 			case SqlTypes.VARBINARY:

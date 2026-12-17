@@ -15,6 +15,8 @@ import java.io.OutputStream;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeFormatter;
 
+import static org.hibernate.type.internal.JavaSerializationHelper.appendEncodedString;
+
 
 /**
  * Implementation of <code>JsonDocumentWriter</code> for String-based OSON document.
@@ -257,7 +259,7 @@ public class StringJsonDocumentWriter extends StringJsonDocument implements Json
 		if ( jdbcType instanceof JavaTimeJdbcType ) {
 			appender.append( StringJsonDocumentMarker.QUOTE.getMarkerCharacter() );
 			appender.startEscaping();
-			javaType.appendEncodedString( appender, (T) value );
+			appendEncodedString( javaType, appender, (T) value, options );
 			appender.endEscaping();
 			appender.append( StringJsonDocumentMarker.QUOTE.getMarkerCharacter() );
 			return;
@@ -283,7 +285,7 @@ public class StringJsonDocumentWriter extends StringJsonDocument implements Json
 			case SqlTypes.REAL:
 			case SqlTypes.DOUBLE:
 				// These types fit into the native representation of JSON, so let's use that
-				javaType.appendEncodedString( appender, (T) value );
+				appendEncodedString( javaType, appender, (T) value, options );
 				break;
 			case SqlTypes.CHAR:
 			case SqlTypes.NCHAR:
@@ -309,7 +311,7 @@ public class StringJsonDocumentWriter extends StringJsonDocument implements Json
 				// These literals can contain the '"' character, so we need to escape it
 				appender.append( StringJsonDocumentMarker.QUOTE.getMarkerCharacter() );
 				appender.startEscaping();
-				javaType.appendEncodedString( appender, (T) value );
+				appendEncodedString( javaType, appender, (T) value, options );
 				appender.endEscaping();
 				appender.append( StringJsonDocumentMarker.QUOTE.getMarkerCharacter() );
 				break;
@@ -354,7 +356,7 @@ public class StringJsonDocumentWriter extends StringJsonDocument implements Json
 			case SqlTypes.UUID:
 				// These types need to be serialized as JSON string, but don't have a need for escaping
 				appender.append( StringJsonDocumentMarker.QUOTE.getMarkerCharacter() );
-				javaType.appendEncodedString( appender, (T) value );
+				appendEncodedString( javaType, appender, (T) value, options );
 				appender.append( StringJsonDocumentMarker.QUOTE.getMarkerCharacter() );
 				break;
 			case SqlTypes.BINARY:

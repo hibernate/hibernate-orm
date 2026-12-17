@@ -55,6 +55,7 @@ import static org.hibernate.type.descriptor.jdbc.StructHelper.getSubPart;
 import static org.hibernate.type.descriptor.jdbc.StructHelper.instantiate;
 import static org.hibernate.SPI.Role.IMPLEMENT;
 import static org.hibernate.SPI.Role.USE;
+import static org.hibernate.type.internal.JavaSerializationHelper.fromEncodedString;
 
 /// Provider base for serializing and deserializing an embeddable aggregate
 /// using the PostgreSQL component format.
@@ -437,7 +438,8 @@ public abstract class AbstractPostgreSQLStructJdbcType implements StructuredJdbc
 										jdbcMapping,
 										string,
 										xCharPosition + 1,
-										i
+										i,
+										options
 								);
 								break;
 							default:
@@ -446,7 +448,8 @@ public abstract class AbstractPostgreSQLStructJdbcType implements StructuredJdbc
 											jdbcMapping,
 											string,
 											start,
-											i
+											i,
+											options
 									);
 								}
 								else {
@@ -455,7 +458,8 @@ public abstract class AbstractPostgreSQLStructJdbcType implements StructuredJdbc
 											jdbcMapping,
 											escapingSb,
 											0,
-											escapingSb.length()
+											escapingSb.length(),
+											options
 									);
 									escapingSb.setLength( 0 );
 								}
@@ -594,7 +598,8 @@ public abstract class AbstractPostgreSQLStructJdbcType implements StructuredJdbc
 										jdbcMapping,
 										string,
 										start,
-										i
+										i,
+										options
 								);
 							}
 						}
@@ -630,7 +635,8 @@ public abstract class AbstractPostgreSQLStructJdbcType implements StructuredJdbc
 											jdbcMapping,
 											string,
 											start,
-											i
+											i,
+											options
 									);
 								}
 							}
@@ -824,7 +830,8 @@ public abstract class AbstractPostgreSQLStructJdbcType implements StructuredJdbc
 												elementType,
 												string,
 												xCharPosition + 1,
-												i
+												i,
+												options
 										)
 								);
 								break;
@@ -835,7 +842,8 @@ public abstract class AbstractPostgreSQLStructJdbcType implements StructuredJdbc
 													elementType,
 													string,
 													start,
-													i
+													i,
+													options
 											)
 									);
 								}
@@ -846,7 +854,8 @@ public abstract class AbstractPostgreSQLStructJdbcType implements StructuredJdbc
 													elementType,
 													escapingSb,
 													0,
-													escapingSb.length()
+													escapingSb.length(),
+													options
 											)
 									);
 									escapingSb.setLength( 0 );
@@ -950,7 +959,8 @@ public abstract class AbstractPostgreSQLStructJdbcType implements StructuredJdbc
 												elementType,
 												string,
 												start,
-												i
+												i,
+												options
 										)
 								);
 							}
@@ -989,7 +999,8 @@ public abstract class AbstractPostgreSQLStructJdbcType implements StructuredJdbc
 												elementType,
 												string,
 												start,
-												i
+												i,
+												options
 										)
 								);
 							}
@@ -1053,7 +1064,12 @@ public abstract class AbstractPostgreSQLStructJdbcType implements StructuredJdbc
 		return false;
 	}
 
-	private static Object fromString(JdbcMapping jdbcMapping, CharSequence charSequence, int start, int end) {
+	private static Object fromString(
+			JdbcMapping jdbcMapping,
+			CharSequence charSequence,
+			int start,
+			int end,
+			WrapperOptions options) {
 		if ( jdbcMapping.getJdbcType() instanceof JavaTimeJdbcType ) {
 			final CharSequence value = CharSequenceHelper.subSequence( charSequence, start, end );
 			final Class<?> javaTypeClass = jdbcMapping.getJdbcJavaType().getJavaTypeClass();
@@ -1078,10 +1094,12 @@ public abstract class AbstractPostgreSQLStructJdbcType implements StructuredJdbc
 				return Instant.from( LOCAL_DATE_TIME.parse( value ) );
 			}
 		}
-		return jdbcMapping.getJdbcJavaType().fromEncodedString(
+		return fromEncodedString(
+				jdbcMapping.getJdbcJavaType(),
 				charSequence,
 				start,
-				end
+				end,
+				options
 		);
 	}
 

@@ -20,6 +20,7 @@ import org.hibernate.type.descriptor.jdbc.StructHelper;
 import java.sql.SQLException;
 
 import static org.hibernate.type.descriptor.jdbc.StructHelper.instantiate;
+import static org.hibernate.type.internal.JavaSerializationHelper.fromEncodedString;
 
 /**
  * JDBC type adapter for String-based JSON document reader.
@@ -139,7 +140,7 @@ public class StringJsonValueJDBCTypeAdapter implements JsonValueJDBCTypeAdapter 
 					return subValues;
 				}
 
-				return jdbcJavaType.fromEncodedString(string);
+				return fromEncodedString( jdbcJavaType, string, 0, string.length(), options );
 		}
 	}
 

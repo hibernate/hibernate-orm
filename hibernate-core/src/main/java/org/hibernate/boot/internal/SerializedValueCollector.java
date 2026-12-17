@@ -13,7 +13,8 @@ import org.hibernate.mapping.Selectable;
 import org.hibernate.type.spi.TypeConfiguration;
 
 import static org.hibernate.boot.BootLogging.BOOT_LOGGER;
-import static org.hibernate.type.internal.JavaSerializationHelper.isStoredSerialized;
+import static org.hibernate.type.internal.JavaSerializationHelper.findSerializedType;
+import static org.hibernate.type.internal.JavaSerializationHelper.getStoredJavaType;
 
 /// Collects the values which are stored using Java serialization while the boot model
 /// is built, and reports them according to [MappingSettings#JAVA_SERIALIZATION].
@@ -43,9 +44,10 @@ class SerializedValueCollector {
 		final Map<String, String> typeNamesByDescription = new LinkedHashMap<>();
 		for ( var value : values ) {
 			final var resolution = value.getResolution();
-			final var javaType = resolution.getRelationalJavaType();
-			if ( isStoredSerialized( javaType, resolution.getJdbcType() ) ) {
-				typeNamesByDescription.put( describe( value, javaType.getTypeName() ), javaType.getTypeName() );
+			final var serializedType = findSerializedType( resolution, value.getAggregateColumn() != null );
+			if ( serializedType != null ) {
+				final String storedTypeName = getStoredJavaType( resolution ).getTypeName();
+				typeNamesByDescription.put( describe( value, storedTypeName ), serializedType.getTypeName() );
 			}
 		}
 		values = null;

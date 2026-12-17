@@ -15,6 +15,8 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.NoSuchElementException;
 
+import static org.hibernate.type.internal.JavaSerializationHelper.fromEncodedString;
+
 /**
  * OSON-based implementation of <code>JsonDocumentReader</code>
  * @author Emmanuel Jannetti
@@ -174,7 +176,8 @@ public class OsonDocumentReader implements JsonDocumentReader {
 				// that may happen for string representation of UUID (i.e 53886a8a-7082-4879-b430-25cb94415be8) for instance
 				return javaType.fromEncodedString(  (((String) currentValue).replaceAll( "-","" )) );
 			}
-			return javaType.fromEncodedString( (String) currentValue );
+			final String string = (String) currentValue;
+			return fromEncodedString( javaType, string, 0, string.length(), options );
 		}
 
 		Object theOneToBeUsed =  currentValue;

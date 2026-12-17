@@ -51,13 +51,21 @@ public class EntityBuilder<T> extends AbstractMappingElementBuilder<T> implement
 	private final FetchBuilderBasicValued discriminatorFetchBuilder;
 	private final Map<AttributeMapping,FetchBuilder> attributeFetchBuilders = new HashMap<>();
 
-	public EntityBuilder(EntityMapping<T> entityMapping, SessionFactoryImplementor sessionFactory) {
+	public EntityBuilder(
+			EntityMapping<T> entityMapping,
+			SessionFactoryImplementor sessionFactory,
+			MappingBuildContext context) {
 		super( entityMapping.getAlias(), entityMapping.getJavaType(), sessionFactory );
 
 		entityDescriptor =
 				sessionFactory.getMappingMetamodel()
 						.getEntityDescriptor( entityMapping.entityClass() );
-		rootPath = new NavigablePath( entityDescriptor.getRootPathName() );
+		// Each entity mapping needs its own root path, otherwise multiple mappings for the
+		// same entity class in one result set would share initializers and selections.
+		rootPath = new NavigablePath(
+				entityDescriptor.getRootPathName(),
+				entityDescriptor.getSqlAliasStem() + "_r" + context.nextIndex()
+		);
 		lockMode = LockMode.fromJpaLockMode( entityMapping.lockMode() );
 
 		if ( StringHelper.isBlank( entityMapping.discriminatorColumn() ) ) {

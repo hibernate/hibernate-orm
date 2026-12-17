@@ -4,7 +4,6 @@ import java.util.Comparator;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
-import java.util.function.UnaryOperator;
 
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
@@ -167,10 +166,6 @@ public interface CollectionPersister extends Restrictable {
 	@Nonnull
 	@Internal
 	boolean[] getElementColumnIsSettable();
-
-	@Nonnull
-	@Internal
-	UnaryOperator<Object> getIndexIncrementer();
 
 	/**
 	 * Access to the collection's cache region

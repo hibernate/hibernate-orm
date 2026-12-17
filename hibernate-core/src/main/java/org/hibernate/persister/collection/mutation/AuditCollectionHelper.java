@@ -6,7 +6,6 @@ import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 
 import java.util.List;
-import java.util.function.UnaryOperator;
 
 import org.hibernate.action.queue.spi.decompose.collection.CollectionMutationTarget;
 import org.hibernate.audit.AuditStrategy;
@@ -45,7 +44,6 @@ public final class AuditCollectionHelper {
 	@Nullable
 	private final boolean[] indexColumnIsSettable;
 	private final boolean[] elementColumnIsSettable;
-	private final UnaryOperator<Object> indexIncrementer;
 
 	@Nullable
 	private MutationOperationGroup auditInsertOperationGroup;
@@ -59,13 +57,11 @@ public final class AuditCollectionHelper {
 			@Nonnull SessionFactoryImplementor sessionFactory,
 			@Nullable boolean[] indexColumnIsSettable,
 			@Nonnull boolean[] elementColumnIsSettable,
-			@Nonnull UnaryOperator<Object> indexIncrementer,
 			@Nonnull AuditMapping auditMapping) {
 		this.mutationTarget = mutationTarget;
 		this.sessionFactory = sessionFactory;
 		this.indexColumnIsSettable = indexColumnIsSettable;
 		this.elementColumnIsSettable = elementColumnIsSettable;
-		this.indexIncrementer = indexIncrementer;
 		final String collectionTableName = mutationTarget.getCollectionTableMapping().getTableName();
 		// No row count is expected: the update which ends a row matches no row for a new
 		// index or element, and two rows where an earlier version left a deletion row open.
@@ -138,7 +134,6 @@ public final class AuditCollectionHelper {
 					modificationTypeMapping,
 					indexColumnIsSettable,
 					elementColumnIsSettable,
-					indexIncrementer,
 					useServerTransactionTimestamps
 			);
 		}

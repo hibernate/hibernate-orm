@@ -12125,9 +12125,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 				else {
 					sqlBuffer.append( " and " );
 				}
-				sqlBuffer.append( columnValueBinding.getColumnReference().getColumnExpression() );
-				sqlBuffer.append( '=' );
-				columnValueBinding.getValueExpression().accept( this );
+				renderKeyRestriction( columnValueBinding );
 			} );
 
 			if ( tableUpdate.getNumberOfOptimisticLockBindings() > 0 ) {
@@ -12151,6 +12149,16 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		}
 		finally {
 			clauseStack.pop();
+		}
+	}
+
+	private void renderKeyRestriction(ColumnValueBinding binding) {
+		final var column = binding.getColumnReference();
+		final var value = binding.getValueExpression();
+		if ( !renderEqualityComparison( column, ComparisonOperator.EQUAL, value ) ) {
+			appendSql( column.getColumnExpression() );
+			appendSql( '=' );
+			value.accept( this );
 		}
 	}
 
@@ -12270,9 +12278,7 @@ public abstract class AbstractSqlAstTranslator<T extends JdbcOperation> implemen
 		sqlBuffer.append( " where " );
 
 		tableDelete.forEachKeyBinding( (columnPosition, columnValueBinding) -> {
-			sqlBuffer.append( columnValueBinding.getColumnReference().getColumnExpression() );
-			sqlBuffer.append( "=" );
-			columnValueBinding.getValueExpression().accept( this );
+			renderKeyRestriction( columnValueBinding );
 
 			if ( columnPosition < tableDelete.getNumberOfKeyBindings() - 1 ) {
 				sqlBuffer.append( " and " );

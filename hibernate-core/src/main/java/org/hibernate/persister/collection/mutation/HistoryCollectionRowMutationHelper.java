@@ -4,7 +4,6 @@ import jakarta.annotation.Nullable;
 
 import jakarta.annotation.Nonnull;
 
-import java.util.function.UnaryOperator;
 
 import org.hibernate.action.queue.spi.decompose.collection.CollectionMutationTarget;
 import org.hibernate.collection.spi.PersistentCollection;
@@ -29,14 +28,12 @@ final class HistoryCollectionRowMutationHelper {
 	@Nullable
 	private final boolean[] indexColumnIsSettable;
 	private final boolean[] elementColumnIsSettable;
-	private final UnaryOperator<Object> indexIncrementer;
 
 	HistoryCollectionRowMutationHelper(
 			@Nonnull CollectionMutationTarget mutationTarget,
 			@Nonnull String historyTableName,
 			@Nullable boolean[] indexColumnIsSettable,
-			@Nonnull boolean[] elementColumnIsSettable,
-			@Nonnull UnaryOperator<Object> indexIncrementer) {
+			@Nonnull boolean[] elementColumnIsSettable) {
 		this.mutationTarget = mutationTarget;
 		this.attributeMapping = mutationTarget.getTargetPart();
 		this.temporalMapping = castNonNull( attributeMapping.getTemporalMapping() );
@@ -44,7 +41,6 @@ final class HistoryCollectionRowMutationHelper {
 		this.currentTableName = mutationTarget.getCollectionTableMapping().getTableName();
 		this.indexColumnIsSettable = indexColumnIsSettable;
 		this.elementColumnIsSettable = elementColumnIsSettable;
-		this.indexIncrementer = indexIncrementer;
 	}
 
 	void bindInsertValues(
@@ -82,9 +78,7 @@ final class HistoryCollectionRowMutationHelper {
 		else {
 			final var indexDescriptor = attributeMapping.getIndexDescriptor();
 			if ( indexDescriptor != null ) {
-				final Object index =
-						indexIncrementer.apply( collection.getIndex( rowValue, rowPosition,
-								attributeMapping.getCollectionDescriptor() ) );
+				final var index = collection.getIndex( rowValue, rowPosition, attributeMapping.getCollectionDescriptor() );
 				indexDescriptor.decompose(
 						index,
 						0,
@@ -175,7 +169,7 @@ final class HistoryCollectionRowMutationHelper {
 
 			if ( mutationTarget.hasPhysicalIndexColumn() ) {
 				attributeMapping.getIndexDescriptor().decompose(
-						indexIncrementer.apply( rowValue ),
+						rowValue,
 						0,
 						jdbcValueBindings,
 						null,

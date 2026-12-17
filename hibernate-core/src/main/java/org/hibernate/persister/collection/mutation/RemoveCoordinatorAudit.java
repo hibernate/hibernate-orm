@@ -2,7 +2,6 @@ package org.hibernate.persister.collection.mutation;
 
 import jakarta.annotation.Nonnull;
 
-import java.util.function.UnaryOperator;
 
 import jakarta.annotation.Nullable;
 import org.hibernate.action.queue.spi.decompose.collection.CollectionMutationTarget;
@@ -23,7 +22,6 @@ public class RemoveCoordinatorAudit implements RemoveCoordinator {
 	@Nullable
 	private final boolean[] indexColumnIsSettable;
 	private final boolean[] elementColumnIsSettable;
-	private final UnaryOperator<Object> indexIncrementer;
 
 	@Nullable
 	private CollectionAuditSupport auditHelper;
@@ -33,14 +31,12 @@ public class RemoveCoordinatorAudit implements RemoveCoordinator {
 			@Nonnull RemoveCoordinator standardCoordinator,
 			@Nullable boolean[] indexColumnIsSettable,
 			@Nonnull boolean[] elementColumnIsSettable,
-			@Nonnull UnaryOperator<Object> indexIncrementer,
 			@Nonnull SessionFactoryImplementor sessionFactory) {
 		this.mutationTarget = mutationTarget;
 		this.standardCoordinator = standardCoordinator;
 		this.sessionFactory = sessionFactory;
 		this.indexColumnIsSettable = indexColumnIsSettable;
 		this.elementColumnIsSettable = elementColumnIsSettable;
-		this.indexIncrementer = indexIncrementer;
 	}
 
 	@Nonnull
@@ -89,7 +85,6 @@ public class RemoveCoordinatorAudit implements RemoveCoordinator {
 					sessionFactory,
 					indexColumnIsSettable,
 					elementColumnIsSettable,
-					indexIncrementer,
 					mutationTarget.getTargetPart().getAuditMapping()
 			);
 		}

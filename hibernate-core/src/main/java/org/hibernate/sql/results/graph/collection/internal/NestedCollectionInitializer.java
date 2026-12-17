@@ -57,7 +57,6 @@ public class NestedCollectionInitializer
 	private final InitializersList elementInitializers;
 	private final int elementInitializerCount;
 	private final CollectionClassification classification;
-	private final int listIndexBase;
 
 	public static class NestedCollectionInitializerData extends AbstractCollectionInitializer.CollectionInitializerData {
 		private final NestedCollectionRowProcessingState elementRowProcessingState;
@@ -101,8 +100,6 @@ public class NestedCollectionInitializer
 		this.javaTimeCalendar =
 				creationState.getSqlAstCreationContext().getDialect().convertsJdbcTemporalsUsingJavaTime();
 		this.classification = fetchedMapping.getMappedType().getCollectionSemantics().getCollectionClassification();
-		final var indexMetadata = fetchedMapping.getIndexMetadata();
-		this.listIndexBase = indexMetadata == null ? 0 : indexMetadata.getListIndexBase();
 
 		final var elementCreationState = new NestedCollectionAssemblerCreationState( creationState );
 		final var elementAssembler = elementFetch.createAssembler( this, elementCreationState );
@@ -288,7 +285,7 @@ public class NestedCollectionInitializer
 		if ( element != null ) {
 			loadingEntry.load( loadingState -> {
 				if ( classification == CollectionClassification.LIST ) {
-					final int position = (Integer) elementAndIndex[1] - listIndexBase;
+					final int position = (Integer) elementAndIndex[1];
 					for ( int i = loadingState.size(); i <= position; i++ ) {
 						loadingState.add( null );
 					}

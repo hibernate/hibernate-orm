@@ -194,11 +194,8 @@ public class CustomCollectionTypeSemantics<CE, E> implements CollectionSemantics
 				copy.addAll( map.keySet() );
 			}
 			else {
-				final int listIndexBase =
-						collectionDescriptor.getAttributeMapping()
-								.getIndexMetadata().getListIndexBase();
 				for ( int i = 0; i < collectionSize( rawCollection ); i++ ) {
-					copy.add( listIndexBase + i );
+					copy.add( i );
 				}
 			}
 		}

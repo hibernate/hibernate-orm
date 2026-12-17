@@ -26,7 +26,6 @@ public class AuditCollectionMutationPlanContributor implements CollectionMutatio
 				sessionFactory,
 				persister.getIndexColumnIsSettable(),
 				persister.getElementColumnIsSettable(),
-				persister.getIndexIncrementer(),
 				persister.getAttributeMapping().getAuditMapping()
 		);
 	}

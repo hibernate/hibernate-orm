@@ -135,7 +135,6 @@ import java.util.Set;
 import java.util.StringTokenizer;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
-import java.util.function.UnaryOperator;
 
 import static java.util.Collections.emptyList;
 import static org.hibernate.internal.util.StringHelper.getNonEmptyOrConjunctionIfBothNonEmpty;
@@ -1045,12 +1044,6 @@ public abstract class AbstractCollectionPersister
 		return elementClass;
 	}
 
-	@Nonnull
-	public Object incrementIndexByBase(@Nonnull Object index) {
-		final int baseIndex = attributeMapping.getIndexMetadata().getListIndexBase();
-		return baseIndex > 0 ? baseIndex + (Integer) index : index;
-	}
-
 	@Override
 	public boolean isPrimitiveArray() {
 		return isPrimitiveArray;
@@ -1300,12 +1293,6 @@ public abstract class AbstractCollectionPersister
 	@Override
 	public boolean[] getElementColumnIsSettable() {
 		return elementColumnIsSettable;
-	}
-
-	@Nonnull
-	@Override
-	public UnaryOperator<Object> getIndexIncrementer() {
-		return this::incrementIndexByBase;
 	}
 
 	@Nonnull
@@ -1611,10 +1598,10 @@ public abstract class AbstractCollectionPersister
 				: null;
 	}
 
-	int baseIndex() {
-		final int listIndexBase = getAttributeMapping().getIndexMetadata().getListIndexBase();
-		//noinspection ManualMinMaxCalculation
-		return listIndexBase < 0 ? 0 : listIndexBase;
+	// The direct JDBC lookups below use the stored index. Queries built by
+	// CollectionLookupLoader already apply the order column's transformer.
+	private int baseIndex() {
+		return hasIndex() && !isMap() ? attributeMapping.getIndexMetadata().getListIndexBase() : 0;
 	}
 
 	/**
@@ -1670,7 +1657,14 @@ public abstract class AbstractCollectionPersister
 
 	@Override
 	public boolean indexExists(@Nonnull Object key, @Nonnull Object index, @Nonnull SharedSessionContractImplementor session) {
-		return exists( Operation.INDEX_EXISTS, key, incrementIndexByBase( index ), castNonNull( getIndexType() ), castNonNull( sqlDetectRowByIndexString ), session );
+		return exists(
+				Operation.INDEX_EXISTS,
+				key,
+				index,
+				castNonNull( getIndexType() ),
+				castNonNull( sqlDetectRowByIndexString ),
+				session
+		);
 	}
 
 	@Override
@@ -1689,7 +1683,9 @@ public abstract class AbstractCollectionPersister
 			final var resourceRegistry = jdbcCoordinator.getLogicalConnection().getResourceRegistry();
 			try {
 				getKeyType().nullSafeSet( statement, key, 1, session );
-				indexOrElementType.nullSafeSet( statement, indexOrElement, keyColumnNames.length + 1, session );
+				final int base = operation == Operation.INDEX_EXISTS ? baseIndex() : 0;
+				final var value = base == 0 ? indexOrElement : (Integer) indexOrElement + base;
+				indexOrElementType.nullSafeSet( statement, value, keyColumnNames.length + 1, session );
 				final var resultSet = jdbcCoordinator.getResultSetReturn().extract( statement, sql );
 				try {
 					return resultSet.next();

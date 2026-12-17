@@ -16,7 +16,7 @@ import org.hibernate.sql.exec.spi.JdbcSelect;
 import org.hibernate.sql.results.internal.RowTransformerArrayImpl;
 import org.hibernate.sql.results.spi.ListResultsConsumer;
 
-/// The stored indexes and managed elements of an audited inverse collection, before replacement.
+/// The logical indexes and managed elements of an audited inverse collection, before replacement.
 public class CollectionIndexSnapshotLoader {
 	private final PluralAttributeMapping mapping;
 	private final JdbcSelect select;
@@ -42,12 +42,11 @@ public class CollectionIndexSnapshotLoader {
 				select, bindings, new BaseExecutionContext( session ),
 				RowTransformerArrayImpl.instance(), ListResultsConsumer.UniqueSemantic.NONE
 		);
-		final int base = mapping.getIndexMetadata().getListIndexBase();
 		final Map<Object, Object> elements = new HashMap<>();
 		for ( var row : rows ) {
 			final Object index = row[0];
 			if ( index != null ) {
-				elements.put( base > 0 ? (Integer) index - base : index, row[1] );
+				elements.put( index, row[1] );
 			}
 		}
 		return elements;

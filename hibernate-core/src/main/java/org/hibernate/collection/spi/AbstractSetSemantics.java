@@ -57,11 +57,8 @@ public abstract class AbstractSetSemantics<SE extends Set<E>,E> implements Colle
 			CollectionPart.Nature partNature) {
 		final LinkedHashSet<Object> copy = new LinkedHashSet<>();
 		if ( partNature == CollectionPart.Nature.INDEX ) {
-			final int listIndexBase =
-					collectionDescriptor.getAttributeMapping()
-							.getIndexMetadata().getListIndexBase();
 			for ( int i = 0; i < collectionSize( rawCollection ); i++ ) {
-				copy.add( listIndexBase + i );
+				copy.add( i );
 			}
 		}
 		else if ( rawCollection instanceof Set<?> set ) {

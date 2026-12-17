@@ -100,8 +100,7 @@ public final class CollectionHistoryWriter {
 				mutationTarget,
 				historyTable.getTableName(),
 				persister.getIndexColumnIsSettable(),
-				persister.getElementColumnIsSettable(),
-				persister.getIndexIncrementer()
+				persister.getElementColumnIsSettable()
 		);
 		rowIdentityColumns = rowIdentityColumns();
 		// a set whose elements have only nullable columns is recreated like a bag

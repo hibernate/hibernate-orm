@@ -34,29 +34,12 @@ public class CollectionElementLoaderByIndex implements Loader {
 	private final SelectStatement sqlAst;
 	private final JdbcSelect jdbcSelect;
 	private final JdbcParametersList jdbcParameters;
-	private final int baseIndex;
 
-	/**
-	 * Shortened form of {@link #CollectionElementLoaderByIndex(PluralAttributeMapping, int, LoadQueryInfluencers, SessionFactoryImplementor)}
-	 * which applied the collection mapping's {@linkplain PluralAttributeMapping.IndexMetadata#getListIndexBase()}
-	 */
 	public CollectionElementLoaderByIndex(
 			@Nonnull PluralAttributeMapping attributeMapping,
-			@Nonnull LoadQueryInfluencers influencers,
-			@Nonnull SessionFactoryImplementor sessionFactory) {
-		this( attributeMapping, attributeMapping.getIndexMetadata().getListIndexBase(), influencers, sessionFactory );
-	}
-
-	/**
-	 * @param baseIndex A base value to apply to the relational index values processed on {@link #incrementIndexByBase}
-	 */
-	public CollectionElementLoaderByIndex(
-			@Nonnull PluralAttributeMapping attributeMapping,
-			int baseIndex,
 			@Nonnull LoadQueryInfluencers influencers,
 			@Nonnull SessionFactoryImplementor sessionFactory) {
 		this.attributeMapping = attributeMapping;
-		this.baseIndex = baseIndex;
 
 		final var keyDescriptor = attributeMapping.getKeyDescriptor();
 		final var indexDescriptor = attributeMapping.getIndexDescriptor();
@@ -121,7 +104,7 @@ public class CollectionElementLoaderByIndex implements Loader {
 		try {
 			offset += indexRestriction.bind(
 					jdbcParameterBindings,
-					incrementIndexByBase( index ),
+					index,
 					offset,
 					jdbcParameters,
 					session
@@ -143,23 +126,5 @@ public class CollectionElementLoaderByIndex implements Loader {
 				1
 		);
 		return list.isEmpty() ? null : list.get( 0 );
-	}
-
-	/**
-	 * If the index being loaded by for a List and the mapping specified a
-	 * {@linkplain org.hibernate.annotations.ListIndexBase base-index}, this will return
-	 * the passed {@code index} value incremented by the base.  Otherwise, the passed {@code index}
-	 * is returned.
-	 *
-	 * @param index The relational index value; specifically without any mapped base applied
-	 *
-	 * @return The appropriately incremented base
-	 */
-	@Nonnull
-	protected Object incrementIndexByBase(@Nonnull Object index) {
-		if ( baseIndex > 0 ) {
-			return (Integer) index + baseIndex;
-		}
-		return index;
 	}
 }

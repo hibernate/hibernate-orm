@@ -132,7 +132,7 @@ final class CollectionMutationPlanSupport {
 		if ( indexDescriptor != null && hasPhysicalIndexColumn( persister ) ) {
 			final Object indexValue = rowValue instanceof SnapshotIndexed<?> ? actualKey : rowValue;
 			indexDescriptor.decompose(
-					persister.getIndexIncrementer().apply( indexValue ),
+					indexValue,
 					jdbcValueBindings::bindUpdateRestriction,
 					session
 			);

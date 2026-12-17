@@ -5,7 +5,6 @@ import jakarta.annotation.Nullable;
 import jakarta.annotation.Nonnull;
 
 import java.util.Map;
-import java.util.function.UnaryOperator;
 
 import org.hibernate.action.queue.spi.decompose.collection.CollectionMutationTarget;
 import org.hibernate.audit.ModificationType;
@@ -30,7 +29,6 @@ final class AuditCollectionRowMutationHelper {
 	@Nullable
 	private final boolean[] indexColumnIsSettable;
 	private final boolean[] elementColumnIsSettable;
-	private final UnaryOperator<Object> indexIncrementer;
 	private final boolean useServerTransactionTimestamps;
 
 	AuditCollectionRowMutationHelper(
@@ -40,7 +38,6 @@ final class AuditCollectionRowMutationHelper {
 			@Nonnull SelectableMapping modificationTypeMapping,
 			@Nullable boolean[] indexColumnIsSettable,
 			@Nonnull boolean[] elementColumnIsSettable,
-			@Nonnull UnaryOperator<Object> indexIncrementer,
 			boolean useServerTransactionTimestamps) {
 		this.mutationTarget = mutationTarget;
 		this.attributeMapping = mutationTarget.getTargetPart();
@@ -49,7 +46,6 @@ final class AuditCollectionRowMutationHelper {
 		this.modificationTypeMapping = modificationTypeMapping;
 		this.indexColumnIsSettable = indexColumnIsSettable;
 		this.elementColumnIsSettable = elementColumnIsSettable;
-		this.indexIncrementer = indexIncrementer;
 		this.useServerTransactionTimestamps = useServerTransactionTimestamps;
 	}
 
@@ -145,9 +141,7 @@ final class AuditCollectionRowMutationHelper {
 		else {
 			final var indexDescriptor = attributeMapping.getIndexDescriptor();
 			if ( indexDescriptor != null ) {
-				final Object index = indexIncrementer.apply(
-						collection.getIndex( rowValue, rowPosition, attributeMapping.getCollectionDescriptor() )
-				);
+				final var index = collection.getIndex( rowValue, rowPosition, attributeMapping.getCollectionDescriptor() );
 				indexDescriptor.decompose(
 						index, 0, indexColumnIsSettable, jdbcValueBindings,
 						(valueIndex, settable, bindings, jdbcValue, mapping) ->

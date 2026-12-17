@@ -115,11 +115,8 @@ public class StandardArraySemantics<E> implements CollectionSemantics<E[], E> {
 		final LinkedHashSet<Object> copy = new LinkedHashSet<>();
 		final int length = collectionSize( rawCollection );
 		if ( partNature == CollectionPart.Nature.INDEX ) {
-			final int listIndexBase =
-					collectionDescriptor.getAttributeMapping()
-							.getIndexMetadata().getListIndexBase();
 			for ( int i = 0; i < length; i++ ) {
-				copy.add( listIndexBase + i );
+				copy.add( i );
 			}
 		}
 		else if ( rawCollection != null && rawCollection.getClass().isArray() ) {

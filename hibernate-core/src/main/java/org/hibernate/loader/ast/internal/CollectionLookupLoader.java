@@ -164,7 +164,7 @@ public class CollectionLookupLoader {
 			return 0;
 		}
 		else if ( highestIndex ) {
-			return result + 1 - Math.max( 0, attributeMapping.getIndexMetadata().getListIndexBase() );
+			return result + 1;
 		}
 		else {
 			return result;

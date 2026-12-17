@@ -32,7 +32,6 @@ public class ListInitializer extends AbstractImmediateCollectionInitializer<Abst
 	private final DomainResultAssembler<Integer> listIndexAssembler;
 	private final DomainResultAssembler<?> elementAssembler;
 
-	private final int listIndexBase;
 
 	public ListInitializer(
 			NavigablePath navigablePath,
@@ -59,7 +58,6 @@ public class ListInitializer extends AbstractImmediateCollectionInitializer<Abst
 		//noinspection unchecked
 		listIndexAssembler = (DomainResultAssembler<Integer>) listIndexFetch.createAssembler( this, creationState );
 		elementAssembler = elementFetch.createAssembler( this, creationState );
-		listIndexBase = attributeMapping.getIndexMetadata().getListIndexBase();
 	}
 
 	@Override
@@ -79,17 +77,13 @@ public class ListInitializer extends AbstractImmediateCollectionInitializer<Abst
 	@Override
 	protected void readCollectionRow(ImmediateCollectionInitializerData data, List<Object> loadingState) {
 		final var rowProcessingState = data.getRowProcessingState();
-		final Integer indexValue = listIndexAssembler.assemble( rowProcessingState );
-		if ( indexValue == null ) {
+		final Integer index = listIndexAssembler.assemble( rowProcessingState );
+		if ( index == null ) {
 			throw new HibernateException( "Illegal null value for list index encountered while reading: "
 					+ getCollectionAttributeMapping().getNavigableRole() );
 		}
 		final Object element = elementAssembler.assemble( rowProcessingState );
 		if ( element != null ) {
-			int index = indexValue;
-			if ( listIndexBase != 0 ) {
-				index -= listIndexBase;
-			}
 			for ( int i = loadingState.size(); i <= index; ++i ) {
 				loadingState.add( i, null );
 			}
@@ -118,13 +112,9 @@ public class ListInitializer extends AbstractImmediateCollectionInitializer<Abst
 			final var rowProcessingState = data.getRowProcessingState();
 			final Integer index = listIndexAssembler.assemble( rowProcessingState );
 			if ( index != null ) {
-				int i = index;
 				final var list = getCollectionInstance( data );
 				assert list != null;
-				if ( listIndexBase != 0 ) {
-					i -= listIndexBase;
-				}
-				initializer.resolveInstance( list.get( i ), rowProcessingState );
+				initializer.resolveInstance( list.get( index ), rowProcessingState );
 			}
 		}
 	}

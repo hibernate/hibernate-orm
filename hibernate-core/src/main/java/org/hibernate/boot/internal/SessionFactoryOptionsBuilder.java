@@ -74,6 +74,7 @@ import org.hibernate.jpa.spi.JpaCompliance;
 import org.hibernate.jpa.spi.MutableJpaCompliance;
 import org.hibernate.proxy.EntityNotFoundDelegate;
 import org.hibernate.cfg.CheckHandling;
+import org.hibernate.cfg.JavaSerializationHandling;
 import org.hibernate.cfg.MappingSettings;
 import org.hibernate.query.spi.ImmutableEntityUpdateQueryHandlingMode;
 import org.hibernate.query.criteria.ValueHandlingMode;
@@ -292,6 +293,8 @@ public class SessionFactoryOptionsBuilder implements SessionFactoryOptions {
 	private final ValueHandlingMode criteriaValueHandlingMode;
 	@Nonnull
 	private final CheckHandling finalPersistentFieldsHandling;
+	@Nonnull
+	private final JavaSerializationHandling javaSerializationHandling;
 	@Nonnull
 	private final ImmutableEntityUpdateQueryHandlingMode immutableEntityUpdateQueryHandlingMode;
 
@@ -591,6 +594,9 @@ public class SessionFactoryOptionsBuilder implements SessionFactoryOptions {
 		jpaCompliance = context.getJpaCompliance();
 
 		failOnPaginationOverCollectionFetchEnabled = getBoolean( FAIL_ON_PAGINATION_OVER_COLLECTION_FETCH, settings );
+
+		javaSerializationHandling =
+				JavaSerializationHandling.interpret( settings.get( MappingSettings.JAVA_SERIALIZATION ) );
 
 		finalPersistentFieldsHandling =
 				CheckHandling.interpret(
@@ -1494,6 +1500,11 @@ public class SessionFactoryOptionsBuilder implements SessionFactoryOptions {
 	@Override
 	public CheckHandling getFinalPersistentFieldsHandling() {
 		return finalPersistentFieldsHandling;
+	}
+
+	@Override
+	public JavaSerializationHandling getJavaSerializationHandling() {
+		return javaSerializationHandling;
 	}
 
 	@Override

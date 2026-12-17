@@ -17,8 +17,16 @@ import org.hibernate.type.descriptor.WrapperOptions;
 import org.hibernate.type.descriptor.jdbc.JdbcType;
 import org.hibernate.type.descriptor.jdbc.JdbcTypeIndicators;
 
+import static org.hibernate.type.internal.JavaSerializationHelper.checkRead;
+import static org.hibernate.type.internal.JavaSerializationHelper.checkWrite;
+
 /**
  * Descriptor for general {@link Serializable} handling.
+ * <p>
+ * Whether values may be converted to and from their serialized form is controlled by
+ * {@link org.hibernate.cfg.MappingSettings#JAVA_SERIALIZATION}. That setting does not
+ * affect copies, comparisons, and hash codes of values in memory, for which this
+ * descriptor and {@link SerializableMutabilityPlan} also use Java serialization.
  *
  * @author Steve Ebersole
  * @author Brett meyer
@@ -95,16 +103,16 @@ public class SerializableJavaType<T extends Serializable> extends AbstractClassJ
 			return type.cast( value );
 		}
 		else if ( byte[].class.isAssignableFrom( type ) ) {
-			return type.cast( toBytes( value ) );
+			return type.cast( toBytes( value, options ) );
 		}
 		else if ( InputStream.class.isAssignableFrom( type ) ) {
-			return type.cast( new ByteArrayInputStream( toBytes( value ) ) );
+			return type.cast( new ByteArrayInputStream( toBytes( value, options ) ) );
 		}
 		else if ( BinaryStream.class.isAssignableFrom( type ) ) {
-			return type.cast( new ArrayBackedBinaryStream( toBytes( value ) ) );
+			return type.cast( new ArrayBackedBinaryStream( toBytes( value, options ) ) );
 		}
 		else if ( Blob.class.isAssignableFrom( type ) ) {
-			return type.cast( options.getLobCreator().createBlob( toBytes( value ) ) );
+			return type.cast( options.getLobCreator().createBlob( toBytes( value, options ) ) );
 		}
 
 		throw unknownUnwrap( type );
@@ -115,14 +123,14 @@ public class SerializableJavaType<T extends Serializable> extends AbstractClassJ
 			return null;
 		}
 		else if (value instanceof byte[] bytes) {
-			return fromBytes( bytes );
+			return fromBytes( bytes, options );
 		}
 		else if (value instanceof InputStream inputStream) {
-			return fromBytes( DataHelper.extractBytes( inputStream ) );
+			return fromBytes( DataHelper.extractBytes( inputStream ), options );
 		}
 		else if (value instanceof Blob blob) {
 			try {
-				return fromBytes( DataHelper.extractBytes( blob.getBinaryStream() ) );
+				return fromBytes( DataHelper.extractBytes( blob.getBinaryStream() ), options );
 			}
 			catch ( SQLException e ) {
 				throw new HibernateException( e );
@@ -132,6 +140,16 @@ public class SerializableJavaType<T extends Serializable> extends AbstractClassJ
 			return cast( value );
 		}
 		throw unknownWrap( value.getClass() );
+	}
+
+	private byte[] toBytes(T value, WrapperOptions options) {
+		checkWrite( this, value, options );
+		return toBytes( value );
+	}
+
+	private T fromBytes(byte[] bytes, WrapperOptions options) {
+		checkRead( this, options );
+		return fromBytes( bytes );
 	}
 
 	protected byte[] toBytes(T value) {

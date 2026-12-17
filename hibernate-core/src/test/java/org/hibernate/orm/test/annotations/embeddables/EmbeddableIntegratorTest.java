@@ -5,7 +5,7 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 
-import org.hibernate.JDBCException;
+import org.hibernate.MappingException;
 import org.hibernate.Session;
 import org.hibernate.SessionFactory;
 import org.hibernate.cfg.Configuration;
@@ -17,11 +17,10 @@ import org.hibernate.testing.orm.junit.RequiresDialect;
 import org.hibernate.testing.util.ServiceRegistryUtil;
 import org.junit.jupiter.api.Test;
 
-import jakarta.persistence.PersistenceException;
 
-import static org.hibernate.testing.orm.junit.ExtraAssertions.assertTyping;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.fail;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * @author Chris Pheby
@@ -38,33 +37,8 @@ public class EmbeddableIntegratorTest {
 		final Configuration cfg = new Configuration().addAnnotatedClass( Investor.class )
 				.setProperty( Environment.HBM2DDL_AUTO, "create-drop" );
 		ServiceRegistryUtil.applySettings( cfg.getStandardServiceRegistryBuilder() );
-		try (SessionFactory sf = cfg.buildSessionFactory()) {
-			Session sess = sf.openSession();
-			try {
-				sess.getTransaction().begin();
-				Investor myInv = getInvestor();
-				myInv.setId( 1L );
-
-				sess.persist( myInv );
-				sess.flush();
-				fail( "A JDBCException expected" );
-
-				sess.clear();
-
-				Investor inv = sess.get( Investor.class, 1L );
-				assertEquals( new BigDecimal( "100" ), inv.getInvestments().get( 0 ).getAmount().getAmount() );
-			}
-			catch (PersistenceException e) {
-				assertTyping( JDBCException.class, e );
-				sess.getTransaction().rollback();
-			}
-			finally {
-				if ( sess.getTransaction().isActive() ) {
-					sess.getTransaction().rollback();
-				}
-			}
-			sess.close();
-		}
+		final var exception = assertThrows( MappingException.class, cfg::buildSessionFactory );
+		assertTrue( exception.getMessage().contains( DollarValue.class.getName() ) );
 	}
 
 	@Test

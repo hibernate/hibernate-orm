@@ -1,10 +1,13 @@
 package org.hibernate.orm.test.lob;
 
+import org.hibernate.cfg.MappingSettings;
 import org.hibernate.dialect.SybaseASEDialect;
 
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
+import org.hibernate.testing.orm.junit.Setting;
 import org.hibernate.testing.orm.junit.SkipForDialect;
 import org.junit.jupiter.api.Test;
 
@@ -18,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
  * @author Steve Ebersole
  */
 @SuppressWarnings("JUnitMalformedDeclaration")
+@ServiceRegistry(settings = @Setting(name = MappingSettings.JAVA_SERIALIZATION, value = "allow"))
 @DomainModel(xmlMappings = "mappings/lob/SerializableMappings.orm.xml")
 @SessionFactory
 public class SerializableTypeTest {

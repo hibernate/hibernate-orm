@@ -25,11 +25,11 @@
             <check-constraint constraint="addressType in ('MAILING', 'HOME', 'BUSINESS')"/>
         </table>
         <attributes>
-            <id name="person"/>
             <id name="type"/>
             <basic name="street"/>
             <basic name="state"/>
             <basic name="zip"/>
+            <many-to-one name="person" id="true"/>
         </attributes>
     </entity>
 </entity-mappings>

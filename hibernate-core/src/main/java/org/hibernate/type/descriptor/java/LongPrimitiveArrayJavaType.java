@@ -14,6 +14,9 @@ import org.hibernate.internal.build.AllowReflection;
 import org.hibernate.internal.util.SerializationHelper;
 import org.hibernate.type.descriptor.WrapperOptions;
 
+import static org.hibernate.type.internal.JavaSerializationHelper.checkRead;
+import static org.hibernate.type.internal.JavaSerializationHelper.checkWrite;
+
 /**
  * Descriptor for {@code long[]} handling.
  *
@@ -119,10 +122,12 @@ public class LongPrimitiveArrayJavaType extends AbstractArrayJavaType<long[], Lo
 		}
 		else if ( type == byte[].class ) {
 			// byte[] can only be requested if the value should be serialized
+			checkWrite( this, value, options );
 			return type.cast( SerializationHelper.serialize( value ) );
 		}
 		else if ( type == BinaryStream.class ) {
 			// BinaryStream can only be requested if the value should be serialized
+			checkWrite( this, value, options );
 			return type.cast( new ArrayBackedBinaryStream( SerializationHelper.serialize( value ) ) );
 		}
 		else if ( type.isArray() ) {
@@ -159,10 +164,12 @@ public class LongPrimitiveArrayJavaType extends AbstractArrayJavaType<long[], Lo
 		}
 		else if ( value instanceof byte[] bytes ) {
 			// When the value is a byte[], this is a deserialization request
+			checkRead( this, options );
 			return SerializationHelper.deserializePrimitiveArray( bytes, long[].class );
 		}
 		else if ( value instanceof BinaryStream binaryStream ) {
 			// When the value is a BinaryStream, this is a deserialization request
+			checkRead( this, options );
 			return SerializationHelper.deserializePrimitiveArray( binaryStream.getBytes(), long[].class );
 		}
 		else if ( value.getClass().isArray() ) {

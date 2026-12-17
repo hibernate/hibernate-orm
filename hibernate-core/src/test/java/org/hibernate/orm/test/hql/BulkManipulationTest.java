@@ -3,6 +3,7 @@ package org.hibernate.orm.test.hql;
 import jakarta.persistence.NamedNativeStatement;
 import junit.framework.AssertionFailedError;
 import org.hibernate.QueryException;
+import org.hibernate.cfg.MappingSettings;
 import org.hibernate.dialect.AbstractTransactSQLDialect;
 import org.hibernate.dialect.CockroachDialect;
 import org.hibernate.dialect.H2Dialect;
@@ -48,7 +49,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * @author Steve Ebersole
  */
 @SuppressWarnings("JUnitMalformedDeclaration")
-@ServiceRegistry(settings = @Setting(name=DEFAULT_LIST_SEMANTICS, value = "bag"))
+@ServiceRegistry(settings = {
+		@Setting(name=DEFAULT_LIST_SEMANTICS, value = "bag"),
+		@Setting(name = MappingSettings.JAVA_SERIALIZATION, value = "allow")
+})
 @DomainModel(
 		annotatedClasses = { Farm.class, Crop.class, BulkManipulationTest.Queries.class },
 		xmlMappings = {

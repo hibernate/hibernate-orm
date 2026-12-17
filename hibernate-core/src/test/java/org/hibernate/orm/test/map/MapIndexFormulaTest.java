@@ -1,5 +1,6 @@
 package org.hibernate.orm.test.map;
 
+import org.hibernate.cfg.MappingSettings;
 import java.util.Map;
 
 import org.hibernate.dialect.MariaDBDialect;
@@ -7,8 +8,10 @@ import org.hibernate.dialect.MariaDBDialect;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.RequiresDialectFeature;
+import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
+import org.hibernate.testing.orm.junit.Setting;
 import org.hibernate.testing.orm.junit.SkipForDialect;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -18,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 /**
  * @author Gavin King
  */
+@ServiceRegistry(settings = @Setting(name = MappingSettings.JAVA_SERIALIZATION, value = "allow"))
 @DomainModel(
 		xmlMappings = { "org/hibernate/orm/test/map/UserGroup.hbm.xml" }
 )

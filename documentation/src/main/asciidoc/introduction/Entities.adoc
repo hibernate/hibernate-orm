@@ -597,6 +597,7 @@ Use `byte[]` or `char[]` instead.
 // .Serialization is usually a bad idea
 ====
 Serializing a Java object and storing its binary representation in the database is usually wrong.
+Hibernate rejects such mappings by default, unless the setting `hibernate.type.java_serialization` allows them.
 As we'll soon see in <<embeddable-objects>>, Hibernate has much better ways to handle complex Java objects.
 ====
 

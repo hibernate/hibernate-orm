@@ -11,6 +11,7 @@ import jakarta.persistence.InheritanceType;
 import org.hibernate.SharedSessionContract;
 import org.hibernate.annotations.Audited;
 import org.hibernate.audit.AuditLogFactory;
+import org.hibernate.cfg.MappingSettings;
 import org.hibernate.cfg.StateManagementSettings;
 import org.hibernate.temporal.spi.ChangesetIdentifierSupplier;
 import org.hibernate.testing.orm.junit.AfterClassTemplate;
@@ -35,10 +36,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 		AuditTablePerClassFindTest.Sub.class
 })
 @SessionFactory
-@ServiceRegistry(settings = @Setting(
-		name = StateManagementSettings.CHANGESET_ID_SUPPLIER,
-		value = "org.hibernate.temporal.audit.inheritance.AuditTablePerClassFindTest$TxIdSupplier"
-))
+@ServiceRegistry(settings = {
+		@Setting(
+				name = StateManagementSettings.CHANGESET_ID_SUPPLIER,
+				value = "org.hibernate.temporal.audit.inheritance.AuditTablePerClassFindTest$TxIdSupplier"
+		),
+		@Setting(name = MappingSettings.JAVA_SERIALIZATION, value = "allow")
+})
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class AuditTablePerClassFindTest {
 	private static int currentTxId;

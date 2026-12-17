@@ -35,6 +35,11 @@ import org.hibernate.generator.internal.CurrentTimestampGeneration;
  * {@link java.time.YearMonth}, or
  * {@link java.time.ZonedDateTime}.
  * <p>
+ * {@link java.time.MonthDay} and {@link java.time.YearMonth} require an
+ * {@linkplain jakarta.persistence.AttributeConverter attribute converter},
+ * unless Java serialization of persistent values is allowed by
+ * {@link org.hibernate.cfg.MappingSettings#JAVA_SERIALIZATION}.
+ * <p>
  * A field annotated {@code @UpdateTimestamp} may not be directly set by the application
  * program.
  *

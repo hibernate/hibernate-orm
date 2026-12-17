@@ -3,6 +3,7 @@ package org.hibernate.orm.test.annotations;
 import org.hibernate.Session;
 import org.hibernate.StatelessSession;
 import org.hibernate.annotations.UpdateTimestamp;
+import org.hibernate.cfg.MappingSettings;
 import org.hibernate.testing.orm.junit.EntityManagerFactoryScope;
 import org.hibernate.testing.orm.junit.Jpa;
 import org.junit.jupiter.api.Test;
@@ -18,13 +19,17 @@ import java.util.Calendar;
 import java.util.Date;
 
 import org.hibernate.testing.orm.junit.JiraKey;
+import org.hibernate.testing.orm.junit.Setting;
 
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 /**
  * @author Borys Piela
  */
-@Jpa( annotatedClasses = {UpdateTimestampTest.Event.class} )
+@Jpa(
+		annotatedClasses = {UpdateTimestampTest.Event.class},
+		integrationSettings = @Setting(name = MappingSettings.JAVA_SERIALIZATION, value = "allow")
+)
 public class UpdateTimestampTest {
 
 	@Entity(name = "Event")

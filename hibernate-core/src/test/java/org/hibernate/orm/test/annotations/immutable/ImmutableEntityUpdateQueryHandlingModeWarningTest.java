@@ -1,6 +1,7 @@
 package org.hibernate.orm.test.annotations.immutable;
 
 
+import org.hibernate.cfg.MappingSettings;
 import org.hibernate.testing.logger.Triggerable;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.JiraKey;
@@ -29,7 +30,10 @@ import static org.hibernate.internal.CoreMessageLogger.CORE_LOGGER;
 )
 @SessionFactory
 @ServiceRegistry(
-		settings = @Setting(name = IMMUTABLE_ENTITY_UPDATE_QUERY_HANDLING_MODE, value = "warning")
+		settings = {
+				@Setting(name = IMMUTABLE_ENTITY_UPDATE_QUERY_HANDLING_MODE, value = "warning"),
+				@Setting(name = MappingSettings.JAVA_SERIALIZATION, value = "allow")
+		}
 )
 public class ImmutableEntityUpdateQueryHandlingModeWarningTest {
 

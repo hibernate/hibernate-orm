@@ -54,6 +54,7 @@
         <attributes>
             <id name="id">
                 <column name="ID"/>
+                <java-type>org.hibernate.type.descriptor.java.LongJavaType</java-type>
             </id>
             <basic name="name">
                 <column name="NAME" length="40" nullable="false"/>

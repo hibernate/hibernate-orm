@@ -25,6 +25,13 @@ include::{example-dir-basic-mapping}/basic/bitset/BitSetImplicitTests.java[tags=
 For an otherwise unmapped basic type that implements `Serializable`, Hibernate falls back to Java serialization.
 Since `BitSet` implements `Serializable`, its default mapping uses this fallback.
 
+[IMPORTANT]
+====
+Hibernate rejects this mapping by default.
+The example requires the setting `hibernate.type.java_serialization=allow`.
+See <<basic-java-serialization>>.
+====
+
 The following sections show alternatives to serialization for storing `BitSet` values.
 
 

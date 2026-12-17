@@ -19,6 +19,7 @@ import jakarta.persistence.TemporalType;
 import org.hibernate.Session;
 import org.hibernate.annotations.Mutability;
 import org.hibernate.cfg.AvailableSettings;
+import org.hibernate.cfg.MappingSettings;
 import org.hibernate.dialect.H2Dialect;
 import org.hibernate.type.descriptor.java.MutableMutabilityPlan;
 import org.hibernate.testing.orm.junit.DomainModel;
@@ -38,6 +39,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DomainModel(annotatedClasses = QueryCacheMutableValuesTest.MutableEntity.class)
 @SessionFactory(generateStatistics = true)
 @ServiceRegistry(settings = {
+		@Setting(name = MappingSettings.JAVA_SERIALIZATION, value = "allow"),
 		@Setting(name = AvailableSettings.USE_QUERY_CACHE, value = "true"),
 		@Setting(name = AvailableSettings.QUERY_CACHE_LAYOUT, value = "FULL"),
 		@Setting(name = AvailableSettings.CACHE_REGION_FACTORY, value = "org.hibernate.testing.cache.CachingRegionFactory")

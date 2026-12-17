@@ -1,5 +1,6 @@
 package org.hibernate.orm.test.envers.integration.data;
 
+import org.hibernate.cfg.MappingSettings;
 import java.util.Arrays;
 
 import org.hibernate.envers.AuditReaderFactory;
@@ -7,6 +8,7 @@ import org.hibernate.testing.envers.junit.EnversTest;
 import org.hibernate.testing.orm.junit.BeforeClassTemplate;
 import org.hibernate.testing.orm.junit.EntityManagerFactoryScope;
 import org.hibernate.testing.orm.junit.Jpa;
+import org.hibernate.testing.orm.junit.Setting;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -15,7 +17,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * @author Adam Warski (adam at warski dot org)
  */
 @EnversTest
-@Jpa(annotatedClasses = {SerializableTestEntity.class})
+@Jpa(
+		annotatedClasses = {SerializableTestEntity.class},
+		integrationSettings = @Setting(name = MappingSettings.JAVA_SERIALIZATION, value = "allow")
+)
 public class Serializables {
 	private Integer id1;
 

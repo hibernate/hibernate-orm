@@ -212,6 +212,10 @@ tasks.withType( Test.class ).configureEach { test ->
     test.systemProperties['hibernate.testing.bytecode.enhancement.extension.engine.enabled'] = true
     test.systemProperties['hibernate.test.validatefailureexpected'] = true
     test.systemProperties['hibernate.highlight_sql'] = false
+    if ( ['altibase', 'cubrid', 'derby', 'firebird', 'informix', 'teradata'].any { db.startsWith( it ) } ) {
+        // The dialect stores arrays as VARBINARY, which requires Java serialization
+        test.systemProperties['hibernate.type.java_serialization'] = 'allow'
+    }
     test.systemProperties += providers.systemPropertiesPrefixedBy("hibernate.").get()
 
     test.enableAssertions = true

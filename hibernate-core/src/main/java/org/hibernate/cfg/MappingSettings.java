@@ -468,6 +468,42 @@ public interface MappingSettings {
 	String FINAL_PERSISTENT_FIELDS = "hibernate.mapping.final_persistent_fields";
 
 	/**
+	 * Specifies whether Hibernate may use Java serialization to store and read
+	 * persistent values. Java serialization is required by
+	 * <ul>
+	 *     <li>an attribute of a {@link java.io.Serializable} type which has no
+	 *         other mapping, and
+	 *     <li>an array or basic collection which is stored in a binary column.
+	 * </ul>
+	 * <p>
+	 * Valid values are defined by {@link JavaSerializationHandling}:
+	 * <ul>
+	 *     <li>{@link JavaSerializationHandling#DISALLOW} (the default) &mdash; throw
+	 *         an exception on boot if a mapping requires Java serialization, or later
+	 *         if this is only known when a value is converted
+	 *     <li>{@link JavaSerializationHandling#WARN} &mdash; log a warning
+	 *     <li>{@link JavaSerializationHandling#ALLOW} &mdash; use Java serialization
+	 *         without a warning
+	 * </ul>
+	 * <p>
+	 * Alternatives to Java serialization are an
+	 * {@linkplain jakarta.persistence.AttributeConverter attribute converter},
+	 * {@linkplain org.hibernate.type.SqlTypes#JSON JSON}, or an
+	 * {@linkplain jakarta.persistence.Embeddable embeddable} type. For arrays, see
+	 * {@link #PREFERRED_ARRAY_JDBC_TYPE}.
+	 * <p>
+	 * This setting does not affect copies and comparisons of values in memory, which
+	 * might use Java serialization for any {@link java.io.Serializable} type. Nor does
+	 * it affect the serialization of sessions, session factories, or entities.
+	 *
+	 * @settingDefault {@link JavaSerializationHandling#DISALLOW}
+	 *
+	 * @since 8.0
+	 */
+	@Incubating(since = "8.0")
+	String JAVA_SERIALIZATION = "hibernate.type.java_serialization";
+
+	/**
 	 * Specifies the preferred JDBC type for storing plural i.e. array/collection values.
 	 * <p>
 	 * Can be overridden locally using {@link org.hibernate.annotations.JdbcType},

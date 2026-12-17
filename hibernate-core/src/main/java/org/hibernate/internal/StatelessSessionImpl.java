@@ -1473,7 +1473,18 @@ public class StatelessSessionImpl
 			throw new SessionException( "proxies cannot be fetched by a stateless session" );
 		}
 		// unless we are still in the process of handling a top-level load
-		return get( entityName, id );
+		final var result = get( entityName, id );
+		if ( extractLazyInitializer( result ) != null ) {
+			// The load can resolve to a proxy registered in the temporary persistence
+			// context. Returning it would make the proxy its own target, so unwrap it
+			// to the entity instance which was just loaded.
+			final var persister = requireEntityPersister( entityName );
+			final var entity = getPersistenceContextInternal().getEntity( generateEntityKey( id, persister ) );
+			if ( entity != null ) {
+				return entity;
+			}
+		}
+		return result;
 	}
 
 	@Override

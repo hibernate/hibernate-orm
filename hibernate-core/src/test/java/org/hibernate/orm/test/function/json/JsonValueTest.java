@@ -10,6 +10,7 @@ import org.hibernate.dialect.CockroachDialect;
 import org.hibernate.dialect.DB2Dialect;
 import org.hibernate.dialect.H2Dialect;
 import org.hibernate.dialect.SpannerDialect;
+import org.hibernate.dialect.SpannerPostgreSQLDialect;
 import org.hibernate.sql.exec.ExecutionException;
 
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
@@ -209,6 +210,7 @@ public class JsonValueTest {
 	@SkipForDialect(dialectClass = CockroachDialect.class, reason = "The CockroachDB emulation doesn't support quoted member names in JSON paths")
 	@SkipForDialect(dialectClass = SingleStoreDialect.class, reason = "The SingleStore emulation doesn't support quoted member names in JSON paths")
 	@SkipForDialect(dialectClass = DB2Dialect.class, reason = "DB2 doesn't support quoted member names in JSON paths")
+	@SkipForDialect(dialectClass = SpannerPostgreSQLDialect.class, reason = "The Spanner PostgreSQL emulation doesn't support quoted member names in JSON paths")
 	public void testPathQuoteRoundTrip(SessionFactoryScope scope) {
 		persistSpecialCharacterEntity( scope );
 		scope.inSession( em -> {
@@ -225,6 +227,7 @@ public class JsonValueTest {
 	@SkipForDialect(dialectClass = SingleStoreDialect.class, reason = "The SingleStore emulation doesn't support quoted member names in JSON paths")
 	@SkipForDialect(dialectClass = DB2Dialect.class, reason = "DB2 doesn't support quoted member names in JSON paths")
 	@SkipForDialect(dialectClass = SpannerDialect.class, reason = "Spanner's JSONPath doesn't support the \\\\ escape sequence in quoted member names")
+	@SkipForDialect(dialectClass = SpannerPostgreSQLDialect.class, reason = "The Spanner PostgreSQL emulation doesn't support quoted member names in JSON paths")
 	public void testPathBackslashRoundTrip(SessionFactoryScope scope) {
 		persistSpecialCharacterEntity( scope );
 		scope.inSession( em -> {

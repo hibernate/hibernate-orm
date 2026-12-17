@@ -1,0 +1,88 @@
+= Main to wip/9.0 integration procedure ledger
+:toc: left
+
+== Metadata
+
+Date:: 2026-12-16
+Status:: Implementation and documentation verification complete; awaiting acceptance
+Direction acceptance:: Granted: "I accept the proposed direction. Develop the working specification."
+Specification approval:: Granted explicitly with verification scope
+Implementation acceptance:: Pending
+
+== Scope and authorization
+
+Develop the working specification for main -> wip/9.0 integration during the ongoing
+major-release redesign. Ordinary feature/PR/maintenance rebases and backports are
+outside its scope. A future major branch requires explicit adoption/adaptation.
+Steve approved implementation and the documentation verification scope, and expressly
+permitted a commit without a Jira key. This authorizes the maintained procedure and
+document checks, not a new rebase, database tests or publication.
+
+Worktree:: /Volumes/Development/worktrees/hibernate/hibernate-orm/wip-9.0
+Starting revision:: a74be601aa5
+Branch:: wip/9.0
+Proposal:: link:proposal.adoc[Accepted direction]
+Specification:: link:specification.adoc[Working contract and verification scope]
+
+== Evidence and choices
+
+* The accepted previous integration passed 17 gates, 51,440 successful invocations
+  plus two Oracle warning-path checks. Custom evidence was removed on completion;
+  these are historical conversation facts, not future execution claims.
+* Automatically carrying the old matrix forward, shared schema interference and a
+  missed Oracle startup prerequisite contributed avoidable time. Substantial
+  encryption/agent/JPMS changes still justified meaningful verification then.
+* Steve rejected a general design/rebasing.adoc + AGENTS.md link. The accepted
+  direction is branch-specific: design/9.0/main-integration.adoc, no AGENTS.md change,
+  and retention review when the branch's integration purpose ends.
+* Keep final full core H2/format for code-bearing integrations. Select other checks
+  by semantic impact; preserve existing SDD and authorization boundaries. Use focused
+  checks/preflight before broad execution and rerun only invalidated coverage.
+* Shared resource ownership must span worktrees/agents. A task-local lock or brief
+  process-free interval is insufficient proof of exclusive native use. Coordination
+  uses Steve or an already-authorized mechanism; no scheduler/delegation is introduced.
+* No standing native platform waiver, blanket privilege grant, mandatory tracing
+  framework, permanent verification dossier or unsupported elapsed-time claim.
+* The specification defines a compact assessment contract, scope/amendment rules,
+  fresh Test execution without forced compilation, evidence/reuse criteria, fixture
+  restoration, acceptance/cleanup and explicit expected-tip force-with-lease.
+
+== This task's verification and progress
+
+Read the existing proposal/ledger, repository AGENTS.md and design/9.0 inventory.
+Direction and specification are approved. Created design/9.0/main-integration.adoc
+from the approved normative contract, with explicit applicability, invocation and
+worked examples. AGENTS.md, source/build files, infrastructure and unrelated designs
+remain unchanged. No new rebase or test suite has been run.
+
+Working documents passed header/Metadata, local-link, whitespace and newline checks.
+Reviewed applicability, pending approval state and worked cases for ordinary rebases,
+documentation-only updates, portable mapping, encryption, shared bootstrap, resource
+contention, fixture failures, evidence reuse and rejected leases. Git status shows
+only this task directory at specification review. Implementation document verification
+has now passed. No Java/database execution applies. Task-specific Test freshness
+preserves compile caching.
+
+== Implementation verification results
+
+* All four intended AsciiDoc files passed title/toc/Metadata, balanced block/table,
+  local-reference, whitespace and final-newline checks. The maintained document
+  does not depend on temporary SDD files or contain past verification records.
+* Compared all six normative procedure sections to the approved specification.
+  Opening applicability/invocation and lifecycle rules preserve branch-only scope.
+* Reviewed all ten worked cases against the normative rules: ordinary rebases,
+  documentation-only input, portable mapping, cross-platform encryption, shared
+  bootstrap, contested resources, unsafe/missing fixture conditions, reruns after a
+  production fix, changed Git identity and a changed remote tip. Expected decisions
+  match; no material contract deviations or unresolved cases.
+* Git scope check found exactly the maintained procedure and three active SDD files.
+  No tracked AGENTS.md, Java/build source or unrelated design changes. No Gradle,
+  native test, VM startup, history rewrite or benchmark was performed.
+* No elapsed-time improvement is claimed before future use. Verification here
+  establishes document consistency and decision coverage, not runtime performance.
+
+== Remaining work
+
+The verified maintained document and active SDD documents form the local documentation
+commit permitted by Steve's explicit issue-less exception. Obtain implementation
+acceptance before SDD cleanup. No push is authorized.

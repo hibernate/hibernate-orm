@@ -1,0 +1,291 @@
+= Procedure for integrating main into wip/9.0
+:toc: left
+
+== Metadata
+
+Date:: 2026-12-16
+Status:: Direction accepted; working specification developed
+Direction acceptance:: Granted explicitly by Steve: "I accept the proposed direction. Develop the working specification."
+Specification approval:: Granted explicitly; implementation authorized
+Scope:: hibernate/hibernate-orm main -> wip/9.0 integration only
+
+== Recommendation
+
+Adopt a repeatable procedure for bringing main into the ongoing wip/9.0 major-release
+redesign, verifying each new integration against its accepted branch baseline.
+Select verification from incoming behavior, conflict resolutions,
+and their consumers. Do not inherit the previous rebase's entire test matrix by
+default or treat rewritten commit identities as new implementation changes.
+
+Keep full core H2 verification once on the final code-bearing integration as the
+default broad regression check. Add focused native and module checks where the
+changes create distinct risks. Establish fixture readiness and ownership before
+expensive execution. Reuse prior evidence only where relevant inputs remain valid,
+and distinguish historical evidence from execution on the new integration.
+
+Start with a documented procedure using existing Git, Gradle and database tools.
+A general scheduling system, dependency-analysis engine or new verification framework
+is not part of this proposal. Any later automation should follow demonstrated needs.
+
+== Applicability and lifetime
+
+This is a branch-specific integration procedure. wip/9.0 contains an ongoing
+architectural redesign whose consumers and supported APIs can differ substantially
+from main. Integrating upstream fixes can require translating their intent into
+that architecture, rather than resolving only textual conflicts. Replaying a long
+branch and preserving both sets of behavior motivates the additional history,
+compatibility and verification assessment in this proposal.
+
+Ordinary feature-branch rebases, PR updates, maintenance-branch work and backports
+are outside this procedure. Their existing instructions and proportionate checks
+remain unchanged; they do not inherit this procedure's full H2 baseline, history
+accounting or integration planning requirements.
+
+A future next-major work-in-progress branch may benefit from a similar procedure,
+but requires an explicit applicability decision and adaptation to its architecture.
+Neither a wip name nor a long-lived branch automatically activates this procedure.
+Review the document for retirement when wip/9.0's integration purpose ends; do not
+promote it into the normal main-branch rebase policy by merging it unchanged.
+
+== Goals
+
+* Reduce unnecessary planning, repeated builds and unrelated native test execution.
+* Detect integration defects cheaply before broad verification starts.
+* Preserve branch behavior, incoming fixes, compatibility and meaningful native coverage.
+* Prevent interference between worktrees sharing test schemas or server settings.
+* Make the chosen scope, exclusions, costs and actual results easy for Steve to assess.
+* Preserve existing SDD and execution-authorization rules without repeated approvals
+  for operations already authorized for the same task.
+* Finish accepted work without retaining permanent rebase inventories or test dossiers.
+
+== Constraints
+
+The procedure does not make a conflicted rebase safe by declaration. Semantic review
+must inspect the actual consumers of changed behavior, including consumers replacing
+removed upstream classes. A clean replay can still require integration work.
+
+Existing repository instructions remain authoritative. Substantial architectural,
+API or compatibility decisions still require proposal, working specification and
+explicit implementation approval. This branch-specific procedure does not waive
+those stages,
+authorize unbounded verification, grant new database privileges or authorize a push.
+
+Small mechanical integrations may use the existing localized-change exemption.
+Classify by the work required, not simply commit count, conflict count or the fact
+that Git calls the operation a rebase. Within this branch-specific procedure, use
+the request and existing authorizations; ask only where information or authorization
+is actually missing. For substantial integration, refer to this procedure from
+concise task SDD
+documents instead of restating it. Preserve the required acceptance boundaries.
+
+Freeze the target revision for each execution. Advancing main during a rebase creates
+a new integration scope; do not silently extend an approved task. Preserve unrelated
+work and unfinished designs. Do not commit on main or maintenance branches.
+
+== Proposed procedure
+
+=== Establish the baseline and scope
+
+Record the accepted branch tip, previous base, frozen target, remote tip and local
+worktree. Check for unrelated work and preserve the original branch tip before
+rewriting it. Reuse the appropriate existing feature-branch worktree where possible.
+
+Inspect the incoming commits and final relevant differences against the accepted
+branch, with history accounting to explain upstream-equivalent or adapted commits.
+Use Git's rename-aware and no-rename views where necessary to avoid misclassifying
+removed or replaced consumers. Do not mechanically inventory every unchanged file.
+
+Produce a compact assessment covering:
+
+* New incoming behavior and affected branch contracts, including changes without conflicts.
+* Conflicts, semantic consumers and adaptations likely to be necessary.
+* Design or compatibility decisions that need SDD approval.
+* Planned checks, required platforms, exclusions and the reason for each selection.
+* Infrastructure operations and fixture changes required by that scope.
+* Expected expensive work, using applicable observed timings where available and
+  stating uncertainty instead of inventing duration estimates.
+
+Previously accepted behavior is the regression baseline. Its complete implementation
+history does not need another design review just because Git will replay it.
+
+=== Select verification from integration risk
+
+[cols="2,4"]
+|===
+|Change or risk |Recommended coverage
+|Code-bearing integration
+|Format checks and full hibernate-core H2 once after the implementation stabilizes;
+focused regressions first. Known H2 limitations still require appropriate native checks.
+|Documentation-only integration
+|Reference/content checks appropriate to the documents; no Java/database suite when
+production, test, build and runtime inputs are unchanged.
+|Shared API, bootstrap, dependency or build-contract changes
+|Compile affected consumers early; use all-module main/test compilation when the
+contract crosses modules or the impact cannot be bounded. Run affected integration
+consumers, not just compilation, where runtime behavior can change.
+|Database SQL, encryption, schema, locking or driver-specific behavior
+|Execute the relevant cases on platforms with distinct affected implementations.
+Cross-database encryption changes can require all five existing native platforms,
+but do not automatically require unrelated suites on each of them.
+|Flush-queue or mutation integration
+|Exercise both relevant queues and the affected mutation regressions; add native
+coverage for distinct affected SQL/transaction behavior. Do not duplicate an entire
+native matrix solely to switch queues.
+|Enhancement, class loading or module boundaries
+|Run applicable agent variants, JPMS tasks and enhancement consumers. Select processor,
+Maven, Gradle, Ant and Kotlin checks when their contracts or runtime paths are affected.
+|Broad or uncertain semantic interactions
+|Broaden verification and explain why. Missing understanding is a reason to investigate
+or expand coverage, not a reason to assume an area is unaffected.
+|===
+
+Selection follows semantic dependencies, not only changed paths. A small bootstrap
+change can affect many consumers; an unrelated tooling suite can remain unnecessary
+through a large replay. Incoming regression tests must be considered explicitly,
+including conditional cases and tests needing adaptation to supported branch APIs.
+
+The previous matrix is a reference, not a minimum that grows forever. Unselected
+checks are not reported as newly passed. Keep the default full H2 check unless
+Steve approves a justified deviation; do not narrow required checks to meet a time goal.
+
+=== Prepare shared resources before broad runs
+
+Identify the selected containers, actual engine versions, worker schemas, required
+extensions and application connection settings. Check readiness using SQL. Run a
+small startup or representative behavior check where it can expose prerequisites
+before a much larger suite; encryption bootstrap/logging is a concrete example.
+
+Check both positive and negative fixture requirements. Logging rejection tests need
+controlled unsafe settings; inaccessible-view tests need connections without the
+relevant access. A role name existing does not prove those conditions are satisfied.
+Prefer connection-local fixture settings when they satisfy the test, with explicit
+restoration for temporary global changes and plugins.
+
+Coordinate two independent kinds of exclusive use:
+
+* Builds sharing one worktree's outputs must not rewrite JARs while tests consume them.
+* Jobs sharing database schemas, cleanup routines or server-wide settings must not
+  interfere, even when they run from different worktrees or different agents.
+
+A per-task lock cannot protect against unrelated jobs that do not acquire it.
+Shared leases/locks require a common resource identity and cooperation by all
+participants. When cooperation or isolation is unavailable, coordinate a confirmed
+release or use approved isolated fixtures; do not treat a brief absence of a visible
+process as proof that another agent has finished its whole native workload.
+Never terminate another job or silently substitute another database image.
+
+Only start infrastructure and prepare fixtures within existing authorization.
+Describe additional required operations with the verification scope before execution;
+do not ask again to start the same approved VM or perform the same approved setup.
+A missing privilege is a fixture diagnosis, not permission to grant broad authority.
+
+=== Integrate and verify in stages
+
+. Replay against the frozen target and account for omitted/equivalent history.
+. Resolve through the actual branch architecture; preserve incoming regression intent.
+. Compile and execute the smallest meaningful affected checks after coherent changes.
+. Repair failures and stabilize the implementation before launching the broad final gate.
+. Run the final H2/format gate and selected native/module checks on the integrated inputs.
+. Inspect actual test outcomes, selector coverage and conditional exclusions.
+. After a later fix, rerun affected checks; reuse other successful results only after
+  assessing whether their relevant inputs and assumptions are unchanged.
+
+Keep builds sharing outputs sequential. Parallelize only independent work with
+verified resource separation and sufficient capacity. Native checks against different
+containers can be independent, but sharing host capacity may still make concurrency
+slower. Serial execution is the safe default when independence is uncertain.
+
+Classify a failure before expanding runs. Preserve the first useful diagnostic,
+then distinguish implementation defects, fixture defects, interference and legitimate
+conditional exclusions. Continue unaffected independent work where useful. Do not
+let a known broken prerequisite invalidate many additional expensive executions.
+
+=== Interpret and reuse evidence honestly
+
+During the task, keep a compact temporary ledger with the input revisions,
+configuration, fixture assumptions, decisions, selected checks and unresolved work.
+Use ordinary Gradle reports plus a concise summary; add invocation tracing or runtime
+manifests when display names, conditional containers, caching or build identity make
+normal reports insufficient. Do not make custom instrumentation a prerequisite for
+every main -> wip/9.0 integration.
+
+A new commit hash alone does not invalidate a successful result. Relevant production,
+test, build, dependency, launcher, driver or fixture changes can invalidate it even
+without a directly edited test. Document the reason when reusing a result across
+such changes; do not use a whole-tree hash as a substitute for dependency analysis.
+
+An accepted prior branch revision and available CI/chat evidence can guide risk
+selection without reconstructing deleted test dossiers. Do not claim historical
+results as execution of the new branch. If the evidence needed to support a required
+reuse claim is unavailable, rerun the affected check.
+
+Nonempty discovery, cached task success and an XML container are not proof that a
+required regression executed. Inspect required new cases and material skips. If
+required coverage is unavailable, leave it unresolved or obtain an explicit scope
+amendment; do not silently count an infrastructure skip as a pass.
+
+=== Accept, clean up and publish
+
+Present the integrated result, meaningful adaptations, actual verification, reused
+historical evidence, exclusions and remaining limitations. Obtain implementation
+acceptance as required by SDD. Then remove the task's temporary SDD and custom
+evidence, retaining only necessary maintained product/contributor documentation.
+Do not remove ordinary build caches or unrelated reports as part of cleanup.
+
+Publish only when authorized. Carry existing publication authorization forward;
+otherwise request it with the acceptance/cleanup step where appropriate. Use an
+explicit force-with-lease against the recorded expected remote tip, verify the
+published tip and stop to investigate a changed remote rather than updating the
+lease merely to make a push succeed.
+
+== Alternatives and tradeoffs
+
+Always replay the previous broad matrix::
+Simple to specify and offers broad coverage, but accumulates unrelated work and
+amplifies fixture/setup failures. Keep it for changes whose risks justify it, not
+as the default inherited baseline.
+
+Only run incoming regression tests::
+Fast, but misses changed consumers and branch-specific semantic interactions.
+Reject as the default; retain full H2 for code integrations and risk-selected extras.
+
+Rely entirely on CI after pushing::
+Can move elapsed work off the local machine, but does not remove compute cost or
+cover native fixtures CI lacks. Publication needs its own authorization. CI may
+supply a selected gate when its exact inputs/configuration meet the approved scope;
+do not depend on hypothetical CI coverage or silently defer required local checks.
+
+Build a comprehensive orchestration framework first::
+Could automate isolation and evidence collection, but adds design and maintenance
+before proving a smaller procedure. Defer. Start with explicit coordination and
+existing tools; specify bounded automation later only where it has a clear payoff.
+
+Recommended compromise::
+Keep one broad portable baseline, select additional checks by semantic risk, and
+prevent cheap configuration mistakes from consuming expensive suite time. This
+requires judgment and explicit rationale rather than promising exhaustive coverage.
+
+== Recommended choices and open questions
+
+Recommended defaults::
+Apply only to main -> wip/9.0 integration. Keep one final full core H2 run for
+code-bearing integrations on that branch, formatting, and consumer compilation proportionate
+to impact. Select native and module execution explicitly. Use compact temporary
+evidence and preserve existing SDD/authorization boundaries. Start with procedure
+documentation, not a new runner or mandatory telemetry system.
+
+Direction decision::
+Steve accepted the branch-specific defaults, including final full H2 for code-bearing
+main -> wip/9.0 integrations and risk-selected native/module coverage.
+
+Maintained location after implementation::
+Recommend design/9.0/main-integration.adoc on wip/9.0, with an explicit applicability
+section. Refer to it in requests/handoffs for this integration work. Do not add a
+general repository AGENTS.md link, alter global instructions, or install it as the
+normal rebase workflow. Review retention when this major-release integration work
+ends. Steve may prefer another branch-specific location.
+
+Next stage::
+The link:specification.adoc[working specification] and documentation verification
+scope are approved. Implement only the branch-specific document; no AGENTS.md change,
+runner or new rebase. Obtain implementation acceptance before SDD cleanup.

@@ -47,7 +47,10 @@ tasks.withType( Test ).configureEach { task ->
         def jarPath = agentJar.get().archiveFile.get().asFile.absolutePath
         task.systemProperty 'hibernate.agent.jar', jarPath
         task.systemProperty 'hibernate.agent.pom', pomFile.get().asFile.absolutePath
-        task.systemProperty 'hibernate.agent.test.classpath', sourceSets.test.runtimeClasspath.asPath
+        // passed through a file: the class path on the command line would exceed the Windows limit
+        def classpathFile = new File( task.temporaryDir, 'test-classpath.txt' )
+        classpathFile.text = sourceSets.test.runtimeClasspath.files.collect { it.absolutePath }.join( '\n' )
+        task.systemProperty 'hibernate.agent.test.classpath.file', classpathFile.absolutePath
         task.jvmArgs variant == null ? "-javaagent:${jarPath}" : "-javaagent:${jarPath}=${variant[1]}"
     }
 }

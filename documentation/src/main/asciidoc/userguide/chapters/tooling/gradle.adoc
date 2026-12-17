@@ -79,6 +79,22 @@ and participate in compilation. Reload the Gradle model in the IDE to import thi
 Use `testAnnotationProcessor` for test sources requiring processing. Annotation processing
 and enhancement have independent configuration; enabling one does not enable the other.
 The Java processor configuration shown here does not by itself configure Kotlin annotation processing.
+For Kotlin sources, run the processor through kapt, or through KSP with the third-party
+https://github.com/ppuetsch/ksp-jsr269[ksp-jsr269] adapter, which runs unmodified JSR 269
+annotation processors under KSP2. Generated sources then appear under `build/generated/ksp/main/java`:
+
+[source,kotlin,subs="attributes+"]
+----
+plugins {
+    kotlin("jvm") version "2.5.0"
+    id("com.google.devtools.ksp") version "2.3.16"
+}
+
+dependencies {
+    ksp("io.github.ppuetsch:ksp-jsr269:0.2.0")
+    ksp("org.hibernate.orm:hibernate-processor:{fullVersion}")
+}
+----
 
 [[tooling-gradle-reveng]]
 ==== Reverse engineering

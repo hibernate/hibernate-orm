@@ -25,10 +25,16 @@ public final class EncryptionOperations {
 		}
 	}
 
+	private final int version;
 	private final MethodHandle apply;
 
 	EncryptionOperations(int version, byte[][] keys, byte[][] macKeys, byte[][] indexKeys) {
+		this.version = version;
 		apply = APPLY.bindTo( new Crypto( version, keys, macKeys, indexKeys ) );
+	}
+
+	public int version() {
+		return version;
 	}
 
 	public byte[] encrypt(int slot, byte[] value) {

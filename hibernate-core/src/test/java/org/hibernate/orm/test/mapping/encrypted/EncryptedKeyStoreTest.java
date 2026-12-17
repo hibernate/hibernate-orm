@@ -29,6 +29,7 @@ import org.hibernate.encryption.internal.KeySource;
 import org.hibernate.encryption.internal.KeyVersions;
 import org.hibernate.encryption.spi.KeyRequest;
 import org.hibernate.engine.config.spi.ConfigurationService;
+import org.hibernate.exception.EncryptedValueException;
 import org.hibernate.service.StandardServiceInitiators;
 import org.hibernate.testing.orm.junit.Jira;
 
@@ -107,7 +108,7 @@ class EncryptedKeyStoreTest {
 	// Compare deterministic indexes without asking the provider to return a key.
 	private static byte[] index(KeySource source, String tenant, int version) {
 		final var versions = new KeyVersions( version, null );
-		return access( source ).open( versions, tenant, List.of( "account.email" ) )[0].index( 0, new byte[] { 1, 2, 3 } );
+		return access( source ).open( versions, tenant, List.of( "account.email" ) ).current().index( 0, new byte[] { 1, 2, 3 } );
 	}
 
 	private static byte[] expected(String tenant, byte[] key) {
@@ -132,14 +133,29 @@ class EncryptedKeyStoreTest {
 		}, null );
 		final var raw = new KeySource( request -> request.supply( KEY ), null );
 		final var contexts = List.of( "account.email", "account.name" );
-		final var operations = access( token ).open( token.versions(), tenant, contexts )[0];
-		final var reference = access( raw ).open( raw.versions(), tenant, contexts )[0];
+		final var operations = access( token ).open( token.versions(), tenant, contexts ).current();
+		final var reference = access( raw ).open( raw.versions(), tenant, contexts ).current();
 		final var value = new byte[] { 1, 2, 3 };
 		for ( int i = 0; i < contexts.size(); i++ ) {
 			assertThat( operations.index( i, value ) ).isEqualTo( reference.index( i, value ) );
 			assertThat( operations.decrypt( i, reference.encrypt( i, value ) ) ).isEqualTo( value );
 			assertThat( reference.decrypt( i, operations.encrypt( i, value ) ) ).isEqualTo( value );
 		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void decryptDuringRotation() {
+		final var source = new KeySource( request -> request.supply( KEY ), null );
+		final var operations = access( source ).open( new KeyVersions( 254, 255 ), null, List.of( "account.email" ) );
+		final var plaintext = new byte[] { 1, 2, 3 };
+		final var current = operations.current().encrypt( 0, plaintext );
+		final var next = operations.next().encrypt( 0, plaintext );
+		assertThat( operations.decrypt( 0, current ) ).isEqualTo( plaintext );
+		assertThat( operations.decrypt( 0, next ) ).isEqualTo( plaintext );
+		current[1] = next[1];
+		assertThatThrownBy( () -> operations.decrypt( 0, current ) ).isInstanceOf( EncryptedValueException.class );
+		assertThatThrownBy( () -> operations.decrypt( 0, new byte[1] ) ).isInstanceOf( EncryptedValueException.class );
 	}
 
 	@Test

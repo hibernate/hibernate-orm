@@ -71,6 +71,10 @@ public final class Ciphertext {
 		}
 	}
 
+	static boolean hasVersion(byte[] stored, int version) {
+		return stored.length >= HEADER_SIZE && stored[0] == FORMAT_VERSION && stored[1] == (byte) version;
+	}
+
 	static byte[] decrypt(byte[] stored, byte[] key, byte[] macKey, int version) {
 		if ( stored == null ) {
 			return null;
@@ -78,7 +82,7 @@ public final class Ciphertext {
 		try {
 			final int length = stored.length - TAG_SIZE;
 			if ( length < OFFSET + BLOCK_SIZE || (length - OFFSET) % BLOCK_SIZE != 0
-					|| stored[0] != FORMAT_VERSION || stored[1] != (byte) version ) {
+					|| !hasVersion( stored, version ) ) {
 				throw new EncryptedValueException( "Invalid encrypted value" );
 			}
 			final var mac = mac( macKey );

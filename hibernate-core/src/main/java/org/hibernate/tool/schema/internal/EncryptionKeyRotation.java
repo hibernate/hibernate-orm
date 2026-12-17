@@ -23,10 +23,10 @@ import org.hibernate.context.spi.MultiTenancy;
 import org.hibernate.dialect.encryption.spi.KeyRotationSupport.KeyRotationBatch;
 import org.hibernate.dialect.pagination.spi.PaginationRequest;
 import org.hibernate.encryption.internal.Ciphertext;
-import org.hibernate.encryption.internal.EncryptionOperations;
 import org.hibernate.encryption.internal.KeySource;
 import org.hibernate.encryption.internal.KeySource.Access;
 import org.hibernate.encryption.internal.KeyVersions;
+import org.hibernate.encryption.internal.VersionedEncryptionOperations;
 import org.hibernate.jdbc.Work;
 import org.hibernate.mapping.BasicValue;
 import org.hibernate.mapping.Column;
@@ -259,7 +259,7 @@ final class EncryptionKeyRotation {
 			);
 			for ( int slot = 0; slot < group.size(); slot++ ) {
 				new ColumnRotation( group.get( slot ), operations, slot )
-						.update( id, versions.next() ).rotate( connection, setup );
+						.update( id ).rotate( connection, setup );
 			}
 		}
 	}
@@ -369,23 +369,23 @@ final class EncryptionKeyRotation {
 
 	private final class ColumnRotation {
 		private final EncryptedColumn target;
-		private final EncryptionOperations[] operations;
+		private final VersionedEncryptionOperations operations;
 		private final int slot;
 		private final boolean lob;
 
-		ColumnRotation(EncryptedColumn target, EncryptionOperations[] operations, int slot) {
+		ColumnRotation(EncryptedColumn target, VersionedEncryptionOperations operations, int slot) {
 			this.target = target;
 			this.operations = operations;
 			this.slot = slot;
 			lob = target.column().isSqlTypeLob( metadata );
 		}
 
-		BatchedUpdate update(@Nullable Object id, int nextVersion) {
+		BatchedUpdate update(@Nullable Object id) {
 			final var dialect = database.getDialect();
 			final var value = target.column().getQuotedName( dialect );
 			final var index = target.encryption().indexColumn();
 			final var headerMatches = dialect.getKeyRotationSupport()
-					.headerMatches( value, Ciphertext.header( nextVersion ), lob );
+					.headerMatches( value, Ciphertext.header( operations.next().version() ), lob );
 			final String restriction = "case when " + value + " is null then 0 when "
 					+ headerMatches + " then 0 else 1 end=1";
 			final var assignments = value + "=?" + ( index == null ? "" : "," + index.getQuotedName( dialect ) + "=?" );
@@ -399,8 +399,8 @@ final class EncryptionKeyRotation {
 				BatchedUpdate batch
 		) throws SQLException {
 			final var encryption = target.encryption();
-			final var current = operations[0];
-			final var next = operations[1];
+			final var current = operations.current();
+			final var next = operations.next();
 			int idPosition = 0;
 			for ( var value : stored ) {
 				final var bytes = current.decrypt( slot, value );

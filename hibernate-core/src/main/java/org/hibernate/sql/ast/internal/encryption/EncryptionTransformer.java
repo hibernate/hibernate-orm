@@ -70,7 +70,7 @@ public final class EncryptionTransformer implements ColumnValueTransformer {
 			Map<String, Integer> contexts
 	) {
 		final int slot = contexts.computeIfAbsent( context, ignored -> contexts.size() );
-		jdbcType.initialize( versions, slot );
+		jdbcType.initialize( slot );
 		if ( indexColumn == null || index != null ) {
 			return;
 		}

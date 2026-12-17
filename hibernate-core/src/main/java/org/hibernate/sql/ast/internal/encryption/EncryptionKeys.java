@@ -17,9 +17,9 @@ import org.hibernate.HibernateException;
 import org.hibernate.LockMode;
 import org.hibernate.MappingException;
 import org.hibernate.boot.Metadata;
-import org.hibernate.encryption.internal.EncryptionOperations;
 import org.hibernate.encryption.internal.KeySource;
 import org.hibernate.encryption.internal.KeyVersions;
+import org.hibernate.encryption.internal.VersionedEncryptionOperations;
 import org.hibernate.engine.extension.spi.Extension;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
@@ -43,7 +43,7 @@ public final class EncryptionKeys implements Extension {
 
 	private final KeySource.Access access;
 	private final KeyVersions versions;
-	private final @Nullable EncryptionOperations[] sharedOperations;
+	private final @Nullable VersionedEncryptionOperations sharedOperations;
 	private final List<String> tenantContexts;
 	private final Set<String> tenantEntities;
 	private final Set<String> tenantSuperclasses;
@@ -55,7 +55,7 @@ public final class EncryptionKeys implements Extension {
 	private EncryptionKeys(
 			KeySource.Access access,
 			KeyVersions versions,
-			@Nullable EncryptionOperations[] sharedOperations,
+			@Nullable VersionedEncryptionOperations sharedOperations,
 			List<String> tenantContexts,
 			Set<String> tenantEntities,
 			Set<String> tenantSuperclasses,
@@ -162,7 +162,7 @@ public final class EncryptionKeys implements Extension {
 		}
 	}
 
-	static EncryptionOperations[] operations(
+	static VersionedEncryptionOperations operations(
 			SharedSessionContractImplementor session,
 			String entityName
 	) {
@@ -178,7 +178,7 @@ public final class EncryptionKeys implements Extension {
 				: keys.sharedOperations;
 	}
 
-	private EncryptionOperations[] tenantOperations(SharedSessionContractImplementor session) {
+	private VersionedEncryptionOperations tenantOperations(SharedSessionContractImplementor session) {
 		final var id = session.getTenantIdentifierValue();
 		final var factory = session.getFactory();
 		// A mapped tenant identifier may be mutable. Recheck it on first use,

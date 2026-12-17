@@ -9,9 +9,6 @@ import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 
 import org.hibernate.dialect.Dialect;
-import org.hibernate.encryption.internal.EncryptionOperations;
-import org.hibernate.encryption.internal.KeyVersions;
-import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.hibernate.query.SemanticException;
 import org.hibernate.query.sqm.sql.internal.SqmParameterInterpretation;
 import org.hibernate.sql.ast.spi.model.ColumnValueParameter;
@@ -44,7 +41,6 @@ final class EncryptedJdbcType implements JdbcType {
 	private final EncryptionTransformer transformer;
 	private final BasicType<byte[]> storage;
 	private final boolean emptyIsNull;
-	private KeyVersions versions;
 	private int slot;
 
 	EncryptedJdbcType(
@@ -57,13 +53,8 @@ final class EncryptedJdbcType implements JdbcType {
 		emptyIsNull = dialect.getStringValueSemantics().treatsEmptyStringAsNull();
 	}
 
-	void initialize(KeyVersions versions, int slot) {
-		this.versions = versions;
+	void initialize(int slot) {
 		this.slot = slot;
-	}
-
-	private EncryptionOperations operations(SharedSessionContractImplementor session, boolean next) {
-		return EncryptionKeys.operations( session, transformer.entityName() )[next ? 1 : 0];
 	}
 
 	@Override
@@ -116,9 +107,8 @@ final class EncryptedJdbcType implements JdbcType {
 		if ( stored == null ) {
 			return null;
 		}
-		final var session = options.getSession();
-		final boolean next = versions.next() != null && stored.length >= 2 && stored[1] == versions.next().byteValue();
-		final var value = operations( session, next ).decrypt( slot, stored );
+		final var operations = EncryptionKeys.operations( options.getSession(), transformer.entityName() );
+		final var value = operations.decrypt( slot, stored );
 		return transformer.binary() ? value : new String( value, UTF_8 );
 	}
 
@@ -163,13 +153,15 @@ final class EncryptedJdbcType implements JdbcType {
 
 		private byte[] transform(PreparedStatement statement, T value, WrapperOptions options) throws SQLException {
 			final var session = options.getSession();
-			final boolean next = switch ( binding ) {
-				case CURRENT_INDEX -> false;
-				case NEXT_INDEX -> true;
-				case CIPHERTEXT, WRITE_INDEX -> versions.next() != null
-						&& SessionEncryptionKeys.get( session ).useNextKey( statement.getConnection(), session );
+			final var keys = EncryptionKeys.operations( session, transformer.entityName() );
+			final var operations = switch ( binding ) {
+				case CURRENT_INDEX -> keys.current();
+				case NEXT_INDEX -> keys.next();
+				case CIPHERTEXT, WRITE_INDEX -> keys.hasNext()
+						&& SessionEncryptionKeys.get( session ).useNextKey( statement.getConnection(), session )
+								? keys.next()
+								: keys.current();
 			};
-			final var operations = operations( session, next );
 			final var plaintext = bytes( value );
 			return binding == Binding.CIPHERTEXT
 					? operations.encrypt( slot, plaintext )

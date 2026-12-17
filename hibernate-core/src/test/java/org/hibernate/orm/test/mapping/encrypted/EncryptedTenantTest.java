@@ -188,7 +188,19 @@ class EncryptedTenantTest {
 				}
 			}
 		};
-		final var settings = EncryptedKeyRotationTest.rotation()
+		final var keys = new KeyManager() {
+			@Override
+			public Integer getNextVersion() {
+				return 2;
+			}
+
+			@Override
+			public void supplyKey(KeyRequest request) {
+				throw new AssertionError( "All tenants must be authorized before the first key request" );
+			}
+		};
+		final var settings = new StandardServiceRegistryBuilder()
+				.applySetting( ENCRYPTION_KEY_MANAGER, keys )
 				.applySetting( MULTI_TENANT_IDENTIFIER_RESOLVER, resolver )
 				.applySetting( MULTI_TENANT_RLS_ENABLED, false );
 		try ( var factory = EncryptedKeyRotationTest.factory( settings, TenantSecret.class ) ) {

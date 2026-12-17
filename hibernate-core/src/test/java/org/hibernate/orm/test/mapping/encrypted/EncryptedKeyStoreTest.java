@@ -11,6 +11,7 @@ import java.security.spec.AlgorithmParameterSpec;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
+import java.util.TimeZone;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -20,6 +21,7 @@ import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
 import javax.security.auth.callback.PasswordCallback;
 
+import org.hibernate.HibernateException;
 import org.hibernate.MappingException;
 import org.hibernate.boot.MetadataSources;
 import org.hibernate.boot.registry.BootstrapServiceRegistryBuilder;
@@ -32,6 +34,8 @@ import org.hibernate.engine.config.spi.ConfigurationService;
 import org.hibernate.exception.EncryptedValueException;
 import org.hibernate.service.StandardServiceInitiators;
 import org.hibernate.testing.orm.junit.Jira;
+import org.hibernate.type.descriptor.java.StringJavaType;
+import org.hibernate.type.descriptor.java.TimeZoneJavaType;
 
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -65,8 +69,9 @@ class EncryptedKeyStoreTest {
 	}
 
 	// Exercise individual aliases and versions without exposing key requests on the service.
-	private static KeySource.Access access(KeySource source) {
-		return getFieldValue( source, "access" );
+	private static KeySource.Scope scope(KeySource source, String tenant) {
+		final KeySource.Access access = getFieldValue( source, "access" );
+		return tenant == null ? access.forSharedData() : access.forTenant( tenant, null, StringJavaType.INSTANCE );
 	}
 
 	@Test
@@ -108,7 +113,8 @@ class EncryptedKeyStoreTest {
 	// Compare deterministic indexes without asking the provider to return a key.
 	private static byte[] index(KeySource source, String tenant, int version) {
 		final var versions = new KeyVersions( version, null );
-		return access( source ).open( versions, tenant, List.of( "account.email" ) ).current().index( 0, new byte[] { 1, 2, 3 } );
+		final var operations = scope( source, tenant ).open( versions, List.of( "account.email" ) );
+		return operations.current().index( 0, new byte[] { 1, 2, 3 } );
 	}
 
 	private static byte[] expected(String tenant, byte[] key) {
@@ -133,8 +139,8 @@ class EncryptedKeyStoreTest {
 		}, null );
 		final var raw = new KeySource( request -> request.supply( KEY ), null );
 		final var contexts = List.of( "account.email", "account.name" );
-		final var operations = access( token ).open( token.versions(), tenant, contexts ).current();
-		final var reference = access( raw ).open( raw.versions(), tenant, contexts ).current();
+		final var operations = scope( token, tenant ).open( token.versions(), contexts ).current();
+		final var reference = scope( raw, tenant ).open( raw.versions(), contexts ).current();
 		final var value = new byte[] { 1, 2, 3 };
 		for ( int i = 0; i < contexts.size(); i++ ) {
 			assertThat( operations.index( i, value ) ).isEqualTo( reference.index( i, value ) );
@@ -145,9 +151,33 @@ class EncryptedKeyStoreTest {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void authorizedTenantIsFixedBeforeOpeningKeys() {
+		final var requests = new AtomicInteger();
+		final var source = new KeySource( request -> {
+			assertThat( request.tenantIdentifier() ).isEqualTo( "UTC" );
+			requests.incrementAndGet();
+			request.supply( KEY );
+		}, null );
+		final KeySource.Access access = getFieldValue( source, "access" );
+		final var id = TimeZone.getTimeZone( "UTC" );
+		final var tenant = access.forTenant( id, null, TimeZoneJavaType.INSTANCE );
+		id.setID( "Europe/Paris" );
+		assertThat( requests ).hasValue( 0 );
+		tenant.open( new KeyVersions( 1, 2 ), List.of( "account.email" ) );
+		assertThat( requests ).hasValue( 2 );
+
+		final var resolver = new EncryptedTenantTest.Resolver();
+		assertThatThrownBy( () -> access.forTenant( "root", resolver, StringJavaType.INSTANCE ) )
+				.isInstanceOf( HibernateException.class ).hasMessageContaining( "root tenant" );
+		assertThatThrownBy( () -> access.forTenant( null, resolver, StringJavaType.INSTANCE ) )
+				.isInstanceOf( HibernateException.class ).hasMessageContaining( "tenant identifier" );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
 	void decryptDuringRotation() {
 		final var source = new KeySource( request -> request.supply( KEY ), null );
-		final var operations = access( source ).open( new KeyVersions( 254, 255 ), null, List.of( "account.email" ) );
+		final var operations = scope( source, null ).open( new KeyVersions( 254, 255 ), List.of( "account.email" ) );
 		final var plaintext = new byte[] { 1, 2, 3 };
 		final var current = operations.current().encrypt( 0, plaintext );
 		final var next = operations.next().encrypt( 0, plaintext );

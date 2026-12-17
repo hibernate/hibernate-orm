@@ -2,7 +2,6 @@ package org.hibernate.type.descriptor.jdbc;
 
 import java.sql.CallableStatement;
 import java.sql.PreparedStatement;
-import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Types;
 
@@ -144,36 +143,6 @@ public class NVarcharJdbcType implements AdjustableJdbcType {
 
 	@Override
 	public <X> ValueExtractor<X> getExtractor(final JavaType<X> javaType) {
-		return new BasicExtractor<>( javaType, this ) {
-			@Override
-			protected X doExtract(ResultSet rs, int paramIndex, WrapperOptions options) throws SQLException {
-				if ( options.getDialect().supportsNationalizedMethods() ) {
-					return javaType.wrap( rs.getNString( paramIndex ), options );
-				}
-				else {
-					return javaType.wrap( rs.getString( paramIndex ), options );
-				}
-			}
-
-			@Override
-			protected X doExtract(CallableStatement statement, int index, WrapperOptions options) throws SQLException {
-				if ( options.getDialect().supportsNationalizedMethods() ) {
-					return javaType.wrap( statement.getNString( index ), options );
-				}
-				else {
-					return javaType.wrap( statement.getString( index ), options );
-				}
-			}
-
-			@Override
-			protected X doExtract(CallableStatement statement, String name, WrapperOptions options) throws SQLException {
-				if ( options.getDialect().supportsNationalizedMethods() ) {
-					return javaType.wrap( statement.getNString( name ), options );
-				}
-				else {
-					return javaType.wrap( statement.getString( name ), options );
-				}
-			}
-		};
+		return VarcharJdbcType.createExtractor( javaType, this, true );
 	}
 }

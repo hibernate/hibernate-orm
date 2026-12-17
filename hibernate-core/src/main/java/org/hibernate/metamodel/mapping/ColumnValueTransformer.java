@@ -6,6 +6,7 @@ import jakarta.annotation.Nullable;
 
 import org.hibernate.Incubating;
 import org.hibernate.SPI;
+import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
 import org.hibernate.sql.ast.spi.query.expression.Expression;
 
@@ -31,6 +32,12 @@ import static org.hibernate.SPI.Role.USE;
 @Incubating(since = "8.1")
 @SPI({ USE, IMPLEMENT, SUPPLY })
 public interface ColumnValueTransformer {
+	/// The transformation to use in the runtime mapping of the given factory.
+	/// A transformer with factory-specific indexes may return a specialized instance.
+	default ColumnValueTransformer forSessionFactory(SessionFactoryImplementor factory) {
+		return this;
+	}
+
 	/// The expression reading the value stored in the given column, which is
 	/// rendered without any transformation.
 	Expression read(ColumnReference column);

@@ -1,7 +1,6 @@
 package org.hibernate.sql.ast.internal.encryption;
 
 import java.util.List;
-import java.util.Map;
 import java.util.function.UnaryOperator;
 
 import jakarta.annotation.Nonnull;
@@ -9,7 +8,7 @@ import jakarta.annotation.Nullable;
 
 import org.hibernate.boot.model.naming.NamingHelper;
 import org.hibernate.dialect.Dialect;
-import org.hibernate.encryption.internal.KeyVersions;
+import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.mapping.Column;
 import org.hibernate.mapping.Table;
 import org.hibernate.metamodel.mapping.ColumnValueTransformer;
@@ -37,8 +36,8 @@ public final class EncryptionTransformer implements ColumnValueTransformer {
 	private final @Nullable Column indexColumn;
 
 	private final EncryptedJdbcType jdbcType;
-	private @Nullable Index index;
-	private List<Index> writes = List.of();
+	private final @Nullable Index index;
+	private final List<Index> writes;
 
 	/// @param binary whether the plaintext is binary, rather than character, data
 	/// @param context the encryption context of the attribute
@@ -57,36 +56,53 @@ public final class EncryptionTransformer implements ColumnValueTransformer {
 		this.binary = binary;
 		this.indexColumn = indexColumn;
 		jdbcType = new EncryptedJdbcType( this, storage, dialect );
+		index = null;
+		writes = List.of();
+	}
+
+	private EncryptionTransformer(EncryptionTransformer mapping, Index index, List<Index> writes) {
+		entityName = mapping.entityName;
+		context = mapping.context;
+		binary = mapping.binary;
+		indexColumn = mapping.indexColumn;
+		jdbcType = mapping.jdbcType;
+		this.index = index;
+		this.writes = writes;
 	}
 
 	public JdbcType jdbcType() {
 		return jdbcType;
 	}
 
-	synchronized void initialize(
-			Dialect dialect,
-			TypeConfiguration types,
-			KeyVersions versions,
-			Map<String, Integer> contexts
-	) {
-		final int slot = contexts.computeIfAbsent( context, ignored -> contexts.size() );
-		jdbcType.initialize( slot );
-		if ( indexColumn == null || index != null ) {
-			return;
+	@Override
+	public EncryptionTransformer forSessionFactory(SessionFactoryImplementor factory) {
+		final var plan = factory.getExtension( EncryptionPlan.class );
+		assert plan != null;
+		return plan.attribute( this ).transformer();
+	}
+
+	EncryptionTransformer withIndexes(Dialect dialect, TypeConfiguration types, boolean rotating) {
+		if ( indexColumn == null ) {
+			return this;
 		}
 		final var binaryType = types.getBasicTypeRegistry().resolve( StandardBasicTypes.BINARY );
 		final UnaryOperator<Expression> current = value -> jdbcType.index( value, binaryType, CURRENT_INDEX );
-		final UnaryOperator<Expression> next = versions.next() == null ? null
+		final UnaryOperator<Expression> next = !rotating ? null
 				: value -> jdbcType.index( value, binaryType, NEXT_INDEX );
 		final UnaryOperator<Expression> write = value -> jdbcType.index( value, binaryType, WRITE_INDEX );
 		final var name = indexColumn.getQuotedName( dialect );
 		final var alternate = next == null ? null : new BlindIndex( name, binaryType, next, null );
-		index = new BlindIndex( name, binaryType, current, alternate );
+		final var index = new BlindIndex( name, binaryType, current, alternate );
 		final var permanent = new BlindIndex( name, binaryType, write, null );
-		writes = next == null ? List.of( permanent ) : List.of(
-				permanent,
-				new BlindIndex( temporaryColumn( indexColumn, dialect ).getQuotedName( dialect ), binaryType, current, null )
-		);
+		final List<Index> writes;
+		if ( rotating && isUniqueIndex( indexColumn.getValue().getTable(), indexColumn ) ) {
+			final var temporary = temporaryColumn( indexColumn, dialect ).getQuotedName( dialect );
+			writes = List.of( permanent, new BlindIndex( temporary, binaryType, current, null ) );
+		}
+		else {
+			writes = List.of( permanent );
+		}
+		return new EncryptionTransformer( this, index, writes );
 	}
 
 	public @Nullable Column indexColumn() {
@@ -112,10 +128,6 @@ public final class EncryptionTransformer implements ColumnValueTransformer {
 
 	@Override
 	public List<Index> getWriteIndexes() {
-		if ( writes.size() == 2
-				&& !isUniqueIndex( indexColumn.getValue().getTable(), indexColumn ) ) {
-			return List.of( writes.get( 0 ) );
-		}
 		return writes;
 	}
 

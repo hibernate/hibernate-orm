@@ -210,7 +210,9 @@ public class MappingModelCreationHelper {
 			boolean nullable,
 			boolean insertable,
 			boolean updateable,
-			PropertyAccess propertyAccess) {
+			PropertyAccess propertyAccess,
+			SessionFactoryImplementor factory
+	) {
 		final var value = (SimpleValue) bootProperty.getValue();
 		final var resolution = ( (Resolvable) value ).resolve();
 		final var attributeMetadata =
@@ -253,7 +255,7 @@ public class MappingModelCreationHelper {
 				isAttrFormula,
 				readExpr,
 				writeExpr,
-				value.getSelectables().get( 0 ).getValueTransformer(),
+				value.getSelectables().get( 0 ).getValueTransformer( factory ),
 				length,
 				arrayLength,
 				precision,

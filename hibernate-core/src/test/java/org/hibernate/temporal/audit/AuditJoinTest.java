@@ -49,7 +49,8 @@ import static org.hibernate.audit.AuditLog.ALL_CHANGESETS;
 		AuditJoinTest.Person.class,
 		AuditJoinTest.Client.class,
 		AuditJoinTest.Purchase.class,
-		AuditJoinTest.Tag.class
+		AuditJoinTest.Tag.class,
+		AuditJoinTest.Campaign.class
 })
 @ServiceRegistry(settings = @Setting(name = StateManagementSettings.CHANGESET_ID_SUPPLIER,
 		value = "org.hibernate.temporal.audit.AuditJoinTest$TxIdSupplier"))
@@ -67,6 +68,7 @@ class AuditJoinTest {
 
 	private int revCreate;
 	private int revUpdate;
+	private int revLater;
 
 	@BeforeClassTemplate
 	void initData(SessionFactoryScope scope) {
@@ -103,6 +105,14 @@ class AuditJoinTest {
 			session.remove( session.find( Purchase.class, 2L ) );
 		} );
 		revUpdate = currentTxId;
+
+		scope.inTransaction( session -> {
+			final var client = new Client( 2L, "Ben", "456", "retail" );
+			session.persist( client );
+			session.persist( new Campaign( 1L, client ) );
+			session.persist( new Campaign( 2L, session.find( Client.class, 1L ) ) );
+		} );
+		revLater = currentTxId;
 	}
 
 	@Test
@@ -222,6 +232,23 @@ class AuditJoinTest {
 
 	@Test
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsAtChangesetJoin.class)
+	void paginatedFetchJoinFromUnauditedEntity(SessionFactoryScope scope) {
+		final String query = "select c from Campaign c join fetch c.clients order by c.id";
+		// the client of the first campaign was created after revUpdate
+		try (var session = scope.getSessionFactory().withOptions().atChangeset( revUpdate ).openSession()) {
+			final var campaign = session.createSelectionQuery( query, Campaign.class ).setMaxResults( 1 ).getSingleResult();
+			assertThat( campaign.id ).isEqualTo( 2L );
+			assertThat( campaign.clients ).extracting( "name" ).containsExactly( "Anna" );
+		}
+		try (var session = scope.getSessionFactory().withOptions().atChangeset( revLater ).openSession()) {
+			final var campaign = session.createSelectionQuery( query, Campaign.class ).setMaxResults( 1 ).getSingleResult();
+			assertThat( campaign.id ).isEqualTo( 1L );
+			assertThat( campaign.clients ).extracting( "name" ).containsExactly( "Ben" );
+		}
+	}
+
+	@Test
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsAtChangesetJoin.class)
 	void entityJoin(SessionFactoryScope scope) {
 		for ( String join : List.of( "join Client c on c.id = 1", "left join Client c on c.id = 1", "cross join Client c" ) ) {
 			final String query = "select c.segment from Purchase p " + join + " where p.id = 1";
@@ -330,6 +357,22 @@ class AuditJoinTest {
 		Tag(long id, String label) {
 			this.id = id;
 			this.label = label;
+		}
+	}
+
+	@Entity(name = "Campaign")
+	static class Campaign {
+		@Id
+		long id;
+		@ManyToMany
+		Set<Client> clients = new HashSet<>();
+
+		Campaign() {
+		}
+
+		Campaign(long id, Client client) {
+			this.id = id;
+			clients.add( client );
 		}
 	}
 }

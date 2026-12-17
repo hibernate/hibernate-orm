@@ -884,12 +884,33 @@ public class CollectionFetchPaginationQueryTransformer {
 	}
 
 	/**
-	 * Whether a lateral subquery in place of the table of a fetched collection holds
-	 * the reference to the owner, where it would not be rewritten.
+	 * Whether a lateral subquery reads a table of a fetched collection or of a join below it.
+	 * Such a subquery may refer to the owner, where it would not be rewritten.
 	 */
 	private static boolean hasRestrictedTable(List<MovedJoin> movedJoins) {
 		for ( var moved : movedJoins ) {
-			if ( moved.join().getJoinedGroup().getPrimaryTableReference() instanceof RestrictedTableReference ) {
+			if ( hasRestrictedTable( moved.join().getJoinedGroup() ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private static boolean hasRestrictedTable(TableGroup group) {
+		// Don't initialize a lazy table group unnecessarily for this rewrite
+		if ( group instanceof LazyTableGroup lazyTableGroup && !lazyTableGroup.isInitialized() ) {
+			return false;
+		}
+		if ( group.getPrimaryTableReference() instanceof RestrictedTableReference ) {
+			return true;
+		}
+		for ( var join : group.getTableGroupJoins() ) {
+			if ( hasRestrictedTable( join.getJoinedGroup() ) ) {
+				return true;
+			}
+		}
+		for ( var join : group.getNestedTableGroupJoins() ) {
+			if ( hasRestrictedTable( join.getJoinedGroup() ) ) {
 				return true;
 			}
 		}

@@ -432,7 +432,7 @@ public class EntityTableMappingImpl implements EntityTableMapping {
 					originalMapping.getScale(),
 					originalMapping.getTemporalPrecision(),
 					originalMapping.isLob(),
-					originalMapping.isNullable(),
+					false,
 					originalMapping.isInsertable(),
 					originalMapping.isUpdateable(),
 					originalMapping.isPartitioned(),

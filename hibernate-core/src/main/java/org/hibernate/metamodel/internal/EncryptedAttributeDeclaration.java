@@ -9,6 +9,7 @@ import jakarta.annotation.Nullable;
 public record EncryptedAttributeDeclaration(
 		String entityName,
 		boolean binary,
+		boolean jvmExecution,
 		String context,
 		@Nullable String indexColumnName) implements Serializable {
 }

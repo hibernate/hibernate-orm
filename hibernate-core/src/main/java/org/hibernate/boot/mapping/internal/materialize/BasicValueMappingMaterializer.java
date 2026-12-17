@@ -1,5 +1,6 @@
 package org.hibernate.boot.mapping.internal.materialize;
 
+import org.hibernate.boot.model.internal.CannotForceNonNullableException;
 import org.hibernate.annotations.TenantId;
 import org.hibernate.boot.model.naming.spi.EntityNamingInput;
 import org.hibernate.boot.model.naming.spi.TenantColumnNamingInput;
@@ -204,6 +205,12 @@ public class BasicValueMappingMaterializer {
 		property.setValue( basicValue );
 
 		if ( basicValueIntent.isFormula() ) {
+			if ( source.kind() == ComponentSource.Kind.EMBEDDED_IDENTIFIER ) {
+				throw new CannotForceNonNullableException(
+						"Identifier property '" + ownerBinding.getEntityName() + "." + componentMember.namingPath().getFullPath()
+								+ "' cannot map to a formula"
+				);
+			}
 			basicValue.addFormula( formula( basicValueIntent ) );
 			property.setOptional( true );
 			property.setInsertable( false );

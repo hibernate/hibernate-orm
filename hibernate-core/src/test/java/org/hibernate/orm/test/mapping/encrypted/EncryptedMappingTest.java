@@ -60,8 +60,7 @@ class EncryptedMappingTest {
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
 	void unknownExecutionMode() {
 		try ( var registry = builder().applySetting( AvailableSettings.ENCRYPTION_EXECUTION, "unknown" ).build() ) {
-			final var sources = new MetadataSources( registry ).addAnnotatedClass( EncryptedAttributeTest.Secret.class );
-			assertThatThrownBy( sources::buildMetadata )
+			assertThatThrownBy( () -> MetadataBuildingTestHelper.buildMetadata( registry, EncryptedAttributeTest.Secret.class ) )
 					.hasStackTraceContaining( AvailableSettings.ENCRYPTION_EXECUTION );
 		}
 	}

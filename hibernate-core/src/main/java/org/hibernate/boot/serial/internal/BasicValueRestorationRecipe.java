@@ -6,6 +6,7 @@ import java.lang.reflect.Modifier;
 import java.lang.reflect.Proxy;
 import java.util.Properties;
 
+import org.hibernate.sql.ast.internal.encryption.JvmEncryption;
 import org.hibernate.annotations.SoftDeleteType;
 import org.hibernate.annotations.TimeZoneStorageType;
 import org.hibernate.boot.mapping.internal.materialize.BasicValueResolutionBuilder;
@@ -73,7 +74,8 @@ public record BasicValueRestorationRecipe(
 				details.getConfiguredJdbcTypeCode(),
 				resolvedJavaType instanceof Class<?> javaClass ? javaClass.getName() : null,
 				descriptorClassName( details, details.explicitJavaType() ),
-				descriptorClassName( details, details.explicitJdbcType() ),
+				details.explicitJdbcType() instanceof JvmEncryption
+						? null : descriptorClassName( details, details.explicitJdbcType() ),
 				descriptorClassName( details, details.explicitMutabilityPlan() ),
 				details.attributeImmutable(),
 				details.attributeMutabilityPlanClass() == null

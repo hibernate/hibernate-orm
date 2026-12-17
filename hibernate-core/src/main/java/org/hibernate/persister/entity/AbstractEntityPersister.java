@@ -4269,7 +4269,7 @@ public abstract class AbstractEntityPersister
 		final boolean hasUniqueKeys = isNotEmpty( constraintModel.getUniqueConstraintsForTable( tableName ) );
 		var keyColumns = new ArrayList<ColumnDescriptor>();
 		tableKeyColumnVisitationSupplier.get().accept( (index, selectableMapping)
-				-> keyColumns.add( ColumnDescriptor.from( selectableMapping ) ) );
+				-> keyColumns.add( ColumnDescriptor.fromKey( selectableMapping ) ) );
 
 		final boolean isIdentifierTable = isIdentifierTable( tableName );
 		// A row containing the entity version must exist, even on a secondary table.

@@ -13,8 +13,9 @@ import jakarta.persistence.Persistence;
 import org.hibernate.Hibernate;
 import org.hibernate.SessionFactory;
 import org.hibernate.annotations.DynamicUpdate;
-import org.hibernate.boot.MetadataSources;
-import org.hibernate.boot.spi.MetadataImplementor;
+import org.hibernate.cfg.Configuration;
+import org.hibernate.boot.pipeline.internal.MetadataBuildingHelper;
+import org.hibernate.boot.pipeline.internal.source.MappingSources;
 import org.hibernate.bytecode.enhance.internal.agent.AgentEnhancementReport;
 import org.hibernate.engine.spi.SelfDirtinessTracker;
 import org.hibernate.jpa.HibernatePersistenceConfiguration;
@@ -43,10 +44,7 @@ public class BootstrapTests {
 				.applySetting( HBM2DDL_AUTO, "create-drop" )
 				.applySetting( STATEMENT_INSPECTOR, statements )
 				.build();
-				var factory = new MetadataSources( registry )
-						.addAnnotatedClass( Book.class )
-						.buildMetadata()
-						.buildSessionFactory() ) {
+				var factory = new Configuration().addAnnotatedClass( Book.class ).buildSessionFactory( registry ) ) {
 			verify( factory, statements );
 		}
 	}
@@ -87,9 +85,9 @@ public class BootstrapTests {
 		assertThat( AgentEnhancementReport.isAgentActive() ).isTrue();
 
 		try ( var registry = ServiceRegistryUtil.serviceRegistryBuilder().build() ) {
-			final var metadata = (MetadataImplementor) new MetadataSources( registry )
-					.addResource( "org/hibernate/orm/test/agent/unloadable-entity.hbm.xml" )
-					.buildMetadata();
+			final var sources = new MappingSources();
+			sources.addMappingResource( "org/hibernate/orm/test/agent/unloadable-entity.orm.xml" );
+			final var metadata = MetadataBuildingHelper.buildMetadata( registry, sources );
 
 			// as schema export does
 			metadata.validate();

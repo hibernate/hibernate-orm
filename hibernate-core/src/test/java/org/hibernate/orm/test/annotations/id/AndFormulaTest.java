@@ -93,9 +93,7 @@ public class AndFormulaTest {
 	private static void assertFormulaRejected(Class<?> entityClass, String message) {
 		final var exception = assertThrows(
 				CannotForceNonNullableException.class,
-				() -> new MetadataSources( ssr )
-						.addAnnotatedClass( entityClass )
-						.buildMetadata()
+				() -> MetadataBuildingTestHelper.buildMetadata( ssr, entityClass )
 		);
 		assertEquals( message, exception.getMessage() );
 	}

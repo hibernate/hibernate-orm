@@ -64,9 +64,9 @@ class EncryptedBlockEncryptionModeTest {
 	void jvmIgnoresConnectionMode() {
 		try ( var registry = builder( "aes-128-ecb" )
 				.applySetting( AvailableSettings.ENCRYPTION_EXECUTION, "jvm" ).build();
-				var factory = new MetadataSources( registry )
-						.addAnnotatedClass( EncryptedBlindIndexTest.Account.class )
-						.buildMetadata().buildSessionFactory() ) {
+				var factory = SessionFactoryUtil.buildSessionFactory(
+						MetadataBuildingTestHelper.buildMetadata( registry, EncryptedBlindIndexTest.Account.class )
+				) ) {
 			assertThat( factory.isOpen() ).isTrue();
 		}
 	}

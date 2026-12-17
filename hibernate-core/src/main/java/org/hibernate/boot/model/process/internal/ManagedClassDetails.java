@@ -2,7 +2,7 @@ package org.hibernate.boot.model.process.internal;
 
 import org.hibernate.MappingException;
 import org.hibernate.models.spi.ModelsContext;
-import org.hibernate.models.jdk.JdkClassDetails;
+import org.hibernate.models.Creator;
 import org.hibernate.models.spi.MutableClassDetailsRegistry;
 import org.hibernate.models.spi.ClassDetails;
 import org.hibernate.models.spi.ClassDetailsRegistry;
@@ -35,7 +35,7 @@ public final class ManagedClassDetails {
 			}
 			return existing;
 		}
-		final var details = new JdkClassDetails( type, context );
+		final var details = Creator.createJdkClassDetails( type, context );
 		register( details, registry );
 		return details;
 	}

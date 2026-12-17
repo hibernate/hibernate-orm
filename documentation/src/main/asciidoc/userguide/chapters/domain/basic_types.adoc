@@ -1881,8 +1881,6 @@ include::{example-dir-resources}/mapping/converter/xml/MoneyConverterTest.orm.xm
 
 Mutability of converted values is discussed in <<basic-jpa-convert-mutability>>.
 
-Mutability of converted values is discussed in <<basic-jpa-convert-mutability>>.
-
 [[basic-attribute-converter-query-parameter]]
 ===== Using the AttributeConverter entity property as a query parameter
 

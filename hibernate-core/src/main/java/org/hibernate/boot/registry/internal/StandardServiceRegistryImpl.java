@@ -4,6 +4,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.hibernate.encryption.internal.KeySource;
+import org.hibernate.service.internal.KeySourceInitiator;
+import org.hibernate.cfg.EncryptionSettings;
 import org.hibernate.Internal;
 import org.hibernate.boot.registry.BootstrapServiceRegistry;
 import org.hibernate.boot.registry.StandardServiceInitiator;
@@ -122,6 +125,26 @@ public class StandardServiceRegistryImpl extends AbstractServiceRegistryImpl imp
 		applyServiceRegistrations( serviceInitiators, providedServices );
 	}
 
+
+	/**
+	 * Protect runtime credentials when a JVM-mode archive supplies the mapping mode.
+	 */
+	@Internal
+	public synchronized void applyArchivedEncryptionExecution(boolean jvm) {
+		if ( !jvm || configurationValues.containsKey( EncryptionSettings.ENCRYPTION_EXECUTION ) ) {
+			return;
+		}
+		if ( locateServiceBinding( KeySource.class ).getService() != null ) {
+			throw new IllegalStateException( "Restore JVM-encrypted mappings with a fresh key source registry" );
+		}
+		configurationValues.put( EncryptionSettings.ENCRYPTION_EXECUTION, "jvm" );
+		final var initiators = KeySourceInitiator.prepare(
+				List.of( KeySourceInitiator.INSTANCE ),
+				configurationValues,
+				(BootstrapServiceRegistry) getParentServiceRegistry()
+		);
+		createServiceBinding( initiators.get( 0 ) );
+	}
 
 	@Override
 	public synchronized <R extends Service> R initiateService(ServiceInitiator<R> serviceInitiator) {

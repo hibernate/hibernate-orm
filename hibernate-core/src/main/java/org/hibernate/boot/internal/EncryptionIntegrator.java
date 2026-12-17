@@ -2,6 +2,8 @@ package org.hibernate.boot.internal;
 
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
@@ -19,6 +21,7 @@ import org.hibernate.mapping.Column;
 import org.hibernate.metamodel.internal.RuntimeMappingHandoff;
 import org.hibernate.sql.ast.internal.encryption.EncryptionKeys;
 import org.hibernate.sql.ast.internal.encryption.EncryptionTransformer;
+import org.hibernate.sql.ast.internal.encryption.JvmEncryption;
 
 import static org.hibernate.engine.jdbc.JdbcLogging.JDBC_LOGGER;
 import static org.hibernate.engine.jdbc.env.JdbcMetadataOnBoot.DISALLOW;
@@ -38,7 +41,10 @@ public final class EncryptionIntegrator implements Integrator {
 		final var encryption = new EncryptionMetadata();
 		final var graph = MappingModelGraphIndex.from( metadata );
 		final var remaining = new HashMap<>( handoff.encryptionDeclarations() );
-		graph.basicValuesByRole().forEach( (role, values) -> {
+		for ( var entry : graph.basicValuesByRole().entrySet().stream()
+				.sorted( Comparator.comparing( item -> item.getKey().getFullPath() ) ).toList() ) {
+			final var role = entry.getKey();
+			final var values = entry.getValue();
 			for ( var value : values ) {
 				if ( value.getColumn() instanceof Column column
 						&& column.getValueTransformer() instanceof EncryptionTransformer transformer ) {
@@ -48,6 +54,9 @@ public final class EncryptionIntegrator implements Integrator {
 									.noneMatch( candidate -> candidate == indexColumn ) ) {
 						throw new IllegalStateException( "Encryption application has a noncanonical index column for role " + role );
 					}
+					if ( ( value.getResolution().getJdbcType() instanceof JvmEncryption ) != transformer.isJvmEncryption() ) {
+						throw new IllegalStateException( "Encryption JDBC type does not match mapping role " + role );
+					}
 					final var declaration = handoff.encryptionDeclarations().get( role );
 					if ( !transformer.declaration().equals( declaration ) ) {
 						throw new IllegalStateException( "Encryption declaration does not match mapping role " + role );
@@ -56,7 +65,7 @@ public final class EncryptionIntegrator implements Integrator {
 					encryption.transformers.add( transformer );
 				}
 			}
-		} );
+		}
 		if ( !remaining.isEmpty() ) {
 			throw new IllegalStateException( "Encryption declarations reference missing mappings: " + remaining.keySet() );
 		}
@@ -74,7 +83,7 @@ public final class EncryptionIntegrator implements Integrator {
 		}
 
 		private EncryptionMetadata(Set<EncryptionTransformer> transformers) {
-			this.transformers = java.util.Collections.unmodifiableSet( new LinkedHashSet<>( transformers ) );
+			this.transformers = Collections.unmodifiableSet( new LinkedHashSet<>( transformers ) );
 		}
 	}
 

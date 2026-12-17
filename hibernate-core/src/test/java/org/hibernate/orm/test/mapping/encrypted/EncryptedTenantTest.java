@@ -458,13 +458,16 @@ class EncryptedTenantTest {
 		}
 	}
 
-	@Test
-	void sharedAndTenantKeys(SessionFactoryScope scope, @TempDir Path directory) throws Exception {
+	@ParameterizedTest
+	@ValueSource(strings = { "database", "jvm" })
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void sharedAndTenantKeys(String execution, SessionFactoryScope scope, @TempDir Path directory) throws Exception {
 		inTenant( scope, "acme", session -> {
 			session.persist( new SharedSecret() );
 			session.persist( new TenantSecret( 1 ) );
 		} );
-		try ( var registry = tenantKeyStore( directory ).applySetting( ENCRYPTION_KEY_ALIAS, "hibernate" ).build();
+		try ( var registry = tenantKeyStore( directory ).applySetting( ENCRYPTION_KEY_ALIAS, "hibernate" )
+				.applySetting( ENCRYPTION_EXECUTION, execution ).build();
 				var factory = SessionFactoryUtil.buildSessionFactory( MetadataBuildingTestHelper.buildMetadata(
 						registry,
 						SharedSecret.class,
@@ -485,8 +488,15 @@ class EncryptedTenantTest {
 			}
 			try ( var session = factory.withOptions().tenantIdentifier( "unknown" ).openSession() ) {
 				assertThat( session.find( SharedSecret.class, 1 ).token ).isEqualTo( TOKEN );
-				assertThatThrownBy( () -> session.find( TenantSecret.class, 1 ) )
-						.hasStackTraceContaining( "hibernate-unknown" );
+				if ( execution.equals( "jvm" ) ) {
+					assertThat( session.find( TenantSecret.class, 1 ) ).isNull();
+				}
+				else {
+					assertThatThrownBy( () -> session.find( TenantSecret.class, 1 ) )
+							.hasStackTraceContaining( "hibernate-unknown" );
+				}
+				assertThatThrownBy( () -> session.createSelectionQuery( "from TenantSecret where token = :token", TenantSecret.class )
+						.setParameter( "token", TOKEN ).getResultList() ).hasStackTraceContaining( "hibernate-unknown" );
 			}
 		}
 	}

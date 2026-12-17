@@ -1,5 +1,6 @@
 package org.hibernate.boot.mapping.internal.context;
 
+import org.hibernate.sql.ast.internal.encryption.JvmEncryption;
 import org.hibernate.boot.mapping.internal.materialize.BasicValueResolutionDetails;
 import org.hibernate.mapping.BasicValue;
 import static org.hibernate.boot.model.naming.internal.PhysicalNamingStrategyHelper.identifier;
@@ -257,6 +258,17 @@ public class BindingStateImpl implements BindingState {
 		final MetadataBuildingContext previous = this.metadataBuildingContext;
 		this.metadataBuildingContext = metadataBuildingContext;
 		return previous;
+	}
+
+	private Boolean jvmEncryption;
+
+	@Override
+	public boolean isJvmEncryption() {
+		if ( jvmEncryption == null ) {
+			jvmEncryption = JvmEncryption.enabled( getMetadataBuildingContext()
+					.getBootstrapContext().getConfigurationService().getSettings() );
+		}
+		return jvmEncryption;
 	}
 
 	@Override

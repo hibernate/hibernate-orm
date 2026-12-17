@@ -16,6 +16,11 @@ import jakarta.persistence.MapsId;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 
+import org.hibernate.orm.test.boot.MetadataBuildingTestHelper;
+import org.hibernate.testing.orm.junit.SessionFactoryUtil;
+import org.hibernate.testing.orm.junit.Jira;
+import org.hibernate.testing.util.ServiceRegistryUtil;
+import org.hibernate.cfg.AvailableSettings;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.JiraKey;
 import org.hibernate.testing.orm.junit.SessionFactory;
@@ -80,6 +85,38 @@ public class MapsIdSharedTableTest {
 			session.remove( child );
 		} );
 		assertThat( children( scope ).keySet() ).containsExactly( "A:2", "B:1" );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-20382")
+	void reversedSourceOrderRetainsAllKeyRestrictions(SessionFactoryScope scope) {
+		try ( var registry = ServiceRegistryUtil.serviceRegistryBuilder()
+				.applySetting( AvailableSettings.HBM2DDL_AUTO, "none" )
+				.applySetting(
+						AvailableSettings.FLUSH_QUEUE_TYPE,
+						scope.getSessionFactory().getProperties().getOrDefault( AvailableSettings.FLUSH_QUEUE_TYPE, "graph" )
+				)
+				.build();
+				var factory = SessionFactoryUtil.buildSessionFactory(
+						MetadataBuildingTestHelper.buildMetadata(
+								registry,
+								ParentEntityA.class,
+								ChildEntityA.class,
+								ChildEntityB.class,
+								ParentEntityB.class
+						)
+				) ) {
+			factory.inTransaction( session -> session.find( ParentEntityA.class, "A" ).getChild( 1 ).setFlag( true ) );
+			assertThat( children( scope ) )
+					.containsExactly( Map.entry( "A:1", true ), Map.entry( "A:2", false ), Map.entry( "B:1", false ) );
+			factory.inTransaction( session -> {
+				final var parent = session.find( ParentEntityA.class, "A" );
+				final var child = parent.getChild( 1 );
+				parent.getChildren().remove( child );
+				session.remove( child );
+			} );
+			assertThat( children( scope ).keySet() ).containsExactly( "A:2", "B:1" );
+		}
 	}
 
 	private static Map<String, Boolean> children(SessionFactoryScope scope) {

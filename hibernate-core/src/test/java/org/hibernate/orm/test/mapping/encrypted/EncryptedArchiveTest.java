@@ -15,6 +15,9 @@ import jakarta.persistence.Id;
 import jakarta.persistence.MappedSuperclass;
 
 import org.hibernate.Session;
+import org.hibernate.engine.config.spi.ConfigurationService;
+import org.hibernate.encryption.internal.KeySource;
+import org.hibernate.encryption.spi.KeyRequest;
 import org.hibernate.SessionFactory;
 import org.hibernate.engine.spi.SessionImplementor;
 import org.hibernate.testing.orm.transaction.TransactionUtil;
@@ -24,7 +27,7 @@ import org.hibernate.boot.Metadata;
 import org.hibernate.boot.model.relational.internal.SqlStringGenerationContextImpl;
 import org.hibernate.boot.serial.MetadataSerialization;
 import org.hibernate.cfg.AvailableSettings;
-import org.hibernate.encryption.spi.KeyManagementService;
+import org.hibernate.encryption.spi.KeyManager;
 import org.hibernate.orm.test.boot.MetadataBuildingTestHelper;
 
 import org.hibernate.testing.orm.junit.BaseUnitTest;
@@ -34,9 +37,10 @@ import org.hibernate.testing.orm.junit.RequiresDialectFeature;
 import org.hibernate.testing.orm.junit.SessionFactoryUtil;
 import org.hibernate.testing.util.ServiceRegistryUtil;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /// Encryption archives retain mapping declarations and recreate consumer runtime state.
 ///
@@ -45,16 +49,25 @@ import static org.assertj.core.api.Assertions.assertThat;
 @RequiresDialectFeature(feature = DialectFeatureChecks.SupportsEncryption.class)
 class EncryptedArchiveTest {
 	@ParameterizedTest
-	@ValueSource(booleans = { false, true })
+	@CsvSource({ "false,database,false", "true,database,false", "false,jvm,false", "true,jvm,false",
+			"false,database,true", "true,database,true", "false,jvm,true", "true,jvm,true" })
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
-	void initializedOriginalAndIndependentRestoresUseConsumerKeys(boolean tenantSpecific) {
+	void initializedOriginalAndIndependentRestoresUseConsumerKeys(
+			boolean tenantSpecific,
+			String execution,
+			boolean reverseSourceOrder
+	) {
 		final var archive = new ByteArrayOutputStream();
 		final var originalKey = key( 1 );
 		try ( var registry = ServiceRegistryUtil.serviceRegistryBuilder().disableAutoClose()
 				.applySetting( AvailableSettings.METADATA_SERIALIZATION_ENABLED, true )
+				.applySetting( AvailableSettings.ENCRYPTION_EXECUTION, execution )
 				.applySetting( AvailableSettings.ENCRYPTION_KEY, originalKey )
 				.applySetting( AvailableSettings.HBM2DDL_AUTO, "create-drop" ).build() ) {
-			final var metadata = MetadataBuildingTestHelper.buildMetadata( registry, tenantSpecific ? TenantSecret.class : Secret.class );
+			final var primary = tenantSpecific ? TenantSecret.class : Secret.class;
+			final var classes = reverseSourceOrder ? new Class<?>[] { OtherSecret.class, primary }
+					: new Class<?>[] { primary, OtherSecret.class };
+			final var metadata = MetadataBuildingTestHelper.buildMetadata( registry, classes );
 			try ( var factory = SessionFactoryUtil.buildSessionFactory( metadata ) ) {
 				try ( var session = openSession( factory, tenantSpecific ) ) {
 					TransactionUtil.inTransaction(
@@ -67,21 +80,36 @@ class EncryptedArchiveTest {
 				MetadataSerialization.serialize( metadata ).writeTo( archive );
 				assertThat( new String( archive.toByteArray(), StandardCharsets.ISO_8859_1 ) )
 						.doesNotContain( originalKey );
+				try ( var conflicting = ServiceRegistryUtil.serviceRegistryBuilder()
+						.applySetting( AvailableSettings.ENCRYPTION_EXECUTION, execution.equals( "jvm" ) ? "database" : "jvm" )
+						.build() ) {
+					assertThatThrownBy( () -> MetadataSerialization.read(
+							new ByteArrayInputStream( archive.toByteArray() ) ).restore( conflicting ) )
+							.hasStackTraceContaining( "Encryption execution mode conflicts with archived mappings" );
+				}
 				for ( int i = 2; i <= 3; i++ ) {
 					final var consumerKey = Base64.getDecoder().decode( key( i ) );
 					final var requests = new AtomicInteger();
-					final KeyManagementService keyManagement = (tenant, version) -> {
+					final KeyManager keyManagement = request -> {
 						requests.incrementAndGet();
-						assertThat( tenant ).isEqualTo( tenantSpecific ? "acme" : null );
-						return consumerKey;
+						assertThat( request.tenantIdentifier() ).isIn( null, "acme" );
+						final var supplied = consumerKey.clone();
+						request.supply( supplied );
+						Arrays.fill( supplied, (byte) 0 );
 					};
 					try ( var consumer = ServiceRegistryUtil.serviceRegistryBuilder()
-							.applySetting( AvailableSettings.ENCRYPTION_KEY_MANAGEMENT_SERVICE, keyManagement )
+							.applySetting( AvailableSettings.ENCRYPTION_KEY_MANAGER, keyManagement )
 							.applySetting( AvailableSettings.HBM2DDL_AUTO, "none" ).build() ) {
 						final var restored = MetadataSerialization.read(
 								new ByteArrayInputStream( archive.toByteArray() )
 						).restore( consumer );
 						assertThat( auxiliaryCreateCommands( restored.getMetadata() ) ).isEqualTo( auxiliaryCommands );
+						if ( execution.equals( "jvm" ) ) {
+							assertThat( consumer.requireService( ConfigurationService.class ).getSettings() )
+									.containsEntry( AvailableSettings.ENCRYPTION_KEY_MANAGER, "****" );
+							assertThatThrownBy( () -> consumer.requireService( KeySource.class )
+									.request( new KeyRequest.Database( null, 1 ) ) ).isInstanceOf( ClassCastException.class );
+						}
 						try ( var restoredFactory = restored.buildSessionFactory() ) {
 							verifyIo( restoredFactory, tenantSpecific );
 							assertThat( requests.get() ).isPositive();
@@ -118,12 +146,21 @@ class EncryptedArchiveTest {
 	}
 
 	private static void verifyIo(SessionFactory factory, boolean tenantSpecific) {
-		final var entityName = tenantSpecific ? "ArchiveTenantSecret" : "ArchiveSecret";
+		verifyIo(
+				factory,
+				tenantSpecific ? "ArchiveTenantSecret" : "ArchiveSecret",
+				tenantSpecific ? new TenantSecret() : new Secret(),
+				tenantSpecific
+		);
+		verifyIo( factory, "ArchiveOtherSecret", new OtherSecret(), tenantSpecific );
+	}
+
+	private static void verifyIo(SessionFactory factory, String entityName, BaseSecret secret, boolean tenantSpecific) {
 		try ( var session = openSession( factory, tenantSpecific ) ) {
 			final var transaction = session.beginTransaction();
-			final BaseSecret secret = tenantSpecific ? new TenantSecret() : new Secret();
 			secret.id = 1;
 			secret.text = "archive secret";
+			secret.other = "another context";
 			session.persist( secret );
 			transaction.commit();
 		}
@@ -131,6 +168,8 @@ class EncryptedArchiveTest {
 			final var transaction = session.beginTransaction();
 			assertThat( session.createQuery( "from " + entityName + " where text = :value", BaseSecret.class )
 					.setParameter( "value", "archive secret" ).getSingleResult().text ).isEqualTo( "archive secret" );
+			assertThat( session.createQuery( "from " + entityName + " where other = :value", BaseSecret.class )
+					.setParameter( "value", "another context" ).getSingleResult().other ).isEqualTo( "another context" );
 			session.createMutationQuery( "delete from " + entityName ).executeUpdate();
 			transaction.commit();
 		}
@@ -144,9 +183,16 @@ class EncryptedArchiveTest {
 		@Encrypted(indexColumn = "secret_index")
 		@Column(name = "secret_value")
 		String text;
+
+		@Encrypted(context = "archive.other", indexColumn = "other_index")
+		String other;
 	}
 	@Entity(name = "ArchiveSecret")
 	static class Secret extends BaseSecret {
+	}
+
+	@Entity(name = "ArchiveOtherSecret")
+	static class OtherSecret extends BaseSecret {
 	}
 
 	@Entity(name = "ArchiveTenantSecret")

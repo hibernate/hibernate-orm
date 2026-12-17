@@ -10,6 +10,7 @@ import org.hibernate.models.spi.ClassDetails;
 import org.hibernate.models.spi.ModelsContext;
 
 import jakarta.persistence.MappedSuperclass;
+import jakarta.annotation.Nullable;
 
 /// Resolves entity temporal declarations without implicitly temporalizing collections.
 /// Meta-annotations are considered one level deep at each declaration source.
@@ -38,7 +39,10 @@ final class TemporalAnnotationHelper {
 				: declared( entity.getPackage(), models, entity.getName() );
 	}
 
-	private static Temporal declared(AnnotationTarget target, ModelsContext models, String role) {
+	private static Temporal declared(@Nullable AnnotationTarget target, ModelsContext models, String role) {
+		if ( target == null ) {
+			return null;
+		}
 		final var direct = target.getDirectAnnotationUsage( Temporal.class );
 		if ( direct != null ) {
 			return direct;

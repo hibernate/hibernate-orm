@@ -96,6 +96,7 @@ import org.hibernate.models.spi.TypeDetails;
 import java.time.Instant;
 import java.lang.reflect.Method;
 import java.lang.reflect.Type;
+import java.util.HashSet;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -480,9 +481,13 @@ public class EntityTypeBinder extends IdentifiableTypeBinder
 	}
 
 	private void addGenericProperties() {
+		final var processedPropertyNames = new HashSet<String>();
 		var superEntity = binding.getSuperPersistentClass();
 		while ( superEntity != null ) {
 			for ( Property declaredProperty : superEntity.getAllProperties() ) {
+				if ( !processedPropertyNames.add( declaredProperty.getName() ) ) {
+					continue;
+				}
 				final boolean genericBasic = isSharedGenericBasic( declaredProperty );
 				if ( ( declaredProperty.isGeneric() && isConcreteEntity() ) || genericBasic ) {
 					addGenericPropertySpecialization( declaredProperty );

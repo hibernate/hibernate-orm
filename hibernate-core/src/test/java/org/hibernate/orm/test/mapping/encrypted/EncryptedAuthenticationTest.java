@@ -1,6 +1,9 @@
 package org.hibernate.orm.test.mapping.encrypted;
 
 import java.util.List;
+import java.util.HexFormat;
+import org.hibernate.dialect.PostgreSQLDialect;
+import org.hibernate.testing.orm.junit.RequiresDialect;
 
 import jakarta.persistence.PersistenceException;
 
@@ -146,6 +149,19 @@ class EncryptedAuthenticationTest {
 			store( scope, "secret_text", modified );
 			assertReadFails( scope );
 		}
+	}
+
+	@Test
+	@RequiresDialect(value = PostgreSQLDialect.class, matchSubTypes = false)
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void rejectsEarlierOpenPgpFormat(SessionFactoryScope scope) {
+		// Fixed old-format bytes, encrypted with this model's derived key and version 1 header.
+		final var old = HexFormat.of().parseHex(
+				"0101c30c040901021c46f1f32f469c39d24c01a788c8bceb201a85b0fcbd2dd37cd0270449e40bbbb63e26715a41f2f20fa0c3256b73cee683f8505c0c2935f9224d4c05533a4c0608bfaf2642c28e2f15f5de0875c51480b8e9631bc40e"
+		);
+		scope.inTransaction( session -> session.persist( new EncryptedAttributeTest.Secret( 1, TEXT, DATA ) ) );
+		store( scope, "secret_text", old );
+		assertReadFails( scope );
 	}
 
 	private static void assertReadFails(SessionFactoryScope scope) {

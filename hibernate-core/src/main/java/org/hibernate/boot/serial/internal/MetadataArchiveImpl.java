@@ -10,6 +10,11 @@ import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
 import java.io.OutputStream;
 
+import org.hibernate.boot.registry.internal.StandardServiceRegistryImpl;
+import org.hibernate.engine.config.spi.ConfigurationService;
+import org.hibernate.sql.ast.internal.encryption.JvmEncryption;
+import org.hibernate.MappingException;
+
 import org.hibernate.Version;
 import org.hibernate.boot.Metadata;
 import org.hibernate.boot.internal.MetadataImpl;
@@ -36,6 +41,8 @@ import org.hibernate.resource.beans.spi.ManagedBeanRegistry;
 import org.hibernate.service.Service;
 import org.hibernate.service.ServiceRegistry;
 import org.hibernate.type.spi.TypeConfiguration;
+
+import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_EXECUTION;
 
 /// Standard [MetadataArchive] implementation.
 ///
@@ -118,6 +125,20 @@ public final class MetadataArchiveImpl implements MetadataArchive {
 				throw new MetadataSerializationException( "ORM metadata payload has an unexpected root: "
 						+ ( root == null ? "null" : root.getClass().getName() ),
 						new IllegalStateException( "Unexpected ORM metadata payload root" ) );
+			}
+			final var settings = serviceRegistry.requireService( ConfigurationService.class ).getSettings();
+			if ( settings.containsKey( ENCRYPTION_EXECUTION ) ) {
+				final boolean jvm = JvmEncryption.enabled( settings );
+				if ( state.runtimeMappingHandoffSnapshot().encryptionDeclarations().values().stream()
+						.anyMatch( declaration -> declaration.jvmExecution() != jvm ) ) {
+					throw new MappingException( "Encryption execution mode conflicts with archived mappings; rebuild mappings" );
+				}
+			}
+			if ( serviceRegistry instanceof StandardServiceRegistryImpl registry ) {
+				registry.applyArchivedEncryptionExecution(
+						state.runtimeMappingHandoffSnapshot().encryptionDeclarations().values().stream()
+								.anyMatch( declaration -> declaration.jvmExecution() )
+				);
 			}
 			final MetadataImpl metadata = state.metadataState().restore(
 					serviceRegistry,

@@ -50,6 +50,7 @@ public final class EncryptionTransformer implements ColumnValueTransformer, Seri
 	private final String entityName;
 	private final String context;
 	private final boolean binary;
+	private final boolean jvmExecution;
 
 	private final @Nullable Column indexColumn;
 
@@ -71,16 +72,25 @@ public final class EncryptionTransformer implements ColumnValueTransformer, Seri
 			@Nonnull String entityName,
 			boolean binary,
 			@Nonnull String context,
-			@Nullable Column indexColumn
+			@Nullable Column indexColumn,
+			boolean jvmExecution
 	) {
 		this.entityName = entityName;
 		this.context = context;
 		this.binary = binary;
 		this.indexColumn = indexColumn;
+		this.jvmExecution = jvmExecution;
 	}
 
 	public JvmEncryption useJvmEncryption(Dialect dialect) {
-		return jvm = new JvmEncryption( this, dialect );
+		if ( jvm == null ) {
+			jvm = new JvmEncryption( this, dialect );
+		}
+		return jvm;
+	}
+
+	public boolean isJvmEncryption() {
+		return jvmExecution;
 	}
 
 	public @Nullable JvmEncryption jvm() {
@@ -100,6 +110,7 @@ public final class EncryptionTransformer implements ColumnValueTransformer, Seri
 		if ( keyRequests != null ) {
 			return keyRequests;
 		}
+		writes = List.of();
 		final var support = dialect.getEncryptionSupport();
 		rotating = versions.next() != null;
 		final int primary = versions.current();
@@ -184,6 +195,7 @@ public final class EncryptionTransformer implements ColumnValueTransformer, Seri
 		return new EncryptedAttributeDeclaration(
 				entityName,
 				binary,
+				jvmExecution,
 				context,
 				indexColumn == null ? null : indexColumn.getQuotedName()
 		);

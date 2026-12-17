@@ -29,7 +29,6 @@ import org.hibernate.mapping.Property;
 import org.hibernate.mapping.Table;
 import org.hibernate.models.spi.MemberDetails;
 import org.hibernate.sql.ast.internal.encryption.EncryptionTransformer;
-import org.hibernate.sql.ast.internal.encryption.JvmEncryption;
 
 import static org.hibernate.type.SqlTypes.VARBINARY;
 
@@ -129,10 +128,16 @@ public class EncryptedBinder {
 		else {
 			encryptionContext = annotation.context();
 		}
-		final var transformer = new EncryptionTransformer( entity.getEntityName(), binary, encryptionContext, indexColumn );
-		if ( JvmEncryption.enabled( context.getBootstrapContext().getConfigurationService().getSettings() ) ) {
+		final var transformer = new EncryptionTransformer(
+				entity.getEntityName(),
+				binary,
+				encryptionContext,
+				indexColumn,
+				bindingState.isJvmEncryption()
+		);
+		if ( bindingState.isJvmEncryption() ) {
 			final var jdbcType = transformer.useJvmEncryption( dialect );
-			value.setExplicitJdbcTypeAccess( ignored -> jdbcType );
+			details.setExplicitJdbcType( jdbcType );
 		}
 		else if ( support instanceof ExportableProducer producer ) {
 			producer.registerExportables( database );

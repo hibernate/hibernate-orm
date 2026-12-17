@@ -31,7 +31,6 @@ import org.hibernate.jpa.internal.enhance.PersistenceUnitEnhancementState;
 import org.hibernate.bytecode.spi.BytecodeProvider;
 import org.hibernate.jpa.boot.internal.PersistenceUnitInfoDescriptor;
 import org.hibernate.jpa.boot.spi.PersistenceUnitDescriptor;
-import org.hibernate.jpa.boot.internal.PersistenceConfigurationDescriptor;
 import org.hibernate.jpa.boot.spi.PersistenceXmlParser;
 import org.hibernate.jpa.internal.TransformerTracker;
 import org.hibernate.jpa.internal.TransformerTracker.TransformerKey;
@@ -242,7 +241,7 @@ public class HibernatePersistenceProvider implements PersistenceProvider {
 	}
 
 	private static boolean isRequestedProvider(PersistenceConfiguration configuration) {
-		return isProvider( new PersistenceConfigurationDescriptor( configuration ), configuration.properties() );
+		return isProvider( configuration );
 	}
 
 	@Override

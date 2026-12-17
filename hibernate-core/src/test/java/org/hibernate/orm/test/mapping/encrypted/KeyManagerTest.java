@@ -5,8 +5,6 @@ import org.hibernate.orm.test.boot.MetadataBuildingTestHelper;
 import java.nio.file.Path;
 import java.util.Base64;
 
-import jakarta.annotation.Nonnull;
-import jakarta.annotation.Nullable;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.hibernate.cfg.AvailableSettings;
 import org.hibernate.dialect.SQLServerDialect;

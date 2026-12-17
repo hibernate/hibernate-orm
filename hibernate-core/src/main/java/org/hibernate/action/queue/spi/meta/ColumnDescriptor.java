@@ -54,6 +54,23 @@ public record ColumnDescriptor(
 		);
 	}
 
+	/// Key restrictions must not depend on another mapping of the same column.
+	public static ColumnDescriptor fromKey(SelectableMapping selectable) {
+		return new ColumnDescriptor(
+				selectable.getSelectableName(),
+				selectable.getSelectionExpression(),
+				selectable.getContainingTableExpression(),
+				selectable.getJdbcMapping(),
+				selectable.getWriteExpression(),
+				selectable.getValueTransformer(),
+				selectable.isFormula(),
+				false,
+				selectable.isInsertable(),
+				selectable.isUpdateable(),
+				selectable.isPartitioned()
+		);
+	}
+
 	public JdbcValueDescriptor createValueDescriptor(ParameterUsage parameterUsage, int parameterIndex) {
 		return new JdbcValueDescriptorImpl( name, jdbcMapping, parameterUsage, parameterIndex );
 	}

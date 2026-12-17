@@ -5,7 +5,8 @@ import java.util.EnumSet;
 
 import org.hibernate.MappingException;
 import org.hibernate.boot.Metadata;
-import org.hibernate.boot.MetadataSources;
+import org.hibernate.testing.orm.junit.SessionFactoryUtil;
+import org.hibernate.orm.test.boot.MetadataBuildingTestHelper;
 import org.hibernate.boot.registry.StandardServiceRegistry;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.hibernate.dialect.MariaDBDialect;
@@ -240,7 +241,7 @@ class EncryptedDatabaseLoggingTest {
 					assertThat( e.getErrorCode() ).isIn( 942, 1031 );
 				}
 			} );
-			try ( var factory = metadata( registry ).buildSessionFactory() ) {
+			try ( var factory = SessionFactoryUtil.buildSessionFactory( metadata( registry ) ) ) {
 				assertThat( factory.isOpen() ).isTrue();
 				assertThat( warning.getTriggeredMessages() ).anyMatch( message -> message.contains( view ) );
 			}
@@ -256,7 +257,7 @@ class EncryptedDatabaseLoggingTest {
 	}
 
 	private static void assertRejected(Metadata metadata, String... reasons) {
-		assertThatThrownBy( metadata::buildSessionFactory )
+		assertThatThrownBy( () -> SessionFactoryUtil.buildSessionFactory( metadata ) )
 				.isInstanceOf( MappingException.class )
 				.hasMessageContainingAll( reasons );
 	}
@@ -270,7 +271,7 @@ class EncryptedDatabaseLoggingTest {
 
 	private static void accepts(String... statements) {
 		try ( var registry = builder().build();
-				var factory = metadata( registry, statements ).buildSessionFactory() ) {
+				var factory = SessionFactoryUtil.buildSessionFactory( metadata( registry, statements ) ) ) {
 			assertThat( factory.isOpen() ).isTrue();
 		}
 	}
@@ -292,8 +293,6 @@ class EncryptedDatabaseLoggingTest {
 				throw e;
 			}
 		} );
-		return new MetadataSources( registry )
-				.addAnnotatedClass( EncryptedAttributeTest.Secret.class )
-				.buildMetadata();
+		return MetadataBuildingTestHelper.buildMetadata( registry, EncryptedAttributeTest.Secret.class );
 	}
 }

@@ -11,6 +11,7 @@ import jakarta.persistence.Table;
 import org.hibernate.annotations.Encrypted;
 import org.hibernate.annotations.NaturalId;
 import org.hibernate.cfg.AvailableSettings;
+import org.hibernate.exception.EncryptedValueException;
 import org.hibernate.testing.jdbc.SQLStatementInspector;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
@@ -91,7 +92,7 @@ class EncryptedBlindIndexTest {
 		assertThatThrownBy( () -> scope.inTransaction( session -> session.createSelectionQuery(
 				"select note from Account where id = 1",
 				String.class
-		).getSingleResult() ) ).isInstanceOf( PersistenceException.class );
+		).getSingleResult() ) ).isInstanceOf( EncryptedValueException.class );
 	}
 
 	@Test

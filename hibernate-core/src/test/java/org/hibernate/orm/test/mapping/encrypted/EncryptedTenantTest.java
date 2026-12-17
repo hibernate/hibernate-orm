@@ -10,7 +10,6 @@ import java.util.function.Consumer;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
-import jakarta.persistence.PersistenceException;
 import jakarta.persistence.SecondaryTable;
 import jakarta.persistence.Table;
 
@@ -23,6 +22,7 @@ import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.hibernate.context.spi.CurrentTenantIdentifierResolver;
 import org.hibernate.encryption.spi.KeyManager;
 import org.hibernate.encryption.spi.KeyRequest;
+import org.hibernate.exception.EncryptedValueException;
 import org.hibernate.tool.schema.spi.SchemaManagementToolCoordinator;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
@@ -314,7 +314,7 @@ class EncryptedTenantTest {
 		).setParameter( "tenant", "globex" ).executeUpdate() );
 		assertThatThrownBy( () -> inTenant( scope, "globex", session ->
 				session.createSelectionQuery( "select token from TenantSecret where id = 3", byte[].class ).getSingleResult() ) )
-				.isInstanceOf( PersistenceException.class );
+				.isInstanceOf( EncryptedValueException.class );
 	}
 
 	@Test

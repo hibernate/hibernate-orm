@@ -12,6 +12,7 @@ import javax.crypto.spec.IvParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 
 import org.hibernate.HibernateException;
+import org.hibernate.exception.EncryptedValueException;
 
 /// Stored bytes are the format and key versions, a random IV, the CBC
 /// ciphertext, and an HMAC-SHA256 authenticating all preceding bytes.
@@ -69,23 +70,19 @@ public final class Ciphertext {
 			final int length = stored.length - TAG_SIZE;
 			if ( length < OFFSET + BLOCK_SIZE || (length - OFFSET) % BLOCK_SIZE != 0
 					|| stored[0] != FORMAT_VERSION || stored[1] != (byte) version ) {
-				throw invalid();
+				throw new EncryptedValueException( "Invalid encrypted value" );
 			}
 			final var mac = mac( macKey );
 			mac.update( stored, 0, length );
 			if ( !MessageDigest.isEqual( mac.doFinal(), Arrays.copyOfRange( stored, length, stored.length ) ) ) {
-				throw invalid();
+				throw new EncryptedValueException( "Invalid encrypted value" );
 			}
 			final var cipher = cipher( Cipher.DECRYPT_MODE, key, Arrays.copyOfRange( stored, HEADER_SIZE, OFFSET ) );
 			return cipher.doFinal( stored, OFFSET, length - OFFSET );
 		}
 		catch (GeneralSecurityException e) {
-			throw new HibernateException( "Invalid encrypted value", e );
+			throw new EncryptedValueException( "Invalid encrypted value", e );
 		}
-	}
-
-	private static HibernateException invalid() {
-		return new HibernateException( "Invalid encrypted value" );
 	}
 
 	private static Cipher cipher(int mode, byte[] key, byte[] iv) throws GeneralSecurityException {

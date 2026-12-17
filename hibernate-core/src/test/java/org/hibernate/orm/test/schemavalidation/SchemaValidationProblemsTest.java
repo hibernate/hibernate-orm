@@ -1,10 +1,17 @@
 package org.hibernate.orm.test.schemavalidation;
 
 import java.math.BigDecimal;
+import java.sql.ResultSetMetaData;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.StringTokenizer;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -19,6 +26,7 @@ import jakarta.persistence.MappedSuperclass;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
+import org.hibernate.MappingException;
 import org.hibernate.annotations.Immutable;
 import org.hibernate.boot.Metadata;
 import org.hibernate.boot.MetadataSources;
@@ -31,6 +39,7 @@ import org.hibernate.dialect.MySQLDialect;
 import org.hibernate.dialect.OracleDialect;
 import org.hibernate.dialect.PostgreSQLDialect;
 import org.hibernate.dialect.SpannerPostgreSQLDialect;
+import org.hibernate.dialect.SybaseDialect;
 import org.hibernate.engine.config.spi.ConfigurationService;
 import org.hibernate.engine.jdbc.env.spi.JdbcEnvironment;
 import org.hibernate.service.spi.ServiceRegistryImplementor;
@@ -215,7 +224,10 @@ public class SchemaValidationProblemsTest {
 
 	@AfterEach
 	void dropSchema(ServiceRegistryScope scope) {
-		dropAll( (ServiceRegistryImplementor) scope.getRegistry() );
+		final var registry = (ServiceRegistryImplementor) scope.getRegistry();
+		// a test which failed or was aborted released the registry the tool was given
+		tool.injectServices( registry );
+		dropAll( registry );
 	}
 
 	/// Drops every object the tests may have created. Objects which do not exist are
@@ -225,32 +237,169 @@ public class SchemaValidationProblemsTest {
 		if ( viewExists( registry, "fsv_item_view" ) ) {
 			execute( registry, "drop view fsv_item_view" );
 		}
-		for ( var model : List.of( changedModel, codeUniqueKeyModel, keyedAfterModel, sequencedAfterModel, pairModel,
-				constrainedItemModel, otherSchemaOwnerModel, quotedItemModel, quotedOwnerLowerKeyModel,
-				constrainedProbeModel ) ) {
-			perform( Action.DROP, model, registry, true );
+		dropModels( registry );
+		final var remainingTables = remainingTestTables( registry );
+		if ( !remainingTables.isEmpty() ) {
+			// Spanner refuses to drop a table which still has indexes, and dropping a model
+			// only drops the indexes it maps, not those created by SQL or by another model
+			dropSpannerIndexes( registry, remainingTables );
+			dropModels( registry );
 		}
 		if ( schemaExists( registry, "fsv_other" ) ) {
 			execute( registry, dialect( registry ).getNamespaceSupport().getDropSchemaCommands( "fsv_other" ) );
 		}
 	}
 
+	/// The models which together map every table the tests may create.
+	private List<Metadata> droppedModels() {
+		return List.of( changedModel, codeUniqueKeyModel, keyedAfterModel, sequencedAfterModel, pairModel,
+				constrainedItemModel, otherSchemaOwnerModel, quotedItemModel, quotedOwnerLowerKeyModel,
+				constrainedProbeModel );
+	}
+
+	private void dropModels(ServiceRegistryImplementor registry) {
+		for ( var model : droppedModels() ) {
+			perform( Action.DROP, model, registry, true );
+		}
+	}
+
+	/// The tables of the current schema which the tests may create, and which still exist.
+	private Set<String> remainingTestTables(ServiceRegistryImplementor registry) {
+		final var testTables = new HashSet<String>();
+		for ( var model : droppedModels() ) {
+			for ( var table : model.collectTableMappings() ) {
+				if ( table.getSchema() == null ) {
+					testTables.add( table.getName().toLowerCase( Locale.ROOT ) );
+				}
+			}
+		}
+		final var remainingTables = new HashSet<String>();
+		for ( var table : tableNames( registry, "TABLE" ) ) {
+			if ( testTables.contains( table.toLowerCase( Locale.ROOT ) ) ) {
+				remainingTables.add( table.toLowerCase( Locale.ROOT ) );
+			}
+		}
+		return remainingTables;
+	}
+
 	private static Dialect dialect(ServiceRegistryImplementor registry) {
 		return registry.requireService( JdbcEnvironment.class ).getDialect();
 	}
 
+	/// The current schema as named by the JDBC metadata, or `null` if it is unknown. Not
+	/// [java.sql.Connection#getSchema()], which some drivers, such as jConnect, lack.
+	private static String currentSchema(ServiceRegistryImplementor registry) {
+		final var schema = registry.requireService( JdbcEnvironment.class ).getIdentifierHelper()
+				.toMetaDataSchemaName( null );
+		return schema == null || schema.isEmpty() ? null : schema;
+	}
+
 	/// Whether a view with the given name exists in the current schema, in any case.
 	private static boolean viewExists(ServiceRegistryImplementor registry, String name) {
-		final var exists = new boolean[1];
+		return tableNames( registry, "VIEW" ).stream().anyMatch( name::equalsIgnoreCase );
+	}
+
+	/// The names of the tables of the given type in the current schema.
+	private static List<String> tableNames(ServiceRegistryImplementor registry, String type) {
+		final var names = new ArrayList<String>();
 		JdbcUtils.withConnection( registry, connection -> {
 			try ( var tables = connection.getMetaData()
-					.getTables( connection.getCatalog(), connection.getSchema(), null, new String[] { "VIEW" } ) ) {
+					.getTables( connection.getCatalog(), currentSchema( registry ), null, new String[] { type } ) ) {
 				while ( tables.next() ) {
-					exists[0] |= name.equalsIgnoreCase( tables.getString( "TABLE_NAME" ) );
+					names.add( tables.getString( "TABLE_NAME" ) );
 				}
 			}
 		} );
-		return exists[0];
+		return names;
+	}
+
+	/// Drops the secondary indexes of the given tables of the current schema, as Spanner
+	/// describes them, except those Spanner manages itself, such as the indexes backing
+	/// foreign keys, which it drops along with their tables.
+	private static void dropSpannerIndexes(ServiceRegistryImplementor registry, Set<String> tables) {
+		final var schema = Objects.requireNonNullElse( currentSchema( registry ), "" );
+		final var indexes = new ArrayList<String>();
+		JdbcUtils.withConnection( registry, connection -> {
+			try ( var statement = connection.createStatement();
+					var resultSet = statement.executeQuery(
+							"select table_schema, table_name, index_name, spanner_is_managed "
+									+ "from information_schema.indexes where index_type <> 'PRIMARY_KEY'" ) ) {
+				while ( resultSet.next() ) {
+					final var managed = String.valueOf( resultSet.getObject( 4 ) );
+					if ( schema.equalsIgnoreCase( Objects.requireNonNullElse( resultSet.getString( 1 ), "" ) )
+							&& tables.contains( resultSet.getString( 2 ).toLowerCase( Locale.ROOT ) )
+							&& !"true".equalsIgnoreCase( managed ) && !"yes".equalsIgnoreCase( managed ) ) {
+						indexes.add( resultSet.getString( 3 ) );
+					}
+				}
+			}
+		} );
+		for ( var index : indexes ) {
+			execute( registry, "drop index " + index );
+		}
+	}
+
+	/// With [JdbcMetadataAccessStrategy#INDIVIDUALLY], Hibernate reads the columns of a table
+	/// from the metadata of a query result. Skip unless it reports the nullability, and the
+	/// given length if any, of the column, which the Spanner driver, for example, does not.
+	private void assumeColumnDescribedByQueryMetadata(
+			ServiceRegistryImplementor registry,
+			String table,
+			String column,
+			Integer length
+	) {
+		if ( strategy != JdbcMetadataAccessStrategy.INDIVIDUALLY ) {
+			return;
+		}
+		final var dialect = dialect( registry );
+		final var described = new boolean[1];
+		JdbcUtils.withConnection( registry, connection -> {
+			try ( var statement = connection.createStatement();
+					var resultSet = statement.executeQuery( "select * from " + table + " where 1=0" ) ) {
+				final var metaData = resultSet.getMetaData();
+				for ( int i = 1; i <= metaData.getColumnCount(); i++ ) {
+					if ( column.equalsIgnoreCase( metaData.getColumnName( i ) ) ) {
+						final String typeName = new StringTokenizer( metaData.getColumnTypeName( i ), "()" ).nextToken();
+						final int reportedLength = dialect.resolveSqlTypeLength(
+								typeName,
+								metaData.getColumnType( i ),
+								metaData.getPrecision( i ),
+								metaData.getScale( i ),
+								metaData.getColumnDisplaySize( i )
+						);
+						described[0] = metaData.isNullable( i ) != ResultSetMetaData.columnNullableUnknown
+								&& ( length == null || reportedLength == length );
+					}
+				}
+			}
+		} );
+		assumeTrue( described[0], "the query metadata does not describe column [" + column + "]" );
+	}
+
+	/// The SQL type of a mapped column.
+	private static String sqlType(Metadata metadata, String table, String column) {
+		for ( var mappedTable : metadata.collectTableMappings() ) {
+			if ( mappedTable.getName().equals( table ) ) {
+				return mappedTable.getColumn( Identifier.toIdentifier( column ) ).getSqlType( metadata );
+			}
+		}
+		throw new IllegalArgumentException( "No table [" + table + "]" );
+	}
+
+	/// Whether the DDL which creates a sequence declares its increment, which it does not
+	/// on Spanner, for example.
+	private static boolean declaresSequenceIncrement(Dialect dialect) {
+		final var sequenceSupport = dialect.getSequenceSupport();
+		try {
+			return !Arrays.equals(
+					sequenceSupport.getCreateSequenceStrings( "fsv_seq", 1, 10 ),
+					sequenceSupport.getCreateSequenceStrings( "fsv_seq", 1, 50 )
+			);
+		}
+		catch (MappingException e) {
+			// the dialect does not support the increment
+			return false;
+		}
 	}
 
 	/// Whether a schema with the given name exists, in any case.
@@ -377,6 +526,7 @@ public class SchemaValidationProblemsTest {
 	@Jira("https://hibernate.atlassian.net/browse/HHH-12208")
 	void nullabilityValidationReportsOnlyTheConfiguredDirection(ServiceRegistryScope scope) {
 		final var registry = (ServiceRegistryImplementor) scope.getRegistry();
+		assumeColumnDescribedByQueryMetadata( registry, "fsv_item", "description", null );
 		// the existing schema has a nullable [description] which the changed mapping declares not null
 		assertThat( nullabilityProblems( changedModel, registry, NullabilityValidation.MAPPING ) )
 				.anyMatch( p -> p.contains( "[description]" ) && p.contains( "found [null], but expecting [not null]" ) );
@@ -444,12 +594,16 @@ public class SchemaValidationProblemsTest {
 		final var registry = (ServiceRegistryImplementor) scope.getRegistry();
 		perform( Action.DROP, existingModel, registry, true );
 		perform( Action.CREATE_ONLY, changedModel, registry, false );
+		assumeColumnDescribedByQueryMetadata( registry, "fsv_item", "name", 100 );
 		assertThatCode( () -> performWithSettings( Action.VALIDATE, changedModel, registry, allChecks(), false ) )
 				.doesNotThrowAnyException();
 	}
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-12208")
+	@RequiresDialectFeature(feature = RepresentsUniqueKeysAsConstraints.class)
+	@SkipForDialect(dialectClass = SybaseDialect.class, matchSubTypes = true,
+			reason = "Sybase does not create unique keys on nullable columns")
 	void plainIndexDoesNotSatisfyUniqueKey(ServiceRegistryScope scope) {
 		final var registry = (ServiceRegistryImplementor) scope.getRegistry();
 		perform( Action.CREATE_ONLY, codeIndexModel, registry, false );
@@ -465,6 +619,9 @@ public class SchemaValidationProblemsTest {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-12208")
+	@RequiresDialectFeature(feature = RepresentsUniqueKeysAsConstraints.class)
+	@SkipForDialect(dialectClass = SybaseDialect.class, matchSubTypes = true,
+			reason = "Sybase does not create unique keys on nullable columns")
 	void plainIndexWithUniqueKeyNameIsReported(ServiceRegistryScope scope) {
 		final var registry = (ServiceRegistryImplementor) scope.getRegistry();
 		perform( Action.CREATE_ONLY, codeIndexModel, registry, false );
@@ -476,6 +633,8 @@ public class SchemaValidationProblemsTest {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-12208")
+	@SkipForDialect(dialectClass = SybaseDialect.class, matchSubTypes = true,
+			reason = "Sybase does not create unique keys on nullable columns")
 	void validationReportsUnexpectedUniqueIndex(ServiceRegistryScope scope) {
 		final var registry = (ServiceRegistryImplementor) scope.getRegistry();
 		perform( Action.CREATE_ONLY, codeUniqueKeyModel, registry, false );
@@ -503,7 +662,11 @@ public class SchemaValidationProblemsTest {
 			final var problems = e.getProblems().stream().map( p -> p.toLowerCase( Locale.ROOT ) ).toList();
 			assertThat( problems ).anyMatch( p -> p.contains( "primary key mismatch" )
 					&& p.contains( "found columns [id]" ) && p.contains( "expecting [alt_id]" ) );
-			assertThat( problems ).anyMatch( p -> p.contains( "wrong column size" ) && p.contains( "[amount]" ) );
+			// a dialect may not declare the precision of a numeric column, as Spanner does not
+			if ( !sqlType( keyedBeforeModel, "fsv_keyed", "amount" )
+					.equals( sqlType( keyedAfterModel, "fsv_keyed", "amount" ) ) ) {
+				assertThat( problems ).anyMatch( p -> p.contains( "wrong column size" ) && p.contains( "[amount]" ) );
+			}
 		}
 	}
 
@@ -520,13 +683,16 @@ public class SchemaValidationProblemsTest {
 		catch (SchemaValidationException e) {
 			final var problems = e.getProblems().stream().map( p -> p.toLowerCase( Locale.ROOT ) ).toList();
 			assertThat( problems ).anyMatch( p -> p.contains( "missing sequence [fsv_other_seq]" ) );
-			assertThat( problems ).anyMatch( p -> p.contains( "sequence [fsv_seq] defined inconsistent increment-size" )
-					&& p.contains( "found [50] but expecting [10]" ) );
+			if ( declaresSequenceIncrement( dialect( registry ) ) ) {
+				assertThat( problems ).anyMatch( p -> p.contains( "sequence [fsv_seq] defined inconsistent increment-size" )
+						&& p.contains( "found [50] but expecting [10]" ) );
+			}
 		}
 	}
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-12208")
+	@RequiresDialectFeature(feature = RepresentsUniqueKeysAsConstraints.class)
 	void validationIgnoresColumnOrderOfUniqueKeys(ServiceRegistryScope scope) {
 		final var registry = (ServiceRegistryImplementor) scope.getRegistry();
 		perform( Action.CREATE_ONLY, pairModel, registry, false );
@@ -536,6 +702,7 @@ public class SchemaValidationProblemsTest {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-12208")
+	@RequiresDialectFeature(feature = RepresentsUniqueKeysAsConstraints.class)
 	void validationReportsUniqueKeyOnUnknownColumn(ServiceRegistryScope scope) {
 		final var registry = (ServiceRegistryImplementor) scope.getRegistry();
 		perform( Action.CREATE_ONLY, pairModel, registry, false );
@@ -553,6 +720,7 @@ public class SchemaValidationProblemsTest {
 	@ParameterizedTest
 	@ValueSource(strings = { "fsv_probe_uk", "fsv_unrelated" })
 	@Jira("https://hibernate.atlassian.net/browse/HHH-12208")
+	@RequiresDialectFeature(feature = RepresentsUniqueKeysAsConstraints.class)
 	void validationReportsUnexpectedIndexDespiteUnknownColumn(String indexName, ServiceRegistryScope scope) {
 		final var registry = (ServiceRegistryImplementor) scope.getRegistry();
 		perform( Action.CREATE_ONLY, unconstrainedProbeModel, registry, false );
@@ -579,7 +747,14 @@ public class SchemaValidationProblemsTest {
 	void validationPassesForEntityMappedToView(ServiceRegistryScope scope) {
 		final var registry = (ServiceRegistryImplementor) scope.getRegistry();
 		// a view has no primary key or foreign keys, and does not declare the nullability of its columns
-		execute( registry, "create view fsv_item_view as select id, owner_id from fsv_item" );
+		final var query = " as select fsv_item.id, fsv_item.owner_id from fsv_item";
+		try {
+			execute( registry, "create view fsv_item_view" + query );
+		}
+		catch (RuntimeException e) {
+			// Spanner's GoogleSQL dialect requires the security mode of a view
+			execute( registry, "create view fsv_item_view sql security invoker" + query );
+		}
 		assertThatCode( () -> performWithSettings( Action.VALIDATE, viewModel, registry, allChecks(), false ) )
 				.doesNotThrowAnyException();
 	}
@@ -923,6 +1098,7 @@ public class SchemaValidationProblemsTest {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-12208")
+	@RequiresDialectFeature(feature = RepresentsUniqueKeysAsConstraints.class)
 	void validationReportsUnmappedUniqueIndexWithMappedName(ServiceRegistryScope scope) {
 		final var registry = (ServiceRegistryImplementor) scope.getRegistry();
 		perform( Action.CREATE_ONLY, unconstrainedProbeModel, registry, false );
@@ -941,6 +1117,7 @@ public class SchemaValidationProblemsTest {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-12208")
+	@RequiresDialectFeature(feature = RepresentsUniqueKeysAsConstraints.class)
 	void validationReportsUnmappedUniqueIndexWithOtherName(ServiceRegistryScope scope) {
 		final var registry = (ServiceRegistryImplementor) scope.getRegistry();
 		perform( Action.CREATE_ONLY, unconstrainedProbeModel, registry, false );
@@ -957,6 +1134,7 @@ public class SchemaValidationProblemsTest {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-12208")
+	@RequiresDialectFeature(feature = RepresentsUniqueKeysAsConstraints.class)
 	void validationReportsUniqueIndexWithMappedNameButOtherDefinitionOnce(ServiceRegistryScope scope) {
 		final var registry = (ServiceRegistryImplementor) scope.getRegistry();
 		perform( Action.CREATE_ONLY, unconstrainedProbeModel, registry, false );

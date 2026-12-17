@@ -13,6 +13,7 @@ import org.hibernate.annotations.NaturalId;
 import org.hibernate.boot.Metadata;
 import org.hibernate.boot.MetadataSources;
 import org.hibernate.boot.model.naming.Identifier;
+import org.hibernate.boot.model.naming.ImplicitConstraintNameSource;
 import org.hibernate.boot.model.naming.ImplicitForeignKeyNameSource;
 import org.hibernate.boot.model.naming.ImplicitIndexNameSource;
 import org.hibernate.boot.model.naming.ImplicitNamingStrategy;
@@ -27,12 +28,14 @@ import org.hibernate.dialect.HSQLDialect;
 import org.hibernate.dialect.OracleDialect;
 import org.hibernate.dialect.PostgreSQLDialect;
 import org.hibernate.dialect.SpannerPostgreSQLDialect;
+import org.hibernate.dialect.SybaseDialect;
 import org.hibernate.engine.config.spi.ConfigurationService;
 import org.hibernate.engine.jdbc.env.spi.JdbcEnvironment;
 import org.hibernate.service.spi.ServiceRegistryImplementor;
 import org.hibernate.testing.jdbc.JdbcUtils;
 import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.RequiresDialect;
+import org.hibernate.testing.orm.junit.RequiresDialectFeature;
 import org.hibernate.testing.orm.junit.ServiceRegistryFunctionalTesting;
 import org.hibernate.testing.orm.junit.ServiceRegistryProducer;
 import org.hibernate.testing.orm.junit.ServiceRegistryScope;
@@ -109,6 +112,8 @@ public class ValidateConstraintTests implements ServiceRegistryProducer {
 	}
 
 	@Test
+	@SkipForDialect(dialectClass = SybaseDialect.class, matchSubTypes = true,
+			reason = "Sybase does not create unique keys on nullable columns")
 	void testValidationOfConstraints(ServiceRegistryScope registryScope) {
 		final ServiceRegistryImplementor registry = (ServiceRegistryImplementor) registryScope.getRegistry();
 
@@ -222,6 +227,7 @@ public class ValidateConstraintTests implements ServiceRegistryProducer {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21460")
+	@RequiresDialectFeature(feature = RepresentsUniqueKeysAsConstraints.class)
 	void testValidationOfUniqueKeyWithReorderedColumns(ServiceRegistryScope registryScope) {
 		final var registry = (ServiceRegistryImplementor) registryScope.getRegistry();
 		final var schema = buildSchema( registryScope, Person8.class );
@@ -237,6 +243,8 @@ public class ValidateConstraintTests implements ServiceRegistryProducer {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21460")
+	@SkipForDialect(dialectClass = SybaseDialect.class, matchSubTypes = true,
+			reason = "Sybase does not create unique keys on nullable columns")
 	void testValidationOfUniqueKeyRequiresUniqueIndex(ServiceRegistryScope registryScope) {
 		final var registry = (ServiceRegistryImplementor) registryScope.getRegistry();
 		final var schema = buildSchema( registryScope, Person7.class );
@@ -278,6 +286,7 @@ public class ValidateConstraintTests implements ServiceRegistryProducer {
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21460")
 	@RequiresDialect(PostgreSQLDialect.class)
+	@RequiresDialectFeature(feature = RepresentsUniqueKeysAsConstraints.class)
 	void testValidationOfUniqueKeyRequiresUnconditionalIndex(ServiceRegistryScope registryScope) {
 		final var registry = (ServiceRegistryImplementor) registryScope.getRegistry();
 		final var schema = buildSchema( registryScope, Person1.class );
@@ -361,6 +370,7 @@ public class ValidateConstraintTests implements ServiceRegistryProducer {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-21461")
+	@RequiresDialectFeature(feature = RepresentsUniqueKeysAsConstraints.class)
 	void testValidationOfUniqueKeyOnUnknownColumn(ServiceRegistryScope registryScope) {
 		final var registry = (ServiceRegistryImplementor) registryScope.getRegistry();
 		final var schema = buildSnakeCaseSchema( registryScope, Badge.class );
@@ -390,6 +400,8 @@ public class ValidateConstraintTests implements ServiceRegistryProducer {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-12208")
+	@SkipForDialect(dialectClass = SybaseDialect.class, matchSubTypes = true,
+			reason = "Sybase does not create unique keys on nullable columns")
 	void testNamedValidationOfExplicitlyNamedConstraints(ServiceRegistryScope registryScope) {
 		final var registry = (ServiceRegistryImplementor) registryScope.getRegistry();
 		final var schema = buildShelfSchema( registryScope, UnconstrainedShelf.class, null );
@@ -418,6 +430,8 @@ public class ValidateConstraintTests implements ServiceRegistryProducer {
 
 	@Test
 	@Jira("https://hibernate.atlassian.net/browse/HHH-12208")
+	@SkipForDialect(dialectClass = SybaseDialect.class, matchSubTypes = true,
+			reason = "Sybase does not create unique keys on nullable columns")
 	void testNamedValidationOfConstraintsWithGeneratedNames(ServiceRegistryScope registryScope) {
 		final var registry = (ServiceRegistryImplementor) registryScope.getRegistry();
 		final var schema = buildShelfSchema( registryScope, UnconstrainedShelf.class, null );
@@ -495,9 +509,13 @@ public class ValidateConstraintTests implements ServiceRegistryProducer {
 	public static class CustomGeneratedNames extends ImplicitNamingStrategyJpaCompliantImpl {
 		@Override
 		public Identifier determineIndexName(ImplicitIndexNameSource source) {
-			return source.getUserProvidedIdentifier() == null
-					? Identifier.toIdentifier( "custom_generated_index" )
-					: super.determineIndexName( source );
+			if ( source.getUserProvidedIdentifier() != null ) {
+				return super.determineIndexName( source );
+			}
+			// a dialect may represent a unique key as a unique index, as Spanner does
+			return Identifier.toIdentifier( source.kind() == ImplicitConstraintNameSource.Kind.UNIQUE_KEY
+					? "custom_generated_unique"
+					: "custom_generated_index" );
 		}
 
 		@Override

@@ -104,6 +104,8 @@ public class SchemaValidationProblemsTest {
 	private Metadata quotedOwnerLowerKeyModel;
 	private Metadata quotedOwnerUpperOnlyModel;
 	private Metadata quotedOwnerLowerOnlyModel;
+	private Metadata unconstrainedProbeModel;
+	private Metadata constrainedProbeModel;
 
 	public SchemaValidationProblemsTest(JdbcMetadataAccessStrategy strategy) {
 		this.strategy = strategy;
@@ -180,6 +182,12 @@ public class SchemaValidationProblemsTest {
 		quotedOwnerLowerOnlyModel = new MetadataSources( registry )
 				.addAnnotatedClass( QuotedOwnerLowerOnly.class )
 				.buildMetadata();
+		unconstrainedProbeModel = new MetadataSources( registry )
+				.addAnnotatedClass( UnconstrainedProbe.class )
+				.buildMetadata();
+		constrainedProbeModel = new MetadataSources( registry )
+				.addAnnotatedClass( ConstrainedProbe.class )
+				.buildMetadata();
 		dropAll( registry );
 		perform( Action.CREATE_ONLY, existingModel, registry, false );
 	}
@@ -197,7 +205,8 @@ public class SchemaValidationProblemsTest {
 			execute( registry, "drop view fsv_item_view" );
 		}
 		for ( var model : List.of( changedModel, codeUniqueKeyModel, keyedAfterModel, sequencedAfterModel, pairModel,
-				constrainedItemModel, otherSchemaOwnerModel, quotedItemModel, quotedOwnerLowerKeyModel ) ) {
+				constrainedItemModel, otherSchemaOwnerModel, quotedItemModel, quotedOwnerLowerKeyModel,
+				constrainedProbeModel ) ) {
 			perform( Action.DROP, model, registry, true );
 		}
 		if ( schemaExists( registry, "fsv_other" ) ) {
@@ -711,6 +720,138 @@ public class SchemaValidationProblemsTest {
 						"unexpected column [Code] in table [fsv_quoted_owner]" ) );
 	}
 
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-12208")
+	void validationReportsUnmappedForeignKeyWithMappedName(ServiceRegistryScope scope) {
+		final var registry = (ServiceRegistryImplementor) scope.getRegistry();
+		assumeForeignKeysAlterable( registry );
+		perform( Action.CREATE_ONLY, unconstrainedItemModel, registry, false );
+		// the foreign key with another name has the mapped definition, so the one
+		// with the mapped name is an additional constraint, which is not mapped
+		execute( registry,
+				"alter table fsv_fk_item add constraint fsv_fk_item_other_name foreign key (owner_id) references fsv_fk_owner (id)",
+				"alter table fsv_fk_item add constraint fsv_fk_item_owner_fk foreign key (other_owner_id) references fsv_fk_owner (id)" );
+		for ( var foreignKeyValidation : List.of( "none", "named", "all" ) ) {
+			assertThat( unmappedObjectProblems( registry, constrainedItemModel, FOREIGN_KEY_VALIDATION, foreignKeyValidation, "foreign key" ) )
+					.as( "with %s foreign key validation", foreignKeyValidation )
+					.singleElement()
+					.satisfies( p -> assertThat( p ).contains(
+							"unexpected foreign key [fsv_fk_item_owner_fk] on columns [other_owner_id]" ) );
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-12208")
+	void validationReportsUnmappedForeignKeyWithOtherName(ServiceRegistryScope scope) {
+		final var registry = (ServiceRegistryImplementor) scope.getRegistry();
+		assumeForeignKeysAlterable( registry );
+		perform( Action.CREATE_ONLY, unconstrainedItemModel, registry, false );
+		execute( registry,
+				"alter table fsv_fk_item add constraint fsv_fk_item_other_name foreign key (owner_id) references fsv_fk_owner (id)",
+				"alter table fsv_fk_item add constraint fsv_fk_item_unrelated foreign key (other_owner_id) references fsv_fk_owner (id)" );
+		for ( var foreignKeyValidation : List.of( "none", "named", "all" ) ) {
+			assertThat( unmappedObjectProblems( registry, constrainedItemModel, FOREIGN_KEY_VALIDATION, foreignKeyValidation, "foreign key" ) )
+					.as( "with %s foreign key validation", foreignKeyValidation )
+					.singleElement()
+					.satisfies( p -> assertThat( p ).contains(
+							"unexpected foreign key [fsv_fk_item_unrelated] on columns [other_owner_id]" ) );
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-12208")
+	void validationReportsForeignKeyWithMappedNameButOtherDefinitionOnce(ServiceRegistryScope scope) {
+		final var registry = (ServiceRegistryImplementor) scope.getRegistry();
+		assumeForeignKeysAlterable( registry );
+		perform( Action.CREATE_ONLY, unconstrainedItemModel, registry, false );
+		execute( registry,
+				"alter table fsv_fk_item add constraint fsv_fk_item_owner_fk foreign key (other_owner_id) references fsv_fk_owner (id)" );
+		// validation of the mapped foreign key reports it, so it is not reported as unexpected
+		for ( var foreignKeyValidation : List.of( "named", "all" ) ) {
+			assertThat( unmappedObjectProblems( registry, constrainedItemModel, FOREIGN_KEY_VALIDATION, foreignKeyValidation, "foreign key" ) )
+					.as( "with %s foreign key validation", foreignKeyValidation )
+					.singleElement()
+					.satisfies( p -> assertThat( p ).contains( "wrong definition of foreign key [fsv_fk_item_owner_fk]" ) );
+		}
+		assertThat( unmappedObjectProblems( registry, constrainedItemModel, FOREIGN_KEY_VALIDATION, "none", "foreign key" ) )
+				.singleElement()
+				.satisfies( p -> assertThat( p ).contains( "unexpected foreign key [fsv_fk_item_owner_fk]" ) );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-12208")
+	void validationReportsUnmappedUniqueIndexWithMappedName(ServiceRegistryScope scope) {
+		final var registry = (ServiceRegistryImplementor) scope.getRegistry();
+		perform( Action.CREATE_ONLY, unconstrainedProbeModel, registry, false );
+		// the unique constraint with another name backs the mapped unique key, so the
+		// unique index with the mapped name is an additional constraint, which is not mapped
+		execute( registry,
+				"alter table fsv_probe add constraint fsv_probe_real_uk unique (code, tag)",
+				"create unique index fsv_probe_uk on fsv_probe (tag)" );
+		for ( var uniqueKeyValidation : List.of( "none", "named", "all" ) ) {
+			assertThat( unmappedObjectProblems( registry, constrainedProbeModel, UNIQUE_KEY_VALIDATION, uniqueKeyValidation, "" ) )
+					.as( "with %s unique key validation", uniqueKeyValidation )
+					.singleElement()
+					.satisfies( p -> assertThat( p ).contains( "unexpected index [fsv_probe_uk] on columns [tag]" ) );
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-12208")
+	void validationReportsUnmappedUniqueIndexWithOtherName(ServiceRegistryScope scope) {
+		final var registry = (ServiceRegistryImplementor) scope.getRegistry();
+		perform( Action.CREATE_ONLY, unconstrainedProbeModel, registry, false );
+		execute( registry,
+				"alter table fsv_probe add constraint fsv_probe_real_uk unique (code, tag)",
+				"create unique index fsv_probe_unrelated on fsv_probe (tag)" );
+		for ( var uniqueKeyValidation : List.of( "none", "named", "all" ) ) {
+			assertThat( unmappedObjectProblems( registry, constrainedProbeModel, UNIQUE_KEY_VALIDATION, uniqueKeyValidation, "" ) )
+					.as( "with %s unique key validation", uniqueKeyValidation )
+					.singleElement()
+					.satisfies( p -> assertThat( p ).contains( "unexpected index [fsv_probe_unrelated] on columns [tag]" ) );
+		}
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-12208")
+	void validationReportsUniqueIndexWithMappedNameButOtherDefinitionOnce(ServiceRegistryScope scope) {
+		final var registry = (ServiceRegistryImplementor) scope.getRegistry();
+		perform( Action.CREATE_ONLY, unconstrainedProbeModel, registry, false );
+		execute( registry, "create unique index fsv_probe_uk on fsv_probe (tag)" );
+		// validation of the mapped unique key reports it, so it is not reported as unexpected
+		for ( var uniqueKeyValidation : List.of( "named", "all" ) ) {
+			assertThat( unmappedObjectProblems( registry, constrainedProbeModel, UNIQUE_KEY_VALIDATION, uniqueKeyValidation, "" ) )
+					.as( "with %s unique key validation", uniqueKeyValidation )
+					.singleElement()
+					.satisfies( p -> assertThat( p ).contains( "unique-key mismatch - `fsv_probe_uk`" ) );
+		}
+		assertThat( unmappedObjectProblems( registry, constrainedProbeModel, UNIQUE_KEY_VALIDATION, "none", "" ) )
+				.singleElement()
+				.satisfies( p -> assertThat( p ).contains( "unexpected index [fsv_probe_uk] on columns [tag]" ) );
+	}
+
+	/// The problems reported by validation of the unmapped objects, and of the mapped
+	/// constraints with the given setting, which contain the given text, in lower case,
+	/// since some databases change the case of unquoted names.
+	private List<String> unmappedObjectProblems(
+			ServiceRegistryImplementor registry,
+			Metadata metadata,
+			String setting,
+			String value,
+			String text) {
+		final var settings = Map.<String, Object>of( UNMAPPED_OBJECT_VALIDATION, true, setting, value );
+		try {
+			performWithSettings( Action.VALIDATE, metadata, registry, settings, false );
+			return List.of();
+		}
+		catch (SchemaValidationException e) {
+			return e.getProblems().stream()
+					.map( p -> p.toLowerCase( Locale.ROOT ) )
+					.filter( p -> p.contains( text ) )
+					.toList();
+		}
+	}
+
 	private List<String> unexpectedColumns(
 			ServiceRegistryImplementor registry,
 			Metadata metadata,
@@ -991,6 +1132,30 @@ public class SchemaValidationProblemsTest {
 		private FkOwner owner;
 		@Column(name = "other_owner_id")
 		private Long otherOwnerId;
+	}
+
+	/// Creates the table without a unique key, which each test adds by hand.
+	@Entity(name = "UnconstrainedProbe")
+	@Table(name = "fsv_probe")
+	public static class UnconstrainedProbe {
+		@Id
+		private Long id;
+		@Column(name = "code", nullable = false)
+		private String code;
+		@Column(name = "tag", nullable = false)
+		private String tag;
+	}
+
+	@Entity(name = "ConstrainedProbe")
+	@Table(name = "fsv_probe",
+			uniqueConstraints = @UniqueConstraint(name = "fsv_probe_uk", columnNames = { "code", "tag" }))
+	public static class ConstrainedProbe {
+		@Id
+		private Long id;
+		@Column(name = "code", nullable = false)
+		private String code;
+		@Column(name = "tag", nullable = false)
+		private String tag;
 	}
 
 	@Entity(name = "OtherSchemaOwner")

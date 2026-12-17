@@ -10,6 +10,7 @@ import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.hibernate.cfg.AvailableSettings;
 import org.hibernate.dialect.H2Dialect;
 import org.hibernate.mapping.Column;
+import org.hibernate.mapping.Formula;
 import org.hibernate.mapping.Table;
 import org.hibernate.testing.orm.junit.BaseUnitTest;
 import org.hibernate.testing.orm.junit.Jira;
@@ -21,8 +22,10 @@ import org.hibernate.tool.schema.extract.spi.TableInformation;
 import org.hibernate.tool.schema.internal.GroupedSchemaValidatorImpl;
 import org.hibernate.tool.schema.spi.ExecutionOptions;
 import org.hibernate.tool.schema.spi.SchemaManagementException;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -34,6 +37,26 @@ import static org.mockito.Mockito.when;
 @BaseUnitTest
 @Jira("https://hibernate.atlassian.net/browse/HHH-12208")
 class UnexpectedExpressionIndexTest {
+	private Table table;
+
+	@BeforeEach
+	void setUp() {
+		table = new Table( "test", "books" );
+		table.addColumn( new Column( "title" ) );
+	}
+
+	@Test
+	void matchesExpressionOnlyAtTheMappedPosition() {
+		final var index = table.getOrCreateIndex( "books_idx" );
+		index.addColumn( new Column( "title" ) );
+		index.addColumn( new Formula( "lower(title)" ) );
+
+		assertThatCode( () -> validateUnexpectedIndex( "books_idx", "title", null ) )
+				.doesNotThrowAnyException();
+		assertThatThrownBy( () -> validateUnexpectedIndex( "books_idx", null, "title" ) )
+				.isInstanceOf( SchemaManagementException.class )
+				.hasMessageContaining( "unexpected expression index [books_idx]" );
+	}
 
 	@Test
 	void reportsIndexOnExpression() {
@@ -56,17 +79,13 @@ class UnexpectedExpressionIndexTest {
 				.hasMessage( "Schema validation: unexpected index [books_title_idx] on columns [title] in table [books]" );
 	}
 
-	/// Validates a mapped table `books` with a column `title`, but no index, against a
-	/// database table with the given index, whose `null` columns are expressions.
-	private static void validateUnexpectedIndex(String indexName, String... indexedColumns) {
+	/// Validates the mapped table against an index whose `null` columns are expressions.
+	private void validateUnexpectedIndex(String indexName, String... indexedColumns) {
 		try ( var registry = new StandardServiceRegistryBuilder()
 				.applySetting( AvailableSettings.DIALECT, H2Dialect.class )
 				.applySetting( AvailableSettings.ALLOW_METADATA_ON_BOOT, false )
 				.build() ) {
 			final var metadata = new MetadataSources( registry ).buildMetadata();
-			final var table = new Table( "test", "books" );
-			table.addColumn( new Column( "title" ) );
-
 			final var tableInformation = mock( TableInformation.class );
 			when( tableInformation.getName() ).thenReturn( table.getQualifiedTableName() );
 			final List<ColumnInformation> columns = Arrays.stream( indexedColumns )
@@ -78,6 +97,12 @@ class UnexpectedExpressionIndexTest {
 			final List<IndexInformation> indexes =
 					List.of( new IndexInformationImpl( Identifier.toIdentifier( indexName ), columns, false, null ) );
 			when( tableInformation.getIndexes() ).thenReturn( indexes );
+			when( tableInformation.getIndex( Identifier.toIdentifier( indexName ) ) ).thenReturn( indexes.get( 0 ) );
+			for ( var column : columns ) {
+				if ( column != null ) {
+					when( tableInformation.getColumn( column.getColumnIdentifier() ) ).thenReturn( column );
+				}
+			}
 
 			final var options = mock( ExecutionOptions.class );
 			new GroupedSchemaValidatorImpl( null, null ) {

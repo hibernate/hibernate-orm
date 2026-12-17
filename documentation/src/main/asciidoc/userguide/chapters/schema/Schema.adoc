@@ -125,10 +125,15 @@ hibernate.tooling.schema.unmapped_object_validation=true
 An index is not reported as unexpected if it has the same columns, in any order, as a mapped index, unique key, primary key, or foreign key,
 since many databases create such indexes implicitly.
 A unique index with the same columns as a mapped non-unique index or a foreign key is reported, however.
-An index, unique constraint, or foreign key with the name of a mapped one, but another definition, is reported as well,
-since another object may have the mapped definition, unless validation of the mapped one has reported it already.
-An index on an expression, such as a function of a column, is reported as an unexpected expression index
-unless it has the name of a mapped index, since the JDBC metadata of such an index does not name its columns.
+A matching name alone does not account for an index, unique constraint, or foreign key.
+For example, if a unique index on `(code, tag)` satisfies a mapped unique key, an additional unique index on `tag` is unexpected even if it has the mapped name.
+Hibernate reports a definition mismatch only once.
+An error in the mapping itself, such as a unique key referring to an unknown column, does not hide an unexpected index with the same name.
+
+JDBC metadata may omit the expression in an index on a function of a column.
+For unmapped-object validation, Hibernate accepts such an index when its name, expression positions, remaining columns, and known uniqueness match the mapping.
+This does not verify the expression itself.
+
 Tables which are not mapped are not reported, since a schema often contains tables Hibernate does not manage,
 such as the history table of a schema versioning tool.
 

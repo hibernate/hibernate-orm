@@ -5,11 +5,11 @@ import java.util.List;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
-import jakarta.persistence.PersistenceException;
 import jakarta.persistence.Table;
 
 import org.hibernate.annotations.Encrypted;
 import org.hibernate.cfg.AvailableSettings;
+import org.hibernate.exception.EncryptedValueException;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.Jira;
@@ -158,7 +158,9 @@ class EncryptedAuthenticationTest {
 		assertThatThrownBy( () -> scope.inTransaction( session -> session.createSelectionQuery(
 				"from Secret",
 				EncryptedAttributeTest.Secret.class
-		).getSingleResult() ) ).isInstanceOf( PersistenceException.class );
+		).getSingleResult() ) )
+				.isInstanceOf( EncryptedValueException.class )
+				.hasMessage( "Invalid encrypted value" );
 	}
 
 	private static byte[] stored(SessionFactoryScope scope, String column) {

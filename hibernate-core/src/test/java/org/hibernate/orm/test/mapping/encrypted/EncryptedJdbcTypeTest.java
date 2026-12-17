@@ -5,14 +5,13 @@ import java.util.Base64;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import jakarta.persistence.PersistenceException;
-
 import org.hibernate.MappingException;
 import org.hibernate.SessionFactory;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.hibernate.encryption.spi.KeyManager;
 import org.hibernate.engine.config.spi.ConfigurationService;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
+import org.hibernate.exception.EncryptedValueException;
 import org.hibernate.orm.test.mapping.encrypted.EncryptedBlindIndexTest.Account;
 import org.hibernate.testing.jdbc.SQLStatementInspector;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
@@ -225,7 +224,7 @@ class EncryptedJdbcTypeTest {
 				"update encrypted_account set note = email where id = 1"
 		).executeUpdate() );
 		assertThatThrownBy( () -> scope.inTransaction( session -> session.find( Account.class, 1 ) ) )
-				.isInstanceOf( PersistenceException.class );
+				.isInstanceOf( EncryptedValueException.class );
 	}
 
 	@Test

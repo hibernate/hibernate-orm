@@ -12,6 +12,7 @@ import org.hibernate.dialect.SpannerPostgreSQLDialect;
 import org.hibernate.sql.spi.SqlAppender;
 import org.hibernate.sql.spi.StringBuilderSqlAppender;
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.RequiresDialect;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
@@ -270,6 +271,7 @@ public class SpannerVectorIntegrationTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21482")
 	public void testApproximateDistanceFunctions(SessionFactoryScope scope) {
 		final Dialect dialect = scope.getSessionFactory().getJdbcServices().getDialect();
 		final boolean isPostgres = dialect instanceof SpannerPostgreSQLDialect;
@@ -333,6 +335,22 @@ public class SpannerVectorIntegrationTest {
 
 				assertEquals( 1, customCosineResults.size() );
 				assertEquals( 2L, customCosineResults.get( 0 ) );
+
+				final List<Long> jsonOptionsCosineResults = em.createSelectionQuery(
+								"""
+								select e.id from DimensionedVectorEntity e
+								where e.vFloat is not null
+								order by approx_cosine_distance(e.vFloat, :vec, '{
+									"num_leaves_to_search": 150
+								}') limit 1
+								""",
+								Long.class
+						)
+						.setParameter( "vec", queryVec )
+						.getResultList();
+
+				assertEquals( 1, jsonOptionsCosineResults.size() );
+				assertEquals( 2L, jsonOptionsCosineResults.get( 0 ) );
 
 				// 2. approx_euclidean_distance (2-arg and 3-arg)
 				final List<Long> euclideanResults = em.createSelectionQuery(

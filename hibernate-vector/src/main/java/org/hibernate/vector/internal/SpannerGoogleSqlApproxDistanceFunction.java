@@ -73,10 +73,12 @@ public class SpannerGoogleSqlApproxDistanceFunction extends AbstractSqmSelfRende
 			}
 			else if ( optionsNode instanceof Literal literal && literal.getLiteralValue() instanceof String str ) {
 				if ( str.trim().startsWith( "{" ) ) {
-					sqlAppender.appendSql( "JSON '" + str.replace( "'", "''" ) + "'" );
+					sqlAppender.appendSql( "JSON " );
+					sqlAppender.appendLiteral( str );
 				}
 				else {
-					sqlAppender.appendSql( "JSON '{\"num_leaves_to_search\": " + str.replace( "'", "''" ) + "}'" );
+					sqlAppender.appendSql( "JSON " );
+					sqlAppender.appendLiteral( "{\"num_leaves_to_search\": " + str + "}" );
 				}
 			}
 			else {

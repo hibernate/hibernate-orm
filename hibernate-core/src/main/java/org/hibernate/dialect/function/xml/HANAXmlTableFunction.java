@@ -19,6 +19,7 @@ import org.hibernate.metamodel.mapping.SqlTypedMapping;
 import org.hibernate.metamodel.mapping.ValuedModelPart;
 import org.hibernate.metamodel.mapping.internal.EmbeddedCollectionPart;
 import org.hibernate.metamodel.mapping.internal.SelectableMappingImpl;
+import org.hibernate.metamodel.mapping.internal.SqlColumnTransformer;
 import org.hibernate.sql.ast.spi.query.SetReturningFunctionType;
 import org.hibernate.query.spi.QueryEngine;
 import org.hibernate.query.sqm.ComparisonOperator;
@@ -468,7 +469,10 @@ public class HANAXmlTableFunction extends XmlTableFunction {
 						"",
 						name,
 						new SelectablePath( name ),
-						"case " + Template.TEMPLATE + "." + name + " when 'true' then " + trueFragment + " when 'false' then " + falseFragment + " end",
+						SqlColumnTransformer.forRead(
+								"case " + Template.TEMPLATE + "." + name
+									+ " when 'true' then " + trueFragment + " when 'false' then " + falseFragment + " end"
+						),
 						null,
 						null,
 						null,

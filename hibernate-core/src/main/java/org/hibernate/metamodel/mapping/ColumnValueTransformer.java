@@ -17,9 +17,9 @@ import static org.hibernate.SPI.Role.USE;
 
 /// Transforms the value of a column when it is read or written. The transformation
 /// normally uses SQL expressions, but may be performed [in JDBC][Jdbc].
-/// Unlike the string templates of [org.hibernate.annotations.ColumnTransformer],
-/// these expressions may contain JDBC parameters, provided that the parameters
-/// bind their own values.
+/// A transformer may implement the SQL templates of
+/// [org.hibernate.annotations.ColumnTransformer] or build more general
+/// expressions containing JDBC parameters which bind their own values.
 ///
 /// The [read][#read] expression applies wherever Hibernate reads the column.
 /// The [write][#write] expression applies wherever Hibernate writes a value to

@@ -439,15 +439,19 @@ public class BulkManipulationTest {
 			reason = "T-SQL complains IDENTITY_INSERT is off when a value for an identity column is provided")
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsTemporaryTableIdentity.class,
 			comment = "The use of the native generator leads to using identity which also needs to be supported on temporary tables")
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21491")
 	public void testInsertIntoSuperclassPropertiesFails(SessionFactoryScope factoryScope) {
 		TestData data = new TestData();
 		data.prepare( factoryScope );
 
 		factoryScope.inTransaction( (session) -> {
 			session.createMutationQuery( "insert into Human (id, bodyWeight, heightInches) select id * 10, bodyWeight, 180D from Cat" ).executeUpdate();
-			List<Number> list = session.createNativeQuery( "select height_centimeters from Human" ).getResultList();
-			assertEquals( 1, list.size() );
-			assertEquals( 180, list.get( 0 ).doubleValue(), 0.01 );
+			final var centimeters = session.createNativeQuery( "select height_centimeters from Human", Double.class )
+					.getSingleResult();
+			final var inches = session.createSelectionQuery( "select heightInches from Human", Double.class )
+					.getSingleResult();
+			assertEquals( 180 * 2.54, centimeters, 0.01 );
+			assertEquals( 180, inches, 0.01 );
 		} );
 
 		data.cleanup();

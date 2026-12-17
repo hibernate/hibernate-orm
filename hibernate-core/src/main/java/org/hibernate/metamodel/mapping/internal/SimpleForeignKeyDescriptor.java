@@ -664,18 +664,13 @@ public class SimpleForeignKeyDescriptor implements ForeignKeyDescriptor, BasicVa
 	}
 
 	@Override
-	public @Nullable String getCustomReadExpression() {
-		return keySide.getModelPart().getCustomReadExpression();
-	}
-
-	@Override
 	public @Nullable ColumnValueTransformer getValueTransformer() {
 		return keySide.getModelPart().getValueTransformer();
 	}
 
 	@Override
-	public @Nullable String getCustomWriteExpression() {
-		return keySide.getModelPart().getCustomWriteExpression();
+	public @Nullable String getWriteExpression() {
+		return keySide.getModelPart().getWriteExpression();
 	}
 
 	@Override

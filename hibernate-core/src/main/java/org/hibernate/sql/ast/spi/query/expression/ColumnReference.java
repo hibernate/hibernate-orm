@@ -11,6 +11,7 @@ import org.hibernate.metamodel.mapping.ColumnValueTransformer;
 import org.hibernate.metamodel.mapping.JdbcMapping;
 import org.hibernate.metamodel.mapping.SelectableMapping;
 import org.hibernate.metamodel.mapping.SelectablePath;
+import org.hibernate.metamodel.mapping.internal.SqlColumnTransformer;
 import org.hibernate.sql.ast.spi.SqlAstWalker;
 import org.hibernate.sql.spi.SqlAppender;
 import org.hibernate.sql.spi.StringBuilderSqlAppender;
@@ -41,15 +42,7 @@ public class ColumnReference implements Expression, Assignable {
 	private final @Nullable ColumnValueTransformer valueTransformer;
 
 	public ColumnReference(TableReference tableReference, SelectableMapping selectableMapping) {
-		this(
-				tableReference.getIdentificationVariable(),
-				selectableMapping.getSelectionExpression(),
-				selectableMapping.getSelectablePath(),
-				selectableMapping.isFormula(),
-				selectableMapping.getCustomReadExpression(),
-				selectableMapping.getJdbcMapping(),
-				selectableMapping.getValueTransformer()
-		);
+		this( tableReference.getIdentificationVariable(), selectableMapping );
 	}
 
 	public ColumnReference(TableReference tableReference, String mapping, JdbcMapping jdbcMapping) {
@@ -64,15 +57,7 @@ public class ColumnReference implements Expression, Assignable {
 	}
 
 	public ColumnReference(@Nullable String qualifier, SelectableMapping selectableMapping) {
-		this(
-				qualifier,
-				selectableMapping.getSelectionExpression(),
-				selectableMapping.getSelectablePath(),
-				selectableMapping.isFormula(),
-				selectableMapping.getCustomReadExpression(),
-				selectableMapping.getJdbcMapping(),
-				selectableMapping.getValueTransformer()
-		);
+		this( qualifier, selectableMapping, selectableMapping.getJdbcMapping() );
 	}
 
 	public ColumnReference(@Nullable String qualifier, SelectableMapping selectableMapping, JdbcMapping jdbcMapping) {
@@ -81,7 +66,7 @@ public class ColumnReference implements Expression, Assignable {
 				selectableMapping.getSelectionExpression(),
 				selectableMapping.getSelectablePath(),
 				selectableMapping.isFormula(),
-				selectableMapping.getCustomReadExpression(),
+				null,
 				jdbcMapping,
 				selectableMapping.getValueTransformer()
 		);
@@ -164,7 +149,7 @@ public class ColumnReference implements Expression, Assignable {
 	}
 
 	public @Nullable String getReadExpression() {
-		return readExpression;
+		return valueTransformer instanceof SqlColumnTransformer sql ? sql.readTemplate() : readExpression;
 	}
 
 	public @Nullable String getSelectableName() {
@@ -180,8 +165,8 @@ public class ColumnReference implements Expression, Assignable {
 	}
 
 	/// The transformation which must be applied when this column is read, if any.
-	/// The [read expression][#appendReadExpression(SqlAppender)] does not include
-	/// it, since its expression may contain JDBC parameters.
+	/// Only a static SQL template can be included in the
+	/// [read expression][#appendReadExpression(SqlAppender)].
 	///
 	/// @since 8.1
 	@Incubating(since = "8.1")
@@ -217,13 +202,9 @@ public class ColumnReference implements Expression, Assignable {
 	}
 
 	public void appendReadExpression(@Nullable String qualifier, Consumer<String> appender) {
-		if ( isFormula ) {
-			appender.accept( renderColumnExpression( columnExpressionTemplate, qualifier ) );
-		}
-		else if ( readExpression != null ) {
-			appender.accept( qualifier == null
-					? replace( readExpression, TEMPLATE + '.', "" )
-					: replace( readExpression, TEMPLATE, qualifier ) );
+		final var template = isFormula ? columnExpressionTemplate : getReadExpression();
+		if ( template != null ) {
+			appender.accept( renderColumnExpression( template, qualifier ) );
 		}
 		else {
 			if ( qualifier != null ) {

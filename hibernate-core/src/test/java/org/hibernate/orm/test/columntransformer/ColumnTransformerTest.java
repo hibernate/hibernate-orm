@@ -11,6 +11,7 @@ import org.hibernate.dialect.MySQLDialect;
 import org.hibernate.community.dialect.TiDBDialect;
 import org.hibernate.dialect.SpannerDialect;
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.hibernate.testing.orm.junit.SkipForDialect;
@@ -161,6 +162,31 @@ public class ColumnTransformerTest {
 					}
 				}
 		);
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21491")
+	void hqlMutationQueries(SessionFactoryScope scope) {
+		scope.inTransaction( session -> {
+			assertThat( session.createMutationQuery(
+					"insert into Staff (id, sizeInInches, radiusS, diameter) values (20, :size, 2.0, 4.0)"
+			).setParameter( "size", 5.0 ).executeUpdate(), is( 1 ) );
+			assertThat( session.createMutationQuery(
+					"update Staff set sizeInInches = sizeInInches + 1.0 where id = 20"
+			).executeUpdate(), is( 1 ) );
+			assertThat( session.createMutationQuery(
+					"insert into Staff (id, sizeInInches, radiusS, diameter) "
+					+ "select 21, sizeInInches + 1.0, radiusS, diameter from Staff where id = 20"
+			).executeUpdate(), is( 1 ) );
+		} );
+		scope.inTransaction( session -> {
+			validateModelValue( session.find( Staff.class, 20 ), 6, 2, 4, 20 );
+			validateModelValue( session.find( Staff.class, 21 ), 7, 2, 4, 21 );
+			assertThat( session.createNativeQuery(
+					"select size_in_cm from t_staff where id = 21",
+					Double.class
+			).getSingleResult(), closeTo( 7 * 2.54, ERROR ) );
+		} );
 	}
 
 	@Test

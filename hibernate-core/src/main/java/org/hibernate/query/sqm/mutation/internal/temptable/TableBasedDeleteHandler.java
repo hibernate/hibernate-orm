@@ -360,8 +360,6 @@ public class TableBasedDeleteHandler
 				(columnIndex, selection) -> {
 					assert selection.getContainingTableExpression().equals( tableExpression );
 					assert ! selection.isFormula();
-					assert selection.getCustomReadExpression() == null;
-					assert selection.getCustomWriteExpression() == null;
 					keyColumnCollector.apply( new ColumnReference( targetTable, selection ) );
 				}
 		);

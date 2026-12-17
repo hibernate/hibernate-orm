@@ -6709,7 +6709,6 @@ public abstract class AbstractEntityPersister
 					attrColumnNames[0],
 					null,
 					false,
-					null,
 					"?",
 					length,
 					arrayLength,
@@ -6729,8 +6728,7 @@ public abstract class AbstractEntityPersister
 			final var role = getNavigableRole().append( bootProperty.getName() );
 			final String attrColumnExpression;
 			final boolean isAttrColumnExpressionFormula;
-			final String customReadExpr;
-			final String customWriteExpr;
+			final String writeExpr;
 			final Long length;
 			final Integer arrayLength;
 			final Integer precision;
@@ -6742,8 +6740,7 @@ public abstract class AbstractEntityPersister
 			if ( value instanceof DependantValue ) {
 				attrColumnExpression = attrColumnNames[0];
 				isAttrColumnExpressionFormula = false;
-				customReadExpr = null;
-				customWriteExpr = "?";
+				writeExpr = "?";
 				Column column = value.getColumns().get( 0 );
 				final var size = column.getColumnSize( getDialect(), creationContext.getMetadata() );
 				length = size.getLength();
@@ -6769,11 +6766,7 @@ public abstract class AbstractEntityPersister
 
 					assert attrColumnExpression.equals( selectable.getText( dialect ) );
 
-					customReadExpr = selectable.getTemplate(
-							dialect,
-							creationContext.getTypeConfiguration()
-					);
-					customWriteExpr = selectable.getWriteExpr(
+					writeExpr = selectable.getWriteExpr(
 							(JdbcMapping) attrType,
 							dialect,
 							creationContext.getBootModel()
@@ -6792,8 +6785,7 @@ public abstract class AbstractEntityPersister
 				else {
 					attrColumnExpression = attrColumnNames[ 0 ];
 					isAttrColumnExpressionFormula = true;
-					customReadExpr = null;
-					customWriteExpr = null;
+					writeExpr = null;
 					length = null;
 					arrayLength = null;
 					precision = null;
@@ -6816,8 +6808,7 @@ public abstract class AbstractEntityPersister
 					attrColumnExpression,
 					null,
 					isAttrColumnExpressionFormula,
-					customReadExpr,
-					customWriteExpr,
+					writeExpr,
 					length,
 					arrayLength,
 					precision,

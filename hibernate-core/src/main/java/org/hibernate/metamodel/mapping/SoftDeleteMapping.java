@@ -123,16 +123,6 @@ public interface SoftDeleteMapping extends AuxiliaryMapping, SelectableMapping, 
 	}
 
 	@Override
-	default @Nullable String getCustomReadExpression() {
-		return null;
-	}
-
-	@Override
-	default @Nullable String getCustomWriteExpression() {
-		return null;
-	}
-
-	@Override
 	default boolean isFormula() {
 		return false;
 	}

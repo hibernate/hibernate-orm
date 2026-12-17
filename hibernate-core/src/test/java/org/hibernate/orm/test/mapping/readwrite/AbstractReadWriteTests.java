@@ -5,14 +5,17 @@ import org.hibernate.mapping.Column;
 import org.hibernate.mapping.Property;
 import org.hibernate.metamodel.mapping.EntityMappingType;
 import org.hibernate.metamodel.mapping.internal.BasicAttributeMapping;
+import org.hibernate.sql.ast.spi.query.expression.ColumnReference;
 
 import org.hibernate.testing.orm.junit.DomainModelScope;
+import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.junit.jupiter.api.Test;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.notNullValue;
 
 @SessionFactory
 public abstract class AbstractReadWriteTests {
@@ -31,17 +34,18 @@ public abstract class AbstractReadWriteTests {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21491")
 	public void test(SessionFactoryScope scope) {
 		final EntityMappingType entityMapping = scope.getSessionFactory()
 				.getRuntimeMetamodels()
 				.getMappingMetamodel()
 				.getEntityDescriptor( ReadWriteEntity.class );
 		final BasicAttributeMapping attribute = (BasicAttributeMapping) entityMapping.findAttributeMapping( "value" );
-		attribute.forEachSelectable(
-				(i, selectable) -> {
-					final String readExpression = selectable.getCustomReadExpression();
-				}
-		);
+		final var reference = new ColumnReference( "e", attribute );
+		assertThat( reference.getValueTransformer(), notNullValue() );
+		assertThat( reference.getExpressionText(), is( "e.conv * 1" ) );
+		assertThat( reference.withoutValueTransformer().getExpressionText(), is( "e.conv" ) );
+		assertThat( attribute.getWriteExpression(), is( "?" ) );
 
 		scope.inTransaction(
 				(session) -> {

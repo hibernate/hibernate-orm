@@ -41,8 +41,7 @@ public class AnyKeyPart implements BasicValuedModelPart, FetchOptions {
 	private final String column;
 	private final SelectablePath selectablePath;
 	private final DiscriminatedAssociationModelPart anyPart;
-	private final @Nullable String customReadExpression;
-	private final @Nullable String customWriteExpression;
+	private final @Nullable SqlColumnTransformer transformer;
 	private final @Nullable Long length;
 	private final @Nullable Integer arrayLength;
 	private final @Nullable Integer precision;
@@ -111,8 +110,9 @@ public class AnyKeyPart implements BasicValuedModelPart, FetchOptions {
 		this.column = column;
 		this.selectablePath = selectablePath;
 		this.anyPart = anyPart;
-		this.customReadExpression = customReadExpression;
-		this.customWriteExpression = customWriteExpression;
+		this.transformer = customReadExpression == null && customWriteExpression == null
+				? null
+				: new SqlColumnTransformer( customReadExpression, customWriteExpression );
 		this.length = length;
 		this.arrayLength = arrayLength;
 		this.precision = precision;
@@ -174,13 +174,13 @@ public class AnyKeyPart implements BasicValuedModelPart, FetchOptions {
 	}
 
 	@Override
-	public @Nullable String getCustomReadExpression() {
-		return customReadExpression;
+	public String getWriteExpression() {
+		return transformer == null || transformer.writeTemplate() == null ? "?" : transformer.writeTemplate();
 	}
 
 	@Override
-	public @Nullable String getCustomWriteExpression() {
-		return customWriteExpression;
+	public @Nullable SqlColumnTransformer getValueTransformer() {
+		return transformer;
 	}
 
 	@Override

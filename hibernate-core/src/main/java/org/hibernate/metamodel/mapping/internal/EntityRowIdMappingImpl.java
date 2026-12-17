@@ -196,16 +196,6 @@ public class EntityRowIdMappingImpl implements EntityRowIdMapping {
 	}
 
 	@Override
-	public @Nullable String getCustomReadExpression() {
-		return null;
-	}
-
-	@Override
-	public @Nullable String getCustomWriteExpression() {
-		return null;
-	}
-
-	@Override
 	public @Nullable Long getLength() {
 		return null;
 	}

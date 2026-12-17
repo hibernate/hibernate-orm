@@ -12,6 +12,7 @@ import org.hibernate.metamodel.mapping.SelectableMapping;
 import org.hibernate.metamodel.mapping.SelectablePath;
 import org.hibernate.metamodel.mapping.SqlTypedMapping;
 import org.hibernate.metamodel.mapping.internal.SelectableMappingImpl;
+import org.hibernate.metamodel.mapping.internal.SqlColumnTransformer;
 import org.hibernate.metamodel.model.domain.ReturnableType;
 import org.hibernate.sql.ast.spi.query.SetReturningFunctionType;
 import org.hibernate.query.spi.QueryOptions;
@@ -388,7 +389,7 @@ public abstract class NumberSeriesGenerateSeriesFunction extends GenerateSeriesF
 						"",
 						elementSelectionExpression,
 						new SelectablePath( CollectionPart.Nature.ELEMENT.getName() ),
-						customReadExpression,
+						SqlColumnTransformer.forRead( customReadExpression ),
 						null,
 						typedMapping.getLength(),
 						typedMapping.getArrayLength(),
@@ -409,7 +410,7 @@ public abstract class NumberSeriesGenerateSeriesFunction extends GenerateSeriesF
 						"",
 						elementSelectionExpression,
 						new SelectablePath( CollectionPart.Nature.ELEMENT.getName() ),
-						customReadExpression,
+						SqlColumnTransformer.forRead( customReadExpression ),
 						null,
 						null,
 						null,

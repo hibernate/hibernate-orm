@@ -94,16 +94,6 @@ public interface SelectableConsumer {
 				return columnNames[index];
 			}
 
-			@Override
-			public @Nullable String getCustomReadExpression() {
-				return null;
-			}
-
-			@Override
-			public @Nullable String getCustomWriteExpression() {
-				return null;
-			}
-
 			@Nonnull
 			private SelectableMapping getDelegate() {
 				return delegate.getSelectable( index );
@@ -216,16 +206,6 @@ public interface SelectableConsumer {
 			@Override
 			public String getSelectionExpression() {
 				return columnNames[index];
-			}
-
-			@Override
-			public @Nullable String getCustomReadExpression() {
-				return null;
-			}
-
-			@Override
-			public @Nullable String getCustomWriteExpression() {
-				return null;
 			}
 
 			@Override

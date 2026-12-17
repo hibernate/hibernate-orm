@@ -10,6 +10,7 @@ import org.hibernate.metamodel.mapping.JdbcMappingContainer;
 import org.hibernate.metamodel.mapping.SelectableMapping;
 import org.hibernate.metamodel.mapping.SelectablePath;
 import org.hibernate.metamodel.mapping.internal.SelectableMappingImpl;
+import org.hibernate.metamodel.mapping.internal.SqlColumnTransformer;
 import org.hibernate.metamodel.model.domain.ReturnableType;
 import org.hibernate.sql.ast.spi.query.SetReturningFunctionType;
 import org.hibernate.query.spi.QueryEngine;
@@ -816,7 +817,7 @@ public class H2JsonTableFunction extends JsonTableFunction {
 					"",
 					name,
 					new SelectablePath( name ),
-					elementReadExpression,
+					SqlColumnTransformer.forRead( elementReadExpression ),
 					null,
 					null,
 					null,

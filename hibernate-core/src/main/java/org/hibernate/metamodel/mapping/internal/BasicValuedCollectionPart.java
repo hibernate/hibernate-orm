@@ -130,18 +130,13 @@ public class BasicValuedCollectionPart
 	}
 
 	@Override
-	public @Nullable String getCustomReadExpression() {
-		return selectableMapping.getCustomReadExpression();
-	}
-
-	@Override
 	public @Nullable ColumnValueTransformer getValueTransformer() {
 		return selectableMapping.getValueTransformer();
 	}
 
 	@Override
-	public @Nullable String getCustomWriteExpression() {
-		return selectableMapping.getCustomWriteExpression();
+	public @Nullable String getWriteExpression() {
+		return selectableMapping.getWriteExpression();
 	}
 
 	@Override

@@ -20,11 +20,13 @@ import org.hibernate.boot.spi.MetadataBuildingContext;
 import org.hibernate.dialect.Dialect;
 import org.hibernate.dialect.aggregate.internal.AggregateCastTypeSizingSupport;
 import org.hibernate.engine.jdbc.Size;
+import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.loader.internal.AliasConstantsHelper;
 import org.hibernate.internal.util.QuotingHelper;
 import org.hibernate.metamodel.mapping.ColumnValueTransformer;
 import org.hibernate.metamodel.mapping.ColumnValueTransformerFactory;
 import org.hibernate.metamodel.mapping.JdbcMapping;
+import org.hibernate.metamodel.mapping.internal.SqlColumnTransformer;
 import org.hibernate.sql.Template;
 import org.hibernate.tool.schema.extract.spi.ColumnTypeInformation;
 import org.hibernate.type.BasicType;
@@ -753,7 +755,20 @@ public sealed class Column
 	@Override
 	@Incubating(since = "8.1")
 	public @Nullable ColumnValueTransformerFactory getValueTransformerFactory() {
+		if ( valueTransformerFactory == null && ( hasCustomRead() || customWrite != null )
+				// AggregateSupport handles the SQL for an aggregate and its components.
+				&& assignmentExpression == null && !(this instanceof AggregateColumn) ) {
+			return this::sqlTransformer;
+		}
 		return valueTransformerFactory;
+	}
+
+	private ColumnValueTransformer sqlTransformer(SessionFactoryImplementor factory) {
+		final var dialect = factory.getJdbcServices().getDialect();
+		return new SqlColumnTransformer(
+				hasCustomRead() ? getTemplate( dialect, factory.getTypeConfiguration() ) : null,
+				getWriteExpr( getType(), dialect, getMetadataCollector() )
+		);
 	}
 
 	/// Supply a [ColumnValueTransformer] directly or a factory for one.

@@ -175,18 +175,8 @@ public class AnonymousTupleBasicValuedModelPart implements OwnedValuedModelPart,
 	}
 
 	@Override
-	public @Nullable String getCustomReadExpression() {
-		return selectableMapping.getCustomReadExpression();
-	}
-
-	@Override
 	public @Nullable ColumnValueTransformer getValueTransformer() {
 		return selectableMapping.getValueTransformer();
-	}
-
-	@Override
-	public @Nullable String getCustomWriteExpression() {
-		return selectableMapping.getCustomWriteExpression();
 	}
 
 	@Override

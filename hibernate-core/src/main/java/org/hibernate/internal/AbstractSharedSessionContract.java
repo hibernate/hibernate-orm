@@ -288,14 +288,14 @@ abstract class AbstractSharedSessionContract extends AbstractExtensible
 		this.factory = factory;
 
 		factoryOptions = factory.getSessionFactoryOptions();
+		tenantIdentifier = getTenantId( factoryOptions, options );
+		rootTenant = validateTenantAndCheckIfRoot();
+
 		jdbcServices = factory.getJdbcServices();
 		cacheTransactionSynchronization =
 				factory.getCache().getRegionFactory()
 						.createTransactionContext( this );
 
-		tenantIdentifier = getTenantId( factoryOptions, options );
-		final var tenantResolver = factory.getCurrentTenantIdentifierResolver();
-		rootTenant = tenantResolver != null && tenantResolver.isRoot( tenantIdentifier );
 		readOnly = options.isReadOnly();
 		jdbcBatchSize = options.getJdbcBatchSize();
 		cacheMode = options.getInitialCacheMode();
@@ -859,6 +859,15 @@ abstract class AbstractSharedSessionContract extends AbstractExtensible
 			throw new HibernateException( "SessionFactory configured for multi-tenancy, but no tenant identifier specified" );
 		}
 		return tenantIdentifier;
+	}
+
+	private boolean validateTenantAndCheckIfRoot() {
+		final var resolver = factory.getCurrentTenantIdentifierResolver();
+		if ( resolver == null ) {
+			return false;
+		}
+		resolver.validateTenantIdentifier( tenantIdentifier );
+		return resolver.isRoot( tenantIdentifier );
 	}
 
 	boolean isReadOnly() {
@@ -2717,6 +2726,9 @@ abstract class AbstractSharedSessionContract extends AbstractExtensible
 
 		factory = SessionFactoryImpl.deserialize( ois );
 		factoryOptions = factory.getSessionFactoryOptions();
+		if ( rootTenant != validateTenantAndCheckIfRoot() ) {
+			throw new SecurityException( "Root tenant status changed since the session was serialized" );
+		}
 		jdbcServices = factory.getJdbcServices();
 
 		//TODO: this isn't quite right, see createSessionEventsManager()

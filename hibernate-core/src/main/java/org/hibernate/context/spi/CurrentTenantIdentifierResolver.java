@@ -26,6 +26,24 @@ public interface CurrentTenantIdentifierResolver<T> {
 	T resolveCurrentTenantIdentifier();
 
 	/**
+	 * Check that the caller may open a session for the selected tenant.
+	 * Hibernate calls this method when opening a stateful or stateless
+	 * session, including an entity manager, after applying any explicit
+	 * tenant identifier supplied by the caller. It also checks the
+	 * identifier when deserializing a session.
+	 * <p>
+	 * The default implementation accepts every tenant identifier.
+	 *
+	 * @param tenantId the selected tenant identifier, possibly null if
+	 *                 the session does not require a tenant
+	 * @throws SecurityException if the caller may not access the tenant
+	 *
+	 * @since 8.1
+	 */
+	default void validateTenantIdentifier(@Nullable T tenantId) {
+	}
+
+	/**
 	 * Should we validate that the tenant identifier of a "current session" that
 	 * already exists when {@link CurrentSessionContext#currentSession()} is called
 	 * matches the value returned here from {@link #resolveCurrentTenantIdentifier()}?

@@ -99,6 +99,13 @@ include::{multitenancy-guide-examples}[tags=multitenancy-stateless]
 
 Configure link:{doc-javadoc-url}org/hibernate/context/spi/CurrentTenantIdentifierResolver.html[`CurrentTenantIdentifierResolver<T>`] using `hibernate.tenant_identifier_resolver` (an instance, class, or class name), the factory-builder integration, or a <<beans,BeanContainer>>.
 An explicit creation-time tenant overrides the resolver default.
+To authorize the selected tenant, implement `CurrentTenantIdentifierResolver.validateTenantIdentifier()`.
+Hibernate passes the final tenant identifier to this method when opening a session, stateless session, or entity manager.
+Throw a `SecurityException` to deny access, including access to a root tenant.
+The default implementation accepts all tenants.
+Hibernate repeats the check when deserializing a session.
+Keep each open session within the security context that opened it.
+
 The following resolver also identifies a privileged root tenant:
 
 [[multitenancy-resolver-example]]

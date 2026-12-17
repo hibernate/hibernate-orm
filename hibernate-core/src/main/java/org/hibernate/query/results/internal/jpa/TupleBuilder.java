@@ -3,7 +3,6 @@ package org.hibernate.query.results.internal.jpa;
 import jakarta.persistence.Tuple;
 import jakarta.persistence.TupleElement;
 import jakarta.persistence.sql.TupleMapping;
-import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.internal.util.StringHelper;
 import org.hibernate.query.results.spi.ResultBuilder;
 import org.hibernate.sql.results.graph.DomainResult;
@@ -20,9 +19,8 @@ public class TupleBuilder extends AbstractMappingElementBuilder<Tuple> implement
 
 	public TupleBuilder(
 			TupleMapping tupleMapping,
-			SessionFactoryImplementor sessionFactory,
 			MappingBuildContext context) {
-		super( null, sessionFactory.getTypeConfiguration().getJavaTypeRegistry().resolveDescriptor( Tuple.class ), sessionFactory );
+		super( null, context.getSessionFactory().getTypeConfiguration().getJavaTypeRegistry().resolveDescriptor( Tuple.class ), context.getSessionFactory() );
 
 		this.elementBuilders = new ResultBuilder[ tupleMapping.elements().length ];
 		final TupleMetadataBuilder metadataBuilder = new TupleMetadataBuilder( tupleMapping.elements().length );
@@ -30,7 +28,6 @@ public class TupleBuilder extends AbstractMappingElementBuilder<Tuple> implement
 			metadataBuilder.add( tupleMapping.elements()[i] );
 			elementBuilders[i] = JpaMappingHelper.toHibernateBuilder(
 					tupleMapping.elements()[i],
-					sessionFactory,
 					context
 			);
 		}

@@ -6,7 +6,6 @@ import jakarta.persistence.sql.EntityMapping;
 import jakarta.persistence.sql.FieldMapping;
 import jakarta.persistence.sql.MemberMapping;
 import org.hibernate.LockMode;
-import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.internal.util.StringHelper;
 import org.hibernate.metamodel.mapping.AttributeMapping;
 import org.hibernate.metamodel.mapping.EmbeddableValuedModelPart;
@@ -50,12 +49,11 @@ public class EntityBuilder<T> extends AbstractMappingElementBuilder<T> implement
 
 	public EntityBuilder(
 			EntityMapping<T> entityMapping,
-			SessionFactoryImplementor sessionFactory,
 			MappingBuildContext context) {
-		super( entityMapping.getAlias(), entityMapping.getJavaType(), sessionFactory );
+		super( entityMapping.getAlias(), entityMapping.getJavaType(), context.getSessionFactory() );
 
 		entityDescriptor =
-				sessionFactory.getMappingMetamodel()
+				context.getSessionFactory().getMappingMetamodel()
 						.getEntityDescriptor( entityMapping.entityClass() );
 		// Each entity mapping needs its own root path, otherwise multiple mappings for the
 		// same entity class in one result set would share initializers and selections.

@@ -4,6 +4,7 @@ import org.hibernate.boot.Metadata;
 import org.hibernate.boot.model.relational.Namespace;
 import org.hibernate.boot.model.relational.QualifiedTableName;
 import org.hibernate.boot.model.relational.Sequence;
+import org.hibernate.boot.model.relational.SqlStringGenerationContext;
 import org.hibernate.boot.model.relational.internal.SqlStringGenerationContextImpl;
 import org.hibernate.dialect.Dialect;
 import org.hibernate.engine.jdbc.env.spi.JdbcEnvironment;
@@ -13,6 +14,7 @@ import org.hibernate.mapping.ForeignKey;
 import org.hibernate.mapping.Index;
 import org.hibernate.mapping.Selectable;
 import org.hibernate.mapping.Table;
+import org.hibernate.mapping.UniqueKey;
 import org.hibernate.tool.schema.NullabilityValidation;
 import org.hibernate.tool.schema.extract.spi.ColumnInformation;
 import org.hibernate.tool.schema.extract.spi.DatabaseInformation;
@@ -268,7 +270,8 @@ public abstract class AbstractSchemaValidator implements SchemaValidator {
 			ExecutionOptions options,
 			Dialect dialect
 	) {
-		if ( isPhysicalTable( table, tableInformation ) ) {
+		final boolean physicalTable = isPhysicalTable( table, tableInformation );
+		if ( physicalTable ) {
 			if ( primaryKeyValidation ) {
 				validatePrimaryKey( table, tableInformation );
 			}
@@ -281,7 +284,10 @@ public abstract class AbstractSchemaValidator implements SchemaValidator {
 		if ( unmappedObjectValidation ) {
 			validateUnexpectedColumns( table, tableInformation );
 			validateUnexpectedIndexes( table, tableInformation, metadata, options );
-			validateUnexpectedForeignKeys( table, tableInformation, dialect );
+			// a view has no foreign keys, and some drivers fail to look them up, as on Sybase
+			if ( physicalTable ) {
+				validateUnexpectedForeignKeys( table, tableInformation, dialect );
+			}
 		}
 	}
 
@@ -1019,6 +1025,13 @@ public abstract class AbstractSchemaValidator implements SchemaValidator {
 			ExecutionOptions options,
 			Dialect dialect) {
 		var validationType = constraintValidationType( UNIQUE_KEY_VALIDATION, options );
+		// renders the DDL schema migration would execute to add a missing unique key
+		final var database = metadata.getDatabase();
+		final var migrationContext = SqlStringGenerationContextImpl.fromConfigurationMapForMigration(
+				database.getJdbcEnvironment(),
+				database,
+				options.getConfigurationValues()
+		);
 
 		table.getUniqueKeys().forEach( (rawName, uk) -> {
 			assert StringHelper.isNotEmpty( rawName );
@@ -1047,6 +1060,9 @@ public abstract class AbstractSchemaValidator implements SchemaValidator {
 				);
 				return;
 			}
+			if ( !isCreatedByDialect( uk, metadata, dialect, migrationContext ) ) {
+				return;
+			}
 
 			// the order of the columns does not affect uniqueness
 			assert uk.getColumns().size() == uk.getColumnSpan();
@@ -1068,6 +1084,22 @@ public abstract class AbstractSchemaValidator implements SchemaValidator {
 				);
 			}
 		} );
+	}
+
+	/**
+	 * Whether the dialect creates the unique key at all: a dialect which cannot provide
+	 * Hibernate's semantics for {@code null} values may skip a unique key on a nullable
+	 * column, as Sybase does.
+	 */
+	private static boolean isCreatedByDialect(
+			UniqueKey uniqueKey,
+			Metadata metadata,
+			Dialect dialect,
+			SqlStringGenerationContext migrationContext
+	) {
+		return !dialect.getUniqueDelegate()
+				.getAlterTableToAddUniqueKeyCommand( uniqueKey, metadata, migrationContext )
+				.isEmpty();
 	}
 
 	protected void validateSequence(Sequence sequence, SequenceInformation sequenceInformation) {

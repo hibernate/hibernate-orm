@@ -1,5 +1,6 @@
 package org.hibernate.orm.test.mapping.encrypted;
 
+import java.lang.reflect.Modifier;
 import java.nio.file.Path;
 import java.security.InvalidKeyException;
 import java.security.Key;
@@ -22,6 +23,7 @@ import org.hibernate.MappingException;
 import org.hibernate.boot.MetadataSources;
 import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.hibernate.encryption.internal.KeySource;
+import org.hibernate.encryption.internal.KeyVersions;
 import org.hibernate.encryption.spi.KeyRequest;
 import org.hibernate.testing.orm.junit.Jira;
 
@@ -43,6 +45,7 @@ import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_KEY_STORE_PASSWORD
 import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_NEXT_KEY_ALIAS;
 import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_NEXT_TENANT_KEY_ALIAS;
 import static org.hibernate.cfg.EncryptionSettings.ENCRYPTION_TENANT_KEY_ALIAS;
+import static org.hibernate.testing.util.ReflectionUtil.getFieldValue;
 
 class EncryptedKeyStoreTest {
 	private static final byte[] KEY = Base64.getDecoder().decode( EncryptedAttributeTest.KEY );
@@ -54,6 +57,21 @@ class EncryptedKeyStoreTest {
 		file = EncryptionTestSupport.keyStore( directory, PASSWORD.toCharArray() );
 	}
 
+	// Exercise individual aliases and versions without exposing key requests on the service.
+	private static KeySource.Access access(KeySource source) {
+		return getFieldValue( source, "access" );
+	}
+
+	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21358")
+	void serviceOnlyExposesVersions() {
+		assertThat( KeySource.class.getDeclaredMethods() )
+				.filteredOn( method -> Modifier.isPublic( method.getModifiers() ) )
+				.extracting( method -> method.getName() )
+				.containsExactly( "versions" );
+		assertThat( KeySource.class.getFields() ).isEmpty();
+	}
+
 	private static StandardServiceRegistryBuilder settings() {
 		return new StandardServiceRegistryBuilder()
 				.applySetting( ENCRYPTION_KEY_STORE, file.toString() )
@@ -63,11 +81,12 @@ class EncryptedKeyStoreTest {
 
 	// Compare deterministic indexes without asking the provider to return a key.
 	private static byte[] index(KeySource source, String tenant, int version) {
-		return source.request( tenant, version, List.of( "account.email" ) ).index( 0, new byte[] { 1, 2, 3 } );
+		final var versions = new KeyVersions( version, null );
+		return access( source ).open( versions, tenant, List.of( "account.email" ) )[0].index( 0, new byte[] { 1, 2, 3 } );
 	}
 
 	private static byte[] expected(String tenant, byte[] key) {
-		return index( new KeySource( request -> request.supply( key ) ), tenant, 1 );
+		return index( new KeySource( request -> request.supply( key ), null ), tenant, 1 );
 	}
 
 	private static byte[] index(StandardServiceRegistryBuilder builder) {
@@ -85,11 +104,11 @@ class EncryptedKeyStoreTest {
 		final var token = new KeySource( request -> {
 			request.supply( TokenKey.INSTANCE, provider );
 			assertThatThrownBy( () -> request.supply( KEY ) ).isInstanceOf( IllegalStateException.class );
-		} );
-		final var raw = new KeySource( request -> request.supply( KEY ) );
+		}, null );
+		final var raw = new KeySource( request -> request.supply( KEY ), null );
 		final var contexts = List.of( "account.email", "account.name" );
-		final var operations = token.request( tenant, 1, contexts );
-		final var reference = raw.request( tenant, 1, contexts );
+		final var operations = access( token ).open( token.versions(), tenant, contexts )[0];
+		final var reference = access( raw ).open( raw.versions(), tenant, contexts )[0];
 		final var value = new byte[] { 1, 2, 3 };
 		for ( int i = 0; i < contexts.size(); i++ ) {
 			assertThat( operations.index( i, value ) ).isEqualTo( reference.index( i, value ) );
@@ -106,7 +125,7 @@ class EncryptedKeyStoreTest {
 		final var source = new KeySource( request -> {
 			retained.set( request );
 			request.supply( key, new TokenProvider() );
-		} );
+		}, null );
 		assertThatThrownBy( () -> index( source, null, 1 ) )
 				.isInstanceOf( MappingException.class )
 				.hasCauseInstanceOf( InvalidKeyException.class );

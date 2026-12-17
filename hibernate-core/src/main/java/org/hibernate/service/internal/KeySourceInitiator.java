@@ -20,6 +20,7 @@ import org.hibernate.MappingException;
 import org.hibernate.boot.registry.BootstrapServiceRegistry;
 import org.hibernate.boot.registry.StandardServiceInitiator;
 import org.hibernate.boot.registry.selector.spi.StrategySelector;
+import org.hibernate.context.spi.MultiTenancy;
 import org.hibernate.encryption.internal.KeySource;
 import org.hibernate.encryption.internal.KeyStoreKeyManager;
 import org.hibernate.encryption.internal.StandardKeyManager;
@@ -76,7 +77,8 @@ public final class KeySourceInitiator implements StandardServiceInitiator<KeySou
 		} );
 		final var factory = new Factory( options, registry.requireService( StrategySelector.class ) );
 		try {
-			final var create = MethodHandles.lookup().bind( factory, "create", MethodType.methodType( KeySource.class ) );
+			final var signature = MethodType.methodType( KeySource.class, MultiTenancy.class );
+			final var create = MethodHandles.lookup().bind( factory, "create", signature );
 			final var copy = new ArrayList<>( initiators );
 			copy.replaceAll( initiator -> initiator == INSTANCE ? new KeySourceInitiator( create ) : initiator );
 			return copy;
@@ -87,8 +89,8 @@ public final class KeySourceInitiator implements StandardServiceInitiator<KeySou
 	}
 
 	private record Factory(Map<String, Object> settings, StrategySelector selector) {
-		KeySource create() {
-			return new KeySource( resolve( settings, selector ) );
+		KeySource create(MultiTenancy tenancy) {
+			return new KeySource( resolve( settings, selector ), tenancy.getTenantIdentifierResolver() );
 		}
 	}
 
@@ -102,9 +104,10 @@ public final class KeySourceInitiator implements StandardServiceInitiator<KeySou
 			@Nonnull Map<String, Object> configurationValues,
 			@Nonnull ServiceRegistryImplementor registry
 	) {
+		final var tenancy = registry.requireService( MultiTenancy.class );
 		if ( create != null ) {
 			try {
-				return (KeySource) create.invokeExact();
+				return (KeySource) create.invokeExact( tenancy );
 			}
 			catch (RuntimeException | Error e) {
 				throw e;
@@ -113,7 +116,7 @@ public final class KeySourceInitiator implements StandardServiceInitiator<KeySou
 				throw new HibernateException( "Could not initialize encryption", e );
 			}
 		}
-		return new KeySource( resolve( configurationValues, registry.requireService( StrategySelector.class ) ) );
+		return new Factory( configurationValues, registry.requireService( StrategySelector.class ) ).create( tenancy );
 	}
 
 	private static KeyManager resolve(Map<String, Object> configurationValues, StrategySelector selector) {

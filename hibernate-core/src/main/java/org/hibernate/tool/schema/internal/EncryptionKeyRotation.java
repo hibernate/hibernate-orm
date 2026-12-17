@@ -1,6 +1,8 @@
 package org.hibernate.tool.schema.internal;
 
 import java.io.ByteArrayInputStream;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.VarHandle;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
@@ -23,6 +25,7 @@ import org.hibernate.dialect.pagination.spi.PaginationRequest;
 import org.hibernate.encryption.internal.Ciphertext;
 import org.hibernate.encryption.internal.EncryptionOperations;
 import org.hibernate.encryption.internal.KeySource;
+import org.hibernate.encryption.internal.KeySource.Access;
 import org.hibernate.encryption.internal.KeyVersions;
 import org.hibernate.jdbc.Work;
 import org.hibernate.mapping.BasicValue;
@@ -48,6 +51,18 @@ import static org.hibernate.tool.schema.internal.SchemaManagementLogging.SCHEMA_
 /// Re-encrypt physical columns directly, including copies in audit and history
 /// tables. Recompute blind indexes without firing entity events or creating revisions.
 final class EncryptionKeyRotation {
+	private static final VarHandle KEY_ACCESS;
+
+	static {
+		try {
+			KEY_ACCESS = MethodHandles.privateLookupIn( KeySource.class, MethodHandles.lookup() )
+					.findVarHandle( KeySource.class, "access", Access.class );
+		}
+		catch (ReflectiveOperationException e) {
+			throw new ExceptionInInitializerError( e );
+		}
+	}
+
 	private static final int BATCH_SIZE = 100;
 	// Amortize the cost of creating, populating, and dropping a temporary table.
 	private static final int BATCHES_BEFORE_BOOKMARKS = 4;
@@ -61,6 +76,7 @@ final class EncryptionKeyRotation {
 	private final WrapperOptions wrapperOptions;
 	private final @Nullable Object tenantId;
 	private final JavaType<Object> tenantType;
+	private final @Nullable Access access;
 	private final Map<TenantScope, List<EncryptedColumn>> columns = new LinkedHashMap<>();
 
 	private record TenantScope(String query, String restriction, JdbcMapping mapping) {}
@@ -94,7 +110,15 @@ final class EncryptionKeyRotation {
 				options
 		);
 		wrapperOptions = database.getTypeConfiguration().getWrapperOptions();
-		final var tenancy = database.getServiceRegistry().requireService( MultiTenancy.class );
+		final var registry = database.getServiceRegistry();
+		final var tenancy = registry.requireService( MultiTenancy.class );
+		// Preparing and removing temporary columns must not require encryption keys.
+		access = action == Action.EXECUTE_KEY_ROTATION
+				? (Access) KEY_ACCESS.get( registry.requireService( KeySource.class ) )
+				: null;
+		if ( tenantId != null ) {
+			validateTenant( tenancy, tenantId );
+		}
 		allTenantSpecific = tenancy.isMultiTenancyEnabled() || tenancy.getTenantSchemaMapper() != null;
 		if ( allTenantSpecific && tenantId == null ) {
 			throw new SchemaManagementException( "A tenant identifier is required for a schema or database per tenant" );
@@ -119,6 +143,19 @@ final class EncryptionKeyRotation {
 			throw new SchemaManagementException( tenantId == null
 					? "No encrypted columns to re-encrypt"
 					: "No tenant-specific encrypted columns to re-encrypt" );
+		}
+	}
+
+	private void validateTenant(MultiTenancy tenancy, Object id) {
+		final var resolver = tenancy.getTenantIdentifierResolver();
+		if ( access != null ) {
+			access.validateTenant( id, resolver );
+		}
+		else if ( resolver != null ) {
+			resolver.validateTenantIdentifier( id );
+		}
+		if ( resolver != null && resolver.isRoot( id ) ) {
+			throw new SchemaManagementException( "A root tenant cannot re-encrypt tenant-specific encrypted columns" );
 		}
 	}
 
@@ -200,12 +237,22 @@ final class EncryptionKeyRotation {
 				discoverTenants( connection, scope, group, byTenant );
 			}
 		}
-		final var source = database.getServiceRegistry().requireService( KeySource.class );
+		final var registry = database.getServiceRegistry();
+		if ( tenantId == null ) {
+			// Authorize every discovered tenant before requesting any keys or updating rows.
+			final var tenancy = registry.requireService( MultiTenancy.class );
+			for ( var id : byTenant.keySet() ) {
+				if ( id != null ) {
+					validateTenant( tenancy, id );
+				}
+			}
+		}
+		assert access != null;
 		for ( var entry : byTenant.entrySet() ) {
 			final var id = entry.getKey();
 			final var tenant = id == null ? null : tenantType.toString( id );
 			final var group = entry.getValue();
-			final var operations = source.open(
+			final var operations = access.open(
 					versions,
 					tenant,
 					group.stream().map( c -> c.encryption().context() ).toList()

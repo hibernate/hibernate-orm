@@ -1,5 +1,7 @@
 package org.hibernate.sql.ast.internal.encryption;
 
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.VarHandle;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.HashSet;
@@ -11,6 +13,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import jakarta.annotation.Nullable;
 
+import org.hibernate.HibernateException;
 import org.hibernate.LockMode;
 import org.hibernate.MappingException;
 import org.hibernate.boot.Metadata;
@@ -20,10 +23,25 @@ import org.hibernate.encryption.internal.KeyVersions;
 import org.hibernate.engine.extension.spi.Extension;
 import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
+import org.hibernate.internal.SessionImpl;
+import org.hibernate.internal.StatelessSessionImpl;
 
 /// Shared key material derived once per session factory. Requests for
 /// tenant-specific keys are resolved by the session executing the statement.
 public final class EncryptionKeys implements Extension {
+	private static final VarHandle KEY_ACCESS;
+
+	static {
+		try {
+			KEY_ACCESS = MethodHandles.privateLookupIn( KeySource.class, MethodHandles.lookup() )
+					.findVarHandle( KeySource.class, "access", KeySource.Access.class );
+		}
+		catch (ReflectiveOperationException e) {
+			throw new ExceptionInInitializerError( e );
+		}
+	}
+
+	private final KeySource.Access access;
 	private final KeyVersions versions;
 	private final @Nullable EncryptionOperations[] sharedOperations;
 	private final List<String> tenantContexts;
@@ -35,6 +53,7 @@ public final class EncryptionKeys implements Extension {
 	private final @Nullable Map<String, Rotation> tenantRotations;
 
 	private EncryptionKeys(
+			KeySource.Access access,
 			KeyVersions versions,
 			@Nullable EncryptionOperations[] sharedOperations,
 			List<String> tenantContexts,
@@ -42,6 +61,7 @@ public final class EncryptionKeys implements Extension {
 			Set<String> tenantSuperclasses,
 			boolean separateSchemas
 	) {
+		this.access = access;
 		this.versions = versions;
 		this.sharedOperations = sharedOperations;
 		this.tenantContexts = tenantContexts;
@@ -87,12 +107,14 @@ public final class EncryptionKeys implements Extension {
 				}
 			}
 		}
-		final var operations = sharedContexts.isEmpty() ? null : source.open(
+		final var access = (KeySource.Access) KEY_ACCESS.get( source );
+		final var operations = sharedContexts.isEmpty() ? null : access.open(
 				versions,
 				null,
 				List.copyOf( sharedContexts.keySet() )
 		);
 		return new EncryptionKeys(
+				access,
 				versions,
 				operations,
 				List.copyOf( tenantContexts.keySet() ),
@@ -144,10 +166,34 @@ public final class EncryptionKeys implements Extension {
 			SharedSessionContractImplementor session,
 			String entityName
 	) {
+		// Only Hibernate sessions have a validated tenant and a factory fixed at construction.
+		if ( !(session instanceof SessionImpl || session instanceof StatelessSessionImpl) ) {
+			throw new HibernateException( "Encrypted attributes require a Hibernate session" );
+		}
+		session.checkOpen();
 		final var keys = session.getFactory().getExtension( EncryptionKeys.class );
 		assert keys != null;
 		return keys.tenantRotations != null || keys.tenantEntities.contains( entityName )
-				? SessionEncryptionKeys.get( session ).operations( session, keys.versions, keys.tenantContexts )
+				? SessionEncryptionKeys.get( session ).operations( session, () -> keys.tenantOperations( session ) )
 				: keys.sharedOperations;
+	}
+
+	private EncryptionOperations[] tenantOperations(SharedSessionContractImplementor session) {
+		final var id = session.getTenantIdentifierValue();
+		final var factory = session.getFactory();
+		// A mapped tenant identifier may be mutable. Recheck it on first use,
+		// before requesting either version of the tenant key.
+		final var resolver = factory.getCurrentTenantIdentifierResolver();
+		if ( session.isRootTenant() || resolver != null && id != null && resolver.isRoot( id ) ) {
+			throw new HibernateException( "A root tenant cannot access tenant-specific @Encrypted attributes" );
+		}
+		if ( id != null ) {
+			access.validateTenant( id, resolver );
+		}
+		final var tenant = id == null ? null : factory.getTenantIdentifierJavaType().toString( id );
+		if ( tenant == null ) {
+			throw new HibernateException( "Tenant-specific encryption requires a tenant identifier" );
+		}
+		return access.open( versions, tenant, tenantContexts );
 	}
 }

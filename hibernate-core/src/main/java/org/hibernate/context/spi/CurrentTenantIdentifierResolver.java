@@ -26,11 +26,16 @@ public interface CurrentTenantIdentifierResolver<T> {
 	T resolveCurrentTenantIdentifier();
 
 	/**
-	 * Check that the caller may open a session for the selected tenant.
+	 * Check that the caller may access the selected tenant.
 	 * Hibernate calls this method when opening a stateful or stateless
 	 * session, including an entity manager, after applying any explicit
 	 * tenant identifier supplied by the caller. It also checks the
 	 * identifier when deserializing a session.
+	 * <p>
+	 * For tenant-specific encrypted attributes, Hibernate checks the
+	 * identifier again when first requesting keys for a session, and
+	 * for each tenant during key rotation. Rotation via the schema
+	 * manager runs on a worker thread.
 	 * <p>
 	 * The default implementation accepts every tenant identifier.
 	 *

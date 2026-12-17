@@ -17,7 +17,6 @@ import jakarta.persistence.Version;
 import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.Encrypted;
 import org.hibernate.cfg.AvailableSettings;
-import org.hibernate.dialect.OracleDialect;
 import org.hibernate.testing.orm.junit.Jira;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
@@ -31,6 +30,8 @@ import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.hibernate.testing.orm.junit.Setting;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static jakarta.persistence.GenerationType.IDENTITY;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -44,7 +45,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 @MessageKeyInspection(
 		logger = @Logger(loggerName = "org.hibernate.orm.jdbc.bind"),
 		messageKey = "binding parameter")
-@DomainModel(annotatedClasses = { EncryptedAttributeTest.Secret.class, EncryptedAttributeTest.GeneratedSecret.class })
+@DomainModel(annotatedClasses = {
+		EncryptedAttributeTest.Secret.class,
+		EncryptedAttributeTest.GeneratedSecret.class,
+		EncryptedAttributeTest.LargeSecret.class
+})
 @SessionFactory(useCollectingStatementInspector = true)
 public class EncryptedAttributeTest {
 	// Public test fixture, never a production key.
@@ -56,6 +61,7 @@ public class EncryptedAttributeTest {
 	void clean(SessionFactoryScope scope) {
 		scope.inTransaction( session -> {
 			session.createMutationQuery( "delete from GeneratedSecret" ).executeUpdate();
+			session.createMutationQuery( "delete from LargeSecret" ).executeUpdate();
 			session.createMutationQuery( "delete from Secret" ).executeUpdate();
 		} );
 	}
@@ -74,14 +80,8 @@ public class EncryptedAttributeTest {
 		scope.inTransaction( session -> {
 			assertThat( session.find( Secret.class, 1 ).text ).isEqualTo( TEXT );
 			assertThat( session.find( Secret.class, 1 ).data ).isEqualTo( BYTES );
-			if ( scope.getSessionFactory().getJdbcServices().getDialect() instanceof OracleDialect ) {
-				assertThat( session.find( Secret.class, 3 ).text ).isNull();
-				assertThat( session.find( Secret.class, 3 ).data ).isNull();
-			}
-			else {
-				assertThat( session.find( Secret.class, 3 ).text ).isEmpty();
-				assertThat( session.find( Secret.class, 3 ).data ).isEmpty();
-			}
+			assertThat( session.find( Secret.class, 3 ).text ).isNullOrEmpty();
+			assertThat( session.find( Secret.class, 3 ).data ).isNullOrEmpty();
 			assertThat( session.find( Secret.class, 4 ).text ).isNull();
 			assertThat( session.find( Secret.class, 4 ).data ).isNull();
 			assertThat( session.find( Secret.class, 5 ).text ).isEqualTo( TEXT.repeat( 30 ) );
@@ -129,6 +129,75 @@ public class EncryptedAttributeTest {
 		secret.text = "upserted";
 		scope.inStatelessTransaction( session -> session.upsert( secret ) );
 		scope.inTransaction( session -> assertThat( session.find( Secret.class, 1 ).text ).isEqualTo( "upserted" ) );
+	}
+
+	// A column of this length is a LOB on some databases, whatever the length of the value.
+	@ParameterizedTest
+	@ValueSource(ints = { 1000, 3000, 100000 })
+	void largeStatelessUpsert(int length, SessionFactoryScope scope) {
+		final var secret = new LargeSecret();
+		secret.id = 1;
+		secret.data = new byte[length];
+		scope.inStatelessTransaction( session -> session.upsert( secret ) );
+		scope.inTransaction( session -> assertThat( session.find( LargeSecret.class, 1 ).data ).hasSize( length ) );
+		secret.data = new byte[length + 1];
+		scope.inStatelessTransaction( session -> session.upsert( secret ) );
+		scope.inTransaction( session -> assertThat( session.find( LargeSecret.class, 1 ).data ).hasSize( length + 1 ) );
+	}
+
+	@ParameterizedTest
+	@ValueSource(ints = { 1000, 3000, 100000 })
+	void largeSecondaryTable(int length, SessionFactoryScope scope) {
+		final var text = "x".repeat( length );
+		scope.inTransaction( session -> {
+			final var secret = new LargeSecret();
+			secret.id = 1;
+			secret.data = new byte[length];
+			session.persist( secret );
+		} );
+		scope.inTransaction( session -> {
+			final var loaded = session.find( LargeSecret.class, 1 );
+			assertThat( loaded.data ).hasSize( length );
+			assertThat( loaded.extra ).isNull();
+			loaded.extra = new byte[length];
+			loaded.text = text;
+		} );
+		scope.inTransaction( session -> {
+			final var loaded = session.find( LargeSecret.class, 1 );
+			assertThat( loaded.extra ).hasSize( length );
+			assertThat( loaded.text ).isEqualTo( text );
+			loaded.extra = new byte[length + 1];
+		} );
+		scope.inTransaction( session -> {
+			final var loaded = session.find( LargeSecret.class, 1 );
+			assertThat( loaded.extra ).hasSize( length + 1 );
+			assertThat( loaded.text ).isEqualTo( text );
+			loaded.extra = null;
+			loaded.text = null;
+		} );
+		scope.inTransaction( session -> {
+			final var loaded = session.find( LargeSecret.class, 1 );
+			assertThat( loaded.extra ).isNull();
+			assertThat( loaded.text ).isNull();
+			assertThat( loaded.data ).hasSize( length );
+		} );
+	}
+
+	@Entity(name = "LargeSecret")
+	@Table(name = "encrypted_large")
+	@SecondaryTable(name = "encrypted_large_extra")
+	public static class LargeSecret {
+		@Id
+		int id;
+		@Encrypted
+		@Column(name = "secret_data", length = 200000)
+		byte[] data;
+		@Encrypted
+		@Column(name = "secret_extra", table = "encrypted_large_extra", length = 200000)
+		byte[] extra;
+		@Encrypted
+		@Column(name = "secret_text", table = "encrypted_large_extra", length = 100000)
+		String text;
 	}
 
 	@Test

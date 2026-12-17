@@ -12,13 +12,13 @@ import javax.crypto.spec.IvParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 
 import org.hibernate.HibernateException;
+import org.hibernate.Internal;
 import org.hibernate.exception.EncryptedValueException;
 
 /// Stored bytes are the format and key versions, a random IV, the CBC
 /// ciphertext, and an HMAC-SHA256 authenticating all preceding bytes.
 public final class Ciphertext {
 	static final int FORMAT_VERSION = 1;
-	private static final SecureRandom RANDOM = new SecureRandom();
 	private static final int HEADER_SIZE = 2;
 	private static final int BLOCK_SIZE = 16;
 	private static final int TAG_SIZE = 32;
@@ -26,6 +26,15 @@ public final class Ciphertext {
 	private static final int OFFSET = HEADER_SIZE + BLOCK_SIZE;
 
 	private Ciphertext() {
+	}
+
+	// Column sizing runs at native image build time. Only encryption needs the generator.
+	@Internal
+	public static final class Holder {
+		private static final SecureRandom RANDOM = new SecureRandom();
+
+		private Holder() {
+		}
 	}
 
 	/// The two header bytes as hexadecimal digits for key rotation predicates.
@@ -45,7 +54,7 @@ public final class Ciphertext {
 		}
 		try {
 			final var iv = new byte[BLOCK_SIZE];
-			RANDOM.nextBytes( iv );
+			Holder.RANDOM.nextBytes( iv );
 			final var cipher = cipher( Cipher.ENCRYPT_MODE, key, iv );
 			final var result = new byte[OFFSET + cipher.getOutputSize( value.length ) + TAG_SIZE];
 			result[0] = FORMAT_VERSION;

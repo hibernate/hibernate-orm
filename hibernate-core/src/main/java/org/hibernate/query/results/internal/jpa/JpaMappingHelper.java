@@ -40,31 +40,30 @@ public class JpaMappingHelper {
 			SessionFactoryImplementor sessionFactory) {
 		var resultMapping = sessionFactory.getJdbcValuesMappingProducerProvider()
 				.buildResultSetMapping( null, true, sessionFactory );
-		apply( jpaMapping, resultMapping, sessionFactory, new MappingBuildContext() );
+		apply( jpaMapping, resultMapping, new MappingBuildContext( sessionFactory ) );
 		return resultMapping;
 	}
 
 	private static <T> void apply(
 			jakarta.persistence.sql.ResultSetMapping<T> jpaMapping,
 			ResultSetMapping resultMapping,
-			SessionFactoryImplementor sessionFactory,
 			MappingBuildContext context) {
 		if ( jpaMapping instanceof ColumnMapping<T> columnMapping ) {
-			resultMapping.addResultBuilder( new ColumnBuilder<>( columnMapping, sessionFactory ) );
+			resultMapping.addResultBuilder( new ColumnBuilder<>( columnMapping, context.getSessionFactory() ) );
 		}
 		else if ( jpaMapping instanceof ConstructorMapping<T> constructorMapping ) {
-			resultMapping.addResultBuilder( new ConstructorBuilder<>( constructorMapping, sessionFactory, context ) );
+			resultMapping.addResultBuilder( new ConstructorBuilder<>( constructorMapping, context ) );
 		}
 		else if ( jpaMapping instanceof EntityMapping<T> entityMapping ) {
-			resultMapping.addResultBuilder( new EntityBuilder<>( entityMapping, sessionFactory, context ) );
+			resultMapping.addResultBuilder( new EntityBuilder<>( entityMapping, context ) );
 		}
 		else if ( jpaMapping instanceof TupleMapping tupleMapping ) {
-			resultMapping.addResultBuilder( new TupleBuilder( tupleMapping, sessionFactory, context ) );
+			resultMapping.addResultBuilder( new TupleBuilder( tupleMapping, context ) );
 		}
 		else if ( jpaMapping instanceof CompoundMapping compoundMapping ) {
 			for ( int i = 0; i < compoundMapping.elements().length; i++ ) {
 				final MappingElement<?> mappingElement = compoundMapping.elements()[i];
-				resultMapping.addResultBuilder( toHibernateBuilder( mappingElement, sessionFactory, context ) );
+				resultMapping.addResultBuilder( toHibernateBuilder( mappingElement, context ) );
 			}
 		}
 		else {
@@ -74,16 +73,15 @@ public class JpaMappingHelper {
 
 	public static <T> MappingElementBuilder<T> toHibernateBuilder(
 			jakarta.persistence.sql.MappingElement<T> jpaMapping,
-			SessionFactoryImplementor sessionFactory,
 			MappingBuildContext context) {
 		if ( jpaMapping instanceof ColumnMapping<T> columnMapping ) {
-			return new ColumnBuilder<>( columnMapping, sessionFactory );
+			return new ColumnBuilder<>( columnMapping, context.getSessionFactory() );
 		}
 		else if ( jpaMapping instanceof ConstructorMapping<T> constructorMapping ) {
-			return new ConstructorBuilder<>( constructorMapping, sessionFactory, context );
+			return new ConstructorBuilder<>( constructorMapping, context );
 		}
 		else if ( jpaMapping instanceof EntityMapping<T> entityMapping ) {
-			return new EntityBuilder<>( entityMapping, sessionFactory, context );
+			return new EntityBuilder<>( entityMapping, context );
 		}
 		else {
 			throw new IllegalArgumentException( "Unsupported jakarta.persistence.sql.MappingElement type : " + jpaMapping.getClass().getName() );

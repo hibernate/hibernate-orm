@@ -1,7 +1,6 @@
 package org.hibernate.query.results.internal.jpa;
 
 import jakarta.persistence.sql.ConstructorMapping;
-import org.hibernate.engine.spi.SessionFactoryImplementor;
 import org.hibernate.query.results.spi.ResultBuilder;
 import org.hibernate.query.results.spi.ResultBuilderInstantiationValued;
 import org.hibernate.query.sqm.tree.spi.select.DynamicInstantiationNature;
@@ -23,15 +22,13 @@ public class ConstructorBuilder<T> extends AbstractMappingElementBuilder<T> impl
 
 	public ConstructorBuilder(
 			ConstructorMapping<T> constructorMapping,
-			SessionFactoryImplementor sessionFactory,
 			MappingBuildContext context) {
-		super( constructorMapping.getAlias(), constructorMapping.targetClass(), sessionFactory );
+		super( constructorMapping.getAlias(), constructorMapping.targetClass(), context.getSessionFactory() );
 
 		argumentElementBuilders = new MappingElementBuilder[constructorMapping.arguments().length];
 		for ( int i = 0; i < constructorMapping.arguments().length; i++ ) {
 			argumentElementBuilders[i] = JpaMappingHelper.toHibernateBuilder(
 					constructorMapping.arguments()[i],
-					sessionFactory,
 					context
 			);
 		}

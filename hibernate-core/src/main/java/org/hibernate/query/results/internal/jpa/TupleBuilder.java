@@ -18,7 +18,10 @@ public class TupleBuilder extends AbstractMappingElementBuilder<Tuple> implement
 	private final TupleMetadata tupleMetadata;
 	private final ResultBuilder[] elementBuilders;
 
-	public TupleBuilder(TupleMapping tupleMapping, SessionFactoryImplementor sessionFactory) {
+	public TupleBuilder(
+			TupleMapping tupleMapping,
+			SessionFactoryImplementor sessionFactory,
+			MappingBuildContext context) {
 		super( null, sessionFactory.getTypeConfiguration().getJavaTypeRegistry().resolveDescriptor( Tuple.class ), sessionFactory );
 
 		this.elementBuilders = new ResultBuilder[ tupleMapping.elements().length ];
@@ -27,7 +30,8 @@ public class TupleBuilder extends AbstractMappingElementBuilder<Tuple> implement
 			metadataBuilder.add( tupleMapping.elements()[i] );
 			elementBuilders[i] = JpaMappingHelper.toHibernateBuilder(
 					tupleMapping.elements()[i],
-					sessionFactory
+					sessionFactory,
+					context
 			);
 		}
 		this.tupleMetadata = metadataBuilder.buildMetadata();

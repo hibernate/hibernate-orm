@@ -21,12 +21,19 @@ import static org.hibernate.internal.util.collections.CollectionHelper.arrayList
 public class ConstructorBuilder<T> extends AbstractMappingElementBuilder<T> implements ResultBuilderInstantiationValued {
 	private final MappingElementBuilder<?>[] argumentElementBuilders;
 
-	public ConstructorBuilder(ConstructorMapping<T> constructorMapping, SessionFactoryImplementor sessionFactory) {
+	public ConstructorBuilder(
+			ConstructorMapping<T> constructorMapping,
+			SessionFactoryImplementor sessionFactory,
+			MappingBuildContext context) {
 		super( constructorMapping.getAlias(), constructorMapping.targetClass(), sessionFactory );
 
 		argumentElementBuilders = new MappingElementBuilder[constructorMapping.arguments().length];
 		for ( int i = 0; i < constructorMapping.arguments().length; i++ ) {
-			argumentElementBuilders[i] = JpaMappingHelper.toHibernateBuilder( constructorMapping.arguments()[i], sessionFactory );
+			argumentElementBuilders[i] = JpaMappingHelper.toHibernateBuilder(
+					constructorMapping.arguments()[i],
+					sessionFactory,
+					context
+			);
 		}
 	}
 

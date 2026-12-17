@@ -12,6 +12,8 @@ import org.hibernate.engine.jdbc.Size;
 import org.hibernate.mapping.Column;
 import org.hibernate.mapping.Table;
 import org.hibernate.tool.schema.extract.spi.ColumnInformation;
+import org.hibernate.type.BasicPluralType;
+import org.hibernate.type.descriptor.jdbc.ArrayJdbcType;
 import org.hibernate.type.descriptor.jdbc.JdbcType;
 
 import java.math.BigInteger;
@@ -20,6 +22,7 @@ import java.util.Locale;
 
 import static java.util.Comparator.comparing;
 import static org.hibernate.internal.util.StringHelper.isNotEmpty;
+import static org.hibernate.type.SqlTypes.ARRAY;
 import static org.hibernate.type.SqlTypes.ENUM;
 import static org.hibernate.type.SqlTypes.isNumericOrDecimal;
 import static org.hibernate.type.SqlTypes.isStringType;
@@ -27,9 +30,34 @@ import static org.hibernate.type.SqlTypes.isStringType;
 public class ColumnDefinitions {
 
 	public static boolean hasMatchingType(Column column, ColumnInformation columnInformation, Metadata metadata, Dialect dialect) {
-		final boolean typesMatch = dialect.equivalentTypes( column.getSqlTypeCode( metadata ), columnInformation.getTypeCode() )
+		final int expectedTypeCode = column.getSqlTypeCode( metadata );
+		final int actualTypeCode = columnInformation.getTypeCode();
+		final boolean typesMatch = dialect.equivalentTypes( expectedTypeCode, actualTypeCode )
 				|| normalize( stripArgs( column.getSqlType( metadata ) ) ).equals( normalize( columnInformation.getTypeName() ) );
 		if ( typesMatch ) {
+			// For array types, type code equivalence is not sufficient; we must also check the
+			// array element types. Resolve the actual element type from the database-reported type
+			// name using the dialect's existing machinery (which already knows how to map e.g.
+			// PostgreSQL's '_int4'/'_varchar' names to the proper element JdbcType) and compare it
+			// to the mapped element type the same way scalar columns are compared.
+			if ( expectedTypeCode == ARRAY && actualTypeCode == ARRAY ) {
+				final JdbcType actualJdbcType = dialect.resolveSqlTypeDescriptor(
+						columnInformation.getTypeName(),
+						actualTypeCode,
+						columnInformation.getColumnSize(),
+						columnInformation.getDecimalDigits(),
+						metadata.getDatabase().getTypeConfiguration().getJdbcTypeRegistry()
+				);
+				if ( column.getType() instanceof BasicPluralType<?, ?> expectedPluralType
+						&& actualJdbcType instanceof ArrayJdbcType actualArrayType ) {
+					return dialect.equivalentTypes(
+							expectedPluralType.getElementType().getJdbcType().getDdlTypeCode(),
+							actualArrayType.getElementJdbcType().getDefaultSqlTypeCode()
+					);
+				}
+				// If the element types cannot be resolved, fall back to the previous lenient behavior
+				return true;
+			}
 			return true;
 		}
 		else {
@@ -42,7 +70,7 @@ public class ColumnDefinitions {
 					columnInformation.getDecimalDigits(),
 					metadata.getDatabase().getTypeConfiguration().getJdbcTypeRegistry()
 			);
-			return dialect.equivalentTypes( column.getSqlTypeCode( metadata ), jdbcType.getDefaultSqlTypeCode() );
+			return dialect.equivalentTypes( expectedTypeCode, jdbcType.getDefaultSqlTypeCode() );
 		}
 	}
 

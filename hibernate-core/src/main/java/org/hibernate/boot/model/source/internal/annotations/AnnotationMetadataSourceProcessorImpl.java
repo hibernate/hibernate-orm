@@ -136,13 +136,15 @@ public class AnnotationMetadataSourceProcessorImpl implements MetadataSourceProc
 			metadataProvider.getXMLContext().applyDiscoveredAttributeConverters( converterRegistry );
 		}
 
-		for ( int i = 0; i < additionalClasses.size(); i++ ) {
-			final XClass xClass = processor.reflectionManager.toXClass( additionalClasses.get( i ) );
-			if ( !xClass.isAnnotationPresent( Entity.class ) ) {
-				log.debugf( "@Entity not found on additional entity class - `%s`" );
-				continue;
+		if ( additionalClasses != null ) {
+			for ( int i = 0; i < additionalClasses.size(); i++ ) {
+				final XClass xClass = processor.reflectionManager.toXClass( additionalClasses.get( i ) );
+				if ( !xClass.isAnnotationPresent( Entity.class ) ) {
+					log.debugf( "@Entity not found on additional entity class - `%s`" );
+					continue;
+				}
+				processor.xClasses.add( xClass );
 			}
-			processor.xClasses.add( xClass );
 		}
 
 		processor.processEntityHierarchies( new LinkedHashSet<>() );

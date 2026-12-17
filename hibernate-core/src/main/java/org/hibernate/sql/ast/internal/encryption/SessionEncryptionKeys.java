@@ -9,7 +9,7 @@ import jakarta.transaction.Synchronization;
 
 import org.hibernate.HibernateException;
 import org.hibernate.SessionEventListener;
-import org.hibernate.encryption.internal.EncryptionOperations;
+import org.hibernate.encryption.internal.VersionedEncryptionOperations;
 import org.hibernate.engine.extension.spi.Extension;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
 
@@ -20,7 +20,7 @@ final class SessionEncryptionKeys implements Extension, SessionEventListener {
 		return session.getOrCreateExtension( SessionEncryptionKeys.class, SessionEncryptionKeys::new );
 	}
 
-	private transient EncryptionOperations[] operations;
+	private transient VersionedEncryptionOperations operations;
 	private Boolean useNext;
 
 	// All encrypted writes in a transaction must use the same key.
@@ -53,9 +53,9 @@ final class SessionEncryptionKeys implements Extension, SessionEventListener {
 		return useNext;
 	}
 
-	EncryptionOperations[] operations(
+	VersionedEncryptionOperations operations(
 			SharedSessionContractImplementor session,
-			Supplier<EncryptionOperations[]> creator
+			Supplier<VersionedEncryptionOperations> creator
 	) {
 		if ( operations == null ) {
 			operations = creator.get();

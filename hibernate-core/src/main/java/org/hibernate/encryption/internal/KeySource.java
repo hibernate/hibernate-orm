@@ -96,14 +96,14 @@ public final class KeySource implements Service {
 			}
 		}
 
-		public EncryptionOperations[] open(
+		public VersionedEncryptionOperations open(
 				KeyVersions versions,
 				@Nullable String tenant,
 				List<String> contexts
 		) {
 			final var current = request( tenant, versions.current(), contexts );
-			return versions.next() == null ? new EncryptionOperations[] { current }
-					: new EncryptionOperations[] { current, request( tenant, versions.next(), contexts ) };
+			final var next = versions.next() == null ? null : request( tenant, versions.next(), contexts );
+			return new VersionedEncryptionOperations( current, next );
 		}
 	}
 }

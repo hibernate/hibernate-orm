@@ -17,6 +17,7 @@ import org.hibernate.dialect.SpannerDialect;
 import org.hibernate.dialect.SpannerPostgreSQLDialect;
 import org.hibernate.dialect.SybaseASEDialect;
 import org.hibernate.dialect.sql.ast.spi.SubquerySupport;
+import org.hibernate.testing.orm.junit.Jira;
 
 import org.junit.jupiter.api.Test;
 
@@ -53,6 +54,7 @@ public class SubquerySupportTests {
 	};
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21457")
 	void constantsAndBuildersExposeIndependentImmutableFeatures() {
 		assertFeatures( SubquerySupport.NONE );
 		assertFeatures( SubquerySupport.STANDARD, STANDARD_FEATURES );
@@ -100,6 +102,7 @@ public class SubquerySupportTests {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21457")
 	void maintainedProfilesPreserveIndependentProviderValues() {
 		assertFeatures( new Dialect( DatabaseVersion.make( 1 ) ) {
 		}.getSubquerySupport(), STANDARD_FEATURES );

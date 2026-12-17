@@ -3,6 +3,7 @@ package org.hibernate.community.dialect;
 import org.hibernate.dialect.DatabaseVersion;
 import org.hibernate.dialect.Dialect;
 import org.hibernate.dialect.sql.ast.spi.SubquerySupport;
+import org.hibernate.testing.orm.junit.Jira;
 
 import org.junit.jupiter.api.Test;
 
@@ -79,6 +80,7 @@ public class SubquerySupportTest {
 	}
 
 	@Test
+	@Jira("https://hibernate.atlassian.net/browse/HHH-21457")
 	void correlationAndMutationProfilesRemainIndependent() {
 		assertSupport( new MySQLLegacyDialect(), NESTED_CORRELATION, false );
 		assertSupport( new OracleLegacyDialect(), NESTED_CORRELATION, false );
